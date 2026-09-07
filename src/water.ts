@@ -46,13 +46,15 @@ export function createSky(lighting:ReturnType<typeof createLightingUniforms>){
 export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
  const clock={value:0};
  const surfaceStyle={value:1};
+ const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
   shader.uniforms.surfaceStyle=surfaceStyle;
+  shader.uniforms.lipState=lipState;
   Object.assign(shader.uniforms,lighting);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float waveTime,surfaceStyle;uniform vec3 foamTint;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+shader.fragmentShader;
+  shader.fragmentShader='uniform float waveTime,surfaceStyle;uniform vec2 lipState;uniform vec3 foamTint;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
@@ -77,6 +79,18 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    float froth=smoothstep(.08,.85,coverage)*( .32+.68*threads );
    froth=mix(froth,1.,smoothstep(.72,.98,coverage));
    foam=mix(foam,froth,art);
+   // LV-inspired attached aeration: the cap is physically narrow although
+   // it occupies a full parameter segment. Ragged fingers trail onto both
+   // sides of the sheet, never across the untouched incoming shoulder.
+   float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x)*lipState.y;
+   float edgeDistance=max(max(3./7.-vFlow.y,vFlow.y-4./7.),0.);
+   float edgeNoise=noise(vec2(vFlow.x*2.2,waveTime*.7));
+   float fringeWidth=mix(.008,.035,edgeNoise);
+   float fringe=(1.-smoothstep(.001,fringeWidth,edgeDistance));
+   float lace=smoothstep(.35,.69,noise(vec2(vFlow.x*5.2+warp,vFlow.y*95.-waveTime*1.3)));
+   float paleRim=1.-smoothstep(0.,.004,edgeDistance);
+   float attached=lipActive*max(paleRim*.68,fringe*lace*.92);
+   foam=max(foam,art*attached);
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
    diffuseColor.rgb=mix(depthColor,vec3(.83,.91,.87),foam);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(.13,.88,foam);`)
@@ -94,11 +108,16 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    vec3 opticalWater=mix(waterBody,reflected,fresnel);
    // Broad blue masses with sparse moving glints, rather than uniform silver
    // noise. These are water highlights, not a white foam coat on the face.
-   vec3 quietReflection=mix(reflected,mix(skyHorizon,skyTop,.55),.58);
-   vec3 blueBody=mix(vec3(.006,.045,.08),vec3(.014,.19,.24),smoothstep(0.,5.,waterWorld.y));
+   vec3 quietReflection=mix(reflected,mix(skyHorizon,skyTop,.55),.88);
+   vec3 blueBody=mix(vec3(.004,.027,.052),vec3(.012,.115,.18),smoothstep(0.,5.,waterWorld.y));
    vec3 artWater=mix(blueBody,quietReflection,fresnel*.8);
    float face=smoothstep(.10,.17,vFlow.y)*(1.-smoothstep(.48,.60,vFlow.y));
    artWater+=vec3(.035,.09,.10)*threads*face*(1.-fresnel);
+   // Fine streaming highlights separated by quiet blue water. These are
+   // optical striations, not foam painted onto an unbroken face.
+   float fineFlow=noise(vec2(vFlow.x*16.+warp*3.,vFlow.y*32.-waveTime*1.4));
+   float fineLines=smoothstep(.65,.83,fineFlow)*smoothstep(.38,.66,islands);
+   artWater+=vec3(.035,.065,.085)*fineLines*face;
    opticalWater=mix(opticalWater,artWater,art);
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
@@ -106,6 +125,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    #include <opaque_fragment>
   `);
  };
- material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v1';
- return {material,clock,surfaceStyle};
+ material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v2';
+ return {material,clock,surfaceStyle,lipState};
 }

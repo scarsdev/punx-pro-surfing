@@ -88,7 +88,7 @@ const sun=new THREE.Vector3(-.6,.65,.4).normalize();
 scene.environmentIntensity=1;
 const fill=new THREE.HemisphereLight(0xc1eaff,0x29777a,1.2);scene.add(fill);
 const light=new THREE.DirectionalLight(0xfff1d4,2.4);light.position.copy(sun).multiplyScalar(100);scene.add(light);
-const {material:water,clock:waterTime,surfaceStyle}=createWater(lighting);
+const {material:water,clock:waterTime,surfaceStyle,lipState}=createWater(lighting);
 const styleControl=document.createElement('label');
 styleControl.innerHTML='Water art direction<select id="water-art"><option value="1">Flowing froth · experiment</option><option value="0">Original · comparison</option></select><small>Surface treatment only · wave motion unchanged.</small>';
 document.getElementById('surface')!.parentElement!.before(styleControl);
@@ -166,6 +166,7 @@ function updateWave(){
  impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
  profiler.record('Particles',performance.now()-updateStart);
  const state=waveLifecycle(time,settings);
+ lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
  const barrel=barrelDimensions(settings);
  document.getElementById('barrel-size')!.textContent=`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`;
  (document.getElementById('wave-type') as HTMLSelectElement).value=String(settings.hollow);
