@@ -35,7 +35,34 @@ banding. These additions remain behind the experimental surface selector.
 
 This pass adds one shared vec2 uniform and fragment arithmetic; no extra geometry,
 particles, textures or render passes. Geometry and the baseline branch are unchanged.
-The material is still opaque: true visibility through the sheet and a more dispersed
-mist-volume treatment remain follow-up work. Do not mistake highlights for transmission.
+At this checkpoint the material was still opaque; the next pass below adds transmission.
 Validation: 50 tests pass, production build passes with the existing size warning;
 live material compiled without console errors. Full reference parity is not claimed.
+
+## Dispersed mist and transmission pass
+
+The experimental style now entrains a minority of pooled billows into expanding,
+lower-opacity mist with a soft radial falloff. Dense impact foam is retained.
+No particles are added. Original comparison restores the old particle treatment.
+
+Translucent lip enables Three.js volume refraction on the folded roof/lip, masked
+by breaking state, foam coverage and view angle. The ocean has its own opaque
+material so it remains available in the refraction buffer. Lip thickness controls
+optical thickness. Original comparison disables transmission.
+
+Move scale figure inside barrel is an optional reference pose near the mouth,
+not a surfer simulation. Across lip camera plus an upward orbit allows checking
+the roof: at 24 s, the blue-tinted figure/board silhouette is visible with
+transmission on and hidden with it off at the identical viewpoint. Fresh browser
+check has no shader errors after resolving a GLSL variable-name collision.
+
+Limitations: screen-space refraction includes opaque objects, not transparent
+spray or full multi-layer self-refraction through the same wave. It is not a fluid
+optics solver. Dense foam can still hide the figure. Further art refinement remains.
+
+Measured paused test: 12 calls, 868,320 triangles, 12 geometries, 5 textures,
+DPR 1.5 with soft depth + transmission. This exceeds the skill's 750k desktop
+starting budget; accepted for the switchable experiment, not a performance claim.
+CPU geometry update remains the main measured cost (~78 ms); GPU time unmeasured.
+51 tests pass, including deterministic mist expansion/opacity and retained dense
+foam; production build passes with the existing bundle-size warning.

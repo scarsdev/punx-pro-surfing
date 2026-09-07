@@ -33,11 +33,11 @@ export function createWhitewater(){
  geometry.setAttribute('foamAlpha',new THREE.BufferAttribute(alphas,1));
  geometry.setAttribute('foamSeed',new THREE.BufferAttribute(seeds,1));
  geometry.setAttribute('foamKind',new THREE.BufferAttribute(kinds,1));
- const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
+ const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{mistStyle:{value:0},pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
  vertexShader:`attribute float foamSize;attribute float foamAlpha;attribute float foamSeed;attribute float foamKind;
  uniform float pixelScale;varying float opacity;varying float seed;varying float kind;
  void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(foamSize*pixelScale/max(.5,-p.z),1.,180.);opacity=foamAlpha;seed=foamSeed;kind=foamKind;}`,
- fragmentShader:`varying float opacity;varying float seed;varying float kind;uniform float foamTime;uniform vec3 foamTint;
+ fragmentShader:`varying float opacity;varying float seed;varying float kind;uniform float foamTime,mistStyle;uniform vec3 foamTint;
  ${foamRadianceGLSL}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -56,13 +56,17 @@ export function createWhitewater(){
  float droplet=1.-smoothstep(.3,1.,length(p*vec2(1.7,1.)));
  vec3 color=mix(foam,foamRadiance(.85,1.,foamTint),kind);
  float alpha=mix(edge*(.4+.6*smoothstep(.18,.7,detail)),droplet,kind)*opacity;
+ // Gaussian-like falloff removes the hard cloudy outline of fine mist.
+ float haze=(exp(-4.*r*r)-exp(-4.))/(1.-exp(-4.));
+ alpha=mix(alpha,haze*(.65+.35*lump)*opacity,mistStyle*(1.-kind)*step(.76,seed));
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
- function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM){
+ function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0){
+  material.uniforms.mistStyle.value=mistStyle;
   const state=waveLifecycle(time,s),lead=splashLead(s),b=barrelDimensions(s);
   // Shared anchor samples avoid evaluating the folded surface per droplet.
   const nearSteps=Math.ceil((80+lead)*2),nearEnd=nearSteps*.5-lead;
@@ -131,6 +135,15 @@ export function createWhitewater(){
     positions[i*3+2]=bodyZ+extent*(.35+.6*Math.cos(roll));
     sizes[i]=Math.max(sizes[i],extent*2.8);
     alphas[i]=Math.max(alphas[i],landed*seam*(.48+.2*Math.sin(roll)));
+   }
+   // A minority of existing billows become entrained mist, expanding and
+   // losing density as they leave impact; retain the dense rolling body.
+   if(!spray&&seeds[i]>=.76&&mistStyle>0){
+    positions[i*3]+=mistStyle*(q-.5)*s.height*age*1.1;
+    positions[i*3+1]+=mistStyle*s.height*age*(.12+.25*v);
+    positions[i*3+2]+=mistStyle*s.height*age*(.3+.5*v);
+    sizes[i]*=1+mistStyle*(.8+2.3*age);
+    alphas[i]*=1-mistStyle*(1-(.24*(1-age)+.035));
    }
   }
   // Fine airborne droplets entrain more readily than dense rolling foam.

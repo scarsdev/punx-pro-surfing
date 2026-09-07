@@ -47,7 +47,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
  const clock={value:0};
  const surfaceStyle={value:1};
  const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
- const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1});
+ const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
   shader.uniforms.surfaceStyle=surfaceStyle;
@@ -96,7 +96,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(.13,.88,foam);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    vec2 q=mix(waterWorld.xz*.8+vec2(waveTime*.08,-waveTime*.11),flow*.65,foam);
-   float n=fbm(q);vec2 grad=vec2(fbm(q+vec2(.06,0.))-n,fbm(q+vec2(0.,.06))-n);
+   float rippleNoise=fbm(q);vec2 grad=vec2(fbm(q+vec2(.06,0.))-rippleNoise,fbm(q+vec2(0.,.06))-rippleNoise);
    normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y)*mix(1.1,2.2,foam)*mix(1.,.7,art*(1.-foam)));`)
   .replace('#include <opaque_fragment>',`
    vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
@@ -119,12 +119,19 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    float fineLines=smoothstep(.65,.83,fineFlow)*smoothstep(.38,.66,islands);
    artWater+=vec3(.035,.065,.085)*fineLines*face;
    opticalWater=mix(opticalWater,artWater,art);
+   #ifdef USE_TRANSMISSION
+   // Three's transmission buffer contains the opaque scene behind the sheet.
+   // Keep solid water/foam elsewhere: only the curling roof and lip transmit.
+   float thinSheet=smoothstep(.26,.32,vFlow.y)*(1.-smoothstep(.69,.74,vFlow.y));
+   float through=art*thinSheet*lipActive*(1.-foam)*(1.-fresnel)*transmission;
+   opticalWater=mix(opticalWater,transmitted.rgb,through);
+   #endif
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);
  };
- material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v2';
+ material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v3';
  return {material,clock,surfaceStyle,lipState};
 }

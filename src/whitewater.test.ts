@@ -2,6 +2,24 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createWhitewater,impactAnchor,splashLead,closureBlend} from './whitewater';
 import {defaults,barrelDimensions,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave} from './wave';
+test('experimental mist expands and thins while retaining the dense foam pool',()=>{
+ const effect=createWhitewater(),g=effect.mesh.geometry;
+ effect.update(24,defaults,900);
+ const originalSize=Array.from(g.attributes.foamSize.array),originalAlpha=Array.from(g.attributes.foamAlpha.array);
+ effect.update(24,defaults,900,undefined,1);
+ let mist=0,unchanged=0;
+ for(let i=0;i<originalSize.length;i++){
+  const size=g.attributes.foamSize.array[i],alpha=g.attributes.foamAlpha.array[i];
+  if(g.attributes.foamKind.array[i]===0&&g.attributes.foamSeed.array[i]>=.76){
+   assert.ok(size>originalSize[i]);assert.ok(alpha<=originalAlpha[i]*.276);mist++;
+  }else{assert.equal(size,originalSize[i]);assert.equal(alpha,originalAlpha[i]);unchanged++;}
+ }
+ assert.ok(mist>1000&&unchanged>18000);
+ const before=Array.from(g.attributes.position.array);
+ effect.update(24,defaults,900,undefined,1);assert.deepEqual(Array.from(g.attributes.position.array),before);
+ effect.update(0,defaults,900,undefined,1);assert.equal(effect.mesh.visible,false);
+ g.dispose();effect.mesh.material.dispose();
+});
 test('closure aeration overlaps the hollow and filled roller without entering the mouth',()=>{
  for(const height of [2,4.2,6])for(const hollow of [0,.4,.75]){
   const s={...defaults,height,hollow},b=barrelDimensions(s);

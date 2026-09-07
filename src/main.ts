@@ -20,7 +20,7 @@ waveType.innerHTML='Wave type<select id="wave-type"><option value="0">Beach</opt
 document.getElementById('sliders')!.before(waveType);
 waveType.querySelector('select')!.addEventListener('change',e=>{settings.hollow=Number((e.target as HTMLSelectElement).value);updateWave();});
 document.querySelector('h2')!.textContent='Swell → shore';
-document.querySelector('.muted')!.textContent='The entire swell moves toward shore, builds, then peels. The orange 1.8 m marker stays fixed in place; it is not a simulated surfer.';
+document.querySelector('.muted')!.textContent='The entire swell moves toward shore, builds, then peels. The orange 1.8 m marker is fixed unless the barrel test is enabled; it is not a simulated surfer.';
 document.querySelector('details p')!.textContent='A travelling swell steepens through a fixed build zone, then peels along its crest. Whitewater continues shoreward at near face height. Art-directed geometry, not fluid simulation. Sky and reflections remain procedural.';
 const timeline=document.createElement('label');
 timeline.innerHTML='<span>Wave timeline<output id="stage">Offshore swell</output></span><input id="timeline" aria-label="Wave timeline" type="range" min="0" max="60" step="0.1" value="0">';
@@ -92,7 +92,16 @@ const {material:water,clock:waterTime,surfaceStyle,lipState}=createWater(lightin
 const styleControl=document.createElement('label');
 styleControl.innerHTML='Water art direction<select id="water-art"><option value="1">Flowing froth · experiment</option><option value="0">Original · comparison</option></select><small>Surface treatment only · wave motion unchanged.</small>';
 document.getElementById('surface')!.parentElement!.before(styleControl);
-styleControl.querySelector('select')!.addEventListener('change',e=>{surfaceStyle.value=Number((e.target as HTMLSelectElement).value);});
+const transmissionControl=document.createElement('label');
+transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> Translucent lip · experiment</span><small>Refracts opaque objects behind the sheet · adds a render pass.</small>';
+styleControl.after(transmissionControl);
+function updateTransmission(){
+ const enabled=surfaceStyle.value>0&&(document.getElementById('lip-transmission') as HTMLInputElement).checked;
+ water.transmission=enabled?.65:0;water.needsUpdate=true;
+}
+styleControl.querySelector('select')!.addEventListener('change',e=>{surfaceStyle.value=Number((e.target as HTMLSelectElement).value);updateTransmission();updateWave();});
+document.getElementById('lip-transmission')!.addEventListener('change',updateTransmission);
+updateTransmission();
 const clay=new THREE.MeshStandardMaterial({color:0xb6ccc5,roughness:0.9,side:THREE.DoubleSide});
 const wire=new THREE.MeshBasicMaterial({color:0x174d55,wireframe:true,side:THREE.DoubleSide});
 const nx=400,nu=280;
@@ -109,7 +118,9 @@ for(let i=0;i<nx;i++)for(let j=0;j<nu;j++){const a=i*(nu+1)+j,b=a+nu+1;indices.p
 geometry.setIndex(indices);
 const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);wave.frustumCulled=false;scene.add(wave);
 const oceanGeometry=new THREE.PlaneGeometry(1800,1800,180,180);oceanGeometry.rotateX(-Math.PI/2);
-const ocean=new THREE.Mesh(oceanGeometry,water);ocean.position.y=-0.23;scene.add(ocean);
+// Keep the ocean opaque so it is present in the wave's refraction buffer.
+const oceanWater=createWater(lighting);
+const ocean=new THREE.Mesh(oceanGeometry,oceanWater.material);ocean.position.y=-0.23;scene.add(ocean);
 ocean.geometry.setAttribute('foamWeight',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count),1));
 ocean.geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count*3),3));
 const foamCount=1500;const foamPositions=new Float32Array(foamCount*3);const foamGeometry=new THREE.BufferGeometry();foamGeometry.setAttribute('position',new THREE.BufferAttribute(foamPositions,3));
@@ -155,6 +166,11 @@ const head=new THREE.Mesh(new THREE.SphereGeometry(0.13,12,8),orange);head.posit
 for(const x of [-0.15,0.15]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.52,4,8),orange);leg.position.set(x,0.39,0);marker.add(leg);}
 const board=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),new THREE.MeshStandardMaterial({color:0xffeee0}));board.scale.set(0.28,0.055,0.95);marker.add(board);scene.add(marker);
 waveWorld.add(marker);
+const markerControl=document.createElement('label');
+markerControl.innerHTML='<span><input id="barrel-marker" type="checkbox"> Move scale figure inside barrel</span><small>Visual transmission test only · not surfing physics.</small>';
+transmissionControl.after(markerControl);
+document.getElementById('barrel-marker')!.addEventListener('change',()=>updateWave());
+(document.getElementById('camera') as HTMLSelectElement).add(new Option('Across lip · transmission test','transmission'));
 function updateWave(){
  const updateStart=performance.now();
  const wind=windVector(windPreset,handedness);
@@ -162,7 +178,7 @@ function updateWave(){
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
  crestSpray.update(time,settings,innerHeight*renderer.getPixelRatio(),wind);
  crestSpray.mesh.visible=(document.getElementById('surface') as HTMLSelectElement).value==='water';
- impactWhitewater.update(time,settings,innerHeight*renderer.getPixelRatio(),wind);
+ impactWhitewater.update(time,settings,innerHeight*renderer.getPixelRatio(),wind,surfaceStyle.value);
  impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
  profiler.record('Particles',performance.now()-updateStart);
  const state=waveLifecycle(time,settings);
@@ -193,9 +209,16 @@ function updateWave(){
  }
  foamGeometry.attributes.position.needsUpdate=true;
  marker.position.set(10,oceanSwell(10,18,time)*.5+.06,18);
+ if((document.getElementById('barrel-marker') as HTMLInputElement).checked){
+  const x=peelPosition(state.peelTime,settings)+1;
+  const floor=sampleTravellingWave(x,.19,time,settings),tip=sampleTravellingWave(x,3/7,time,settings);
+  marker.position.set(x,floor[1]+.06,(floor[2]+tip[2])*.5);
+ }
  (document.getElementById('timeline') as HTMLInputElement).value=String(time);
  document.getElementById('stage')!.textContent=state.stage;
  waterTime.value=time;
+ oceanWater.clock.value=time;
+ water.thickness=settings.thickness;
  profiler.record('Update total',performance.now()-updateStart);
 }
 function setCamera(name:string){
@@ -204,6 +227,7 @@ function setCamera(name:string){
  const barrel=barrelDimensions(settings);
  presets.section=[pocket+9,settings.height*.6,state.z+barrel.projection+4,pocket-barrel.depth*.5,settings.height*.48,state.z+barrel.projection*.45];
  presets.inside=[pocket-4-barrel.depth*.4,settings.height*.46,state.z+barrel.projection*.25,pocket+12,settings.height*.44,state.z+barrel.projection*1.35];
+ presets.transmission=[pocket+1,settings.height*1.3,state.z+barrel.projection+6,pocket+1,settings.height*.4,state.z+barrel.projection*.3];
  const p=presets[name];camera.position.set(p[0]*handedness,p[1],p[2]);orbit.target.set(p[3]*handedness,p[4],p[5]);orbit.update();
 }
 document.getElementById('camera')!.addEventListener('change',e=>setCamera((e.target as HTMLSelectElement).value));
