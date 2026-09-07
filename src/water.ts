@@ -45,12 +45,14 @@ export function createSky(lighting:ReturnType<typeof createLightingUniforms>){
 }
 export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
  const clock={value:0};
+ const surfaceStyle={value:1};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
+  shader.uniforms.surfaceStyle=surfaceStyle;
   Object.assign(shader.uniforms,lighting);
-  shader.vertexShader='attribute float foamWeight; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float waveTime;uniform vec3 foamTint;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+shader.fragmentShader;
+  shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
+  shader.fragmentShader='uniform float waveTime,surfaceStyle;uniform vec3 foamTint;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
@@ -61,13 +63,27 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    float coverage=clamp(vFoam,0.,1.);
    float feather=cells-.5;
    float foam=smoothstep(.05,.9,coverage+feather*2.*coverage*(1.-coverage));
+   // Material-space coordinates wrap through the folded lip; the pattern
+   // stays attached while the wave travels and mirrors with its geometry.
+   float art=surfaceStyle*vFlow.z*smoothstep(0.,.08,vFlow.y)*(1.-smoothstep(.88,1.,vFlow.y));
+   vec2 sheet=vec2(vFlow.x*.65,vFlow.y*18.+waveTime*.85);
+   float warp=noise(sheet*vec2(.3,.22));
+   vec2 ribbons=sheet*vec2(3.8,.6)+vec2(warp*1.8,0.);
+   float strand=noise(ribbons);
+   float islands=noise(sheet*vec2(.42,.65)+vec2(9.,waveTime*.12));
+   float threads=smoothstep(.56,.78,strand)*smoothstep(.36,.65,islands);
+   // No invented foam on untouched water. Only break up existing aeration;
+   // retain solid whitewater coverage at the fully broken end.
+   float froth=smoothstep(.08,.85,coverage)*( .32+.68*threads );
+   froth=mix(froth,1.,smoothstep(.72,.98,coverage));
+   foam=mix(foam,froth,art);
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
    diffuseColor.rgb=mix(depthColor,vec3(.83,.91,.87),foam);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(.13,.88,foam);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    vec2 q=mix(waterWorld.xz*.8+vec2(waveTime*.08,-waveTime*.11),flow*.65,foam);
    float n=fbm(q);vec2 grad=vec2(fbm(q+vec2(.06,0.))-n,fbm(q+vec2(0.,.06))-n);
-   normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y)*mix(1.1,2.2,foam));`)
+   normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y)*mix(1.1,2.2,foam)*mix(1.,.7,art*(1.-foam)));`)
   .replace('#include <opaque_fragment>',`
    vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
    vec3 toEye=normalize(cameraPosition-waterWorld);
@@ -76,12 +92,20 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    vec3 reflected=skyRadiance(reflect(-toEye,worldNormal));
    vec3 waterBody=mix(vec3(.004,.022,.037),vec3(.008,.105,.13),smoothstep(0.,5.,waterWorld.y));
    vec3 opticalWater=mix(waterBody,reflected,fresnel);
+   // Broad blue masses with sparse moving glints, rather than uniform silver
+   // noise. These are water highlights, not a white foam coat on the face.
+   vec3 quietReflection=mix(reflected,mix(skyHorizon,skyTop,.55),.58);
+   vec3 blueBody=mix(vec3(.006,.045,.08),vec3(.014,.19,.24),smoothstep(0.,5.,waterWorld.y));
+   vec3 artWater=mix(blueBody,quietReflection,fresnel*.8);
+   float face=smoothstep(.10,.17,vFlow.y)*(1.-smoothstep(.48,.60,vFlow.y));
+   artWater+=vec3(.035,.09,.10)*threads*face*(1.-fresnel);
+   opticalWater=mix(opticalWater,artWater,art);
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);
  };
- material.customProgramCacheKey=()=> 'water-contact-foam-blend-v6';
- return {material,clock};
+ material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v1';
+ return {material,clock,surfaceStyle};
 }

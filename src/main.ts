@@ -88,7 +88,11 @@ const sun=new THREE.Vector3(-.6,.65,.4).normalize();
 scene.environmentIntensity=1;
 const fill=new THREE.HemisphereLight(0xc1eaff,0x29777a,1.2);scene.add(fill);
 const light=new THREE.DirectionalLight(0xfff1d4,2.4);light.position.copy(sun).multiplyScalar(100);scene.add(light);
-const {material:water,clock:waterTime}=createWater(lighting);
+const {material:water,clock:waterTime,surfaceStyle}=createWater(lighting);
+const styleControl=document.createElement('label');
+styleControl.innerHTML='Water art direction<select id="water-art"><option value="1">Flowing froth · experiment</option><option value="0">Original · comparison</option></select><small>Surface treatment only · wave motion unchanged.</small>';
+document.getElementById('surface')!.parentElement!.before(styleControl);
+styleControl.querySelector('select')!.addEventListener('change',e=>{surfaceStyle.value=Number((e.target as HTMLSelectElement).value);});
 const clay=new THREE.MeshStandardMaterial({color:0xb6ccc5,roughness:0.9,side:THREE.DoubleSide});
 const wire=new THREE.MeshBasicMaterial({color:0x174d55,wireframe:true,side:THREE.DoubleSide});
 const nx=400,nu=280;
@@ -97,6 +101,9 @@ function crestX(i:number){const t=i/nx;return t<.15?-600+536*t/.15:t<.85?-64+160
 const geometry=new THREE.BufferGeometry();
 const positions=new Float32Array((nx+1)*(nu+1)*3);geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
 const foamWeights=new Float32Array((nx+1)*(nu+1));geometry.setAttribute('foamWeight',new THREE.BufferAttribute(foamWeights,1).setUsage(THREE.DynamicDrawUsage));
+const surfaceFlow=new Float32Array((nx+1)*(nu+1)*3);
+for(let i=0;i<=nx;i++)for(let j=0;j<=nu;j++){const k=(i*(nu+1)+j)*3;surfaceFlow[k]=crestX(i);surfaceFlow[k+1]=j/nu;surfaceFlow[k+2]=1;}
+geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(surfaceFlow,3));
 const indices:number[]=[];
 for(let i=0;i<nx;i++)for(let j=0;j<nu;j++){const a=i*(nu+1)+j,b=a+nu+1;indices.push(a,b,a+1,b,b+1,a+1);}
 geometry.setIndex(indices);
@@ -104,6 +111,7 @@ const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);w
 const oceanGeometry=new THREE.PlaneGeometry(1800,1800,180,180);oceanGeometry.rotateX(-Math.PI/2);
 const ocean=new THREE.Mesh(oceanGeometry,water);ocean.position.y=-0.23;scene.add(ocean);
 ocean.geometry.setAttribute('foamWeight',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count),1));
+ocean.geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(new Float32Array(oceanGeometry.attributes.position.count*3),3));
 const foamCount=1500;const foamPositions=new Float32Array(foamCount*3);const foamGeometry=new THREE.BufferGeometry();foamGeometry.setAttribute('position',new THREE.BufferAttribute(foamPositions,3));
 const foamMaterial=new THREE.PointsMaterial({color:0xe1f6ed,size:0.12,transparent:true,opacity:0.65,depthWrite:false});
 foamMaterial.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(length(gl_PointCoord-vec2(.5))>.5)discard;');};
