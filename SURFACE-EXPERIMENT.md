@@ -66,3 +66,14 @@ starting budget; accepted for the switchable experiment, not a performance claim
 CPU geometry update remains the main measured cost (~78 ms); GPU time unmeasured.
 51 tests pass, including deterministic mist expansion/opacity and retained dense
 foam; production build passes with the existing bundle-size warning.
+
+## Continuous face-to-roof arc
+
+The experimental branch now also changes geometry: a quintic upper-face segment
+matches the roof's first and second derivatives as the lip forms. The roof begins
+with an upward tangent instead of a horizontal shelf. Lower-face slope controls,
+lip endpoints, landing timing and the seven segment parameter anchors remain.
+The Original selector compares materials only; main retains the original geometry.
+52 tests pass, including slope/bend continuity over height, steepness and projection
+extremes. Along-barrel browser inspection confirms a rounder continuation; no new
+geometry, draw calls or rendering passes are added by this shape change.

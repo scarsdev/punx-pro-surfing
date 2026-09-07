@@ -24,6 +24,11 @@ const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 export function smooth(a:number,b:number,v:number) { const t=Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); }
 export function peelPosition(time:number, settings:WaveSettings) { return 4 + time * settings.speed; }
 function bezier(a:P,b:P,c:P,d:P,t:number):P { const q=1-t; return [q*q*q*a[0]+3*q*q*t*b[0]+3*q*t*t*c[0]+t*t*t*d[0],q*q*q*a[1]+3*q*q*t*b[1]+3*q*t*t*c[1]+t*t*t*d[1]]; }
+function quintic(a:P,b:P,c:P,d:P,e:P,f:P,t:number):P {
+ const q=1-t,weights=[q**5,5*q**4*t,10*q**3*t*t,10*q*q*t**3,5*q*t**4,t**5];
+ const points=[a,b,c,d,e,f];
+ return [points.reduce((v,p,i)=>v+p[0]*weights[i],0),points.reduce((v,p,i)=>v+p[1]*weights[i],0)];
+}
 /** Accelerating free fall, with a short smooth landing blend at the end. */
 export function lipFall(progress:number){
  const t=Math.max(0,Math.min(1,progress));
@@ -76,13 +81,13 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   // created a vertical fascia all the way along the offshore swell.
   const th=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2));
   // Inner face -> roof -> rounded free lip -> outer roof -> offshore shoulder.
-  const trough:P=[7*incomingScale,0], crown:P=[0,h], tip:P=[reach,tipY];
-  const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,h+th];
+  const crownY=h;
+  const trough:P=[7*incomingScale,0], crown:P=[0,crownY], tip:P=[reach,tipY];
+  const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,crownY+th];
   // Matched inner/outer control polygons form a thinning sheet, rather than
-  // giving the outside an independent inflated dome. Horizontal crest tangent
-  // becomes a steeply falling lip tangent along the projected arc.
-  // Quarter-ellipse handles distribute curvature across the whole roof.
-  const roofA:P=[reach*.5523,h],roofB:P=[reach,tipY+(h-tipY)*.5523];
+  // giving the outside an independent inflated dome. Carry the rising face
+  // tangent into the roof before turning down toward the falling lip.
+  const roofA:P=[reach*.5523,h*(1+.12*curl)],roofB:P=[reach,tipY+(h-tipY)*.5523];
   const segments:[P,P,P,P][]=[
     [[26,0],[18,0],[trough[0]+4,-0.18*endFade],trough],
     [trough,[wall,0],[upperWall,h],crown],
@@ -95,6 +100,20 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   const v=Math.max(0,Math.min(1,u))*segments.length;
   const i=Math.min(segments.length-1,Math.floor(v));
   const p=bezier(...segments[i],v-i);
+  if(i===1&&curl>0){
+   // Continue the roof's first AND second derivatives into the upper face.
+   // Separate cubic handles previously made a tight shoulder corner beside
+   // the flatter roof. A quintic retains the lower-face slope while providing
+   // two extra handles for a continuous bend through the crown.
+   const endHandle:P=[-.6*roofA[0],crownY-.6*(roofA[1]-crownY)];
+   const bendHandle:P=[.3*(roofB[0]-2*roofA[0])+2*endHandle[0],.3*(roofB[1]-2*roofA[1]+crownY)+2*endHandle[1]-crownY];
+   const rounded=quintic(trough,
+    [mix(trough[0],wall,.6),0],
+    [.3*trough[0]+.6*wall+.1*upperWall,.1*h],
+    bendHandle,endHandle,crown,v-i);
+   const rounding=smooth(0,.2,curl);
+   p[0]=mix(p[0],rounded[0],rounding);p[1]=mix(p[1],rounded[1],rounding);
+  }
   // The same surface opens out from its crest; do not interpolate a second
   // offshore shoulder through the thrown sheet (that created self-intersections).
   // Once the curtain lands, replace the hollow fold with a broad, full-height

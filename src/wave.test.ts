@@ -8,6 +8,19 @@ test('unbroken crest does not expose a vertical lip-thickness wall',()=>{
  }
 });
 import { defaults, barrelDimensions, barrelTurbulence, sampleWave, surfaceFoam, peelPosition, sampleTravellingWave, travellingFoam, waveLifecycle, impactAge, impactRidges, reverberationAge } from './wave';
+test('upper face continues into the roof with matching slope and bend',()=>{
+ const u=2/7,e=1e-5;
+ for(const height of [2,4.2,6])for(const steepness of [.25,.75,1])for(const projection of [1,2.8,4])for(const distance of [-8,0,4]){
+  const s={...defaults,height,steepness,throw:projection},x=peelPosition(0,s)-distance;
+  const p=sampleWave(x,u,0,s),l=sampleWave(x,u-e,0,s),ll=sampleWave(x,u-2*e,0,s),r=sampleWave(x,u+e,0,s),rr=sampleWave(x,u+2*e,0,s);
+  for(const axis of [1,2]){
+   const left=(p[axis]-l[axis])/e,right=(r[axis]-p[axis])/e;
+   assert.ok(Math.abs(left-right)<.03,`slope mismatch ${distance}/${height}/${steepness}`);
+   const bendL=(p[axis]-2*l[axis]+ll[axis])/(e*e),bendR=(rr[axis]-2*r[axis]+p[axis])/(e*e);
+   assert.ok(Math.abs(bendL-bendR)<2,`bend mismatch ${distance}/${height}/${steepness}: ${bendL}/${bendR}`);
+  }
+ }
+});
 test('reverberation trails the lip deeper into broken water with a crash delay',()=>{
  const s=defaults,t=20,mouth=peelPosition(waveLifecycle(t,s).peelTime,s)-4;
  for(const behind of [0,2,4,6])assert.ok(reverberationAge(mouth-behind,t,s)<0);
