@@ -9,6 +9,7 @@
     "test": "node --import tsx --test src/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "check": "npm run typecheck && npm test && npm run build",
+    "smoke": "node scripts/smoke.mjs",
     "community": "node scripts/surf-community-server.mjs",
     "test:community": "node --import tsx --test src/surf-community-client.test.ts scripts/surf-community-server.test.mjs scripts/surf-community-server.integration.test.ts"
   },
@@ -18,6 +19,7 @@
   "devDependencies": {
     "@types/node": "^22.20.4",
     "@types/three": "^0.185.4",
+    "playwright-core": "1.55",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^6.1.0"
