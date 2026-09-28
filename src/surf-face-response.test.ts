@@ -120,17 +120,19 @@ test('a sustained 1.8 second Square carve keeps signed downline travel',()=>{
   // This is the post-bottom-turn face state used by the live line demo.
   m.u=.18;m.heading=m.course=-.64;m.speed=12;
   m.velocityAlong=12*Math.cos(-.64);m.velocityAcross=12*Math.sin(-.64);
-  const x0=m.x;let minU=m.u,maxU=m.u,minV=Infinity,negativeVelocitySeconds=0,backwardHeadingSeconds=0;
+  const x0=m.x;let minU=m.u,maxU=m.u,arc=0,previous=m.course,negativeVelocitySeconds=0,backwardHeadingSeconds=0;
   for(let i=0;i<Math.round(1.8*hz)&&!m.reason;i++){
    const input=mappedInput(.7*hand,'square',hand);
    stepDynamicRide(m,input.rail,1/hz,time+m.age,ridingDefaults,.6,0,input.power,input.grab);
-   minU=Math.min(minU,m.u);maxU=Math.max(maxU,m.u);minV=Math.min(minV,m.velocityAlong);
-   if(m.velocityAlong<0)negativeVelocitySeconds+=1/hz;
-   if(Math.cos(m.heading)<0)backwardHeadingSeconds+=1/hz;
+   minU=Math.min(minU,m.u);maxU=Math.max(maxU,m.u);arc+=Math.abs(wrap(m.course-previous));previous=m.course;
+   // 13 Sep user direction: overholding Square past the arc meter's Perfect band (78-105 deg) may carry the
+   // arc back toward the barrel, so only travel inside that release window must stay downline.
+   if(arc<=105*Math.PI/180&&m.velocityAlong<0)negativeVelocitySeconds+=1/hz;
+   if(arc<=105*Math.PI/180&&Math.cos(m.heading)<0)backwardHeadingSeconds+=1/hz;
   }
   assert.equal(m.reason,'');assert.ok(m.x-x0>18,`long Square lost signed downline travel at ${hz}Hz hand ${hand}`);
-  assert.ok(minV>8&&negativeVelocitySeconds<.05&&backwardHeadingSeconds<.05,
-   `long Square reversed travel at ${hz}Hz hand ${hand}`);
+  assert.ok(negativeVelocitySeconds===0&&backwardHeadingSeconds===0,
+   `long Square reversed travel before leaving the Perfect release window at ${hz}Hz hand ${hand}`);
   assert.ok(minU>.095&&maxU<.30,'long Square must remain on the face envelope');
  }
 });

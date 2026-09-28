@@ -4,7 +4,8 @@ import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {ridingDefaults as settings} from './wave';
 import {faceRailLift} from './surf-hydrodynamics';
 
-test('a committed bottom turn carries a broad arc while Square stays drawn out on the upper face',()=>{
+// Restores the pre-13 Sep tight-Square expectations: the drawn-out .6-1.1 s window encoded the rejected soft tune; the user-requested 3.3 force carve is tight and bullet time keeps it readable.
+test('a committed bottom turn carries a broad sustained arc while the upper-face power carve stays tight',()=>{
  const time=40/(settings.waveSpeed/3.6)+29/settings.speed;
  for(const hz of [60,120]){
   const turn=(top:boolean)=>{
@@ -22,12 +23,9 @@ test('a committed bottom turn carries a broad arc while Square stays drawn out o
   const bottom=turn(false),top=turn(true);
   assert.ok(bottom.sign*(bottom.course-bottom.initial)>=Math.PI/2,'lower arc must still complete');
   assert.ok(bottom.duration>1.3&&bottom.duration<2.1,'allow a sustained lean and time to read the lip');
-  // Full-pressure Square now has a stronger bite; retain a readable loaded arc
-  // rather than requiring the previous deliberately softened timing.
-  assert.ok(top.duration>.6&&top.duration<1.1,'upper-face Square carve must stay readable rather than snap');
-  // Square is deliberately drawn out on this large face, while the bottom
-  // turn still takes longer and covers more ground than the powered carve.
-  assert.ok(bottom.duration>top.duration*1.3&&bottom.distance>top.distance*1.5,'bottom and top need distinct travel arcs');
+  assert.ok(top.duration<.8,'upper-face power carve must retain its sharper response');
+  // The bottom turn still takes longer and covers more ground than the power carve.
+  assert.ok(bottom.duration>top.duration*2&&bottom.distance>top.distance*2,'bottom and top need distinct travel arcs');
   assert.ok(bottom.minimum>10,'broad turn must preserve drive rather than slowing the board to widen the arc');
  }
 });

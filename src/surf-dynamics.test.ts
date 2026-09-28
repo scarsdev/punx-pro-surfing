@@ -148,11 +148,12 @@ test('releasing a hard lean unloads the rail without reversing it',()=>{
  for(let i=0;i<60;i++)stepDynamicRide(m,0,SURF_STEP,26+m.age,defaults);
  assert.equal(m.reason,'');assert.ok(Math.abs(m.bank)<bank*.1);
 });
-test('power button loads the tail and keeps the powered travel arc bounded',()=>{
+// The drawn-out |Δcourse|<.2 bound belonged to the 13 Sep soft tune the user rejected; the requested 3.3 force carve tightens the arc again (artifacts/face-turns).
+test('power button loads the tail and tightens the travel arc without steering by itself',()=>{
  const run=(rail:number,power:number)=>{const m=startDynamicRide(26,defaults);for(let i=0;i<90;i++)stepDynamicRide(m,rail,SURF_STEP,26+m.age,defaults,0,0,power);return m;};
  const normal=run(.55,0),power=run(.55,1),straight=run(0,1);
  assert.equal(power.reason,'');assert.ok(power.rearLoad>normal.rearLoad+.15);
- assert.ok(Math.abs(power.course-normal.course)<.2,'Square cannot force an abrupt heading reversal');assert.ok(power.speed>4);
+ assert.ok(power.course>normal.course+.08);assert.ok(Math.cos(power.course)>0,'Square cannot force an abrupt heading reversal');assert.ok(power.speed>4);
  assert.equal(straight.bank,0);assert.equal(hullAndFins(8,0,0,0,.75,1).torque,0);
 });
 test('tail fins resist local slip and yaw, with passive energy loss',()=>{

@@ -89,6 +89,7 @@ test('a held power carve bails immediately on lip contact without banking the tu
   const m=startDynamicRide(time,ridingDefaults),scoring=createSurfScoring();
   m.u=.233;m.heading=m.course=.9;m.speed=12;
   m.velocityAlong=12*Math.cos(.9);m.velocityAcross=12*Math.sin(.9);
+  m.x-=5; // 21 Sep wave pacing halved the peel (10.5 -> 5 m/s): start 1 m from the curl so the overheld carve still meets the lip.
   let bailed=false;
   for(let i=0;i<8*hz&&!m.reason;i++){
    stepDynamicRide(m,-.6,dt,time+m.age,ridingDefaults,.72,.65,1);
