@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSelectMusic,PLAYER_SELECT_MUSIC} from './player-select-music';
 import type {MusicMedia} from './surf-soundtrack';
-function media(){return {src:'',preload:'',loop:false,volume:0,muted:false,paused:true,currentTime:0,duration:29,readyState:4,onended:null,onerror:null,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;},load(){},removeAttribute(){}} satisfies MusicMedia;}
+function media(){return {src:'',preload:'',loop:false,volume:0,muted:false,paused:true as boolean,currentTime:0,duration:29,readyState:4,onended:null,onerror:null,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;},load(){},removeAttribute(){}} satisfies MusicMedia;}
 test('menu music loops, survives navigation, fades during lock-in and stops before VS',async()=>{
  const audio=media(),music=createSelectMusic(audio);music.start();await music.unlock();assert.equal(audio.src,PLAYER_SELECT_MUSIC);assert.equal(audio.loop,true);
  for(let i=0;i<90;i++)music.update(1/60,false,false);assert.ok(audio.volume>.47);audio.currentTime=13;

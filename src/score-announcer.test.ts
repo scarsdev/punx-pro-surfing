@@ -83,7 +83,7 @@ test('number delivery removes file-edge silence, retains quiet consonants and us
  assert.deepEqual(buffer.getChannelData(1),before,'uploaded samples stay unchanged');announcer.dispose();
 });
 test('fully silent recordings remain finite and do not produce invalid scheduling',async()=>{
- const buffer={duration:.5,length:500,sampleRate:1000,numberOfChannels:1,getChannelData:()=>new Float32Array(500)} as AudioBuffer;
+ const buffer={duration:.5,length:500,sampleRate:1000,numberOfChannels:1,getChannelData:()=>new Float32Array(500)} as unknown as AudioBuffer;
  const {announcer,context}=setup({load:async()=>buffer});assert(await announcer.play(6.73));
  for(const source of context.sources){assert.equal(source.offset,0);assert.equal(source.duration,.5);assert(Number.isFinite(source.at));}announcer.dispose();
 });

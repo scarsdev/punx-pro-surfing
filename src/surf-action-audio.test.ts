@@ -35,7 +35,7 @@ const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 async function withAudio(run:()=>Promise<void>,fetcher?:typeof fetch){
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  try{await run();}finally{globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}
 }
 
@@ -215,12 +215,12 @@ test('failed load retries, concurrent unlocks share loading, and disposal cancel
  await withAudio(async()=>{
   const audio=createSurfActionAudio();await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,Object.keys(SURF_ACTION_SOUNDS).length+PERFECT_CHEER_URLS.length-1);assert.match(audio.status.error,/404/);
   assert.equal(audio.cue('fire'),false);fail=false;await audio.unlock();assert.equal(audio.status.ready,true);assert.equal(Context.latest.sources.length,0);audio.dispose();
- },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch);
+ },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
  let finish!:()=>void;const gate=new Promise<void>(resolve=>{finish=resolve;});
  await withAudio(async()=>{
   const audio=createSurfActionAudio(),pending=audio.unlock();await flush();audio.dispose();finish();await pending;
   assert.equal(audio.status.ready,false);assert.equal(audio.cue('fire'),false);assert.equal(Context.latest.state,'closed');
- },(async()=>{await gate;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch);
+ },(async()=>{await gate;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
 });
 test('blocked resume needs a new gesture and never queues a stale cue',async()=>withAudio(async()=>{
  const audio=createSurfActionAudio();await audio.unlock();const ctx=Context.latest;audio.update(true);ctx.failResume=true;
@@ -330,7 +330,7 @@ test('rotation announcer starts each milestone immediately, records replay timin
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:Media[]=[];
  class Media{paused=true;volume=1;onended:(()=>void)|null=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments=Object.fromEntries([540,720,900,1080,1260,1440].map(n=>['air-rotation:'+n,{clip:SURF_ACTION_SOUNDS.landing.url,volume:.5}]));
+ const assignments=Object.fromEntries([540,720,900,1080,1260,1440].map(n=>['air-rotation:'+n,{clip:SURF_ACTION_SOUNDS.landing.url as string,volume:.5}]));
  assignments['spin:900']={clip:SURF_ACTION_SOUNDS.highScore.url,volume:1};assignments['trick:backflip']={clip:SURF_ACTION_SOUNDS.rodeo.url,volume:1};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>k===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();

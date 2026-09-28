@@ -13,7 +13,7 @@ test('start cue plays once while bed loops; pause preserves sources, restart rep
   async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}
  }
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async(url:string)=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(url==='start'?1:2)})) as typeof fetch;
+ globalThis.fetch=(async(url:string)=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(url==='start'?1:2)})) as unknown as typeof fetch;
  const audio=createRideAudio('start','loop');
  try{
   await audio.unlock();assert.equal(sources.length,0);
@@ -42,7 +42,7 @@ test('late loading after a cancelled ride cannot start stale audio',async()=>{
   async resume(){}async close(){}
  }
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createRideAudio('start','loop');
  try{audio.update(true,false);const load=audio.unlock();await Promise.resolve();audio.reset();resolve();await load;assert.equal(starts,0);assert.equal(audio.status.ready,true);}
  finally{audio.dispose();globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}

@@ -15,7 +15,7 @@ function scoredHeat(event:TourEvent,match:TourEvent['matches'][number],first:num
  const waves=(scores:number[],side:string)=>scores.map((score,number)=>({...averageJudgeCards([score,score,score,score,score]),id:`${event.id}-${match.id}-${side}-${number}`,number:number+1}));
  heat.entrants[0].waves=waves(first,'a');heat.entrants[1].waves=waves(second,'b');return heat;
 }
-function syntheticCompleteEvent(c:Career,breakId='cloudbreak'){
+function syntheticCompleteEvent(c:Career,breakId:Parameters<typeof startTourEvent>[1]='cloudbreak'){
  const event=startTourEvent(c,breakId,700)!;
  const qfs=event.matches.slice(0,4),qfWinners=qfs.map(match=>match.surfers[1]);
  // Two QF losers tie on total and best wave; roster order must settle them.

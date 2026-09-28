@@ -68,11 +68,11 @@ test('timed mapped strokes reach a forgiving catch window without auto-stand',()
  assert.equal(attempted,true);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.speed>6);assert.ok(f.m.takeoff!.quality>0);
 });
 test('no-input waiting holds world position while the wave closes, and an inward stroke translates the rider',()=>{
- const idle=fixture(),idleEntry=idle.m.takeoff!;stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,crossShore:0});idle.time+=1/120;const x=idle.m.x,z=idleEntry.worldZ!,before=idleEntry.waveDistance;
- for(let i=0;i<15*120&&!idle.m.reason;i++){stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,crossShore:0});idle.time+=1/120;}
+ const idle=fixture(),idleEntry=idle.m.takeoff!;stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,pop:false,crossShore:0});idle.time+=1/120;const x=idle.m.x,z=idleEntry.worldZ!,before=idleEntry.waveDistance;
+ for(let i=0;i<15*120&&!idle.m.reason;i++){stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,pop:false,crossShore:0});idle.time+=1/120;}
  assert.equal(idle.m.x,x);assert.equal(idleEntry.worldZ,z);assert.ok(idleEntry.waveDistance<before);assert.match(idle.m.reason,/Wave passed/);
- const stroke=fixture(),strokeEntry=stroke.m.takeoff!;stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:0,rail:0,crossShore:0});stroke.time+=1/120;const strokeX=stroke.m.x,strokeZ=strokeEntry.worldZ!;
- for(let i=0;i<1*120;i++){stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:1,rail:0,crossShore:1});stroke.time+=1/120;}
+ const stroke=fixture(),strokeEntry=stroke.m.takeoff!;stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:0,rail:0,pop:false,crossShore:0});stroke.time+=1/120;const strokeX=stroke.m.x,strokeZ=strokeEntry.worldZ!;
+ for(let i=0;i<1*120;i++){stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:1,rail:0,pop:false,crossShore:1});stroke.time+=1/120;}
  assert.ok(stroke.m.x>strokeX);assert.ok(strokeEntry.worldZ!>strokeZ);assert.ok(stroke.m.heading<-.4,'board nose follows the inward travel vector');
 });
 test('retry after a no-input miss keeps the chosen drop-off and catches after renewed input',()=>{const first=fixture('jbay',2,'shoulder');paddle(first,15,0);assert.equal(first.m.takeoff!.phase,'missed');assert.match(first.m.reason,/Wave passed/);const retry=catchWave('jbay',22,2,120,'shoulder');assert.equal(retry.m.takeoff!.zoneId,'shoulder');assert.equal(retry.m.takeoff!.phase,'riding');assert.equal(retry.m.reason,'');});

@@ -7,7 +7,7 @@ class Source{buffer:unknown;loop=false;onended:(()=>void)|null=null;stops:number
 class Context{static latest:Context;state='suspended';currentTime=0;destination={};sources:Source[]=[];constructor(){Context.latest=this;}createGain(){return new Gain();}createBufferSource(){const s=new Source();this.sources.push(s);return s;}async decodeAudioData(){return {duration:2};}async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}}
 async function withAudio(run:(audio:ReturnType<typeof createRideFinishAudio>)=>Promise<void>){
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
- globalThis.AudioContext=Context as unknown as typeof AudioContext;globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.AudioContext=Context as unknown as typeof AudioContext;globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createRideFinishAudio(()=>0);
  try{await audio.unlock();await run(audio);}finally{audio.dispose();globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}
 }
@@ -152,8 +152,8 @@ test('muting, hiding, exiting or zero volume cancels spoken scores without repla
 test('wave-to-wave announcement prepares audio when no earlier pointer or keyboard event unlocked it',async()=>{
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch,oldStorage=globalThis.localStorage;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
- globalThis.localStorage={getItem:()=>JSON.stringify(Object.fromEntries(['6','point','7','3'].map(n=>['score-voice:'+n,{clip:'/audio/results/judge-score.mp3',volume:1}])))} as Storage;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
+ globalThis.localStorage={getItem:()=>JSON.stringify(Object.fromEntries(['6','point','7','3'].map(n=>['score-voice:'+n,{clip:'/audio/results/judge-score.mp3',volume:1}])))} as unknown as Storage;
  refreshAudioAssignments();const audio=createRideFinishAudio();
  try{
   assert.equal(await audio.playWaveScore(6.73),true,'confirmed wave must prepare its audio rather than silently lose its only announcement');

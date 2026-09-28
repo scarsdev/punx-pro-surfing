@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BufferGeometry,DoubleSide,Euler,Group,Mesh,NormalBlending,Quaternion,Vector3} from 'three';
+import {BufferAttribute,BufferGeometry,DoubleSide,Euler,Group,Mesh,NormalBlending,Quaternion,Vector3} from 'three';
 import {createAerialState} from './surf-aerial';
 import {BOARD,boardDeck,boardWidth} from './surf-board';
 import {createSuperAirFlames} from './surf-super-air-effects';
@@ -122,10 +122,10 @@ test('simulation-time fire is independent of frame partitioning and holds every 
  direct.update(a,pos,q,1);
  for(let frame=0;frame<=120;frame++)stepped.update(a,pos,q,frame/120);
  assert.deepEqual(snapshot(stepped),snapshot(direct));
- const before=snapshot(stepped),versions=[stepped.mesh.geometry.attributes.position.version,stepped.mesh.geometry.attributes.aLife.version];
+ const before=snapshot(stepped),versions=[(stepped.mesh.geometry.attributes.position as BufferAttribute).version,(stepped.mesh.geometry.attributes.aLife as BufferAttribute).version];
  a.velocity=[-20,50,40];stepped.update(a,new Vector3(90,90,90),identity,1);
  assert.deepEqual(snapshot(stepped),before);
- assert.deepEqual([stepped.mesh.geometry.attributes.position.version,stepped.mesh.geometry.attributes.aLife.version],versions);
+ assert.deepEqual([(stepped.mesh.geometry.attributes.position as BufferAttribute).version,(stepped.mesh.geometry.attributes.aLife as BufferAttribute).version],versions);
  stepped.update(a,pos,q,1.01);assert.notDeepEqual(snapshot(stepped).position,before.position);
  const rootIds=vertices(stepped,0,0);
  for(const i of rootIds)assert.deepEqual(point(stepped,i).toArray(),before.position.slice(i*3,i*3+3));

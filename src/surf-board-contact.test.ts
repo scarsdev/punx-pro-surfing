@@ -100,7 +100,7 @@ test('actual live and V4 replay frames engage the rail through the bottom arc wi
   let wet=0,loaded=0,maxRail=-Infinity,minRail=Infinity,minNose=Infinity,maxLiftStep=0,maxOldStep=0,maxContactStep=0,previous:number|undefined,oldPrevious:number|undefined,previousLoad=0,worst='';
   for(let i=0;i<420;i++){
    const input=authored?demo.update(m,dt):dynamicDemoInput(m);
-   stepDynamicRide(m,input.rail,dt,start+m.age,settings,input.crouch,input.foreAft,'power' in input?input.power:0);
+   stepDynamicRide(m,input.rail,dt,start+m.age,settings,input.crouch,input.foreAft,'power' in input?input.power as number:0);
    animation.update({dt,age:m.age,lean:m.lean,compression:m.compression,power:m.power,grab:m.grab,u:m.u,yawRate:m.yawRate,stanceSign:1,flow:{bank:m.bank,releasing:m.drive.releasing,extension:m.drive.extension,push:m.drive.push}});
    const c=faceContact(m.x,m.u,start+m.age,settings),f=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
    const up=c.normal.clone().applyAxisAngle(f,-m.bank);

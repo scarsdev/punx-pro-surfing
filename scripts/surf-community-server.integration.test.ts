@@ -12,8 +12,8 @@ test('browser client contract runs two independent players through the actual HT
   const dir=await mkdtemp(join(tmpdir(),'breakwater-client-contract-'));
   const {server,flush}=await createCommunityServer({dataFile:join(dir,'data.json'),now:()=>Date.UTC(2026,8,27,12)});
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  t.after(async()=>{server.closeAllConnections();await new Promise<void>(resolve=>server.close(resolve));await flush();await rm(dir,{recursive:true,force:true});});
-  const baseUrl=`http://127.0.0.1:${server.address().port}/community`,aStorage=storage();
+  t.after(async()=>{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await flush();await rm(dir,{recursive:true,force:true});});
+  const baseUrl=`http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}/community`,aStorage=storage();
   const alice=new SurfCommunityClient({baseUrl,storage:aStorage}),bob=new SurfCommunityClient({baseUrl,storage:storage()});
   assert.equal((await alice.health()).verification,'self-reported');
   const a=await alice.register('A'),b=await bob.register('B');assert.notEqual(a.id,b.id);

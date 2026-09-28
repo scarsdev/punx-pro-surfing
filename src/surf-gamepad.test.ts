@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createSurfGamepad,stickAxis,type SurfPad} from './surf-gamepad';
-const pad=():SurfPad=>({index:2,id:'test standard pad',connected:true,mapping:'standard',axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))});
+// Mutable fixture (SurfPad exposes read-only buttons); tests press buttons in place.
+const pad=()=>({index:2,id:'test standard pad',connected:true,mapping:'standard',axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false as boolean,value:0}))}) satisfies SurfPad;
 test('L2 + R2 catches one next wave per full release in both plans, grounded or airborne',()=>{
  for(const plan of ['classic','flow'] as const)for(const airborne of [false,true])for(const first of [6,7]){
   const p=pad(),reader=createSurfGamepad(),read=()=>reader.read([p],true,airborne,plan);

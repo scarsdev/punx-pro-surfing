@@ -58,7 +58,7 @@ test('no stale or impossible warning: original lab, disabled previews, retreat, 
  assert.equal(f.observer.step(f.m,f.arrival-3,f.s,false),null);
  for(const v of [0,-10,NaN]){f.m.velocityAlong=v;assert.equal(tick(),null);}f.m.velocityAlong=10;
  for(const phase of ['flight','launch','landing','wipeout'] as const){f.m.aerial.phase=phase;assert.equal(tick(),null);}f.m.aerial.phase='grounded';
- f.m.reason='Lost balance';assert.equal(tick(),null);f.m.reason=undefined;
+ f.m.reason='Lost balance';assert.equal(tick(),null);f.m.reason='';
  f.m.aerial.transfer='return';assert.equal(tick(),null);f.m.aerial.transfer=undefined;
  f.m.aerial.spentSuperWedges=[`${f.s.profile!.id}:${f.s.profile!.seed}:${f.op.progress}`];assert.equal(tick(),null);f.m.aerial.spentSuperWedges=[];
  f.m.x=f.apex+1;assert.equal(tick(),null);f.m.x=f.apex-30;

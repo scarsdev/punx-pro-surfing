@@ -13,7 +13,7 @@ test('impact schedules all three clips simultaneously once; pause, mute and rest
   async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}
  }
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async(url:string)=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(['hit','song','splash'].indexOf(url)+1)})) as typeof fetch;
+ globalThis.fetch=(async(url:string)=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(['hit','song','splash'].indexOf(url)+1)})) as unknown as typeof fetch;
  const audio=createWipeoutAudio(['hit','song','splash']);
  try{
   await audio.unlock();assert.equal(sources.length,0,'gesture alone does not play');
@@ -43,7 +43,7 @@ test('a slow splash load holds the entire impact cue so no clip starts late',asy
   async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}
  }
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async(url:string)=>{if(url==='splash')await splashReady;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch;
+ globalThis.fetch=(async(url:string)=>{if(url==='splash')await splashReady;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch;
  const audio=createWipeoutAudio(['hit','song','splash']);
  try{
   const loading=audio.unlock();audio.update(true,false);

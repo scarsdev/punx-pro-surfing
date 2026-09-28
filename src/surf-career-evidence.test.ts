@@ -37,6 +37,6 @@ test('ineligible replay/practice evidence does not consume the event ID or grant
 });
 
 test('old saves migrate recent heat IDs into the durable heat ledger',()=>{
- const old=recordSurfEvidence(newCultureCareer(),heat).career;delete old.heatResults;
+ const old=recordSurfEvidence(newCultureCareer(),heat).career;delete (old as Partial<typeof old>).heatResults;
  const restored=readCultureCareer({getItem:()=>JSON.stringify(old)});assert.deepEqual(restored.heatResults,['heat:1']);assert.equal(recordSurfEvidence(restored,heat).career,restored);
 });

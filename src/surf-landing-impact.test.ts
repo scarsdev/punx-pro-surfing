@@ -22,7 +22,7 @@ test('only a successfully banked air qualifies, at completed rotation thresholds
 });
 test('specials never inflate the horizontal rotation displayed by scoring',()=>{
  for(const id of ['mctwist','backflip','madonna','christ'] as const){
-  const moves=[{kind:'special' as const,id,turns:1,timing:'clean' as const}];
+  const moves=[{kind:'special' as const,id,turns:1 as const,timing:'clean' as const}];
   assert.equal(landingRotation(score(540,{moves})),null,`${id} + 540 is not a 900/1080`);
   for(const rotation of LANDING_ROTATIONS)assert.equal(landingRotation(score(rotation,{moves})),rotation);
  }

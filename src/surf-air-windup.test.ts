@@ -60,7 +60,7 @@ test('same launch, faster prepared spin; no added trajectory kick or in-air char
  }
 });
 test('no winding up while paddling/flat, descending, stalled, unarmed or not preparing an air',()=>{
- for(const changes of [{u:.1},{u:.27},{heading:-1},{speed:2},{velocityAcross:0}]){
+ for(const changes of [{u:.1},{u:.27},{heading:-1},{speed:2},{velocityAcross:0}] as Partial<ReturnType<typeof approach>>[]){
   const m=Object.assign(approach(),changes);tryAerialLaunch(m,true,.2,TIME,defaults,undefined,1);
   assert.equal(m.aerial.windup.amount,0);
  }

@@ -21,7 +21,7 @@ const native=(await load(base+body+'/surfer-native.glb')).scene;
 // Reject Studio exports that omit limb joints or corrupt weights before testing IK.
 for(const side of ['L','R'])for(const joint of ['Upperarm','Forearm','Thigh','Calf'])assert(native.getObjectByName(side+'_'+joint) instanceof T.Bone,'Missing weighted limb joint '+side+'_'+joint);
 native.traverse(o=>{if(o instanceof T.SkinnedMesh){const w=o.geometry.getAttribute('skinWeight');for(let i=0;i<w.count;i++){let sum=0;for(let k=0;k<4;k++)sum+=w.getComponent(i,k);assert(Math.abs(sum-1)<.002,'Invalid skin weight sum at '+i);}}});
-function digest(){const h=createHash('sha256');native.traverse(o=>{if(o instanceof T.SkinnedMesh){for(const attr of Object.values(o.geometry.attributes))h.update(Buffer.from(attr.array.buffer));h.update(JSON.stringify(o.skeleton.boneInverses.map(m=>m.toArray())));}});return h.digest('hex');}
+function digest(){const h=createHash('sha256');native.traverse(o=>{if(o instanceof T.SkinnedMesh){for(const attr of Object.values(o.geometry.attributes) as T.BufferAttribute[])h.update(Buffer.from(attr.array.buffer));h.update(JSON.stringify(o.skeleton.boneInverses.map(m=>m.toArray())));}});return h.digest('hex');}
 const originalDigest=digest();
 const human=createHumanoidPopup((await load(base+'surfer-prototype/Superhero_Male_FullBody.gltf')).scene);
 const frame=new T.Group();frame.add(human.root);human.root.position.y=-.017;

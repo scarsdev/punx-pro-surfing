@@ -23,7 +23,7 @@ test('shader patch preserves the existing skin hook and inserts roughness detail
  material.onBeforeCompile=shader=>{shader.fragmentShader+='\n// existing skin tint';};
  applySurferLighting(mesh,true);applySurferLighting(mesh,true);
  const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};
- material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ material.onBeforeCompile(shader as unknown as T.WebGLProgramParametersWithUniforms,{} as T.WebGLRenderer);
  assert.ok(shader.fragmentShader.includes('// existing skin tint'));
  assert.equal(shader.fragmentShader.split('float surfaceVariation=').length,2);
  assert.ok(shader.vertexShader.includes('vSurferSurface=position;'));

@@ -41,7 +41,7 @@ test('grab switching releases first, pause freezes, and only a visible held grab
  const a=createAerialGrab();for(let i=0;i<40;i++)stepAerialGrab(a,'indy',true,DT);
  assert.equal(a.weight,1);assert.deepEqual(a.performed,['indy']);
  const before=structuredClone(a);stepAerialGrab(a,'nose',true,0);assert.deepEqual(a,before);
- let sawRelease=false;for(let i=0;i<60;i++){stepAerialGrab(a,'nose',true,DT);if(a.weight===0)sawRelease=true;if(a.id==='nose')assert.ok(sawRelease);}
+ let sawRelease=false;for(let i=0;i<60;i++){stepAerialGrab(a,'nose',true,DT);if((a.weight as number)===0)sawRelease=true;if(a.id==='nose')assert.ok(sawRelease);}
  assert.equal(a.id,'nose');assert.equal(a.weight,1);assert.deepEqual(a.performed,['indy','nose']);
  for(let i=0;i<20;i++)stepAerialGrab(a,'nose',false,DT);assert.equal(a.weight,0);assert.equal(a.id,null);
 });

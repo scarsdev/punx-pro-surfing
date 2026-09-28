@@ -34,7 +34,7 @@ Promise.all([loader.loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.
  if(closed)return;
  const longClips=[...original.animations.filter(c=>c.name!=='PowerCarve'),...extended.animations];
  for(const clips of [gestureStudy?longClips:original.animations,longClips]){
-  const frame=new T.Group(),human=createHumanoidPopup(clone(model.scene)),board=createSurfBoard();scene.add(frame);frame.add(board.root,human.root);human.root.scale.z=-1;
+  const frame=new T.Group(),human=createHumanoidPopup(clone(model.scene) as T.Group),board=createSurfBoard();scene.add(frame);frame.add(board.root,human.root);human.root.scale.z=-1;
   const animation=createV4Animation(human.model,clips),feet=createV4FootContact(human.model,frame),duration=clips.find(c=>c.name==='PowerCarve')!.duration;
   cases.push({frame,human,animation,feet,board,duration,gesture:gestureStudy&&cases.length===1?createPowerCarvePose(human):undefined,gestureTime:0,gaze:gestureStudy&&cases.length===1?createSurfTurnGaze(human,scene):undefined});
  }

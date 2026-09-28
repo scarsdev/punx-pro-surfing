@@ -42,7 +42,7 @@ test('variant cue pool never overlaps clips and avoids an immediate repeat',asyn
  class Source {buffer:{duration:number}|undefined;loop=false;onended:(()=>void)|null=null;connect(){}disconnect(){}start(){starts.push({});}stop(){}}
  class Context {state='suspended';destination={};createGain(){return {gain:{value:1},connect(){},disconnect(){}};}createBufferSource(){return new Source();}async decodeAudioData(){return {duration:2};}async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}}
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createBarrelVariantAudio(['one','two'],{random:()=>0});
  try{
   audio.update(true,false);await audio.unlock();assert.equal(audio.status.selectedUrl,'one');assert.equal(audio.status.starts,1);
@@ -56,7 +56,7 @@ test('world-tour results choose the supplied island bed as an alternate without 
  class Source{buffer:{url:string}|undefined;loop=false;onended:(()=>void)|null=null;stopped=false;connect(){}disconnect(){}start(){}stop(){this.stopped=true;}}
  class Context{static latest:Context;state='suspended';currentTime=0;destination={};sources:Source[]=[];constructor(){Context.latest=this;}createGain(){return {gain:new Param(),connect(){},disconnect(){}};}createBufferSource(){const source=new Source();this.sources.push(source);return source;}async decodeAudioData(data:ArrayBuffer){return {duration:2,url:new TextDecoder().decode(data)};}async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}}
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async(input:RequestInfo|URL)=>({ok:true,arrayBuffer:async()=>new TextEncoder().encode(String(input)).buffer})) as typeof fetch;
+ globalThis.fetch=(async(input:RequestInfo|URL)=>({ok:true,arrayBuffer:async()=>new TextEncoder().encode(String(input)).buffer})) as unknown as typeof fetch;
  const audio=createRideFinishAudio(()=>.999,{resultsIslandUrls:[FINISH_SOUNDS.island.url,EXTRA_AUDIO.resultsWorldTour]});
  try{
   await audio.unlock();const session={};audio.setView({session,stage:'judges',revealed:1,worldTour:true},0);

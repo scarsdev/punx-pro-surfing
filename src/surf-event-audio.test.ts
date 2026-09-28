@@ -24,7 +24,7 @@ async function withAudio(run:(h:{audio:ReturnType<typeof createRideAudio>;contex
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  class MockContext extends Context {}
  globalThis.AudioContext=MockContext as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createRideAudio('ride-start','ride-loop',{launchUrl:'launch',windUrl:'wind'});
  // Unlock without an active ride: loading alone must never make sound.
  const ready=audio.unlock();const context=Context.latest;
@@ -121,7 +121,7 @@ test('disposing during load prevents late sources and closes the audio context',
 test('heartbeat loops only in the barrel, shares mute semantics, and restarts cleanly on a new ride',async()=>{
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createBarrelAudio('heartbeat',{loop:true,volume:.28});
  try {
   await audio.unlock();const ctx=Context.latest;assert.equal(ctx.sources.length,0);
@@ -142,7 +142,7 @@ test('heartbeat loops only in the barrel, shares mute semantics, and restarts cl
 test('failed aerial asset load reports an error and retries without partial or duplicate sources',async()=>{
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;let fail=true;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async(url:string)=>({ok:!(url==='wind'&&fail),status:404,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async(url:string)=>({ok:!(url==='wind'&&fail),status:404,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createRideAudio('start','bed',{launchUrl:'launch',windUrl:'wind'});
  try {
   audio.update(true,false,true);await audio.unlock();
@@ -176,7 +176,7 @@ test('real wave approach, release, flight and surface landing produce exactly on
 test('actual barrel coverage starts heartbeat; a clean exit stops it without a false retrigger',async()=>{
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createBarrelAudio('heartbeat',{loop:true,volume:.28});
  try {
   await audio.unlock();const time=26.125,dt=1/120,b=createBarrelState();

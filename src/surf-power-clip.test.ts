@@ -27,7 +27,8 @@ test('4.4s bake preserves every source binding and interpolated pose at doubled 
  const byName=new Map(a.tracks.map(t=>[t.name,t]));
  for(const track of b.tracks){
   const original=byName.get(track.name);assert.ok(original,track.name);assert.equal(track.times.length,265);
-  const source=original.createInterpolant(),baked=track.createInterpolant();
+  // createInterpolant exists at runtime but is missing from @types/three.
+  const source=(original as unknown as {createInterpolant():import('three').Interpolant}).createInterpolant(),baked=(track as unknown as {createInterpolant():import('three').Interpolant}).createInterpolant();
   for(let f=0;f<=264;f++){
    const t=f/60,x=source.evaluate(t/2),y=baked.evaluate(t);
    if(track.name.endsWith('.quaternion'))assert.ok(new Quaternion().fromArray(x).normalize().angleTo(new Quaternion().fromArray(y).normalize())<.001,track.name);

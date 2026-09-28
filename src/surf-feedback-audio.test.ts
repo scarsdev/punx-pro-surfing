@@ -27,7 +27,7 @@ class Context {
 async function withAudio(run:()=>Promise<void>,fetcher?:typeof fetch){
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;Context.all=[];
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  try{await run();}finally{globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}
 }
 
@@ -105,7 +105,7 @@ test('late load never speaks stale praise; failed load retries and disposal prev
   }finally{audio.dispose();}
   const cancelled=createSurfPraiseAudio(['voice']);const loading=cancelled.unlock();cancelled.dispose();await loading;
   assert.equal(cancelled.status.starts,0);assert.equal(Context.all.at(-1)!.state,'closed');
- },(async()=>{await loaded;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch);
+ },(async()=>{await loaded;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
 });
 
 test('stale queued praise expires instead of playing long after the move',async()=>withAudio(async()=>{

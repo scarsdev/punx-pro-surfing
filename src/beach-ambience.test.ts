@@ -26,7 +26,7 @@ const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 async function withAudio(run:()=>Promise<void>,fetcher?:typeof fetch){
  const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch;
  globalThis.AudioContext=Context as unknown as typeof AudioContext;
- globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=fetcher??(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  try{await run();}finally{globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}
 }
 
@@ -89,7 +89,7 @@ test('failed loads report an error and a gesture retries; repeated unlocks share
   const audio=createBeachAmbience({seed:7,random:()=>0});
   await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,6);assert.equal(audio.status.ready,false);assert.match(audio.status.error,/404/);
   fail=false;await audio.unlock();assert.equal(audio.status.ready,true);assert.equal(audio.status.error,'');audio.dispose();
- },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch);
+ },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
 });
 
 test('blocked resume waits for a gesture rather than retrying every frame',async()=>withAudio(async()=>{
@@ -111,5 +111,5 @@ test('disposal during playback or a pending load prevents lingering sources',asy
  await withAudio(async()=>{
   const audio=createBeachAmbience({seed:7,random:()=>0}),pending=audio.unlock();await flush();audio.dispose();finish();await pending;
   assert.equal(audio.status.ready,false);assert.equal(Context.latest.sources.length,0);
- },(async()=>{await gate;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as typeof fetch);
+ },(async()=>{await gate;return {ok:true,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
 });

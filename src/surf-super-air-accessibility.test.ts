@@ -27,7 +27,7 @@ function run(id:BreakId,hz:number,count:number,lateFifth=false,heading=-.28,cont
  const reader=createSurfGamepad();let fired=0,previousHeld=false,launches=0,warning=false,risk=false;
  for(let f=0;f<hz*10&&!m.reason;f++){
   const a=m.aerial,t=a.trick,inAir=a.phase==='launch'||a.phase==='flight';
-  let press=inAir&&a.flightTime>.12&&!previousHeld&&(t.phase==='idle'||t.phase==='caught')&&fired<count;
+  let press:boolean=inAir&&a.flightTime>.12&&!previousHeld&&(t.phase==='idle'||t.phase==='caught')&&fired<count;
   if(fired===4&&lateFifth)press=press&&(a.remainingTime??10)<.30;
   if(t.completed?.length===4&&t.phase==='caught')warning=airTrickCue(t).label.includes('RISK');
   if(press)fired++;

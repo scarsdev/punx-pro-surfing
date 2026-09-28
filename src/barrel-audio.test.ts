@@ -17,7 +17,7 @@ test('barrel cue plays once per entry, pauses, mutes, stops, and recovers after 
   async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}
  }
  globalThis.AudioContext=FakeContext as unknown as typeof AudioContext;
- globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as typeof fetch;
+ globalThis.fetch=(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})) as unknown as typeof fetch;
  const audio=createBarrelAudio('/audio/barrel-entry.mp3');
  try {
   audio.update(true,false);assert.equal(audio.status.starts,0,'no playback before gesture unlock');

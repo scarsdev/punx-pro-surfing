@@ -8,7 +8,6 @@ import {createV4Animation} from '../src/surf-v4-animation';
 import {createV4FootContact} from '../src/surf-v4-contact';
 import {createV4DrivePose} from '../src/surf-v4-drive-pose';
 import {boardRidingSurface} from '../src/surf-board';
-import {placeV4Stance} from '../src/surf-v4-stance';
 
 async function fixture(){
  if(typeof ProgressEvent==='undefined')Object.assign(globalThis,{ProgressEvent:class{}});
