@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
-import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
+import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
 export function crestEmission(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
  const state=waveLifecycle(time,s),d=peelPosition(state.peelTime,s)-x,b=barrelDimensions(s,x);
  const settled=smooth(.96,1,state.breaking)*smooth(b.contact,b.closure,d);
- const tip=sampleTravellingWave(x,4/7,time,s),roof=sampleTravellingWave(x,5/7,time,s);
+ const column=travellingWaveColumn(x,time,s,state),tip=sampleTravellingWaveAt(column,4/7),roof=sampleTravellingWaveAt(column,5/7);
  // The first 30 m ahead of the pocket feathers gently from its leading edge.
  // Behind the pocket retain launch spray, then hand over to impact whitewater.
  const drop=(roof[1]-tip[1])/localWaveSettings(s,x).height;

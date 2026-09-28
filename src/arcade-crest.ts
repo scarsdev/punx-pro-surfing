@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {barrelDimensions,peelPosition,smooth,waveLifecycle,sampleTravellingWave,waveOpportunity,type WaveSettings} from './wave';
+import {barrelDimensions,peelPosition,smooth,waveLifecycle,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,waveOpportunity,type WaveSettings} from './wave';
 import {CALM,type WindVector} from './wind';
 import {crestEmission,lipSprayAnchor} from './crest-spray';
 
@@ -29,7 +29,7 @@ export function featherHeightScale(aheadMetres:number){return .3+.7*Math.exp(-.0
 export function leadingLipActivity(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
  const state=waveLifecycle(time,s),ahead=x-peelPosition(state.peelTime,s);
- const lower=sampleTravellingWave(x,1.42/7,time,s),mid=sampleTravellingWave(x,1.58/7,time,s),upper=sampleTravellingWave(x,1.74/7,time,s);
+ const column=travellingWaveColumn(x,time,s,state),lower=sampleTravellingWaveAt(column,1.42/7),mid=sampleTravellingWaveAt(column,1.58/7),upper=sampleTravellingWaveAt(column,1.74/7);
  const slope=Math.max(Math.abs(mid[1]-lower[1])/Math.max(.001,Math.abs(mid[2]-lower[2])),
   Math.abs(upper[1]-mid[1])/Math.max(.001,Math.abs(upper[2]-mid[2])));
  const wall=smooth(.45,.7,slope),shoulder=(.2+.3*smooth(.7,3,slope))*wall;

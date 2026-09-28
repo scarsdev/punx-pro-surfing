@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {createExteriorImpact} from './barrel-exterior-impact';
 import {CALM,windDrift,type WindVector} from './wind';
 import {foamRadianceGLSL} from './foam';
-import {barrelDimensions,localWavePitch,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,smooth,type WaveSettings} from './wave';
+import {barrelDimensions,localWavePitch,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,type WaveSettings} from './wave';
 
 export const splashLead=(s:WaveSettings)=>Math.max(1,Math.min(3,s.height*.5));
 
@@ -29,8 +29,7 @@ export function impactFanProfile(behind:number,depth:number){
 export function impactAnchor(behind:number,time:number,s:WaveSettings){
  const state=waveLifecycle(time,s);
  const x=peelPosition(state.peelTime,s)-barrelDimensions(s).contact-behind,b=barrelDimensions(s,x);
- const tip=sampleTravellingWave(x,3/7,time,s);
- const front=sampleTravellingWave(x,.19,time,s);
+ const column=travellingWaveColumn(x,time,s,state),tip=sampleTravellingWaveAt(column,3/7),front=sampleTravellingWaveAt(column,.19);
  const collapsed=smooth(b.depth,b.depth+b.closureLength,behind);
  return [x,tip[1]+(front[1]-tip[1])*collapsed,tip[2]+(front[2]-tip[2])*collapsed] as const;
 }
@@ -86,6 +85,10 @@ export function createWhitewater(){
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
  const exterior=createExteriorImpact(material.uniforms.foamTint);mesh.add(exterior.mesh);
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
+ // Per-particle seeds never change; hashing four sines per particle per frame was a third of
+ // this update's CPU time. Float64 storage keeps the values bit-identical.
+ const hashes=new Float64Array(count*4);
+ for(let i=0;i<count;i++){hashes[i*4]=random(i+1);hashes[i*4+1]=random(i+7001);hashes[i*4+2]=random(i+14001);hashes[i*4+3]=random(i+21001);}
  function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false){
   material.uniforms.mistStyle.value=mistStyle;
   material.uniforms.enhanced.value=enhanced?1:0;
@@ -101,15 +104,14 @@ export function createWhitewater(){
   // An open turning wall is not a landed curtain. Keep distant collapsed
   // whitewater, but don't explode billows from its still-elevated lip.
   const aeration=anchors.map((a,j)=>s.profile?Math.max(smooth(.64,.94,localWavePitch(s,a[0])),smooth(barrelDimensions(s,a[0]).depth,barrelDimensions(s,a[0]).depth+8,behindAt(j))):1);
-  const bodyAnchors=Array.from({length:7},(_,band)=>Array.from({length:anchorCount},(_,j)=>{
-   const x=peelPosition(state.peelTime,s)-b.contact-behindAt(j);
-   return sampleTravellingWave(x,.19+band*.075,time,s);
-  }));
+  // One wave column per anchor, shared by the seven body bands (bit-identical to sampling each band).
+  const bodyColumns=Array.from({length:anchorCount},(_,j)=>travellingWaveColumn(peelPosition(state.peelTime,s)-b.contact-behindAt(j),time,s,state));
+  const bodyAnchors=Array.from({length:7},(_,band)=>bodyColumns.map(column=>sampleTravellingWaveAt(column,.19+band*.075)));
   const landed=smooth(.96,1,state.breaking);
   mesh.visible=landed>0;material.uniforms.pixelScale.value=pixelScale;
   material.uniforms.foamTime.value=time;
   for(let i=0;i<count;i++){
-   const a=random(i+1),r=random(i+7001),q=random(i+14001),v=random(i+21001);
+   const a=hashes[i*4],r=hashes[i*4+1],q=hashes[i*4+2],v=hashes[i*4+3];
    kinds[i]=enhanced?(i<count*.08?1:i%4===0?1:0):(i>=count*.65?(i%4===0?1:0):(i%3===0?0:1));
    const spray=kinds[i]===1,age=(time*(spray?1.15:1.05)+a)%1;
    // Peak at landing, a strong declining 20 m zone, then a long rolling wake.
@@ -211,7 +213,7 @@ export function createWhitewater(){
   }
   // Fine airborne droplets entrain more readily than dense rolling foam.
   if(wind[0]!==0||wind[1]!==0)for(let i=0;i<count;i++){
-   const spray=kinds[i]===1,age=(time*(spray?1.15:1.05)+random(i+1))%1;
+   const spray=kinds[i]===1,age=(time*(spray?1.15:1.05)+hashes[i*4])%1;
    const travel=windDrift(age,spray?.65:.08);
    positions[i*3]+=wind[0]*travel;positions[i*3+2]+=wind[1]*travel;
   }
