@@ -81,6 +81,8 @@ test('all grades use real catch/landing/ride-out on both breaks; one perfect che
  for(const hz of [60,120])for(const breakId of ['cloudbreak','jbay'] as const)for(const id of ids)for(const timing of ['sloppy-early','clean','perfect','sloppy-late'] as AirTrickDemoTiming[]){
   const s={...ridingDefaults,profile:createBreakProfile(breakId)},setup=superAirPracticeSetup(s)!;
   const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.trick.catchMode='manual';
+  // Super-air practice fills the Flowmeter (main.ts); since Flowmeter gating superAirReady defaults to false.
+  m.aerial.superAirReady=true;
   const score=createSurfScoring(),events:TrickScore[]=[];let cheers=0,landedAt=0;
   for(let i=0;i<hz*8&&!m.reason&&!events.some(e=>e.kind==='air');i++){
    const before=aerialSoundSnapshot(m.aerial);

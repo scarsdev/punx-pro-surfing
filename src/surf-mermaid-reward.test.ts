@@ -52,7 +52,8 @@ test('blocked storage does not prevent earning or applying a skill during the se
 });
 test('Grace slows only special progression by exactly 10%, leaving angular catch limits unchanged',()=>{
  for(const id of ['backflip','rodeo','christ','shoveit'] as AirTrickId[]){
-  const normal=createAirTrick(),grace=createAirTrick();
+  // Auto catch became the default in the achievable-airs pass (fixed-duration moves); Grace applies to Manual release timing.
+  const normal=createAirTrick(false,'manual'),grace=createAirTrick(false,'manual');
   for(let i=0;i<60;i++){
    stepAirTrick(normal,{id,held:true},dt,1,4,false);stepAirTrick(grace,{id,held:true},dt,1,4,true);
   }

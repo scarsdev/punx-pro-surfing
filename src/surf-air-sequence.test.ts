@@ -373,6 +373,8 @@ function fly(breakId: BreakId, hz: number, plan: readonly SpecialPlan[], options
   assert.ok(setup);
   const ride = startDynamicRide(setup.time, settings);
   Object.assign(ride, setup);ride.aerial.trick.catchMode='manual';
+  // The file-level startDynamicRide wrapper (added with Flowmeter gating) fills the meter; an ordinary air must not.
+  if (options.normal) ride.aerial.superAirReady = false;
   assert.equal(ride.aerial.phase, 'grounded');
   assert.equal(ride.aerial.charge, 0);
   assert.equal(ride.aerial.superAir, null);

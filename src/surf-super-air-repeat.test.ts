@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Quaternion,Vector3} from 'three';
 import {createSurfScoring,scoreAir,type AirPerformance} from './surf-scoring';
+import {formulaPoints} from './surf-score-formula';
 import {createFlowmeter} from './surf-flowmeter';
 import {superAirAirtimeScale,superAirFlameIntensity} from './surf-super-air';
 import {createAerialState,tryAerialLaunch} from './surf-aerial';
@@ -120,7 +121,9 @@ for(const mode of ['auto','manual'] as const)test(`second-air multiplier is capt
  const wait=mode==='auto'?0:89;
  for(let i=0;i<wait;i++){assert.equal(tick().length,0);assert.equal(score.total,0);}
  const events=tick();assert.equal(events.length,1);assert.equal(events[0].multiplier,3);assert.equal(events[0].status,'banked');
- const base=scoreAir({...airPerformance,holds:{}});assert.ok(Math.abs(events[0].points-3*base.points)<=2);
+ // Since the scoring-refinement pass live airs bank formula factors from ride telemetry (commitment, speed/power/flow),
+ // so compare against this flight's own factors (as surf-super-air.test.ts does) rather than the static fixture.
+ const base=scoreAir({...airPerformance,holds:{}});assert.equal(events[0].factors?.difficulty,base.basis?.difficulty);assert.equal(events[0].points,Math.round(formulaPoints(events[0].factors!)*3));
  const total=score.total;m.reason='Later wipeout';tick();assert.equal(score.total,total);assert.equal(tick().length,0);
 });
 test('bailing a second Super Air loses its entire provisional ×3 score',()=>{

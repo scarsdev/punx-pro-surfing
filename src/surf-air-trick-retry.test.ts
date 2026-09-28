@@ -119,6 +119,8 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
  const s=normal?defaults:{...ridingDefaults,profile:createBreakProfile(breakId)};
  const setup=normal?{time:26.125,x:startDynamicRide(26.125,s).x,u:.202,speed:8.8,heading:1.05,course:1.05,velocityAlong:8.8*Math.cos(1.05),velocityAcross:8.8*Math.sin(1.05)}:superAirPracticeSetup(s,24)!;
  const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.trick.catchMode='manual';
+ // Super-air practice fills the Flowmeter (main.ts); since Flowmeter gating superAirReady defaults to false.
+ m.aerial.superAirReady=!normal;
  const score=createSurfScoring(),events:TrickScore[]=[],trace:number[][]=[];
  const prior=startDynamicRide(setup.time,s);
  Object.assign(prior,{u:.18,bank:.5,pressure:.8,speed:12,heading:0,course:0});

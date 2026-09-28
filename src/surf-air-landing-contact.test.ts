@@ -12,7 +12,8 @@ import {boardDeck} from './surf-board';
 
 test('J-Bay backflip keeps the deck on the water throughout assisted landing and ride-out',t=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'document');
- Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){},fillStyle:''})})}});
+ // The 28 Sep wake-rail-exit rail curls load their atlas through THREE.TextureLoader whenever a document exists, so the stub needs an <img>.
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElementNS:()=>({style:{},addEventListener(){},removeEventListener(){}}),createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){},fillStyle:''})})}});
  const lab=createSurferLab();
  try{
   const s={...ridingDefaults,height:3,profile:createBreakProfile('jbay',1,700,0)},setup=superAirPracticeSetup(s)!,m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.superAirReady=true;

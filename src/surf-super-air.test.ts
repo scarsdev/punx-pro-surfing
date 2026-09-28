@@ -13,12 +13,12 @@ import {createSuperAirFlames} from './surf-super-air-effects';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 
 const DT=1/120;
-function fixture(id:'cloudbreak'|'jbay'='cloudbreak',seed=1){
+function fixture(id:'cloudbreak'|'jbay'='cloudbreak',seed=1,heading=1.05){
  const s:WaveSettings={...ridingDefaults,profile:createBreakProfile(id,seed)};
  const opportunity=breakOpportunities(s.profile!).find(e=>e.kind==='air')!;
  const x=breakPosition(s.profile!,opportunity.progress),time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile!,x-5,s.speed);
- const approach:SuperAirApproach={x,u:.242,speed:12,across:10,heading:1.05,course:1.05,charge:.45,releaseAge:DT};
- const m=startDynamicRide(time,s);m.aerial.trick.catchMode='manual';Object.assign(m,{x,u:approach.u,speed:12,heading:1.05,course:1.05,velocityAcross:12*Math.sin(1.05),velocityAlong:12*Math.cos(1.05)});
+ const approach:SuperAirApproach={x,u:.242,speed:12,across:10,heading,course:heading,charge:.45,releaseAge:DT};
+ const m=startDynamicRide(time,s);m.aerial.trick.catchMode='manual';Object.assign(m,{x,u:approach.u,speed:12,heading,course:heading,velocityAcross:12*Math.sin(heading),velocityAlong:12*Math.cos(heading)});
  m.aerial.wasHeld=true;m.aerial.charge=.45;
  return {s,opportunity,x,time,approach,m};
 }
@@ -51,7 +51,9 @@ test('physical launch gets bounded lift once; holding at a qualified ramp now la
 });
 test('super air uses ballistic flight and the existing swept landing solver',t=>{
  for(const id of ['cloudbreak','jbay'] as const){
-  const f=fixture(id);assert.ok(tryAerialLaunch(f.m,false,DT,f.time,f.s));
+  // The falling lip is solid since the immediate-lip-wipeout pass: a 1.05 rad launch comes down on it
+  // (why Cloudbreak practice moved to 1.10). 1.12 rad lands on the face at both breaks (1.10-1.20 all clear).
+  const f=fixture(id,1,1.12);assert.ok(tryAerialLaunch(f.m,false,DT,f.time,f.s));
   let peak=0;
   for(let i=0;i<500&&['launch','flight'].includes(f.m.aerial.phase);i++){
    const y=f.m.aerial.position[1],vy=f.m.aerial.velocity[1];stepAerial(f.m,0,DT,f.time+f.m.age,f.s);
