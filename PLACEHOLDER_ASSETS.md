@@ -1,0 +1,17 @@
+# Placeholder and third-party assets: clear before any public build
+
+These are fine for private prototyping. Before anything is distributed (a public demo,
+store build or trailer), each needs a licence or a replacement. Recorded 28 Sep 2026. This is
+an inventory, not legal advice.
+
+| Asset | Where | Status | Action before release |
+| --- | --- | --- | --- |
+| Street Fighter II / Alpha / III / IV music and QSound logo (10 tracks, including the Kanzuki stage and Ryu's theme) | `public/audio/extra/`, `public/audio/music/extra/` | Commercial game soundtrack (Capcom) | Replace with original or licensed music |
+| Commercial songs (e.g. Boards of Canada, Air "Alone in Kyoto", Armand Hammer) | `public/audio/music/` | Commercial recordings | License them or replace them |
+| Uploaded surf films (e.g. a Kelly Slater film, "raw irons") | `public/audio/user-library/*.mp4` (not in git, not in builds) | Third-party films | Keep them out of builds (now the default) and don't use them in shipped screens |
+| Kelly Slater likeness and name (player select, "kelly" pilots) | `public/assets/characters/kelly-slater/`, `kelly-select-pose.ts`, debug/kelly | The mesh is CC0 (MakeHuman), but a real athlete's name and likeness need their permission | Get a likeness agreement or switch to an original character |
+| Real surf breaks and locations | break profiles, scenery, names | Place names are generally usable. Real contest, brand and venue marks are not. | Avoid event and brand marks |
+| Location photographs (Cloudbreak "Colombo" credit, Teahupoʻo water-level photo) | `public/assets/coast-photos/` (`sources.json`) | User-supplied third-party photos | Get the photographer's licence or replace with the generated/own panoramas |
+| AI-generated panoramas | `public/assets/coast-photos/*-panorama.png` | Generated in-session | Check the image tool's terms for commercial use |
+| Quaternius Universal Base Characters (free tier) | `public/assets/surfer-prototype/`, `surfer-v4/`, `tavarua-cc/` | Licence files included | Keep the licence files with builds |
+| ocean-simulation (MIT), ShoreBreak, Clearwater code | `src/vendor/`, see `THIRD_PARTY_NOTICES/` | Notices present | Ship the notices |
