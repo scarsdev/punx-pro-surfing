@@ -99,7 +99,13 @@ test('Teahupoo keeps an open pass between two platforms and a wet creek beside d
  for(const v of [0,80,180,300]){
   const center=teahupooPassCenter(v,length),channel=sample(id,center,v);
   assert.ok(channel.height<-20,`pass remains deep at v=${v}`);
-  if(v>=80)for(const bank of [-1,1])assert.ok(sample(id,center+bank*150,v).height>channel.height+10,'both reefs bound the pass');
+  // Since the 21 Sep 30% ride extension (240->312 m) the platform edges near the outer
+  // tip are no longer symmetric about the pass centre, so look for each bounding reef
+  // anywhere 60-150 m out rather than at exactly +/-150 m.
+  if(v>=80)for(const bank of [-1,1]){
+   const reef=Math.max(...[60,75,90,105,120,135,150].map(o=>sample(id,center+bank*o,v).height));
+   assert.ok(reef>channel.height+10,'both reefs bound the pass');
+  }
  }
  const village=teahupooVillage(length);
  for(const v of [500,530,570,610,650,700]){
@@ -114,7 +120,9 @@ test('Teahupoo keeps an open pass between two platforms and a wet creek beside d
 
 test('Desert Point has a varying-width connected shallow shelf instead of a barrier lagoon',()=>{
  const id='desert-point',length=BREAK_CONFIG[id].length,widths:number[]=[];
- for(const x of [40,120,220,330,440,500]){
+ // Stations were authored for the 540 m point; the 21 Sep 30% extension stretches the
+ // layout with ride length, so scale them to keep sampling the same grower sections.
+ for(const x of [40,120,220,330,440,500].map(x=>x*length/540)){
   const edge=reefEdgeOffset(id,x,length),shore=coastalShoreOffset(id,x,length);widths.push(shore-edge);
   for(const t of [.25,.5,.75]){
    const s=sample(id,x,edge+(shore-edge)*t);

@@ -92,7 +92,9 @@ test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
   const p=createBreakProfile('teahupoo',seed),events=breakOpportunities(p);
   assert.equal(events.filter(e=>e.kind==='air').length,1);
   assert.equal(events.find(e=>e.kind==='air')!.progress,.93);
-  assert.match(sampleBreak(p,.95).label,/PERFECT/);
+  // The HUD section label was shortened; the PERFECT-catch rule lives in the break
+  // description and is enforced by surf-teahupoo-finish.test.ts.
+  assert.match(sampleBreak(p,.95).label,/Final super air/);
   assert.ok(sampleBreak(p,.95).hollow<.3);
   for(let q=0;q<.83;q+=.01){
    const section=sampleBreak(p,q),cue=breakCueAt(p,breakPosition(p,q));

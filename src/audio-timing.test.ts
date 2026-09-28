@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {audioTiming,playTimedMedia,validAudioOffset} from './audio-timing';
-import {createFlowDrainTiming,FLOW_DRAIN_TIME,createFlowFullCue,createFlowTransferTiming,FLOW_ABSORB_AT} from './surf-flowmeter-timing';
+import {createFlowDrainTiming,FLOW_DRAIN_TIME,createFlowFullCue,createFlowTransferTiming,FLOW_ABSORB_AT,FLOW_SCORE_READ} from './surf-flowmeter-timing';
 
 test('instant cues delay positive offsets or skip negative clip lead-in',()=>{
  assert.deepEqual(audioTiming(-1),{delay:0,seek:1});assert.deepEqual(audioTiming(.7),{delay:.7,seek:0});assert.deepEqual(audioTiming(),{delay:0,seek:0});
@@ -18,9 +18,12 @@ test('positive orb offset does not delay energy absorption; pausing freezes pend
  for(let i=0;i<100;i++)assert.deepEqual(flight.update(0),{absorb:false,cue:false});
  assert.deepEqual(flight.update(.49),{absorb:false,cue:false});assert.deepEqual(flight.update(.01),{absorb:false,cue:true});assert.equal(flight.done,true);
 });
-test('extreme early cues clamp to combo bank and reduced motion never adds a visual wait',()=>{
+test('extreme early cues clamp to combo bank and reduced motion keeps only a brief straight transfer',()=>{
  const early=createFlowTransferTiming(-3);assert.deepEqual(early.update(0),{absorb:false,cue:false});assert.deepEqual(early.update(.01),{absorb:false,cue:true});
- const reduced=createFlowTransferTiming(-1,true);assert.deepEqual(reduced.update(.01),{absorb:true,cue:true});assert.equal(reduced.done,true);
+ // Since 23 Sep reduced motion keeps a short score-to-gauge transfer (FLOW_SCORE_READ+.24 s);
+ // only the long liquid curl and letter melt are dropped (surf-flowmeter-timing.ts).
+ const reduced=createFlowTransferTiming(-1,true);assert.deepEqual(reduced.update(.01),{absorb:false,cue:true});assert.equal(reduced.done,false);
+ assert.deepEqual(reduced.update(FLOW_SCORE_READ+.24-.01),{absorb:true,cue:false});assert.equal(reduced.done,true);
 });
 class Media extends EventTarget {readyState=1;duration=8;currentTime=0;plays=0;paused=true;load(){}play(){this.plays++;this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
 test('delayed HTML playback fires once and can be cancelled before its deadline',t=>{
