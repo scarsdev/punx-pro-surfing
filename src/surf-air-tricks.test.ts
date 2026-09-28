@@ -66,7 +66,7 @@ test('ground-held modifiers cannot trigger on takeoff; low clearance, pause and 
 });
 function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',failure?:'early'|'held',dt=DT,grace=false){
  const s={...ridingDefaults,profile:createBreakProfile(breakId)},setup=superAirPracticeSetup(s)!;
- const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.trick.catchMode='manual';m.aerial.mermaidGrace=grace;const score=createSurfScoring(),events:TrickScore[]=[];
+ const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.superAirReady=true;m.aerial.trick.catchMode='manual';m.aerial.mermaidGrace=grace;const score=createSurfScoring(),events:TrickScore[]=[];
  let landedAt:number|null=null,bankedAt:number|null=null,maxRotation=0;
  const reader=createSurfGamepad();
  const binding=airTrickBinding(id);

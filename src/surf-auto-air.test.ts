@@ -57,9 +57,13 @@ test('auto signatures extend while held and release for the landing; buffered se
  assert.deepEqual(chain.completed?.map(x=>x.id),['varial','christ']);assert.notEqual(chain.multi,true);
 });
 
+// Since the 20 Sep immediate-lip-wipeout pass the falling lip is solid. A 1.05 rad
+// launch on the default wave comes down onto it (the same reason Cloudbreak practice
+// moved to 1.10). 1.13 rad clears it with margin (1.12-1.15 all land cleanly).
+const BASIC_HEADING=1.13;
 function fly(id:AirTrickId,breakId:BreakId|'basic',hz:number,gesture:'tap'|'hold'|'prelaunch'|'button-first'='tap',followThrough=true,forcedSpin=0){
  const dt=1/hz,s=breakId==='basic'?defaults:{...ridingDefaults,profile:createBreakProfile(breakId)};
- const setup=breakId==='basic'?{time:26.125,x:startDynamicRide(26.125,s).x,u:.202,speed:8.8,heading:1.05,course:1.05,velocityAlong:8.8*Math.cos(1.05),velocityAcross:8.8*Math.sin(1.05)}:superAirPracticeSetup(s,12)!;
+ const setup=breakId==='basic'?{time:26.125,x:startDynamicRide(26.125,s).x,u:.202,speed:8.8,heading:BASIC_HEADING,course:BASIC_HEADING,velocityAlong:8.8*Math.cos(BASIC_HEADING),velocityAcross:8.8*Math.sin(BASIC_HEADING)}:superAirPracticeSetup(s,12)!;
  const m=startDynamicRide(setup.time,s);Object.assign(m,setup);if(breakId==='basic')m.aerial.superAirReady=false;
  const scoring=createSurfScoring(),events:TrickScore[]=[];
  const pad:SurfPad={index:0,id:'auto flight',mapping:'standard',connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};

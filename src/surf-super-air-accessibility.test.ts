@@ -13,9 +13,14 @@ import {createSurfGamepad,type SurfPad} from './surf-gamepad';
 function run(id:BreakId,hz:number,count:number,lateFifth=false,heading=-.28,controller=false){
  const dt=1/hz,s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;
  const m=startDynamicRide(setup.time,s);Object.assign(m,setup);
+ // Practice mode fills the Flowmeter (main.ts startSuperAirPractice), so the next air is a Super Air.
+ m.aerial.superAirReady=true;
  // Start on the face, still travelling downwards. Only a held launch and neutral
  // steering turn this approach toward the ramp; no charge/reward is injected.
- m.x-=10;m.heading=m.course=heading;m.velocityAlong=12*Math.cos(heading);m.velocityAcross=12*Math.sin(heading);
+ // Since the 27 Sep barrel passes the hollow section covers the rider ~5 m behind the
+ // practice point, and holding launch inside a tube deliberately disarms it (tube pump).
+ // Start 4 m back so the approach begins on the open face.
+ m.x-=4;m.heading=m.course=heading;m.velocityAlong=12*Math.cos(heading);m.velocityAcross=12*Math.sin(heading);
  assert.ok(superAirOpportunity(m,setup.time,s));
  const scoring=createSurfScoring(),emitted:any[]=[];
  const pad:SurfPad={index:0,id:'super-air hold test',mapping:'standard',connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};

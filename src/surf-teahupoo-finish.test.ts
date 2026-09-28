@@ -13,6 +13,8 @@ import {eligibleForFinish} from './ride-finish';
 for(const hz of [30,60,120])for(const timing of ['perfect','clean','sloppy-early','sloppy-late','missed',null] as const)test(`Teahupoo finale: ${timing??'no trick'} at ${hz}Hz`,t=>{
  const s={...ridingDefaults,profile:createBreakProfile('teahupoo')},setup=superAirPracticeSetup(s)!;
  const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.trick.catchMode='manual';
+ // Super-air practice fills the Flowmeter (main.ts), so the final launch is a Super Air.
+ m.aerial.superAirReady=true;
  const score=createSurfScoring();let launched=false,peak=0;
  for(let i=0;i<hz*8&&!m.reason&&!score.last;i++){
   stepDynamicRide(m,0,1/hz,setup.time+m.age,s,0,0,0,0,0,{held:superAirDemoHeld(m),
