@@ -1,0 +1,541 @@
+import {travellingBoardForward} from './surf-travelling-line';
+import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
+import {createTailStallPose} from './surf-tail-stall-pose';
+import {createTakeoffPose} from './surf-takeoff-pose';
+import {createBottomTurnPose} from './surf-bottom-turn-pose';
+import {createSurferSecondaryPose} from './surf-secondary-motion';
+import {createAirWindupPose} from './surf-air-windup-pose';
+import {airWindupPoseAmount} from './surf-air-windup';
+import {loadSurferAsset} from './surfer-asset-load';
+import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-clothing';
+import {tailFlairActive} from './surf-tail-flair';
+import {tailFlairFrame} from './surf-tail-flair-frame';
+import {createTailFlairPose} from './surf-tail-flair-pose';
+import {CALM,type WindVector} from './wind';
+import {attachNativeSurfer,disposeNativeSurfer} from './surf-native-retarget';
+import {createSurfWipeout,createWipeoutSplash} from './surf-wipeout';
+import {createSurfArmDrag} from './surf-arm-drag';
+import {authoredRideOrientation} from './surf-authored-frame';
+import * as T from 'three';
+import {faceContact,projectToFace} from './surf-contact';
+import {sampleTravellingWave,peelPosition,waveLifecycle,oceanSwell,type WaveSettings} from './wave';
+import type {SurfMotion} from './surf-motion';
+import {surferPose} from './surf-pose';
+import {BOARD,boardRocker} from './surf-board';
+import {planingBoardContact} from './surf-planing-contact';
+import {createSuperAirFlames} from './surf-super-air-effects';
+import {createSuperAirSlipstream} from './surf-super-air-slipstream';
+import {createSuperAirBodyPose} from './surf-super-air-body';
+import {createSurfBoard} from './surf-board-visual';
+import {isDynamic} from './surf-dynamics';
+import {isAirborne,wavePointVelocity} from './surf-aerial';
+import {renderedBoardSupport,renderedSurfaceContact} from './surf-water-contact';
+import {createAerialSplash} from './surf-aerial-effects';
+import {createLipPierceEffect} from './surf-lip-pierce-effect';
+import {createSurfWake} from './surf-wake';
+import {createSkinnedSurfer} from './surf-skin';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createHumanoidPopup} from './humanoid-popup';
+import {createHumanoidRide,type HumanoidRideInput} from './humanoid-ride';
+import type {BodyMotion} from './surf-body-motion';
+import {createV4RailGrab} from './surf-v4-grab';
+import {createV4AirGrab} from './surf-v4-air-grab';
+import {createV4FootContact} from './surf-v4-contact';
+import {createV4Animation} from './surf-v4-animation';
+import {createV4DrivePose} from './surf-v4-drive-pose';
+import {createSurfBacksideTurn} from './surf-backside-turn';
+import {createSurfTurnGaze} from './surf-turn-gaze';
+import {createAirTrickPose,airTrickPoseAmount} from './surf-air-trick-pose';
+import {createAirLipPiercePose} from './surf-lip-pierce-pose';
+import {deformLipSurface} from './surf-lip-deformation';
+import {airTrickBoardRotation} from './surf-air-trick-transform';
+import {createV4CarveContact} from './surf-v4-carve-contact';
+import {placeV4Stance} from './surf-v4-stance';
+import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stance';
+import {applySurferLighting} from './surfer-lighting';
+
+export type SurferVisual='imported'|'procedural'|'authored';
+
+/** Kinematic contact laboratory, intentionally not a force or surfing solver. */
+export function createSurferLab(nativeModelUrl?:string){
+ const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
+ const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
+ const wake=createSurfWake();root.add(wake.mesh);const aerialSplash=createAerialSplash();root.add(aerialSplash.mesh);const lipPierceEffect=createLipPierceEffect();root.add(lipPierceEffect.root);
+ const superAirFlames=createSuperAirFlames();root.add(superAirFlames.mesh);
+ const superAirSlipstream=createSuperAirSlipstream();root.add(superAirSlipstream.mesh);
+ const firePosition=new T.Vector3(),fireOrientation=new T.Quaternion(),boardSpin=new T.Quaternion(),spinAxis=new T.Vector3(0,1,0);
+ const shapes:T.BufferGeometry[]=[];
+ const boardVisual=createSurfBoard();boardGroup.add(boardVisual.root);const wipeoutEquipment=createWipeoutEquipment(boardVisual.root);root.add(wipeoutEquipment.root);wipeoutEquipment.root.visible=false;let wipeoutJoints:ReturnType<typeof createWipeoutJoints>|undefined;
+ const probeGeom=new T.SphereGeometry(.045,8,6);shapes.push(probeGeom);
+ const probeMaterial=new T.MeshBasicMaterial({color:0x2bffbd,depthTest:false});
+ const probes=Array.from({length:5},()=>{const m=new T.Mesh(probeGeom,probeMaterial);m.renderOrder=20;debug.add(m);return m;});
+ const lineGeo=new T.BufferGeometry(),lineData=new Float32Array(5*2*3);shapes.push(lineGeo);lineGeo.setAttribute('position',new T.BufferAttribute(lineData,3));
+ const lineMat=new T.LineBasicMaterial({color:0xffbf3f,depthTest:false});const lines=new T.LineSegments(lineGeo,lineMat);lines.frustumCulled=false;lines.renderOrder=20;debug.add(lines);
+ const offsets=[[BOARD.nose-.07,0],[BOARD.tail+.07,0],[0,.23],[0,-.23],[0,0]];
+ const basis=new T.Matrix4();
+ const position=new T.Vector3();
+ const cameraJoint=new T.Vector3(),cameraLocal=new T.Matrix4();
+ const trailGeo=new T.BufferGeometry(),trailData=new Float32Array(128*3),trailColors=new Float32Array(128*3);
+ trailGeo.setAttribute('position',new T.BufferAttribute(trailData,3));trailGeo.setAttribute('color',new T.BufferAttribute(trailColors,3));shapes.push(trailGeo);
+ const trailMat=new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.65});
+ const trail=new T.Line(trailGeo,trailMat);trail.frustumCulled=false;root.add(trail);
+ let enabled=false,disposed=false,visual:SurferVisual='imported';
+ let enhancedLighting=false,effectWind:WindVector=CALM;
+ let kitColor:number|undefined;
+ let outfit=readSurferOutfit(),clothTime=0,clothSpeed=0,clothAir=0;
+ let clothMotion:SurfMotion|undefined;
+ const clothFlow=new T.Vector3(),clothLocalFlow=new T.Vector3(),clothRotation=new T.Quaternion();
+ let waterSurface:Parameters<typeof planingBoardContact>[5];
+ let workingRailGap:number|undefined;
+ let stance:SurferStance='natural',handedness=1,lastStanceSign=0;
+ let human:ReturnType<typeof createHumanoidPopup>|undefined;
+ let nativeBody:ReturnType<typeof attachNativeSurfer>|undefined;
+ let nativeAppearance=true;
+ let nativeLoad:'idle'|'loading'|'ready'|'failed'='idle';
+ let humanRide:ReturnType<typeof createHumanoidRide>|undefined;
+ let armDragPose:ReturnType<typeof createSurfArmDrag>|undefined;
+ let railGrab:ReturnType<typeof createV4RailGrab>|undefined;
+ let flairPose:ReturnType<typeof createTailFlairPose>|undefined;
+ let superAirBody:ReturnType<typeof createSuperAirBodyPose>|undefined;
+ let airGrab:ReturnType<typeof createV4AirGrab>|undefined;
+ let footContact:ReturnType<typeof createV4FootContact>|undefined;
+ let takeoffPose:ReturnType<typeof createTakeoffPose>|undefined;
+ let tailStallPose:ReturnType<typeof createTailStallPose>|undefined;
+ let bottomTurnPose:ReturnType<typeof createBottomTurnPose>|undefined;
+ let drivePose:ReturnType<typeof createV4DrivePose>|undefined;
+ let secondaryEnabled=true;
+ let secondaryPose:ReturnType<typeof createSurferSecondaryPose>|undefined;
+ let windupPose:ReturnType<typeof createAirWindupPose>|undefined;
+ let backsideTurn:ReturnType<typeof createSurfBacksideTurn>|undefined,backsideAge=0;
+ let turnGaze:ReturnType<typeof createSurfTurnGaze>|undefined,gazeAge=0;
+ let airTrickPose:ReturnType<typeof createAirTrickPose>|undefined;
+ let lipPiercePose:ReturnType<typeof createAirLipPiercePose>|undefined;
+ let carveContact:ReturnType<typeof createV4CarveContact>|undefined,carveContactAge=0;
+ let v4:ReturnType<typeof createV4Animation>|undefined,v4Clips:T.AnimationClip[]|undefined;
+ let v4Load:'idle'|'loading'|'ready'|'failed'='idle',entry=false,lastAge=0;
+ const authoredTilt=new T.Quaternion();
+ let bodyInput:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
+ const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
+ const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
+ const actionKeys=['load','drive','follow','look','side'] as const;
+ let balanceRoll=0,pigdogWeight=0;
+ const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
+ const lastBody=bodyKeys.map(()=>NaN);
+ const lastAction=actionKeys.map(()=>NaN);
+ let lastReference:HumanoidRideInput['reference'];
+ let bodyContact:ReturnType<ReturnType<typeof createHumanoidRide>['update']>|undefined;
+ let dragContact=0,dragGap=Infinity,curtainContact=0,curtainGap=Infinity,dragAge=-1;
+ function animateBody(motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
+  tailStallPose?.restore();lipPiercePose?.restore();
+  if(!enabled)return;
+  flairPose?.restore();
+  turnGaze?.restore();if(wipeout.active)turnGaze?.clear();
+  armDragPose?.restore();
+  carveContact?.restore();
+  windupPose?.restore();
+  airTrickPose?.restore();
+  airGrab?.restore();railGrab?.restore();superAirBody?.restore();takeoffPose?.restore();bottomTurnPose?.restore();secondaryPose?.restore();backsideTurn?.restore();drivePose?.restore();
+  const dynamic=motion&&isDynamic(motion)?motion:undefined;
+  const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
+  bodyInput=motion?{lean:motion.lean,compression:motion.compression,rearLoad:dynamic?.rearLoad??.5,power:dynamic?.power??0,grab:dynamic?.grab??0,yawRate:motion.yawRate,balanceRoll,gravityUp,action,grabRail,reference:action?.reference}:{...bodyPreview,balanceRoll};
+  // Wall drag is an upper-body overlay, never the old whole-body squat solve.
+  bodyInput.armDrag=0;
+  const stanceSign=surferStanceSign(stance,handedness);
+  const turnDt=Math.max(0,(motion?.age??0)-backsideAge);backsideAge=motion?.age??0;
+  const pigdogEligible=visual==='authored'&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!wipeout.active&&stanceSign===1;
+  pigdogWeight=pigdogEligible?pigdogWeight+((dynamic.pigdog?1:0)-pigdogWeight)*(1-Math.exp(-turnDt/.14)):0;
+  const applyBackside=(clip?:string)=>backsideTurn?.update({dt:turnDt,enabled:!!motion&&!wipeout.active,grounded:!dynamic||dynamic.aerial.phase==='grounded',stanceSign,
+   bottomTurn:motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(motion.u,.215,.25)):0,
+   compression:bodyInput.compression,extension:dynamic?.drive.extension??0,grab:bodyInput.grab??0,clip,
+   boardBank:visual==='authored'&&v4?new T.Euler().setFromQuaternion(v4.boardTilt,'YXZ').x:0});
+  // World-space contact, swing and retarget solves require an unreflected
+  // driver frame. Apply the bilateral mirror only after all pose solvers have
+  // finished, immediately before the hierarchy is rendered.
+  if(human){human.root.scale.z=1;if(stanceSign!==lastStanceSign){takeoffPose?.clear();bottomTurnPose?.clear();secondaryPose?.clear();backsideTurn?.clear();lastBody.fill(NaN);lastStanceSign=stanceSign;}}
+  if(human&&visual==='authored'&&v4){
+   human.root.position.y=-.017; // Retain 1.78m appearance; align source soles to the game deck.
+   const age=motion?.age??0,dt=Math.max(0,age-lastAge);lastAge=age;
+   if(wipeout.active){
+    lipPiercePose?.update(null);secondaryPose?.clear();
+    airGrab?.restore();railGrab?.restore();drivePose?.restore();
+    v4.update({dt,age,lean:0,compression:0,power:0,grab:0,u:motion?.u??.2,yawRate:0,stanceSign,aerial:{phase:'wipeout',time:wipeout.clipTime,progress:0,impact:0,spin:0}});
+    bodyContact=undefined;human.root.scale.z=stanceSign;return;
+   }
+   airGrab?.restore();railGrab?.restore();drivePose?.restore();
+   v4.update({dt,age,lean:bodyInput.lean,compression:bodyInput.compression,power:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
+   placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
+   drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
+   const flairFootAdvance=dynamic&&tailFlairActive(dynamic.tailFlair)?.1524*dynamic.tailFlair.weight:0;
+   // Fit the soles first: the backside pelvis/leg reach solve must preserve
+   // the real deck targets, not the old wider source-clip ankle positions.
+   if((stanceSign===1||(motion?.pressure??0)>0)&&(!dynamic||dynamic.aerial.phase==='grounded')&&(bodyInput.grab??0)<.001)
+    footContact?.update(v4.clipName,0,v4.poseTime,flairFootAdvance);
+   applyBackside(v4.clipName);
+   const phase=dynamic?.aerial.phase,windup=dynamic?airWindupPoseAmount(dynamic.aerial.windup,phase!,dynamic.aerial.flightTime):0;
+   const secondaryAllowed=secondaryEnabled&&!!dynamic&&(bodyInput.grab??0)<.01&&!tailFlairActive(dynamic.tailFlair)&&!dynamic.pigdog
+    &&!['Paddle','PaddleToStand','PopUp','Wipeout'].includes(v4.clipName)
+    &&(dynamic.aerial.grab.weight??0)<.001&&(dynamic.aerial.trick.weight??0)<.001
+    &&!['executing','recovering','retry','failed'].includes(dynamic.aerial.trick.phase);
+   secondaryPose?.update({time:age,enabled:secondaryAllowed,stanceSign,lean:bodyInput.lean,compression:bodyInput.compression,
+    extension:dynamic?.drive.extension??0,speed:motion?.speed??0,yawRate:bodyInput.yawRate??0,power:bodyInput.power??0,
+    airborne:!!phase&&phase!=='grounded'&&phase!=='landing',windup});
+   bottomTurnPose?.update({dt,enabled:!!dynamic&&!tailFlairActive(dynamic.tailFlair),grounded:phase==='grounded',stanceSign,
+    commitment:motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(motion.u,.215,.25)):0,
+    extension:dynamic?.drive.extension??0,grab:bodyInput.grab??0,clip:v4.clipName,bank:-new T.Euler().setFromQuaternion(v4.boardTilt,'ZXY').x});
+   takeoffPose?.update(dynamic?.takeoff,age,phase==='grounded'&&!wipeout.active);
+   superAirBody?.update(dynamic?.aerial,age,stanceSign);
+   railGrab?.update(dynamic&&dynamic.aerial.phase!=='grounded'?0:bodyInput.grab??0,grabRail<0?-1:1,stanceSign,v4.clipName,v4.boardTilt,grabRail===1?pigdogWeight:0);
+   footContact?.update(v4.clipName,dynamic&&dynamic.aerial.phase!=='grounded'?0:bodyInput.grab??0,v4.poseTime,flairFootAdvance);
+   airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
+   const trick=dynamic?.aerial.trick;
+   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
+   if(dynamic&&tailFlairActive(dynamic.tailFlair))flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
+   windupPose?.update(dynamic?airWindupPoseAmount(dynamic.aerial.windup,dynamic.aerial.phase,dynamic.aerial.flightTime):0,stanceSign);
+   const tailLoading=!!dynamic&&dynamic.aerial.phase==='grounded'&&!tailFlairActive(dynamic.tailFlair)&&dynamic.grab<.01&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
+   tailStallPose?.update(dynamic?.barrel.stall??0,tailLoading);
+   authoredTilt.copy(v4.boardTilt);
+   lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
+   // Reflect board inclination with the body's natural/goofy frame. Heading is
+   // supplied by the ride solver; the animation's Y twist was removed upstream.
+   bodyContact=undefined;human.root.scale.z=stanceSign;
+   return;
+  }
+  if(human)human.root.position.y=0;
+  if(human?.root.visible&&(bodyInput.reference!==lastReference||bodyKeys.some((key,i)=>(bodyInput[key]??0)!==lastBody[i])||actionKeys.some((key,i)=>(bodyInput.action?.[key]??0)!==lastAction[i])||gravityUp.some((v,i)=>v!==lastGravity[i]))){
+   bodyContact=humanRide?.update(stanceRideInput(bodyInput,stanceSign));bodyKeys.forEach((key,i)=>lastBody[i]=bodyInput[key]??0);actionKeys.forEach((key,i)=>lastAction[i]=bodyInput.action?.[key]??0);
+   footContact?.update('Trim');
+   gravityUp.forEach((v,i)=>lastGravity[i]=v);
+   lastReference=bodyInput.reference;
+  }
+  if(human?.root.visible){applyBackside();footContact?.update('Trim');}
+  lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
+  if(human)human.root.scale.z=stanceSign;
+ }
+ let loadState:'idle'|'loading'|'ready'|'failed'='idle';
+ function updateVisual(){
+  rider.root.visible=visual==='procedural'||!human;
+  if(human)human.root.visible=visual!=='procedural';
+ }
+ function initializeV4(){
+  if(!human||!v4Clips||v4||disposed||visual!=='authored')return;
+  const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;
+  for(const r of human.rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
+  tailStallPose=createTailStallPose(human);takeoffPose=createTakeoffPose(human);bottomTurnPose=createBottomTurnPose(human);v4=createV4Animation(human.model,v4Clips);flairPose=createTailFlairPose(human.model);superAirBody=createSuperAirBodyPose(human.model);drivePose=createV4DrivePose(human.model);windupPose=createAirWindupPose(human.model);secondaryPose=createSurferSecondaryPose(human.model);carveContact=createV4CarveContact(human.model,root);footContact=createV4FootContact(human.model,boardGroup);railGrab=createV4RailGrab(human,boardGroup);airGrab=createV4AirGrab(human,boardGroup);v4.reset(entry);
+  airTrickPose=createAirTrickPose(human,boardGroup);
+  // Loading can finish while the preview is paused. Apply the same placement
+  // as the live update before exposing the newly loaded authored body.
+  placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
+  footContact.update(v4.clipName,0,v4.poseTime);authoredTilt.copy(v4.boardTilt);v4Load='ready';lastAge=0;
+  human.root.scale.z=sign;
+ }
+ function loadV4(){
+  if(v4Load!=='idle'||disposed)return;v4Load='loading';
+  const loader=new GLTFLoader();
+  Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))).then(packs=>{
+   const gltf=packs[0];gltf.animations=[...gltf.animations.filter(c=>c.name!=='Wipeout'&&c.name!=='PowerCarve'),...packs[1].animations,...packs[2].animations,...packs[3].animations];
+   if(!disposed){v4Clips=gltf.animations;initializeV4();}
+   // The game retains its remodeled body, board and materials. Only clips transfer.
+   const textures=new Set<T.Texture>(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),skeletons=new Set<T.Skeleton>();
+   packs.forEach(pack=>pack.scene.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);}));
+   materials.forEach(m=>{Object.values(m).forEach(v=>{if(v instanceof T.Texture)textures.add(v);});m.dispose();});textures.forEach(t=>t.dispose());geometries.forEach(g=>g.dispose());skeletons.forEach(s=>s.dispose());
+  }).catch(error=>{if(!disposed){v4Load='failed';console.warn('Surfer animation pack failed to load',error);}});
+ }
+ function loadNativeBody(){
+  if(!nativeModelUrl||!human||nativeLoad!=='idle'||disposed)return;
+  nativeLoad='loading';
+  loadSurferAsset(()=>new GLTFLoader().loadAsync(nativeModelUrl),()=>disposed).then(gltf=>{
+   if(disposed){disposeNativeSurfer(gltf.scene);return;}
+   const sign=surferStanceSign(stance,handedness);human!.root.scale.z=1;
+   try{nativeBody=attachNativeSurfer(human!,gltf.scene);nativeBody.update();applySurferLighting(gltf.scene,enhancedLighting);nativeLoad='ready';human!.root.scale.z=sign;}
+   catch(error){human!.root.scale.z=sign;gltf.scene.removeFromParent();disposeNativeSurfer(gltf.scene);human!.model.visible=true;nativeBody=undefined;nativeLoad='failed';console.warn('Native surfer setup failed',error);}
+  }).catch(error=>{if(!disposed){nativeLoad='failed';console.warn('Native surfer load failed',error);}});
+ }
+ function loadHuman(){
+  if(loadState!=='idle'||disposed)return;loadState='loading';
+  loadSurferAsset(()=>new GLTFLoader().loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),()=>disposed).then(gltf=>{
+   const loaded=createHumanoidPopup(gltf.scene);
+   if(disposed){loaded.dispose();return;}
+   human=loaded;wipeoutJoints=createWipeoutJoints(human.model);lipPiercePose=createAirLipPiercePose(human.root,human.model);if(human.clothing)human.clothing.outfit=outfit;humanRide=createHumanoidRide(human);boardGroup.add(human.root);footContact=createV4FootContact(human.model,boardGroup);armDragPose=createSurfArmDrag(human,root);backsideTurn=createSurfBacksideTurn(human);turnGaze=createSurfTurnGaze(human,root);
+   applySurferLighting(root,enhancedLighting);
+   const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;
+   humanRide.update(stanceRideInput(bodyInput,sign));footContact.update('Trim');loadState='ready';initializeV4();updateVisual();loadNativeBody();human.root.scale.z=sign;
+  }).catch(error=>{if(!disposed){loadState='failed';console.warn('Surfer body failed to load',error);}});
+ }
+ function applyKit(){if(kitColor===undefined||!human?.clothing)return;for(const mesh of [human.clothing.shirt,human.clothing.shorts]){for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}}
+ return {root,position,bodyPreview,animateBody,
+  get boardForward(){return new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);},
+  setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput){boardVisual.updateHandlingVisual(id,input);},
+  setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
+  get secondaryMotion(){return secondaryEnabled;},set secondaryMotion(value:boolean){secondaryEnabled=value;secondaryPose?.clear();},
+  get outfit(){return outfit;},set outfit(value:SurferOutfit){outfit=value;if(human?.clothing)human.clothing.outfit=value;},
+  focusSubjects:[boardGroup,rider.root],
+  airCameraBounds(out:T.Box3){
+   if(!human?.root.visible)return undefined;
+   root.updateWorldMatrix(true,true);cameraLocal.copy(root.matrixWorld).invert();out.makeEmpty();
+   for(const {bone} of human.rests.values()){
+    cameraJoint.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(cameraLocal);out.expandByPoint(cameraJoint);
+   }
+   // Bones bound the changing pose; include skin, fingers and clothing around it.
+   return out.expandByScalar(.3);
+  },
+  set wind(value:WindVector){effectWind=value;},
+  updateSuperAirReplay(age:number,velocity:[number,number,number],waveOrdinal=1){
+   firePosition.copy(boardVisual.root.position).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
+   fireOrientation.copy(boardGroup.quaternion).multiply(boardVisual.root.quaternion);
+   superAirFlames.update({superAir:{waveOrdinal},phase:'flight',velocity},firePosition,fireOrientation,age);
+   superAirSlipstream.update({superAir:{wedge:'replay',multiplier:2,liftScale:1,waveOrdinal},phase:'flight',velocity},boardGroup.position,age);
+  },
+  clearSuperAirEffects(){superAirFlames.reset();superAirSlipstream.reset();},
+  get superAirFeedback(){return superAirSlipstream.metrics;},
+  get superAirBodyFeedback(){return superAirBody?.metrics;},
+  set waterSurface(value:Parameters<typeof planingBoardContact>[5]){waterSurface=value;},
+  sprayMaterials:[wake.sprayMaterial,aerialSplash.mesh.material,lipPierceEffect.sprayMaterial],
+  get wakeMetrics(){return wake.metrics;},
+  get workingRailGap(){return workingRailGap;},
+  // Called after all gameplay/finish overlays, before depth, shadow and colour passes.
+  updateAppearance(){
+   if(enabled&&human?.root.visible&&human.clothing){
+    clothRotation.copy(boardGroup.quaternion).multiply(human.root.quaternion).invert();clothLocalFlow.copy(clothFlow).applyQuaternion(clothRotation);clothLocalFlow.z*=surferStanceSign(stance,handedness);
+    const dynamic=clothMotion&&isDynamic(clothMotion)?clothMotion:undefined;
+    const takingOff=!!clothMotion?.takeoff&&clothMotion.takeoff.phase==='riding'&&clothMotion.age-clothMotion.takeoff.plantedAge<.7;
+    const flutter=surferFlutterLevel(v4?.clipName??'',clothMotion?.takeoff?.phase,clothAir>0,!!dynamic&&(['executing','recovering','retry'].includes(dynamic.aerial.trick.phase)||tailFlairActive(dynamic.tailFlair)||dynamic.grab>.1),dynamic?.power??0,takingOff,!!clothMotion);
+    human.clothing.update(clothTime,clothSpeed,flutter,clothLocalFlow.x,clothLocalFlow.z);
+   }
+   if(enabled&&human?.root.visible&&nativeBody){const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;try{nativeBody.native.visible=nativeAppearance;human.model.visible=!nativeAppearance;if(nativeAppearance)nativeBody.update();}finally{human.root.scale.z=sign;}}},
+  get nativeAppearance(){return nativeAppearance;},
+  set nativeAppearance(value:boolean){nativeAppearance=value;if(nativeBody&&human){const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;try{nativeBody.native.visible=value;human.model.visible=!value;if(value)nativeBody.update();}finally{human.root.scale.z=sign;}}},
+  get characterStatus(){return nativeModelUrl?nativeLoad:'legacy';},
+  get characterMetrics(){return nativeBody?.metrics;},
+  finishPose(at:T.Vector3,heading:number,standing:number,onFoot=false){
+   secondaryPose?.clear();
+   clothMotion=undefined;clothAir=0;clothSpeed=0;
+   root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+   if(onFoot){boardVisual.root.position.set(.95,1.04,.2);boardVisual.root.rotation.set(0,Math.PI/2,1.35,'YXZ');}
+   lipPiercePose?.clear();lipPierceEffect.clear();
+   wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
+   if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
+  },
+  set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
+  resetAnimation(withEntry=false){tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
+  get boardOrientation(){return boardGroup.quaternion;},
+  get finishActor(){return human?.root;},
+  get aerialLaunchTilt(){return authoredTilt.toArray() as [number,number,number,number];},
+  get pigdogWeight(){return pigdogWeight;},
+  get grabContactError(){return railGrab?.palmError??null;},
+  get airGrabContactError(){return airGrab?.palmError??null;},
+  get wipeout(){return wipeout;},
+  get animationStatus(){if(wipeout.active)return `Wipeout · ${wipeout.phase} · ${wipeout.elapsed.toFixed(2)} s`;return visual==='authored'&&v4?`${pigdogWeight>.5&&(bodyInput.grab??0)>.1?'Pigdog':v4.clipName} · ${v4.status} · ${v4.clipTime.toFixed(2)} s`:'';},
+  get animationReady(){return !!v4;},
+  get carveSurfaceContact(){return carveContact?.metrics;},
+  get backsideTurnWeight(){return backsideTurn?.metrics.weight??0;},
+  get airTrickMetrics(){return airTrickPose?.metrics;},
+  get authoredBankDegrees(){return T.MathUtils.radToDeg(new T.Euler().setFromQuaternion(authoredTilt,'ZXY').x);},
+  get animationPending(){return !v4&&loadState!=='failed'&&v4Load!=='failed';},
+  get stance(){return stance;},set stance(value:SurferStance){stance=value;},
+  get handedness(){return handedness;},set handedness(value:number){handedness=value;},
+  get bodyContact(){return visual==='imported'?bodyContact:undefined;},
+  handContact(age:number){return age>=dragAge&&age-dragAge<.12?dragContact:0;},
+  curtainContact(age:number){return age>=dragAge&&age-dragAge<.12?curtainContact:0;},
+  get curtainWaterGap(){return curtainGap;},
+  get handWaterGap(){return dragGap;},
+  set enabled(value:boolean){enabled=value;root.visible=value;if(value&&visual!=='procedural')loadHuman();if(value&&visual==='authored')loadV4();},get enabled(){return enabled;},
+  set visual(value:SurferVisual){
+   lipPiercePose?.clear();
+   superAirBody?.clear();superAirSlipstream.reset();
+   windupPose?.restore();
+   turnGaze?.clear();gazeAge=0;
+   airTrickPose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+   airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;
+   armDragPose?.clear();dragAge=-1;dragContact=curtainContact=0;
+   if(value!==visual&&loadState==='failed')loadState='idle';
+   if(value!==visual){tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();secondaryPose?.clear();wipeout.clear();if(human){human.root.position.set(0,0,0);human.root.quaternion.identity();}airGrab?.restore();airGrab?.clear();railGrab?.clear();drivePose?.clear();v4?.reset(false);entry=false;lastAge=0;lastBody.fill(NaN);if(value==='authored'&&v4Load==='failed')v4Load='idle';}
+   visual=value;initializeV4();updateVisual();if(enabled&&value!=='procedural')loadHuman();if(enabled&&value==='authored')loadV4();
+  },
+  get visual(){return visual;},
+  get modelStatus(){if(nativeModelUrl&&nativeAppearance&&visual!=='procedural'){if(nativeLoad==='loading')return 'Loading original Tripo surfer…';if(nativeLoad==='failed')return 'Tripo model could not load · previous surfer remains available';if(nativeLoad==='ready')return 'KS preview · matched body poses · finger rig pending';}if(visual==='authored')return v4Load==='failed'||loadState==='failed'?'V4 animation load failed · legacy body remains available. Switch models to retry.':v4?'V4 · authored body and board tilt · v3 appearance':v4Load==='loading'?'Loading v4 animation pack…':'V4 · show surfer to load animations';return visual==='procedural'?'Procedural rider · current motion system':loadState==='ready'?'Imported humanoid · live lean, compression, weight shift and arm balance. Paddling / airs not connected.':loadState==='failed'?'Model could not load · showing procedural rider. Switch models to retry.':loadState==='loading'?'Loading imported humanoid…':'Imported humanoid ready to load · show the surfer to preview.';},
+  update(time:number,s:WaveSettings,offset=6,u=.20,heading=0,showProbes=true,motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
+   if(!enabled)return '';
+   applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time});
+   clothMotion=motion;clothTime=time;clothSpeed=motion?.speed??0;clothAir=motion&&isDynamic(motion)&&isAirborne(motion.aerial)?1:0;
+   const course=motion?.course??heading;clothFlow.set(effectWind[0]-clothSpeed*Math.cos(course),0,effectWind[1]-clothSpeed*Math.sin(course));
+   if(motion&&isDynamic(motion)&&isAirborne(motion.aerial))clothFlow.set(effectWind[0]-motion.aerial.velocity[0],-motion.aerial.velocity[1],effectWind[1]-motion.aerial.velocity[2]);
+   clothSpeed=clothFlow.length();
+   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
+   const failed=motion&&(!!motion.reason&&!calmEntryMiss||(isDynamic(motion)&&motion.aerial.phase==='wipeout'));
+   if(failed&&visual==='authored'&&v4&&!wipeout.active){
+    wipeout.start(boardGroup.position,boardGroup.quaternion,motion.speed,motion.lean||1,s,motion.reason||(isDynamic(motion)?motion.aerial.failure:''));wipeoutJoints?.reset();wipeoutAge=motion.age;
+   }
+   if(wipeout.active&&motion){
+    superAirFlames.reset();superAirSlipstream.reset();
+    const dt=Math.max(0,motion.age-wipeoutAge);wipeoutAge=motion.age;
+    for(let remaining=dt;remaining>1e-8;){const h=Math.min(1/120,remaining);wipeout.step(h,time-remaining+h,s);remaining-=h;}
+    animateBody(motion);wipeoutJoints?.update(wipeout.elapsed,wipeout.impactAge,wipeout.severity,wipeout.recovery);boardGroup.position.copy(wipeout.boardPosition);boardGroup.quaternion.copy(wipeout.boardQuaternion);
+    if(human){
+     const inverse=boardGroup.quaternion.clone().invert();
+     human.root.position.copy(wipeout.riderPosition).sub(boardGroup.position).applyQuaternion(inverse);
+     human.root.quaternion.copy(inverse).multiply(wipeout.riderQuaternion);
+     human.root.position.add(new T.Vector3(0,-.017,0).applyQuaternion(human.root.quaternion));
+    }
+    position.copy(wipeout.riderPosition);wake.mesh.visible=false;aerialSplash.mesh.visible=false;lipPierceEffect.clear();debug.visible=false;trail.visible=false;
+    wipeoutEquipment.update(true,wipeout.snapped,wipeout.boardPosition,wipeout.boardQuaternion,wipeout.riderPosition,wipeout.elapsed);wipeoutSplash.update(wipeout,s);return `Wipeout · ${wipeout.phase}`;
+   }
+   wipeoutEquipment.update(false,false,boardGroup.position,boardGroup.quaternion,position,0);
+   const x=motion?.x??peelPosition(waveLifecycle(time,s).peelTime,s)+offset;
+   if(motion){u=motion.u;heading=motion.heading;}
+   // During the approach the rider is on the open ocean, not yet attached to
+   // the moving face. Keep that world-space point fixed until the packet
+   // reaches it; face-relative contact resumes at popup without a snap.
+   const paddleEntry=motion?.takeoff;
+   const waitingEntry=!!paddleEntry&&(paddleEntry.phase==='paddling'||paddleEntry.phase==='popup'||calmEntryMiss)&&paddleEntry.worldZ!==undefined;
+   const c=waitingEntry?(()=>{
+    const worldZ=paddleEntry.worldZ!;
+    const oceanPosition=new T.Vector3(x,oceanSwell(x,worldZ,time)*.5,worldZ);
+    // Before the face reaches this world-space point there may be no profile
+    // root, so keep the rider on the open-water swell. Once the packet reaches
+    // the line, query the full rendered profile: the visible water can be on
+    // the outer roof/backside after the front-face root has folded away.
+    const wave=renderedSurfaceContact(x,worldZ,time,s);
+    const worldContact=wave?(()=>{
+     // A profile root is already on the visible mesh. Blending its height
+     // back toward the ocean by packet distance put the board below a rising
+     // crest even while the centre root was present. Keep the exact rendered
+     // height and normal; the hull support pass below handles the rigid board
+     // footprint without inventing a second buoyancy surface.
+     const position=wave.position.clone();position.z=worldZ;
+     const normal=wave.normal.clone();
+     return {position,normal,along:wave.along.clone(),across:wave.across.clone(),u:wave.u,distance:0,valid:true};
+    })():{position:oceanPosition,normal:new T.Vector3(0,1,0),along:new T.Vector3(1,0,0),across:new T.Vector3(0,0,-1),u,distance:0,valid:true};
+    if(paddleEntry.phase!=='popup')return worldContact;
+    // Popup begins while the board is still in world space. Blend into the
+    // face contact over the authored stand transition so the rendered board
+    // reaches the solver's moving surface continuously instead of snapping
+    // from the drop point into the lip.
+    const handover=T.MathUtils.smoothstep(paddleEntry.popupTime,0,.48),face=faceContact(x,u,time,s);
+    const position=worldContact.position.clone().lerp(face.position,handover);
+    const normal=worldContact.normal.clone().lerp(face.normal,handover).normalize();
+    const along=worldContact.along.clone().lerp(face.along,handover).normalize();
+    const across=worldContact.across.clone().lerp(face.across,handover).normalize();
+    return {position,normal,along,across,u:face.u,distance:0,valid:true};
+   })():faceContact(x,u,time,s);
+   const trimWeight=!waitingEntry&&motion&&isDynamic(motion)&&motion.aerial.phase==='grounded'?(motion.barrel.inside?1:motion.barrelLine.strength):0;
+   const forward=travellingBoardForward(c,heading,motion?.speed??0,x,u,time,s,trimWeight);
+   const side=new T.Vector3().crossVectors(forward,c.normal).normalize();
+   const boardUp=c.normal.clone().applyAxisAngle(forward,-(motion?.bank??0));
+   const boardSide=new T.Vector3().crossVectors(forward,boardUp).normalize();
+   // Keep the body partly gravity-referenced on a steep banked face. A rider
+   // articulates above the board instead of inheriting its full roll like cargo.
+   // This changes only the pose; board contact, bank and forces stay untouched.
+   balanceRoll=T.MathUtils.clamp(Math.atan2(boardSide.y,boardUp.y)*.8,-1.2,1.2);
+   gravityUp[0]=forward.y;gravityUp[1]=boardUp.y;gravityUp[2]=boardSide.y;
+   if(motion){
+    // Lean into the resultant support, not straight world-up. Bound the
+    // contribution during washout; this is pose feedback, never a board force.
+    const support=T.MathUtils.clamp(motion.lateralAcceleration/9.81,-.85,.85)*.75;
+    const lateral=c.across.clone().multiplyScalar(Math.cos(heading)).addScaledVector(c.along,-Math.sin(heading));
+    gravityUp[0]+=lateral.dot(forward)*support;
+    gravityUp[1]+=lateral.dot(boardUp)*support;
+    gravityUp[2]+=lateral.dot(boardSide)*support;
+   }
+   animateBody(motion,action,grabRail);
+   if(visual==='authored'&&v4){
+    boardGroup.quaternion.copy(authoredRideOrientation(forward,c.normal,authoredTilt));
+    boardUp.set(0,1,0).applyQuaternion(boardGroup.quaternion);boardSide.set(0,0,1).applyQuaternion(boardGroup.quaternion);forward.set(1,0,0).applyQuaternion(boardGroup.quaternion);
+   }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
+   const dynamic=motion&&isDynamic(motion)?motion:undefined;
+   const air=dynamic?.aerial;
+   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
+   const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;
+
+   // All grounded stances use a wet planing patch. Dry hull corners do not
+   // lift the assembly; leave the free-flight trajectory to the aerial solver.
+   workingRailGap=undefined;
+   if(!air||!isAirborne(air)){
+    if(waitingEntry){
+     position.copy(c.position);
+     // The waiting carrier is tangent to the highest visible root at its
+     // centre. Its rocker and cross-section tilt can still bury the hull at
+     // the nose, centre or tail while the face rises, so lift the rigid board
+     // against those same rendered roots before placing the group.
+     const support=renderedBoardSupport(c,boardGroup.quaternion,time,s);
+     position.addScaledVector(c.normal,support.lift);
+    }
+    else {
+     if(air?.phase==='landing')boardGroup.quaternion.copy(new T.Quaternion().fromArray(air.orientation).slerp(boardGroup.quaternion,T.MathUtils.smoothstep(air.time,0,.26)));
+     const contact=planingBoardContact(c,boardGroup.quaternion,time,s,Math.abs(motion?.bank??0)/.65,waterSurface,dynamic?.lipCarve,flair?1.1:.12);
+     workingRailGap=contact.railGap;boardGroup.quaternion.copy(contact.orientation);position.copy(c.position).add(contact.ghostOffset).addScaledVector(c.normal,contact.lift);
+    }
+   }else position.copy(c.position);
+   if(flair&&flairFrame){
+    boardGroup.quaternion.slerp(flairFrame.orientation,flair.weight);
+    position.lerp(flairFrame.position,flair.weight);
+   }
+   boardGroup.position.copy(position);
+   boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+   if(air&&isAirborne(air)){
+    position.fromArray(air.position);boardGroup.position.copy(position);boardGroup.quaternion.fromArray(air.orientation);
+    if(air.phase!=='wipeout'&&air.trickPivotOffset)boardGroup.position.add(new T.Vector3().fromArray(air.trickPivotOffset));
+    // The grab tips the rendered board into the hand. The flight orientation,
+    // trajectory and landing solver continue to own the untweaked carrier.
+    if(visual==='authored'&&air.phase==='flight'&&airGrab)boardGroup.quaternion.multiply(airGrab.boardTweak);
+    if(visual==='authored'&&air.phase==='flight'&&airTrickPose){
+     boardGroup.quaternion.multiply(airTrickPose.assemblyTweak);
+     boardVisual.root.position.copy(airTrickPose.boardOffset);boardVisual.root.quaternion.copy(airTrickPose.boardRotation);
+     boardVisual.root.quaternion.multiply(airTrickBoardRotation(air.trick,surferStanceSign(stance,handedness),boardSpin));
+    }
+   }
+   // Water contact owns the final hull position. A lip-entry body tuck must
+   // never lower or nose-dip the whole board after planing support is solved.
+   boardUp.set(0,1,0).applyQuaternion(boardGroup.quaternion);boardSide.set(0,0,1).applyQuaternion(boardGroup.quaternion);forward.set(1,0,0).applyQuaternion(boardGroup.quaternion);
+   if(carveContact&&v4&&motion&&isDynamic(motion)){
+    const dt=Math.max(0,motion.age-carveContactAge);carveContactAge=motion.age;
+    const eligible=visual==='authored'&&!flair&&!waitingEntry&&air?.phase==='grounded'&&motion.grab<.01&&(backsideTurn?.metrics.weight??0)<.01;
+    carveContact.update(dt,v4.clipName,v4.poseTime,Math.max(motion.power,(motion.compression-.25)/.7),c.u,time,s,eligible);
+    if(carveContact.metrics.shift>1e-6)footContact?.update(v4.clipName,motion.grab);
+   }
+   dragContact=curtainContact=0;dragGap=curtainGap=Infinity;dragAge=motion?.age??-1;
+   if(armDragPose&&human?.root.visible&&motion&&isDynamic(motion)){
+    const pigdog=visual==='authored'&&pigdogWeight>.01&&motion.pigdog&&motion.grab>.01&&grabRail===1&&railGrab?.grippingHand==='r'&&surferStanceSign(stance,handedness)===1;
+    const eligible=air?.phase==='grounded'&&Math.abs(air.windup.amount)<.01&&(motion.grab<.01||pigdog)&&(!entry||motion.age>=3.85)&&!waitingEntry;
+    const contact=armDragPose.update(motion.barrel.dragRequest*(pigdog?pigdogWeight*motion.grab:1),motion.barrel.curtainRequest,time,s,eligible,pigdog);
+    dragGap=contact.insideGap;curtainGap=contact.curtainGap;
+    dragContact=contact.insideContact;curtainContact=contact.curtainContact;
+   }
+   if(turnGaze&&human?.root.visible){
+    const dt=Math.max(0,(motion?.age??0)-gazeAge);gazeAge=motion?.age??0;
+    const commitment=motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(u,.215,.25)):0;
+    const eligible=!!motion&&!waitingEntry&&!wipeout.active&&Math.abs(air?.windup.amount??0)<.01&&(!air||air.phase==='grounded')&&(!entry||motion.age>=3.85)&&(bodyInput.grab??0)<.01;
+    // Look at the upcoming crest itself, not a fixed heading or the board.
+    const lip=new T.Vector3(...sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s));
+    turnGaze.update(dt,commitment,lip,eligible);
+   }
+   const history=motion?.path??[];
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   const pierceHit=air?.pierceContact?air.lipCrossing:undefined;
+   const pierceOrigin=pierceHit?sampleTravellingWave(pierceHit.position[0],pierceHit.u,time,s):undefined;
+   if(pierceOrigin&&pierceHit?.touchdownTime!==undefined)deformLipSurface(pierceOrigin,pierceHit.u,{center:pierceOrigin,normal:pierceHit.normal,age:time-pierceHit.touchdownTime,strength:1},pierceOrigin);
+   lipPierceEffect.update(air,motion?.age??0,pierceHit?new T.Vector3().fromArray(pierceHit.normal):c.normal,forward,
+    pierceOrigin&&pierceHit?{lipPosition:new T.Vector3(...pierceOrigin),lipVelocity:wavePointVelocity(pierceHit.position[0],pierceHit.u,time,s)}:undefined);
+   firePosition.copy(boardVisual.root.position).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
+   fireOrientation.copy(boardGroup.quaternion).multiply(boardVisual.root.quaternion);
+   superAirFlames.update(air,firePosition,fireOrientation,motion?.age??0);
+   superAirSlipstream.update(air,boardGroup.position,motion?.age??0);
+   // Diagnostic path drawn on the current face, not a simulated foam wake.
+   history.forEach((h,i)=>{const p=sampleTravellingWave(h.x,h.u,time,s);trailData.set([p[0],p[1]+.07,p[2]],i*3);const fade=(i+1)/history.length;trailColors.set([.35*fade,.95*fade,fade],i*3);});
+   trailGeo.setDrawRange(0,history.length);trailGeo.attributes.position.needsUpdate=true;trailGeo.attributes.color.needsUpdate=true;trail.visible=!!motion&&showProbes&&!waitingEntry;
+   let maxGap=0,valid=0;
+   offsets.forEach(([a,b],i)=>{
+    const underside=position.clone().addScaledVector(forward,a).addScaledVector(boardSide,b).addScaledVector(boardUp,boardRocker(a)-.025);
+    const p=projectToFace(underside,c.u,time,s);probes[i].position.copy(p.position);
+    maxGap=Math.max(maxGap,p.distance);if(p.valid)valid++;
+    underside.toArray(lineData,i*6);p.position.toArray(lineData,i*6+3);
+   });
+   lineGeo.attributes.position.needsUpdate=true;debug.visible=showProbes&&!(air&&isAirborne(air))&&!waitingEntry;
+   if(rider.root.visible){
+    const pose=surferPose(position,forward,boardUp,boardSide,motion?.bank??0,bodyInput.compression,bodyInput.lean,bodyInput.rearLoad,bodyInput.grab??0);
+    rider.update(pose,boardGroup.quaternion);
+   }
+   return `FACE ONLY · ${valid}/5 nearby probes\nMax probe separation: ${(maxGap*100).toFixed(1)} cm\nFace u: ${c.u.toFixed(3)} · normal Y: ${c.normal.y.toFixed(2)}\nKinematic placement · no forces / speed yet\nBody/roof collisions not implemented.`;
+  },
+  dispose(){disposed=true;tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();secondaryPose?.clear();windupPose?.restore();turnGaze?.clear();airTrickPose?.clear();lipPiercePose?.clear();backsideTurn?.clear();root.removeFromParent();v4?.dispose();nativeBody?.dispose();human?.dispose();rider.dispose();wipeoutEquipment.dispose();boardVisual.dispose();wake.dispose();aerialSplash.dispose();lipPierceEffect.dispose();superAirFlames.dispose();superAirSlipstream.dispose();wipeoutSplash.dispose();for(const g of shapes)g.dispose();probeMaterial.dispose();lineMat.dispose();trailMat.dispose();}
+ };
+}

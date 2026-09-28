@@ -1,0 +1,248 @@
+import {INITIAL_BREAKS,isInitialBreak} from './initial-breaks';
+import {createInitialBreakScenery} from './initial-break-scenery';
+import {COAST_PHOTOS} from './photographic-coast-profile';
+import * as THREE from 'three';
+import {createPhotographicCoast} from './photographic-coast';
+import type {CoastScenery} from './photographic-coast-profile';
+import {palmGeometry} from './coastal-palms';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {hasBreakScenery,type BreakId} from './break-profile';
+import {BREAK_GEOGRAPHY} from './break-geography';
+import {createNewBreakScenery} from './new-break-scenery';
+import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind} from './reef-topography';
+import {createReefUniforms} from './reef-optics';
+import {fitRideGeography,geographyShift,geographyReferenceZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
+import type {WaveSettings} from './wave';
+
+type WaterReef=ReturnType<typeof createReefUniforms>;
+const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
+export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()=>void}={}){
+ const root=new THREE.Group();root.name='Reference reef and coastline';root.matrixAutoUpdate=false;
+ let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY};
+ const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
+ let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
+ let counts={triangles:0,instances:0,drawCalls:0};
+ let scenery:CoastScenery='3d',photo:ReturnType<typeof createPhotographicCoast>|undefined,photoDark=0;
+ const photoReplaced:THREE.Object3D[]=[];
+ let coastalScenery:ReturnType<typeof createNewBreakScenery>|undefined;
+ const underwaterDetails=new THREE.Group();underwaterDetails.name='Submerged coral detail';
+ const photoLandHidden={value:0};
+ const time={value:0},boats:{root:THREE.Group;x:number;z:number;phase:number}[]=[];
+ const allocatedGeometries=new Set<THREE.BufferGeometry>(),allocatedMaterials=new Set<THREE.Material>();
+ function geo<T extends THREE.BufferGeometry>(g:T){allocatedGeometries.add(g);return g;}
+ function mat(color:number){const m=new THREE.MeshStandardMaterial({color,roughness:.87});allocatedMaterials.add(m);return m;}
+ function addMesh(g:THREE.BufferGeometry,m:THREE.Material,parent:THREE.Group=root){const mesh=new THREE.Mesh(g,m);parent.add(mesh);return mesh;}
+ function clear(){photo?.dispose();photo=undefined;photoReplaced.length=0;coastalScenery?.dispose();coastalScenery=undefined;root.clear();underwaterDetails.clear();for(const g of allocatedGeometries)g.dispose();for(const m of allocatedMaterials)m.dispose();allocatedGeometries.clear();allocatedMaterials.clear();texture?.dispose();texture=undefined;uniforms.reefMap.value=fallbackMap;boats.length=0;counts={triangles:0,instances:0,drawCalls:0};}
+ function instances(g:THREE.BufferGeometry,m:THREE.Material,items:{p:THREE.Vector3;s:THREE.Vector3;rot?:THREE.Euler;c?:THREE.Color}[],parent:THREE.Group=root){
+  if(!items.length)return;
+  if(parent===underwaterDetails){
+   const tiles=new Map<string,typeof items>();for(const item of items){const k=`${Math.floor(item.p.x/40)}:${Math.floor(item.p.z/40)}`;if(!tiles.has(k))tiles.set(k,[]);tiles.get(k)!.push(item);}
+   for(const [key,list] of tiles){const [x,z]=key.split(':').map(Number),tile=new THREE.Group();tile.userData.center=V(x*40+20,0,z*40+20);underwaterDetails.add(tile);instances(g,m,list,tile);}return;
+  }
+  const mesh=new THREE.InstancedMesh(g,m,items.length),dummy=new THREE.Object3D();
+  items.forEach((item,i)=>{dummy.position.copy(item.p);dummy.scale.copy(item.s);dummy.rotation.copy(item.rot??new THREE.Euler());dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(item.c)mesh.setColorAt(i,item.c);});
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();parent.add(mesh);
+ }
+ // Separate coastal cells give the renderer useful bounds instead of drawing
+ // the entire shoreline whenever one distant bush or rock enters the view.
+ function coastalInstances(g:THREE.BufferGeometry,m:THREE.Material,items:Parameters<typeof instances>[2]){
+  const cells=new Map<string,typeof items>();
+  for(const item of items){const k=`${Math.floor(item.p.x/80)}:${Math.floor(item.p.z/80)}`;if(!cells.has(k))cells.set(k,[]);cells.get(k)!.push(item);}
+  for(const list of cells.values()){const cell=new THREE.Group();root.add(cell);instances(g,m,list,cell);}
+ }
+ function buildTerrain(breakId:BreakId){
+  const {x0,x1,v0,v1}=reefBounds(breakId,length);
+  const xs:number[]=[];if(breakId==='snapper'){for(let x=x0;x<x1;x+=x>-110&&x<length+110?2.8:15)xs.push(x);xs.push(x1);}
+  else {const count=Math.ceil((x1-x0)/7.6);for(let i=0;i<=count;i++)xs.push(x0+(x1-x0)*i/count);}
+  const nx=xs.length-1,nv=breakId==='snapper'?256:2*Math.ceil((v1-v0)/14.54);
+  const positions=new Float32Array((nx+1)*(nv+1)*3),colors=new Float32Array(positions.length),indices:number[]=[];
+  for(let i=0;i<=nx;i++)for(let j=0;j<=nv;j++){
+   const x=xs[i],z=v0+(v1-v0)*j/nv+reefLine(breakId,x),s=sampleReef(breakId,x,z,length),k=(i*(nv+1)+j)*3;
+   positions.set([x,s.height,z],k);colors.set([s.r,s.g,s.b],k);
+   if(i<nx&&j<nv){const a=i*(nv+1)+j,b=a+nv+1;indices.push(a,a+1,b,b,a+1,b+1);}
+  }
+  const g=geo(new THREE.BufferGeometry());g.setAttribute('position',new THREE.BufferAttribute(positions,3));g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  const m=mat(0xffffff);m.vertexColors=true;
+  m.onBeforeCompile=shader=>{
+   shader.uniforms.reefTime=time;shader.uniforms.photoLandHidden=photoLandHidden;
+   shader.vertexShader='varying vec3 reefPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nreefPosition=position;');
+   shader.fragmentShader='uniform float reefTime,photoLandHidden;varying vec3 reefPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    if(photoLandHidden>.5&&reefPosition.y> -1.2)discard;
+    float grit=fract(sin(dot(floor(reefPosition.xz*24.),vec2(127.1,311.7)))*43758.5453);
+    diffuseColor.rgb*=.91+.18*grit;
+    float wet=1.-smoothstep(-.4,1.,reefPosition.y);
+    diffuseColor.rgb*=1.-wet*.04;
+   `);
+  };m.customProgramCacheKey=()=> 'reef-terrain-photo-cut-v2';
+  addMesh(g,m).name=`${breakId}: seabed and shoreline`;
+  // Same field supplies both real geometry and the refracted surface map.
+  const w=1024,h=640,bytes=new Uint8Array(w*h*4);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const x=x0+(x1-x0)*i/(w-1),z=v0+(v1-v0)*j/(h-1)+reefLine(breakId,x),s=sampleReef(breakId,x,z,length),k=(j*w+i)*4;
+   const shade=.88+.12*reefNoise(x*.65,z*.65);
+   bytes[k]=Math.round(s.r*shade*255);bytes[k+1]=Math.round(s.g*shade*255);bytes[k+2]=Math.round(s.b*shade*255);bytes[k+3]=Math.round(THREE.MathUtils.clamp((s.height+40)/56,0,1)*255);
+  }
+  texture=new THREE.DataTexture(bytes,w,h,THREE.RGBAFormat);texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
+  uniforms.reefMap.value=texture;uniforms.reefBounds.value.set(x0,v0,1/(x1-x0),1/(v1-v0));
+ }
+ function buildCoral(breakId:BreakId='cloudbreak'){
+  const heads:Parameters<typeof instances>[2]=[],plates:Parameters<typeof instances>[2]=[],branches:Parameters<typeof instances>[2]=[];root.add(underwaterDetails);
+  const rng=mulberry(87624),headMat=mat(0xffffff),plateMat=mat(0xffffff);
+  coralMaterial(headMat);coralMaterial(plateMat);
+  for(let i=0;i<(breakId==='cloudbreak'?6500:1800);i++){
+   const x=-90+rng()*(length+260),v=-24+rng()*195,z=v+reefLine(breakId,x),s=sampleReef(breakId,x,z,length);
+   if(s.height< -9||s.hard<.38||rng()>s.hard)continue;
+   const r=.40+rng()*1.35,color=new THREE.Color().setRGB(.15+rng()*.12,.17+rng()*.12,.065+rng()*.08);
+   heads.push({p:V(x,s.height+.12,z),s:V(r,.25+r*.55,r*.8),rot:new THREE.Euler(0,rng()*6.28,0),c:color});
+   if(i%5===0)branches.push({p:V(x-r*.5,s.height+.12,z+r*.4),s:V(r*.7,r*.8,r*.7),c:color.clone().multiplyScalar(1.5)});
+   if(i%2===0)plates.push({p:V(x+r*.5,s.height+.45+r*.2,z),s:V(r*.95,.07+r*.05,r*.83),rot:new THREE.Euler((rng()-.5)*.24,rng()*6.28,0),c:color.clone().multiplyScalar(1.25)});
+  }
+  instances(geo(coralGeometry()),headMat,heads,underwaterDetails);
+  instances(geo(new THREE.CylinderGeometry(1,.83,1,16,1)),plateMat,plates,underwaterDetails);
+  instances(geo(branchGeometry()),plateMat,branches,underwaterDetails);
+  if(breakId!=='cloudbreak')return;
+  const islandStart=root.children.length;
+  // A distant island silhouette, not an invented beachfront at the break.
+  const sand=mat(0xcfc3a0),green=mat(0x465946);
+  const island=addMesh(geo(new THREE.SphereGeometry(1,32,12)),sand);island.position.set(-350,-5,1110);island.scale.set(175,10,97);
+  const canopy=addMesh(geo(new THREE.SphereGeometry(1,24,10)),green);canopy.position.set(-353,-1,1114);canopy.scale.set(153,8,77);
+  const palms:Parameters<typeof instances>[2]=[];
+  for(let i=0;i<210;i++){const angle=i*2.39996,r=Math.sqrt(rng());const x=-353+Math.cos(angle)*140*r,z=1114+Math.sin(angle)*60*r;const scale=.88+rng()*.45;palms.push({p:V(x,-1+8*Math.sqrt(Math.max(.08,1-((x+353)/153)**2-((z-1114)/77)**2)),z),s:V(scale,scale,scale),rot:new THREE.Euler(0,rng()*6.28,0)});}
+  // A second, narrower island gives the two nearby resort islands distinct silhouettes.
+  const second=addMesh(geo(new THREE.SphereGeometry(1,32,12)),sand);second.position.set(470,-4.6,1500);second.scale.set(100,8.4,43);
+  const secondGreen=addMesh(geo(new THREE.SphereGeometry(1,24,10)),green);secondGreen.position.set(470,-2.6,1501);secondGreen.scale.set(88,7,33);
+  for(let i=0;i<95;i++){const angle=i*2.39996,r=Math.sqrt(rng()),scale=.85+rng()*.4;palms.push({p:V(470+Math.cos(angle)*83*r,3.2,1500+Math.sin(angle)*27*r),s:V(scale,scale,scale),rot:new THREE.Euler(0,rng()*6.28,0)});}
+  const undergrowth:Parameters<typeof instances>[2]=[];
+  for(const island of [{x:-353,z:1114,rx:147,rz:68},{x:470,z:1501,rx:85,rz:30}])for(let i=0;i<260;i++){const a=rng()*6.28,r=Math.sqrt(rng()),x=island.x+Math.cos(a)*island.rx*r,z=island.z+Math.sin(a)*island.rz*r;undergrowth.push({p:V(x,4.2+rng()*1.7,z),s:V(2.4+rng()*3,1.3+rng()*2.2,2.3+rng()*2),c:new THREE.Color().setRGB(.06+rng()*.04,.15+rng()*.07,.032+rng()*.025)});}
+  instances(geo(new THREE.IcosahedronGeometry(1,1)),mat(0xffffff),undergrowth);
+  const palm=palmGeometry(),leafMaterial=mat(0x426b37);leafMaterial.side=THREE.DoubleSide;
+  instances(geo(palm.trunk),mat(0x8b775b),palms);instances(geo(palm.fronds),leafMaterial,palms);instances(geo(palm.coconuts),mat(0x7e8750),palms);
+  // Preserve the complete original island scenery for the 3D backup.
+  photoReplaced.push(...root.children.slice(islandStart));
+  for(let i=0;i<6;i++)makeBoat(length+62+i*26,-55-i*12,i);
+ }
+ function makeBoat(x:number,v:number,phase:number){
+  const z=v+reefLine('cloudbreak',x),group=new THREE.Group();group.position.set(x,0,z);group.rotation.y=.55+phase*.21;root.add(group);boats.push({root:group,x,z,phase});
+  const hull=addMesh(geo(new THREE.SphereGeometry(1,10,6)),mat(0xe5e3d4),group);hull.scale.set(1.0,.46,3.1);hull.position.y=.35;
+  const inside=addMesh(geo(new THREE.BoxGeometry(1.3,.12,3.5)),mat(0x567175),group);inside.position.y=.65;
+  const cabin=addMesh(geo(new THREE.BoxGeometry(1.7,.11,2.4)),mat(phase%2?0xd7d4c2:0x315d6a),group);cabin.position.set(0,1.8,-.1);
+  const poles=geo(new THREE.CylinderGeometry(.035,.035,1.25,4)),steel=mat(0xb1babe);
+  for(const xx of [-.72,.72])for(const zz of [-1,1])addMesh(poles,steel,group).position.set(xx,1.17,zz);
+  const motor=addMesh(geo(new THREE.BoxGeometry(.48,.7,.45)),mat(0x26323a),group);motor.position.set(0,.5,-2.8);
+ }
+ function buildCoast(){
+  const coastStart=root.children.length;
+  const rng=mulberry(96111),slabs:Parameters<typeof instances>[2]=[],bushes:Parameters<typeof instances>[2]=[];
+  const coastEnd=Math.max(935,length+340),coastSpan=coastEnd+365;
+  for(let i=0;i<Math.ceil(coastSpan/1300*1500);i++){
+   const x=-365+rng()*coastSpan,v=10+rng()*116,z=v+reefLine('jbay',x),s=sampleReef('jbay',x,z,length);
+   if(s.hard<.28||s.height>.6)continue;
+   slabs.push({p:V(x,s.height-.08,z),s:V(1.4+rng()*3,.18+rng()*.26,.55+rng()*1.6),rot:new THREE.Euler(.02,-.19+rng()*.14,(rng()-.5)*.09),c:new THREE.Color().setRGB(.09+rng()*.05,.11+rng()*.04,.09+rng()*.04)});
+  }
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0xffffff),slabs);
+  for(let i=0;i<Math.ceil(coastSpan/1300*1400);i++){
+   const x=-365+rng()*coastSpan,v=reefShoreOffset(x)+37+rng()*123,z=v+reefLine('jbay',x),s=sampleReef('jbay',x,z,length);
+   if(s.height<3)continue;const r=1.6+rng()*3.5;
+   bushes.push({p:V(x,s.height,z),s:V(r,.9+r*.4,r*.8),rot:new THREE.Euler(0,rng()*6.28,0),c:new THREE.Color().setRGB(.04+rng()*.035,.07+rng()*.045,.018+rng()*.025)});
+  }
+  coastalInstances(geo(new THREE.IcosahedronGeometry(1,1)),mat(0xffffff),bushes);
+  // Low-rise beachfront settlement behind the dune, with varied pitched roofs,
+  // balconies and a few beach-access boardwalks. No invented landmark buildings.
+  const walls:Parameters<typeof instances>[2]=[],roofs:Parameters<typeof instances>[2]=[],windows:Parameters<typeof instances>[2]=[],decks:Parameters<typeof instances>[2]=[],posts:Parameters<typeof instances>[2]=[];
+  const wallPalette=[0xe2dfca,0xcfc4a5,0xbfbfb3,0xc1b298,0xf0ecd9];
+  for(let i=0;i<Math.ceil((coastEnd+290)/20);i++){
+   const x=-290+i*20+rng()*5,v=reefShoreOffset(x)+73+(i%3===0?38:0),z=v+reefLine('jbay',x),y=sampleReef('jbay',x,z,length).height;
+   const w=8+rng()*4,d=8+rng()*6,h=4.1+rng()*2.8;
+   walls.push({p:V(x,y+h/2,z),s:V(w,h,d),c:new THREE.Color(wallPalette[i%wallPalette.length])});
+   roofs.push({p:V(x,y+h+.9,z),s:V(w+1,2.8,d+1),c:new THREE.Color(i%4===0?0x805d48:0x485256)});
+   for(let row=0;row<2;row++)for(let k=0;k<3;k++)windows.push({p:V(x+(k-1)*w*.28,y+1.4+row*h*.48,z-d/2-.02),s:V(w*.17,h*.22,.08)});
+   decks.push({p:V(x,y+h*.52,z-d*.5-.9),s:V(w+1,.2,2.2)});
+   for(const sign of [-1,1])posts.push({p:V(x+sign*w*.46,y+h*.25,z-d*.5-1.6),s:V(.18,h*.5,.18)});
+  }
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0xffffff),walls);
+  const roofG=geo(new THREE.BufferGeometry());
+  roofG.setAttribute('position',new THREE.Float32BufferAttribute([-.5,-.5,-.5,.5,-.5,-.5,0,.5,-.5, -.5,-.5,.5,0,.5,.5,.5,-.5,.5, -.5,-.5,-.5,0,.5,-.5,0,.5,.5, -.5,-.5,-.5,0,.5,.5,-.5,-.5,.5, 0,.5,-.5,.5,-.5,-.5,.5,-.5,.5, 0,.5,-.5,.5,-.5,.5,0,.5,.5],3));roofG.setIndex(Array.from({length:roofG.attributes.position.count},(_,i)=>Math.floor(i/3)*3+[0,2,1][i%3]));roofG.computeVertexNormals();
+  coastalInstances(roofG,mat(0xffffff),roofs);
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0x324a51),windows);
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0xcac6b0),decks);
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0xcac6b0),posts);
+  const planks:Parameters<typeof instances>[2]=[],rails:Parameters<typeof instances>[2]=[];
+  for(const x of [65,240,465,710])for(let j=0;j<25;j++){
+   const v=reefShoreOffset(x)+10+j*1.7,z=v+reefLine('jbay',x),y=sampleReef('jbay',x,z,length).height+.3;
+   planks.push({p:V(x,y,z),s:V(2.1,.12,1.6)});
+   if(j%3===0)for(const side of [-1,1])rails.push({p:V(x+side,y+.5,z),s:V(.1,1.1,.1)});
+  }
+  coastalInstances(geo(new THREE.BoxGeometry(1,1,1)),mat(0x847356),planks);instances(geo(new THREE.BoxGeometry(1,1,1)),mat(0x847356),rails);
+  photoReplaced.push(...root.children.slice(coastStart));
+ }
+ function syncPhoto(){
+  const active=scenery==='photo'&&photo?.status==='ready';
+  photoLandHidden.value=active?1:0;
+  if(photo)photo.root.visible=!!active;
+  photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
+  options.onPhotoChange?.();
+ }
+ function ensurePhoto(){
+  if(!options.atlas&&id&&scenery==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
+  syncPhoto();
+ }
+ function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
+  if(!hasBreakScenery(next))next=undefined;
+  const active=!options.atlas&&next&&ride?.profile?.id===next?ride:undefined;
+  const nextFitKey=active?`${next}:${rideLength}:${active.profile!.seed}:${active.profile!.start}:${active.speed}:${active.waveSpeed}:${active.height}:${active.throw}:${active.steepness}:${active.incomingSteepness}:${active.hollow}:${active.thickness}:${active.barrelRoundness}:${active.wallVariance}`:'';
+  if(nextFitKey!==fitKey){
+   fitKey=nextFitKey;fit=active?fitRideGeography(active):{...REFERENCE_GEOGRAPHY};
+   root.matrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);root.matrixWorldNeedsUpdate=true;
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);
+  }
+  const nextKey=next?`${next}:${rideLength}`:'';
+  uniforms.reefBottom.value.set(next?seabedKind(next):0,0);
+  uniforms.reefSediment.value=next==='skeleton-bay'?1:0;
+  uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
+  if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
+  if(!id)return;buildTerrain(id);
+  if(id==='cloudbreak')buildCoral();else if(id==='jbay')buildCoast();
+  else if(isInitialBreak(id)){if(INITIAL_BREAKS[id].substrate==='coral')buildCoral(id);coastalScenery=createInitialBreakScenery(id,length);root.add(coastalScenery.root);}
+  else {if(id!=='snapper')buildCoral(id);coastalScenery=createNewBreakScenery(id,length,options.atlas);root.add(coastalScenery.root);}
+  ensurePhoto();
+  counts={triangles:0,instances:0,drawCalls:0};
+  root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
+ }
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSediment=uniforms.reefSediment;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ return {root,uniforms,bind,configure,
+  setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
+  get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
+  setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (scenery==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
+  update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
+   if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
+  dispose(){clear();fallbackMap.dispose();}};
+}
+function mulberry(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+
+function coralGeometry(){
+ const g=new THREE.SphereGeometry(1,12,8),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ruffle=1+.045*Math.sin(x*19+z*13)*Math.sin(y*22-z*11)+.13*Math.cos(x*5+z*7)*Math.sin(y*6);p.setXYZ(i,x*ruffle,y*ruffle,z*ruffle);}
+ g.computeVertexNormals();return g;
+}
+function branchGeometry(){
+ const parts:THREE.BufferGeometry[]=[];
+ function branch(a:THREE.Vector3,b:THREE.Vector3,r:number){const d=b.clone().sub(a),g=new THREE.CylinderGeometry(r*.32,r,d.length(),5,1);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0,1,0),d.normalize()));g.translate(...a.clone().add(b).multiplyScalar(.5).toArray());parts.push(g);}
+ for(let i=0;i<7;i++){const a=i*Math.PI*2/7,base=V(0,0,0),fork=V(Math.cos(a)*.28,.38+(.08*(i%3)),Math.sin(a)*.28);branch(base,fork,.09);
+  for(let j=0;j<3;j++){const aa=a+(j-1)*.55;branch(fork,V(fork.x+Math.cos(aa)*.23,fork.y+.30+j*.06,fork.z+Math.sin(aa)*.23),.042);}
+ }
+ const merged=mergeGeometries(parts)!;for(const g of parts)g.dispose();return merged;
+}
+function coralMaterial(m:THREE.MeshStandardMaterial){
+ m.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 coralP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoralP=position;');
+  shader.fragmentShader='varying vec3 coralP;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   float ridges=sin(coralP.x*38.+sin(coralP.z*24.))*sin(coralP.y*43.+sin(coralP.x*21.));
+   float polyps=smoothstep(.44,.90,ridges);
+   float variation=.73+.14*sin(coralP.x*11.+coralP.y*16.)+.12*sin(coralP.z*21.);
+   diffuseColor.rgb*=variation+polyps*.30;
+   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.32,smoothstep(.50,.97,coralP.y));
+  `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   normal=normalize(normal+vec3(sin(coralP.x*57.)*cos(coralP.z*31.),sin(coralP.y*51.),cos(coralP.z*61.))*.09);
+  `);
+ };m.customProgramCacheKey=()=> 'reef-coral-surface-v1';
+}

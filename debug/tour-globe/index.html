@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#020716" />
+    <title>Rebel World Tour — Globe Stinger</title>
+  </head>
+  <body class="is-loading">
+    <main class="tour-globe" aria-label="Rebel World Tour transition prototype">
+      <section id="destination-plate" class="layer destination" aria-label="Local beach destination plate"></section>
+
+      <section id="outgoing-plate" class="layer outgoing" aria-label="Original outgoing broadcast plate">
+        <div class="outgoing-card" aria-hidden="true">
+          <p class="outgoing-kicker">International surf series // heat signal</p>
+          <p class="outgoing-title">REBEL<br />WORLD TOUR</p>
+          <p class="outgoing-meta">VS / 03 — PACIFIC</p>
+        </div>
+      </section>
+
+      <canvas id="tour-globe-canvas" tabindex="0" aria-label="Interactive 3D Rebel World Tour globe stinger"></canvas>
+      <div id="lens-flare" class="lens-flare" aria-hidden="true"></div>
+      <div id="white-cut" class="layer white-cut" aria-hidden="true"></div>
+
+      <aside class="controls" aria-label="Globe stinger controls">
+        <div class="controls-header">
+          <span class="controls-title">Rebel World Tour / stinger lab</span>
+          <span id="state-label" class="controls-state" aria-live="polite">Paused</span>
+        </div>
+        <div class="controls-row">
+          <button id="play-toggle" type="button">Play</button>
+          <button id="replay" type="button">Replay</button>
+          <input id="scrub" class="scrub" type="range" min="0" max="1.5" step="0.01" value="0" aria-label="Scrub transition time" />
+          <span id="time-label" class="controls-time">0.00 / 1.50 s</span>
+        </div>
+        <div class="controls-footer">
+          <label class="reduced-motion">
+            <input id="reduced-motion" type="checkbox" />
+            Reduced motion
+          </label>
+          <span id="world-land-status" class="world-land-status">Local world outline</span>
+        </div>
+      </aside>
+    </main>
+    <script type="module" src="../../src/tour-globe.ts"></script>
+  </body>
+</html>

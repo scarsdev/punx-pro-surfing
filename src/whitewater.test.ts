@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createWhitewater,impactAnchor,splashLead,closureBlend} from './whitewater';
+import {createWhitewater,impactAnchor,splashLead,closureBlend,impactFanProfile} from './whitewater';
 import {defaults,barrelDimensions,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave} from './wave';
 test('experimental mist expands and thins while retaining the dense foam pool',()=>{
  const effect=createWhitewater(),g=effect.mesh.geometry;
@@ -29,6 +29,15 @@ test('closure aeration overlaps the hollow and filled roller without entering th
   let previous=0;
   for(let d=0;d<60;d+=.1){const v=closureBlend(d,s);assert.ok(v>=previous&&v<=1);previous=v;}
  }
+});
+test('impact fan carries foam deeper into the tube while its vertical burst tapers',()=>{
+ const depth=barrelDimensions({...defaults,height:3}).depth;
+ const lip=impactFanProfile(depth*.1,depth),shoulder=impactFanProfile(depth,depth),middle=impactFanProfile(depth*2,depth),deep=impactFanProfile(depth*5.5,depth),end=impactFanProfile(depth*8.5,depth);
+ assert.ok(lip.strength>.99&&lip.height>.9,'the lip keeps its full explosive hit');
+ assert.ok(shoulder.strength>0&&shoulder.height<lip.height,'the explosion starts falling immediately after the lip');
+ assert.equal(middle.strength,0,'the hard outward burst is limited to the lip');
+ assert.ok(deep.height<middle.height&&deep.height<.03&&deep.trail>0,'the extended foam trail hugs the water deeper into the tube');
+ assert.equal(end.trail,0,'the tapered foam trail dissipates into the long wake');
 });
 test('airborne initial sheet has no large billows before landing',()=>{
  const effect=createWhitewater();

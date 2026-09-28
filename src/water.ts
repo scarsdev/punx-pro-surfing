@@ -1,5 +1,14 @@
 import * as THREE from 'three';
+import {addOpenOcean} from './open-ocean-shader';
+import type {OpenOceanUniforms} from './open-ocean';
+import {createReefUniforms,reefOpticsDeclarations,reefOpticsFragment} from './reef-optics';
 import {foamRadianceGLSL} from './foam';
+import {barrelOpticsBounds,barrelOpticsGLSL} from './barrel-optics';
+import {defaults} from './wave';
+import {addClearwaterOptics} from './clearwater-shader';
+import {clearwaterSkyGLSL} from './clearwater-sky';
+import {weatherSkyGLSL} from './weather-sky';
+import type {ClearwaterUniforms} from './clearwater-detail';
 export const lightingPresets={
  morning:{sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1},
  midday:{sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1},
@@ -7,6 +16,7 @@ export const lightingPresets={
 };
 export type LightingPreset=keyof typeof lightingPresets;
 export function createLightingUniforms(){return {
+ weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
  skySun:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},foamTint:{value:new THREE.Color(0xffffff)},
 };}
 export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset){
@@ -17,12 +27,14 @@ export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms
 const noise=`
 uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
 uniform float skyWarmth;
+${weatherSkyGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
 vec3 skyRadiance(vec3 d){
  float h=max(d.y,0.);
  vec3 c=mix(skyHorizon,skyTop,pow(h,.45));
+ if(weatherSky.x>.5){float mu=max(dot(d,skySun),0.);return weatherSkyRadiance(d,c+skyCloud*weatherSun*(pow(mu,900.)*2.+pow(mu,12.)*skyWarmth*.35));}
  vec2 p=d.xz/max(.12,d.y+.18)*2.;
  float field=fbm(p)+.12*noise(p*8.1);
  float cloud=smoothstep(.48,.69,field)*smoothstep(0.,.1,d.y);
@@ -33,28 +45,35 @@ vec3 skyRadiance(vec3 d){
  return c+(sun*2.+pow(alignment,12.)*skyWarmth*.35)*skyCloud;
 }
 `;
-export function createSky(lighting:ReturnType<typeof createLightingUniforms>){
- return new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:lighting,
+export function createSky(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms){
+ return new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{...lighting,cwSkyEnabled:experiment?.cwEnabled??{value:0}},
  vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`varying vec3 dir;${noise}
- void main(){vec3 d=normalize(dir);vec3 c=skyRadiance(d);
+ fragmentShader:`varying vec3 dir;uniform float cwSkyEnabled;${noise}${clearwaterSkyGLSL}
+ void main(){vec3 d=normalize(dir);vec3 c=cwSkyEnabled>.5?cwSkyRadiance(d):skyRadiance(d);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }` }));
 }
-export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
+export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms){
  const clock={value:0};
+ const reef=createReefUniforms();
  const surfaceStyle={value:1};
+ const waveClarity={value:.8};
+ const surfaceWind={value:new THREE.Vector2()}; // World-space metres/second; visual only.
  const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
+ const barrelBounds={value:new THREE.Vector3(...barrelOpticsBounds(defaults))};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
   shader.uniforms.surfaceStyle=surfaceStyle;
+  shader.uniforms.waveClarity=waveClarity;
+  shader.uniforms.surfaceWind=surfaceWind;
   shader.uniforms.lipState=lipState;
-  Object.assign(shader.uniforms,lighting);
+  shader.uniforms.barrelBounds=barrelBounds;
+  Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float waveTime,surfaceStyle;uniform vec2 lipState;uniform vec3 foamTint;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+shader.fragmentShader;
+  shader.fragmentShader='uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
@@ -63,11 +82,18 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    // Break up only the feathered boundary; never punch dark holes in the
    // fully aerated landing edge beneath the airborne foam.
    float coverage=clamp(vFoam,0.,1.);
+   vec2 barrelZones=barrelOptics(lipState.x-vFlow.x,vFlow.y,barrelBounds)*lipState.y*vFlow.z;
+   if(surfaceStyle>2.5){
+    // Leave a fine aerated free edge, not a white coat over the viewing window.
+    coverage*=1.-barrelZones.x*.92;
+    coverage=max(coverage,barrelZones.y);
+   }
    float feather=cells-.5;
    float foam=smoothstep(.05,.9,coverage+feather*2.*coverage*(1.-coverage));
    // Material-space coordinates wrap through the folded lip; the pattern
    // stays attached while the wave travels and mirrors with its geometry.
-   float art=surfaceStyle*vFlow.z*smoothstep(0.,.08,vFlow.y)*(1.-smoothstep(.88,1.,vFlow.y));
+   float arcade=step(1.5,surfaceStyle);
+   float art=clamp(surfaceStyle,0.,1.)*vFlow.z*smoothstep(0.,.08,vFlow.y)*(1.-smoothstep(.88,1.,vFlow.y));
    vec2 sheet=vec2(vFlow.x*.65,vFlow.y*18.+waveTime*.85);
    float warp=noise(sheet*vec2(.3,.22));
    vec2 ribbons=sheet*vec2(3.8,.6)+vec2(warp*1.8,0.);
@@ -91,19 +117,68 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    float paleRim=1.-smoothstep(0.,.004,edgeDistance);
    float attached=lipActive*max(paleRim*.68,fringe*lace*.92);
    foam=max(foam,art*attached);
+   if(surfaceStyle>2.5){
+    foam*=1.-barrelZones.x*.92;
+    foam=max(foam,barrelZones.y*(.92+.08*cells));
+   }
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
    diffuseColor.rgb=mix(depthColor,vec3(.83,.91,.87),foam);
-  `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(.13,.88,foam);`)
+  `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(surfaceStyle>2.5?mix(.13,.045,barrelZones.x):.13,.88,foam);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    vec2 q=mix(waterWorld.xz*.8+vec2(waveTime*.08,-waveTime*.11),flow*.65,foam);
    float rippleNoise=fbm(q);vec2 grad=vec2(fbm(q+vec2(.06,0.))-rippleNoise,fbm(q+vec2(0.,.06))-rippleNoise);
-   normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y)*mix(1.1,2.2,foam)*mix(1.,.7,art*(1.-foam)));`)
+   if(surfaceStyle>2.5){
+    float windStrength=clamp(length(surfaceWind)/5.144,0.,1.5);
+    vec2 windDir=length(surfaceWind)>.01?normalize(surfaceWind):vec2(.8,.6);
+    vec2 across=vec2(-windDir.y,windDir.x);
+    vec2 plane=vec2(waterWorld.x,waterWorld.z+waterWorld.y*.65);
+    vec2 rippleUV=vec2(dot(plane,windDir),dot(plane,across));
+    rippleUV.x-=waveTime*(.24+windStrength*.42);
+    float bend=fbm(rippleUV*.38+7.);
+    float phase=rippleUV.x*12.+bend*5.;
+    float detail=1.-smoothstep(.3,1.5,fwidth(phase));
+    float slope=cos(phase)*detail+cos(phase*.57+rippleUV.y*1.6)*.45;
+    vec2 ripple=windDir*slope*(.012+.045*windStrength);
+    ripple+=across*(noise(rippleUV*3.1)-.5)*.055;
+    grad=mix(ripple,grad*1.5,foam);
+    // J-Bay's wave face needs fine surface motion, not strongly corrugated
+    // reflection bands. Keep the flat sea and aerated whitewater untouched.
+    if(reefShape.x>.5&&reefBottom.x>.5&&reefBottom.x<1.5&&reefBottom.y<.5){
+     float rockFace=smoothstep(.12,.9,waterWorld.y)*vFlow.z*(1.-foam);
+     grad*=mix(1.,.35,rockFace);
+    }
+    normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y));
+   }else{
+    normal=normalize(normal+mat3(viewMatrix)*vec3(grad.x,0.,grad.y)*mix(1.1,2.2,foam)*mix(1.,.7,art*(1.-foam)));
+   }`)
+  .replace('#include <transmission_fragment>',`
+   #ifdef USE_TRANSMISSION
+   // Both the rising face and seaward back thin toward the crest. Keeping
+   // the floor out of this window prevents a transparent ocean/reef sheet.
+   float waveWindow=smoothstep(.15,.285,vFlow.y)*(1.-smoothstep(.72,.86,vFlow.y))*vFlow.z;
+   waveWindow*=smoothstep(.2,1.4,waterWorld.y)*(1.-foam);
+   // Shore lies along +Z for both left- and right-hand breaks. Preserve the
+   // offshore view through the back; restore 85% of face definition from shore.
+   // Use view direction, not gl_FrontFacing: the curling lip reverses normals.
+   float beachView=smoothstep(-.18,.18,normalize(cameraPosition-waterWorld).z);
+   waveWindow*=mix(1.,.15,beachView);
+   material.diffuseContribution=mix(material.diffuseContribution,vec3(.76,.94,.96),waveWindow);
+   roughnessFactor=mix(roughnessFactor,.045,waveWindow);
+   material.roughness=mix(material.roughness,.045,waveWindow);
+   #endif
+   #include <transmission_fragment>
+  `)
   .replace('#include <opaque_fragment>',`
-   vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
+   vec3 worldNormal=transformNormalByInverseViewMatrix(normal,viewMatrix);
    vec3 toEye=normalize(cameraPosition-waterWorld);
    float facing=clamp(dot(worldNormal,toEye),0.,1.);
    float fresnel=.02+.98*pow(1.-facing,5.);
    vec3 reflected=skyRadiance(reflect(-toEye,worldNormal));
+   // Broaden the reflected sky on J-Bay/Snapper faces. Hard cloud contours
+   // stretch into conspicuous horizontal bands over the rising water.
+   float coastFace=(reefShape.x>.5&&reefBottom.x<1.5&&reefBottom.y<.5)
+    ?smoothstep(.12,.9,waterWorld.y)*vFlow.z:0.;
+   reflected=mix(reflected,mix(skyHorizon,skyTop,.52),coastFace*.70);
    vec3 waterBody=mix(vec3(.004,.022,.037),vec3(.008,.105,.13),smoothstep(0.,5.,waterWorld.y));
    vec3 opticalWater=mix(waterBody,reflected,fresnel);
    // Broad blue masses with sparse moving glints, rather than uniform silver
@@ -119,19 +194,68 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>){
    float fineLines=smoothstep(.65,.83,fineFlow)*smoothstep(.38,.66,islands);
    artWater+=vec3(.035,.065,.085)*fineLines*face;
    opticalWater=mix(opticalWater,artWater,art);
+   // V3: saturated depth, a luminous thin crest and sparse streaming glints.
+   // A separate branch keeps both comparison treatments numerically intact.
+   float crestHeight=smoothstep(.6,5.,waterWorld.y);
+   vec3 arcadeBody=mix(vec3(.012,.10,.235),vec3(.035,.39,.44),crestHeight);
+   vec3 arcadeReflection=mix(reflected,mix(skyHorizon,skyTop,.45),.65);
+   vec3 arcadeWater=mix(arcadeBody,arcadeReflection,fresnel*.65);
+   float glint=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),96.);
+   float streaming=smoothstep(.60,.84,fineFlow)*smoothstep(.42,.7,islands);
+   arcadeWater+=vec3(.03,.06,.068)*streaming*face+skyCloud*glint*.55*weatherSun;
+   float thinCrest=smoothstep(.27,.34,vFlow.y)*(1.-smoothstep(.64,.73,vFlow.y));
+   arcadeWater+=vec3(.025,.14,.13)*thinCrest*lipActive*(1.-fresnel);
+   opticalWater=mix(opticalWater,arcadeWater,arcade);
+   if(surfaceStyle>2.5){
+    // V5 keeps the face clear: irregular optical depth, not painted ribbons.
+    float depthPatch=fbm(vec2(waterWorld.x*.21,waterWorld.y*.36+waterWorld.z*.12)+waveTime*.025);
+    vec3 deep=mix(vec3(.006,.055,.105),vec3(.018,.24,.25),crestHeight);
+    deep*=.88+.24*depthPatch;
+    vec3 naturalReflection=mix(reflected,mix(skyHorizon,skyTop,.55),.32);
+    opticalWater=mix(deep,naturalReflection,fresnel*.85);
+    opticalWater+=vec3(.025,.12,.09)*thinCrest*lipActive*(1.-fresnel);
+    float sunGlitter=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),130.);
+   opticalWater+=skyCloud*sunGlitter*mix(.7,.21,coastFace)*weatherSun;
+   }
+   ${reefOpticsFragment}
+   // J-Bay and Snapper's open-water reflections were reading silver under a
+   // pale sky. Cool only these sandy/rocky coast breaks toward ocean blue;
+   // the separate foam blend below keeps the breaking whitewater bright.
+   float coastalBlue=(reefShape.x>.5&&reefBottom.x<1.5&&reefBottom.y<.5)?1.:0.;
+   vec3 blueCoast=vec3(.008,.045,.18)+opticalWater*vec3(.12,.42,.78);
+   opticalWater=mix(opticalWater,blueCoast,coastalBlue*.82);
    #ifdef USE_TRANSMISSION
-   // Three's transmission buffer contains the opaque scene behind the sheet.
-   // Keep solid water/foam elsewhere: only the curling roof and lip transmit.
-   float thinSheet=smoothstep(.26,.32,vFlow.y)*(1.-smoothstep(.69,.74,vFlow.y));
-   float through=art*thinSheet*lipActive*(1.-foam)*(1.-fresnel)*transmission;
+   // Refracted silhouettes through the upper wall in every art style, including
+   // V1. The thick base, flat sea, grazing reflections and aerated water remain.
+   float through=waveWindow*waveClarity*(1.-fresnel)*transmission;
    opticalWater=mix(opticalWater,transmitted.rgb,through);
    #endif
+   // Skeleton Bay: optically thick suspended sand. Apply after either water
+   // model and its clear-lip transmission, before the separate white foam.
+   // Keep sky reflections and small sun glints; only the water body is muddy.
+   if(reefSediment>.001){
+    float sandCloud=fbm(waterWorld.xz*.075+vec2(waveTime*.018,-waveTime*.024));
+    float sedimentLight=.68+.32*max(dot(worldNormal,skySun),0.);
+    float thinSheet=smoothstep(.24,.34,vFlow.y)*(1.-smoothstep(.64,.76,vFlow.y))*vFlow.z;
+    vec3 sandBody=mix(vec3(.060,.047,.020),vec3(.115,.093,.040),sandCloud)*sedimentLight;
+    // The backlit lip carries a subdued olive/ochre glow over the dark tube.
+    float backlight=.3+.7*max(dot(-toEye,skySun),0.);
+    sandBody+=vec3(.090,.084,.028)*thinSheet*backlight*weatherSun;
+    vec3 sandReflection=skyRadiance(reflect(-toEye,worldNormal));
+    sandReflection=mix(sandReflection,mix(skyHorizon,skyTop,.48),.35);
+    vec3 sedimentWater=mix(sandBody,sandReflection,fresnel*.86);
+    float sandGlint=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),130.);
+    sedimentWater+=skyCloud*sandGlint*.28*weatherSun;
+    opticalWater=mix(opticalWater,sedimentWater,reefSediment);
+   }
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);
+  if(experiment)addClearwaterOptics(shader,experiment);
+  if(experiment&&distant)addOpenOcean(shader,distant);
  };
- material.customProgramCacheKey=()=> 'water-flowing-froth-experiment-v3';
- return {material,clock,surfaceStyle,lipState};
+ material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v2':experiment?'water-clearwater-sediment-v6':'water-five-sediment-v3';
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,barrelBounds,reef};
 }

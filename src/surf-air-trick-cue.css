@@ -1,0 +1,65 @@
+/* Surf’s Up reference: blue patterned meter, yellow energy, outlined type.
+   This is our Square catch guide, not a stoke/energy rule copied into gameplay. */
+#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]),.surf-scoring #aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){display:block;z-index:8;left:auto;top:auto;right:326px;bottom:max(24px,env(safe-area-inset-bottom));box-sizing:border-box;width:320px;padding:16px 20px 17px;border:2px solid #b2e8ec;border-radius:5px 28px 5px 20px;background:linear-gradient(130deg,#146181f5,#082e49f2);box-shadow:4px 5px 0 #032331a6;transform-origin:bottom right}
+#aerial-hud[data-catch] #aerial-hud-hint{display:none}
+#aerial-hud[data-catch]:not([data-catch=""]) strong{color:#fff2a6;font:italic 900 27px/.98 Impact,'Arial Black',sans-serif;text-transform:uppercase;letter-spacing:.3px;text-shadow:2px 3px 0 #06243d;margin:7px 0 12px}
+#aerial-hud[data-catch]:not([data-catch=""])>small:first-child{color:#c0f1f3;letter-spacing:2px;font-weight:800}
+#aerial-catch-track{position:relative;height:14px;margin:13px 0 10px;border:2px solid #8fc9df;border-radius:4px 12px 4px 8px;background:repeating-linear-gradient(120deg,#286683 0 12px,#32718d 12px 20px);box-shadow:0 2px 0 #021a28;overflow:hidden}
+#aerial-catch-track[hidden]{display:none}
+#aerial-catch-track em{position:absolute;inset:0 auto 0 0;width:var(--catch-progress);background:repeating-linear-gradient(120deg,#ffdc54 0 13px,#f7e987 13px 22px)}
+#aerial-catch-track i{position:absolute;height:100%;box-sizing:border-box}
+#aerial-catch-track .catch-clean{left:var(--clean-start);width:var(--clean-width);background:#54e9b1;border-inline:1px solid #fffbd0}
+#aerial-catch-track .catch-early,#aerial-catch-track .catch-late{width:var(--buffer-width);background:repeating-linear-gradient(135deg,#f4b34e 0 3px,#dc922e 3px 5px)}
+#aerial-catch-track .catch-early{left:var(--early-start)}
+#aerial-catch-track .catch-late{left:var(--late-start)}
+#aerial-catch-track .catch-perfect{left:var(--perfect-start);width:var(--perfect-width);background:#ff334a;box-shadow:0 0 0 1px #6d0d24}
+#aerial-catch-track b{position:absolute;left:clamp(1px,var(--catch-progress),calc(100% - 1px));transform:translateX(-50%);width:2px;height:100%;background:white;box-shadow:0 0 0 1px #113549}
+#aerial-hud #aerial-catch-legend{display:block;font-size:9px;line-height:1.4;letter-spacing:.15px;color:#d0e9ea;margin-top:4px}
+#aerial-hud #aerial-cycle{display:block;color:#ffe88d;font:bold 10px/1.3 Arial,sans-serif;letter-spacing:.6px;font-variant-numeric:tabular-nums}
+#aerial-hud #aerial-last-chance{display:block;width:fit-content;max-width:100%;box-sizing:border-box;margin:10px 0 8px;padding:6px 16px 7px 10px;clip-path:polygon(3% 0,100% 0,96% 100%,0 100%);background:linear-gradient(110deg,#ffcf54,#ff854c);color:#102d42;font:italic 900 25px/1 Impact,'Arial Black',sans-serif;letter-spacing:.5px;text-shadow:1px 1px #ffe8a2;transform-origin:left center}
+#aerial-hud #aerial-last-chance[hidden]{display:none}
+#aerial-hud[data-last-chance=true] #aerial-catch-track{border-color:#ffc365}
+@media(prefers-reduced-motion:no-preference){#aerial-last-chance:not([hidden]){animation:catch-shout .3s ease-out}}
+#aerial-hud[data-paused=true] #aerial-last-chance{animation-play-state:paused}
+#aerial-hud #aerial-time-left{display:block;color:#c0eceb;font:bold 10px/1.3 Arial,sans-serif;margin-top:6px;font-variant-numeric:tabular-nums}
+#aerial-hud #aerial-sequence{display:block;font:italic 800 12px/1.35 Arial,sans-serif;color:#fff3a7;margin-top:7px;overflow-wrap:anywhere}
+#aerial-hud #aerial-sequence:empty,#aerial-hud #aerial-cycle:empty,#aerial-hud #aerial-time-left:empty{display:none}
+#aerial-hud[data-catch=risk] #aerial-catch-cue{color:#ffc365}
+#aerial-hud #aerial-timing-shout:empty{display:none}
+#aerial-hud #aerial-timing-shout{position:absolute;right:18px;top:12px;display:block;color:#fff4d4;font:italic 900 23px/1 Impact,'Arial Black',sans-serif;text-shadow:2px 3px #071b39;margin:0}
+#aerial-hud[data-timing-result=perfect] #aerial-timing-shout{color:#ff6475}
+#aerial-hud[data-timing-result=sloppy] #aerial-timing-shout{color:#ffc365}
+@keyframes catch-shout{0%{transform:scale(.7) rotate(-5deg);opacity:.3}65%{transform:scale(1.07) rotate(2deg)}100%{transform:none;opacity:1}}
+@media(prefers-reduced-motion:no-preference){#aerial-hud[data-timing-result=perfect] #aerial-timing-shout,#aerial-hud[data-timing-result=sloppy] #aerial-timing-shout{animation:catch-shout .26s ease-out}}
+#aerial-hud[data-paused=true] #aerial-timing-shout{animation-play-state:paused}
+#aerial-hud #aerial-catch-cue{display:block;min-height:36px;font-size:12px;line-height:1.4;font-weight:850;letter-spacing:.4px;color:#f8f3d8}
+#aerial-hud[data-catch=ready]{border-color:#b9ffd0;background:linear-gradient(130deg,#116f61f5,#053f42f5);box-shadow:0 0 0 3px #b9ffd04a,4px 5px 0 #032331a6}
+#aerial-hud[data-catch=ready] #aerial-catch-cue{color:#dcffe5;font-size:17px;text-shadow:1px 2px #062d2d}
+#aerial-hud[data-catch=late] #aerial-catch-cue,#aerial-hud[data-catch=failed] #aerial-catch-cue{color:#ffbfa8}
+#aerial-hud[data-catch=late] #aerial-catch-track em,#aerial-hud[data-catch=failed] #aerial-catch-track em{background:#f88b72}
+.surf-scoring #aerial-hud[data-mermaid-grace=true]:not([hidden])[data-catch]:not([data-catch=""]){width:min(340px,calc(100vw - 76px));border-color:#f0c5ff;box-shadow:0 0 22px #cb82e533,4px 5px 0 #032331a6;transform:scale(1.08)}
+#aerial-hud[data-mermaid-grace=true] #aerial-catch-track{height:20px}
+#aerial-hud #aerial-grace-cue:not([hidden]){display:block;color:#efd0ff;font-size:10px;margin-top:9px;letter-spacing:.6px}
+#aerial-hud[data-catch-mode=auto] #aerial-catch-legend,#aerial-hud[data-catch-mode=auto] #aerial-catch-track{display:none}
+/* Active and standby controls share the bottom-right landing slot. */
+#aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch],.surf-scoring #aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch]{width:280px;padding:11px 15px 12px;transform:none}
+#aerial-hud[data-meter-mode=standby][data-catch] strong{font-size:20px;margin:6px 0 8px}
+#aerial-hud[data-meter-mode=standby] #aerial-catch-track{height:9px;margin:8px 0}
+#aerial-hud[data-meter-mode=standby] #aerial-catch-cue{min-height:0;font-size:11px}
+#aerial-hud[data-meter-mode=standby] #aerial-catch-track i{opacity:.55}
+@media(prefers-reduced-motion:no-preference){#aerial-hud{transition:transform .18s ease-out,width .18s ease-out}}
+@media(max-width:650px){.surf-scoring #aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){top:auto;left:auto;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:min(260px,calc(100vw - 32px));padding:12px 15px}.surf-scoring #aerial-hud[data-mermaid-grace=true]:not([hidden])[data-catch]:not([data-catch=""]){width:min(285px,calc(100vw - 64px));transform:scale(1.03)}}
+@media(max-width:650px){#aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch],.surf-scoring #aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch]{top:auto;left:auto;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:min(245px,calc(100vw - 32px));padding:10px 14px}}
+
+#super-air-hint{position:fixed;top:20%;left:50%;transform:translateX(-50%);z-index:9;box-sizing:border-box;width:min(420px,calc(100vw - 32px));padding:12px 20px;border-left:5px solid #ffe168;background:linear-gradient(110deg,#063a51f5,#063a51d9);box-shadow:3px 4px 0 #001c3680;color:#fff;text-align:center;pointer-events:none}
+#super-air-hint[hidden]{display:none}
+#super-air-hint small{display:block;color:#ffe168;font:800 12px/1.5 Arial,sans-serif;letter-spacing:1.5px}
+#super-air-hint strong{display:block;margin:5px 0;font:italic 900 25px/1.1 Impact,'Arial Black',sans-serif}
+#super-air-hint span{display:block;color:#c5edef;font:600 12px/1.5 Arial,sans-serif}
+#super-air-hint[data-loaded=true]{border-color:#64ffc6}
+
+/* Follow the scoring column's safe area, including the optional lab sidebar. */
+body.lab-panel-hidden #aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){right:max(24px,env(safe-area-inset-right))}
+@media(max-width:1150px) and (min-width:651px){#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){right:312px;width:280px;padding:12px 16px}}
+@media(max-width:700px){body.lab-panel-hidden #aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){right:max(16px,env(safe-area-inset-right))}}
+@media(max-height:800px){#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){padding:10px 16px}#aerial-hud[data-catch]:not([data-catch=""]) strong{font-size:23px;margin:5px 0 8px}#aerial-hud #aerial-catch-cue{min-height:0}#aerial-hud #aerial-sequence{font-size:11px}}

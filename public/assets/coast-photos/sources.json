@@ -1,0 +1,44 @@
+{
+  "cloudbreak-reference.png": {
+    "source": "User-supplied cloudbreak photograph, 2026-09-27",
+    "credit": "Colombo credit retained in original",
+    "sha256": "9a613c1d5ce32fe48cdbfebaab977e18b1898fafe81b4173cdd2ffac83458ed5",
+    "processing": "Original source bytes retained. Runtime geometry crops to the land silhouette."
+  },
+  "teahupoo-reference.png": {
+    "source": "User-supplied teahupoo photograph, 2026-09-27",
+    "credit": "User-supplied water-level photograph",
+    "sha256": "c9cfbb84f4ac632c85ec4f6a0fb6bbb2b647f1b8fe4e20b042c1a435211ef417",
+    "processing": "Original source bytes retained. Runtime geometry crops to the land silhouette."
+  },
+  "jbay-panorama.png": {
+    "source": "Built-in imagegen; reference-based generated fallback approved by user, 2026-09-27",
+    "sha256": "28d7c64359501cfe82653fc94aa58095e90905977a55d3bab7e2bf0153fdc941",
+    "processing": "Original generated alpha panorama. Not a real photograph."
+  },
+  "hts-panorama.png": {
+    "source": "Built-in imagegen; reference-based generated fallback approved by user, 2026-09-27",
+    "sha256": "120ee13ef75305de94d1a407f3f4a997220cf5b25642e86118b79f9dde4b61c6",
+    "processing": "Original generated alpha panorama. Not a real photograph."
+  },
+  "snapper-panorama.png": {
+    "source": "Built-in imagegen; reference-based generated fallback approved by user, 2026-09-27",
+    "sha256": "392e662778031380b758cc3afe4642b2e095a4b7c0ec7e6822a4bbd412fef1c0",
+    "processing": "Original generated alpha panorama. Not a real photograph."
+  },
+  "desert-point-panorama.png": {
+    "source": "Built-in imagegen; reference-based generated fallback approved by user, 2026-09-27",
+    "sha256": "58d30a52e57ff80a2dd1deb3de9cc57116b8cbc5a46e8dcc8e8dc0083198b37c",
+    "processing": "Original generated alpha panorama. Not a real photograph."
+  },
+  "teahupoo-panorama.png": {
+    "source": "Built-in imagegen; reference-based generated fallback approved by user, 2026-09-27",
+    "sha256": "f981457ac740e4a7986c2fdc5d9021adcf36e3b9ee050f91df58b969cab63ebd",
+    "processing": "Original generated alpha panorama. Not a real photograph."
+  },
+  "teahupoo-fringe.png": {
+    "source": "Built-in imagegen; Tahiti photographic forest extension requested by user",
+    "sha256": "6e93f1be0926097cfc17ae38aba2187efbb63cddf963be5cd5d5f0c847313a99",
+    "processing": "Original generated alpha panorama; no low-polygon shore fallback in photographic mode."
+  }
+}

@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Breakwater · Landing impact review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff6dc;background:#0c3b57;font:14px system-ui;overflow:hidden}#review-world{position:fixed;inset:0;background:linear-gradient(170deg,#afd5de 0 17%,#3b7a9a 17.2%,#0c3b57 40%,#071b31);overflow:hidden}#review-world:after{content:'';position:absolute;inset:48% -20% -20%;border-top:14px solid #afffee88;border-radius:50%;background:repeating-radial-gradient(ellipse at 50% 0,transparent 0 35px,#81c2b322 36px 39px,transparent 40px 75px);transform:rotate(-12deg)}main{position:fixed;inset:auto 12px 12px;z-index:80;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;background:#071b31ed;padding:12px;border:1px solid #94ffe35c}button{background:#ffe389;color:#092136;border:0;padding:10px 14px;font-weight:900;cursor:pointer}label{display:flex;gap:6px;align-items:center}output{font-size:11px;color:#a3eadf;min-width:200px}header{position:fixed;left:20px;top:20px;font-weight:900;letter-spacing:2px}small{display:block;letter-spacing:0;color:#c6e2e7;font-size:12px;margin-top:8px}input[type=range]{width:140px}
+</style></head><body><div id="review-world"></div><header>BREAKWATER<small>Landing celebration review · same renderer as gameplay</small></header><main aria-label="Effect review controls"><button data-degrees="900">900°</button><button data-degrees="1080">1080°</button><button data-degrees="1260">1260°</button><button data-degrees="1440">1440°</button><label><input id="hold" type="checkbox">Hold impact</label><label>Time <input aria-label="Effect time" id="time" type="range" min="0" max="2" step="0.01" value="0.24"></label><label><input id="reduced" type="checkbox">Reduced motion</label><output id="readout">Choose a landing</output></main>
+<script type="module">
+import {createSurfLandingImpact} from '../src/surf-landing-impact-view.ts';
+import {LANDING_IMPACTS} from '../src/surf-landing-impact.ts';
+const effect=createSurfLandingImpact(document.querySelector('#review-world'));
+const hold=document.querySelector('#hold'),time=document.querySelector('#time'),reduced=document.querySelector('#reduced'),readout=document.querySelector('#readout');
+reduced.checked=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let degrees=900,age=2,last=performance.now();
+document.querySelectorAll('button[data-degrees]').forEach(button=>button.onclick=()=>{degrees=Number(button.dataset.degrees);age=0;});
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(!hold.checked)age+=dt;const shown=hold.checked?Number(time.value):age;effect.preview(degrees,shown,reduced.checked);readout.textContent=shown<LANDING_IMPACTS[degrees].duration?`${degrees} rotation · ${shown.toFixed(2)} s`:'Effect complete · world transform restored';requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

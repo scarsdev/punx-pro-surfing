@@ -1,0 +1,173 @@
+import {INITIAL_BREAK_IDS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
+/** User-authored break behaviour, not surveyed bathymetry or a fluid model.
+ * Progress is down-line distance: reversing/stalling never advances a section.
+ * Shapes and peel travel are deterministic functions of the same spatial profile.
+ */
+export const TOUR_BREAK_IDS=['cloudbreak','jbay','snapper','hts','desert-point','teahupoo'] as const;
+export const BREAK_IDS=[...TOUR_BREAK_IDS,...INITIAL_BREAK_IDS] as const;
+export type BreakId=typeof BREAK_IDS[number];
+export interface BreakProfile {readonly id:BreakId;readonly seed:number;readonly length:number;readonly start:number}
+export interface BreakSection {pace:number;height:number;wall:number;steepness:number;projection:number;hollow:number;pitch:number;box:number;label:string}
+export const BREAK_ORIGIN=20;
+export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
+export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
+/** Metres are game pacing, not surveyed lengths. New breaks start at 0% until
+ * their paddling/takeoff mechanics are authored. Standard rides include the 30% distance extension. */
+export const BREAK_CONFIG:Record<BreakId,{hand:1|-1;length:number;minLength:number;maxLength:number;start:number;intent:string}>={
+ ...initialBreakRecord((_,d)=>({hand:d.hand,length:d.length,minLength:d.minLength,maxLength:d.maxLength,start:0,intent:d.intent})),
+ cloudbreak:{hand:1,length:468,minLength:150,maxLength:715,start:-.4,intent:'Speed turns into the main square barrel.'},
+ jbay:{hand:-1,length:624,minLength:150,maxLength:715,start:-.2,intent:'Open turns, linking tubes, then fast almond walls.'},
+ snapper:{hand:-1,length:546,minLength:150,maxLength:910,start:0,intent:'Behind the rock: hold the opening tube, then express yourself on the sand point.'},
+ hts:{hand:-1,length:312,minLength:100,maxLength:715,start:0,intent:'Read the double-up, thread the barrel and leave before the inside closeout.'},
+ 'desert-point':{hand:1,length:702,minLength:180,maxLength:1040,start:0,intent:'Link fast tubes and four or five turn windows; save speed for the Grower at 85%.'},
+ teahupoo:{hand:1,length:312,minLength:160,maxLength:936,start:0,intent:'Late takeoff into a long heavy slab. Optional final super air: PERFECT catch and controlled landing. Survive the wave to ride the whitewater in.'},
+};
+/** Final 14% offers one optional air exit. Shared by shape, launch cue and finish rules. */
+export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
+export const isBreakId=(id:unknown):id is BreakId=>typeof id==='string'&&(BREAK_IDS as readonly string[]).includes(id);
+export const hasBreakScenery=(id:BreakId|undefined)=>isBreakId(id);
+export const hasBreakFinale=(id:BreakId|undefined)=>isBreakId(id);
+export const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
+const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+function random(seed:number){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
+export function createBreakProfile(id:BreakId,seed=1,length=BREAK_CONFIG[id].length,start=0):BreakProfile{
+ const c=BREAK_CONFIG[id];
+ return Object.freeze({id,seed:(Number.isFinite(seed)?seed:1)>>>0,length:clamp(Number.isFinite(length)?length:c.length,c.minLength,c.maxLength),start:clamp(Number.isFinite(start)?start:0,c.start,0)});
+}
+export const breakProgress=(p:BreakProfile,x:number)=>(x-BREAK_ORIGIN)/p.length;
+export const breakPosition=(p:BreakProfile,progress:number)=>BREAK_ORIGIN+progress*p.length;
+const shape=(pace:number,height:number,wall:number,steepness:number,projection:number,hollow:number,pitch:number,box:number,label:string):BreakSection=>({pace,height,wall,steepness,projection,hollow,pitch,box,label});
+interface Recipe {takeoffTube:boolean;singleTube:boolean;barrelEnd:number;pace:number;height:number;phase:number}
+const recipes=new WeakMap<BreakProfile,Recipe>();
+export function breakRecipe(p:BreakProfile){
+ let r=recipes.get(p);if(r)return r;const rng=random(p.seed);
+ r={takeoffTube:rng()<.25,singleTube:rng()<.32,barrelEnd:.75+rng()*.15,pace:.93+rng()*.14,height:.95+rng()*.1,phase:rng()*Math.PI*2};
+ recipes.set(p,r);return r;
+}
+function blend(a:BreakSection,b:BreakSection,t:number){
+ const s={...a};for(const k of ['pace','height','wall','steepness','projection','hollow','pitch','box'] as const)s[k]=mix(a[k],b[k],t);return s;
+}
+const pulse=(q:number,center:number,width:number)=>1-smooth(width*.35,width,Math.abs(q-center));
+interface SectionLayout {snapperTubes:number[];htsDoubleUp:number;desertTurns:number[];growerHeight:number}
+const sectionLayouts=new WeakMap<BreakProfile,SectionLayout>();
+/** Authored section positions shared by the surface and its approach cues. */
+export function newBreakSections(p:BreakProfile){
+ const hit=sectionLayouts.get(p);if(hit)return hit;
+ const r=breakRecipe(p),shift=Math.sin(r.phase)*.012;
+ const layout={
+  snapperTubes:[.34+shift,.69-shift].filter((_,i)=>Math.sin(r.phase+i*2)>(i===0?-.35:.25)),
+  htsDoubleUp:.27+shift,
+  desertTurns:(r.singleTube?[.18,.37,.57,.76]:[.14,.29,.44,.60,.77]).map(q=>q+shift),
+  growerHeight:1.35+.65*(.5+.5*Math.sin(r.phase)),
+ };
+ sectionLayouts.set(p,layout);return layout;
+}
+function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
+ const layout=newBreakSections(p);
+ if(p.id==='snapper'){
+  const entry=shape(1.17,1.08,.98,1,1.56,1,1,.45,'Behind the rock · opening barrel');
+  const wall=shape(.83,.95,.61,.74,.62,.28,.32,.05,'Sand point · open expression wall');
+  let s=blend(entry,wall,smooth(.1,.14,q));
+  let tube=0;for(const center of layout.snapperTubes)tube=Math.max(tube,pulse(q,center,.04));
+  s=blend(s,shape(1.08,1,.94,.95,1.28,.91,.98,.35,'Sandbank hollow · drive through'),tube);
+  s.label=q<=.1?entry.label:q<.14?'Opening barrel exit · set up the wall':tube>.45?'Sandbank hollow · drive through':wall.label;
+  return s;
+ }
+ if(p.id==='hts'){
+  let s=shape(1.08,1,.96,.96,1.43,.94,.98,.6,'Reef barrel · high line and drive');
+  const doubling=pulse(q,layout.htsDoubleUp,.12);
+  s=blend(s,shape(1.22,1.24,1,1,1.72,1,1,.82,'Double-up · set the line'),doubling);
+  // Brief shoulders allow turns without turning the whole reef into an open wall.
+  const shoulder=Math.max(pulse(q,.51,.035),pulse(q,.72,.035));
+  s=blend(s,shape(1.01,1,.85,.88,1.08,.73,.77,.3,'Barrel shoulder · quick turn and re-enter'),shoulder*.8);
+  s=blend(s,shape(1.5,1.02,1,1,1.48,1,1,.65,'Surgeon’s Table · shallow inside closeout'),smooth(.9,.98,q));
+  s.label=q>=.92?'Surgeon’s Table · shallow inside closeout':doubling>.3?'Double-up · set the line':shoulder>.4?'Barrel shoulder · quick turn and re-enter':'Reef barrel · high line and drive';
+  return s;
+ }
+ if(p.id==='desert-point'){
+  const tube=shape(1.29,1,.96,.97,1.47,.97,1,.65,'Fast reef tube · stay ahead of the curtain');
+  let turn=0;for(const center of layout.desertTurns)turn=Math.max(turn,pulse(q,center,.043));
+  let s=blend(tube,shape(1.07,.98,.64,.75,.65,.3,.35,.12,'Turn window · commit and reconnect'),turn);
+  const grow=smooth(.85,1,q);
+  s=blend(s,shape(1.5,layout.growerHeight,1,1,1.68,1,1,.86,'The Grower · rising barrel / shallow finish'),grow);
+  s.label=q>=.85?'The Grower · rising barrel / shallow finish':turn>.4?'Turn window · commit and reconnect':tube.label;
+  return s;
+ }
+ let s=shape(1.12,1.08,1,1,1.82,1,1,.96,'Heavy slab barrel · hold the line');
+ s=blend(shape(1.03,1.03,.98,1,1.64,1,1,.85,'Late-drop face · entry mechanics study'),s,smooth(.06,.2,q));
+ s=blend(s,shape(.92,1.03,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(.83,.89,q));
+ s.label=q<.18?'Late-drop face · entry mechanics study':q<TEAHUPOO_FINISH.start?'Heavy slab barrel · hold the line':'Final super air · or ride it in';
+ return s;
+}
+/** Tunable gameplay approximations. Probabilities are first-pass tuning, not
+ * claims of measured occurrence. Section order/ranges come from the user. */
+export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
+ const r=breakRecipe(p),q=clamp(progress,-.5,1.1);
+ let s:BreakSection;
+ if(p.id==='cloudbreak'){
+  const deep=shape(1.12,1.07,.87,.94,1.12,.9,.95,.6,'Second reef · deeper takeoff');
+  const takeoff=shape(1,.98,.82,.86,r.takeoffTube?1.05:.69,r.takeoffTube?.82:.35,r.takeoffTube?.95:.36,.35,r.takeoffTube?'Takeoff tube':'Takeoff · speed turn');
+  const turns=shape(.69,.96,.54,.66,.53,.22,.25,.1,'Slower wall · one or two bigger turns');
+  const tube=shape(1.12,1.02,.97,.98,1.42,.97,1,.78,r.singleTube?'Main reef · long connected barrel':'Main reef · two barrel sections');
+  const finish=shape(.89,.82,.7,.79,.73,.34,.43,.15,'Closing turns · shallow reef ahead');
+  s=blend(deep,takeoff,smooth(-.025,.025,q));
+  s=blend(s,turns,smooth(.23,.27,q));s=blend(s,tube,smooth(.47,.53,q));
+  if(!r.singleTube){
+   const gap=.66+(r.barrelEnd-.825)*.2;
+   const open=smooth(gap-.035,gap-.01,q)*(1-smooth(gap+.01,gap+.035,q));
+   s=blend(s,shape(.98,1,.88,.89,1.0,.64,.65,.45,'Barrel link · drive to the next opening'),open);
+  }
+  s=blend(s,finish,smooth(r.barrelEnd-.025,r.barrelEnd+.025,q));
+  s.label=q<0?deep.label:q<.25?takeoff.label:q<.5?turns.label:q<r.barrelEnd?tube.label:q<.9?'Barrel exit · set up the finish':finish.label;
+ }else if(p.id==='jbay'){
+  const deep=shape(1.1,1.03,.76,.8,.65,.35,.4,.03,'Deep runner · extra turn or floater');
+  const turns=shape(.72,.98,.52,.64,.51,.2,.22,0,'Open wall · turns / roundhouse / floaters');
+  const link=shape(1.04,1,.83,.88,.83,.66,.72,0,'Hollowing wall · link turns and tubes');
+  const fast=shape(1.25,.98,.94,.96,.68,.8,.96,-.25,'Fast almond section · keep pace');
+  s=blend(deep,turns,smooth(-.025,.025,q));s=blend(s,link,smooth(.32,.38,q));s=blend(s,fast,smooth(.67,.73,q));
+  // Correlated broad openings within the long walls, not independent noise
+  // for each frame or a personalised barrel spawned around the surfer.
+  const opening=(.5+.5*Math.sin(q*34+r.phase))**4*smooth(.36,.46,q)*(1-smooth(.94,1,q));
+  s.projection+=opening*.3;s.hollow+=opening*.13;s.pitch=mix(s.pitch,1,opening*.65);
+  s.pace*=1-opening*.1;
+  const close=smooth(.94,1.015,q);s.wall=mix(s.wall,1,close);s.pitch=mix(s.pitch,1,close);s.pace=mix(s.pace,1.5,close);
+  s.label=q<0?deep.label:q<.35?turns.label:q<.7?link.label:q<.94?fast.label:'Final closeout opportunity';
+ }else s=isInitialBreak(p.id)?sampleInitialBreak(p.id,q):sampleNewBreak(p,q);
+ const flutter=1+.035*Math.sin(q*17+r.phase)+.018*Math.sin(q*39+r.phase*.6);
+ s.pace*=r.pace*flutter;s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
+ // Finish naturally: fade beyond the user's ride, without an invisible
+ // collision plane or a fabricated reef collision in this first pass.
+ s.height*=1-.72*smooth(1,1.1,q);
+ return s;
+}
+
+// Integral of dx/pace, then its inverse: changing peel speed must not move
+// the pocket backwards, jump at a boundary, or depend on render frame rate.
+const N=640,MIN=-.6,MAX=1.6,STEP=(MAX-MIN)/N;
+const travel=new WeakMap<BreakProfile,{times:Float64Array;cache:Map<number,number>}>();
+function table(p:BreakProfile){
+ let t=travel.get(p);if(t)return t;const times=new Float64Array(N+1);
+ for(let i=1;i<=N;i++)times[i]=times[i-1]+STEP*(1/sampleBreak(p,MIN+(i-1)*STEP).pace+1/sampleBreak(p,MIN+i*STEP).pace)/2;
+ t={times,cache:new Map()};travel.set(p,t);return t;
+}
+function atProgress(p:BreakProfile,q:number){
+ const {times}=table(p),f=(q-MIN)/STEP,i=clamp(Math.floor(f),0,N-1);
+ if(q<MIN)return times[0]+(q-MIN)/sampleBreak(p,MIN).pace;
+ if(q>MAX)return times[N]+(q-MAX)/sampleBreak(p,MAX).pace;
+ return mix(times[i],times[i+1],f-i);
+}
+export function breakPeelTime(p:BreakProfile,x:number,baseSpeed:number){
+ return (atProgress(p,breakProgress(p,x))-atProgress(p,p.start-16/p.length))*p.length/Math.max(.1,baseSpeed);
+}
+export function breakPeelPosition(p:BreakProfile,time:number,baseSpeed:number){
+ const t=table(p),clock=time*Math.max(.1,baseSpeed)/p.length;
+ const hit=t.cache.get(clock);if(hit!==undefined)return hit;
+ const target=atProgress(p,p.start-16/p.length)+clock;
+ let q:number;
+ if(target<t.times[0])q=MIN+(target-t.times[0])*sampleBreak(p,MIN).pace;
+ else if(target>t.times[N])q=MAX+(target-t.times[N])*sampleBreak(p,MAX).pace;
+ else {let lo=0,hi=N;while(hi-lo>1){const mid=(lo+hi)>>1;if(t.times[mid]<=target)lo=mid;else hi=mid;}
+  q=MIN+STEP*(lo+(target-t.times[lo])/(t.times[hi]-t.times[lo]));}
+ const x=breakPosition(p,q);if(t.cache.size>=128)t.cache.clear();t.cache.set(clock,x);return x;
+}

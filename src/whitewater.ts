@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import {createExteriorImpact} from './barrel-exterior-impact';
 import {CALM,windDrift,type WindVector} from './wind';
 import {foamRadianceGLSL} from './foam';
-import {barrelDimensions,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,smooth,type WaveSettings} from './wave';
+import {barrelDimensions,localWavePitch,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,smooth,type WaveSettings} from './wave';
 
 export const splashLead=(s:WaveSettings)=>Math.max(1,Math.min(3,s.height*.5));
 
@@ -12,10 +13,22 @@ export function closureBlend(behind:number,s:WaveSettings){
  return smooth(b.depth*.45,b.depth+b.closureLength,behind);
 }
 
+/** Keep the lip's impact fan explosive, then carry a lower plume farther
+ * through the tube so it trails into bubbles instead of ending abruptly. */
+export function impactFanProfile(behind:number,depth:number){
+ const along=Math.max(0,behind/Math.max(.001,depth));
+ // Keep the hard outward kick near the lip. The foam itself continues much
+ // farther down the tube, but collapses toward the waterline as it travels.
+ const strength=1-smooth(.7,1.85,along);
+ const height=Math.max(.025,Math.exp(-.72*along));
+ const trail=1-smooth(7,8.5,along);
+ return {strength,height,trail};
+}
+
 // Follow the rendered landing edge, not a fixed Z plane or the rear closure.
 export function impactAnchor(behind:number,time:number,s:WaveSettings){
- const state=waveLifecycle(time,s),b=barrelDimensions(s);
- const x=peelPosition(state.peelTime,s)-b.contact-behind;
+ const state=waveLifecycle(time,s);
+ const x=peelPosition(state.peelTime,s)-barrelDimensions(s).contact-behind,b=barrelDimensions(s,x);
  const tip=sampleTravellingWave(x,3/7,time,s);
  const front=sampleTravellingWave(x,.19,time,s);
  const collapsed=smooth(b.depth,b.depth+b.closureLength,behind);
@@ -27,22 +40,29 @@ export function createWhitewater(){
  const count=24000,positions=new Float32Array(count*3),sizes=new Float32Array(count),alphas=new Float32Array(count);
  const seeds=Float32Array.from({length:count},(_,i)=>(i*.61803398875)%1);
  const kinds=Float32Array.from({length:count},(_,i)=>i>=count*.65?(i%4===0?1:0):(i%3===0?0:1));
+ const directions=new Float32Array(count*3);
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
  geometry.setAttribute('foamSize',new THREE.BufferAttribute(sizes,1));
  geometry.setAttribute('foamAlpha',new THREE.BufferAttribute(alphas,1));
  geometry.setAttribute('foamSeed',new THREE.BufferAttribute(seeds,1));
  geometry.setAttribute('foamKind',new THREE.BufferAttribute(kinds,1));
- const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{mistStyle:{value:0},pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
+ geometry.setAttribute('foamDirection',new THREE.BufferAttribute(directions,3));
+ const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{mistStyle:{value:0},enhanced:{value:0},pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
  vertexShader:`attribute float foamSize;attribute float foamAlpha;attribute float foamSeed;attribute float foamKind;
- uniform float pixelScale;varying float opacity;varying float seed;varying float kind;
- void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(foamSize*pixelScale/max(.5,-p.z),1.,180.);opacity=foamAlpha;seed=foamSeed;kind=foamKind;}`,
- fragmentShader:`varying float opacity;varying float seed;varying float kind;uniform float foamTime,mistStyle;uniform vec3 foamTint;
+ attribute vec3 foamDirection;uniform float pixelScale;varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;
+ void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(foamSize*pixelScale/max(.5,-p.z),1.,180.);opacity=foamAlpha;seed=foamSeed;kind=foamKind;
+ vec3 velocity=mat3(modelViewMatrix)*foamDirection;
+ vec2 projected=velocity.xy-p.xy*velocity.z/min(-.01,p.z);
+ jetAxis=length(projected)>.001?normalize(projected)*vec2(1.,-1.):vec2(1.,0.);}`,
+ fragmentShader:`varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;uniform float foamTime,mistStyle,enhanced;uniform vec3 foamTint;
  ${foamRadianceGLSL}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
- void main(){vec2 p=gl_PointCoord*2.-1.;float r=length(p);if(r>1.)discard;
+ void main(){vec2 p=gl_PointCoord*2.-1.;
+ if(enhanced>.5){p=vec2(dot(p,jetAxis),dot(p,vec2(-jetAxis.y,jetAxis.x)));p.y*=mix(1.28,2.2,kind);}
+ float r=length(p);if(r>1.)discard;
  float angle=seed*6.283+foamTime*(.5+seed);float c=cos(angle),s=sin(angle);
  vec2 uv=mat2(c,-s,s,c)*p;
  float lump=noise(uv*4.+seed*91.);
@@ -58,21 +78,29 @@ export function createWhitewater(){
  float alpha=mix(edge*(.4+.6*smoothstep(.18,.7,detail)),droplet,kind)*opacity;
  // Gaussian-like falloff removes the hard cloudy outline of fine mist.
  float haze=(exp(-4.*r*r)-exp(-4.))/(1.-exp(-4.));
- alpha=mix(alpha,haze*(.65+.35*lump)*opacity,mistStyle*(1.-kind)*step(.76,seed));
+ alpha=mix(alpha,haze*(.65+.35*lump)*opacity,mistStyle*(1.-kind)*step(mix(.76,.90,enhanced),seed));
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
+ const exterior=createExteriorImpact(material.uniforms.foamTint);mesh.add(exterior.mesh);
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
- function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0){
+ function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false){
   material.uniforms.mistStyle.value=mistStyle;
+  material.uniforms.enhanced.value=enhanced?1:0;
+  // The secret set's impact must scale with its full face, not a 7 m cap.
+  const effectHeight=s.height;
+  exterior.update(time,s,wind);
   const state=waveLifecycle(time,s),lead=splashLead(s),b=barrelDimensions(s);
   // Shared anchor samples avoid evaluating the folded surface per droplet.
   const nearSteps=Math.ceil((80+lead)*2),nearEnd=nearSteps*.5-lead;
   const anchorCount=nearSteps+Math.ceil((680-nearEnd)/4)+2;
   const behindAt=(j:number)=>j<=nearSteps?j*.5-lead:nearEnd+(j-nearSteps)*4;
   const anchors=Array.from({length:anchorCount},(_,j)=>impactAnchor(behindAt(j),time,s));
+  // An open turning wall is not a landed curtain. Keep distant collapsed
+  // whitewater, but don't explode billows from its still-elevated lip.
+  const aeration=anchors.map((a,j)=>s.profile?Math.max(smooth(.64,.94,localWavePitch(s,a[0])),smooth(barrelDimensions(s,a[0]).depth,barrelDimensions(s,a[0]).depth+8,behindAt(j))):1);
   const bodyAnchors=Array.from({length:7},(_,band)=>Array.from({length:anchorCount},(_,j)=>{
    const x=peelPosition(state.peelTime,s)-b.contact-behindAt(j);
    return sampleTravellingWave(x,.19+band*.075,time,s);
@@ -82,9 +110,14 @@ export function createWhitewater(){
   material.uniforms.foamTime.value=time;
   for(let i=0;i<count;i++){
    const a=random(i+1),r=random(i+7001),q=random(i+14001),v=random(i+21001);
+   kinds[i]=enhanced?(i<count*.08?1:i%4===0?1:0):(i>=count*.65?(i%4===0?1:0):(i%3===0?0:1));
    const spray=kinds[i]===1,age=(time*(spray?1.15:1.05)+a)%1;
    // Peak at landing, a strong declining 20 m zone, then a long rolling wake.
-   const behind=i<count*.25?-lead+r*(lead+3):i<count*.65?r*80:80+r*600;
+   // Give the long interior fan a little more foam while preserving the
+   // broad, low-density wake farther behind it.
+   const behind=enhanced?(i<count*.08?-lead+r*(lead+3):i<count*.33?r*b.depth*1.35:i<count*.76?b.depth*1.35+r*b.depth*6.8:80+r*600):
+    (i<count*.25?-lead+r*(lead+3):i<count*.65?r*80:80+r*600);
+   const impact=enhanced&&behind<80?impactFanProfile(Math.max(0,behind),b.depth):null;
    // The initial long section lands together: its age is not its distance
    // from the peeling pocket. Retain its rebound before gradual settling.
    const sinceLanding=Math.max(0,time-43/(s.waveSpeed/3.6));
@@ -100,8 +133,8 @@ export function createWhitewater(){
    const onset=.2+.8*smooth(-lead,0,behind);
    const burst=.75+.25*Math.sin(Math.floor(behind*1.3)*2.7-time*4.1);
    const swell=(.65+.35*r)*burst*(spray?energy.spray:energy.roller);
-   const x=anchor[0]+(next[0]-anchor[0])*blend-age*s.height*.13;
-   const coating=closureBlend(behind,s)*(i%4===0?0:1);
+   const x=anchor[0]+(next[0]-anchor[0])*blend-age*effectHeight*.13;
+   const coating=(s.secret?closureBlend(behind,s):enhanced?smooth(1,Math.min(12,b.depth),behind):closureBlend(behind,s))*(i%4===0?0:1);
    const across=q*6,bandIndex=Math.min(5,Math.floor(across)),bandMix=across-bandIndex;
    const band=bodyAnchors[bandIndex],adjacent=bodyAnchors[bandIndex+1];
    const sampleBody=(axis:number)=>{
@@ -117,31 +150,61 @@ export function createWhitewater(){
    // Keep billows low at the mouth so the rideable cavity remains open.
    const depthGrowth=.35+.65*smooth(-lead,8,behind);
    const roll=age*6.283+q*6.283;
-   const radius=s.height*(.08+.22*v)*depthGrowth*Math.sqrt(energy.roller)*(1-.15*coating);
-   const y=baseY+(spray?s.height*5.8*age*(1-age)*Math.sqrt(swell)*onset*(1-.25*coating):core?s.height*3.5*age*(1-age)*Math.sqrt(energy.spray)*coreEnergy+radius*.3:radius*(1+Math.sin(roll))+.2*s.height*age*(1-coating));
-   const z=baseZ+.08+(spray?s.height*age*(.35+.75*v)*(1-.7*coating):radius*(1+Math.cos(roll))+s.height*age*.55*(1-coating));
+   const radius=effectHeight*(.08+.22*v)*depthGrowth*Math.sqrt(energy.roller)*(1-.15*coating);
+   const plumeHeight=impact?.height??1;
+   const y=baseY+(spray?effectHeight*5.8*age*(1-age)*Math.sqrt(swell)*onset*(1-.25*coating):core?effectHeight*3.5*age*(1-age)*Math.sqrt(energy.spray)*coreEnergy+radius*.3:radius*(1+Math.sin(roll))+.2*effectHeight*age*(1-coating))*plumeHeight;
+   const z=baseZ+.08+(spray?effectHeight*age*(.35+.75*v)*(1-.7*coating):radius*(1+Math.cos(roll))+effectHeight*age*.55*(1-coating))*plumeHeight;
    positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;
-   sizes[i]=s.height*(spray?.006+.017*q:core?.16+.15*v:.09+.15*v)*(spray?1:(.65+.5*age)*(1+.65*coating));
+   const plumeScale=impact?(.08+.92*plumeHeight)*impact.trail:1;
+   sizes[i]=effectHeight*(spray?.006+.017*q:core?.16+.15*v:.09+.15*v)*(spray?1:(.65+.5*age)*(1+.65*coating))*plumeScale;
    // Large round billows begin at contact, never along an airborne lip.
    const contact= spray?onset:smooth(-.25,.25,behind);
-   alphas[i]=Math.min(1,landed*contact*(spray?.85*energy.spray:.72*energy.roller)*Math.pow(Math.sin(Math.PI*age),.65));
+   alphas[i]=Math.min(1,landed*contact*(spray?.85*energy.spray:.72*energy.roller)*Math.pow(Math.sin(Math.PI*age),.65)*plumeScale);
    // Reuse some billows as a ragged, animated envelope around the actual fold.
    // Straddle its underside as well as its top: raising every particle above
    // the surface leaves a razor-clean dark silhouette underneath the foam.
-   const seam=closureBlend(behind,s)*(1-smooth(b.depth+b.closureLength,b.depth+b.closureLength+8,behind));
+   const seam=(s.secret?closureBlend(behind,s):enhanced?smooth(1,Math.min(12,b.depth),behind):closureBlend(behind,s))*plumeHeight*(1-smooth(b.depth+b.closureLength,b.depth+b.closureLength+8,behind));
    if(!spray&&i%3===0&&seam>0){
-    const extent=s.height*(.12+.15*v)*seam;
+    const extent=effectHeight*(.12+.15*v)*seam;
     positions[i*3+1]=bodyY+Math.sin(roll)*extent*.55;
     positions[i*3+2]=bodyZ+extent*(.35+.6*Math.cos(roll));
     sizes[i]=Math.max(sizes[i],extent*2.8);
     alphas[i]=Math.max(alphas[i],landed*seam*(.48+.2*Math.sin(roll)));
    }
+   directions[i*3]=directions[i*3+1]=directions[i*3+2]=0;
+   if(enhanced&&behind>=0){
+    // Impact fans shoreward 3–7 m at normal face height, not a vertical
+    // mist fence. Dense water leads; small droplets trail the same jets.
+     const fan=impact??impactFanProfile(behind,b.depth),fury=fan.strength;
+    const eject=spray||i%3!==0; // A third stays wrapped over the broken roller.
+    if(eject&&fury>0){
+     const speed=Math.sqrt(effectHeight/4.2),out=(4+3*v)*speed;
+     const up=(3.2+2*q)*speed*fan.height*(s.secret?1.5:1),gravity=5.4*speed;
+     const fall=Math.max(0,up*age-gravity*.5*age*age);
+     const launchY=landingY+effectHeight*.08;
+     positions[i*3]-=fury*age*(.6+1.6*q)*speed;
+     positions[i*3+1]+=(launchY+fall-y)*fury;
+     positions[i*3+2]+=(landingZ+.12+out*age-z)*fury;
+     directions[i*3]=-(.6+1.6*q)*speed;
+     directions[i*3+1]=up-gravity*age;
+     directions[i*3+2]=out;
+     sizes[i]*=1+fury*(spray?.4:.65);
+     alphas[i]=Math.min(.96,alphas[i]*(1+fury*.35));
+    }
+   }
+   if(s.secret&&!spray&&behind>=0&&behind<80&&seam<.12){
+    // Rolling aerated water supports the textured impact above it. A tall
+    // spherical core would obscure that detail and resemble a smoke column.
+    positions[i*3+1]=Math.min(positions[i*3+1],landingY+(1.4+.7*v)*Math.sqrt(effectHeight/12));
+    alphas[i]*=.7;
+   }
+   alphas[i]*=aeration[index]+(aeration[index+1]-aeration[index])*blend;
    // A minority of existing billows become entrained mist, expanding and
    // losing density as they leave impact; retain the dense rolling body.
-   if(!spray&&seeds[i]>=.76&&mistStyle>0){
-    positions[i*3]+=mistStyle*(q-.5)*s.height*age*1.1;
-    positions[i*3+1]+=mistStyle*s.height*age*(.12+.25*v);
-    positions[i*3+2]+=mistStyle*s.height*age*(.3+.5*v);
+   if(!spray&&seeds[i]>=(enhanced?.90:.76)&&mistStyle>0){
+    positions[i*3]+=mistStyle*(q-.5)*effectHeight*age*1.1;
+    positions[i*3+1]+=mistStyle*effectHeight*age*(.12+.25*v);
+    positions[i*3+2]+=mistStyle*effectHeight*age*(.3+.5*v);
     sizes[i]*=1+mistStyle*(.8+2.3*age);
     alphas[i]*=1-mistStyle*(1-(.24*(1-age)+.035));
    }
@@ -153,6 +216,7 @@ export function createWhitewater(){
    positions[i*3]+=wind[0]*travel;positions[i*3+2]+=wind[1]*travel;
   }
   geometry.attributes.position.needsUpdate=true;geometry.attributes.foamSize.needsUpdate=true;geometry.attributes.foamAlpha.needsUpdate=true;
+  geometry.attributes.foamKind.needsUpdate=true;geometry.attributes.foamDirection.needsUpdate=true;
  }
- return {mesh,update};
+ return {mesh,update,exteriorMaterial:exterior.material,dispose(){exterior.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
 }

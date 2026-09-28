@@ -1,3 +1,64 @@
 *{box-sizing:border-box}body{margin:0;background:#a5cad4;color:#183b43;font:14px system-ui,sans-serif}canvas{display:block;width:100%;height:100%}#viewport{position:fixed;inset:0}header{position:fixed;top:28px;left:32px;pointer-events:none}header small{font-size:10px;letter-spacing:3px}h1{font-size:30px;letter-spacing:-1px;margin:5px 0}header p{margin:0;font-size:12px}aside{position:fixed;right:24px;top:24px;width:265px;background:#f5f7f0ed;border:1px solid #ffffff90;border-radius:16px;padding:22px;box-shadow:0 8px 40px #15495118}h2{font-size:16px;margin:0 0 5px}.muted{font-size:11px;line-height:1.5;color:#587075;margin:0 0 20px}label{display:block;font-size:12px;margin:15px 0}label span{display:flex;justify-content:space-between}input[type=range]{width:100%;accent-color:#146b70;margin-top:9px}select,button{font:inherit;color:inherit;border:1px solid #c3d3ce;background:#fff9;border-radius:7px;padding:8px;cursor:pointer}select{width:100%;margin-top:7px}button:hover{background:#d8e9df}.buttons{display:flex;gap:7px}.buttons button{flex:1}footer{position:fixed;bottom:24px;left:32px;font-size:11px;line-height:1.7;background:#f5f7f0d9;padding:12px 16px;border-radius:10px}#status{font-variant-numeric:tabular-nums}.badge{font-size:9px;letter-spacing:1px;display:inline-block;background:#dcece3;padding:4px 7px;border-radius:4px;margin-bottom:13px}details summary{cursor:pointer;font-size:11px;margin-top:14px}details p{font-size:11px;line-height:1.5}a{color:inherit}@media(max-width:650px){header{top:16px;left:16px}h1{font-size:22px}header p{max-width:190px}aside{right:12px;top:auto;bottom:12px;width:220px;padding:14px;max-height:47vh;overflow:auto}footer{left:12px;bottom:12px;max-width:calc(100% - 250px);padding:9px;font-size:10px}.muted{margin-bottom:8px}}
 aside{max-height:calc(100vh - 48px);overflow-y:auto}
+#boost-hud{position:fixed;left:32px;bottom:130px;width:210px;padding:14px 16px;border:1px solid #b9f8ef88;border-radius:12px;background:#063745db;color:#edfffb;pointer-events:none}#boost-hud[hidden]{display:none}#boost-hud small{letter-spacing:2px;font-size:9px}#boost-hud strong{display:block;margin:5px 0;font-size:14px}#boost-hud span{font-size:10px}#boost-meter{display:block;width:100%;height:12px;margin:8px 0;accent-color:#52ead1}#boost-edges{position:fixed;inset:0;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 4deg at 50% 55%,transparent 0deg 11deg,#a4fff7 11.2deg 11.5deg,transparent 12deg 23deg);mask-image:radial-gradient(ellipse,transparent 45%,#000 100%)}@media(prefers-reduced-motion:reduce){#boost-edges{display:none}}@media(max-width:650px){#boost-hud{left:12px;bottom:auto;top:104px;width:160px;padding:10px}}
 #frame-profile{font-size:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.6}
+#surfer-readout{font-size:10px;white-space:pre-wrap;line-height:1.5;font-variant-numeric:tabular-nums}
+#ride-readout{font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}#surfer-ride{margin-bottom:6px}#surfer-stop{margin-bottom:8px}
+
+#aerial-hud{position:fixed;left:32px;bottom:130px;width:250px;padding:15px 17px;border:1px solid #c5fff0aa;border-radius:12px;background:#063745e8;color:#edfffb;pointer-events:none}#aerial-hud[hidden]{display:none}#aerial-hud small{letter-spacing:1.8px;font-size:9px}#aerial-hud strong{display:block;margin:6px 0;font-size:20px;line-height:1.15}#aerial-hud span{font-size:10px;line-height:1.5}@media(max-width:650px){#aerial-hud{left:12px;bottom:auto;top:104px;width:180px;padding:10px}#aerial-hud strong{font-size:17px}}
+#barrel-hud{position:fixed;left:32px;top:125px;width:min(295px,calc(100vw - 64px));padding:14px 16px;border:1px solid #b2ecec80;border-radius:12px;background:#063841dd;color:#eaffff;pointer-events:none;z-index:4;display:grid;gap:7px;font-size:12px}
+#barrel-hud[hidden]{display:none}#barrel-hud strong{font-size:17px}#barrel-hud meter{width:100%;height:12px}#barrel-hud small{font-size:10px;letter-spacing:.04em}
+#barrel-edges{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;box-shadow:inset 0 0 100px 25px #da703b;transition:opacity .1s}
+@media(max-width:650px){#barrel-hud{left:12px;top:225px;width:210px;padding:10px;font-size:11px}}
+/* Original 90s surf-arcade impact card. Simulation time drives the pop. */
+#wipeout-hud{position:fixed;left:calc((100vw - 290px)/2);top:31%;width:min(580px,calc(100vw - 340px));height:210px;transform:translate(-50%,-50%) rotate(-7deg) scale(var(--wipeout-pop,1));isolation:isolate;pointer-events:none;z-index:8;text-align:center;filter:drop-shadow(0 10px 0 #051b3d88)}
+#wipeout-hud[hidden]{display:none}
+.wipeout-burst{position:absolute;inset:12% -4% 5%;z-index:-1;background:#ff2589;clip-path:polygon(0 36%,14% 30%,8% 5%,28% 19%,37% 0,48% 20%,65% 2%,70% 22%,97% 12%,89% 36%,100% 57%,85% 62%,95% 90%,71% 79%,64% 100%,49% 81%,26% 99%,23% 78%,0 91%,10% 63%)}
+.wipeout-burst:after{content:"";position:absolute;inset:12px;background:repeating-linear-gradient(0deg,#091d43 0 3px,#142950 3px 6px);clip-path:inherit}
+.wipeout-art{position:relative;display:flex;align-items:center;flex-direction:column;justify-content:center;height:100%;transform:skew(-9deg)}
+.wipeout-kicker{font:900 13px/1.2 Arial,sans-serif;letter-spacing:.32em;color:#09234c;background:#72fff2;padding:5px 12px;box-shadow:4px 4px 0 #071831;transform:rotate(4deg);margin-bottom:5px}
+#wipeout-hud strong{display:block;font:italic 1000 clamp(46px,7.8vw,108px)/.95 Impact,'Arial Black',sans-serif;letter-spacing:-.035em;color:#ffe966;-webkit-text-stroke:2px #071a3c;paint-order:stroke fill;text-shadow:3px 3px 0 #ff912c,6px 6px 0 #091c3d,10px 9px 0 #59eee8;white-space:nowrap}
+.wipeout-retry{margin-top:18px;background:#071b3e;color:#fffaf0;border-bottom:3px solid #6fffee;padding:6px 12px;font:900 10px/1.2 Arial,sans-serif;letter-spacing:.14em;transform:rotate(3deg)}
+@media(max-width:900px){#wipeout-hud{left:50%;top:31%;width:min(520px,85vw)}#wipeout-hud strong{font-size:clamp(48px,12vw,92px)}}
+@media(prefers-reduced-motion:reduce){#wipeout-hud{transform:translate(-50%,-50%) rotate(-7deg)}}
+
+#carve-slowmo-hud{position:fixed;left:32px;bottom:290px;padding:9px 13px;border:1px solid #b8fff3;border-radius:7px;background:#063841e8;color:#eafff6;font:700 12px system-ui;letter-spacing:.12em;pointer-events:none;z-index:5}#carve-slowmo-hud[hidden]{display:none}@media(max-width:650px){#carve-slowmo-hud{left:12px;top:195px;bottom:auto;font-size:10px}}
+#break-controls { margin: 14px 0; padding: 12px 0; border-block: 1px solid #bdd0cb; }
+#break-controls small { display: block; margin: 8px 0; line-height: 1.45; }
+#break-readout { white-space: pre-line; }
+
+/* Let the game remain visible through the temporary laboratory controls. */
+aside{top:62px;max-height:calc(100vh - 86px);background:rgba(239,247,242,.50);border-color:#ffffff80;box-shadow:0 8px 32px #092c3620}
+aside label,aside h2,aside summary,aside p,aside small{ text-shadow:0 1px 2px #ffffffa0 }
+aside select,aside button{background:rgba(250,255,252,.64)}
+aside select:hover,aside button:hover{background:rgba(250,255,252,.9)}
+#lab-panel-toggle{position:fixed;right:24px;top:20px;z-index:12;padding:7px 12px;background:#eff7f2b8;font-size:12px;border-color:#ffffff99}
+.lab-panel-hidden #app>header,.lab-panel-hidden #app>footer,.lab-panel-hidden #lab-panel{display:none}
+.ride-finale #lab-panel-toggle{display:none}
+@media(max-width:650px){aside{top:auto;bottom:12px;max-height:47vh}#lab-panel-toggle{right:12px;top:12px}}
+
+/* Compact developer workspace: one task at a time, persistent transport. */
+#lab-panel.dev-panel{z-index:11;width:332px;padding:0;display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 86px);background:rgba(241,248,245,.96);box-shadow:0 12px 40px #062e4933;border:1px solid #c9ddd6;color:#193f43}
+#lab-panel.dev-panel[hidden],#lab-panel.dev-panel [hidden],.lab-panel-hidden #lab-panel.dev-panel{display:none!important}
+.dev-title{display:flex;align-items:center;justify-content:space-between;padding:17px 18px 13px}.dev-title strong{font-size:16px;letter-spacing:-.3px}.dev-title span{font-size:9px;letter-spacing:1.8px;color:#69817f}
+.dev-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:0 12px 12px;border-bottom:1px solid #d6e4dd}
+#lab-panel .dev-tabs button{min-width:0;padding:9px 3px;font-size:12px;border:0;background:transparent;border-radius:6px}
+#lab-panel .dev-tabs button[aria-selected=true]{background:#185b5d;color:#fff;font-weight:650}
+.dev-content{overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;padding:0 17px 12px}.dev-content section[role=tabpanel]{outline-offset:-2px}
+#lab-panel .dev-intro{font-size:12px;line-height:1.5;color:#526d6c;margin:14px 0}
+#lab-panel label{margin:13px 0;font-size:12px;font-weight:550;text-shadow:none}#lab-panel small{font-weight:400;line-height:1.5;color:#5c7471;display:block;margin:7px 0}
+#lab-panel select{background:#fff;min-height:36px;font-size:12px}#lab-panel button{font-size:12px;line-height:1.35;white-space:normal;max-width:100%}
+#lab-panel .dev-actions{display:grid;gap:6px}#lab-panel .dev-actions button{width:100%;padding:11px;margin:0}#lab-panel #surfer-ride{background:#185b5d;color:white;border-color:#185b5d;font-weight:650}
+#lab-panel details{border-top:1px solid #d3e1da;margin:8px 0 0;padding:0}#lab-panel summary{font-size:12px;font-weight:600;margin:0;padding:13px 0;line-height:1.4;text-shadow:none}
+#lab-panel details[open]>summary{color:#116765}#lab-panel .dev-group-body{padding-bottom:9px}#lab-panel details button,#dev-pane-audio>button{margin:4px 0;padding:9px;width:100%}#lab-panel .buttons button{width:auto;min-width:0}
+#lab-panel pre{background:#e2ece7;border-radius:6px;padding:10px;font-size:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+#lab-panel .dev-transport{padding:11px 17px;border-top:1px solid #d3e1da;background:#e8f1eb;flex-shrink:0;margin:0}#lab-panel .dev-transport button{padding:9px}
+#lab-panel :focus-visible{outline:2px solid #168981;outline-offset:2px}#lab-panel table{width:100%;font-size:11px}#lab-panel nav{font-size:11px}
+@media(max-width:650px){#lab-panel.dev-panel{right:12px;bottom:12px;top:auto;width:min(332px,calc(100vw - 24px));max-height:55dvh}.dev-title{padding:11px 15px 9px}.dev-tabs{padding-bottom:8px}.dev-content{padding:0 14px 10px}}
+
+/* Remove the developer-panel reservation from the gameplay overlays. */
+body.lab-panel-hidden #lab-panel-toggle{top:auto;bottom:16px;right:120px}
+body.lab-panel-hidden #wipeout-hud{left:50%}
+@media(min-width:901px){body.lab-panel-hidden #wipeout-hud{width:min(580px,85vw)}}
+
+@media(min-width:901px){body.lab-panel-hidden.flowmeter-visible #barrel-hud{top:auto;bottom:210px;right:max(24px,env(safe-area-inset-right))}body.lab-panel-hidden.flowmeter-visible #boost-hud{top:auto;bottom:64px;right:max(24px,env(safe-area-inset-right))}}

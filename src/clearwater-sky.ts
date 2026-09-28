@@ -1,0 +1,15 @@
+/** Clearwater atmospheric reflection model, shared by the visible B sky and
+ * reflected rays. Keep the game lighting presets; no invented horizon scenery.
+ * Copyright (c) 2026 Lumaris, MIT. See THIRD_PARTY_NOTICES/Clearwater.md. */
+export const clearwaterSkyGLSL=`
+vec3 cwSkyRadiance(vec3 d){
+ float elevation=clamp(d.y,0.,1.),mu=max(dot(d,skySun),0.);
+ vec3 zenith=mix(skyTop,vec3(.11,.27,.62),.55*(1.-skyWarmth));
+ vec3 horizon=mix(skyHorizon,vec3(.66,.78,.90),.5*(1.-skyWarmth));
+ vec3 c=mix(horizon,zenith,pow(elevation,.42));
+ // Continuous atmospheric halo: the previous cloud noise became chunky
+ // white patches when reflected on the steep wave face.
+ c+=skyCloud*weatherSun*(.22*pow(mu,6.)+.30*pow(mu,64.)+1.6*pow(mu,2400.));
+ return weatherSkyRadiance(d,c);
+}
+`;

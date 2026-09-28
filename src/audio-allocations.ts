@@ -1,0 +1,185 @@
+import {MAP_ANNOUNCEMENT_EVENTS} from './map-announcement-events';
+import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
+import type {MusicMix} from './music-mix';
+import {audioTiming,playTimedMedia,validAudioOffset} from './audio-timing';
+import {SCORE_VOICE_EVENTS} from './score-announcer';
+import {projectAudio,connectProjectEditor,projectRequest,uploadProjectMedia} from './audio-project';
+import {BUILTIN_CLIPS} from './audio-library';
+import {SURFER_IDS} from './surf-roster';
+export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
+export type AudioAssignment={clip:string|null;volume:number;clips?:string[];shuffle?:boolean;offsetSeconds?:number};
+export type AudioAssignments=Record<string,AudioAssignment>;
+export type AudioEvent={id:string;name:string;category:string;defaultClip?:string;playlist?:boolean;variants?:boolean;note?:string};
+export const audioSlug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-indy,varial,miller-flip,alley-oop,varial-sexchange,rocket,sean-penn,andrecht,judo,cannonball,truckdriver'.split(',');
+const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
+const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air'];
+const label=(s:string)=>s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+const specialDefaults:Record<string,string>={rodeo:'/audio/actions/rodeo-clown.mp3',shoveit:'/audio/actions/shove-it.mp3',superman:'/audio/arcade/action/superman-air.mp3'};
+const menu:Record<string,string>={'go-tour':'Go on tour','go-free':'Free surf','surf-here':'Paddle out','change-surfer':'Change surfer','enter-challenger':'Enter challenger','enter-event':'Enter event','front-next-track':'Next menu track','front-sound':'Menu sound toggle','select-confirm':'Lock in surfer','select-back':'Back from surfer selection','select-motion':'Selection motion toggle','select-sound':'Selection sound toggle','default':'Other button clicks','select-hover':'Surfer selection change','pause':'Pause or resume','reset':'Reset wave','break-next':'New wave variation','surfer-ride':'Start or restart ride','entry-zone-open':'Open drop-off map','entry-zone-close':'Close drop-off map','entry-zone-confirm':'Confirm drop-off point','paddle-hold':'Paddle','paddle-pop':'Pop up','soundtrack-toggle':'Music toggle','soundtrack-next':'Next song','heat-new':'New heat'};
+const menuDefaults:Record<string,string>={'go-tour':'/audio/arcade/menu/credit-confirm.mp3','go-free':'/audio/arcade/menu/credit-confirm.mp3','surf-here':'/audio/arcade/ui/game-over-confirm.mp3','select-hover':'/audio/results/judge-score.mp3'};
+const soundNames:Record<string,string>={'aerial-wind':'General air · Atmospheric SFX','494-game-over-from-street-fighter-zero-alpha':'Drop-off selected','500-game-over-from-street-fighter-iii':'540° or greater landed','485-versus-from-street-fighter-ii':'Versus intro · alternate II','503-versus-from-street-fighter-iv':'Versus intro · alternate IV','504-versus-boss-from-street-fighter-iv':'Finals versus intro','486-results-from-street-fighter-ii':'World tour results','506-continue-from-street-fighter-iv':'Continue screen · reserved','507-game-over-from-street-fighter-iv':'Game over · reserved','1-qsound-logo':'Alternate game over · reserved','484-character-select-from-street-fighter-ii':'Character select · spare alternate','4-ryu-s-theme':'Main menu music · Ryu','25-kanzuki-beach-stage-malaysia-round-1':'Main menu music · Kanzuki round 1','26-kanzuki-beach-stage-malaysia-round-2':'Main menu music · Kanzuki round 2','guile-theme':'Free surf menu music · Guile','player-select-theme':'Character select music','judge-score':'Judge score reveal','heat-win':'Heat win','heat-lose':'Heat loss','barrel-entry':'Barrel entry','barrel-heartbeat':'Inside barrel · heartbeat','ride-loop':'Riding · water loop','ride-start':'Ride start','wipeout-splash':'Wipeout · splash','wipeout':'Wipeout · impact','wipeoutsong':'Wipeout · music'};
+export const AUDIO_EVENTS:AudioEvent[]=[
+ ...Object.entries({'main-menu':'Main menu music playlist','free-surf':'Map / Free Surf menu music playlist','tour-menu':'World Tour menu music playlist','character-select':'Character selection music playlist','session-desk':'Session desk music playlist','replay-studio':'Surf edit studio music playlist','super-air-replay':'Super Air replay music playlist','gameplay':'Surfing a stage music playlist','pause':'Pause screen music playlist','pause-relax':'Relax & Watch PVM music playlist','versus':'Versus screen music playlist','versus-finals':'Finals versus music playlist','judges':'Judge reveal music playlist','results':'Results screen music playlist','winner':'Winner screen music playlist','loser':'Loser screen music playlist','continue':'Continue screen music playlist','game-over':'Game over music playlist','tour-standings':'Tour standings music playlist','event-draw':'Event draw music playlist'}).map(([id,name])=>({id:'screen:'+id,name,category:'Screen playlists',playlist:true,note:(id==='pause-relax'?'While watching the pause-menu PVM. Defaults to your Pause playlist; music pauses when the video sound is on. ':id==='pause'?'While gameplay is paused. Stage music resumes from its previous position on unpause. ':id==='continue'||id==='game-over'?'Reserved: audio hooks are ready; the screen is not built yet. ':id==='winner'||id==='loser'?'Plays on the completed heat report for this outcome. ':id==='versus-finals'?'Falls back to the Versus playlist if unassigned. ':'')+'Add songs below. Shuffle plays every song once before repeating; otherwise songs play in list order. This screen playlist takes priority over individual music replacements.'})),
+ ...SCORE_VOICE_EVENTS,
+ ...MAP_ANNOUNCEMENT_EVENTS,
+ {id:'ui:wave-height-confirm',name:'Wave Height Selection Confirmed',category:'Menus & buttons',note:'When you confirm your chosen wave height with mouse, keyboard or controller.'},
+ {id:'ui:wave-height-up',name:'Wave Height Up',category:'Menus & buttons',note:'When the Free Surf wave height increases. Mouse, keyboard and controller; silent at the upper limit.'},
+ {id:'ui:wave-height-down',name:'Wave Height Down',category:'Menus & buttons',note:'When the Free Surf wave height decreases. Mouse, keyboard and controller; silent at the lower limit.'},
+ {id:'score:smash',name:'Trick Score Smash',category:'Scored moves',note:'When a new banked trick replaces another banked trick title and points that are still on screen.'},
+ ...SURFER_IDS.map(id=>({id:'ui:surfer-'+id,name:'Select '+label(id),category:'Menus & buttons',note:'Selection change by keyboard, controller or mouse. Falls back to the shared surfer selection sound.'})),
+ ...[180,360,540,720,900,1080,1260,1440].map(n=>({id:'spin:'+n,name:n+'° air landed',category:'Scored moves',note:'When an ordinary air with this horizontal rotation is banked. Super Air uses its in-flight rotation announcer instead.'})),
+ ...SUPER_AIR_ROTATION_MILESTONES.map(n=>({id:rotationVoiceEvent(n),name:`Super Air · ${n}° announcer`,category:'Super Air rotations',note:`Says ${n} once as the surfer reaches this rotation in flight. Includes linked flips/spins; separate from launch and landing effects. Use a short number clip; the next milestone takes priority immediately. Silent until assigned.`})),
+ ...Object.entries(menu).map(([id,name])=>({id:'ui:'+id,name,defaultClip:menuDefaults[id],category:'Menus & buttons',note:'On activation. Specific assignments take priority over Other button clicks.'})),
+ {id:'trick:super-air',name:'Super Air · Announcer',category:'Air tricks',note:'Announcer voice when you launch a Super Air. Plays once alongside your separately assigned Super Air SFX.'},
+ {id:'sfx:use-super-air',name:'Use Super Air',category:'Ride & effects',note:'Plays once as the Flowmeter starts draining at Super Air takeoff. Silent until assigned. Separate from the full-gauge cue, announcer and flight SFX.'},
+ {id:'sfx:flowmeter-full',name:'Flowmeter gauge full',category:'Ride & effects',note:'Plays once when the visible Flowmeter reaches full capacity and the next-air Super Air becomes ready. Silent until you assign an SFX. Separate from Orb filling and Super Air launch.'},
+ {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a landed air combo enters the Flowmeter orb. Plays once per combo of two or more air elements; standalone moves and later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
+ {id:'sfx:super-air',name:'Super Air · SFX',category:'Ride & effects',note:'Sound effect when you launch a Super Air. Plays once alongside the Super Air announcer; separate from the approach cue and sustained fire effect.'},
+ ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],note:'When execution begins.'})),
+ ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',note:'When the grab engages in flight.'})),
+ ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',note:'When the completed move is banked.'})),
+ ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})),
+];
+export function eventForSource(url:string){const trick=Object.entries(specialDefaults).find(([,source])=>source===url);return trick?'trick:'+trick[0]:'sound:'+url;}
+export function validateAssignments(value:unknown):AudioAssignments{
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid audio assignments.');
+ const result:AudioAssignments={};
+ for(const [id,raw] of Object.entries(value)){
+  if(!AUDIO_EVENTS.some(e=>e.id===id))continue;
+  const a=raw as AudioAssignment;
+  if(!a||!(a.clip===null||typeof a.clip==='string'&&(BUILTIN_CLIPS.some(c=>c.id===a.clip)||/^upload:[a-zA-Z0-9-]+$/.test(a.clip)))||typeof a.volume!=='number'||!Number.isFinite(a.volume)||a.volume<0||a.volume>1)throw new Error('Invalid assignment for '+id);
+  result[id]={clip:a.clip,volume:a.volume};
+  if(a.offsetSeconds!==undefined){if(!validAudioOffset(a.offsetSeconds))throw new Error('Invalid start offset for '+id);result[id].offsetSeconds=a.offsetSeconds;}
+  if(a.clips!==undefined){
+   if(!AUDIO_EVENTS.find(e=>e.id===id)?.playlist||!Array.isArray(a.clips)||!a.clips.length||a.clips.length>200||a.clips.some(c=>typeof c!=='string'||!(BUILTIN_CLIPS.some(b=>b.id===c)||/^upload:[a-zA-Z0-9-]+$/.test(c)))||a.clip!==a.clips[0]||typeof a.shuffle!=='boolean')throw new Error('Invalid playlist for '+id);
+   result[id].clips=[...new Set(a.clips)];result[id].shuffle=a.shuffle;
+  }
+ }
+ return result;
+}
+export function readBrowserAudioAssignments():AudioAssignments{try{return validateAssignments(JSON.parse(localStorage.getItem(AUDIO_STORAGE_KEY)??'{}'));}catch{return {};}}
+export function readAudioAssignments():AudioAssignments{return projectAudio()?validateAssignments(projectAudio()!.assignments):readBrowserAudioAssignments();}
+/** All authoring APIs save to the project; localStorage is a recovery source only. */
+export async function saveAudioAssignments(value:AudioAssignments){return saveProjectAudioAssignments(value,readAudioAssignments());}
+let assignments=readAudioAssignments();
+export function refreshAudioAssignments(){assignments=readAudioAssignments();notifyAudioLevels();}
+export function assignmentFor(id:string){return assignments[id];}
+export function audioEventOffset(id:string){return assignments[id]?.offsetSeconds??0;}
+export function hasAudioTiming(event:AudioEvent){return !event.playlist&&event.category!=='Music'&&!event.id.startsWith('score-voice:');}
+const liveAudioLevels=new Map<string,number>();
+const levelListeners=new Set<()=>void>();
+function notifyAudioLevels(){for(const update of levelListeners)update();}
+export function onAudioLevelsChanged(update:()=>void){levelListeners.add(update);return ()=>{levelListeners.delete(update);};}
+export function audioEventLevel(id:string){return assignments[id]?.clip===null?0:liveAudioLevels.get(id)??assignments[id]?.volume??1;}
+export function setLiveAudioLevel(id:string,value:number){
+ if(!AUDIO_EVENTS.some(e=>e.id===id)||!Number.isFinite(value)||value<0||value>1)throw Error('Invalid sound level.');
+ liveAudioLevels.set(id,value);notifyAudioLevels();
+}
+export function clearLiveAudioLevels(ids:Iterable<string>){for(const id of ids)liveAudioLevels.delete(id);notifyAudioLevels();}
+/** Change levels only; preserve each event's selected clip, silence and playlist. */
+export function assignmentsWithLevels(base:AudioAssignments,levels:ReadonlyMap<string,number>):AudioAssignments{
+ const next=structuredClone(base);
+ for(const [id,volume] of levels){
+  const event=AUDIO_EVENTS.find(e=>e.id===id);if(!event)throw Error('Unknown audio event.');
+  if(!next[id]&&!event.defaultClip)throw Error('Choose a sound before adjusting its level.');
+  next[id]={...(next[id]??{clip:event.defaultClip!}),volume};
+ }
+ return validateAssignments(next);
+}
+const bufferEvents=new WeakMap<AudioBuffer,string>();
+/** Delay the source on its audio clock, or skip lead-in for an instant cue.
+ * Existing owners still stop/suspend the source on reset, pause or disposal. */
+export function startAllocatedSource(context:AudioContext,source:AudioBufferSourceNode,when=0,offset=0){
+ const id=source.buffer&&bufferEvents.get(source.buffer),shift=id?audioEventOffset(id):0;
+ const timing=audioTiming(shift),at=Math.max(context.currentTime,when)+timing.delay;
+ const seek=offset+timing.seek*(source.playbackRate?.value??1);
+ const position=source.loop&&source.buffer?.duration?seek%source.buffer.duration:Math.min(source.buffer?.duration??Infinity,seek);
+ source.start(at,position);return {at,offset:position};
+}
+/** A separate live trim preserves the controller's envelopes, mute and fades.
+ * Samples stay intact, so a slider can recover from 0% without decoding again. */
+export function connectAllocatedSource(context:AudioContext,source:AudioBufferSourceNode,destination:AudioNode){
+ const id=source.buffer&&bufferEvents.get(source.buffer);
+ if(!id||!AUDIO_EVENTS.some(e=>e.id===id)){source.connect(destination);return;}
+ const trim=context.createGain();trim.gain.value=audioEventLevel(id);source.connect(trim);trim.connect(destination);
+ const unsubscribe=onAudioLevelsChanged(()=>{
+  if(context.state==='closed'){cleanup();return;}
+  const level=audioEventLevel(id);
+  if(typeof trim.gain.setTargetAtTime==='function')trim.gain.setTargetAtTime(level,context.currentTime,.015);
+  else trim.gain.value=level;
+ });
+ function cleanup(){unsubscribe();trim.disconnect();source.removeEventListener?.('ended',cleanup);}
+ source.addEventListener?.('ended',cleanup,{once:true});
+}
+export function needsUploadedAudio(source:string){return assignments[eventForSource(source)]?.clip?.startsWith('upload:')??false;}
+export type UploadedClip={id:string;name:string;blob:Blob};
+const uploads=new Map<string,{id:string;name:string;blob?:Blob}>();let legacyUploads:UploadedClip[]=[];const urls=new Map<string,string>();
+function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open('breakwater-audio-library',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+export const uploadedClips=()=>[...uploads.values()];
+function loadProjectClips(){for(const c of Object.values(projectAudio()?.assets??{})){if(!c.type.startsWith('audio/'))continue;uploads.set(c.id,{id:c.id,name:c.name});urls.set(c.id,c.url);}}
+export const audioLibraryReady=(async()=>{if(typeof indexedDB==='undefined'){loadProjectClips();return;}try{const db=await database();const rows=await new Promise<UploadedClip[]>((resolve,reject)=>{const r=db.transaction('clips').objectStore('clips').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();legacyUploads=rows;for(const c of rows){uploads.set(c.id,c);urls.set(c.id,URL.createObjectURL(c.blob));}}catch{/* Built-in and project audio still work if browser storage is unavailable. */}loadProjectClips();})();
+export async function storeUploadedClip(clip:UploadedClip){
+ if(!/^upload:[a-zA-Z0-9-]+$/.test(clip.id)||!clip.blob.size||clip.blob.size>50*1024*1024)throw new Error('Use an audio file smaller than 50 MB.');
+ await uploadProjectMedia(clip.id,clip.name,clip.blob);loadProjectClips();
+}
+export function clipUrl(id:string){return urls.get(id)??(BUILTIN_CLIPS.some(c=>c.id===id)?id:undefined);}
+export function resolveAudio(source:string,eventId=eventForSource(source)){
+ const a=assignments[eventId];if(!a)return {url:source,volume:audioEventLevel(eventId)};
+ return {url:a.clip===null?source:clipUrl(a.clip)??source,volume:audioEventLevel(eventId)};
+}
+/** Decode the assigned asset once. connectAllocatedSource applies its live trim at playback. */
+export async function allocatedBuffer(context:AudioContext,source:string,eventId=eventForSource(source)){
+ await audioLibraryReady;const resolved=resolveAudio(source,eventId);
+ const decode=async(url:string)=>{const r=await fetch(url);if(!r.ok)throw new Error(`Audio HTTP ${r.status}`);return context.decodeAudioData(await r.arrayBuffer());};
+ let buffer:AudioBuffer;
+ try{buffer=await decode(resolved.url);}catch(error){if(resolved.url===source)throw error;buffer=await decode(source);}
+ bufferEvents.set(buffer,eventId);
+ return buffer;
+}
+/** Short additional event cues use a single voice and never bypass gameplay mute or pause. */
+export function createAssignedCues(){
+ let voice:HTMLAudioElement|undefined,muted=false,volume=1,hidden=false,removeLevelListener:(()=>void)|undefined,cancelPlayback:(()=>void)|undefined;
+ function stop(){cancelPlayback?.();cancelPlayback=undefined;removeLevelListener?.();removeLevelListener=undefined;voice?.pause();if(typeof document!=='undefined')voice?.remove();voice=undefined;}
+ return {play(id:string,fallback?:string,options:{timingHandled?:boolean}={}){
+  const key=assignmentFor(id)?id:fallback,a=key?assignmentFor(key):undefined;if(!a)return false;
+  stop();if(!a.clip||muted||hidden||typeof Audio==='undefined')return true;const url=clipUrl(a.clip);if(!url)return true;
+  const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume;};update();removeLevelListener=onAudioLevelsChanged(update);
+  current.onended=()=>{if(voice===current)stop();};
+  if(typeof document!=='undefined'){current.hidden=true;current.dataset.audioRole='assigned-event';current.dataset.audioEvent=id;document.body.append(current);}
+  cancelPlayback=playTimedMedia(current,audioTiming(options.timingHandled?0:audioEventOffset(key!)),()=>{},()=>{if(voice===current)stop();});return true;
+ },stop,setMuted(v:boolean){muted=v;if(v)stop();},setVolume(v:number){volume=Math.max(0,Math.min(1,v));notifyAudioLevels();},setHidden(v:boolean){hidden=v;if(v)stop();}};
+}
+export function installMenuAudio(){
+ if(typeof document==='undefined')return ()=>{};
+ const cue=createAssignedCues();
+ const click=(event:Event)=>{const element=(event.target as Element)?.closest?.('button,a');if(!element||element.closest('.sfx-mixer'))return;let muted=false;try{muted=localStorage.getItem('breakwater-versus-muted')==='true';}catch{}cue.setMuted(muted);
+ const id=element.id||Array.from(element.classList).find(c=>c.startsWith('select-'))||'default';
+ // These actions already own their default sound. Only replace when configured.
+ if(['go-tour','go-free','surf-here','select-tile','select-confirm'].includes(id)||element.hasAttribute('data-height-up')||element.hasAttribute('data-height-down')||element.classList.contains('wave-height-confirm'))return;
+ cue.play('ui:'+id,'ui:default');};
+ const visibility=()=>cue.setHidden(document.hidden);document.addEventListener('click',click,true);document.addEventListener('visibilitychange',visibility);
+ return ()=>{cue.stop();document.removeEventListener('click',click,true);document.removeEventListener('visibilitychange',visibility);};
+}
+
+if(typeof document!=='undefined'&&typeof location!=='undefined'&&!location.pathname.startsWith('/settings/audio')){const cleanup=installMenuAudio();if(import.meta.hot)import.meta.hot.dispose(cleanup);}
+
+/** Recover this origin without deleting the browser copy or replacing project choices. */
+export async function prepareAudioProjectEditor(){
+ await audioLibraryReady;await connectProjectEditor();
+ let note='';const marker='breakwater-audio-project-recovery-v1';
+ const legacy=readBrowserAudioAssignments(),fingerprint=JSON.stringify({assignments:legacy,uploads:legacyUploads.map(c=>c.id)});
+ let recovered=false;try{recovered=localStorage.getItem(marker)===fingerprint;}catch{}
+ if(!recovered&&(Object.keys(legacy).length||legacyUploads.length)){
+  for(const clip of legacyUploads)if(!projectAudio()!.assets[clip.id])await uploadProjectMedia(clip.id,clip.name,clip.blob);
+  const before=projectAudio()!.assignments,conflicts=Object.entries(legacy).filter(([id,a])=>before[id]&&JSON.stringify(before[id])!==JSON.stringify(a)).length;
+  await projectRequest('recover',{origin:location.origin,assignments:legacy});
+  const missing=Object.values(legacy).flatMap(a=>a.clips??(a.clip?[a.clip]:[])).filter(id=>id.startsWith('upload:')&&!projectAudio()!.assets[id]).length;
+  try{localStorage.setItem(marker,fingerprint);}catch{}
+  note=`Recovered ${legacyUploads.length} browser uploads. Browser assignments were backed up in the game project.${conflicts?' '+conflicts+' conflicting choices kept in the recovery snapshot; existing game choices were preserved.':''}${missing?' '+missing+' references have missing original files; the recovery snapshot retains them.':''}`;
+ }
+ loadProjectClips();refreshAudioAssignments();return note||'Game library loaded. Imports and saved assignments are stored in the project.';
+}
+export async function saveProjectAudioAssignments(value:AudioAssignments,base:AudioAssignments,mix?:{musicMix:MusicMix;baseMusicMix:MusicMix}){
+ const next=validateAssignments(value);await projectRequest('save',{assignments:next,baseAssignments:base,...mix});refreshAudioAssignments();return readAudioAssignments();
+}

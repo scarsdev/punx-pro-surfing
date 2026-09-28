@@ -1,0 +1,169 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,type BreakId} from './break-profile';
+import {breakOpportunities,breakCueAt} from './break-cues';
+import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
+import {faceContact} from './surf-contact';
+
+const ids:BreakId[]=['snapper','hts','desert-point','teahupoo'];
+const near=(a:number,b:number,e=1e-8)=>assert.ok(Math.abs(a-b)<e,`${a} != ${b}`);
+const at=(s:WaveSettings,q:number,offset=2)=>40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile!,breakPosition(s.profile!,q)+offset,s.speed);
+
+test('new breaks have explicit identities, hands, relative lengths and no deeper starts',()=>{
+ assert.deepEqual(BREAK_IDS.slice(0,6),['cloudbreak','jbay',...ids]);
+ assert.equal(createBreakProfile('hts').length,createBreakProfile('jbay').length/2);
+ assert.equal(createBreakProfile('hts').length,312);
+ assert.equal(createBreakProfile('teahupoo').length,createBreakProfile('cloudbreak').length*2/3);
+ assert.equal(createBreakProfile('teahupoo').length,312);
+ assert.equal(createBreakProfile('desert-point').length,702);
+ assert.ok(createBreakProfile('desert-point').length>createBreakProfile('cloudbreak').length);
+ for(const id of ids){
+  assert.ok(isBreakId(id));
+  assert.equal(BREAK_CONFIG[id].hand,id==='snapper'||id==='hts'?-1:1);
+  for(const start of [-1,-.1,0,.2])assert.equal(createBreakProfile(id,1,undefined,start).start,0);
+  assert.equal(hasBreakScenery(id),true);
+  assert.equal(hasBreakFinale(id),true);
+ }
+ for(const id of ['cloudbreak','jbay'] as const){assert.ok(hasBreakScenery(id));assert.ok(hasBreakFinale(id));}
+ for(const invalid of [undefined,null,0,'Snapper','desert','toString'])assert.equal(isBreakId(invalid),false);
+ assert.equal(hasBreakScenery(undefined),false);
+ assert.equal(hasBreakFinale(undefined),false);
+});
+
+test('Snapper starts hollow behind the rock, opens for turns and varies later sandbank tubes by seed',()=>{
+ const layouts=new Set<string>();
+ for(let seed=1;seed<=80;seed++){
+  const p=createBreakProfile('snapper',seed),opening=sampleBreak(p,.04),wall=sampleBreak(p,.2),layout=newBreakSections(p);
+  assert.ok(opening.hollow>.95&&opening.pitch>.95&&opening.projection>wall.projection*2);
+  assert.ok(wall.hollow<.35&&wall.pitch<.4&&wall.pace<opening.pace);
+  assert.match(opening.label,/Behind the rock/);assert.match(wall.label,/open expression wall/);
+  layouts.add(JSON.stringify(layout.snapperTubes));
+  assert.deepEqual(layout,newBreakSections(createBreakProfile('snapper',seed)));
+  for(const q of layout.snapperTubes){
+   assert.ok(q>.12&&q<.9);
+   assert.ok(sampleBreak(p,q).hollow>.85);
+   assert.ok(breakOpportunities(p).some(e=>e.kind==='barrel'&&e.progress===q));
+  }
+ }
+ assert.ok(layouts.size>2,'later tubes should vary across seeded rides');
+});
+
+test('HTs maintains a hollow reef line, intensifies at the double-up and closes out at the end',()=>{
+ for(const seed of [1,7,31]){
+  const p=createBreakProfile('hts',seed),center=newBreakSections(p).htsDoubleUp;
+  const normal=sampleBreak(p,.08),double=sampleBreak(p,center),finish=sampleBreak(p,.99);
+  assert.ok(double.height>normal.height*1.2&&double.projection>normal.projection*1.15);
+  assert.ok(double.pace>normal.pace&&double.box>normal.box);
+  assert.match(double.label,/Double-up/);
+  for(let q=0;q<=1;q+=.01)assert.ok(sampleBreak(p,q).hollow>.75,`HTs opens too far at ${q}`);
+  assert.ok(sampleBreak(p,.51).projection<normal.projection,'a quick-turn shoulder remains available');
+  assert.match(finish.label,/inside closeout/);
+  assert.ok(finish.pace>normal.pace*1.25&&finish.pitch>.99);
+ }
+});
+
+test('Desert Point has four or five distinct turn windows followed by a rising final fifteen percent',()=>{
+ const counts=new Set<number>();let biggestGrower=0;
+ for(let seed=1;seed<=80;seed++){
+  const p=createBreakProfile('desert-point',seed),layout=newBreakSections(p);
+  counts.add(layout.desertTurns.length);
+  assert.ok(layout.desertTurns.length===4||layout.desertTurns.length===5);
+  for(let i=0;i<layout.desertTurns.length;i++){
+   const q=layout.desertTurns[i],turn=sampleBreak(p,q),tube=sampleBreak(p,q+.06);
+   assert.ok(q>0&&q<.85);
+   if(i)assert.ok(q-layout.desertTurns[i-1]>.1,'turn windows must remain separate');
+   assert.ok(turn.hollow<.4&&turn.projection<.8&&tube.hollow>.9);
+   assert.ok(turn.pace<tube.pace);assert.match(turn.label,/Turn window/);
+  }
+  const entry=sampleBreak(p,.85);let previous=entry.height;
+  for(let q=.86;q<=1.00001;q+=.01){
+   const section=sampleBreak(p,q);
+   assert.ok(section.height>=previous-1e-9);assert.match(section.label,/Grower/);previous=section.height;
+  }
+  const ratio=sampleBreak(p,1).height/entry.height;
+  assert.ok(ratio>=1.35&&ratio<=2.000001);biggestGrower=Math.max(biggestGrower,ratio);
+ }
+ assert.deepEqual([...counts].sort(),[4,5]);
+ assert.ok(biggestGrower>1.95,'some seeds should produce a nearly doubled Grower');
+});
+
+test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
+ for(const seed of [1,7,31]){
+  const p=createBreakProfile('teahupoo',seed),events=breakOpportunities(p);
+  assert.equal(events.filter(e=>e.kind==='air').length,1);
+  assert.equal(events.find(e=>e.kind==='air')!.progress,.93);
+  assert.match(sampleBreak(p,.95).label,/PERFECT/);
+  assert.ok(sampleBreak(p,.95).hollow<.3);
+  for(let q=0;q<.83;q+=.01){
+   const section=sampleBreak(p,q),cue=breakCueAt(p,breakPosition(p,q));
+   assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5);
+   assert.notEqual(cue?.kind,'air');
+  }
+  assert.ok(sampleBreak(p,.4).box>.9);
+ }
+});
+
+test('new break cues are reproducible, ordered and tied to fixed down-line positions',()=>{
+ for(const id of ids)for(const seed of [1,7,31]){
+  const p=createBreakProfile(id,seed),events=breakOpportunities(p);
+  assert.deepEqual(events,breakOpportunities(createBreakProfile(id,seed)));
+  let previous=-Infinity;
+  for(const event of events){
+   assert.ok(event.progress>=0&&event.progress<=1&&event.progress>=previous);previous=event.progress;
+   assert.ok(event.radius>0&&event.strength>0&&event.strength<=1);
+   assert.ok(breakCueAt(p,breakPosition(p,event.progress))!.weight>=event.strength);
+  }
+ }
+});
+
+test('new profiles remain continuous through opening, turn, grower and finish transitions',()=>{
+ const fields=['pace','height','wall','steepness','projection','hollow','pitch','box'] as const;
+ for(const id of ids)for(const seed of [1,7,31]){
+  const p=createBreakProfile(id,seed),layout=newBreakSections(p);
+  const points=[0,.06,.08,.1,.12,.18,.2,.51,.72,.83,.85,.9,.92,.97,.98,1,1.1,
+   layout.htsDoubleUp,...layout.snapperTubes,...layout.desertTurns];
+  for(const q of points){
+   const a=sampleBreak(p,q-1e-6),b=sampleBreak(p,q+1e-6);
+   for(const key of fields){assert.ok(Number.isFinite(a[key])&&Number.isFinite(b[key]));near(a[key],b[key],.001);}
+  }
+ }
+});
+
+test('peel travel for every new break is monotone and invertible across all sections',()=>{
+ for(const id of ids)for(const speed of [1.6,10.5,18]){
+  const p=createBreakProfile(id,7);let previous=-Infinity;
+  near(breakPeelPosition(p,0,speed)+16,breakPosition(p,0));
+  for(let q=-.2;q<=1.2;q+=.01){
+   const x=breakPosition(p,q),time=breakPeelTime(p,x,speed);
+   near(breakProgress(p,x),q);assert.ok(time>previous);previous=time;
+   near(breakPeelPosition(p,time,speed),x,1e-7);
+  }
+  const later=breakPeelPosition(p,30,speed);
+  for(let t=30;t>=0;t-=.5)breakPeelPosition(p,t,speed);
+  near(breakPeelPosition(p,30,speed),later);
+ }
+});
+
+test('new break surfaces and shared rider contact remain finite and agree at demanding sections',()=>{
+ for(const id of ids)for(const seed of [1,31]){
+  const s:WaveSettings={...ridingDefaults,profile:createBreakProfile(id,seed)},p=s.profile!,layout=newBreakSections(p);
+  const points=[0,.04,.1,.2,layout.htsDoubleUp,...layout.desertTurns,.85,.92,.99,1.05];
+  for(const q of points){
+   const x=breakPosition(p,q),time=at(s,q);
+   for(let j=0;j<=70;j++)assert.ok(sampleTravellingWave(x,j/70,time,s).every(Number.isFinite),`${id}/${q}/${j}`);
+   for(const u of [.04,.18,.225,.27]){
+    const contact=faceContact(x,u,time,s);
+    assert.ok(contact.valid,`${id}/${q}/${u} contact`);
+    assert.deepEqual(contact.position.toArray(),sampleTravellingWave(x,u,time,s));
+    for(const vector of [contact.normal,contact.along,contact.across]){
+     assert.ok(vector.toArray().every(Number.isFinite));near(vector.length(),1,1e-7);
+    }
+    near(contact.normal.dot(contact.along),0,1e-7);
+   }
+   for(const u of [1/7,2/7,3/7,4/7,5/7,6/7]){
+    const a=sampleTravellingWave(x,u-1e-7,time,s),b=sampleTravellingWave(x,u+1e-7,time,s);
+    assert.ok(Math.hypot(...a.map((v,i)=>v-b[i]))<.001,`${id}/${q}/${u} surface join`);
+   }
+  }
+ }
+});

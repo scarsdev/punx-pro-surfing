@@ -1,0 +1,85 @@
+/* Sun-bleached arcade decals: warm paper, hot coral, acid yellow and print ink.
+   State colours and motion belong to the controls; scenery keeps its blues. */
+#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]),
+.surf-scoring #aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){
+ --air-hot:#ff593f;--air-ink:#2b1724;
+ padding:15px 23px 17px 19px;border:0;border-radius:0;
+ background:#fff0bd;color:var(--air-ink);box-shadow:none;
+ clip-path:polygon(0 15px,15px 0,100% 0,100% calc(100% - 19px),calc(100% - 19px) 100%,0 100%);
+ filter:drop-shadow(4px 5px 0 #261322);isolation:isolate;
+}
+#aerial-hud::before{content:'';position:absolute;z-index:-1;inset:0 0 auto;height:88px;background:radial-gradient(circle,#fbaa7252 1px,transparent 1.5px) 0 0/5px 5px,var(--air-hot);clip-path:polygon(0 0,100% 0,100% 87%,0 100%)}
+#aerial-hud::after{content:'';position:absolute;inset:0 0 0 auto;width:7px;background:repeating-linear-gradient(135deg,#fcdf3c 0 8px,#2b1724 8px 12px);background-size:18px 18px}
+#aerial-hud[data-catch]:not([data-catch=""])>small:first-child{display:table;width:auto;padding:3px 7px;background:#f8ea45;color:#2b1724;font:900 9px/1.2 Arial,sans-serif;letter-spacing:1.8px;transform:rotate(-2deg)}
+#aerial-hud[data-catch]:not([data-catch=""]) strong{font-size:29px;color:#fff8db;text-shadow:2px 3px 0 #8c2a33;margin:8px 0 22px;letter-spacing:.1px}
+#aerial-hud #aerial-cycle{color:#743332;font-size:9px;letter-spacing:.35px;line-height:1.4}
+#aerial-hud #aerial-catch-cue{min-height:0;margin:7px 0;padding:8px 10px;background:#2b1724;color:#fff26a;font:900 11px/1.35 Arial,sans-serif;letter-spacing:.35px;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+#aerial-hud #aerial-time-left{color:#57363b;font:700 10px/1.4 Arial,sans-serif;letter-spacing:.2px;margin-top:7px}
+#aerial-hud #aerial-sequence{color:#38232c;font:italic 800 12px/1.4 Arial,sans-serif;margin-top:9px;padding-top:8px;border-top:1px dashed #9b6857}
+#aerial-hud #aerial-catch-track{border:2px solid #2b1724;border-radius:0;background:#bd815d;box-shadow:2px 2px 0 #2b1724}
+#aerial-hud #aerial-catch-track em{background:#ffbc3a}
+#aerial-hud #aerial-catch-legend{color:#56353b;letter-spacing:0}
+#aerial-hud #aerial-timing-shout{top:13px;right:18px;color:#fff3ba;font-size:19px;text-shadow:2px 2px #8c2a33}
+#aerial-hud[data-catch=ready]{--air-hot:#e7552f}
+#aerial-hud[data-catch=ready] #aerial-catch-cue{background:#f8e744;color:#2b1724;font-size:14px;text-shadow:none}
+#aerial-hud[data-catch=late] #aerial-catch-cue,#aerial-hud[data-catch=failed] #aerial-catch-cue{background:#ab2041;color:#fff5d4}
+#aerial-hud[data-mermaid-grace=true]{--air-hot:#b75499}
+#aerial-hud #aerial-grace-cue:not([hidden]){color:#82295f}
+#aerial-hud[data-meter-mode=standby]:not([hidden])[data-catch] strong{font-size:22px;margin-bottom:23px}
+#aerial-hud[data-meter-mode=standby]::before{height:80px}
+
+#surf-combo-hud{
+ --combo-accent:#f4ef42;--combo-ink:#251727;
+ bottom:max(24px,env(safe-area-inset-bottom));padding:0 18px 14px;
+ color:#fff6d9;border:0;border-radius:0;background:#29202d;
+ box-shadow:5px 6px 0 #f2555e;isolation:isolate;
+ clip-path:polygon(0 0,calc(100% - 23px) 0,100% 23px,100% 100%,16px 100%,0 calc(100% - 16px));
+}
+#surf-combo-hud::before{content:'';position:absolute;z-index:-1;inset:0;background:radial-gradient(circle,#ffe5a326 1px,transparent 1.5px) 0 0/6px 6px;mask-image:linear-gradient(110deg,transparent 40%,#000)}
+#surf-combo-hud::after{content:'';position:absolute;bottom:0;left:0;right:0;height:5px;background:repeating-linear-gradient(110deg,#fcf142 0 20px,#ff5d67 20px 40px);background-size:80px 100%}
+#surf-combo-hud .combo-heading{margin:0 -18px 2px;padding:9px 24px 9px 17px;min-height:24px;color:#271828;background:#f2ec42;letter-spacing:1.2px;transform:none}
+#surf-combo-hud .combo-heading>span{font:italic 900 20px/1 Impact,'Arial Black',sans-serif;letter-spacing:.2px}
+#surf-combo-hud .combo-count{background:#2b1927;color:#fff9d3;border:1px solid #2b1927;box-shadow:2px 2px 0 #ef6c64;padding:4px 6px;transform:rotate(3deg);font-size:9px;letter-spacing:.3px}
+#surf-combo-hud .combo-tally{position:relative;min-height:84px;gap:5px;padding-right:73px}
+#surf-combo-hud .combo-points{color:#fff4d4;font-size:50px;letter-spacing:-1px;text-shadow:2px 3px #a14355;line-height:1.12}
+#surf-combo-hud[data-phase=idle] .combo-points{font-size:30px;letter-spacing:0}
+#surf-combo-hud .combo-multiplier{position:absolute;right:-9px;top:5px;display:grid;place-items:center;width:82px;height:76px;background:#ff6571;color:#fff34b;-webkit-text-stroke:2px #401d32;text-shadow:2px 3px 0 #401d32;font-size:58px;transform:rotate(7deg);clip-path:polygon(50% 0,61% 10%,82% 3%,85% 22%,100% 29%,91% 47%,100% 66%,81% 72%,75% 96%,55% 88%,38% 100%,27% 83%,6% 82%,12% 61%,0 46%,16% 34%,15% 11%,36% 15%)}
+#surf-combo-hud .combo-track{height:18px;border:2px solid #fff1b6;border-radius:0;background:#544047;box-shadow:2px 3px 0 #100d18;transform:skewX(-10deg)}
+#surf-combo-hud .combo-track i{background:repeating-linear-gradient(110deg,#ff7758 0 16px,var(--combo-accent) 16px 32px);background-size:68px 100%;box-shadow:3px 0 0 white}
+#surf-combo-hud .combo-track span{background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 2px),#27172d80 calc(12.5% - 2px) 12.5%)}
+#surf-combo-hud .combo-footer{color:#fff2cc;font-size:10px;align-items:center;margin-top:10px;gap:8px}
+#surf-combo-hud .combo-time{color:#291c2b;background:#f1ec45;padding:3px 6px;font-size:11px;box-shadow:2px 2px #ee626b}
+#surf-combo-hud[data-urgent=true]{--combo-accent:#ff9183}
+#surf-combo-hud[data-urgent=true] .combo-heading{background:#ff6961}
+#surf-combo-hud[data-phase=banked] .combo-heading{background:#d9f37d}
+#surf-combo-hud[data-phase=broken] .combo-heading{background:#f4ae9d}
+#surf-combo-hud[data-phase=broken] .combo-multiplier{background:#967180}
+/* Leave the left gauge clear of the combo, and the air controls clear of the
+   centre-screen move names. Keep wide gameplay space between the two decals. */
+body.surf-combos #flowmeter-hud{--flow-bottom:310px}
+body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:450px;right:370px;width:auto;transform:none;bottom:max(28px,env(safe-area-inset-bottom))}
+@media(max-width:1150px){body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:385px;right:330px}.combo-chain-moves{flex-wrap:wrap}}
+@media(max-width:900px){#surf-combo-hud{width:300px;left:16px;padding:0 14px 12px}#surf-combo-hud .combo-heading{margin-inline:-14px;padding-inline:14px 22px}#surf-combo-hud .combo-points{font-size:40px}#surf-combo-hud .combo-tally{min-height:76px}body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:335px;right:310px}}
+@media(max-width:650px){#surf-combo-hud{left:12px;width:min(300px,calc(100vw - 24px))}body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:12px;right:12px;bottom:480px}body:has(#aerial-hud:not([hidden])) #surf-combo-hud{bottom:275px}body.surf-combos #flowmeter-hud{--flow-max-width:100px;--flow-bottom:270px}}
+@media(max-height:800px){#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){padding:12px 21px 14px 17px}#aerial-hud[data-catch]:not([data-catch=""]) strong{font-size:26px;margin-bottom:22px}#aerial-hud::before{height:81px}#aerial-hud #aerial-sequence{font-size:11px}}
+@media(prefers-reduced-motion:no-preference){
+ #aerial-hud:not([hidden])::after{animation:air-marquee .65s linear infinite}
+ #aerial-hud:not([hidden]){animation:air-decal-in .28s cubic-bezier(.16,.85,.3,1.2) both}
+ #aerial-hud[data-catch=ready] #aerial-catch-cue{animation:air-ready-punch .48s ease-in-out infinite alternate}
+ #surf-combo-hud[data-phase=linking]::after{animation:combo-edge-run 1.2s linear infinite}
+ #surf-combo-hud[data-phase=linking] .combo-track i{animation:combo-energy-run 1s linear infinite}
+ #surf-combo-hud[data-urgent=true] .combo-time{animation:combo-time-pulse .5s ease-in-out infinite alternate}
+}
+#aerial-hud[data-paused=true],#aerial-hud[data-paused=true]::after,#aerial-hud[data-paused=true] #aerial-catch-cue,
+#surf-combo-hud[data-paused=true]::after,#surf-combo-hud[data-paused=true] .combo-track i,#surf-combo-hud[data-paused=true] .combo-time{animation-play-state:paused}
+@keyframes air-marquee{to{background-position:0 -18px}}
+@keyframes air-decal-in{from{translate:26px 10px;opacity:0}to{translate:0 0;opacity:1}}
+@keyframes air-ready-punch{to{transform:translateX(-2px) scale(1.025);filter:brightness(1.12)}}
+@keyframes combo-edge-run{to{background-position:80px 0}}
+@keyframes combo-energy-run{to{background-position:68px 0}}
+@keyframes combo-time-pulse{to{transform:rotate(-4deg) scale(1.07);background:#fff4c9}}
+
+@media(max-width:1150px){body:has(#aerial-hud:not([hidden])) #surf-combo-chain .combo-link-name{font-size:clamp(18px,2.5vw,30px);white-space:normal;overflow-wrap:anywhere}body:has(#aerial-hud:not([hidden])) #surf-combo-chain .combo-link-entry{max-width:100%}}
+
+/* On smaller landscapes the combo callout sits above its own meter. */
+@media(min-width:651px) and (max-width:1000px){body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:150px;right:350px;bottom:220px}body:has(#aerial-hud:not([hidden])) #surf-combo-chain .combo-chain-caption{font-size:8px;padding:5px 9px;letter-spacing:.12em}body:has(#aerial-hud:not([hidden])) #surf-combo-chain .combo-chain-moves{padding-inline:5px}}

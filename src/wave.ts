@@ -2,12 +2,92 @@
  * A folded cross-section, not a heightfield or a fluid simulation.
  * The same evaluator drives geometry and any future surface queries.
  */
-export interface WaveSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number }
+import {breakPeelPosition,breakPeelTime,breakProgress,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
+import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
+import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
+import type {BoardId} from './surf-quiver';
+import type {SurfPlaystyle} from './surf-playstyle';
+export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
+export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
+export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
-export function barrelDimensions(s:WaveSettings){
+// Shared riding pace: give linked turns time to reconnect with the pocket,
+// while the full wave travels faster toward shore. Shape-study defaults stay available.
+export const ridingDefaults: WaveSettings = {...defaults, speed:5, waveSpeed:24};
+const shapeKeys=['height','steepness','incomingSteepness','throw','thickness','speed','hollow','waveSpeed','barrelRoundness','wallVariance'] as const;
+/** Omitted shape values use the location preset; explicit zero selects almond. */
+export function waveBarrelRoundness(s:WaveSettings,sectionBox=1){
+ if(s.secret)return 1;
+ if(Number.isFinite(s.barrelRoundness))return Math.max(0,Math.min(1,s.barrelRoundness!));
+ return s.profile?.id==='skeleton-bay'?1:s.profile?.id==='teahupoo'?smooth(.6,.85,sectionBox):0;
+}
+/** 25% retains the original small surface variations; higher values add broad lumps. */
+export function waveWallVariance(s:WaveShapeSettings){
+ return Number.isFinite(s.wallVariance)?Math.max(0,Math.min(1,s.wallVariance!)):.25;
+}
+const resolvedSessionWaves=new WeakMap<WaveSettings,{conditions:Readonly<SessionConditions>;profile:BreakProfile|undefined;recipe:WaveShapeSettings|undefined;key:string|undefined}>();
+function markResolvedSessionWave(s:WaveSettings,c:Readonly<SessionConditions>){resolvedSessionWaves.set(s,{conditions:c,profile:s.profile,recipe:s.conditionRecipe,key:s.conditionKey});}
+const conditionKey=(c:Readonly<SessionConditions>)=>`${c.seed}|${c.waveIndex}|${c.swellSize}|${c.swellPeriod}|${c.swellDirection}|${c.tide}|${c.wind}|${c.windStrength}|${c.variability}|${c.currentStrength}`;
+const sessionCache=new WeakMap<WaveSettings,{conditions:Readonly<SessionConditions>;profile:BreakProfile|undefined;base:WaveSettings;resolved:WaveSettings}>();
+/** Resolve once at session setup for consumers that read height/speed directly.
+ * Surface/contact entry points also resolve defensively. The returned snapshot
+ * is idempotent and retains conditions for deterministic rip/chop sampling. */
+export function resolveSessionWaveSettings(s:WaveSettings):WaveSettings{
+ if(!s.conditions)return s;
+ const cached=resolvedSessionWaves.get(s);
+ // main.ts intentionally reuses its settings object. Restoring a raw recipe or
+ // changing the break invalidates the resolved marker even if the immutable
+ // conditions snapshot itself is unchanged.
+ if(cached&&cached.conditions===s.conditions&&cached.profile===s.profile&&cached.recipe===s.conditionRecipe&&cached.key===s.conditionKey)return s;
+ const hit=sessionCache.get(s);
+ if(hit&&hit.conditions===s.conditions&&hit.profile===s.profile&&hit.base.equipment===s.equipment&&hit.base.playstyle===s.playstyle&&hit.base.secret===s.secret&&shapeKeys.every(k=>hit.base[k]===s[k]))return hit.resolved;
+ const c=normalizeSessionConditions(s.conditions),key=conditionKey(c)+'|'+breakArchetype(s.profile?.id);
+ // Provenance travels with JSON/structuredClone recordings. A copied resolved
+ // wave must not multiply swell size or tide for a second time on replay.
+ if(s.conditionRecipe&&s.conditionKey===key){markResolvedSessionWave(s,s.conditions);return s;}
+ const base=s.conditionRecipe?{...s,...s.conditionRecipe,conditionRecipe:undefined,conditionKey:undefined}:s;
+ if(isNeutralSession(c)&&!s.conditionRecipe){markResolvedSessionWave(s,s.conditions);return s;}
+ const recipe=Object.fromEntries(shapeKeys.map(k=>[k,base[k]])) as unknown as WaveShapeSettings;
+ const resolved={...conditionBaseShape(base,c,breakArchetype(s.profile?.id)),conditions:c,conditionRecipe:recipe,conditionKey:key};
+ markResolvedSessionWave(resolved,c);sessionCache.set(s,{conditions:s.conditions,profile:s.profile,base:{...s},resolved});return resolved;
+}
+const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
+function localSection(s:WaveSettings,x:number){
+ const profile=s.profile!;let c=localCache.get(s);
+ if(!c||c.profile!==profile||shapeKeys.some(k=>c!.base[k]!==s[k])){
+  c={profile,base:{...s},values:new Map()};localCache.set(s,c);
+ }
+ const hit=c.values.get(x);if(hit)return hit;
+ // The bonus wave stretches the selected break's real authored sections,
+ // leaving enough runout for the faster board without reaching its shore finish.
+ const sectionX=s.secret?s.secret.origin+(x-s.secret.origin)*(s.secret.sectionScale??1):x;
+ const section=sampleBreak(profile,breakProgress(profile,sectionX));
+ // Skeleton Bay carries a heavier outer sheet; the inner riding corridor stays unchanged.
+ const value={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
+  // Sections may strengthen the authored tube, never flatten it for turns/airs.
+  steepness:Math.max(s.steepness,Math.min(1,s.steepness+section.steepness-.75)),
+  incomingSteepness:Math.max(s.incomingSteepness,Math.min(1,s.incomingSteepness+section.wall-.75)),
+  throw:s.throw*Math.max(1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
+  speed:s.speed*section.pace,hollow:Math.max(s.hollow,Math.min(1,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+ if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
+}
+/** Shared local settings for rendering, water contact and gameplay queries. */
+export function localWaveSettings(s:WaveSettings,x:number):WaveShapeSettings{s=resolveSessionWaveSettings(s);const shape=s.profile?localSection(s,x).shape:s;if(!s.conditions)return shape;const local=conditionLocalShape(shape,x,s.conditions);return {height:local.height,steepness:local.steepness,incomingSteepness:local.incomingSteepness,throw:local.throw,thickness:local.thickness,speed:local.speed,hollow:local.hollow,waveSpeed:local.waveSpeed,barrelRoundness:local.barrelRoundness,wallVariance:local.wallVariance};}
+export function localWavePitch(s:WaveSettings,x:number){return 1;}
+export function waveOpportunity(x:number,time:number,s:WaveSettings){
+ if(!s.profile)return {kind:undefined,strength:0};
+ const state=waveLifecycle(time,s),cue=localSection(s,x).cue;
+ return {kind:cue?.kind,strength:cueFormation(cue,peelPosition(state.peelTime,s)-x,state.breaking)};
+}
+export function barrelDimensions(s:WaveSettings,x?:number){
+ s=resolveSessionWaveSettings(s);if(x!==undefined)s=localWaveSettings(s,x);
  const hollow=Math.max(0,Math.min(1,s.hollow));
  const depth=Math.max(3,s.height*(1.25+2.25*hollow));
- return {depth,projection:s.throw*(s.height/4.2)*(.8+.4*hollow),contact:4,closure:4+depth,closureLength:Math.max(4,depth*.9)};
+ // Gameplay clearance: low steepness is a broad round tube; high steepness
+ // stands the wall upright without returning to the old pinched cavity.
+ const roundness=1-Math.max(0,Math.min(1,(s.steepness-.25)/.75));
+ const room=1.08+.18*roundness;
+ return {depth,projection:s.throw*(s.height/4.2)*(.8+.4*hollow)*room,contact:4,closure:4+depth,closureLength:Math.max(4,depth*.9)};
 }
 // Smooth, bounded agitation envelope; independent from filling the cavity.
 export function barrelTurbulence(distance:number,s:WaveSettings){
@@ -19,10 +99,26 @@ export function whitewaterEnergy(metresBehindImpact:number){
  const impact=smooth(0,20,metresBehindImpact),settling=smooth(20,80,metresBehindImpact);
  return {spray:1.65-.65*impact-.8*settling,roller:1.3-.3*impact-.3*settling};
 }
+/** The giant shoulder begins pitching well before the fully enclosed tube. */
+export const GIANT_LIP_LEAD=55;
+export function giantLipAngle(distance:number){return Math.acos(-.68)*Math.pow(smooth(-GIANT_LIP_LEAD,4,distance),1.25);}
+/** Height rolls away over a whole big-set shoulder. This is deliberately much
+ * longer than the 55 m lip pitch: a standing wall can be tall without folding. */
+export function giantShoulderScale(distance:number){
+ const t=Math.max(0,Math.min(1,(-distance-20)/400));
+ return 1-.7*t*t*t*(t*(t*6-15)+10);
+}
+/** Broad, slow shoulder undulations; no short repeating ribs on the tube.
+ * Shared by drawing and contact, so the board still follows the visible face. */
+export function giantShoulderDrift(x:number,distance:number,time:number,seed:number){
+ const weight=smooth(18,75,-distance),phase=seed*1.731;
+ return {height:weight*(.028*Math.sin(x*.033-time*.12+phase)+.012*Math.sin(x*.073+time*.09+phase*2.3)),
+  shore:weight*(.085*Math.sin(x*.025-time*.1+phase*.7)+.022*Math.sin(x*.061+time*.08+phase*1.9))};
+}
 type P = [number, number];
 const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 export function smooth(a:number,b:number,v:number) { const t=Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); }
-export function peelPosition(time:number, settings:WaveSettings) { return 4 + time * settings.speed; }
+export function peelPosition(time:number, settings:WaveSettings) { settings=resolveSessionWaveSettings(settings);return settings.secret?settings.secret.origin+time*settings.speed:settings.profile?breakPeelPosition(settings.profile,time,settings.speed):4 + time * settings.speed; }
 function bezier(a:P,b:P,c:P,d:P,t:number):P { const q=1-t; return [q*q*q*a[0]+3*q*q*t*b[0]+3*q*t*t*c[0]+t*t*t*d[0],q*q*q*a[1]+3*q*q*t*b[1]+3*q*t*t*c[1]+t*t*t*d[1]]; }
 function quintic(a:P,b:P,c:P,d:P,e:P,f:P,t:number):P {
  const q=1-t,weights=[q**5,5*q**4*t,10*q**3*t*t,10*q*q*t**3,5*q*t**4,t**5];
@@ -41,94 +137,180 @@ export function oceanSwell(x:number,z:number,time:number){
  return .09*Math.sin(x*.18+z*.29-time*.8)+.045*Math.sin(x*.43-z*.22-time*.63);
 }
 export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking=1):[number,number,number] {
+  s=resolveSessionWaveSettings(s);const conditions=s.conditions;
   const distance=peelPosition(time,s)-x;
+  const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
+  const section=s.profile?localSection(s,x):undefined;
+  const ovalWeight=waveBarrelRoundness(s,section?.section.box);
+  const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=smooth(.25,1,variance);
+  const varianceSeed=s.secret?.seed??s.profile?.seed??1;
+  // Air opportunities guide the rider; they must not reshape the barrel.
+  const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
+  const basePitch=localWavePitch(s,x);
+  s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
   // One progress value for both motions produced a drooping inward hook.
-  const curl=smooth(-16,0,distance)*breaking;
-  const flight=lipFall(Math.max(0,Math.min(1,(distance+5.5)/9.5))*breaking);
+  const pitch=Math.min(1,basePitch+cue*.12);
+  const curl=smooth(-16*foldSpan,0,distance)*breaking*pitch;
+  const flight=lipFall(Math.max(0,Math.min(1,(distance+5.5*foldSpan)/(4+5.5*foldSpan)))*breaking)*pitch;
   // First lip contact begins a sustained hollow corridor. The foam ball closes
   // it several metres farther behind, not immediately across the entrance.
   const collapse=smooth(barrel.closure,barrel.closure+barrel.closureLength,distance)*smooth(.96,1,breaking);
   // No two-ended mound: the broken side continues at full height. Only the
   // unbroken shoulder eases into a lower, still continuous offshore swell.
-  const endFade=mix(1,.3+.7*smooth(-130,-20,distance),breaking);
+  const endFade=mix(1,giant?giantShoulderScale(distance):.3+.7*smooth(-130,-20,distance),breaking);
   // Breaking folds the lip down; it must not erase the height of the bore
   // behind it. Retain the crown throughout closure, with only gentle taper.
-  const h=s.height*endFade*(1-0.025*collapse);
+  const h=s.height*(1+cue*.1)*endFade*(1-0.025*collapse);
   // Compress the incoming face horizontally for a steeper wall, without
   // moving its crest or changing height. Fade out as barrel controls take over.
   // A broad incoming face must narrow gradually, before the lip folds. Using
   // the short curl interval for both made a lateral bulge beside the barrel.
   const softness=1-smooth(.25,.75,Math.min(s.incomingSteepness,s.steepness));
-  const faceBlend=smooth(-16-30*softness,0,distance)*breaking;
-  const incomingScale=mix(Math.exp((.75-s.incomingSteepness)*1.8),1,faceBlend);
-  const barrelWall=-mix(3.8,0.6,s.steepness)*mix(.18,1,smooth(.25,.75,s.steepness));
+  const faceBlend=smooth((-16-30*softness)*foldSpan,0,distance)*breaking;
+  const incomingScale=mix(Math.exp((.75-s.incomingSteepness)*1.8),1,faceBlend)*(1-cue*.18);
+  const barrelWall=-mix(5,.4,Math.max(0,Math.min(1,(s.steepness-.25)/.75)))*(s.height/4.2);
   const wall=mix(.5*incomingScale,barrelWall,faceBlend);
   // Away from the pocket, widen the crest's front radius into a rounded
   // swell shoulder. Keep the throwing pocket and barrel face untouched.
-  const shoulderRound=1-smooth(-70,-12,distance);
-  const upperWall=mix(wall,3*incomingScale,shoulderRound*(1-faceBlend*softness));
+  const shoulderRound=1-smooth(-70*foldSpan,-12*foldSpan,distance);
+  const incomingUpper=Math.min(-.25*incomingScale,mix(wall,3*incomingScale,shoulderRound*(1-faceBlend*softness)));
+  const upperWall=mix(incomingUpper,-.25*incomingScale,softness*(1-smooth(0,.35,curl)));
   const deep=smooth(barrel.contact,barrel.closure,distance);
   // Bow the curtain in plan instead of extruding a ruler-straight contact edge.
   // Zero end slopes keep its junctions continuous with the throwing pocket.
   const bow=Math.sin(Math.PI*deep);
-  const reach=barrel.projection*curl*(1+.28*bow);
+  const reach=barrel.projection*curl*(1+.28*bow)*(1+cue*.18);
   // The thrown sheet falls nearly to the trough before the bore replaces it.
   // Previously it stopped at 44% height, leaving a hanging swollen lip.
-  const tipY=h*(1-0.84*flight)*(1-0.5*collapse)-h*.025*bow;
+  // Give the projecting sheet a curved underside immediately. The previous
+  // independent launch held the tip at crown height: a flat shelf ending in
+  // a vertical hook. Keep the same final contact height, but distribute the
+  // bend through the throw rather than saving almost all drop for its end.
+  // Sweep angle progresses over the tapered 55 m lead-in. Deriving height
+  // from that angle avoids a flat outer shelf followed by one abrupt hook.
+  const descent=giant?(1-Math.cos(giantLipAngle(distance)*breaking*pitch))/1.68:.4*curl+.6*flight;
+  const tipY=h*(1-0.84*descent)*(1-0.5*collapse)-h*.025*bow;
   // An unbroken crest has no exposed sheet edge. Applying full thickness here
   // created a vertical fascia all the way along the offshore swell.
   const th=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2));
   // Inner face -> roof -> rounded free lip -> outer roof -> offshore shoulder.
   const crownY=h;
-  const trough:P=[7*incomingScale,0], crown:P=[0,crownY], tip:P=[reach,tipY];
+  const trough:P=[mix(7*incomingScale,Math.min(7,reach+h*.2),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
   const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,crownY+th];
   // Matched inner/outer control polygons form a thinning sheet, rather than
   // giving the outside an independent inflated dome. Carry the rising face
   // tangent into the roof before turning down toward the falling lip.
-  const roofA:P=[reach*.5523,h*(1+.12*curl)],roofB:P=[reach,tipY+(h-tipY)*.5523];
-  const segments:[P,P,P,P][]=[
-    [[26,0],[18,0],[trough[0]+4,-0.18*endFade],trough],
-    [trough,[wall,0],[upperWall,h],crown],
-    [crown,roofA,roofB,tip],
-    [tip,[reach,tipY-th*.225*curl],[outerTip[0],outerTip[1]-th*.225*curl],outerTip],
-    [outerTip,[roofB[0]+th*.45*curl,roofB[1]+th*mix(1,.3,curl)],[roofA[0],roofA[1]+th],outerCrown],
-    [outerCrown,[-5,h+th],[-6,0],[-15,0]],
-    [[-15,0],[-20,0],[-24,0],[-30,0]],
-  ];
-  const v=Math.max(0,Math.min(1,u))*segments.length;
-  const i=Math.min(segments.length-1,Math.floor(v));
-  const p=bezier(...segments[i],v-i);
-  if(i===1&&curl>0){
-   // Continue the roof's first AND second derivatives into the upper face.
-   // Separate cubic handles previously made a tight shoulder corner beside
-   // the flatter roof. A quintic retains the lower-face slope while providing
-   // two extra handles for a continuous bend through the crown.
-   const endHandle:P=[-.6*roofA[0],crownY-.6*(roofA[1]-crownY)];
-   const bendHandle:P=[.3*(roofB[0]-2*roofA[0])+2*endHandle[0],.3*(roofB[1]-2*roofA[1]+crownY)+2*endHandle[1]-crownY];
-   const rounded=quintic(trough,
-    [mix(trough[0],wall,.6),0],
-    [.3*trough[0]+.6*wall+.1*upperWall,.1*h],
-    bendHandle,endHandle,crown,v-i);
-   const rounding=smooth(0,.2,curl);
-   p[0]=mix(p[0],rounded[0],rounding);p[1]=mix(p[1],rounded[1],rounding);
+  // Keep the face's radius as the lip opens: vary the swept angle rather
+  // than squashing the entire upper face into a shallow horizontal shelf.
+  const arcDepth=Math.max(h*.84,h-tipY);
+  const arcEnd=Math.acos(Math.max(0,Math.min(1,1-(h-tipY)/arcDepth)));
+  const arcRadius=reach/Math.max(.001,Math.sin(arcEnd));
+  const arcRate=Math.min(Math.PI/2,arcEnd*1.4);
+  const v=Math.max(0,Math.min(1,u))*7;
+  const i=Math.min(6,Math.floor(v)),t=v-i;
+  // Sample only the requested segment. Constructing all seven control nets
+  // for every vertex/contact query generated thousands of unused arrays.
+  let p:P;
+  if(i===0)p=bezier([26,0],[18,0],[trough[0]+4,-.18*endFade],trough,t);
+  else if(i===1)p=bezier(trough,[wall,0],[upperWall,h],crown,t);
+  else if(i===3)p=bezier(tip,[reach,tipY-th*.225*curl],[outerTip[0],outerTip[1]-th*.225*curl],outerTip,t);
+  else if(i===5)p=bezier(outerCrown,[-Math.max(5,reach*1.3),h+th],[-Math.max(6,reach*1.6),0],[-15,0],t);
+  else if(i===6)p=bezier([-15,0],[-20,0],[-24,0],[-30,0],t);
+  else p=[0,0]; // Inner/outer roof is evaluated analytically below.
+  if(i===1){
+   // Continue one curved roof into the upper face, then smoothly connect
+   // its position, tangent and curvature to the lower face.
+   // One full-height face. The removed half-face ellipse lifted the midpoint
+   // almost to the crown, creating the almond cavity and a lateral wall.
+   const k=arcRate,endHandle:P=[-arcRadius*k/5,h];
+   // Degree-elevate the incoming cubic so both faces share one control net.
+   // Blend the lower curvature over the full shoulder; match the last two
+   // controls to the roof as it curls, preserving its tangent and curvature.
+   // In particular, never pull the incoming crest handle back by barrelWall:
+   // that made the shoulder deeper than either endpoint, then bulge back out.
+   const lower=.3*trough[0]+.6*wall+.1*upperWall;
+   const roofOpening=smooth(0,.35,curl);
+   if(roofOpening>0){
+    const baseline=quintic(trough,[mix(trough[0],wall,.6),0],
+      [Math.min(0,lower),.1*h],[2*endHandle[0],h-arcDepth*k*k/20],endHandle,crown,v-i);
+    p[0]=mix(p[0],baseline[0],roofOpening);p[1]=mix(p[1],baseline[1],roofOpening);
+   }
+   // A soft, partly pitching section may reach faceBlend=1 without a full
+   // roof fold. Keep its blend active at that boundary to avoid a small step.
+   if(softness>0&&faceBlend>0&&(faceBlend<1||roofOpening<1)){
+    const face=quintic(trough,[mix(trough[0],wall,.6),0],
+     [mix(.1*trough[0]+.6*wall+.3*upperWall,Math.min(0,lower),faceBlend),mix(.3*h,.1*h,faceBlend)],
+     [mix(.3*wall+.6*upperWall,2*endHandle[0],roofOpening),mix(.7*h,h-arcDepth*k*k/20,roofOpening)],
+     [mix(.6*upperWall,endHandle[0],roofOpening),h],crown,v-i);
+    p[0]=mix(p[0],face[0],softness);p[1]=mix(p[1],face[1],softness);
+   }
+  }
+  if(i===2){
+   const t=v-i,angle=t*arcRate+(arcEnd-arcRate)*t*t*t;
+   p[0]=arcRadius*Math.sin(angle);p[1]=h-arcDepth*(1-Math.cos(angle));
+  }
+  if(i===4){
+   const t=1-(v-i),angle=t*arcRate+(arcEnd-arcRate)*t*t*t;
+   const fraction=Math.sin(angle)/Math.max(.001,Math.sin(arcEnd));
+   p[0]=arcRadius*Math.sin(angle)+th*.45*curl*fraction;
+   p[1]=h+th-arcDepth*(1-Math.cos(angle))-th*curl*t;
+  }
+  // The shape control blends the entire almond cross-section into the
+  // secret-wave oval. Face, apron, roof, curtain and back move together;
+  // the normal wave's crown stays on its existing crest line.
+  const ovalBarrel=giant||ovalWeight>0;
+  if(ovalBarrel){
+   const open=giant?smooth(-100,-30,distance):curl*ovalWeight;
+   // Keep the normal break's crest on its existing line. Centring the oval
+   // on the shoreward trough moved its crown up to seven metres in only
+   // sixteen metres along the break, making a dogleg beside the shoulder.
+   const rz=Math.min(barrel.projection*.7+h*.1,h*.72),ry=h*.5,centre=giant?trough[0]:crown[0];
+   const end=Math.acos(Math.max(-.98,Math.min(1,(tipY-h*.5)/ry)));
+   const edge:P=[centre+rz*Math.sin(end),h*.5+ry*Math.cos(end)];
+   const edgeOut:P=[edge[0]+th*Math.sin(end),edge[1]+th*Math.cos(end)];
+   let oval:P;
+   // The apron must move with the oval's floor, with the same horizontal
+   // tangent. Blend the whole join, rather than leaving a gap at u=1/7.
+   if(i===0&&!giant)oval=bezier([26,0],[18,0],[centre+Math.PI*rz/3,0],[centre,0],t);
+   else if(i===1){const a=Math.PI*t;oval=[centre-rz*Math.sin(a),h*.5-ry*Math.cos(a)];}
+   else if(i===2){const a=end*t;oval=[centre+rz*Math.sin(a),h*.5+ry*Math.cos(a)];}
+   else if(i===3){
+    const length=Math.hypot(rz*Math.cos(end),ry*Math.sin(end));
+    const dz=rz*Math.cos(end)/length*th*.55,dy=-ry*Math.sin(end)/length*th*.55;
+    oval=bezier(edge,[edge[0]+dz,edge[1]+dy],[edgeOut[0]+dz,edgeOut[1]+dy],edgeOut,t);
+   }
+   else if(i===4){const a=end*(1-t);oval=[centre+(rz+th)*Math.sin(a),h*.5+(ry+th)*Math.cos(a)];}
+   // The outer shoulder must remain outside the oval inner wall at the
+   // same height. A short crown handle crossed through the upper face and
+   // exposed a sharply different reflection as a fake material join.
+   else if(i===5)oval=bezier([centre,h+th],[centre-Math.max(5,rz*1.5),h+th],[-12,0],[-15,0],t);
+   else oval=p;
+   p=[mix(p[0],oval[0],open),mix(p[1],oval[1],open)];
+   if(giant){
+    // Small irregular teeth only on the free sheet. Face and crown stay clean.
+    const fringe=smooth(.37,3/7,u)*(1-smooth(4/7,.63,u))*open*curl;
+    const tooth=.55+.30*Math.sin(x*3.1-time*2.4)+.15*Math.sin(x*7.7+time*3.8);
+    p[1]-=fringe*h*.009*tooth;
+    p[0]+=fringe*h*.003*Math.sin(x*5.2-time*2.1);
+   }
   }
   // The same surface opens out from its crest; do not interpolate a second
   // offshore shoulder through the thrown sheet (that created self-intersections).
   // Once the curtain lands, replace the hollow fold with a broad, full-height
   // bore. The broken region must not remain a continuous artificial tunnel.
-  const bore:[P,P,P,P][]=[
-    [[26,0],[19,0],[12,0],[7,0.08*h]],
-    [[7,.08*h],[5,.2*h],[4,.96*h],[3,.99*h]],
-    [[3,.99*h],[2.5,1.005*h],[1.7,1.01*h],[1,1.01*h]],
-    [[1,1.01*h],[.3,1.01*h],[-.3,1.01*h],[-1,1.005*h]],
-    [[-1,1.005*h],[-1.7,1*h],[-2.5,1.005*h],[-3,.99*h]],
-    [[-3,.99*h],[-6,.9*h],[-10,0],[-15,0]],
-    [[-15,0],[-20,0],[-25,0],[-30,0]],
-  ];
-  const b=bezier(...bore[i],v-i);
-  p[0]=mix(p[0],b[0],collapse);p[1]=mix(p[1],b[1],collapse);
+  if(collapse>0){
+   let b:P;
+   if(i===0)b=bezier([26,0],[19,0],[12,0],[7,.08*h],t);
+   else if(i===1)b=bezier([7,.08*h],[5,.2*h],[4,.96*h],[3,.99*h],t);
+   else if(i===2)b=bezier([3,.99*h],[2.5,1.005*h],[1.7,1.01*h],[1,1.01*h],t);
+   else if(i===3)b=bezier([1,1.01*h],[.3,1.01*h],[-.3,1.01*h],[-1,1.005*h],t);
+   else if(i===4)b=bezier([-1,1.005*h],[-1.7,h],[-2.5,1.005*h],[-3,.99*h],t);
+   else if(i===5)b=bezier([-3,.99*h],[-6,.9*h],[-10,0],[-15,0],t);
+   else b=bezier([-15,0],[-20,0],[-25,0],[-30,0],t);
+   p[0]=mix(p[0],b[0],collapse);p[1]=mix(p[1],b[1],collapse);
+  }
   // Raise the former cavity into the roller without pulling either roof
   // attachment downward. Matched high anchors prevent a saddle in the crown.
   const turbulence=barrelTurbulence(distance,s)*breaking;
@@ -143,9 +325,27 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   p[1]+=roofProtection*roller*frontBand*s.height*.045*Math.sin(x*.8-u*30+time*2.6);
   const bodyBand=smooth(.15,.3,u)*(1-smooth(.72,.85,u));
   p[1]+=collapse*bodyBand*s.height*.008*Math.sin(x*1.7+u*45-time*3.4);
-  const ripple=0.025*Math.sin(x*0.9+p[0]*1.8-time*1.1)*Math.sin(Math.PI*u);
-  const z=p[0]+0.65*Math.sin(x*0.09)+0.16*Math.sin(x*.31-time*.35);
-  return [x,p[1]+ripple+oceanSwell(x,z,time)*.5,z];
+  // Keep a clean oval around the rider; let the unbroken shoulder breathe in
+  // long, unequal swells instead of one perfectly extruded crest line.
+  if(giant){
+   const drift=giantShoulderDrift(x,distance,time,giantSeed),raised=smooth(.03,.8,Math.max(0,p[1])/s.height);
+   p[1]*=1+drift.height*fineVariance;p[0]+=s.height*drift.shore*raised*fineVariance;
+  }
+  // Broad, continuous face deformation is shared by rendering and contact.
+  // Use spatial coordinates (not segment-local u) so the lip and back follow
+  // the same displacement without seams. Keep the trough and flat ocean anchored.
+  if(lumps>0){
+   const raised=smooth(0,.45,Math.max(0,p[1])/h),phase=varianceSeed*1.731;
+   const noise=.6*Math.sin(x*.21+p[0]*.37+phase-time*.16)+.4*Math.sin(x*.47-p[0]*.61-phase+time*.23);
+   p[0]+=h*.12*lumps*raised*noise;
+   p[1]*=1+.12*lumps*noise;
+  }
+  const wallBand=smooth(.08,.14,u)*(1-smooth(.78,.90,u));
+  const fine=mix(1,fineVariance,wallBand);
+  const ripple=fine*(giant?.004:0.025)*Math.sin(x*0.9+p[0]*1.8-time*1.1)*Math.sin(Math.PI*u);
+  const z=p[0]+fine*(giant?.1:1)*(0.65*Math.sin(x*0.09)+0.16*Math.sin(x*.31-time*.35));
+  const weather=conditions?sessionSurfaceOffset(x,u,time,conditions):{height:0,shore:0};
+  return [x,p[1]+ripple+oceanSwell(x,z,time)*.5*fine+weather.height*fine,z+weather.shore*fine];
 }
 
 // Smooth seeded variation: repeatable when scrubbing, irregular in playback.
@@ -164,17 +364,18 @@ export function barrelFoamPulse(distance:number,time:number){
 }
 
 export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
- const d=peelPosition(time,s)-x;
+ const d=peelPosition(time,s)-x,giant=!!s.secret;
+ const pitch=localWavePitch(s,x);s=localWaveSettings(s,x);
  const barrel=barrelDimensions(s);
  const broken=smooth(barrel.closure,barrel.closure+barrel.closureLength,d);
- const crest=smooth(-4,4,d)*Math.exp(-(((u-3/7)/.035)**2));
+ const crest=pitch*smooth(-4,4,d)*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
  const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
  const pulse=barrelFoamPulse(d,time);
  const floorFoam=barrelTurbulence(d,s)*.95*pulse.strength*Math.exp(-(((u-pulse.centre)/pulse.width)**2));
  // Coat both sides of the rounded landing edge. The old crest Gaussian
  // covered only the inner tip (3/7), leaving the outer tip (4/7) dark under spray.
  const landing=smooth(barrel.contact-2,barrel.contact,d);
- const lipSkirt=smooth(.35,3/7,u)*(1-smooth(4/7,.65,u))*landing;
+ const lipSkirt=smooth(giant?.405:.35,3/7,u)*(1-smooth(4/7,giant?.595:.65,u))*landing;
  // A continuous aerated footprint under the billows, feathering shoreward
  // instead of ending in a hard dark water/particle intersection.
  const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(pulse.strength,1,broken);
@@ -184,19 +385,24 @@ export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
 // A travelling packet, independent of the peel along X. The seabed/build zone
 // stays in world space. These are art-direction values, not a fluid solver.
 export function waveLifecycle(time:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);
  const metresPerSecond=s.waveSpeed/3.6;
  const z=-48+time*metresPerSecond;
  const build=smooth(-42,-8,z);
- const breaking=smooth(-12,-5,z);
+ // A sustained initial heave, not a 7 m snap from peak to impact. Preserve
+ // the existing landing position and travel speed, beginning the fold earlier.
+ const breaking=smooth(-22,-5,z);
  // Start peeling at the same build-zone position; its lateral rate remains
  // independent of the shoreward travel velocity.
- const peelTime=time-40/metresPerSecond-29/s.speed;
+ const peelTime=s.secret?time-s.secret.epoch:time-40/metresPerSecond-29/s.speed;
  return {z,build,breaking,peelTime,stage:z<-30?'Offshore swell':z<-8?'Building face':peelPosition(peelTime,s)<32?'Peeling':'Whitewater'};
 }
 /** Age of this section's landing, including the initial bay-wide impact. */
 export function impactAge(x:number,time:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);
  const initial=43/(s.waveSpeed/3.6);
  const d=peelPosition(waveLifecycle(time,s).peelTime,s)-x;
+ if(s.profile&&!s.secret)return Math.min(time-initial,waveLifecycle(time,s).peelTime-breakPeelTime(s.profile,x+barrelDimensions(s,x).contact,s.speed));
  return Math.min(time-initial,(d-barrelDimensions(s).contact)/s.speed);
 }
 // Rebound trails the active landing edge: six metres into the broken section
@@ -221,10 +427,10 @@ export function impactRidges(x:number,shoreDistance:number,age:number,height:num
  return height*.075*life*ridges*smooth(0,1,shoreDistance)*(1-smooth(17,22,shoreDistance));
 }
 export function sampleTravellingWave(x:number,u:number,time:number,s:WaveSettings):[number,number,number]{
- const state=waveLifecycle(time,s);
+ s=resolveSessionWaveSettings(s);const state=waveLifecycle(time,s);
  const p=sampleWave(x,u,state.peelTime,s,state.breaking);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
- const z=state.z+p[2]*mix(1.65,1,state.build);
+ const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
  return [x,(p[1]-localRipple)*mix(.24,1,state.build)+oceanSwell(x,z,time)*.5,z];

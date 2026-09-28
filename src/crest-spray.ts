@@ -1,23 +1,34 @@
 import * as THREE from 'three';
+import {createBarrelImpactClouds} from './barrel-impact-clouds';
+import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
-import {barrelDimensions,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
+import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
 export function crestEmission(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
- const state=waveLifecycle(time,s),d=peelPosition(state.peelTime,s)-x,b=barrelDimensions(s);
+ const state=waveLifecycle(time,s),d=peelPosition(state.peelTime,s)-x,b=barrelDimensions(s,x);
  const settled=smooth(.96,1,state.breaking)*smooth(b.contact,b.closure,d);
  const tip=sampleTravellingWave(x,4/7,time,s),roof=sampleTravellingWave(x,5/7,time,s);
- // Quiet upper curve: feathering fades in after the lip has dropped
- // through roughly one third of the face, strongest on final descent.
- const descent=smooth(.32,.68,(roof[1]-tip[1])/s.height);
- return smooth(.08,.65,state.breaking)*smooth(-16,-3,d)*(1-settled)*descent;
+ // The first 30 m ahead of the pocket feathers gently from its leading edge.
+ // Behind the pocket retain launch spray, then hand over to impact whitewater.
+ const drop=(roof[1]-tip[1])/localWaveSettings(s,x).height;
+ const launch=2.2*smooth(.10,.30,drop)*(1-.55*smooth(.55,.85,drop));
+ const envelope=d<0?smooth(-30,0,d):1;
+ return smooth(.08,.65,state.breaking)*envelope*(1-settled)*(d<0?1.3:Math.max(.8,launch));
 }
 
 export function lipSprayAnchor(x:number,time:number,s:WaveSettings){
  // 4/7 is the outside end of the rounded lip tip, not the roof at 5/7.
  const p=sampleTravellingWave(x,4/7,Math.max(0,time),s);
- return [p[0],p[1],p[2]+.08] as const;
+ return [p[0],p[1],p[2]] as const;
+}
+
+/** Round droplets/mist belong to breaking water only. The unbroken lead-in
+ * uses feather ribbons, ragged mist veils and fine elongated spray instead. */
+export function lipDropletEmission(x:number,time:number,s:WaveSettings){
+ const d=peelPosition(waveLifecycle(time,s).peelTime,s)-x;
+ return crestEmission(x,time,s)*smooth(0,2,d);
 }
 
 export function createCrestSpray(){
@@ -26,41 +37,71 @@ export function createCrestSpray(){
  geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
  geometry.setAttribute('sprayAlpha',new THREE.BufferAttribute(alpha,1));
  geometry.setAttribute('spraySize',new THREE.BufferAttribute(sizes,1));
- const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelScale:{value:700},tint:{value:new THREE.Color(0xffffff)}},
- vertexShader:`attribute float sprayAlpha,spraySize;uniform float pixelScale;varying float opacity;
- void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;
- gl_PointSize=clamp(spraySize*pixelScale/max(.5,-p.z),1.,45.);opacity=sprayAlpha;}`,
- fragmentShader:`varying float opacity;uniform vec3 tint;
+ const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelScale:{value:700},tint:{value:new THREE.Color(0xffffff)},v5:{value:0},pointLimit:{value:45},spraySun:{value:new THREE.Vector3(0,1,0)},billow:{value:0},tubeAerosol:{value:0}},
+ vertexShader:`attribute float sprayAlpha,spraySize;uniform float pixelScale,pointLimit,billow,tubeAerosol;varying float opacity;varying vec3 sprayWorld;
+ void main(){sprayWorld=(modelMatrix*vec4(position,1.)).xyz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;
+ gl_PointSize=clamp(spraySize*pixelScale/max(.5,-p.z),1.,pointLimit);opacity=sprayAlpha*(billow>.5?smoothstep(.7,4.5,-p.z):1.)*mix(1.,smoothstep(3.,12.,-p.z),tubeAerosol);}`,
+ fragmentShader:`varying float opacity;varying vec3 sprayWorld;uniform vec3 tint,spraySun;uniform float v5,billow;
+ float mistHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float mistNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mistHash(i),mistHash(i+vec2(1,0)),f.x),mix(mistHash(i+vec2(0,1)),mistHash(i+vec2(1)),f.x),f.y);}
  void main(){vec2 p=gl_PointCoord*2.-1.;float r=dot(p,p);if(r>1.)discard;
  float edge=exp(-4.*r)*(1.-smoothstep(.55,1.,r));
+ if(billow>.5)edge*=.35+.65*mistNoise(p*4.+sprayWorld.xz*.6);
  gl_FragColor=vec4(mix(vec3(1.),tint,.15),opacity*edge);
+ if(v5>.5){
+  float backlight=pow(max(dot(normalize(sprayWorld-cameraPosition),spraySun),0.),5.);
+  vec3 light=mix(vec3(.83,.91,.96),tint,.38)+tint*backlight*.7;
+  gl_FragColor=vec4(light,opacity*edge*(.85+backlight*.3));
+ }
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
- function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM){
+ // Birth anchors do not change during a particle lifetime. Cache the costly
+ // wave queries, while evaluating motion/fade at each rendered frame.
+ const launches:({cycle:number;p:readonly number[];strength:number;fall:number}|undefined)[]=new Array(count);
+ let launchKey='';
+ function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
+  const key=JSON.stringify(s)+enhanced;if(key!==launchKey){launches.fill(undefined);launchKey=key;}
+  const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact;
   material.uniforms.pixelScale.value=pixels;
+  material.uniforms.v5.value=enhanced?1:0;
+  material.uniforms.pointLimit.value=s.secret?12:enhanced?96:45;
+  material.uniforms.tubeAerosol.value=s.secret?1:0;
   for(let i=0;i<count;i++){
-   const life=.45+random(i+4)*.45,age=((time/life+random(i+11))%1)*life,birth=time-age;
-   // Broad initial throwing line, with extra density at the active pocket.
-   const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s);
-   const x=i<count*.65?pocket-23+random(i+29)*40:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
-   const strength=crestEmission(x,birth,s),a=age/life;
-   const p=lipSprayAnchor(x,birth,s);
-   const previous=lipSprayAnchor(x,birth-.04,s);
-   const fall=Math.max(-4,Math.min(0,(p[1]-previous[1])/.04));
-   positions[i*3]=p[0]+age*(.35+random(i+51)*.6);
+   const layer=sprayLayers[i%3];
+   const life=enhanced?layer.life*(.8+random(i+4)*.4):.45+random(i+4)*.45,age=((time/life+random(i+11))%1)*life,birth=time-age;
+   const cycle=Math.floor(time/life+random(i+11));let launch=launches[i];
+   if(!launch||launch.cycle!==cycle){
+    const birthState=waveLifecycle(birth,s),pocket=peelPosition(birthState.peelTime,s);
+    const pocketShare=birthState.breaking<.98?.30:.65;
+    const x=i<count*pocketShare?pocket-18+random(i+29)*48:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
+    const strength=lipDropletEmission(x,birth,s),p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
+    launch={cycle,p,strength,fall:Math.max(-4,Math.min(0,(p[1]-previous[1])/.04))};launches[i]=launch;
+   }
+   const {p,strength,fall}=launch,a=age/life;
+   positions[i*3]=p[0]+age*((random(i+51)-.5)*2.2);
    // Inherit descent; fine mist hangs briefly above the moving tip rather
    // than forming an upward fountain along the stationary crown.
-   positions[i*3+1]=p[1]+fall*age*.3+age*(.15+random(i+61)*.35)-.9*age*age;
-   positions[i*3+2]=p[2]+age*(s.waveSpeed/3.6+1.5)-age*age*.5;
+   positions[i*3+1]=p[1]+fall*age*.3+age*(.3+random(i+61)*1.2)-.9*age*age;
+   positions[i*3+2]=p[2]+age*(s.waveSpeed/3.6+.7+random(i+83)*1.6)-age*age*.5;
    const mist=i%3!==0;
-   const drift=windDrift(age,mist?1:.45);
+   const drift=windDrift(age,enhanced?layer.coupling:mist?1:.45);
    positions[i*3]+=wind[0]*drift;
    positions[i*3+2]+=wind[1]*drift;
-   sizes[i]=(mist?.62:.085)*(1+a*2.5)*Math.sqrt(s.height/4.2);
-   alpha[i]=strength*smooth(0,.025,a)*(1-smooth(.6,1,a))*(mist?.58:.8);
+   sizes[i]=(mist?.78:.085)*(1+a*2.5)*Math.sqrt(s.height/4.2);
+   alpha[i]=Math.min(.85,strength*(mist?.5:.8))*smooth(0,.025,a)*(1-smooth(.6,1,a));
+   if(enhanced){
+    positions[i*3+1]+=(.9-layer.gravity)*age*age;
+    sizes[i]=layer.size*(1+a*layer.expansion)*Math.sqrt(s.height/4.2);
+    alpha[i]=Math.min(.85,strength*layer.opacity)*smooth(0,.04,a)*(1-smooth(.5,1,a));
+    // Fine falling drops remain, but a broad mist veil on the rideable sheet
+    // defeats refraction. Dense aerosol belongs beyond landing.
+    const d=currentPocket-positions[i*3];
+    if(mist)alpha[i]*=.2+.8*smooth(contact,contact+4,d);
+    if(s.secret){sizes[i]*=mist?.7:.5;alpha[i]*=.6;}
+   }
   }
   geometry.attributes.position.needsUpdate=true;geometry.attributes.sprayAlpha.needsUpdate=true;geometry.attributes.spraySize.needsUpdate=true;
  }
@@ -78,22 +119,128 @@ export function barrelSpitEvent(time:number){
  return {age,duration,strength:age>=0&&age<duration?strength:0};
 }
 
+/** Pressure cycle of the giant tube: a longer draw-in followed by a short spit.
+ * Visual airflow only; wave contact and rider forces stay in the shared sampler. */
+export function giantBarrelBreath(time:number){
+ const phase=((time%4.8)+4.8)%4.8/4.8;
+ const exhale=smooth(.55,.66,phase)*(1-smooth(.84,1,phase));
+ return {phase,exhale,velocity:-3.5+26*exhale};
+}
+function giantMistFrame(time:number,s:WaveSettings){
+ const state=waveLifecycle(time,s),pocket=peelPosition(state.peelTime,s);
+ const floor=sampleTravellingWave(pocket,1/7,time,s);
+ return {pocket,height:localWaveSettings(s,pocket).height,centerZ:floor[2],depth:barrelDimensions(s,pocket).depth};
+}
+export function giantMistParticle(index:number,time:number,s:WaveSettings,frame=giantMistFrame(time,s)){
+ const q=(index*.61803398875)%1,r=(index*.41421356237)%1,angle=index*2.39996;
+ const layer=index%5===0?'drop':index%5===1?'floor':'mist';
+ const life=layer==='drop'?.7+r*.5:1.6+r,a=((time/life+q)%1),age=a*life,launch=time-age;
+ const jet=giantBarrelBreath(launch).exhale;
+ const {pocket,height:h,centerZ,depth}=frame;
+ const x=pocket+5-q*depth*.85+age*(-3.5+26*jet)*(layer==='drop'?.35:1);
+ const radius=h*(.15+.16*r),fade=smooth(0,.09,a)*(1-smooth(.55,1,a));
+ let y=h*.43+Math.sin(angle+age*.8)*radius,z=centerZ+Math.cos(angle+age*.8)*radius;
+ let size=.018+.035*r,alpha=.08*fade/(1+a*a);
+ // Falling roof spray and low aerated wisps give the cavity depth, leaving a
+ // clear middle passage. These particles never enter the contact sampler.
+ if(layer==='drop'){
+  y=h*(.82+.10*r)-age*(1.8+2*r)-3.5*age*age;
+  z=centerZ+h*(.05+.25*Math.cos(angle))+age*.6;
+  size=.045+.075*r;alpha=.38*fade;
+ }else if(layer==='floor'){
+  y=.18+r*.7+age*.25;z=centerZ+(r-.5)*h*.95;
+  size=.025+.05*r;alpha=.09*fade;
+ }
+ const drift=windDrift(age);
+ return {x,y,z:z-.025*(x-pocket),size,alpha,drift,layer};
+}
+
+// Each impact particle has a fixed birth point on the falling curtain's
+// waterline. Two opposed fans express the strike: beachward blast and rebound
+// into the hollow. These are rendering particles, never collision geometry.
+const impactRandom=(n:number)=>{const v=Math.sin(n*91.37+17.7)*43758.5453;return v-Math.floor(v);};
+function giantImpactClock(index:number,time:number){
+ const life=.85+impactRandom(index+9)*.85,phase=time/life+impactRandom(index+41);
+ const cycle=Math.floor(phase),age=(phase-cycle)*life;
+ return {life,age,cycle,launch:time-age};
+}
+export function giantImpactBirth(index:number,launch:number,s:WaveSettings){
+ const pocket=peelPosition(waveLifecycle(launch,s).peelTime,s),b=barrelDimensions(s,pocket);
+ const x=pocket-b.contact-impactRandom(index+27)*b.depth*(index%3!==0?.35:.8);
+ const tip=sampleTravellingWave(x,3/7,launch,s);
+ const pulse=.72+.28*Math.sin(launch*4.7+Math.floor(index/36)*1.91)**2;
+ return {x,z:tip[2],pulse,height:localWaveSettings(s,x).height};
+}
+export function giantImpactParticle(index:number,time:number,s:WaveSettings,birth?:ReturnType<typeof giantImpactBirth>){
+ const clock=giantImpactClock(index,time),{age,life}=clock,a=age/life;
+ const origin=birth??giantImpactBirth(index,clock.launch,s),r=impactRandom(index+71),q=impactRandom(index+113);
+ const inside=index%3!==0,layer=index%5<2?'jet':index%5<4?'plume':'wash';
+ const scale=Math.sqrt(origin.height/12),strength=origin.pulse*scale;
+ const speed=(inside?5+8*r:12+12*r)*strength;
+ const lift=(layer==='jet'?8+7*q:layer==='plume'?5+5*q:1.2+2*q)*strength;
+ const brake=layer==='jet'?6.5:layer==='plume'?3.5:2;
+ const spread=age/(1+age*.55),travel=speed*spread;
+ const y=.22+Math.max(0,lift*age-brake*age*age);
+ // Rebound carries a pressure jet down the open tube, past the impact
+ // section. Beachward debris stays with the rolling whitewater behind it.
+ const along=inside?s.speed+12+14*q:s.speed*.42+(q-.5)*6;
+ const x=origin.x+age*(along+giantBarrelBreath(clock.launch).exhale*14);
+ const z=origin.z+s.waveSpeed/3.6*age+(inside?-1:1)*travel;
+ const fade=smooth(0,.035,a)*(1-smooth(.48,1,a));
+ // Restore the original beachward impact billows; the tube's fine inward
+ // droplets keep their separate scale.
+ const size=inside?(layer==='jet'?(.022+.035*r)*(1+a):layer==='plume'?(.035+.065*r)*(1+a):(.045+.08*r)*(1+a)):
+  layer==='jet'?(.055+.15*r)*(1+a):layer==='plume'?(1.1+1.2*r)*(1+a*1.5):(.9+1.5*r)*(1+a*2.1);
+ const alpha=(layer==='jet'?(inside?.52:.65):layer==='plume'?(inside?.32:.24):.22)*fade/(1+a*a*.8);
+ return {x,y,z,size:size*scale,alpha,drift:windDrift(age,.45),inside,layer};
+}
+
 export function createBarrelSpit(){
  // Reuse the same soft mist shader; this is a separate small pooled draw.
  const template=createCrestSpray();template.mesh.geometry.dispose();
- const count=1800,positions=new Float32Array(count*3),alpha=new Float32Array(count),sizes=new Float32Array(count);
+ const mistCount=3600,impactCount=5600,count=mistCount+impactCount,regularCount=1800,positions=new Float32Array(count*3),alpha=new Float32Array(count),sizes=new Float32Array(count);
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
  geometry.setAttribute('sprayAlpha',new THREE.BufferAttribute(alpha,1));
  geometry.setAttribute('spraySize',new THREE.BufferAttribute(sizes,1));
  const mesh=new THREE.Points(geometry,template.mesh.material);mesh.frustumCulled=false;
- function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM){
-  const event=barrelSpitEvent(time),state=waveLifecycle(time,s),b=barrelDimensions(s);
-  mesh.visible=event.strength>0&&state.breaking>.99;
+ const clouds=createBarrelImpactClouds(mesh.material.uniforms.tint);mesh.add(clouds.mesh);
+ const births:({cycle:number;origin:ReturnType<typeof giantImpactBirth>}|undefined)[]=new Array(impactCount);
+ let birthSettings='';
+ function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
+  const event=barrelSpitEvent(time),state=waveLifecycle(time,s),b=barrelDimensions(s,peelPosition(state.peelTime,s));
+  mesh.visible=state.breaking>.99&&localWavePitch(s,peelPosition(state.peelTime,s))>.7;
   mesh.material.uniforms.pixelScale.value=pixels;
-  if(!mesh.visible)return;
+  mesh.material.uniforms.v5.value=enhanced?1:0;
+  mesh.material.uniforms.billow.value=s.secret?1:0;
+  mesh.material.uniforms.pointLimit.value=s.secret?88:45;
+  clouds.update(time,s,wind);
+  // Spit remains intermittent; the child impact wash persists between spits.
+  geometry.setDrawRange(0,s.secret?count:event.strength>0?regularCount:0);
+  if(!mesh.visible||(!s.secret&&event.strength<=0))return;
+  if(s.secret){
+   const frame=giantMistFrame(time,s),key=JSON.stringify(s);
+   if(key!==birthSettings){births.fill(undefined);birthSettings=key;}
+   for(let i=0;i<mistCount;i++){
+    const p=giantMistParticle(i,time,s,frame);
+    positions[i*3]=p.x+wind[0]*p.drift;positions[i*3+1]=p.y;positions[i*3+2]=p.z+wind[1]*p.drift;
+    sizes[i]=p.size;alpha[i]=p.alpha;
+   }
+   for(let i=0;i<impactCount;i++){
+    const clock=giantImpactClock(i,time);let born=births[i];
+    if(!born||born.cycle!==clock.cycle){born={cycle:clock.cycle,origin:giantImpactBirth(i,clock.launch,s)};births[i]=born;}
+    const p=giantImpactParticle(i,time,s,born.origin),j=mistCount+i;
+    positions[j*3]=p.x+wind[0]*p.drift;positions[j*3+1]=p.y;positions[j*3+2]=p.z+wind[1]*p.drift;
+    // Detailed exterior sheets now carry the heavy water. Keep these older
+    // outer billows as a thin veil so they do not hide the wet splash texture.
+    const outerBillow=!p.inside&&p.layer!=='jet';
+    sizes[j]=p.size*(outerBillow?.6:1);alpha[j]=p.alpha*(outerBillow?.20:1);
+   }
+   geometry.attributes.position.needsUpdate=true;geometry.attributes.sprayAlpha.needsUpdate=true;geometry.attributes.spraySize.needsUpdate=true;
+   return;
+  }
   const pocket=peelPosition(state.peelTime,s),progress=event.age/event.duration;
-  for(let i=0;i<count;i++){
+  for(let i=0;i<regularCount;i++){
    const q=(i*.61803398875)%1,r=(i*.41421356237)%1,angle=i*2.39996;
    const travel=progress*(b.depth+10);
    const expansion=1+3*progress;
@@ -110,5 +257,5 @@ export function createBarrelSpit(){
   }
   geometry.attributes.position.needsUpdate=true;geometry.attributes.sprayAlpha.needsUpdate=true;geometry.attributes.spraySize.needsUpdate=true;
  }
- return {mesh,update};
+ return {mesh,update,cloudMaterial:clouds.material,dispose(){clouds.dispose();geometry.dispose();mesh.material.dispose();}};
 }

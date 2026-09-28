@@ -1,0 +1,26 @@
+[
+  {
+    "file": "crowd-male.glb",
+    "bytes": 6196984,
+    "sha256": "b25872f36c539ededd7649af149b9ed97952402f7de0a3432d56d0d12a174c10",
+    "creator": "Quaternius",
+    "license": "CC0-1.0",
+    "source": "https://quaternius.com/packs/universalbasecharacters.html"
+  },
+  {
+    "file": "crowd-female.glb",
+    "bytes": 6540544,
+    "sha256": "ed857940b1b439ca6f8a846700a35563961ccfcdeaf01a85078ee430edd66398",
+    "creator": "Quaternius",
+    "license": "CC0-1.0",
+    "source": "https://quaternius.com/packs/universalbasecharacters.html"
+  },
+  {
+    "file": "monkey.glb",
+    "bytes": 6105032,
+    "sha256": "3fdb5a4e729942f40f89411bb82bb3532359c7331f6206985c838fdc61fb762d",
+    "creator": "tomk",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/monkey-3d-model-rigged-fbx"
+  }
+]

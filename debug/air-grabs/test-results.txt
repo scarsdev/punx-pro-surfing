@@ -1,0 +1,165 @@
+TAP version 13
+# Subtest: airborne spin follows the swapped rail direction, including the rendered board
+ok 1 - airborne spin follows the swapped rail direction, including the rendered board
+  ---
+  duration_ms: 19.662
+  ...
+# Subtest: PS5 left/right air spin swaps for both handers without changing the calibrated stick mapping
+ok 2 - PS5 left/right air spin swaps for both handers without changing the calibrated stick mapping
+  ---
+  duration_ms: 9.7515
+  ...
+# Subtest: Circle plus left stick selects all eight grabs with the same directions as D-pad
+ok 3 - Circle plus left stick selects all eight grabs with the same directions as D-pad
+  ---
+  duration_ms: 0.953583
+  ...
+# Subtest: all eight Circle plus D-pad directions select distinct grabs without changing stick steering
+ok 4 - all eight Circle plus D-pad directions select distinct grabs without changing stick steering
+  ---
+  duration_ms: 0.267333
+  ...
+# Subtest: grab switching releases first, pause freezes, and only a visible held grab is recorded
+ok 5 - grab switching releases first, pause freezes, and only a visible held grab is recorded
+  ---
+  duration_ms: 0.697375
+  ...
+# Subtest: every held grab opens before magnetic lip re-entry and retains momentum after touchdown
+ok 6 - every held grab opens before magnetic lip re-entry and retains momentum after touchdown
+  ---
+  duration_ms: 65.779958
+  ...
+# {"worstLipParameterError":0.0017783592175304452,"minLandingSpeed":9.788119249544136}
+# Subtest: held aerial Circle cannot preload a hidden rail grab through landing; release rearms it
+ok 7 - held aerial Circle cannot preload a hidden rail grab through landing; release rearms it
+  ---
+  duration_ms: 5.392875
+  ...
+# Subtest: stick dead zone removes drift and preserves full analogue range
+ok 8 - stick dead zone removes drift and preserves full analogue range
+  ---
+  duration_ms: 0.474167
+  ...
+# Subtest: standard pad axes independently map rail, foot loading and R2 compression
+ok 9 - standard pad axes independently map rail, foot loading and R2 compression
+  ---
+  duration_ms: 0.237
+  ...
+# Subtest: triangle and options are edge-triggered, not repeated each frame
+ok 10 - triangle and options are edge-triggered, not repeated each frame
+  ---
+  duration_ms: 0.088875
+  ...
+# Subtest: blur and disconnect neutralize controls; unmapped devices fail safely
+ok 11 - blur and disconnect neutralize controls; unmapped devices fail safely
+  ---
+  duration_ms: 0.107333
+  ...
+# Subtest: KS face buttons stay independent and Cross never restarts the ride
+ok 12 - KS face buttons stay independent and Cross never restarts the ride
+  ---
+  duration_ms: 0.165541
+  ...
+# Subtest: standard PS5 L3 is a held boolean boost and makes input active
+ok 13 - standard PS5 L3 is a held boolean boost and makes input active
+  ---
+  duration_ms: 0.139958
+  ...
+# Subtest: L3 does not conflict with face buttons, R2, sticks, restart or pause
+ok 14 - L3 does not conflict with face buttons, R2, sticks, restart or pause
+  ---
+  duration_ms: 0.065875
+  ...
+# Subtest: boost is neutral on blur, disconnect, unsupported mapping and missing L3
+ok 15 - boost is neutral on blur, disconnect, unsupported mapping and missing L3
+  ---
+  duration_ms: 0.084417
+  ...
+# Subtest: L1 and R1 independently request left/right walls, both opens both arms, neither forces crouch
+ok 16 - L1 and R1 independently request left/right walls, both opens both arms, neither forces crouch
+  ---
+  duration_ms: 0.108417
+  ...
+# Subtest: Cross loads aerial and compression together; release and blur neutralize jump independently from grabs
+ok 17 - Cross loads aerial and compression together; release and blur neutralize jump independently from grabs
+  ---
+  duration_ms: 0.083
+  ...
+# Subtest: diagonal tail loading and turn effort never apply the barrel stall brake
+ok 18 - diagonal tail loading and turn effort never apply the barrel stall brake
+  ---
+  duration_ms: 0.072333
+  ...
+# Subtest: physics clock selects extension, normalized flight and impact without automatic grabs
+ok 19 - physics clock selects extension, normalized flight and impact without automatic grabs
+  ---
+  duration_ms: 1.003916
+  ...
+# Subtest: re-entering a fading aerial must sample current physics phase instead of stale cached time
+ok 20 - re-entering a fading aerial must sample current physics phase instead of stale cached time
+  ---
+  duration_ms: 0.147417
+  ...
+# Subtest: aerial pause, reset, missing clips and invalid sample times remain bounded
+ok 21 - aerial pause, reset, missing clips and invalid sample times remain bounded
+  ---
+  duration_ms: 0.406667
+  ...
+# Subtest: entry completes before aerial inputs can replace the takeoff sequence
+ok 22 - entry completes before aerial inputs can replace the takeoff sequence
+  ---
+  duration_ms: 0.063958
+  ...
+# Subtest: actual aerial pack preserves root ownership, supported feet, asymmetric knees and anticipatory landing extension
+ok 23 - actual aerial pack preserves root ownership, supported feet, asymmetric knees and anticipatory landing extension
+  ---
+  duration_ms: 675.719583
+  ...
+# {"extension":0.8299999832043811,"apex":0.5649999380111695,"approach":0.778960047016083,"impact":0.6200000048933118,"recovery":0.7734000086784365,"maxFootError":3.10988106687291e-8}
+# Subtest: held aerial charge sustains anticipation without advancing launch or grabbing, then fades away on release
+ok 24 - held aerial charge sustains anticipation without advancing launch or grabbing, then fades away on release
+  ---
+  duration_ms: 0.901
+  ...
+# Subtest: eight real-rig aerial grabs contact the correct hand and hull region in both stances
+ok 25 - eight real-rig aerial grabs contact the correct hand and hull region in both stances
+  ---
+  duration_ms: 700.899708
+  ...
+# {"worst":0.0013106640892422436,"feetError":0.0006238352996438247,"samples":[{"id":"nose","sign":1,"palm":0.0013106640892422436,"pelvis":[0.3455000132784746,0.40691249026495935,-0.041983554285550444]},{"id":"mute","sign":1,"palm":1.3687572817608365e-7,"pelvis":[-0.19728006754683486,0.2646946499622786,0.01829871356899204]},{"id":"indy","sign":1,"palm":2.738542435279912e-7,"pelvis":[-0.37327632826866614,0.33398217477869835,-0.4109159850909835]},{"id":"stalefish","sign":1,"palm":2.5534029627135253e-7,"pelvis":[-0.10472907235522119,0.26000000000000106,-0.38335355520495706]},{"id":"tail","sign":1,"palm":2.5048246623540163e-7,"pelvis":[-0.1864100376367501,0.42398367349179267,-0.04715020604264096]},{"id":"judo","sign":1,"palm":1.149708844670215e-7,"pelvis":[-0.2238665831074877,0.2602511652014154,-0.39507566567720065]},{"id":"melon","sign":1,"palm":1.1862067204537527e-7,"pelvis":[-0.516949391592555,0.34209145102601685,-0.42489144865396267]},{"id":"method","sign":1,"palm":1.6801272244205771e-7,"pelvis":[-0.16941665580726536,0.36761874532027944,0.17435490747812873]},{"id":"nose","sign":-1,"palm":0.001310664089242038,"pelvis":[0.3455000132784773,0.40691249026496024,-0.041983554285553996]},{"id":"mute","sign":-1,"palm":1.3687572821541084e-7,"pelvis":[-0.19728006754683575,0.26469464996228037,0.01829871356899426]},{"id":"indy","sign":-1,"palm":2.7385424361098834e-7,"pelvis":[-0.37327632826866525,0.3339821747786979,-0.41091598509098304]},{"id":"stalefish","sign":-1,"palm":2.5534029709159833e-7,"pelvis":[-0.10472907235522208,0.26000000000000106,-0.38335355520495795]},{"id":"tail","sign":-1,"palm":2.5048246681543317e-7,"pelvis":[-0.1864100376367501,0.42398367349179356,-0.04715020604264007]},{"id":"judo","sign":-1,"palm":1.1497088469136901e-7,"pelvis":[-0.2238665831074868,0.2602511652014167,-0.39507566567720287]},{"id":"melon","sign":-1,"palm":1.1862067189969498e-7,"pelvis":[-0.516949391592555,0.34209145102601773,-0.4248914486539629]},{"id":"method","sign":-1,"palm":1.6801272237343174e-7,"pelvis":[-0.16941665580726625,0.36761874532027855,0.17435490747812785]}]}
+# Subtest: grab fades preserve intermediate anatomy and contacts, restore clean animation, and exclude landing or ground
+ok 26 - grab fades preserve intermediate anatomy and contacts, restore clean animation, and exclude landing or ground
+  ---
+  duration_ms: 835.395
+  ...
+# {"samples":992,"minKneeClearance":0.14150298715765214,"maxFootError":0.0013899404630225401}
+# Subtest: grab silhouettes keep supported hips, soft free elbows and mirrored visual tucks, then release cleanly
+ok 27 - grab silhouettes keep supported hips, soft free elbows and mirrored visual tucks, then release cleanly
+  ---
+  duration_ms: 547.648542
+  ...
+# Subtest: limbs retain anatomical hinge axes and the free arms stay outside the head
+ok 28 - limbs retain anatomical hinge axes and the free arms stay outside the head
+  ---
+  duration_ms: 543.929458
+  ...
+# Subtest: joint orientation blends continuously through grab acquisition and release
+ok 29 - joint orientation blends continuously through grab acquisition and release
+  ---
+  duration_ms: 1026.504667
+  ...
+# Largest orientation step across 1,936 acquisition/release samples: 4.49 degrees
+# Subtest: swiveled feet keep the actual skinned soles on the deck throughout the tuck
+ok 30 - swiveled feet keep the actual skinned soles on the deck throughout the tuck
+  ---
+  duration_ms: 592.218792
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4397.929417

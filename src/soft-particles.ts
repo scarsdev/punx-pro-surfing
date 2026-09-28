@@ -20,8 +20,8 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
  const visible=new Array<boolean>(excluded.length);
  return {
   enabled:true,
-  attach(material:THREE.ShaderMaterial){
-   Object.assign(material.uniforms,uniforms);
+  attach(material:THREE.ShaderMaterial,distance=.3){
+   Object.assign(material.uniforms,uniforms);material.uniforms.softDistance={value:distance};
    material.fragmentShader=declarations+'\n'+material.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.a *= softContact();\n#include <tonemapping_fragment>');
    material.needsUpdate=true;
   },
@@ -32,9 +32,10 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
    if(target.width!==x||target.height!==y)target.setSize(x,y);
    uniforms.softNear.value=camera.near;uniforms.softFar.value=camera.far;
    const oldTarget=renderer.getRenderTarget(),oldOverride=scene.overrideMaterial;
+   const shadowAutoUpdate=renderer.shadowMap.autoUpdate;
    for(let i=0;i<excluded.length;i++){visible[i]=excluded[i].visible;excluded[i].visible=false;}
-   try{scene.overrideMaterial=depthMaterial;renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);}
-   finally{scene.overrideMaterial=oldOverride;renderer.setRenderTarget(oldTarget);for(let i=0;i<excluded.length;i++)excluded[i].visible=visible[i];}
+   try{renderer.shadowMap.autoUpdate=false;scene.overrideMaterial=depthMaterial;renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);}
+   finally{renderer.shadowMap.autoUpdate=shadowAutoUpdate;scene.overrideMaterial=oldOverride;renderer.setRenderTarget(oldTarget);for(let i=0;i<excluded.length;i++)excluded[i].visible=visible[i];}
   },
   dispose(){target.dispose();depthMaterial.dispose();},
  };

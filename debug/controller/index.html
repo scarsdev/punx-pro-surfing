@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Breakwater · controller connection</title>
+<style>body{margin:0;background:#092634;color:#eafaff;font:17px/1.6 system-ui;padding:40px;max-width:900px}h1{font-size:28px}button{font:inherit;padding:12px 20px;cursor:pointer}pre{white-space:pre-wrap;background:#123d4d;padding:20px;border-left:4px solid #62e1db}small{color:#acd1dd}</style>
+<h1>Controller connection</h1><p>Click below, then press Cross and move the left stick. This checks the browser connection without starting a heat.</p><button id="focus">Focus controller test</button><pre id="connection" aria-live="polite">Checking…</pre><pre id="devices">No devices yet</pre><pre id="events">Connection events will appear here.</pre><small id="browser"></small>
+<script type="module">
+ const connection=document.querySelector('#connection'),devices=document.querySelector('#devices'),events=document.querySelector('#events');
+ const history=[];let changes=0,lastInput='',lastSignal='none';
+ const log=text=>{history.push(text);events.textContent=history.slice(-8).join('\n');};
+ document.querySelector('#focus').onclick=()=>{document.querySelector('#focus').blur();log('Page clicked; press a controller button now.');};
+ addEventListener('gamepadconnected',e=>log('Connected: '+e.gamepad.id));addEventListener('gamepaddisconnected',e=>log('Disconnected: '+e.gamepad.id));
+ document.querySelector('#browser').textContent=navigator.userAgent;
+ setInterval(()=>{
+  let policy='not exposed',error='',pads=[];
+  try{const p=document.permissionsPolicy||document.featurePolicy;if(p)policy=p.allowsFeature('gamepad')?'allowed':'blocked';}catch(e){policy=e.message;}
+  try{pads=typeof navigator.getGamepads==='function'?Array.from(navigator.getGamepads()).filter(Boolean):[];}catch(e){error=e.name+': '+e.message;}
+  const values=pads.map(p=>({index:p.index,name:p.id,connected:p.connected,mapping:p.mapping,axes:Array.from(p.axes).map(n=>Number(n.toFixed(3))),pressed:p.buttons.flatMap((b,i)=>b.pressed||b.value>.15?[i+': '+b.value.toFixed(2)]:[])}));
+  const input=JSON.stringify(values);if(input!==lastInput&&values.some(p=>p.axes.some(a=>Math.abs(a)>.15)||p.pressed.length)){changes++;lastSignal=new Date().toLocaleTimeString();}lastInput=input;
+  connection.textContent=`Gamepad API: ${typeof navigator.getGamepads}\nSecure context: ${isSecureContext}\nGamepad permission policy: ${policy}\nPage focused: ${document.hasFocus()} · visible: ${!document.hidden}\nControllers exposed: ${pads.length}\nInput changes: ${changes} · last input: ${lastSignal}${error?'\nError: '+error:''}`;
+  devices.textContent=values.length?JSON.stringify(values,null,2):'The browser is not exposing any controllers.';
+ },100);
+</script></html>

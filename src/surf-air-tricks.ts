@@ -1,0 +1,233 @@
+import {grabLabel,type AerialGrabId} from './surf-aerial-grabs';
+/** Player-driven specials. Super airs permit up to three rotations and linked
+ * catches. No special adds lift or automatically completes another move. */
+export type AirTrickId='backflip'|'rodeo'|'christ'|'shoveit'|'superman'|'mctwist'|'madonna'|'kickflip-indy'|'varial'|'miller-flip'|'alley-oop'|'varial-sexchange'|'rocket'|'sean-penn'|'andrecht'|'judo'|'cannonball'|'truckdriver';
+export type AirTrickFamily='square'|'triangle';
+export type AirCatchMode='auto'|'manual';
+export type AirTrickTiming='sloppy'|'clean'|'perfect';
+export interface AirTrickResult {id:AirTrickId;turns:1|2|3;timing:AirTrickTiming}
+export type AirMove=({kind:'special'}&AirTrickResult)|{kind:'grab';id:AerialGrabId};
+export const SAFE_AIR_SPECIALS=4;
+export const MAX_AIR_SPECIALS=5;
+/** Shared by judging and the meter. Rotation values are degrees, extension
+ * values are seconds. The original 335–385 degree clean window is unchanged. */
+export const AIR_TRICK_TIMING={
+ rotation:{cleanMin:335,cleanMax:385,buffer:15,perfectHalf:4,max:405},
+ extension:{cleanMin:.38,cleanMax:.54,buffer:.06,perfectHalf:.012,max:.66},
+} as const;
+export interface AirTrickInput {held:boolean;id:AirTrickId|null;strength?:number}
+export const AIR_TRICKS={
+ backflip:{name:'Backflip',family:'square',direction:'↓',key:'1',rate:Math.PI*2/.86,points:850},
+ mctwist:{name:'McTwist',family:'square',direction:'↑',key:'2',rate:Math.PI*2/1.04,points:1200},
+ madonna:{name:'Madonna',family:'square',direction:'←',key:'3',rate:Math.PI*2/.90,points:950},
+ varial:{name:'Varial',family:'square',direction:'→',key:'4',rate:Math.PI*2/.76,points:850},
+ 'kickflip-indy':{name:'Kickflip Indy',family:'square',direction:'↗',key:'5',rate:Math.PI*2/1.00,points:1250},
+ 'miller-flip':{name:'Miller Flip',family:'square',direction:'↖',key:'6',rate:Math.PI*2/1.06,points:1250},
+ 'alley-oop':{name:'Alley Oop',family:'square',direction:'↘',key:'7',rate:Math.PI*2/.82,points:1000},
+ 'varial-sexchange':{name:'Varial Sexchange',family:'square',direction:'↙',key:'8',rate:Math.PI*2/.92,points:1300},
+ christ:{name:'Christ Air',family:'triangle',direction:'↑',key:'Alt+1',rate:0,points:900},
+ rocket:{name:'Rocket Air',family:'triangle',direction:'↗',key:'Alt+2',rate:0,points:1000},
+ 'sean-penn':{name:'Sean Penn',family:'triangle',direction:'→',key:'Alt+3',rate:Math.PI*2/.92,points:1100},
+ andrecht:{name:'Andrecht',family:'triangle',direction:'↘',key:'Alt+4',rate:0,points:1150},
+ cannonball:{name:'Cannonball',family:'triangle',direction:'↓',key:'Alt+5',rate:0,points:1000},
+ judo:{name:'Judo',family:'triangle',direction:'↙',key:'Alt+6',rate:0,points:950},
+ superman:{name:'Superman air',family:'triangle',direction:'←',key:'Alt+7',rate:0,points:1100},
+ truckdriver:{name:'Truckdriver',family:'triangle',direction:'↖',key:'Alt+8',rate:0,points:950},
+ // Existing replays and saved sequences retain their original moves.
+ rodeo:{name:'Rodeo clown',family:'legacy',direction:'—',key:'9',rate:Math.PI*2/1.04,points:1150},
+ shoveit:{name:'360 shove-it',family:'legacy',direction:'—',key:'0',rate:Math.PI*2/.66,points:750},
+} as const;
+export const AIR_DIRECTIONS=[['→',1,0],['↘',1,1],['↓',0,1],['↙',-1,1],['←',-1,0],['↖',-1,-1],['↑',0,-1],['↗',1,-1]] as const;
+export function airTrickBinding(id:AirTrickId){
+ const trick=AIR_TRICKS[id],direction=AIR_DIRECTIONS.find(([label])=>label===trick.direction);
+ return direction?{family:trick.family,x:direction[1],y:direction[2]}:null;
+}
+export function airTrickKeyboardKeys(id:AirTrickId){
+ const parts=AIR_TRICKS[id].key.split('+');return parts.length>1?['AltLeft',`Digit${parts[1]}`]:[`Digit${parts[0]}`];
+}
+export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='alley-oop'||id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
+export function airTrickLandingAlignment(id:AirTrickId|null,caught:boolean,rawAngle:number){
+ const tailFirst=caught&&airTrickAllowsTailLanding(id)&&rawAngle>Math.PI/2;
+ return {tailFirst,angle:tailFirst?Math.PI-rawAngle:rawAngle};
+}
+export interface AirTrickState {
+ catchMode:AirCatchMode;inputGrace?:number;queuedTrick?:{id:AirTrickId;ttl:number};autoDuration?:number;
+ mermaidGrace?:boolean;id:AirTrickId|null;phase:'idle'|'executing'|'recovering'|'caught'|'failed'|'retry';
+ wasHeld:boolean;rotation:number;releaseRotation:number;heldTime:number;recovery:number;weight:number;message:string;
+ timing?:AirTrickTiming;multi?:boolean;completed?:AirTrickResult[];catchTurns?:1|2|3;remainingTime?:number;
+ retryUsed?:boolean;lastChance?:boolean;
+ retryReset?:{rotation:number;turns:1|2|3;weight:number;duration:number;elapsed:number;releaseValue?:number};
+}
+// Rocket moves both feet to the tail before the nose grip locks in.
+export const airTrickAcquisitionTime=(id:AirTrickId|null)=>id==='rocket'?.24:.14;
+export const createAirTrick=(held=false,catchMode:AirCatchMode='auto'):AirTrickState=>({catchMode,id:null,phase:'idle',wasHeld:held,rotation:0,releaseRotation:0,heldTime:0,recovery:0,weight:0,message:'',completed:[]});
+export function selectAirTrick(held:boolean,x:number,y:number,family:AirTrickFamily='square'):AirTrickInput {
+ if(!held||!Number.isFinite(x)||!Number.isFinite(y)||Math.hypot(x,y)<.45)return {held,id:null};
+ const sector=(Math.round(Math.atan2(y,x)/(Math.PI/4))+8)%8,direction=AIR_DIRECTIONS[sector][0];
+ const id=(Object.keys(AIR_TRICKS) as AirTrickId[]).find(id=>AIR_TRICKS[id].family===family&&AIR_TRICKS[id].direction===direction)??null;
+ return {held,id,strength:Math.min(1,Math.hypot(x,y))};
+}
+export function keyboardAirTrick(keys:ReadonlySet<string>):AirTrickInput {
+ const alt=keys.has('AltLeft')||keys.has('AltRight');
+ const id=(Object.keys(AIR_TRICKS) as AirTrickId[]).find(id=>{
+  const chord=airTrickKeyboardKeys(id);return (chord.length>1)===alt&&keys.has(chord.at(-1)!);
+ })??null;
+ return {id,held:id!==null,strength:1};
+}
+export const AIR_TRICK_CATCH_TIME=.24;
+export const MERMAID_TRICK_SPEED=.9;
+const full=Math.PI*2,clamp=(v:number)=>Math.max(0,Math.min(1,v));
+export const isExtensionAir=(id:AirTrickId|null)=>!!id&&AIR_TRICKS[id].rate===0;
+export const airTrickTimingWindow=(id:AirTrickId|null)=>AIR_TRICK_TIMING[isExtensionAir(id)?'extension':'rotation'];
+/** Advance only after the previous late buffer. Between windows is not a make.
+ * The last window never wraps into an unearned fourth rotation. */
+export function airTrickTargetTurns(t:Pick<AirTrickState,'id'|'rotation'|'multi'|'catchTurns'|'retryReset'>):1|2|3{
+ if(t.catchTurns)return t.catchTurns;
+ if(t.retryReset)return t.retryReset.turns;
+ if(!t.multi||isExtensionAir(t.id)||!Number.isFinite(t.rotation))return 1;
+ return Math.max(1,Math.min(3,Math.ceil((t.rotation*180/Math.PI-40-1e-9)/360))) as 1|2|3;
+}
+export function airTrickName(id:AirTrickId,turns=1){
+ if(isExtensionAir(id)||turns===1)return AIR_TRICKS[id].name;
+ return id==='shoveit'?`${turns*360}° shove-it`:`${turns===2?'Double':'Triple'} ${AIR_TRICKS[id].name.toLowerCase()}`;
+}
+export const airMoveLabel=(move:AirMove)=>move.kind==='grab'?grabLabel(move.id):airTrickName(move.id,move.turns);
+export function airSequenceTiming(moves:readonly AirMove[],current?:AirTrickTiming):AirTrickTiming|undefined{
+ const grades=moves.flatMap(m=>m.kind==='special'?[m.timing]:[]);if(current)grades.push(current);
+ return grades.includes('sloppy')?'sloppy':grades.includes('clean')?'clean':grades.length?'perfect':undefined;
+}
+export function airTrickTimingValue(t:AirTrickState,frozen=false){
+ if(t.retryReset)return frozen&&t.retryReset.releaseValue!==undefined?t.retryReset.releaseValue:t.retryReset.elapsed/t.retryReset.duration*360;
+ return isExtensionAir(t.id)?t.heldTime:(frozen&&t.timing?t.releaseRotation:t.rotation)*180/Math.PI;
+}
+export function airTrickTimingGrade(t:AirTrickState):AirTrickTiming|null{
+ if(!t.id)return null;
+ const value=airTrickTimingValue(t)-(isExtensionAir(t.id)||t.retryReset?0:(airTrickTargetTurns(t)-1)*360),w=airTrickTimingWindow(t.retryReset?'backflip':t.id),epsilon=1e-9;
+ if(!Number.isFinite(value)||value<w.cleanMin-w.buffer-epsilon)return null;
+ // A held Christ air cannot over-rotate. Beyond its timing target it remains
+ // catchable, but no longer earns clean/perfect timing.
+ if((!isExtensionAir(t.id)||t.retryReset)&&value>w.cleanMax+w.buffer+epsilon)return null;
+ if(Math.abs(value-(w.cleanMin+w.cleanMax)/2)<=w.perfectHalf+epsilon)return 'perfect';
+ return value>=w.cleanMin-epsilon&&value<=w.cleanMax+epsilon?'clean':'sloppy';
+}
+export const airTrickCanCatch=(t:AirTrickState)=>airTrickTimingGrade(t)!==null;
+export const airTrickReady=(t:AirTrickState)=>!t.id||t.phase==='caught';
+export const airTrickLastChance=(t:AirTrickState)=>!!t.lastChance&&(t.phase==='failed'&&!!t.retryReset&&t.retryReset.releaseValue===undefined||t.phase==='retry'||t.phase==='recovering');
+export function stepAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number,flightTime:number,height:number,mermaidGrace=false,remainingTime=Infinity,canStart=true){
+ if(t.catchMode==='auto'){stepAutomaticAirTrick(t,input,dt,flightTime,height,remainingTime,canStart);return;}
+ if(!(dt>0)||!Number.isFinite(dt))return;
+ t.remainingTime=remainingTime;
+ const held=!!input?.held,pressed=held&&!t.wasHeld;t.wasHeld=held;
+ if((t.phase==='idle'||t.phase==='caught'&&t.multi)&&pressed&&input?.id){
+  if((t.completed?.length??0)>=MAX_AIR_SPECIALS){t.message='Five tricks caught — land this sequence';return;}
+  if(t.phase==='caught'&&(t.completed?.length??0)<SAFE_AIR_SPECIALS&&remainingTime<.5){t.message='Too close to the face — land this sequence';return;}
+  if(flightTime<.16||height<.65){t.message='Need clearance — release and try again higher';return;}
+  const completed=t.completed??[],multi=t.multi,retryUsed=t.retryUsed;
+  Object.assign(t,createAirTrick(true,'manual'),{completed,multi,remainingTime,retryUsed,lastChance:false,retryReset:undefined,timing:undefined,catchTurns:undefined});
+  t.id=input.id;t.mermaidGrace=mermaidGrace;t.phase='executing';t.message='';
+ }
+ if(t.phase==='executing'&&t.id){
+  if(held){
+   const trickDt=dt*(t.mermaidGrace?MERMAID_TRICK_SPEED:1);
+   t.heldTime+=trickDt;t.weight=clamp(t.heldTime/airTrickAcquisitionTime(t.id));
+   const strength=Number.isFinite(input?.strength)?clamp(input!.strength!):1;
+   t.rotation+=AIR_TRICKS[t.id].rate*(.8+.2*strength)*trickDt;
+   t.message=airTrickCanCatch(t)?'RELEASE TO CATCH':isExtensionAir(t.id)?'Extend — then release to catch':`${Math.round(t.rotation*180/Math.PI)}° · catch near ${airTrickTargetTurns(t)*360}°${t.multi?' · max 3 rotations':''}`;
+  }else{
+   t.releaseRotation=t.rotation;
+   const timing=airTrickTimingGrade(t);
+   if(timing){t.catchTurns=airTrickTargetTurns(t);t.timing=timing;t.phase='recovering';t.recovery=0;t.message=`${timing.toUpperCase()} catch — keep your landing aligned`;}
+   else{
+    t.phase='failed';t.message=isExtensionAir(t.id)?'Released before extension':t.rotation<full?'Under-rotated — no catch':'Over-rotated — no catch';
+    if(!t.retryUsed&&Number.isFinite(t.rotation)){
+     // One urgent re-catch offer, not a second automatically credited trick.
+     // Finish an under-rotation / unwind an overshoot continuously while the
+     // return sweep runs. The meter rebounds now, never behind another hold.
+     const turns=Math.max(1,Math.min(t.multi?3:1,Math.round(t.rotation/full))) as 1|2|3;
+     const distance=isExtensionAir(t.id)?0:Math.abs(turns*full-t.rotation);
+     const duration=Math.max(.48,distance/Math.max(1,AIR_TRICKS[t.id].rate)/.85)/(t.mermaidGrace?MERMAID_TRICK_SPEED:1);
+     if(remainingTime>=duration*((AIR_TRICK_TIMING.rotation.cleanMin-AIR_TRICK_TIMING.rotation.buffer)/360)+AIR_TRICK_CATCH_TIME){
+      t.retryReset={rotation:t.rotation,turns,weight:t.weight,duration,elapsed:0};
+      t.recovery=0;t.lastChance=true;t.retryUsed=true;
+      t.message='LAST CHANCE — press the trick button in the band to re-catch';
+     }else t.message='No airtime for another catch';
+    }
+   }
+  }
+ }else if(t.phase==='recovering'){
+  t.recovery+=dt;const p=clamp(t.recovery/AIR_TRICK_CATCH_TIME),e=p*p*(3-2*p);
+  t.weight=t.retryReset?0:1-e;t.rotation=isExtensionAir(t.id)?0:t.releaseRotation+(full*(t.catchTurns??1)-t.releaseRotation)*e;
+  if(p>=1){
+   t.phase='caught';t.weight=0;
+   if(t.id)(t.completed??=[]).push({id:t.id,turns:t.catchTurns??1,timing:t.timing??'clean'});
+   t.message=`${t.timing?.toUpperCase()??'CLEAN'} catch — ${t.multi?'new trick-button press or Circle grab if time allows':'land and ride out'}`;
+  }
+ }else if((t.phase==='failed'||t.phase==='retry')&&t.retryReset&&t.retryReset.releaseValue===undefined){
+  const reset=t.retryReset;t.phase='retry';reset.elapsed+=dt;
+  const p=clamp(reset.elapsed/(reset.duration*.85)),e=p*p*(3-2*p);
+  t.rotation=isExtensionAir(t.id)?0:reset.rotation+(reset.turns*full-reset.rotation)*e;t.weight=reset.weight*(1-e);
+  const value=airTrickTimingValue(t),timing=airTrickTimingGrade(t);
+  if(pressed||value>AIR_TRICK_TIMING.rotation.cleanMax+AIR_TRICK_TIMING.rotation.buffer){
+   reset.releaseValue=value;
+   if(pressed&&timing){
+    t.phase='recovering';t.releaseRotation=t.rotation;t.catchTurns=reset.turns;t.timing=timing;t.recovery=0;
+    t.message=`${timing.toUpperCase()} re-catch — land to save your combo`;
+   }else{t.phase='failed';t.lastChance=false;t.message='Last chance missed — no catch';}
+  }
+ }
+}
+/** Automatic moves have fixed animation speed. Inputs never add lift or extend flight. */
+export const AUTO_AIR={inputBuffer:.25,chordGrace:.20,catchTime:.10,landingMargin:.08,minFlight:.06,minHeight:.18,rideOutBonus:.10} as const;
+export function automaticAirDuration(id:AirTrickId){
+ return isExtensionAir(id)?.42:Math.max(.48,Math.min(.80,full/AIR_TRICKS[id].rate*.75));
+}
+/** Accept either input order and remember a short tap until the next safe start.
+ * Expired ground inputs cannot turn an old power-turn hold into an aerial. */
+export function bufferAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number){
+ if(!(dt>0)||!Number.isFinite(dt))return;
+ const held=!!input?.held,pressed=held&&!t.wasHeld;t.wasHeld=held;
+ if(t.queuedTrick){t.queuedTrick.ttl-=dt;if(t.queuedTrick.ttl<=0)t.queuedTrick=undefined;}
+ t.inputGrace=Math.max(0,(t.inputGrace??0)-dt);
+ if(pressed)t.inputGrace=AUTO_AIR.chordGrace;
+ if(t.inputGrace>0&&input?.id){t.queuedTrick={id:input.id,ttl:AUTO_AIR.inputBuffer};t.inputGrace=0;}
+}
+function stepAutomaticAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number,flightTime:number,height:number,remainingTime:number,canStart:boolean){
+ if(!(dt>0)||!Number.isFinite(dt))return;
+ t.remainingTime=remainingTime;bufferAirTrick(t,input,dt);
+ if(t.queuedTrick&&canStart&&(t.phase==='idle'||t.phase==='caught')&&flightTime>=AUTO_AIR.minFlight&&height>=AUTO_AIR.minHeight){
+  const id=t.queuedTrick.id,duration=automaticAirDuration(id);t.queuedTrick=undefined;
+  if(t.multi&&(t.completed?.length??0)>=MAX_AIR_SPECIALS){t.message='Five tricks caught — land this sequence';return;}
+  // The fifth is an explicit timing gamble. It cannot add lift, slow gravity,
+  // or bypass the normal uncaught-trick wipeout at touchdown.
+  const risk=t.multi&&(t.completed?.length??0)===SAFE_AIR_SPECIALS;
+  if(!risk&&remainingTime<duration+AUTO_AIR.catchTime+AUTO_AIR.landingMargin){t.message='Too low for another trick — land this air';return;}
+  const completed=t.completed??[],wasHeld=t.wasHeld,multi=t.multi;
+  Object.assign(t,createAirTrick(wasHeld,'auto'),{completed,multi,id,phase:'executing',remainingTime,autoDuration:duration,timing:undefined,catchTurns:undefined,inputGrace:0,retryReset:undefined,lastChance:false});
+ }
+ if(t.phase==='executing'&&t.id){
+  const duration=t.autoDuration??automaticAirDuration(t.id);
+  t.heldTime+=dt;t.weight=clamp(t.heldTime/airTrickAcquisitionTime(t.id));
+  t.rotation=isExtensionAir(t.id)?0:full*clamp(t.heldTime/duration);
+  // Signature holds add style time, but open automatically before the landing.
+  const extend=isExtensionAir(t.id)&&input?.held&&input.id===t.id&&!t.queuedTrick&&t.heldTime<1.1&&remainingTime>.32;
+  t.message=extend?'Hold for style · automatic catch':'Completing trick · automatic catch';
+  if(t.heldTime+1e-9>=duration&&!extend){
+   t.phase='recovering';t.recovery=Math.min(dt,Math.max(0,t.heldTime-duration));t.releaseRotation=t.rotation;t.catchTurns=1;t.timing='clean';
+  }
+ }else if(t.phase==='recovering')t.recovery+=dt;
+ if(t.phase==='recovering'){
+  const amount=clamp(t.recovery/AUTO_AIR.catchTime);t.weight=1-amount*amount*(3-2*amount);
+  t.message='Catching board · release spin to line up';
+  if(amount>=1){t.phase='caught';t.weight=0;(t.completed??=[]).push({id:t.id!,turns:1,timing:'clean'});t.message='Caught · tap another trick if there is time';}
+ }
+}
+
+/** Replays issue the same hold/release inputs; they never set a result/pose. */
+export type AirTrickDemoTiming='clean'|'perfect'|'sloppy-early'|'sloppy-late';
+export function airTrickDemoInput(id:AirTrickId|null,t:AirTrickState,flightTime:number,height:number,timing:AirTrickDemoTiming='clean',turns:1|2|3=1):AirTrickInput {
+ if(t.catchMode==='auto')return {id,held:!!id&&flightTime>.15&&height>.25&&t.phase==='idle'&&!t.wasHeld,strength:1};
+ const start=flightTime>.32&&height>.8;
+ const w=airTrickTimingWindow(id),target=(isExtensionAir(id)?0:(turns-1)*360)+(timing==='perfect'?(w.cleanMin+w.cleanMax)/2-w.perfectHalf:
+  timing==='sloppy-early'?w.cleanMin-w.buffer:timing==='sloppy-late'?w.cleanMax+1e-6:w.cleanMin);
+ return {id,held:!!id&&(t.phase==='idle'?start:t.phase==='executing'&&airTrickTimingValue(t)<target),strength:1};
+}

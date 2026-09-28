@@ -1,0 +1,184 @@
+import './replay-studio.css';
+import {createSessionReplay,sampleSessionReplay,type SessionReplayFrame,type SessionReplaySample,type ReplayHighlight,type ReplayCapture} from './session-replay';
+import {createClipStore,makeStoredClip,addStoredClip,createEditProject,normalizeShot,projectDuration,resolveProjectTime,shotDuration,clipReferenced,replayId,libraryBytes,LIBRARY_BYTE_LIMIT,PROJECT_LIMIT,DEFAULT_REPLAY_CAMERA,type ClipLibrary,type StoredClip,type EditProject,type EditShot,type ReplayCameraOptions} from './clip-store';
+import {exportReplayFilm,replayExportSupport} from './replay-studio-export';
+export type {SessionReplayFrame,SessionReplaySample,ReplayHighlight} from './session-replay';
+export type {ReplayCameraOptions} from './clip-store';
+export {applyStudioCamera} from './replay-studio-camera';
+export interface ReplayStudioOptions {
+ canvas:HTMLCanvasElement;
+ /** Re-render just before copying a WebGL canvas with a disposable backbuffer. */
+ beforeThumbnail?:()=>void;
+ /** Save the live pose, camera and settings; pause all simulation/scoring before preview starts. */
+ beginPreview:()=>void;
+ /** Apply pose a/b, evaluate recorded water settings/time, camera and render only. */
+ render:(sample:SessionReplaySample,camera:ReplayCameraOptions)=>void;
+ /** Restore the live scene and previous paused state on close. Called once for each begin. */
+ endPreview:()=>void;
+ onScreenActive?:(active:boolean)=>void;
+ onMusicActive?:(active:boolean)=>void;
+ onNotice?:(message:string)=>void;
+ sponsorReview?:(project:EditProject|undefined,clips:readonly StoredClip[])=>{valid:boolean;message:string};
+ sponsorSubmit?:(project:EditProject,clips:readonly StoredClip[])=>string;
+}
+const esc=(value:unknown)=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const seconds=(n:number)=>`${Math.floor(Math.max(0,n)/60)}:${(Math.max(0,n)%60).toFixed(1).padStart(4,'0')}`;
+const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
+export function createReplayStudio(options:ReplayStudioOptions){
+ const store=createClipStore();let library:ClipLibrary={clips:[],projects:[]},loaded=false,storageError='',writeQueue=Promise.resolve();
+ let active=false,disposed=false,playing=false,exporting=false,raf=0,lastNow=0,position=0,mode:'clip'|'edit'='clip';
+ let selectedClip='',selectedShot='',projectId='',previousFocus:HTMLElement|null=null,openRequest=0;
+ let camera:ReplayCameraOptions=structuredClone(DEFAULT_REPLAY_CAMERA),exportAbort:AbortController|undefined;
+ let music:HTMLAudioElement|undefined,musicUrl:string|undefined,musicProject='',musicActive=false,lastFilmUrl:string|undefined;
+ const root=document.createElement('section');root.id='replay-studio';root.hidden=true;root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Surf edit studio');
+ root.innerHTML=`<header class="studio-header"><div><span class="studio-kicker">BREAKWATER / THE CUTTING ROOM</span><h1>YOUR SURF EDIT.</h1></div><div class="studio-header-actions"><button data-action="save-recent">Save last 12s <kbd>C</kbd></button><button data-action="save-part">Save last 30s</button><button data-action="close">Back to wave <span>↗</span></button></div></header>
+ <div class="studio-workspace"><aside class="studio-library"><div class="studio-section-heading"><h2>CLIP ROLL</h2><output data-role="storage"></output></div><p class="studio-library-help">Tube PBs, big airs, combos and wipeouts save automatically.</p><div data-role="clips"></div><p data-role="empty">Catch a wave first. Press C while surfing to keep the last 12 seconds.</p></aside>
+ <div class="studio-view" data-role="viewport" aria-label="Replay camera. Drag to orbit; shift-drag to pan; scroll to move closer." tabindex="0"><div class="studio-view-label"><span data-role="view-label">NO CLIP SELECTED</span><span data-role="view-speed">1×</span></div><p class="studio-camera-tip">DRAG TO ORBIT · SHIFT + DRAG TO PAN · SCROLL TO DOLLY</p><div class="studio-crosshair" aria-hidden="true"></div></div>
+ <aside class="studio-inspector"><span class="studio-kicker">SHOT DIRECTION</span><label>Clip name<input data-field="clip-name" maxlength="80"></label><label>Camera<select data-field="camera"><option value="jetski">Jetski tracking</option><option value="drone">Drone follow</option><option value="water">Water-level POV</option><option value="free">Free camera</option></select></label><label>Lens <output data-role="lens">48°</output><input data-field="lens" aria-label="Lens angle" type="range" min="22" max="95" value="48"></label><label>Camera shake<input data-field="shake" type="range" min="0" max="1" value="0" step=".05"></label><label>Shot speed<select data-field="speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Normal speed</option><option value="2">2× speed</option></select></label><div class="studio-trim"><label>In / seconds<input data-field="in" type="number" step=".1" min="0"></label><label>Out / seconds<input data-field="out" type="number" step=".1" min=".1"></label></div><button data-action="add-shot" class="studio-primary">＋ Add to edit</button><button data-action="delete-clip" class="studio-subtle">Delete clip</button></aside></div>
+ <footer class="studio-editor"><div class="studio-transport"><button data-action="play" aria-label="Play replay">▶</button><input data-role="scrub" aria-label="Replay timeline" type="range" min="0" max="1" value="0" step=".01"><output data-role="time">0:00.0 / 0:00.0</output><button data-action="play-edit">Play edit</button></div><div class="studio-project-bar"><label class="studio-project-picker">EDIT PROJECT<select data-field="project" aria-label="Edit project"></select></label><input data-field="project-name" aria-label="Project name" maxlength="80" placeholder="Name your surf edit"><button data-action="new-project">New edit</button><button data-action="save-project">Save</button><button data-action="delete-project" class="studio-subtle">Delete edit</button><button data-action="export" class="studio-primary">Export film ↗</button></div><div class="studio-sponsor"><output data-role="sponsor"></output><button data-action="submit-sponsor">Deliver sponsor part</button></div><div class="studio-timeline" data-role="shots"></div><div class="studio-soundtrack"><label class="studio-file">＋ Soundtrack<input data-field="music-file" type="file" accept="audio/*"></label><span data-role="music-name">No soundtrack</span><label>Start <input data-field="music-offset" type="number" min="0" max="3600" step=".1" value="0">s</label><label>Level<input data-field="music-volume" type="range" min="0" max="1" step=".05" value=".7"></label><button data-action="remove-music" class="studio-subtle">Remove music</button></div><div class="studio-status-row"><output data-role="status" role="status">Loading saved clips…</output><a data-role="download" hidden>DOWNLOAD WEBM ↗</a><button data-action="cancel-export" hidden>Cancel export</button></div></footer>`;
+ document.body.append(root);
+ const field=<T extends HTMLElement=HTMLInputElement>(name:string)=>root.querySelector<T>(`[data-field="${name}"]`)!;
+ const role=<T extends HTMLElement=HTMLElement>(name:string)=>root.querySelector<T>(`[data-role="${name}"]`)!;
+ const button=(name:string)=>root.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
+ const notice=(text:string,toast=false)=>{role('status').textContent=text;if(toast||!active)options.onNotice?.(text);};
+ const project=()=>library.projects.find(p=>p.id===projectId);
+ const clip=()=>library.clips.find(c=>c.id===selectedClip);
+ const shot=()=>project()?.shots.find(s=>s.id===selectedShot);
+ let clipSpeed=1,failedPreviewClip='';
+ const duration=()=>mode==='edit'?project()?projectDuration(project()!):0:clip()?Math.max(0,clip()!.out-clip()!.in)/clipSpeed:0;
+ const snapshot=()=>structuredClone(library);
+ function persist(message='Edit saved on this device.'){
+  if(!loaded)return;
+  const state=snapshot();writeQueue=writeQueue.catch(()=>{}).then(()=>store.save(state)).then(()=>{storageError='';if(!exporting)notice(message);}).catch(error=>{storageError=error instanceof Error?error.message:String(error);notice(`Not saved: ${storageError}`,true);});
+  return writeQueue;
+ }
+ const ready=store.load().then(saved=>{library=saved;loaded=true;projectId=library.projects[0]?.id??'';selectedClip=library.clips[0]?.id??'';notice('Choose a clip or start a new edit.');}).catch(error=>{loaded=true;storageError=String(error);notice('Saved storage is unavailable. Clips can be previewed this session; export before leaving.',true);});
+ function thumbnail(){try{options.beforeThumbnail?.();const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*options.canvas.height/options.canvas.width);c.getContext('2d')!.drawImage(options.canvas,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.65);}catch{return undefined;}}
+ async function saveCapture(capture:ReplayCapture){
+  const thumb=thumbnail();await ready;if(disposed)return;
+  try{library=addStoredClip(library,makeStoredClip(capture.frames,capture.label,capture.kind,thumb));selectedClip||=library.clips[0].id;persist(`${capture.label} saved to your clip roll.`);if(active)renderLists();options.onNotice?.(`${capture.label} captured.`);}catch(error){notice(error instanceof Error?error.message:String(error),true);}
+ }
+ const tape=createSessionReplay({onCapture:capture=>void saveCapture(capture)});
+ function renderLists(){
+  role('storage').textContent=`${library.clips.length}/30 · ${Math.round(libraryBytes(library)/1024/1024)} MB`;
+  role('empty').hidden=library.clips.length>0;
+  role('clips').innerHTML=library.clips.map(c=>`<button class="studio-clip ${selectedClip===c.id?'selected':''}" data-clip="${c.id}" aria-pressed="${selectedClip===c.id}">${c.thumbnail?`<img src="${c.thumbnail}" alt="" loading="lazy">`:'<span class="studio-no-thumb">≈</span>'}<span class="studio-clip-caption"><b>${esc(c.label)}</b><span>${esc(c.kind.replaceAll('-',' '))} <em>${seconds(c.out-c.in)}</em></span></span></button>`).join('');
+  field<HTMLSelectElement>('project').innerHTML=library.projects.length?library.projects.map(p=>`<option value="${p.id}" ${p.id===projectId?'selected':''}>${esc(p.name)}</option>`).join(''):'<option value="">No saved edits</option>';
+  const p=project();field('project-name').value=p?.name??'';
+  role('shots').innerHTML=p?.shots.length?p.shots.map((s,i)=>`<div class="studio-shot ${selectedShot===s.id?'selected':''}"><button data-shot="${s.id}"><span>0${i+1} / ${esc(s.camera.mode)}</span><b>${esc(library.clips.find(c=>c.id===s.clipId)?.label??'Missing clip')}</b><small>${seconds(shotDuration(s))} · ${s.speed}×</small></button><div><button data-move="${s.id}" data-direction="-1" aria-label="Move shot ${i+1} earlier" ${i===0?'disabled':''}>←</button><button data-move="${s.id}" data-direction="1" aria-label="Move shot ${i+1} later" ${i===p.shots.length-1?'disabled':''}>→</button><button data-remove="${s.id}" aria-label="Remove shot ${i+1}">×</button></div></div>`).join(''):'<p class="studio-timeline-empty">BUILD YOUR SPONSOR-ME TAPE. Add a clip, trim the moment, choose your angle.</p>';
+  role('music-name').textContent=p?.musicName??'No soundtrack';field('music-offset').value=String(p?.musicOffset??0);field('music-volume').value=String(p?.musicVolume??.7);
+  button('export').disabled=!p?.shots.length||exporting;button('play-edit').disabled=!p?.shots.length;button('delete-project').disabled=!p;button('save-project').disabled=!p;
+  const review=options.sponsorReview?.(p,library.clips);role('sponsor').textContent=review?.message??'';button('submit-sponsor').hidden=!review;button('submit-sponsor').disabled=!review?.valid||exporting;
+  syncInspector();
+ }
+ function syncInspector(){
+  const c=clip(),s=shot();if(s)camera=structuredClone(s.camera);
+  field('clip-name').value=c?.label??'';field('clip-name').disabled=!c;
+  const base=c?.frames[0].time??0;field('in').value=((s?.in??c?.in??0)-base).toFixed(2);field('out').value=((s?.out??c?.out??0)-base).toFixed(2);
+  for(const key of ['in','out'])field(key).disabled=!c;
+  field<HTMLSelectElement>('camera').value=camera.mode;field('lens').value=String(camera.fov);role('lens').textContent=`${camera.fov}°`;field('shake').value=String(camera.shake);field<HTMLSelectElement>('speed').value=String(s?.speed??clipSpeed);
+  button('add-shot').disabled=!c;button('delete-clip').disabled=!c;
+  role('view-label').textContent=c?`${c.label.toUpperCase()} / ${camera.mode.toUpperCase()}`:'NO CLIP SELECTED';
+ }
+ function changeProject(){const p=project();if(p){p.updated=Date.now();persist();}renderLists();}
+ function selectClip(id:string){failedPreviewClip='';playing=false;selectedClip=id;selectedShot='';mode='clip';position=0;clipSpeed=1;camera=structuredClone(DEFAULT_REPLAY_CAMERA);renderLists();syncMusic(true);renderFrame();}
+ function selectShot(id:string){failedPreviewClip='';const p=project(),s=p?.shots.find(v=>v.id===id);if(!p||!s)return;playing=false;selectedShot=id;selectedClip=s.clipId;mode='edit';position=p.shots.slice(0,p.shots.indexOf(s)).reduce((sum,v)=>sum+shotDuration(v),0);camera=structuredClone(s.camera);renderLists();syncMusic(true);renderFrame();}
+ function currentSample(t=position){
+  if(mode==='edit'){const p=project(),resolved=p&&resolveProjectTime(p,library.clips,t);return resolved?{clipId:resolved.clip.id,sample:sampleSessionReplay(resolved.clip.frames,resolved.time),camera:resolved.shot.camera,speed:resolved.shot.speed,label:resolved.clip.label}:undefined;}
+  const c=clip();return c?{clipId:c.id,sample:sampleSessionReplay(c.frames,Math.min(c.out,c.in+t*clipSpeed)),camera,speed:clipSpeed,label:c.label}:undefined;
+ }
+ function renderFrame(t=position){
+  const value=currentSample(t);if(value?.sample&&(exporting||failedPreviewClip!==value.clipId)){try{options.render(value.sample,value.camera);}catch(error){if(exporting)throw error;playing=false;failedPreviewClip=value.clipId;notice(`Cannot preview this clip: ${String(error)} Choose a compatible clip from the roll. Your edits are kept.`);}}
+  const total=duration();role<HTMLInputElement>('scrub').max=String(total||1);role<HTMLInputElement>('scrub').value=String(t);role('time').textContent=`${seconds(t)} / ${seconds(total)}`;
+  role('view-speed').textContent=`${value?.speed??1}×`;if(value)role('view-label').textContent=`${value.label.toUpperCase()} / ${value.camera.mode.toUpperCase()}`;
+  button('play').textContent=playing?'Ⅱ':'▶';button('play').setAttribute('aria-label',playing?'Pause replay':'Play replay');root.dataset.previewTime=String(value?.sample?.worldTime??0);
+ }
+ function setMusicActive(value:boolean){if(musicActive!==value){musicActive=value;options.onMusicActive?.(value);}}
+ function clearMusic(){music?.pause();if(music){music.removeAttribute('src');music.load();}music=undefined;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=undefined;musicProject='';setMusicActive(false);}
+ function syncMusic(seek=false){
+  const p=mode==='edit'?project():undefined;
+  if(!active||!playing||!p?.music||exporting||document.hidden){music?.pause();setMusicActive(false);return;}
+  const key=`${p.id}:${p.musicName}:${p.music.size}`;
+  if(key!==musicProject){clearMusic();music=new Audio();musicUrl=URL.createObjectURL(p.music);music.src=musicUrl;music.loop=true;music.onerror=()=>{clearMusic();notice('This browser cannot decode that soundtrack. Choose another audio file.');};musicProject=key;seek=true;}
+  music!.volume=p.musicVolume;
+  const target=p.musicOffset+position;
+  if(seek&&music!.readyState>=1){try{music!.currentTime=Number.isFinite(music!.duration)&&music!.duration>0?target%music!.duration:target;}catch{/* Metadata may still be loading. */}}
+  else if(seek)music!.onloadedmetadata=()=>{if(music&&project()?.id===p.id){music.currentTime=music.duration>0?target%music.duration:0;}};
+  setMusicActive(true);void music!.play().catch(()=>{setMusicActive(false);notice('Click Play again to enable the uploaded soundtrack.');});
+ }
+ function tick(now:number){if(!active||disposed)return;const dt=Math.min(.1,Math.max(0,(now-lastNow)/1000));lastNow=now;
+  if(!exporting&&!document.hidden){if(playing){position=Math.min(duration(),position+dt);if(position>=duration()){playing=false;syncMusic();}}try{renderFrame();}catch(error){notice(`Replay could not render: ${String(error)}`,true);close();return;}}
+  raf=requestAnimationFrame(tick);
+ }
+ function ensureProject(){let p=project();if(!p){if(library.projects.length>=PROJECT_LIMIT)throw new Error('Delete an old edit before creating another.');p=createEditProject();library.projects.unshift(p);projectId=p.id;}return p;}
+ function commitInspector(){
+  const c=clip(),p=project();
+  if(p)p.name=field('project-name').value.trim()||p.name;
+  if(!c)return;
+  c.label=field('clip-name').value.trim()||c.label;
+  const base=c.frames[0].time,s=shot();
+  const normalized=normalizeShot({id:s?.id??'',clipId:c.id,in:base+Number(field('in').value),out:base+Number(field('out').value),speed:s?.speed??clipSpeed,camera},c);
+  if(s){s.in=normalized.in;s.out=normalized.out;}else{c.in=normalized.in;c.out=normalized.out;}
+ }
+ function addShot(){commitInspector();const c=clip();if(!c)return;const source=shot();const p=ensureProject();if(p.shots.length>=30){notice('An edit can contain up to 30 shots.');return;}const s=normalizeShot({id:replayId(),clipId:c.id,in:source?.in??c.in,out:source?.out??c.out,speed:source?.speed??clipSpeed,camera:structuredClone(camera)},c);p.shots.push(s);selectedShot=s.id;changeProject();selectShot(s.id);}
+ function setShotCamera(){const s=shot();if(s){s.camera=structuredClone(camera);changeProject();}else syncInspector();renderFrame();}
+ async function open(){const request=++openRequest;tape.flush();await ready;if(disposed||active||request!==openRequest)return;previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  options.beginPreview();active=true;root.hidden=false;document.body.classList.add('replay-studio-active');options.onScreenActive?.(true);selectedClip||=library.clips[0]?.id??'';position=0;playing=false;renderLists();root.focus({preventScroll:true});lastNow=performance.now();raf=requestAnimationFrame(tick);
+  if(storageError)notice('Saved storage is unavailable. Export clips before leaving this session.');
+ }
+ function close(){openRequest++;if(!active)return;exportAbort?.abort();playing=false;cancelAnimationFrame(raf);clearMusic();active=false;root.hidden=true;document.body.classList.remove('replay-studio-active');options.endPreview();options.onScreenActive?.(false);if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}
+ async function exportFilm(){commitInspector();const p=project();if(!p?.shots.length||exporting)return;const supported=replayExportSupport();if(!supported){notice('WebM export needs a browser with canvas recording, such as Chrome or Edge. Your edit is saved.');return;}
+  await persist();mode='edit';position=0;playing=false;clearMusic();exporting=true;root.dataset.exporting='true';button('cancel-export').hidden=false;exportAbort=new AbortController();setMusicActive(true);
+  for(const control of Array.from(root.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,select,button')))if(control!==button('cancel-export')&&control!==button('close'))control.disabled=true;
+  try{const blob=await exportReplayFilm({canvas:options.canvas,duration:projectDuration(p),render:t=>{position=t;renderFrame(t);},music:p.music,musicOffset:p.musicOffset,musicVolume:p.musicVolume,signal:exportAbort.signal,progress:t=>notice(`Recording ${seconds(t)} / ${seconds(projectDuration(p))} · keep this tab visible.`)});
+   if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);lastFilmUrl=URL.createObjectURL(blob);const link=role<HTMLAnchorElement>('download');link.href=lastFilmUrl;link.download=`${p.name.replace(/[^a-z0-9 _-]/gi,'').trim()||'Breakwater edit'}.webm`;link.hidden=false;root.dataset.exportBytes=String(blob.size);notice('Film ready. Download your WebM; the saved edit remains editable.');
+  }catch(error){notice(error instanceof DOMException&&error.name==='AbortError'?'Export cancelled. Your saved edit is unchanged.':`Export failed: ${error instanceof Error?error.message:String(error)}`,true);close();}
+  finally{exporting=false;exportAbort=undefined;root.dataset.exporting='false';setMusicActive(false);button('cancel-export').hidden=true;for(const control of Array.from(root.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('input,select,button')))control.disabled=false;renderLists();}
+ }
+ const actions:Record<string,()=>void|Promise<void>>={
+  close, 'save-recent':()=>{if(!tape.captureRecent())notice('Surf for at least a moment before saving a clip.');},
+  play:()=>{if(!duration())return;if(position>=duration())position=0;playing=!playing;syncMusic(true);renderFrame();},
+  'play-edit':()=>{const first=project()?.shots[0];if(!first)return;selectShot(first.id);playing=true;syncMusic(true);},'add-shot':addShot,
+  'new-project':()=>{if(library.projects.length>=PROJECT_LIMIT){notice('You have 12 saved edits. Delete an old edit to create another.');return;}const p=createEditProject(`Surf edit ${library.projects.length+1}`);library.projects.unshift(p);projectId=p.id;selectedShot='';mode='clip';position=0;playing=false;clearMusic();changeProject();},
+  'save-project':()=>{commitInspector();persist();renderLists();},'delete-project':()=>{const p=project();if(!p)return;if(!window.confirm(`Delete “${p.name}”? Your original clips will remain.`))return;library.projects=library.projects.filter(v=>v.id!==p.id);projectId=library.projects[0]?.id??'';selectedShot='';playing=false;mode='clip';position=0;clearMusic();persist('Edit deleted. Original clips kept.');renderLists();},
+  'submit-sponsor':async()=>{commitInspector();const p=project();if(!p)return;await persist();if(storageError){notice('Save the edit successfully before delivering it.');return;}const message=options.sponsorSubmit?.(p,library.clips);renderLists();if(message)notice(message,true);},
+  'save-part':()=>{tape.captureRecent('Career part take',30);},
+  'delete-clip':()=>{const c=clip();if(!c)return;if(clipReferenced(library,c.id)){notice('This clip is used in an edit. Remove its shots from your edits before deleting the original.');return;}if(!window.confirm(`Delete “${c.label}” from this device?`))return;library.clips=library.clips.filter(v=>v.id!==c.id);selectedClip=library.clips[0]?.id??'';selectedShot='';position=0;playing=false;persist('Clip deleted.');renderLists();},
+  'remove-music':()=>{const p=project();if(p){p.music=undefined;p.musicName=undefined;clearMusic();changeProject();}}, export:exportFilm,'cancel-export':()=>exportAbort?.abort(),
+ };
+ root.addEventListener('click',event=>{const target=event.target instanceof Element?event.target.closest<HTMLElement>('button'):null;if(!target)return;
+  if(target.dataset.clip){selectClip(target.dataset.clip);return;}if(target.dataset.shot){selectShot(target.dataset.shot);return;}
+  const p=project();if(p&&target.dataset.move){const i=p.shots.findIndex(s=>s.id===target.dataset.move),j=i+Number(target.dataset.direction);if(i>=0&&j>=0&&j<p.shots.length){[p.shots[i],p.shots[j]]=[p.shots[j],p.shots[i]];playing=false;position=0;changeProject();}return;}
+  if(p&&target.dataset.remove){p.shots=p.shots.filter(s=>s.id!==target.dataset.remove);if(selectedShot===target.dataset.remove)selectedShot='';playing=false;position=0;changeProject();return;}
+  const action=target.dataset.action;if(action)void actions[action]?.();
+ });
+ field('clip-name').addEventListener('change',()=>{const c=clip();if(c){c.label=field('clip-name').value.trim()||'Untitled clip';persist();renderLists();}});
+ field('project-name').addEventListener('change',()=>{const p=project();if(p){p.name=field('project-name').value.trim()||'Untitled edit';changeProject();}});
+ field('project').addEventListener('change',()=>{projectId=field<HTMLSelectElement>('project').value;selectedShot='';playing=false;position=0;mode='edit';clearMusic();const first=project()?.shots[0];if(first)selectShot(first.id);else renderLists();});
+ field('camera').addEventListener('change',()=>{camera.mode=field<HTMLSelectElement>('camera').value as ReplayCameraOptions['mode'];setShotCamera();});
+ field('lens').addEventListener('input',()=>{camera.fov=Number(field('lens').value);role('lens').textContent=`${camera.fov}°`;const s=shot();if(s)s.camera.fov=camera.fov;renderFrame();});field('lens').addEventListener('change',()=>setShotCamera());
+ field('shake').addEventListener('input',()=>{camera.shake=Number(field('shake').value);const s=shot();if(s)s.camera.shake=camera.shake;renderFrame();});field('shake').addEventListener('change',()=>setShotCamera());
+ field('speed').addEventListener('change',()=>{const s=shot();if(s){s.speed=Number(field<HTMLSelectElement>('speed').value);changeProject();}else clipSpeed=Number(field<HTMLSelectElement>('speed').value);playing=false;position=0;syncMusic();renderFrame();});
+ const trim=()=>{const c=clip();if(!c)return;const base=c.frames[0].time,start=base+Number(field('in').value),end=base+Number(field('out').value),s=shot();const normalized=normalizeShot({id:s?.id??'',clipId:c.id,in:start,out:end,speed:s?.speed??1,camera},c);if(s){s.in=normalized.in;s.out=normalized.out;changeProject();}else{c.in=normalized.in;c.out=normalized.out;persist();renderLists();}playing=false;position=0;syncMusic();renderFrame();};field('in').addEventListener('change',trim);field('out').addEventListener('change',trim);
+ role('scrub').addEventListener('input',()=>{position=Number(role<HTMLInputElement>('scrub').value);playing=false;syncMusic(true);renderFrame();});
+ field('music-file').addEventListener('change',async()=>{const file=field('music-file').files?.[0];if(!file)return;try{if(file.size>40*1024*1024)throw new Error('Choose a soundtrack smaller than 40 MB.');const p=ensureProject();if(libraryBytes(library)-(p.music?.size??0)+file.size>LIBRARY_BYTE_LIMIT)throw new Error('Delete unused clips to make room for this soundtrack.');p.music=file;p.musicName=file.name;p.musicOffset=0;clearMusic();changeProject();}catch(error){notice(String(error));}finally{field('music-file').value='';}});
+ field('music-offset').addEventListener('change',()=>{const p=project();if(p){p.musicOffset=clamp(Number(field('music-offset').value)||0,0,3600);changeProject();syncMusic(true);}});
+ field('music-volume').addEventListener('input',()=>{const p=project();if(p){p.musicVolume=Number(field('music-volume').value);if(music)music.volume=p.musicVolume;}});field('music-volume').addEventListener('change',()=>changeProject());
+ let pointer:{id:number;x:number;y:number;pan:boolean}|undefined,cameraSaveTimer:ReturnType<typeof setTimeout>|undefined;
+ const cameraAtPlayhead=()=>{if(mode==='edit'){const p=project(),resolved=p&&resolveProjectTime(p,library.clips,position);if(resolved&&selectedShot!==resolved.shot.id){selectedShot=resolved.shot.id;selectedClip=resolved.clip.id;camera=structuredClone(resolved.shot.camera);syncInspector();}}};
+ role('viewport').addEventListener('pointerdown',event=>{if(exporting||event.button!==0)return;cameraAtPlayhead();pointer={id:event.pointerId,x:event.clientX,y:event.clientY,pan:event.shiftKey};role('viewport').setPointerCapture(event.pointerId);playing=false;syncMusic();});
+ role('viewport').addEventListener('pointermove',event=>{if(!pointer||pointer.id!==event.pointerId)return;const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;pointer.x=event.clientX;pointer.y=event.clientY;camera.mode='free';if(pointer.pan){const scale=camera.distance*.0015;camera.pan[0]-=dx*scale*Math.cos(camera.yaw);camera.pan[2]+=dx*scale*Math.sin(camera.yaw);camera.pan[1]+=dy*scale;}else{camera.yaw-=dx*.008;camera.pitch=clamp(camera.pitch+dy*.006,-1.2,1.35);}const s=shot();if(s)s.camera=structuredClone(camera);field<HTMLSelectElement>('camera').value='free';renderFrame();});
+ const endPointer=()=>{if(pointer){pointer=undefined;setShotCamera();}};role('viewport').addEventListener('pointerup',endPointer);role('viewport').addEventListener('pointercancel',endPointer);role('viewport').addEventListener('lostpointercapture',endPointer);
+ role('viewport').addEventListener('wheel',event=>{if(exporting)return;event.preventDefault();cameraAtPlayhead();camera.distance=clamp(camera.distance*Math.exp(event.deltaY*.001),2,65);const s=shot();if(s){s.camera=structuredClone(camera);clearTimeout(cameraSaveTimer);cameraSaveTimer=setTimeout(()=>changeProject(),250);}renderFrame();},{passive:false});
+ const key=(event:KeyboardEvent)=>{if(!active)return;event.stopImmediatePropagation();const input=event.target instanceof Element&&!!event.target.closest('input,select,textarea');if(event.code==='Escape'){event.preventDefault();close();}else if(event.code==='Space'&&!input){event.preventDefault();actions.play();}else if(event.code==='Tab'){const focusable=Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')).filter(e=>!e.hidden&&e.offsetParent!==null),first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===root)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}};
+ const keyup=(event:KeyboardEvent)=>{if(active)event.stopImmediatePropagation();};window.addEventListener('keydown',key,true);window.addEventListener('keyup',keyup,true);
+ const visibility=()=>{if(document.hidden){playing=false;syncMusic();if(exporting){notice('Export stopped because the tab was hidden. Your saved edit is unchanged.',true);close();}}lastNow=performance.now();};document.addEventListener('visibilitychange',visibility);
+ return {
+  root,open,close,get active(){return active;},get exporting(){return exporting;},get recordingSeconds(){return tape.duration;},
+  record(frame:SessionReplayFrame){if(!active&&!disposed)tape.record(frame);},
+  highlight(signal:ReplayHighlight){if(!active&&!disposed)return tape.highlight(signal);return false;},
+  captureRecent(label='Free surf',duration=12){if(disposed)return false;const result=tape.captureRecent(label,duration);if(!result)notice('Surf for at least a moment before saving a clip.',true);return !!result;},
+  resetRecording(){tape.reset();},flush(){tape.flush();},
+  async dispose(){if(lastFilmUrl)URL.revokeObjectURL(lastFilmUrl);disposed=true;clearTimeout(cameraSaveTimer);close();window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',keyup,true);document.removeEventListener('visibilitychange',visibility);root.remove();await writeQueue;await store.close();},
+ };
+}

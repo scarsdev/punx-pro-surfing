@@ -1,0 +1,238 @@
+import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,createAssignedCues,audioSlug} from './audio-allocations';
+import {superAirRotationDegrees,createAirRotationMilestones,rotationVoiceEvent} from './surf-air-rotation-milestones';
+import type {AerialState} from './surf-aerial';
+import type {TrickScore} from './surf-scoring';
+import {createPraiseShuffle} from './surf-feedback-audio';
+import {ARCADE_AUDIO} from './arcade-audio';
+
+export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
+
+export const SURF_ACTION_SOUNDS={
+ score:{url:'/audio/actions/score-popup.mp3',gain:.65},
+ scoreMid:{url:'/audio/actions/score-1000-2000.mp3',gain:.65},
+ fire:{url:'/audio/actions/sky-high-fire.mp3',gain:.55},
+ landing:{url:'/audio/actions/air-landing.mp3',gain:.6},
+ shoveit:{url:'/audio/actions/shove-it.mp3',gain:.65},
+ rodeo:{url:'/audio/actions/rodeo-clown.mp3',gain:.65},
+ // The supplied Superman cue is an edge-triggered trick effect. It is not a
+ // held-frame loop; aerialSoundEvents emits it once when execution begins.
+ superman:{url:ARCADE_AUDIO.supermanAir,gain:.45},
+ highScore:{url:'/audio/actions/high-score.mp3',gain:.55},
+ // One discovery edge from the playable split-wave encounter.
+ hiddenReturn:{url:'/audio/actions/hidden-return.mp3',gain:.65},
+ hiddenPath:{url:'/audio/actions/hidden-wave-path.mp3',gain:.6},
+ superAirApproach:{url:'/audio/actions/super-air-approach.mp3',gain:.65},
+ perfect:{url:PERFECT_CHEER_URLS[0],gain:.65},
+} as const;
+export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
+export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'rotation';
+export type SurfActionReplayEvent=
+ |{time:number;target:'cue';id:SurfActionSound}
+ |{time:number;target:'assigned';group:SurfActionReplayGroup;id:string;fallback?:string;timingHandled?:boolean}
+ |{time:number;target:'fire-stop'}
+ |{time:number;target:'rotation-stop'};
+type SurfActionReplayInput=SurfActionReplayEvent extends infer Event?Event extends {time:number}?Omit<Event,'time'>:never:never;
+export const FIRE_AUDIO_FADE={in:.32,out:.65} as const;
+export const MID_SCORE_POINTS=1000;
+export const HIGH_SCORE_POINTS=2001;
+/** Called when a score stamp appears, not on provisional point increments. */
+export function scoreSoundEvents(score:Pick<TrickScore,'points'|'status'>):SurfActionSound[]{
+ if(score.status!=='banked')return ['score'];
+ if(score.points>=HIGH_SCORE_POINTS)return ['score','highScore'];
+ return score.points>=MID_SCORE_POINTS?['scoreMid']:['score'];
+}
+export function aerialSoundSnapshot(a:AerialState){
+ return {flightTime:a.flightTime,rotationDegrees:superAirRotationDegrees(a),specialId:a.trick.phase==='executing'?a.trick.id:null,grabId:a.grab?.weight>.9?a.grab.id:null,phase:a.phase,fire:!!a.superAir,landings:a.landings,
+  perfect:a.trick.timing==='perfect'&&(a.trick.phase==='recovering'||a.trick.phase==='caught'),
+  shoveit:a.trick.id==='shoveit'&&a.trick.phase==='executing',rodeo:a.trick.id==='rodeo'&&a.trick.phase==='executing',
+  superman:a.trick.id==='superman'&&a.trick.phase==='executing'};
+}
+/** Observe every physics step, including transitions between rendered frames. */
+export function aerialSoundEvents(before:ReturnType<typeof aerialSoundSnapshot>,after:ReturnType<typeof aerialSoundSnapshot>):SurfActionSound[]{
+ const events:SurfActionSound[]=[],flying=after.phase==='launch'||after.phase==='flight';
+ if(flying&&before.phase!=='launch'&&before.phase!=='flight'&&after.fire)events.push('fire');
+ if(after.phase==='landing'&&after.landings>before.landings)events.push('landing');
+ if(flying&&after.shoveit&&!before.shoveit)events.push('shoveit');
+ if(flying&&after.rodeo&&!before.rodeo)events.push('rodeo');
+ if(flying&&after.superman&&!before.superman)events.push('superman');
+ if(flying&&after.perfect&&!before.perfect)events.push('perfect');
+ return events;
+}
+
+/** Short event effects and a flight-bound fire cue. Each kind has at most
+ * one voice; a new occurrence replaces its old tail. Never replay stale events
+ * after loading, mute, or a blocked gesture. Only fire sustains until flight ends. */
+export function createSurfActionAudio(seed=0xc4ee12){
+ const rotationCue=createAssignedCues(),rotationMilestones=createAirRotationMilestones();rotationCue.setVolume(.8);
+ let lastRotation=0;
+ const assigned=createAssignedCues(),scoreReplacement=createAssignedCues(),superAirCue=createAssignedCues(),superAirSfx=createAssignedCues(),orbFilling=createAssignedCues(),flowFull=createAssignedCues(),flowSpend=createAssignedCues();assigned.setVolume(.8);scoreReplacement.setVolume(.8);superAirCue.setVolume(.8);superAirSfx.setVolume(.8);orbFilling.setVolume(.8);flowFull.setVolume(.8);flowSpend.setVolume(.8);
+ let ctx:AudioContext|undefined,master:GainNode|undefined,loading:Promise<void>|undefined,resuming:Promise<void>|undefined;
+ const buffers=new Map<SurfActionSound,AudioBuffer[]>();
+ const chooseCheer=createPraiseShuffle(PERFECT_CHEER_URLS.length,seed);
+ let lastPerfectClip='';
+ const voices=new Map<SurfActionSound,{source:AudioBufferSourceNode;gain:GainNode;started:number;stopAt?:number}>();
+ // Looping gameplay beds share this action master without becoming one-shot
+ // events. That keeps gesture gating, mute, effects volume and tab suspension
+ // consistent with the existing trick and score sounds.
+ const loopVoices=new Map<string,{source:AudioBufferSourceNode;gain:GainNode;started:number;stopping?:boolean}>();
+ const loopBuffers=new Map<string,AudioBuffer>();
+ const loopLoading=new Map<string,Promise<void>>();
+ const loopRequests=new Map<string,{url:string;gain:number}>();
+ const starts:Record<SurfActionSound,number>={score:0,scoreMid:0,fire:0,landing:0,shoveit:0,rodeo:0,superman:0,highScore:0,hiddenPath:0,hiddenReturn:0,superAirApproach:0,perfect:0};
+ let muted=false,hidden=false,disposed=false,blocked=false,error='',volume=.8;
+ let replayRecording=false,replayClock=0;
+ const replayEvents:SurfActionReplayEvent[]=[];
+ const recordReplayEvent=(event:SurfActionReplayInput)=>{if(replayRecording)replayEvents.push({...event,time:replayClock} as SurfActionReplayEvent);};
+ const replayGroups:Record<SurfActionReplayGroup,ReturnType<typeof createAssignedCues>>={assigned,score:scoreReplacement,superAirCue,superAirSfx,orb:orbFilling,flowFull,flowSpend,rotation:rotationCue};
+ function playAssigned(group:SurfActionReplayGroup,id:string,fallback?:string,timingHandled=false){
+  if(group==='rotation'&&(disposed||muted||hidden||!volume))return false;
+  const mixer=replayGroups[group],played=mixer.play(id,fallback,timingHandled?{timingHandled:true}:undefined);
+  if(played)recordReplayEvent({target:'assigned',group,id,...(fallback?{fallback}:{}),...(timingHandled?{timingHandled:true}:{})});
+  return played;
+ }
+ const kinds=Object.keys(SURF_ACTION_SOUNDS) as SurfActionSound[];
+ function stop(kind:SurfActionSound){
+  const voice=voices.get(kind);if(!voice)return;
+  voice.source.onended=null;voice.source.stop();voice.source.disconnect();voice.gain.disconnect();voices.delete(kind);
+ }
+ function stopLoopVoice(key:string,fade=0){
+  const voice=loopVoices.get(key);if(!voice)return;
+  if(voice.stopping&&fade>0)return;
+  voice.source.onended=null;
+  if(!ctx||fade<=0||ctx.state!=='running'){loopVoices.delete(key);voice.source.stop();voice.source.disconnect();voice.gain.disconnect();return;}
+  const now=ctx.currentTime,param=voice.gain.gain;
+  param.cancelScheduledValues(now);param.setValueAtTime(param.value,now);param.linearRampToValueAtTime(0,now+fade);
+  voice.stopping=true;voice.source.onended=()=>{voice.source.disconnect();voice.gain.disconnect();if(loopVoices.get(key)===voice){loopVoices.delete(key);if(loopRequests.has(key))startRequestedLoops();}};
+  voice.source.stop(now+fade+.02);
+ }
+ function reset(){rotationMilestones.reset();rotationCue.stop();lastRotation=0;replayRecording=false;replayEvents.length=0;assigned.stop();scoreReplacement.stop();superAirCue.stop();superAirSfx.stop();orbFilling.stop();flowFull.stop();flowSpend.stop();kinds.forEach(stop);for(const key of [...loopVoices.keys()])stopLoopVoice(key);loopRequests.clear();}
+ function resume(){
+  if(!ctx||hidden||disposed||blocked||ctx.state==='running')return Promise.resolve();
+  if(resuming)return resuming;
+  resuming=ctx.resume().catch(e=>{if(!disposed){blocked=true;error=String(e);}}).finally(()=>{
+   resuming=undefined;if(!disposed&&hidden&&ctx?.state==='running')void ctx.suspend();
+  }).then(()=>{if(!disposed&&!hidden&&ctx?.state==='running')startRequestedLoops();});return resuming;
+ }
+ function loadLoop(key:string,url:string){
+  const cached=loopBuffers.get(key);if(cached)return Promise.resolve();
+  const active=loopLoading.get(key);if(active)return active;
+  const task=(async()=>{const decoded=await allocatedBuffer(ctx!,url);if(!disposed)loopBuffers.set(key,decoded);})().finally(()=>loopLoading.delete(key));
+  loopLoading.set(key,task);return task;
+ }
+ function startRequestedLoops(){for(const [key,request] of loopRequests)startLoop(key,request.url,request.gain);}
+ function unlock(){
+  if(disposed)return Promise.resolve();
+  if(loading)return loading;
+  loading=(async()=>{
+   try{
+    ctx??=new AudioContext();if(!master){master=ctx.createGain();master.gain.value=muted?0:volume;master.connect(ctx.destination);}
+    blocked=false;error='';await resume();if(disposed||blocked)return;
+    const loaded=await Promise.all(kinds.filter(kind=>!buffers.has(kind)).map(async kind=>{
+     const urls=kind==='perfect'?PERFECT_CHEER_URLS:[SURF_ACTION_SOUNDS[kind].url];
+     const variants=await Promise.all(urls.map(async url=>{
+      return allocatedBuffer(ctx!,url);
+     }));
+     return [kind,variants] as const;
+    }));
+    if(!disposed)for(const [kind,buffer] of loaded)buffers.set(kind,buffer);
+    if(!disposed)startRequestedLoops();
+   }catch(e){if(!disposed)error=e instanceof Error?e.message:String(e);}
+  })().finally(()=>{loading=undefined;});return loading;
+ }
+ function startLoop(key:string,url:string,gainLevel=.18){
+  loopRequests.set(key,{url,gain:Math.max(0,gainLevel)});
+  if(!ctx||!master||muted||hidden||disposed||blocked||ctx.state!=='running')return false;
+  if(loopVoices.has(key))return true;
+  const buffer=loopBuffers.get(key);
+  if(!buffer){void loadLoop(key,url).then(()=>{if(loopRequests.has(key))startLoop(key,url,gainLevel);}).catch(e=>{if(!disposed)error=e instanceof Error?e.message:String(e);});return false;}
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;source.loop=true;gain.gain.value=Math.max(0,gainLevel);connectAllocatedSource(ctx!,source,gain);gain.connect(master);
+  const voice={source,gain,started:ctx.currentTime};loopVoices.set(key,voice);
+  source.onended=()=>{source.disconnect();gain.disconnect();if(loopVoices.get(key)===voice)loopVoices.delete(key);};
+  startAllocatedSource(ctx!,source);return true;
+ }
+ function stopLoop(key:string,fade=.5){loopRequests.delete(key);stopLoopVoice(key,fade);}
+ function cue(kind:SurfActionSound){
+   const variants=buffers.get(kind);
+   if(!ctx||!master||!variants?.length||muted||volume===0||hidden||disposed||blocked||ctx.state!=='running')return false;
+   const index=kind==='perfect'?chooseCheer():0,buffer=variants[index];
+   recordReplayEvent({target:'cue',id:kind});
+   if(kind==='perfect')lastPerfectClip=PERFECT_CHEER_URLS[index];
+   stop(kind);const source=ctx.createBufferSource(),gain=ctx.createGain();
+   source.buffer=buffer;source.loop=kind==='fire';
+   const now=ctx.currentTime;
+   gain.gain.value=kind==='fire'?0:SURF_ACTION_SOUNDS[kind].gain;
+   if(kind==='fire'){
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(SURF_ACTION_SOUNDS.fire.gain,now+FIRE_AUDIO_FADE.in);
+   }
+   connectAllocatedSource(ctx!,source,gain);gain.connect(master);const voice={source,gain,started:now};voices.set(kind,voice);
+   source.onended=()=>{source.disconnect();gain.disconnect();if(voices.get(kind)===voice)voices.delete(kind);};
+   startAllocatedSource(ctx!,source);starts[kind]++;return true;
+ }
+ function finishFire(){
+  const voice=voices.get('fire');if(!ctx||!voice||voice.stopAt!==undefined)return;
+  recordReplayEvent({target:'fire-stop'});
+  const now=ctx.currentTime,param=voice.gain.gain;
+  // Preserve a partly completed attack, including very short/broken launches.
+  const level=SURF_ACTION_SOUNDS.fire.gain*Math.min(1,Math.max(0,(now-voice.started)/FIRE_AUDIO_FADE.in));
+  param.cancelScheduledValues(now);param.setValueAtTime(level,now);
+  voice.stopAt=now+FIRE_AUDIO_FADE.out;
+  param.linearRampToValueAtTime(0,voice.stopAt);voice.source.stop(voice.stopAt+.02);
+ }
+ return {
+  unlock,cue,startLoop,stopLoop,
+  beginReplayRecording(at:number){replayEvents.length=0;replayClock=at;replayRecording=true;},
+  setReplayTime(at:number){if(Number.isFinite(at))replayClock=at;},
+  endReplayRecording(){replayRecording=false;},
+  takeReplayEvents(){return replayEvents.splice(0);},
+  replayEvent(event:SurfActionReplayEvent){
+   if(disposed)return false;
+   if(event.target==='cue')return cue(event.id);
+   if(event.target==='fire-stop'){finishFire();return true;}
+   if(event.target==='rotation-stop'){rotationCue.stop();return true;}
+   const mixer=replayGroups[event.group];
+   return mixer.play(event.id,event.fallback,event.timingHandled?{timingHandled:true}:undefined);
+  },
+  useSuperAir(){if(!disposed)playAssigned('flowSpend','sfx:use-super-air');},
+  flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},
+  orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
+  scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
+  scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
+   if(score.status==='banked'){if(score.kind==='air'&&score.rotation){if(!score.superAir)playAssigned('assigned','spin:'+score.rotation);}else if(score.name)playAssigned('assigned','move:'+audioSlug(score.name));}
+   // A new stamp replaces the previous score cue, including across bands.
+   stop('score');stop('scoreMid');stop('highScore');
+   for(const sound of scoreSoundEvents(score))cue(sound);
+  },
+  aerialStep(before:ReturnType<typeof aerialSoundSnapshot>,after:ReturnType<typeof aerialSoundSnapshot>){
+   if(disposed)return;
+   const flying=after.phase==='launch'||after.phase==='flight';
+   if(flying&&after.fire&&(!(before.phase==='launch'||before.phase==='flight')||after.flightTime<before.flightTime)){rotationCue.stop();lastRotation=0;}
+   for(const degrees of rotationMilestones.step(before,after)){lastRotation=degrees;playAssigned('rotation',rotationVoiceEvent(degrees));}
+   if((before.phase==='launch'||before.phase==='flight')&&before.fire&&(!flying||!after.fire)){rotationCue.stop();recordReplayEvent({target:'rotation-stop'});}
+   if(after.specialId&&after.specialId!==before.specialId&&!['shoveit','rodeo','superman'].includes(after.specialId))playAssigned('assigned','trick:'+after.specialId);
+   if(after.grabId&&after.grabId!==before.grabId)playAssigned('assigned','grab:'+after.grabId);
+   for(const sound of aerialSoundEvents(before,after)){if(sound==='fire'&&!disposed){playAssigned('superAirCue','trick:super-air');playAssigned('superAirSfx','sfx:super-air');}cue(sound);}
+   if(!after.fire||(after.phase!=='launch'&&after.phase!=='flight'))finishFire();
+   if(after.phase==='wipeout')stop('perfect');
+  },
+  // Existing UI score stamps can appear when a replay auto-pauses. Let an
+  // already-triggered one-shot finish then; hidden tabs suspend all tails.
+  update(nextHidden:boolean){
+   if(disposed)return;const wasHidden=hidden;hidden=nextHidden;assigned.setHidden(hidden);scoreReplacement.setHidden(hidden);superAirCue.setHidden(hidden);superAirSfx.setHidden(hidden);orbFilling.setHidden(hidden);flowFull.setHidden(hidden);flowSpend.setHidden(hidden);rotationCue.setHidden(hidden);
+   if(hidden&&ctx?.state==='running')void ctx.suspend();else if(wasHidden&&!hidden)void resume();
+  },
+  reset,
+  setMuted(value:boolean){muted=value;assigned.setMuted(value);scoreReplacement.setMuted(value);superAirCue.setMuted(value);superAirSfx.setMuted(value);orbFilling.setMuted(value);flowFull.setMuted(value);flowSpend.setMuted(value);rotationCue.setMuted(value);if(master)master.gain.value=value?0:volume;if(value)reset();},
+  setVolume(value:number){volume=Number.isFinite(value)?Math.max(0,Math.min(1,value)):.8;assigned.setVolume(volume);scoreReplacement.setVolume(volume);superAirCue.setVolume(volume);superAirSfx.setVolume(volume);orbFilling.setVolume(volume);flowFull.setVolume(volume);flowSpend.setVolume(volume);rotationCue.setVolume(volume);if(master)master.gain.value=muted?0:volume;if(!volume)reset();},
+  get muted(){return muted;},get volume(){return volume;},
+  get status(){return {ready:buffers.size===kinds.length,unlocked:ctx?.state==='running',error,lastRotation,starts:{...starts},
+   fireState:!voices.has('fire')?'off':voices.get('fire')!.stopAt!==undefined?'release':(ctx?.currentTime??0)-voices.get('fire')!.started<FIRE_AUDIO_FADE.in?'attack':'sustain',
+   // A fading loop remains tracked until its source ends so a retry cannot
+   // layer another motor. It is no longer reported as actively audible while
+   // its gain is ramping down.
+   playing:!muted&&!hidden&&ctx?.state==='running'?[...voices.keys(),...[...loopVoices.entries()].filter(([,voice])=>!voice.stopping).map(([key])=>key)]:[],looping:[...loopVoices.keys()],lastPerfectClip,
+   perfectDurations:buffers.get('perfect')?.map(b=>b.duration)??[],durations:Object.fromEntries([...buffers].map(([kind,b])=>[kind,b[0].duration]))};},
+  dispose(){if(disposed)return;disposed=true;reset();buffers.clear();master?.disconnect();if(ctx)void ctx.close();},
+ };
+}
+export type SurfActionAudio=ReturnType<typeof createSurfActionAudio>;

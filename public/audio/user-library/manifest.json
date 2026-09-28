@@ -1,0 +1,1372 @@
+{
+  "version": 1,
+  "revision": 159,
+  "assignments": {
+    "ui:surfer-kelly-slater": {
+      "clip": "upload:90fcf7e3-0317-4c9f-8eab-9e916b9f7e7e",
+      "volume": 1
+    },
+    "ui:surfer-tom-curren": {
+      "clip": "upload:1e4a6bfc-7df7-4986-a1bd-e616aebb4aa5",
+      "volume": 1
+    },
+    "ui:surfer-gabriel-medina": {
+      "clip": "upload:b67f3554-f052-4ced-9bba-16fe69544e89",
+      "volume": 1
+    },
+    "ui:surfer-barron-mamiya": {
+      "clip": "upload:d909198a-30a6-42d3-9214-c1d6ee3f0ab8",
+      "volume": 1
+    },
+    "ui:surfer-ethan-ewing": {
+      "clip": "upload:439da30f-d6fa-4e44-b90d-22dadf0748ee",
+      "volume": 1
+    },
+    "ui:surfer-dane-henry": {
+      "clip": "upload:ea9842d4-ac2d-400d-b431-3ac0f1dc65af",
+      "volume": 1
+    },
+    "ui:surfer-harry-bryant": {
+      "clip": "upload:3826bb11-b144-4ebd-9bee-5f439611494a",
+      "volume": 1
+    },
+    "ui:wave-height-up": {
+      "clip": "upload:5d84bb95-f16c-4ca0-8027-aa428c56cb9a",
+      "volume": 1
+    },
+    "ui:wave-height-down": {
+      "clip": "upload:5d84bb95-f16c-4ca0-8027-aa428c56cb9a",
+      "volume": 1
+    },
+    "score:smash": {
+      "clip": "upload:a580c604-cf3d-4ba4-ba08-969141ae3391",
+      "volume": 0.42
+    },
+    "ui:wave-height-confirm": {
+      "clip": "upload:82360904-8b59-45e8-9efb-499a23663c0d",
+      "volume": 1
+    },
+    "screen:gameplay": {
+      "clip": "upload:46bc0c90-7393-4507-be20-300cf741a561",
+      "volume": 1,
+      "clips": [
+        "upload:46bc0c90-7393-4507-be20-300cf741a561",
+        "upload:016d48fa-ddff-420d-b1bf-2492f0e682a8",
+        "upload:080df401-81fb-4bb7-a205-bc2618541dcf",
+        "upload:6f92d8e8-be1a-4593-9294-37a2612dc247",
+        "upload:8c9574a1-818a-4aba-97af-e140a00c6b48",
+        "upload:bb5dad2e-152b-4eaf-8bdd-e4b35dbfcead",
+        "upload:b8fee20b-1369-4234-807a-70a2ef9d896a",
+        "/audio/music/armand-hammer-alchemist-calypso-gene.mp3",
+        "/audio/music/armand-hammer-dont-lose-your-job.mp3",
+        "/audio/music/boards-of-canada-dayvan-cowboy.mp3",
+        "/audio/music/cardinal-sin.mp3",
+        "upload:52eebc81-033c-4da6-892c-88022627857c",
+        "upload:c18c8169-fd79-442c-9d38-9b03426a316b",
+        "upload:a3b2b034-bb3d-47c3-88ab-7f15d3d92b56",
+        "upload:905b0785-3698-4e69-9454-dfa001654dcf",
+        "upload:7b771471-0286-401d-a281-af8df64051c8",
+        "upload:1063400a-501c-4a23-b287-fe28bdc4717d",
+        "upload:44fd90d0-4eba-4cf8-9bfa-cdaa3b5f7179"
+      ],
+      "shuffle": true
+    },
+    "screen:tour-menu": {
+      "clip": "upload:a47f5b29-62e6-4a1a-bccb-6bc3cf4e63dc",
+      "volume": 1,
+      "clips": [
+        "upload:a47f5b29-62e6-4a1a-bccb-6bc3cf4e63dc"
+      ],
+      "shuffle": true
+    },
+    "screen:pause": {
+      "clip": "upload:3dfa26f5-4cbc-4ceb-a167-02b7921dc580",
+      "volume": 1,
+      "clips": [
+        "upload:3dfa26f5-4cbc-4ceb-a167-02b7921dc580",
+        "upload:797a764a-3b76-4125-a2d6-7fb9c789866e"
+      ],
+      "shuffle": true
+    },
+    "screen:versus": {
+      "clip": "upload:3ac3e65a-db75-4a37-9cc6-92a9cb6dc112",
+      "volume": 1,
+      "clips": [
+        "upload:3ac3e65a-db75-4a37-9cc6-92a9cb6dc112",
+        "upload:de3a473f-81eb-481b-b517-b93dc617ebe8",
+        "/audio/extra/503-versus-from-street-fighter-iv.mp3",
+        "/audio/results/versus-screen.mp3"
+      ],
+      "shuffle": true
+    },
+    "screen:versus-finals": {
+      "clip": "/audio/extra/504-versus-boss-from-street-fighter-iv.mp3",
+      "volume": 1,
+      "clips": [
+        "/audio/extra/504-versus-boss-from-street-fighter-iv.mp3"
+      ],
+      "shuffle": true
+    },
+    "ui:surf-here": {
+      "clip": "/audio/arcade/ui/game-over-confirm.mp3",
+      "volume": 0.85
+    },
+    "sound:/audio/actions/air-landing.mp3": {
+      "clip": "/audio/actions/air-landing.mp3",
+      "volume": 0.71
+    },
+    "sound:/audio/actions/score-popup.mp3": {
+      "clip": "/audio/actions/score-popup.mp3",
+      "volume": 0.7
+    },
+    "screen:judges": {
+      "clip": "/audio/extra/486-results-from-street-fighter-ii.mp3",
+      "volume": 1,
+      "clips": [
+        "/audio/extra/486-results-from-street-fighter-ii.mp3"
+      ],
+      "shuffle": true
+    },
+    "screen:results": {
+      "clip": "upload:2467f5ea-34a1-42c5-a064-016ca186b91a",
+      "volume": 1,
+      "clips": [
+        "upload:2467f5ea-34a1-42c5-a064-016ca186b91a",
+        "upload:56f1fe19-7ebf-4999-a2e4-e2c7e4df362f"
+      ],
+      "shuffle": true
+    },
+    "screen:continue": {
+      "clip": "/audio/extra/506-continue-from-street-fighter-iv.mp3",
+      "volume": 1,
+      "clips": [
+        "/audio/extra/506-continue-from-street-fighter-iv.mp3"
+      ],
+      "shuffle": true
+    },
+    "screen:main-menu": {
+      "clip": "/audio/music/alone-in-kyoto.mp3",
+      "volume": 1,
+      "clips": [
+        "/audio/music/alone-in-kyoto.mp3",
+        "/audio/music/extra/25-kanzuki-beach-stage-malaysia-round-1.mp3",
+        "/audio/music/extra/26-kanzuki-beach-stage-malaysia-round-2.mp3",
+        "/audio/music/good-times-mono.mp3",
+        "/audio/music/lou-reed-street-hassle.mp3",
+        "upload:4be6108c-316a-4012-8340-0c8a75025125"
+      ],
+      "shuffle": true
+    },
+    "spin:540": {
+      "clip": "upload:922d29e1-25ac-4820-863d-ff62474eeab6",
+      "volume": 1,
+      "offsetSeconds": 1.5
+    },
+    "spin:720": {
+      "clip": "upload:fd02255e-3557-47ce-bcf6-57dbdbcf2eac",
+      "volume": 1,
+      "offsetSeconds": 1.5
+    },
+    "trick:backflip": {
+      "clip": "upload:2116d76e-d5bf-4f3c-a72a-eba707ca3e6c",
+      "volume": 1
+    },
+    "trick:rodeo": {
+      "clip": "upload:0a5adf4b-626b-4168-b8c1-375eadf95339",
+      "volume": 1
+    },
+    "trick:christ": {
+      "clip": "upload:eea258ad-f284-4fbf-ab3c-22919184d9a7",
+      "volume": 1
+    },
+    "trick:shoveit": {
+      "clip": "upload:b3b80dcd-0fe1-429a-8b3e-c2b96f57ee70",
+      "volume": 1
+    },
+    "trick:mctwist": {
+      "clip": "upload:aae8ade0-2cb2-48e5-bf5d-5c443e64a49d",
+      "volume": 1
+    },
+    "trick:madonna": {
+      "clip": "upload:b91d5ab8-588b-4790-9acc-2585d95389da",
+      "volume": 1
+    },
+    "score-voice:6": {
+      "clip": "upload:e62880e9-0472-4d2c-bb16-23f615d4f8b3",
+      "volume": 1
+    },
+    "score-voice:0": {
+      "clip": "upload:cd24f96b-b5d4-473c-84f9-0e9544c7d2a9",
+      "volume": 1
+    },
+    "score-voice:1": {
+      "clip": "upload:b21359c7-a9b8-4f7d-a91d-ca8bfb82cd0f",
+      "volume": 1
+    },
+    "score-voice:2": {
+      "clip": "upload:79c22d01-9322-49dc-8416-bf4ce8d5e32f",
+      "volume": 1
+    },
+    "score-voice:3": {
+      "clip": "upload:f041f707-ac6b-4522-8ffb-b4d41582c894",
+      "volume": 1
+    },
+    "score-voice:4": {
+      "clip": "upload:ef82c716-1eb8-4658-b729-9ed10fc3a3fe",
+      "volume": 1
+    },
+    "score-voice:5": {
+      "clip": "upload:0d1e46a8-c5bf-4580-86b7-1a9c2a8b44f8",
+      "volume": 1
+    },
+    "score-voice:7": {
+      "clip": "upload:397dd2e8-9f7f-42ad-9545-26b54ac6d74b",
+      "volume": 1
+    },
+    "score-voice:8": {
+      "clip": "upload:87080afe-7714-4a09-9cc8-582a4537774f",
+      "volume": 1
+    },
+    "score-voice:9": {
+      "clip": "upload:4402c4ad-562d-47db-86de-9bf977bea2b7",
+      "volume": 1
+    },
+    "score-voice:10": {
+      "clip": "upload:34dcf000-7244-46d0-aae7-930b4a5a4cf3",
+      "volume": 1
+    },
+    "score-voice:point": {
+      "clip": "upload:131f0004-53eb-4932-9921-6f4a4ba85a99",
+      "volume": 1
+    },
+    "score-voice:precursor": {
+      "clip": "upload:f9dce159-3698-40ae-969d-007530aa4ae4",
+      "volume": 1,
+      "clips": [
+        "upload:f9dce159-3698-40ae-969d-007530aa4ae4"
+      ],
+      "shuffle": true
+    },
+    "trick:super-air": {
+      "clip": "upload:21d42bd1-d336-47d6-93c1-1458dd4fae77",
+      "volume": 1
+    },
+    "sfx:super-air": {
+      "clip": "upload:db5cae04-4979-480b-b945-05917f031bb1",
+      "volume": 1
+    },
+    "sound:/audio/actions/super-air-approach.mp3": {
+      "clip": "/audio/actions/super-air-approach.mp3",
+      "volume": 0.56
+    },
+    "sfx:orb-filling": {
+      "clip": "upload:31e3af39-ac2e-4e1e-8b30-f33f349f1e37",
+      "volume": 1,
+      "offsetSeconds": -0.2
+    },
+    "sound:/audio/extra/500-game-over-from-street-fighter-iii.mp3": {
+      "clip": "/audio/extra/500-game-over-from-street-fighter-iii.mp3",
+      "volume": 1,
+      "offsetSeconds": 1
+    },
+    "spin:360": {
+      "clip": "upload:1592e83a-a127-415c-9bd4-8fd8914a066f",
+      "volume": 1,
+      "offsetSeconds": 1
+    },
+    "spin:180": {
+      "clip": "upload:1592e83a-a127-415c-9bd4-8fd8914a066f",
+      "volume": 1,
+      "offsetSeconds": 1
+    },
+    "spin:900": {
+      "clip": "upload:a3232eaa-134f-4927-baa5-d1f1f8cae7e1",
+      "volume": 1,
+      "offsetSeconds": 1
+    },
+    "sfx:flowmeter-full": {
+      "clip": "upload:6e831e69-32bb-48d0-bd52-442c037d55b4",
+      "volume": 1
+    },
+    "sfx:use-super-air": {
+      "clip": "upload:3b6a51e7-64fc-4af3-9a0a-c7b35eb94216",
+      "volume": 1
+    },
+    "trick:kickflip-indy": {
+      "clip": "upload:58d3f8ba-b5a7-438b-9f1b-97d877653b58",
+      "volume": 1
+    },
+    "trick:superman": {
+      "clip": "upload:ef8db8c2-9b5f-4c20-8269-486880a727c8",
+      "volume": 1
+    },
+    "grab:nose": {
+      "clip": "upload:3482cb20-6c66-46e9-a0e6-3976b27e00f1",
+      "volume": 1
+    },
+    "grab:mute": {
+      "clip": "upload:9517ce43-60c7-414a-9a12-9ead0b01e87c",
+      "volume": 1
+    },
+    "grab:indy": {
+      "clip": "upload:58d3f8ba-b5a7-438b-9f1b-97d877653b58",
+      "volume": 1
+    },
+    "grab:stalefish": {
+      "clip": "upload:5fcb2a12-f40b-4079-9257-dd1654b86748",
+      "volume": 1
+    },
+    "grab:tail": {
+      "clip": "upload:b9632154-044a-49ea-9434-9227b0391a33",
+      "volume": 1
+    },
+    "grab:judo": {
+      "clip": "upload:10aeae81-3f5b-4fe4-9d73-f062116a3207",
+      "volume": 1
+    },
+    "grab:benihana": {
+      "clip": "upload:1556c58a-322f-4f68-b1b3-4e30dfc2197e",
+      "volume": 1
+    },
+    "grab:melon": {
+      "clip": "upload:96b4dea4-d642-4345-a6f3-f4f7dc6144dc",
+      "volume": 1
+    },
+    "grab:method": {
+      "clip": "upload:5b2643a6-bb31-4ea5-a8b3-d7d494429f18",
+      "volume": 1
+    },
+    "spin:1080": {
+      "clip": "upload:d670b0fe-82ef-428b-8d73-d1d9d5885ee1",
+      "volume": 1,
+      "offsetSeconds": -0.5
+    },
+    "air-rotation:540": {
+      "clip": "upload:922d29e1-25ac-4820-863d-ff62474eeab6",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "air-rotation:720": {
+      "clip": "upload:fd02255e-3557-47ce-bcf6-57dbdbcf2eac",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "air-rotation:900": {
+      "clip": "upload:a3232eaa-134f-4927-baa5-d1f1f8cae7e1",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "spin:1260": {
+      "clip": "upload:32710f58-86fa-4e69-8b25-7883f3618a00",
+      "volume": 1
+    },
+    "spin:1440": {
+      "clip": "upload:cb2371f4-ba38-4f15-8eba-a1f020d25cc2",
+      "volume": 1
+    },
+    "air-rotation:1080": {
+      "clip": "upload:e9172aa3-1c76-4a59-80c9-55d837ecac7f",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "air-rotation:1260": {
+      "clip": "upload:32710f58-86fa-4e69-8b25-7883f3618a00",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "air-rotation:1440": {
+      "clip": "upload:cb2371f4-ba38-4f15-8eba-a1f020d25cc2",
+      "volume": 1,
+      "offsetSeconds": 0
+    },
+    "map:arrival:skeleton-bay": {
+      "clip": "upload:85bd7829-5c9d-4afd-a761-e5f03f905ca0",
+      "volume": 1
+    },
+    "map:arrival:g-land": {
+      "clip": "upload:14fb9032-690f-46b6-ae39-813237457d0f",
+      "volume": 1
+    },
+    "map:arrival:nias": {
+      "clip": "upload:945ffd01-1eea-40b1-86ab-f8d9a7cf4bd9",
+      "volume": 1
+    },
+    "map:arrival:temae": {
+      "clip": "upload:d6a7be59-8ba7-4a1c-a6e3-fd09e697bb22",
+      "volume": 1
+    },
+    "map:arrival:sunset": {
+      "clip": "upload:42e1cf06-94ab-40ea-bc45-8fc4dc33729a",
+      "volume": 1
+    },
+    "map:arrival:pipeline": {
+      "clip": "upload:14faaa0b-cd3b-4d76-97ec-aaae1395e6f1",
+      "volume": 1
+    },
+    "map:arrival:waimea": {
+      "clip": "upload:d703ee28-f960-457b-9993-e1e5523831b5",
+      "volume": 1
+    },
+    "map:arrival:duranbah": {
+      "clip": "upload:5265b654-1a4f-4c22-981d-db86eaee7efa",
+      "volume": 1
+    },
+    "map:arrival:lowers": {
+      "clip": "upload:bca6bca8-0a15-4570-b97e-00b17df12e73",
+      "volume": 1
+    },
+    "map:arrival:macaronis": {
+      "clip": "upload:5fa6dd18-92ae-462b-821a-8c89d1f0dc34",
+      "volume": 1
+    }
+  },
+  "assets": {
+    "upload:016d48fa-ddff-420d-b1bf-2492f0e682a8": {
+      "id": "upload:016d48fa-ddff-420d-b1bf-2492f0e682a8",
+      "name": "YTDown.com_YouTube_Friends-from-Rio-Escravos-do-Jo-Da-Lata-_Media_oDYdYt4uzzE_006_128k.mp3",
+      "type": "audio/mpeg",
+      "size": 8152539,
+      "sha256": "95b4f5ff6df7dd101f8712037d8237bab846d7dcb4a9d6e3d61659df7ac0d57f",
+      "url": "/audio/user-library/95b4f5ff6df7dd101f8712037d8237bab846d7dcb4a9d6e3d61659df7ac0d57f.mp3"
+    },
+    "upload:080df401-81fb-4bb7-a205-bc2618541dcf": {
+      "id": "upload:080df401-81fb-4bb7-a205-bc2618541dcf",
+      "name": "YTDown.com_YouTube_Sirocco_Media_5Fn7AylHz44_009_128k (1).mp3",
+      "type": "audio/mpeg",
+      "size": 6290579,
+      "sha256": "67a0196a46f90d593d26446d626a0a993c59905e9869387149983b6a900eee59",
+      "url": "/audio/user-library/67a0196a46f90d593d26446d626a0a993c59905e9869387149983b6a900eee59.mp3"
+    },
+    "upload:1e4a6bfc-7df7-4986-a1bd-e616aebb4aa5": {
+      "id": "upload:1e4a6bfc-7df7-4986-a1bd-e616aebb4aa5",
+      "name": "a-i.mp3",
+      "type": "audio/mpeg",
+      "size": 19245,
+      "sha256": "7c19dddcef31fff1ab48acc16d6467f90d140e5115f622a43535aa48844d0d20",
+      "url": "/audio/user-library/7c19dddcef31fff1ab48acc16d6467f90d140e5115f622a43535aa48844d0d20.mp3"
+    },
+    "upload:3826bb11-b144-4ebd-9bee-5f439611494a": {
+      "id": "upload:3826bb11-b144-4ebd-9bee-5f439611494a",
+      "name": "bryant.mp3",
+      "type": "audio/mpeg",
+      "size": 25005,
+      "sha256": "bfe3cb04f4cfbadbfc5117f1df3fc610698cf89d539e794f1d5a71a37b767764",
+      "url": "/audio/user-library/bfe3cb04f4cfbadbfc5117f1df3fc610698cf89d539e794f1d5a71a37b767764.mp3"
+    },
+    "upload:3ac3e65a-db75-4a37-9cc6-92a9cb6dc112": {
+      "id": "upload:3ac3e65a-db75-4a37-9cc6-92a9cb6dc112",
+      "name": "485-versus-from-street-fighter-ii.mp3",
+      "type": "audio/mpeg",
+      "size": 215715,
+      "sha256": "3583923ab9a832f0d5901da3b75574102f72fd092957f128b5e5af7d4284c2c3",
+      "url": "/audio/user-library/3583923ab9a832f0d5901da3b75574102f72fd092957f128b5e5af7d4284c2c3.mp3"
+    },
+    "upload:3b6eb748-c004-43db-9426-93da3c9cb653": {
+      "id": "upload:3b6eb748-c004-43db-9426-93da3c9cb653",
+      "name": "YTDown.com_YouTube_Friends-from-Rio-Escravos-do-Jo-Da-Lata-_Media_oDYdYt4uzzE_006_128k (1).mp3",
+      "type": "audio/mpeg",
+      "size": 8152539,
+      "sha256": "95b4f5ff6df7dd101f8712037d8237bab846d7dcb4a9d6e3d61659df7ac0d57f",
+      "url": "/audio/user-library/95b4f5ff6df7dd101f8712037d8237bab846d7dcb4a9d6e3d61659df7ac0d57f.mp3"
+    },
+    "upload:3dfa26f5-4cbc-4ceb-a167-02b7921dc580": {
+      "id": "upload:3dfa26f5-4cbc-4ceb-a167-02b7921dc580",
+      "name": "GTA V 80's Pause Menu song (Slowed Reverbed)_ Take Me Back SUS original.mp3",
+      "type": "audio/mpeg",
+      "size": 8788449,
+      "sha256": "5dd33318c51526eae97ea032a3c49a140e412d9a38a9da2d65ca89a7f95fc67f",
+      "url": "/audio/user-library/5dd33318c51526eae97ea032a3c49a140e412d9a38a9da2d65ca89a7f95fc67f.mp3"
+    },
+    "upload:439da30f-d6fa-4e44-b90d-22dadf0748ee": {
+      "id": "upload:439da30f-d6fa-4e44-b90d-22dadf0748ee",
+      "name": "ewing.mp3",
+      "type": "audio/mpeg",
+      "size": 23853,
+      "sha256": "ab23a12ae4b3e5386c724fcc6c6de68b84920f345344706af18ed210963045dd",
+      "url": "/audio/user-library/ab23a12ae4b3e5386c724fcc6c6de68b84920f345344706af18ed210963045dd.mp3"
+    },
+    "upload:46bc0c90-7393-4507-be20-300cf741a561": {
+      "id": "upload:46bc0c90-7393-4507-be20-300cf741a561",
+      "name": "Judah Weston & IsoKeys - RA TA DIA (Official Music Video).mp3",
+      "type": "audio/mpeg",
+      "size": 6945277,
+      "sha256": "ff98f41265de7938d5e9f5812fd4dacfe966b41abaa38af562ca9a15415430fd",
+      "url": "/audio/user-library/ff98f41265de7938d5e9f5812fd4dacfe966b41abaa38af562ca9a15415430fd.mp3"
+    },
+    "upload:5d84bb95-f16c-4ca0-8027-aa428c56cb9a": {
+      "id": "upload:5d84bb95-f16c-4ca0-8027-aa428c56cb9a",
+      "name": "71-icon-popup-13.mp3",
+      "type": "audio/mpeg",
+      "size": 9850,
+      "sha256": "6ae71457c5ecf95a40e16cdf643f9af952d149d53a3b6e17b9b16021a4db9f2d",
+      "url": "/audio/user-library/6ae71457c5ecf95a40e16cdf643f9af952d149d53a3b6e17b9b16021a4db9f2d.mp3"
+    },
+    "upload:6f92d8e8-be1a-4593-9294-37a2612dc247": {
+      "id": "upload:6f92d8e8-be1a-4593-9294-37a2612dc247",
+      "name": "YTDown.com_YouTube_Foto-Viva-Nicola-Conte-Remix_Media_mYww8fnPW34_009_128k (1).mp3",
+      "type": "audio/mpeg",
+      "size": 10289073,
+      "sha256": "a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b",
+      "url": "/audio/user-library/a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b.mp3"
+    },
+    "upload:797a764a-3b76-4125-a2d6-7fb9c789866e": {
+      "id": "upload:797a764a-3b76-4125-a2d6-7fb9c789866e",
+      "name": "Grand Theft Auto [GTA] V - Original Loading Screen Music Theme.mp3",
+      "type": "audio/mpeg",
+      "size": 10265151,
+      "sha256": "4b479da588fa5af0c793cff1c5c7bc2b63c1587856788799c9ee603d75d70d8f",
+      "url": "/audio/user-library/4b479da588fa5af0c793cff1c5c7bc2b63c1587856788799c9ee603d75d70d8f.mp3"
+    },
+    "upload:82360904-8b59-45e8-9efb-499a23663c0d": {
+      "id": "upload:82360904-8b59-45e8-9efb-499a23663c0d",
+      "name": "29-015-bank-0019-01-000f003c.mp3",
+      "type": "audio/mpeg",
+      "size": 28991,
+      "sha256": "6daf2e86117e1ff368c3fda374ff8e6bd002a76b4ec61b1f7ba6ec35caf27652",
+      "url": "/audio/user-library/6daf2e86117e1ff368c3fda374ff8e6bd002a76b4ec61b1f7ba6ec35caf27652.mp3"
+    },
+    "upload:8c9574a1-818a-4aba-97af-e140a00c6b48": {
+      "id": "upload:8c9574a1-818a-4aba-97af-e140a00c6b48",
+      "name": "YTDown.com_YouTube_Sirocco_Media_5Fn7AylHz44_009_128k.mp3",
+      "type": "audio/mpeg",
+      "size": 6290579,
+      "sha256": "67a0196a46f90d593d26446d626a0a993c59905e9869387149983b6a900eee59",
+      "url": "/audio/user-library/67a0196a46f90d593d26446d626a0a993c59905e9869387149983b6a900eee59.mp3"
+    },
+    "upload:90fcf7e3-0317-4c9f-8eab-9e916b9f7e7e": {
+      "id": "upload:90fcf7e3-0317-4c9f-8eab-9e916b9f7e7e",
+      "name": "slater.mp3",
+      "type": "audio/mpeg",
+      "size": 25005,
+      "sha256": "d88b3bb12015bbddec64061ca4b510cd1d7c9f5d9da08ab97dbec11373e08e8b",
+      "url": "/audio/user-library/d88b3bb12015bbddec64061ca4b510cd1d7c9f5d9da08ab97dbec11373e08e8b.mp3"
+    },
+    "upload:a47f5b29-62e6-4a1a-bccb-6bc3cf4e63dc": {
+      "id": "upload:a47f5b29-62e6-4a1a-bccb-6bc3cf4e63dc",
+      "name": "shogun-burning-town.mp3",
+      "type": "audio/mpeg",
+      "size": 485145,
+      "sha256": "6c8f29ea2c2525f07034d7a90a33741f31ec9a1a75c21ef21ce841a30259deef",
+      "url": "/audio/user-library/6c8f29ea2c2525f07034d7a90a33741f31ec9a1a75c21ef21ce841a30259deef.mp3"
+    },
+    "upload:a580c604-cf3d-4ba4-ba08-969141ae3391": {
+      "id": "upload:a580c604-cf3d-4ba4-ba08-969141ae3391",
+      "name": "263-017-bank-0021-01-002c0024.mp3",
+      "type": "audio/mpeg",
+      "size": 39882,
+      "sha256": "6cc1509146a41acb2ff3ed45fbacf1a5f256b25e6ee17c6598c81d6395daa7dc",
+      "url": "/audio/user-library/6cc1509146a41acb2ff3ed45fbacf1a5f256b25e6ee17c6598c81d6395daa7dc.mp3"
+    },
+    "upload:b67f3554-f052-4ced-9bba-16fe69544e89": {
+      "id": "upload:b67f3554-f052-4ced-9bba-16fe69544e89",
+      "name": "medina.mp3",
+      "type": "audio/mpeg",
+      "size": 25005,
+      "sha256": "833888254e5b0b32e0d5d21c8469dc08c428f2260da334188c6eb7653b54ae07",
+      "url": "/audio/user-library/833888254e5b0b32e0d5d21c8469dc08c428f2260da334188c6eb7653b54ae07.mp3"
+    },
+    "upload:b8fee20b-1369-4234-807a-70a2ef9d896a": {
+      "id": "upload:b8fee20b-1369-4234-807a-70a2ef9d896a",
+      "name": "YTDown.com_YouTube_Foto-Viva-Nicola-Conte-Remix_Media_mYww8fnPW34_009_128k.mp3",
+      "type": "audio/mpeg",
+      "size": 10289073,
+      "sha256": "a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b",
+      "url": "/audio/user-library/a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b.mp3"
+    },
+    "upload:bb5dad2e-152b-4eaf-8bdd-e4b35dbfcead": {
+      "id": "upload:bb5dad2e-152b-4eaf-8bdd-e4b35dbfcead",
+      "name": "YTDown.com_YouTube_Pearl-Jam-W-M-A-Official-Visualizer_Media_K1NcoxzNgbM_009_128k.mp3",
+      "type": "audio/mpeg",
+      "size": 8201130,
+      "sha256": "9e40ee1e2c89b943fdb3c63cc8479406d4ec5cd6afad12d7d94d3a3765391717",
+      "url": "/audio/user-library/9e40ee1e2c89b943fdb3c63cc8479406d4ec5cd6afad12d7d94d3a3765391717.mp3"
+    },
+    "upload:d909198a-30a6-42d3-9214-c1d6ee3f0ab8": {
+      "id": "upload:d909198a-30a6-42d3-9214-c1d6ee3f0ab8",
+      "name": "mamiya.mp3",
+      "type": "audio/mpeg",
+      "size": 25005,
+      "sha256": "badca81b0a021aa7fe384a7b2511a568245f3a409e32500b32a85b7e6dc6c7be",
+      "url": "/audio/user-library/badca81b0a021aa7fe384a7b2511a568245f3a409e32500b32a85b7e6dc6c7be.mp3"
+    },
+    "upload:de3a473f-81eb-481b-b517-b93dc617ebe8": {
+      "id": "upload:de3a473f-81eb-481b-b517-b93dc617ebe8",
+      "name": "485-versus-from-street-fighter-ii.mp3",
+      "type": "audio/mpeg",
+      "size": 215715,
+      "sha256": "3583923ab9a832f0d5901da3b75574102f72fd092957f128b5e5af7d4284c2c3",
+      "url": "/audio/user-library/3583923ab9a832f0d5901da3b75574102f72fd092957f128b5e5af7d4284c2c3.mp3"
+    },
+    "upload:e28c060c-3b41-4185-821d-78f3ae31c9d8": {
+      "id": "upload:e28c060c-3b41-4185-821d-78f3ae31c9d8",
+      "name": "curren.mp3",
+      "type": "audio/mpeg",
+      "size": 25005,
+      "sha256": "11c262487b75d7483a00e3e553cb3096d61d112a32b0463e8bfc31bc8bc9cdb1",
+      "url": "/audio/user-library/11c262487b75d7483a00e3e553cb3096d61d112a32b0463e8bfc31bc8bc9cdb1.mp3"
+    },
+    "upload:ea9842d4-ac2d-400d-b431-3ac0f1dc65af": {
+      "id": "upload:ea9842d4-ac2d-400d-b431-3ac0f1dc65af",
+      "name": "henry.mp3",
+      "type": "audio/mpeg",
+      "size": 23853,
+      "sha256": "ad867c1cb45d8fdcfd9a44097d36d25da1b94b559928c86cd5cef66aa0b083d5",
+      "url": "/audio/user-library/ad867c1cb45d8fdcfd9a44097d36d25da1b94b559928c86cd5cef66aa0b083d5.mp3"
+    },
+    "upload:eaafbbc6-5bd9-4b6f-9327-4c4773c1f6d0": {
+      "id": "upload:eaafbbc6-5bd9-4b6f-9327-4c4773c1f6d0",
+      "name": "YTDown.com_YouTube_Foto-Viva-Nicola-Conte-Remix_Media_mYww8fnPW34_009_128k (2).mp3",
+      "type": "audio/mpeg",
+      "size": 10289073,
+      "sha256": "a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b",
+      "url": "/audio/user-library/a0717b2ff39ef9dc9801144b70ba180ec394563e6e369db85ccd5153bc94311b.mp3"
+    },
+    "upload:video-e29a2c1e-18c6-4a8c-960d-ca0418e227da": {
+      "id": "upload:video-e29a2c1e-18c6-4a8c-960d-ca0418e227da",
+      "name": "raw irons.mp4",
+      "type": "video/mp4",
+      "size": 701581979,
+      "sha256": "05e1b2cc986de40cf33726be17d67454ecb2f14462cd0250326b6b337761ffc9",
+      "url": "/audio/user-library/05e1b2cc986de40cf33726be17d67454ecb2f14462cd0250326b6b337761ffc9.mp4"
+    },
+    "upload:video-1787c5d7-e378-40cd-89e5-45638080ebc0": {
+      "id": "upload:video-1787c5d7-e378-40cd-89e5-45638080ebc0",
+      "name": "magnaplasm.mp4",
+      "type": "video/mp4",
+      "size": 16178191,
+      "sha256": "3c5fc03c31371b833aa0f1b0a7839265c0e85af91dc96fee58e02e4f6f20883b",
+      "url": "/audio/user-library/3c5fc03c31371b833aa0f1b0a7839265c0e85af91dc96fee58e02e4f6f20883b.mp4"
+    },
+    "upload:video-0bb6d346-d1b0-4a3a-834f-33920b8f4ac4": {
+      "id": "upload:video-0bb6d346-d1b0-4a3a-834f-33920b8f4ac4",
+      "name": "Kelly Slater in black and white full length movie.mp4",
+      "type": "video/mp4",
+      "size": 741307547,
+      "sha256": "e4452724f8db74287b876955db715152d8c1d94ef07cc5e06253e1d379ce5664",
+      "url": "/audio/user-library/e4452724f8db74287b876955db715152d8c1d94ef07cc5e06253e1d379ce5664.mp4"
+    },
+    "upload:video-ae4a5bf7-190d-4237-b8a2-651469f2a10e": {
+      "id": "upload:video-ae4a5bf7-190d-4237-b8a2-651469f2a10e",
+      "name": "raw irons.mp4",
+      "type": "video/mp4",
+      "size": 701581979,
+      "sha256": "05e1b2cc986de40cf33726be17d67454ecb2f14462cd0250326b6b337761ffc9",
+      "url": "/audio/user-library/05e1b2cc986de40cf33726be17d67454ecb2f14462cd0250326b6b337761ffc9.mp4"
+    },
+    "upload:video-62376f67-0937-48ef-b98b-09e2ed3870cf": {
+      "id": "upload:video-62376f67-0937-48ef-b98b-09e2ed3870cf",
+      "name": "magnaplasm.mp4",
+      "type": "video/mp4",
+      "size": 16178191,
+      "sha256": "3c5fc03c31371b833aa0f1b0a7839265c0e85af91dc96fee58e02e4f6f20883b",
+      "url": "/audio/user-library/3c5fc03c31371b833aa0f1b0a7839265c0e85af91dc96fee58e02e4f6f20883b.mp4"
+    },
+    "upload:video-5375a6d0-a564-4223-b347-7a0592ea5839": {
+      "id": "upload:video-5375a6d0-a564-4223-b347-7a0592ea5839",
+      "name": "Kelly Slater in black and white full length movie.mp4",
+      "type": "video/mp4",
+      "size": 741307547,
+      "sha256": "e4452724f8db74287b876955db715152d8c1d94ef07cc5e06253e1d379ce5664",
+      "url": "/audio/user-library/e4452724f8db74287b876955db715152d8c1d94ef07cc5e06253e1d379ce5664.mp4"
+    },
+    "upload:2467f5ea-34a1-42c5-a064-016ca186b91a": {
+      "id": "upload:2467f5ea-34a1-42c5-a064-016ca186b91a",
+      "name": "8-triumph-ranking-display.mp3",
+      "type": "audio/mpeg",
+      "size": 620667,
+      "sha256": "0e1ce7dc2eb2bffa63cdd6f0d235bac8ff3840cc6d463171639d86da95316ad4",
+      "url": "/audio/user-library/0e1ce7dc2eb2bffa63cdd6f0d235bac8ff3840cc6d463171639d86da95316ad4.mp3"
+    },
+    "upload:289e0b90-c211-43ac-9a0f-89a568f342f1": {
+      "id": "upload:289e0b90-c211-43ac-9a0f-89a568f342f1",
+      "name": "33-ranking-display.mp3",
+      "type": "audio/mpeg",
+      "size": 65767,
+      "sha256": "47b76e3bb4346181eff7aca1314f2875d4794a958681bad7d300d8c2d417a752",
+      "url": "/audio/user-library/47b76e3bb4346181eff7aca1314f2875d4794a958681bad7d300d8c2d417a752.mp3"
+    },
+    "upload:ea917e8c-1ad6-4402-8b1b-be52e7447bf0": {
+      "id": "upload:ea917e8c-1ad6-4402-8b1b-be52e7447bf0",
+      "name": "8-triumph-ranking-display.mp3",
+      "type": "audio/mpeg",
+      "size": 620667,
+      "sha256": "0e1ce7dc2eb2bffa63cdd6f0d235bac8ff3840cc6d463171639d86da95316ad4",
+      "url": "/audio/user-library/0e1ce7dc2eb2bffa63cdd6f0d235bac8ff3840cc6d463171639d86da95316ad4.mp3"
+    },
+    "upload:f664cf14-120f-4950-b828-c3135026e712": {
+      "id": "upload:f664cf14-120f-4950-b828-c3135026e712",
+      "name": "40-ranking-display-2.mp3",
+      "type": "audio/mpeg",
+      "size": 124750,
+      "sha256": "4fea9de073ddb663aeea8cdf539b30c879a732ea1fa2f14b0ca3325c49ee5cec",
+      "url": "/audio/user-library/4fea9de073ddb663aeea8cdf539b30c879a732ea1fa2f14b0ca3325c49ee5cec.mp3"
+    },
+    "upload:56f1fe19-7ebf-4999-a2e4-e2c7e4df362f": {
+      "id": "upload:56f1fe19-7ebf-4999-a2e4-e2c7e4df362f",
+      "name": "39-ranking-display-1.mp3",
+      "type": "audio/mpeg",
+      "size": 363653,
+      "sha256": "d04afcacf492678ed977593c286fee023424fb9fc0c94bfdc62d1f26c294f3af",
+      "url": "/audio/user-library/d04afcacf492678ed977593c286fee023424fb9fc0c94bfdc62d1f26c294f3af.mp3"
+    },
+    "upload:da7fbcc8-41af-49ea-be0a-7641fd251364": {
+      "id": "upload:da7fbcc8-41af-49ea-be0a-7641fd251364",
+      "name": "61-ranking-display.mp3",
+      "type": "audio/mpeg",
+      "size": 129758,
+      "sha256": "3cb79708c01148a96bb73856bceec1ed4cf710270e86d027405648b1529366ed",
+      "url": "/audio/user-library/3cb79708c01148a96bb73856bceec1ed4cf710270e86d027405648b1529366ed.mp3"
+    },
+    "upload:922d29e1-25ac-4820-863d-ff62474eeab6": {
+      "id": "upload:922d29e1-25ac-4820-863d-ff62474eeab6",
+      "name": "5-40.mp3",
+      "type": "audio/mpeg",
+      "size": 29613,
+      "sha256": "0b5097d260c5d6fa0bda6cd8b17202297255d67407565c24774ea0047c3d82f8",
+      "url": "/audio/user-library/0b5097d260c5d6fa0bda6cd8b17202297255d67407565c24774ea0047c3d82f8.mp3"
+    },
+    "upload:fd02255e-3557-47ce-bcf6-57dbdbcf2eac": {
+      "id": "upload:fd02255e-3557-47ce-bcf6-57dbdbcf2eac",
+      "name": "7-20.mp3",
+      "type": "audio/mpeg",
+      "size": 29613,
+      "sha256": "e6991dc716f3c709e4c36e28e155e6baa4d22a6801b885d294041b64e38b3992",
+      "url": "/audio/user-library/e6991dc716f3c709e4c36e28e155e6baa4d22a6801b885d294041b64e38b3992.mp3"
+    },
+    "upload:a3232eaa-134f-4927-baa5-d1f1f8cae7e1": {
+      "id": "upload:a3232eaa-134f-4927-baa5-d1f1f8cae7e1",
+      "name": "900.mp3",
+      "type": "audio/mpeg",
+      "size": 29613,
+      "sha256": "72e22d020bdf8b56b4f690e4e3a23343c56e7539b6ee157f911933a594e54028",
+      "url": "/audio/user-library/72e22d020bdf8b56b4f690e4e3a23343c56e7539b6ee157f911933a594e54028.mp3"
+    },
+    "upload:2116d76e-d5bf-4f3c-a72a-eba707ca3e6c": {
+      "id": "upload:2116d76e-d5bf-4f3c-a72a-eba707ca3e6c",
+      "name": "back-flip.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "c6fd47a6de3ac75dd888f916b584cf93bfd7c37a20ebcbc419b42980874033e8",
+      "url": "/audio/user-library/c6fd47a6de3ac75dd888f916b584cf93bfd7c37a20ebcbc419b42980874033e8.mp3"
+    },
+    "upload:eea258ad-f284-4fbf-ab3c-22919184d9a7": {
+      "id": "upload:eea258ad-f284-4fbf-ab3c-22919184d9a7",
+      "name": "christ-air.mp3",
+      "type": "audio/mpeg",
+      "size": 28077,
+      "sha256": "d4daebf1216eaf9dc90dcce187aa8a4c26241c528b056805fed1abfaf59a176e",
+      "url": "/audio/user-library/d4daebf1216eaf9dc90dcce187aa8a4c26241c528b056805fed1abfaf59a176e.mp3"
+    },
+    "upload:b91d5ab8-588b-4790-9acc-2585d95389da": {
+      "id": "upload:b91d5ab8-588b-4790-9acc-2585d95389da",
+      "name": "madonna.mp3",
+      "type": "audio/mpeg",
+      "size": 26157,
+      "sha256": "4082826fbf8b7fe4dc2f73191c62cac711010a5e2e4461d20ec1bd0d8e6384dc",
+      "url": "/audio/user-library/4082826fbf8b7fe4dc2f73191c62cac711010a5e2e4461d20ec1bd0d8e6384dc.mp3"
+    },
+    "upload:aae8ade0-2cb2-48e5-bf5d-5c443e64a49d": {
+      "id": "upload:aae8ade0-2cb2-48e5-bf5d-5c443e64a49d",
+      "name": "mctwist.mp3",
+      "type": "audio/mpeg",
+      "size": 26157,
+      "sha256": "8809c06df0645099582cfd8696427958e40e55270c3699152f09e3058ae1f75f",
+      "url": "/audio/user-library/8809c06df0645099582cfd8696427958e40e55270c3699152f09e3058ae1f75f.mp3"
+    },
+    "upload:0a5adf4b-626b-4168-b8c1-375eadf95339": {
+      "id": "upload:0a5adf4b-626b-4168-b8c1-375eadf95339",
+      "name": "rodeo.mp3",
+      "type": "audio/mpeg",
+      "size": 23853,
+      "sha256": "8f706325b341f4a2cefdf24ed2a55b089cf271821d69bde7699592ded4cdbf39",
+      "url": "/audio/user-library/8f706325b341f4a2cefdf24ed2a55b089cf271821d69bde7699592ded4cdbf39.mp3"
+    },
+    "upload:b3b80dcd-0fe1-429a-8b3e-c2b96f57ee70": {
+      "id": "upload:b3b80dcd-0fe1-429a-8b3e-c2b96f57ee70",
+      "name": "shove-it.mp3",
+      "type": "audio/mpeg",
+      "size": 26925,
+      "sha256": "ee174625747f11a8deea3be4e7e453623f89184935562246b9d2faca887fef85",
+      "url": "/audio/user-library/ee174625747f11a8deea3be4e7e453623f89184935562246b9d2faca887fef85.mp3"
+    },
+    "upload:21d42bd1-d336-47d6-93c1-1458dd4fae77": {
+      "id": "upload:21d42bd1-d336-47d6-93c1-1458dd4fae77",
+      "name": "super-air.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "d545caa7a079828a2dbb7dc9149d5ceb8cbc9d854080b71e7564863f407ee815",
+      "url": "/audio/user-library/d545caa7a079828a2dbb7dc9149d5ceb8cbc9d854080b71e7564863f407ee815.mp3"
+    },
+    "upload:ef8db8c2-9b5f-4c20-8269-486880a727c8": {
+      "id": "upload:ef8db8c2-9b5f-4c20-8269-486880a727c8",
+      "name": "superman.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "23e7cf4d16a30468ee33223bbf9bbeab0fbba275024d438fd19ffde7270199d2",
+      "url": "/audio/user-library/23e7cf4d16a30468ee33223bbf9bbeab0fbba275024d438fd19ffde7270199d2.mp3"
+    },
+    "upload:77f1fa5e-3207-49e0-acc1-7c00c8351935": {
+      "id": "upload:77f1fa5e-3207-49e0-acc1-7c00c8351935",
+      "name": "eight.mp3",
+      "type": "audio/mpeg",
+      "size": 23085,
+      "sha256": "75ff0d6eea45b304b710cbb0d28b6ea9a90e9482805dcfdf587856e8c5cddffe",
+      "url": "/audio/user-library/75ff0d6eea45b304b710cbb0d28b6ea9a90e9482805dcfdf587856e8c5cddffe.mp3"
+    },
+    "upload:19abe1fc-33d1-44c1-89ad-1351f2fa313d": {
+      "id": "upload:19abe1fc-33d1-44c1-89ad-1351f2fa313d",
+      "name": "five.mp3",
+      "type": "audio/mpeg",
+      "size": 21933,
+      "sha256": "3b01680f6146c9f16cde9b5f273ceeb850b8a0b360d3affebfc01d8949bd2d22",
+      "url": "/audio/user-library/3b01680f6146c9f16cde9b5f273ceeb850b8a0b360d3affebfc01d8949bd2d22.mp3"
+    },
+    "upload:3e12be02-9bae-4f2c-a602-78680ecf95b3": {
+      "id": "upload:3e12be02-9bae-4f2c-a602-78680ecf95b3",
+      "name": "four.mp3",
+      "type": "audio/mpeg",
+      "size": 21933,
+      "sha256": "fe56795839465a562cdd867780848930f14c781f333fc9d1fef254a7bb483b0c",
+      "url": "/audio/user-library/fe56795839465a562cdd867780848930f14c781f333fc9d1fef254a7bb483b0c.mp3"
+    },
+    "upload:7e58e40e-f79f-4bf9-bfd5-8a270ff462c5": {
+      "id": "upload:7e58e40e-f79f-4bf9-bfd5-8a270ff462c5",
+      "name": "its-a-ten-wow-holy-crap-this-guy-is-rip-ping-today.mp3",
+      "type": "audio/mpeg",
+      "size": 63405,
+      "sha256": "01c0b595c8520947ed3354d85534c18dac587c2a48c3c371e902f07885e51b2a",
+      "url": "/audio/user-library/01c0b595c8520947ed3354d85534c18dac587c2a48c3c371e902f07885e51b2a.mp3"
+    },
+    "upload:e1e4e0f9-07f8-40e4-9d88-681483bc29a1": {
+      "id": "upload:e1e4e0f9-07f8-40e4-9d88-681483bc29a1",
+      "name": "nine.mp3",
+      "type": "audio/mpeg",
+      "size": 21933,
+      "sha256": "f7bb5226ab0162736650ad450c15eb9ee9b1201d36ea3257e41c27e1202b264f",
+      "url": "/audio/user-library/f7bb5226ab0162736650ad450c15eb9ee9b1201d36ea3257e41c27e1202b264f.mp3"
+    },
+    "upload:bfe7baff-a629-485b-b85b-cb1ebe427b55": {
+      "id": "upload:bfe7baff-a629-485b-b85b-cb1ebe427b55",
+      "name": "one.mp3",
+      "type": "audio/mpeg",
+      "size": 20397,
+      "sha256": "db1f793fa6d3fb59da70360eed452764a65e610c5b7dc3e493ff54c252f46636",
+      "url": "/audio/user-library/db1f793fa6d3fb59da70360eed452764a65e610c5b7dc3e493ff54c252f46636.mp3"
+    },
+    "upload:b35329f2-cd4a-4375-8e08-31c436295ab3": {
+      "id": "upload:b35329f2-cd4a-4375-8e08-31c436295ab3",
+      "name": "point.mp3",
+      "type": "audio/mpeg",
+      "size": 23853,
+      "sha256": "16b78aedc91acd1bbfd4fefce0af26c3e89459066cba4b0db51b892592464665",
+      "url": "/audio/user-library/16b78aedc91acd1bbfd4fefce0af26c3e89459066cba4b0db51b892592464665.mp3"
+    },
+    "upload:f9dce159-3698-40ae-969d-007530aa4ae4": {
+      "id": "upload:f9dce159-3698-40ae-969d-007530aa4ae4",
+      "name": "scores-for-the-last-wave-are-dropping-in-now-i-think-the-judges-did-a-good-job-with-this-one-its-a.mp3",
+      "type": "audio/mpeg",
+      "size": 116397,
+      "sha256": "b73417a289f367ecc48c5a98a1fb1dccbe6d56e4af9d3b3453f7e375165532d7",
+      "url": "/audio/user-library/b73417a289f367ecc48c5a98a1fb1dccbe6d56e4af9d3b3453f7e375165532d7.mp3"
+    },
+    "upload:7fb68670-87fd-43f7-8271-19c9e5f2d636": {
+      "id": "upload:7fb68670-87fd-43f7-8271-19c9e5f2d636",
+      "name": "seven.mp3",
+      "type": "audio/mpeg",
+      "size": 23085,
+      "sha256": "9b90f40c4ec44d3a6c17833253b9d2418236cb67747368c5e10ca91c5a667f92",
+      "url": "/audio/user-library/9b90f40c4ec44d3a6c17833253b9d2418236cb67747368c5e10ca91c5a667f92.mp3"
+    },
+    "upload:1fc8cc7b-c02f-4586-8c58-ffaec890dac8": {
+      "id": "upload:1fc8cc7b-c02f-4586-8c58-ffaec890dac8",
+      "name": "six.mp3",
+      "type": "audio/mpeg",
+      "size": 20397,
+      "sha256": "961263483805cd370c2d356399c28ce7c615cf1ca9294f1ecb385255bde4c239",
+      "url": "/audio/user-library/961263483805cd370c2d356399c28ce7c615cf1ca9294f1ecb385255bde4c239.mp3"
+    },
+    "upload:21801d83-ad0d-41d2-a5d0-290bd5349c67": {
+      "id": "upload:21801d83-ad0d-41d2-a5d0-290bd5349c67",
+      "name": "three.mp3",
+      "type": "audio/mpeg",
+      "size": 23085,
+      "sha256": "6ae93b65043f54866062cd809e3c35cc510af9c9a0844d3858b178f538ace340",
+      "url": "/audio/user-library/6ae93b65043f54866062cd809e3c35cc510af9c9a0844d3858b178f538ace340.mp3"
+    },
+    "upload:da00dab1-32b6-4f76-baf8-bcacdd53e5cd": {
+      "id": "upload:da00dab1-32b6-4f76-baf8-bcacdd53e5cd",
+      "name": "two (1).mp3",
+      "type": "audio/mpeg",
+      "size": 20397,
+      "sha256": "4dba8a963ccdc639e03b3d74aaed5a571ce7a39868af8c5003f708a0ab0f11e2",
+      "url": "/audio/user-library/4dba8a963ccdc639e03b3d74aaed5a571ce7a39868af8c5003f708a0ab0f11e2.mp3"
+    },
+    "upload:1e1da73a-9faa-407c-879c-978a6954c9e0": {
+      "id": "upload:1e1da73a-9faa-407c-879c-978a6954c9e0",
+      "name": "ten.mp3",
+      "type": "audio/mpeg",
+      "size": 20397,
+      "sha256": "b09856aa49e47fab42b4b5bc3e34caf9e7325988d9cadab7b3c36fbb55b64e9b",
+      "url": "/audio/user-library/b09856aa49e47fab42b4b5bc3e34caf9e7325988d9cadab7b3c36fbb55b64e9b.mp3"
+    },
+    "upload:e2be7b2c-b866-4954-87c5-83349d514c81": {
+      "id": "upload:e2be7b2c-b866-4954-87c5-83349d514c81",
+      "name": "zero.mp3",
+      "type": "audio/mpeg",
+      "size": 21933,
+      "sha256": "814a4ddb5d2cef98e8cbb6111c838ea1f8011dda15f28875e211825de7c9a878",
+      "url": "/audio/user-library/814a4ddb5d2cef98e8cbb6111c838ea1f8011dda15f28875e211825de7c9a878.mp3"
+    },
+    "upload:87080afe-7714-4a09-9cc8-582a4537774f": {
+      "id": "upload:87080afe-7714-4a09-9cc8-582a4537774f",
+      "name": "eightx.mp3",
+      "type": "audio/mpeg",
+      "size": 6783,
+      "sha256": "48ee64a5b13815166b56cd12b600370e411ae6fd5de50c457a93282cb9e9d898",
+      "url": "/audio/user-library/48ee64a5b13815166b56cd12b600370e411ae6fd5de50c457a93282cb9e9d898.mp3"
+    },
+    "upload:0d1e46a8-c5bf-4580-86b7-1a9c2a8b44f8": {
+      "id": "upload:0d1e46a8-c5bf-4580-86b7-1a9c2a8b44f8",
+      "name": "fivex.mp3",
+      "type": "audio/mpeg",
+      "size": 11166,
+      "sha256": "1b53e6e5e6dbd7bc9c38cb4602828e594cf91f8cd333d2d445d333ac4e7e9263",
+      "url": "/audio/user-library/1b53e6e5e6dbd7bc9c38cb4602828e594cf91f8cd333d2d445d333ac4e7e9263.mp3"
+    },
+    "upload:ef82c716-1eb8-4658-b729-9ed10fc3a3fe": {
+      "id": "upload:ef82c716-1eb8-4658-b729-9ed10fc3a3fe",
+      "name": "fourx.mp3",
+      "type": "audio/mpeg",
+      "size": 7723,
+      "sha256": "4bdfea74cae3983602a54bb54c24f980729bd39d50d27a382891b9bd313f474b",
+      "url": "/audio/user-library/4bdfea74cae3983602a54bb54c24f980729bd39d50d27a382891b9bd313f474b.mp3"
+    },
+    "upload:4402c4ad-562d-47db-86de-9bf977bea2b7": {
+      "id": "upload:4402c4ad-562d-47db-86de-9bf977bea2b7",
+      "name": "ninex.mp3",
+      "type": "audio/mpeg",
+      "size": 8299,
+      "sha256": "b7ff72492633c90d31d962ff1cc7e13a43b5b5d5a86fc15a1383106ab0b31f91",
+      "url": "/audio/user-library/b7ff72492633c90d31d962ff1cc7e13a43b5b5d5a86fc15a1383106ab0b31f91.mp3"
+    },
+    "upload:b21359c7-a9b8-4f7d-a91d-ca8bfb82cd0f": {
+      "id": "upload:b21359c7-a9b8-4f7d-a91d-ca8bfb82cd0f",
+      "name": "onex.mp3",
+      "type": "audio/mpeg",
+      "size": 6785,
+      "sha256": "937e570902f2e63529c1de04e0f88056739210c02e0100216a6b869721039128",
+      "url": "/audio/user-library/937e570902f2e63529c1de04e0f88056739210c02e0100216a6b869721039128.mp3"
+    },
+    "upload:131f0004-53eb-4932-9921-6f4a4ba85a99": {
+      "id": "upload:131f0004-53eb-4932-9921-6f4a4ba85a99",
+      "name": "pointx.mp3",
+      "type": "audio/mpeg",
+      "size": 7018,
+      "sha256": "2e4ed41485165a9d868ef028243249f3516821602e56e3bdc76dd13977b0847c",
+      "url": "/audio/user-library/2e4ed41485165a9d868ef028243249f3516821602e56e3bdc76dd13977b0847c.mp3"
+    },
+    "upload:397dd2e8-9f7f-42ad-9545-26b54ac6d74b": {
+      "id": "upload:397dd2e8-9f7f-42ad-9545-26b54ac6d74b",
+      "name": "sevenx.mp3",
+      "type": "audio/mpeg",
+      "size": 9498,
+      "sha256": "47f017f437a232208b7b610b94be5e1f76adecf0665ce7b28e152878e339d623",
+      "url": "/audio/user-library/47f017f437a232208b7b610b94be5e1f76adecf0665ce7b28e152878e339d623.mp3"
+    },
+    "upload:e62880e9-0472-4d2c-bb16-23f615d4f8b3": {
+      "id": "upload:e62880e9-0472-4d2c-bb16-23f615d4f8b3",
+      "name": "sixx.mp3",
+      "type": "audio/mpeg",
+      "size": 9027,
+      "sha256": "8392d2d1c766e6bc0de31ec4372e8b8793378a7f6adf2344a7270c4a88261137",
+      "url": "/audio/user-library/8392d2d1c766e6bc0de31ec4372e8b8793378a7f6adf2344a7270c4a88261137.mp3"
+    },
+    "upload:34dcf000-7244-46d0-aae7-930b4a5a4cf3": {
+      "id": "upload:34dcf000-7244-46d0-aae7-930b4a5a4cf3",
+      "name": "tenx.mp3",
+      "type": "audio/mpeg",
+      "size": 7017,
+      "sha256": "7b36b10a9c06f2814ad024ccc1a0cacbb538352e22d4c4bab14d6066778a4954",
+      "url": "/audio/user-library/7b36b10a9c06f2814ad024ccc1a0cacbb538352e22d4c4bab14d6066778a4954.mp3"
+    },
+    "upload:f041f707-ac6b-4522-8ffb-b4d41582c894": {
+      "id": "upload:f041f707-ac6b-4522-8ffb-b4d41582c894",
+      "name": "threex.mp3",
+      "type": "audio/mpeg",
+      "size": 8845,
+      "sha256": "0991ffae05b0dc1c9a8af9c1416041af4bf86480b2e5330341fb8cffa3c61903",
+      "url": "/audio/user-library/0991ffae05b0dc1c9a8af9c1416041af4bf86480b2e5330341fb8cffa3c61903.mp3"
+    },
+    "upload:79c22d01-9322-49dc-8416-bf4ce8d5e32f": {
+      "id": "upload:79c22d01-9322-49dc-8416-bf4ce8d5e32f",
+      "name": "twox.mp3",
+      "type": "audio/mpeg",
+      "size": 7230,
+      "sha256": "280ee772a14afd1ac6bd898a26472691866d2501bc0d7f38aad49b429712f2cd",
+      "url": "/audio/user-library/280ee772a14afd1ac6bd898a26472691866d2501bc0d7f38aad49b429712f2cd.mp3"
+    },
+    "upload:cd24f96b-b5d4-473c-84f9-0e9544c7d2a9": {
+      "id": "upload:cd24f96b-b5d4-473c-84f9-0e9544c7d2a9",
+      "name": "zerox.mp3",
+      "type": "audio/mpeg",
+      "size": 8794,
+      "sha256": "c59cafb7665c45e77ee89ec8646c60971f0291309be187d9350d2561400b9905",
+      "url": "/audio/user-library/c59cafb7665c45e77ee89ec8646c60971f0291309be187d9350d2561400b9905.mp3"
+    },
+    "upload:f06fa21a-35aa-4aee-979a-e74bb693d444": {
+      "id": "upload:f06fa21a-35aa-4aee-979a-e74bb693d444",
+      "name": "f18-jet-take-off.mp3",
+      "type": "audio/mpeg",
+      "size": 131851,
+      "sha256": "a04ac75dae6c074edc569542ba8ec3b03f47e0079c2a8b2abf195520b560c6f4",
+      "url": "/audio/user-library/a04ac75dae6c074edc569542ba8ec3b03f47e0079c2a8b2abf195520b560c6f4.mp3"
+    },
+    "upload:d3bf4352-8cc7-4935-b68f-97f254aa4870": {
+      "id": "upload:d3bf4352-8cc7-4935-b68f-97f254aa4870",
+      "name": "f16-maneuvers-f-16-jet-fighter-passing-by-overhead-and-vanishing-into-the-horizon-03.mp3",
+      "type": "audio/mpeg",
+      "size": 411246,
+      "sha256": "43fd4cfab7014573a84da1f4648aa9a624f4a6a452bb0df64fa6a49344fc8c23",
+      "url": "/audio/user-library/43fd4cfab7014573a84da1f4648aa9a624f4a6a452bb0df64fa6a49344fc8c23.mp3"
+    },
+    "upload:1556c58a-322f-4f68-b1b3-4e30dfc2197e": {
+      "id": "upload:1556c58a-322f-4f68-b1b3-4e30dfc2197e",
+      "name": "beni-hana.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "df3c0073bbf751a0933eeb1839060bb01997a18b7ae13f32fe200dc54dd844a5",
+      "url": "/audio/user-library/df3c0073bbf751a0933eeb1839060bb01997a18b7ae13f32fe200dc54dd844a5.mp3"
+    },
+    "upload:58d3f8ba-b5a7-438b-9f1b-97d877653b58": {
+      "id": "upload:58d3f8ba-b5a7-438b-9f1b-97d877653b58",
+      "name": "indi.mp3",
+      "type": "audio/mpeg",
+      "size": 22317,
+      "sha256": "be9933d33ab8663cbfea410f4e809395d180cf8fafce1cc114b2b7efb6e520d0",
+      "url": "/audio/user-library/be9933d33ab8663cbfea410f4e809395d180cf8fafce1cc114b2b7efb6e520d0.mp3"
+    },
+    "upload:10aeae81-3f5b-4fe4-9d73-f062116a3207": {
+      "id": "upload:10aeae81-3f5b-4fe4-9d73-f062116a3207",
+      "name": "judo-air.mp3",
+      "type": "audio/mpeg",
+      "size": 26157,
+      "sha256": "3f2f074f89ef20ace991a80683c754f9190f441d6d9ef01d8119cee86a64a8eb",
+      "url": "/audio/user-library/3f2f074f89ef20ace991a80683c754f9190f441d6d9ef01d8119cee86a64a8eb.mp3"
+    },
+    "upload:96b4dea4-d642-4345-a6f3-f4f7dc6144dc": {
+      "id": "upload:96b4dea4-d642-4345-a6f3-f4f7dc6144dc",
+      "name": "melon-air.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "8a507c2d1bbce3b891f1f26e274bdf9542084696ab61e4cc5b707d163ef4160e",
+      "url": "/audio/user-library/8a507c2d1bbce3b891f1f26e274bdf9542084696ab61e4cc5b707d163ef4160e.mp3"
+    },
+    "upload:5b2643a6-bb31-4ea5-a8b3-d7d494429f18": {
+      "id": "upload:5b2643a6-bb31-4ea5-a8b3-d7d494429f18",
+      "name": "method-grab.mp3",
+      "type": "audio/mpeg",
+      "size": 29613,
+      "sha256": "c4cff728d1ef6326290451449892dead2e9d87c20725fcebf205ebc0addad360",
+      "url": "/audio/user-library/c4cff728d1ef6326290451449892dead2e9d87c20725fcebf205ebc0addad360.mp3"
+    },
+    "upload:9517ce43-60c7-414a-9a12-9ead0b01e87c": {
+      "id": "upload:9517ce43-60c7-414a-9a12-9ead0b01e87c",
+      "name": "mute-grab.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "6f94a7e662eee855479a4d4ed80f94ebd085abf879d9125bfc96f1ff927c1aaf",
+      "url": "/audio/user-library/6f94a7e662eee855479a4d4ed80f94ebd085abf879d9125bfc96f1ff927c1aaf.mp3"
+    },
+    "upload:3482cb20-6c66-46e9-a0e6-3976b27e00f1": {
+      "id": "upload:3482cb20-6c66-46e9-a0e6-3976b27e00f1",
+      "name": "nose-grab.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "aedb98eb04ec91fabfc8bc1897652946c06ffbaa3b43db6a399bf5dd87e13329",
+      "url": "/audio/user-library/aedb98eb04ec91fabfc8bc1897652946c06ffbaa3b43db6a399bf5dd87e13329.mp3"
+    },
+    "upload:b9632154-044a-49ea-9434-9227b0391a33": {
+      "id": "upload:b9632154-044a-49ea-9434-9227b0391a33",
+      "name": "tail-grab.mp3",
+      "type": "audio/mpeg",
+      "size": 27693,
+      "sha256": "91bec50499ffeb8155893d2766541cb0c50f8473d45a46b931e7cee15fabc53b",
+      "url": "/audio/user-library/91bec50499ffeb8155893d2766541cb0c50f8473d45a46b931e7cee15fabc53b.mp3"
+    },
+    "upload:5fcb2a12-f40b-4079-9257-dd1654b86748": {
+      "id": "upload:5fcb2a12-f40b-4079-9257-dd1654b86748",
+      "name": "stale-fish.mp3",
+      "type": "audio/mpeg",
+      "size": 28077,
+      "sha256": "4caa3c3ffd53bc2a458cbaa12869ebe04348441f6c3e1e2a788d4b9658380f21",
+      "url": "/audio/user-library/4caa3c3ffd53bc2a458cbaa12869ebe04348441f6c3e1e2a788d4b9658380f21.mp3"
+    },
+    "upload:db5cae04-4979-480b-b945-05917f031bb1": {
+      "id": "upload:db5cae04-4979-480b-b945-05917f031bb1",
+      "name": "the-air-show-jet-by-10.mp3",
+      "type": "audio/mpeg",
+      "size": 140210,
+      "sha256": "0c88f5f72824a30859e1dc6f5439eb614272004de52313c061ba5b549ff46bf1",
+      "url": "/audio/user-library/0c88f5f72824a30859e1dc6f5439eb614272004de52313c061ba5b549ff46bf1.mp3"
+    },
+    "upload:4be6108c-316a-4012-8340-0c8a75025125": {
+      "id": "upload:4be6108c-316a-4012-8340-0c8a75025125",
+      "name": "1-uptown-top-ranking.mp3",
+      "type": "audio/mpeg",
+      "size": 7879717,
+      "sha256": "43deace22c4e1264afc905e1e76cca156cd0d68ace75698f5dcffbe6cc11ef85",
+      "url": "/audio/user-library/43deace22c4e1264afc905e1e76cca156cd0d68ace75698f5dcffbe6cc11ef85.mp3"
+    },
+    "upload:73431bb7-ff39-4841-af6b-3af02f4aaacf": {
+      "id": "upload:73431bb7-ff39-4841-af6b-3af02f4aaacf",
+      "name": "ashrah-cinema-ashrah-fatality-a-flaming-blast.mp3",
+      "type": "audio/mpeg",
+      "size": 151120,
+      "sha256": "e46a351c26fadb0e2428fb56f84012711cda4ce803654877839932997ef0d8bd",
+      "url": "/audio/user-library/e46a351c26fadb0e2428fb56f84012711cda4ce803654877839932997ef0d8bd.mp3"
+    },
+    "upload:18d48963-e590-423b-b3eb-3fab122b7436": {
+      "id": "upload:18d48963-e590-423b-b3eb-3fab122b7436",
+      "name": "ashrah-cinema-ashrah-supermove-wing-magic-pulse.mp3",
+      "type": "audio/mpeg",
+      "size": 81335,
+      "sha256": "b2bec25355578adc3a6aaea86e313587f33eec7f834111a7933e7c55adf21510",
+      "url": "/audio/user-library/b2bec25355578adc3a6aaea86e313587f33eec7f834111a7933e7c55adf21510.mp3"
+    },
+    "upload:31e3af39-ac2e-4e1e-8b30-f33f349f1e37": {
+      "id": "upload:31e3af39-ac2e-4e1e-8b30-f33f349f1e37",
+      "name": "faster-pulse2.mp3",
+      "type": "audio/mpeg",
+      "size": 33593,
+      "sha256": "1b0bfee40013e906f1209514979910dadf7bf2631ce24abb52fcca6dea1a907f",
+      "url": "/audio/user-library/1b0bfee40013e906f1209514979910dadf7bf2631ce24abb52fcca6dea1a907f.mp3"
+    },
+    "upload:1592e83a-a127-415c-9bd4-8fd8914a066f": {
+      "id": "upload:1592e83a-a127-415c-9bd4-8fd8914a066f",
+      "name": "windows-longhorn-logoff.mp3",
+      "type": "audio/mpeg",
+      "size": 52982,
+      "sha256": "b5da0275f0da58574eeb96a51a08ff3ef6423e4484705d73ccf7b0d46ad4cf6e",
+      "url": "/audio/user-library/b5da0275f0da58574eeb96a51a08ff3ef6423e4484705d73ccf7b0d46ad4cf6e.mp3"
+    },
+    "upload:da2dfd06-2666-4d35-9aa9-229543c49f9e": {
+      "id": "upload:da2dfd06-2666-4d35-9aa9-229543c49f9e",
+      "name": "windows-unlock.mp3",
+      "type": "audio/mpeg",
+      "size": 48885,
+      "sha256": "ec5b3f37e833e072979523c12d6a1a9cad476a320e1ceec3c60adb226cc4f2d0",
+      "url": "/audio/user-library/ec5b3f37e833e072979523c12d6a1a9cad476a320e1ceec3c60adb226cc4f2d0.mp3"
+    },
+    "upload:5b947568-c0f0-45bc-b65a-0485049f86f3": {
+      "id": "upload:5b947568-c0f0-45bc-b65a-0485049f86f3",
+      "name": "windows-longhorn-shutdown.mp3",
+      "type": "audio/mpeg",
+      "size": 83061,
+      "sha256": "9c4441ec40b9c037eb0dcdb75369576839def2def70e15419c63b61c50ff27d9",
+      "url": "/audio/user-library/9c4441ec40b9c037eb0dcdb75369576839def2def70e15419c63b61c50ff27d9.mp3"
+    },
+    "upload:905b0785-3698-4e69-9454-dfa001654dcf": {
+      "id": "upload:905b0785-3698-4e69-9454-dfa001654dcf",
+      "name": "Driving South (BBC Sessions).mp3",
+      "type": "audio/mpeg",
+      "size": 4923776,
+      "sha256": "a16ff6470f8d14467c6e5a7d45e3aac7f72f95eb24ff693841544fdfa9cdffaf",
+      "url": "/audio/user-library/a16ff6470f8d14467c6e5a7d45e3aac7f72f95eb24ff693841544fdfa9cdffaf.mp3"
+    },
+    "upload:1063400a-501c-4a23-b287-fe28bdc4717d": {
+      "id": "upload:1063400a-501c-4a23-b287-fe28bdc4717d",
+      "name": "If We Being Rëal [Official Audio].mp3",
+      "type": "audio/mpeg",
+      "size": 4141485,
+      "sha256": "d3ce1d729166cfab949d7eb909753a63f12fcdb0dce9ceb5469fd0f10d86b6c2",
+      "url": "/audio/user-library/d3ce1d729166cfab949d7eb909753a63f12fcdb0dce9ceb5469fd0f10d86b6c2.mp3"
+    },
+    "upload:a3b2b034-bb3d-47c3-88ab-7f15d3d92b56": {
+      "id": "upload:a3b2b034-bb3d-47c3-88ab-7f15d3d92b56",
+      "name": "Ka - Ours (Produced By Ka).mp3",
+      "type": "audio/mpeg",
+      "size": 2902014,
+      "sha256": "4b67521c899fe3df2f2e5144efa15f4965cd67929beaf5948b387f08b91112ca",
+      "url": "/audio/user-library/4b67521c899fe3df2f2e5144efa15f4965cd67929beaf5948b387f08b91112ca.mp3"
+    },
+    "upload:7b771471-0286-401d-a281-af8df64051c8": {
+      "id": "upload:7b771471-0286-401d-a281-af8df64051c8",
+      "name": "Killing Floor (BBC Sessions).mp3",
+      "type": "audio/mpeg",
+      "size": 3564284,
+      "sha256": "b39735f5fdba7c494af69d53ab4ea63f02dee9f4b841ef855656299342fba66c",
+      "url": "/audio/user-library/b39735f5fdba7c494af69d53ab4ea63f02dee9f4b841ef855656299342fba66c.mp3"
+    },
+    "upload:52eebc81-033c-4da6-892c-88022627857c": {
+      "id": "upload:52eebc81-033c-4da6-892c-88022627857c",
+      "name": "Method.mp3",
+      "type": "audio/mpeg",
+      "size": 3562934,
+      "sha256": "60ff27f6efcdfaf72248b203e82abbc318ad7d0016fa08fbc14e021568b2538e",
+      "url": "/audio/user-library/60ff27f6efcdfaf72248b203e82abbc318ad7d0016fa08fbc14e021568b2538e.mp3"
+    },
+    "upload:44fd90d0-4eba-4cf8-9bfa-cdaa3b5f7179": {
+      "id": "upload:44fd90d0-4eba-4cf8-9bfa-cdaa3b5f7179",
+      "name": "Roadbull.mp3",
+      "type": "audio/mpeg",
+      "size": 3068315,
+      "sha256": "c0b756ca3b0261dd507d2ee304ead7765bbf79393f7627b3e7278e4a159ed88f",
+      "url": "/audio/user-library/c0b756ca3b0261dd507d2ee304ead7765bbf79393f7627b3e7278e4a159ed88f.mp3"
+    },
+    "upload:c18c8169-fd79-442c-9d38-9b03426a316b": {
+      "id": "upload:c18c8169-fd79-442c-9d38-9b03426a316b",
+      "name": "Strong Reaction.mp3",
+      "type": "audio/mpeg",
+      "size": 3925071,
+      "sha256": "e01cea3c54a852eb4130dd8da00d326e025598dc2a8b22eb357a0effd2895528",
+      "url": "/audio/user-library/e01cea3c54a852eb4130dd8da00d326e025598dc2a8b22eb357a0effd2895528.mp3"
+    },
+    "upload:6e831e69-32bb-48d0-bd52-442c037d55b4": {
+      "id": "upload:6e831e69-32bb-48d0-bd52-442c037d55b4",
+      "name": "the-last-of-us.mp3",
+      "type": "audio/mpeg",
+      "size": 85209,
+      "sha256": "567f8d69fb5688e5601e1a0fe36bf898b1cd2fc09ae0cef103fc5fde46645fb3",
+      "url": "/audio/user-library/567f8d69fb5688e5601e1a0fe36bf898b1cd2fc09ae0cef103fc5fde46645fb3.mp3"
+    },
+    "upload:3b6a51e7-64fc-4af3-9a0a-c7b35eb94216": {
+      "id": "upload:3b6a51e7-64fc-4af3-9a0a-c7b35eb94216",
+      "name": "baraka-boss-barakaboss-blade-spin-start3.mp3",
+      "type": "audio/mpeg",
+      "size": 22444,
+      "sha256": "821690cabe29fd990ce4c77f6475e31eeb239d8c0c4761c6c57f7f5e200244ff",
+      "url": "/audio/user-library/821690cabe29fd990ce4c77f6475e31eeb239d8c0c4761c6c57f7f5e200244ff.mp3"
+    },
+    "upload:d670b0fe-82ef-428b-8d73-d1d9d5885ee1": {
+      "id": "upload:d670b0fe-82ef-428b-8d73-d1d9d5885ee1",
+      "name": "baraka-boss-barakaboss-blade-spin-loop.mp3",
+      "type": "audio/mpeg",
+      "size": 36222,
+      "sha256": "33b0f542e8d5fd637f5caa9d1244d548683326bd575b9117fdfc8d7a9fbd9e49",
+      "url": "/audio/user-library/33b0f542e8d5fd637f5caa9d1244d548683326bd575b9117fdfc8d7a9fbd9e49.mp3"
+    },
+    "upload:e9172aa3-1c76-4a59-80c9-55d837ecac7f": {
+      "id": "upload:e9172aa3-1c76-4a59-80c9-55d837ecac7f",
+      "name": "ten-eighty.mp3",
+      "type": "audio/mpeg",
+      "size": 28077,
+      "sha256": "ee7cf9d4600db0392fbe6cc350e258265bde5efc68f709de99fc78e40594ecf2",
+      "url": "/audio/user-library/ee7cf9d4600db0392fbe6cc350e258265bde5efc68f709de99fc78e40594ecf2.mp3"
+    },
+    "upload:cb2371f4-ba38-4f15-8eba-a1f020d25cc2": {
+      "id": "upload:cb2371f4-ba38-4f15-8eba-a1f020d25cc2",
+      "name": "fourteen-forty.mp3",
+      "type": "audio/mpeg",
+      "size": 31533,
+      "sha256": "7d912df98d43f6b6b42580ae8e2e9d85a4ffd9ff753a8c0be65982fcf74d0632",
+      "url": "/audio/user-library/7d912df98d43f6b6b42580ae8e2e9d85a4ffd9ff753a8c0be65982fcf74d0632.mp3"
+    },
+    "upload:32710f58-86fa-4e69-8b25-7883f3618a00": {
+      "id": "upload:32710f58-86fa-4e69-8b25-7883f3618a00",
+      "name": "twelve-sixty.mp3",
+      "type": "audio/mpeg",
+      "size": 29997,
+      "sha256": "fe118c1c786fc59ef1a3f453f8d6e5d7c12f54900173d9cabd919bccbb9c8d1e",
+      "url": "/audio/user-library/fe118c1c786fc59ef1a3f453f8d6e5d7c12f54900173d9cabd919bccbb9c8d1e.mp3"
+    },
+    "upload:5265b654-1a4f-4c22-981d-db86eaee7efa": {
+      "id": "upload:5265b654-1a4f-4c22-981d-db86eaee7efa",
+      "name": "dbah.mp3",
+      "type": "audio/mpeg",
+      "size": 19334,
+      "sha256": "9bfe7a5c63d4b7c69fdae2865674944715eb35edae03a77074d9d6e0564586ac",
+      "url": "/audio/user-library/9bfe7a5c63d4b7c69fdae2865674944715eb35edae03a77074d9d6e0564586ac.mp3"
+    },
+    "upload:14fb9032-690f-46b6-ae39-813237457d0f": {
+      "id": "upload:14fb9032-690f-46b6-ae39-813237457d0f",
+      "name": "gland.mp3",
+      "type": "audio/mpeg",
+      "size": 20486,
+      "sha256": "fe5d9b79646ec20ae73626e3eaf12bc8e393ce283943863e1a72b9b8a2768529",
+      "url": "/audio/user-library/fe5d9b79646ec20ae73626e3eaf12bc8e393ce283943863e1a72b9b8a2768529.mp3"
+    },
+    "upload:945ffd01-1eea-40b1-86ab-f8d9a7cf4bd9": {
+      "id": "upload:945ffd01-1eea-40b1-86ab-f8d9a7cf4bd9",
+      "name": "kne-ass.mp3",
+      "type": "audio/mpeg",
+      "size": 25773,
+      "sha256": "6107b4c348e3b4ba62b0ce3edf5a615574bc03e5bc9cb882326c1941af826989",
+      "url": "/audio/user-library/6107b4c348e3b4ba62b0ce3edf5a615574bc03e5bc9cb882326c1941af826989.mp3"
+    },
+    "upload:bca6bca8-0a15-4570-b97e-00b17df12e73": {
+      "id": "upload:bca6bca8-0a15-4570-b97e-00b17df12e73",
+      "name": "LowersX.mp3",
+      "type": "audio/mpeg",
+      "size": 15878,
+      "sha256": "c5791874bfa53a74aabd1675f73efdd7c4fa47dc0f250d908754f1c96a37a11b",
+      "url": "/audio/user-library/c5791874bfa53a74aabd1675f73efdd7c4fa47dc0f250d908754f1c96a37a11b.mp3"
+    },
+    "upload:5fa6dd18-92ae-462b-821a-8c89d1f0dc34": {
+      "id": "upload:5fa6dd18-92ae-462b-821a-8c89d1f0dc34",
+      "name": "maca.mp3",
+      "type": "audio/mpeg",
+      "size": 25094,
+      "sha256": "edcb4539b931c4f7c067b5966cca757cd41df1e7011d3cca2bd129f04417f30f",
+      "url": "/audio/user-library/edcb4539b931c4f7c067b5966cca757cd41df1e7011d3cca2bd129f04417f30f.mp3"
+    },
+    "upload:d6a7be59-8ba7-4a1c-a6e3-fd09e697bb22": {
+      "id": "upload:d6a7be59-8ba7-4a1c-a6e3-fd09e697bb22",
+      "name": "moorea-converted.mp3",
+      "type": "audio/mpeg",
+      "size": 20870,
+      "sha256": "4ad51c76b29571c7c217df37d60e9eeafb41917548aa4c65f08b426f1b9794e0",
+      "url": "/audio/user-library/4ad51c76b29571c7c217df37d60e9eeafb41917548aa4c65f08b426f1b9794e0.mp3"
+    },
+    "upload:14faaa0b-cd3b-4d76-97ec-aaae1395e6f1": {
+      "id": "upload:14faaa0b-cd3b-4d76-97ec-aaae1395e6f1",
+      "name": "pipe.mp3",
+      "type": "audio/mpeg",
+      "size": 15878,
+      "sha256": "838d54623222824f4296e4bae6a7063ac008331578bafc7502782921ec4fcd48",
+      "url": "/audio/user-library/838d54623222824f4296e4bae6a7063ac008331578bafc7502782921ec4fcd48.mp3"
+    },
+    "upload:85bd7829-5c9d-4afd-a761-e5f03f905ca0": {
+      "id": "upload:85bd7829-5c9d-4afd-a761-e5f03f905ca0",
+      "name": "skeleton.mp3",
+      "type": "audio/mpeg",
+      "size": 23558,
+      "sha256": "b43537d3add13b47506197a84506cdb12f5da627ad9d313d0aeb1f990c35fd46",
+      "url": "/audio/user-library/b43537d3add13b47506197a84506cdb12f5da627ad9d313d0aeb1f990c35fd46.mp3"
+    },
+    "upload:42e1cf06-94ab-40ea-bc45-8fc4dc33729a": {
+      "id": "upload:42e1cf06-94ab-40ea-bc45-8fc4dc33729a",
+      "name": "sunset.mp3",
+      "type": "audio/mpeg",
+      "size": 26246,
+      "sha256": "9262ce146d2388512f150f19928fe3e141f30ff8e20434c948b055c42a16a398",
+      "url": "/audio/user-library/9262ce146d2388512f150f19928fe3e141f30ff8e20434c948b055c42a16a398.mp3"
+    },
+    "upload:d703ee28-f960-457b-9993-e1e5523831b5": {
+      "id": "upload:d703ee28-f960-457b-9993-e1e5523831b5",
+      "name": "waimeaX.mp3",
+      "type": "audio/mpeg",
+      "size": 20486,
+      "sha256": "b7f8de439557d413d5f6303f0eb2d0282b5cef9bdb0470cdf5a74c0fa8aa0f9d",
+      "url": "/audio/user-library/b7f8de439557d413d5f6303f0eb2d0282b5cef9bdb0470cdf5a74c0fa8aa0f9d.mp3"
+    }
+  },
+  "videos": {
+    "1": {
+      "assetId": "upload:video-e29a2c1e-18c6-4a8c-960d-ca0418e227da",
+      "revision": "e29a2c1e-18c6-4a8c-960d-ca0418e227da"
+    },
+    "2": {
+      "assetId": "upload:video-1787c5d7-e378-40cd-89e5-45638080ebc0",
+      "revision": "1787c5d7-e378-40cd-89e5-45638080ebc0"
+    },
+    "3": {
+      "assetId": "upload:video-0bb6d346-d1b0-4a3a-834f-33920b8f4ac4",
+      "revision": "0bb6d346-d1b0-4a3a-834f-33920b8f4ac4"
+    }
+  },
+  "defaults": {},
+  "musicMix": {
+    "boost": 10,
+    "airLevel": 0.2
+  }
+}

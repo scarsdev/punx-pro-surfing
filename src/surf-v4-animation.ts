@@ -1,0 +1,481 @@
+import * as THREE from 'three';
+import {faceCarveSupport} from './surf-face-turn';
+
+export interface V4AerialInput {
+  phase: 'load' | 'launch' | 'flight' | 'landing' | 'wipeout';
+  time: number;
+  progress: number;
+  impact: number;
+  spin: number;
+}
+
+/** Physical continuation state supplied by the ride solver while a committed
+ * Square carve carries a partial board footprint over the lip. Keeping this
+ * contract separate from `recovery` prevents an ordinary edge redirect from
+ * changing the authored body pose. */
+export interface V4LipContinuationInput {
+  active: boolean;
+  exposure: number;
+  support: number;
+  ghostHeight: number;
+  edgeU: number;
+  reentryU: number;
+  contact: 'face' | 'partial' | 'none';
+  overrun: boolean;
+}
+
+export interface V4AnimationInput {
+  dt: number;
+  age: number;
+  lean: number;
+  compression: number;
+  power: number;
+  grab: number;
+  u: number;
+  yawRate: number;
+  stanceSign: 1 | -1;
+  entry?: boolean;
+  paddle?: {phase:"paddling"|"popup";time:number};
+  aerial?: V4AerialInput;
+  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number};
+  /** Live rail/body effort. Omit for the authored clip study's timed playback. */
+  flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
+}
+
+export interface V4ClipLayer { name: string; time: number; weight: number }
+export interface V4ClipFrame {
+  clipName: string;
+  clipTime: number;
+  status: string;
+  layers: readonly V4ClipLayer[];
+}
+
+const FADE = .18;
+const DURATIONS: Record<string, number> = {
+  Trim: 2.4, Paddle: 1.2, PaddleToStand: 3.25, PopUp: .85, TakeOff: 1.45,
+  BottomTurn: 2.6, PowerCarve: 2.2, TopCarve: 2, Pump: 1.5,
+  BottomTurnExit:.55,PowerCarveExit:.58,TopCarveExit:.55,
+  AirLaunch: .28, AirFlight: 1, AirLand: .75,
+  AerialGrab: 2.3, Landing: 1.2, Roundhouse: 3, LinkedCarves: 4.8, Wipeout: 2,
+};
+const TURNS: Record<string, { load: number; hold: number }> = {
+  BottomTurn: { load: .9, hold: 1.8 },
+  PowerCarve: { load: 1.03, hold: 1.3 },
+  TopCarve: { load: .55, hold: 1.08 },
+};
+const finite = (value: number, fallback = 0) => Number.isFinite(value) ? value : fallback;
+const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
+
+/** Pure simulation-time state machine. No bone, board or rendering writes. */
+export function createV4ClipController(durations: Readonly<Record<string, number>> = DURATIONS) {
+  if (!(durations.Trim > 0)) throw new Error('V4 animation requires a Trim clip.');
+  let name = 'Trim', time = 0, status = 'Trim';
+  let layers = new Map<string, V4ClipLayer>();
+  let fadeFrom = new Map<string, number>(), fadeTime = FADE;
+  let turning = false, powered = false, pumping = false, grabbing = false;
+  let sourceRail: 1 | -1 = -1;
+  let selectedTurnRail: 1 | -1 = -1;
+  let releasing = false;
+  let aerialActive = false;
+  let releaseRamp: { start: number; elapsed: number } | null = null;
+  let resumeRamp: { start: number; elapsed: number } | null = null;
+  let firstUpdate = true, entryEnabled = false, entryDone = false;
+  let entryOrigin = 0, entryElapsed = 0;
+  let flowTurn='Trim',flowStrength=0,flowAge=0,flowWasTurning=false;
+  let flowExit:{name:string;time:number;strength:number}|null=null;
+  const duration = (clip: string) => durations[clip] || durations.Trim;
+  const available = (clip: string) => durations[clip] > 0 ? clip : 'Trim';
+  const powerScale=(durations.PowerCarve??DURATIONS.PowerCarve)/DURATIONS.PowerCarve;
+  const extendedPower=powerScale>1.5;
+  const turns:Record<string,{load:number;hold:number}>={...TURNS,PowerCarve:{load:TURNS.PowerCarve.load*powerScale,hold:TURNS.PowerCarve.hold*powerScale}};
+  function advanceExtendedPower(current:number,target:number,dt:number){
+    if(target<=current)return Math.max(target,current-dt*2.8*powerScale);
+    // Load the crouch inside the live face turn. Only the loaded push keeps
+    // the longer clip's 1x timing; stretching the standing entry hid the turn.
+    const loadRate=turns.PowerCarve.load/.38;
+    const loadStep=Math.min(Math.max(0,Math.min(target,turns.PowerCarve.load)-current),dt*loadRate);
+    return Math.min(target,current+loadStep+(dt-loadStep/loadRate));
+  }
+  const frame = (): V4ClipFrame => ({
+    clipName: name, clipTime: time, status,
+    layers: [...layers.values()].map(layer => ({ ...layer })),
+  });
+
+  function select(next: string, nextTime = 0) {
+    next = available(next);
+    if (next === name) { time = Math.min(nextTime, duration(next)); return; }
+    fadeFrom = new Map([...layers].map(([key, layer]) => [key, layer.weight]));
+    fadeTime = 0;
+    // Re-entering a fading clip resumes its pose instead of jumping its weighted bones.
+    const existing = layers.get(next);
+    time = existing && existing.weight > 1e-6 ? existing.time : nextTime;
+    name = next;
+    if (!existing) layers.set(name, { name, time, weight: 0 });
+    releasing = false;
+    releaseRamp = null; resumeRamp = null;
+  }
+
+  function blend(dt: number) {
+    const current = layers.get(name)!;
+    current.time = Math.max(0, Math.min(time, duration(name)));
+    fadeTime = Math.min(FADE, fadeTime + dt);
+    const progress = fadeTime / FADE;
+    for (const [key, layer] of layers) {
+      layer.weight = (fadeFrom.get(key) || 0) * (1 - progress) + (key === name ? progress : 0);
+      if (layer.weight < 1e-8 && key !== name) layers.delete(key);
+    }
+  }
+
+  function reset(entry = false) {
+    name = available(entry ? 'PaddleToStand' : 'Trim'); time = 0;
+    status = entry ? 'Paddling to stand' : 'Trim';
+    layers = new Map([[name, { name, time, weight: 1 }]]);
+    fadeFrom = new Map([[name, 1]]); fadeTime = FADE;
+    turning = powered = pumping = grabbing = releasing = false; sourceRail = selectedTurnRail = -1;
+    releaseRamp = null; resumeRamp = null;
+    aerialActive = false;
+    firstUpdate = true; entryEnabled = entry; entryDone = false;
+    entryOrigin = entryElapsed = 0;
+    flowTurn='Trim';flowStrength=0;flowAge=0;flowWasTurning=false;flowExit=null;
+    return frame();
+  }
+
+  function update(input: V4AnimationInput): V4ClipFrame {
+    const dt = Math.max(0, finite(input.dt));
+    if (dt === 0) return frame();
+    if (firstUpdate) {
+      firstUpdate = false;
+      entryEnabled ||= input.entry === true;
+      entryOrigin = finite(input.age) - dt;
+    }
+    if(input.paddle&&input.aerial?.phase!=='wipeout'){
+      entryDone=true;
+      const paddling=input.paddle.phase==='paddling';
+      const clip=paddling?'Paddle':'PaddleToStand';
+      const sample=paddling?input.paddle.time%duration('Paddle'):2.4+Math.min(.85,input.paddle.time);
+      select(clip,sample);time=sample;status=paddling?'Paddling · player controlled':'Pop up · committed';blend(dt);return frame();
+    }
+    if (entryEnabled && !entryDone && input.aerial?.phase!=='wipeout') {
+      entryElapsed = Math.max(entryElapsed, finite(input.age, entryOrigin + entryElapsed + dt) - entryOrigin);
+      if (entryElapsed < 3.25 && durations.PaddleToStand) {
+        select('PaddleToStand', entryElapsed); time = Math.min(entryElapsed, duration(name));
+        status = 'Paddling to stand'; blend(dt); return frame();
+      }
+      if (entryElapsed < 3.85 && durations.TakeOff) {
+        const tailTime = .85 + Math.max(0, entryElapsed - 3.25);
+        select('TakeOff', tailTime); time = Math.min(tailTime, duration(name));
+        status = 'Taking off'; blend(dt); return frame();
+      }
+      entryDone = true;
+    }
+
+    if (input.aerial) {
+      const aerial = input.aerial;
+      const requested = { load: 'AirLaunch', launch: 'AirLaunch', flight: 'AirFlight', landing: 'AirLand', wipeout: 'Wipeout' }[aerial.phase];
+      const next = available(requested);
+      const sampleTime = aerial.phase === 'load' ? 0 : aerial.phase === 'flight'
+        ? Math.max(0, Math.min(1, finite(aerial.progress))) * duration(next)
+        : Math.max(0, Math.min(duration(next), finite(aerial.time)));
+      select(next, sampleTime);
+      // Physics is the clock, including when re-entering a fading action. A cached
+      // pose must never postpone extension or impact after real water contact.
+      time = sampleTime;
+      aerialActive = true;flowWasTurning=false;flowAge=0;flowExit=null;flowTurn='Trim';flowStrength=0;
+      turning = powered = pumping = grabbing = releasing = false;
+      releaseRamp = resumeRamp = null;
+      status = { load: 'Loading aerial', launch: 'Air launch', flight: 'Air flight', landing: 'Air landing', wipeout: 'Air wipeout' }[aerial.phase];
+      blend(dt); return frame();
+    }
+    if (aerialActive) {
+      aerialActive = false;
+      select('Trim', 0);
+    }
+
+    if(input.tailFlair){
+      const f=input.tailFlair;
+      const exiting=f.phase==='reentry';
+      const clip=available(exiting?'TopCarveExit':'TopCarve');
+      const sample=exiting?Math.min(duration(clip),f.time):f.phase==='slide'?1.08:.55+Math.min(1,f.time/.32)*.53;
+      select(clip,sample);time=sample;
+      flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
+      status=f.phase==='pivot'?'Tail flair · throw the tail':f.phase==='slide'?'Tail flair · balance the slide':'Tail flair · re-entry';
+      blend(dt);return frame();
+    }
+
+    if(input.flow){
+      const lean=finite(input.lean),flow=input.flow;
+      const railWeight=THREE.MathUtils.clamp(Math.abs(finite(flow.bank))/.55,0,1);
+      const compressed=THREE.MathUtils.clamp((input.compression-.4)/.45,0,1)
+        *THREE.MathUtils.clamp(Math.abs(lean)/.15,0,1);
+      const strength=Math.max(railWeight,compressed);
+      // Small rail corrections during the climb must not suppress the loaded
+      // stroke's release. Compression/extension expresses that intent directly.
+      const drivingOut=((flow.releasing&&flow.extension>.12&&input.compression<.63)
+        ||(flowExit!==null&&input.compression<.72))&&input.power<.35&&(!flow.releasing&&input.grab>.2?false:true);
+      const bank=finite(flow.bank);
+      const faceSupport=faceCarveSupport(input.u);
+      // The physics carrier can briefly leave the ordinary face band while a
+      // committed Square or Circle action clears the lip. Keep that current
+      // authored stroke live through the supported extension; only an actual
+      // drive-out may hand it to the authored exit clip.
+      const lipContinuation=flow.lip?.active===true&&flowTurn!=='Trim'&&flowWasTurning&&!drivingOut;
+      const faceCarveEnded=flowTurn==='PowerCarve'&&faceSupport<.15&&!lipContinuation;
+      const turnRequested=!drivingOut&&(lipContinuation||(!faceCarveEnded&&(Math.abs(lean)>(flowWasTurning?.075:.16)
+        ||(flowWasTurning&&Math.abs(bank)>.13))));
+      // Counter-steering unloads a rail before the board rolls onto the other
+      // one. Keep the gesture on that loaded rail through the transition.
+      const previousRail=flowTurn==='BottomTurn'?1:-1;
+      const rail=Math.abs(bank)>.10?(bank*input.stanceSign<0?1:-1)
+        :flowWasTurning?previousRail:lean*input.stanceSign<0?1:-1;
+      const requested=available(rail>0?'BottomTurn':input.power>.35
+        ||(flowWasTurning&&flowTurn==='PowerCarve')?'PowerCarve':'TopCarve');
+      // Square commits the authored power stroke even on a moderate stick arc.
+      // Requiring extra compression here made wide carves mostly blend to Trim.
+      const powerCommit=requested==='PowerCarve'?THREE.MathUtils.smoothstep(finite(input.power),.35,.85):0;
+      const turnStrength=Math.max(strength,powerCommit,lipContinuation?flowStrength:0);
+      if(turnRequested){
+        if(flowTurn!==requested||!flowWasTurning){flowAge=0;flowStrength=turnStrength;}
+        flowAge+=dt;flowStrength=Math.max(flowStrength,turnStrength);flowTurn=requested;flowExit=null;
+      }else if(flowWasTurning){
+        const outgoing=layers.get(flowTurn),exit=flowTurn+'Exit';
+        // Only a loaded turn earns a follow-through. A light correction returns
+        // directly to trim; it cannot unexpectedly play a deep turn on release.
+        if(outgoing&&outgoing.time>=(turns[flowTurn]?.load??1)*.85&&durations[exit])
+          flowExit={name:exit,time:0,strength:Math.max(outgoing.weight,flowStrength)};
+      }
+      flowWasTurning=turnRequested;
+      if(flowExit){flowExit.time+=dt;if(flowExit.time>=duration(flowExit.name)){flowExit=null;flowTurn='Trim';flowStrength=0;}}
+      const release=flow.releasing&&!turnRequested&&turns[flowTurn];
+      const active=turnRequested?flowTurn:flowExit?.name??(release?flowTurn:available(input.compression>.38&&!drivingOut?'Pump':'Trim'));
+      let amount=turnRequested?turnStrength:flowExit?flowExit.strength*(1-THREE.MathUtils.smoothstep(flowExit.time/duration(flowExit.name),.58,1))
+        :release?flowStrength*(1-THREE.MathUtils.clamp(flow.extension,0,1))
+        :active==='Pump'?THREE.MathUtils.clamp((input.compression-.25)/.55,0,1):0;
+      if(active==='PowerCarve'||active==='PowerCarveExit')amount*=lipContinuation?Math.max(faceSupport,.65):faceSupport;
+      const weights=new Map<string,number>([['Trim',1-amount]]);
+      if(active!=='Trim')weights.set(active,amount);
+      const response=1-Math.exp(-dt/(flowExit?.12:.075));
+      if(!layers.has(active))layers.set(active,{name:active,time:0,weight:0});
+      if(!layers.has('Trim'))layers.set('Trim',{name:'Trim',time:0,weight:0});
+      for(const [key,layer] of layers){
+        layer.weight+=((weights.get(key)||0)-layer.weight)*response;
+        if(key==='Trim')layer.time=(layer.time+dt)%duration(key);
+        else if(key===flowExit?.name)layer.time=flowExit.time;
+        else if(key===active&&!release){
+          const turn=turns[key],effort=THREE.MathUtils.clamp((finite(input.compression)-.25)/.7,0,1);
+          // Power must reach the authored shoulder sweep, not freeze in its
+          // early wind-up because the stick is drawing a moderate-radius arc.
+          const carveEffort=key==='PowerCarve'?Math.max(effort,THREE.MathUtils.clamp(input.power,0,1)):effort;
+          const target=turn?.18+(turn.hold-.18)*carveEffort:.65*effort;
+          // Traverse the authored loading gesture before holding its pressure
+          // pose. Previously a .065s filter skipped the wind-up in live play.
+          const loading=turn?THREE.MathUtils.smoothstep(flowAge,0,key==='BottomTurn'?.46:.32):1;
+          // A supported lip handoff is still the same committed gesture;
+          // do not rewind its authored pose when the face support sample
+          // temporarily falls away.
+          if(lipContinuation&&target<=layer.time)layer.time=layer.time;
+          else if(key==='PowerCarve'&&extendedPower)layer.time=advanceExtendedPower(layer.time,target,dt);
+          else layer.time+=THREE.MathUtils.clamp((target*loading-layer.time)*(1-Math.exp(-dt/.055)),-dt*2.8,dt*3.2);
+        }
+        if(layer.weight<1e-7&&key!==active&&key!=='Trim')layers.delete(key);
+      }
+      name=active;time=layers.get(active)!.time;
+      status=flowExit?'Extending through exit':release?'Driving out':turnRequested&&active==='PowerCarve'&&extendedPower?
+        time<turns.PowerCarve.load?'Loading extended carve':time<turns.PowerCarve.hold-.01?'Pushing through carve':'Holding power drive':turnRequested?
+        flowAge<(active==='BottomTurn'?.46:.32)?'Loading rail':input.power>.35?'Holding power drive':'Holding rail drive'
+        :active==='Pump'?'Compressing':'Trim';
+      if(input.grab>.2)status=`Grab rail carve · ${status.toLowerCase()}`;
+      fadeFrom=new Map([...layers].map(([key,l])=>[key,l.weight]));fadeTime=FADE;
+      if(!turnRequested&&!release&&!flowExit){flowTurn='Trim';flowStrength=0;}
+      return frame();
+    }
+
+    const lean = finite(input.lean), wasPowered = powered;
+    turning = latch(turning, Math.abs(lean), .28, .16);
+    powered = latch(powered, finite(input.power), .45, .25);
+    if (Math.abs(lean) >= .18) sourceRail = lean * input.stanceSign < 0 ? 1 : -1;
+    else if (powered && !wasPowered && !turning && !turns[name]) sourceRail = -1;
+    pumping = latch(pumping, finite(input.compression), .60, .43);
+    grabbing = latch(grabbing, finite(input.grab), .35, .20);
+    // Authored BottomTurn banks +X; Top/Power bank -X. Existing physics uses
+    // -lean visual bank, then the caller's Z stance reflection changes its sign.
+    // Never reflect the whole body to manufacture the missing opposite-side clip.
+    const desired = available(powered ? (sourceRail > 0 ? 'BottomTurn' : 'PowerCarve')
+      : turning ? (sourceRail > 0 ? 'BottomTurn' : 'TopCarve')
+      : pumping ? 'Pump' : 'Trim');
+
+    const turn = turns[name];
+    if (turn && releasing && turns[desired]) {
+      releasing = false; releaseRamp = null;
+      if (desired === name && time > turn.hold) resumeRamp = { start: time, elapsed: 0 };
+    }
+    if (turn && !releasing && !turns[desired] && time < turn.load) {
+      // A tap is an aborted load, not a command to continue deepening for seconds.
+      select(desired, 0); time = (time + dt) % duration(name);
+      status = name === 'Pump' ? 'Pumping' : 'Trim'; blend(dt); return frame();
+    }
+    if (turn && (releasing || !turns[desired])) {
+      if (!releasing) {
+        releasing = true;
+        releaseRamp = time >= turn.load && time < turn.hold ? { start: time, elapsed: 0 } : null;
+      }
+      if (releaseRamp) {
+        releaseRamp.elapsed = Math.min(FADE, releaseRamp.elapsed + dt);
+        const f = releaseRamp.elapsed / FADE;
+        time = releaseRamp.start + (turn.hold - releaseRamp.start) * f * f * (3 - 2 * f);
+        if (f === 1) releaseRamp = null;
+      } else time = Math.min(duration(name), time + dt);
+      status = 'Releasing';
+      if (time >= duration(name) - 1e-7) {
+        releasing = false; releaseRamp = null;
+        select(desired, 0);
+        status = turns[name] ? 'Loading' : name === 'Pump' ? 'Pumping' : 'Trim';
+      }
+    } else if (turns[desired]) {
+      if (desired !== name) {
+        const progress = turn && selectedTurnRail === sourceRail ? Math.min(1, time / turn.hold) : 0;
+        select(desired, progress * turns[desired].hold);
+        selectedTurnRail = sourceRail;
+      }
+      if (resumeRamp) {
+        resumeRamp.elapsed = Math.min(FADE, resumeRamp.elapsed + dt);
+        const f = resumeRamp.elapsed / FADE;
+        time = resumeRamp.start + (turns[name].hold - resumeRamp.start) * f * f * (3 - 2 * f);
+        if (f === 1) resumeRamp = null;
+      } else {
+        // A fast physical arc must load the body before the board has already
+        // completed it. Gentle drawn-out turns retain the original progression;
+        // committed yaw advances through the authored drive and then holds.
+        const yaw = finite(input.yawRate);
+        const driveRate = 1 + (yaw * lean > 0 ? Math.min(2, Math.abs(yaw) * 1.2) : 0);
+        time = extendedPower&&name==='PowerCarve'?advanceExtendedPower(time,turns[name].hold,dt)
+          :Math.min(turns[name].hold, time + dt * driveRate);
+      }
+      status = resumeRamp ? 'Reloading' : time >= turns[name].hold - 1e-7 ? 'Holding'
+        : time < turns[name].load ? 'Loading' : name === 'BottomTurn' ? 'Deepening' : 'Driving';
+    } else {
+      if (name !== desired) select(desired, 0);
+      time = (time + dt) % duration(name);
+      status = name === 'Pump' ? 'Pumping' : 'Trim';
+    }
+    if (status === 'Holding' && name === 'BottomTurn' && powered) status = 'Power hold · opposite rail';
+    if(grabbing)status=`Grab rail carve · ${status.toLowerCase()}`;
+    blend(dt);
+    return frame();
+  }
+  reset();
+  return { update, reset, get frame() { return frame(); } };
+}
+
+function rootBinding(track: THREE.KeyframeTrack, root: THREE.Object3D) {
+  const binding = THREE.PropertyBinding.parseTrackName(track.name);
+  const isRoot = binding.nodeName === root.name || binding.nodeName === root.uuid
+    || (binding.objectName === 'bones' && binding.objectIndex === root.name);
+  return isRoot ? binding.propertyName : undefined;
+}
+
+/** Remove extrinsic heading about parent-space +Y while retaining authored roll/pitch. */
+export function authoredBoardTilt(animated: THREE.Quaternion, rest: THREE.Quaternion, stanceSign: 1 | -1 = 1) {
+  const relative = animated.clone().normalize().multiply(rest.clone().normalize().invert()).normalize();
+  // The existing character is reflected through local Z for the opposite stance.
+  if (stanceSign === -1) relative.set(-relative.x, -relative.y, relative.z, relative.w);
+  const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(relative);
+  const heading = Math.atan2(-forward.z, forward.x);
+  const inverseHeading = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading);
+  return relative.premultiply(inverseHeading).normalize();
+}
+
+export interface V4Animation {
+  update(input: V4AnimationInput): void;
+  reset(entry?: boolean): void;
+  /** Exact clip inspection, independent of gameplay turn selection. */
+  sample(clipName:string,time:number,stanceSign?:1|-1):void;
+  dispose(): void;
+  readonly status: string;
+  readonly clipName: string;
+  readonly clipTime: number;
+  /** Original pose time for contact overlays authored against the 2.2s study. */
+  readonly poseTime:number;
+  readonly boardTilt: THREE.Quaternion;
+}
+
+/** Times and weights are shared by body and hidden root proxy. The real root
+ * never receives authored position, rotation or scale; physics owns its transform. */
+export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationClip[]): V4Animation {
+  const root = model.getObjectByName('root');
+  if (!root) throw new Error('V4 animation requires the named root bone.');
+  const powerScale=(clips.find(c=>c.name==='PowerCarve')?.duration??2.2)/2.2;
+  const exits:Record<string,number>={BottomTurn:2.05,PowerCarve:powerScale>1.5?1.3*powerScale:1.62,TopCarve:1.45};
+  const playback=[...clips];
+  for(const source of clips){
+    const start=exits[source.name];if(start===undefined)continue;
+    const exit=THREE.AnimationUtils.subclip(source,source.name+'Exit',Math.round(start*60),Math.round(source.duration*60)+1,60);
+    playback.push(exit);
+  }
+  const durations = Object.fromEntries(playback.map(clip => [clip.name, clip.duration]));
+  const controller = createV4ClipController(durations);
+  const bodyMixer = new THREE.AnimationMixer(model);
+  const proxy = new THREE.Bone(); proxy.name = 'root';
+  const rest = root.quaternion.clone(); proxy.quaternion.copy(rest);
+  const proxyMixer = new THREE.AnimationMixer(proxy);
+  const bodyActions = new Map<string, THREE.AnimationAction>();
+  const proxyActions = new Map<string, THREE.AnimationAction>();
+  for (const source of playback) {
+    const body = source.clone();
+    body.tracks = body.tracks.filter(track => !['position', 'quaternion', 'scale'].includes(rootBinding(track, root) || ''));
+    const rootTrack = source.tracks.find(track => rootBinding(track, root) === 'quaternion');
+    const rotation = rootTrack ? rootTrack.clone()
+      : new THREE.QuaternionKeyframeTrack('root.quaternion', [0, source.duration], [...rest.toArray(), ...rest.toArray()]);
+    rotation.name = 'root.quaternion';
+    const proxyClip = new THREE.AnimationClip(source.name, source.duration, [rotation]);
+    for (const [mixer, clip, actions] of [[bodyMixer, body, bodyActions], [proxyMixer, proxyClip, proxyActions]] as const) {
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
+      actions.set(source.name, action);
+    }
+  }
+  const boardTilt = new THREE.Quaternion();
+  let current = controller.frame, disposed = false;
+
+  function apply(frame: V4ClipFrame, stanceSign: 1 | -1) {
+    const active = new Map(frame.layers.map(layer => [layer.name, layer]));
+    for (const actions of [bodyActions, proxyActions]) {
+      for (const [name, action] of actions) {
+        const layer = active.get(name);
+        if (!layer || layer.weight <= 0) { action.stop(); continue; }
+        action.enabled = true; action.paused = false;
+        action.setEffectiveWeight(layer.weight); action.time = layer.time; action.play();
+      }
+    }
+    bodyMixer.update(0); proxyMixer.update(0);
+    boardTilt.copy(authoredBoardTilt(proxy.quaternion, rest, stanceSign));
+    current = frame;
+  }
+  apply(current, 1);
+  return {
+    update(input) {
+      if (disposed) return;
+      const frame = input.dt > 0 && Number.isFinite(input.dt) ? controller.update(input) : controller.frame;
+      apply(frame, input.stanceSign === -1 ? -1 : 1);
+    },
+    sample(clipName,time,stanceSign=1){
+      if(disposed||!bodyActions.has(clipName))return;
+      const t=Math.max(0,Math.min(durations[clipName],Number.isFinite(time)?time:0));
+      apply({clipName,clipTime:t,status:'Clip study',layers:[{name:clipName,time:t,weight:1}]},stanceSign);
+    },
+    reset(entry = false) {
+      if (disposed) return;
+      bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
+      apply(controller.reset(entry), 1);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true; bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
+      bodyMixer.uncacheRoot(model); proxyMixer.uncacheRoot(proxy);
+    },
+    get status() { return current.status; },
+    get clipName() { return current.clipName; },
+    get clipTime() { return current.clipTime; },
+    get poseTime(){return current.clipTime/(current.clipName.startsWith('PowerCarve')?powerScale:1);},
+    boardTilt,
+  };
+}

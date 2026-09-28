@@ -1,0 +1,260 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { authoredBoardTilt, createV4Animation, createV4ClipController, type V4AnimationInput } from './surf-v4-animation';
+
+const base: V4AnimationInput = { dt: 1 / 60, age: 0, lean: 0, compression: .25, power: 0, grab: 0, u: .2, yawRate: 0, stanceSign: 1 };
+function clock(controller: ReturnType<typeof createV4ClipController>) {
+  let age = 0;
+  return (seconds: number, values: Partial<V4AnimationInput> = {}) => {
+    let remaining = seconds, result = controller.frame;
+    while (remaining > 1e-9) {
+      const dt = Math.min(1 / 60, remaining); age += dt;
+      result = controller.update({ ...base, ...values, dt, age }); remaining -= dt;
+    }
+    return result;
+  };
+}
+
+test('BottomTurn and PowerCarve sustain authored apexes without looping, then release once', () => {
+  for (const [power, name, hold, end] of [[0, 'BottomTurn', 1.8, 2.6], [1, 'PowerCarve', 1.3, 2.2]] as const) {
+    const controller = createV4ClipController(), advance = clock(controller);
+    const held = advance(12, { lean: power ? .8 : -.8, power });
+    assert.equal(held.clipName, name); assert.equal(held.status, 'Holding');
+    assert.ok(Math.abs(held.clipTime - hold) < 1e-8);
+    const released = advance(.03);
+    assert.equal(released.status, 'Releasing');
+    assert.ok(released.clipTime > hold && released.clipTime < end);
+    assert.equal(advance(3).clipName, 'Trim');
+    assert.equal(advance(3).clipName, 'Trim');
+  }
+});
+
+test('early tap release fades back immediately; deep release and re-press preserve pose continuity', () => {
+  const early = createV4ClipController(), advanceEarly = clock(early);
+  advanceEarly(.2, { lean: -.8 });
+  const after = advanceEarly(.03);
+  assert.equal(after.clipName, 'Trim');
+  assert.ok(after.layers.some(layer => layer.name === 'BottomTurn' && layer.weight > 0));
+  assert.ok(advanceEarly(.2).layers.every(layer => layer.name === 'Trim'));
+  const deep = createV4ClipController(), advanceDeep = clock(deep);
+  advanceDeep(1.2, { lean: -.8 });
+  let previous = deep.frame.clipTime;
+  for (let i = 0; i < 11; i++) {
+    const next = advanceDeep(1 / 60);
+    assert.ok(next.clipTime >= previous && next.clipTime - previous < .1);
+    previous = next.clipTime;
+  }
+  advanceDeep(.15);
+  const exitTime = deep.frame.clipTime;
+  assert.ok(exitTime > 1.8);
+  const resume = advanceDeep(1 / 60, { lean: -.8 });
+  assert.equal(resume.status, 'Reloading');
+  assert.ok(resume.clipTime < exitTime && resume.clipTime > 1.8);
+  assert.equal(advanceDeep(.3, { lean: -.8 }).status, 'Holding');
+  assert.equal(deep.frame.clipTime, 1.8);
+});
+
+test('rail and power hysteresis preserve source-side direction; powered opposite rail uses loaded BottomTurn', () => {
+  const c = createV4ClipController(), advance = clock(c);
+  assert.equal(advance(.1, { lean: -.3 }).clipName, 'BottomTurn');
+  assert.equal(advance(.1, { lean: -.2 }).clipName, 'BottomTurn');
+  assert.equal(advance(.1, { lean: -.2, power: .46 }).clipName, 'BottomTurn');
+  assert.equal(advance(4, { lean: -.2, power: .30 }).status, 'Power hold · opposite rail');
+  assert.equal(advance(.1, { lean: .5, power: .3 }).clipName, 'PowerCarve');
+  assert.equal(advance(.1, { lean: .5, power: .24, u: .46 }).clipName, 'TopCarve');
+  assert.equal(advance(8, { lean: .5, u: .43 }).clipTime, 1.08);
+  assert.equal(c.frame.status, 'Holding');
+  assert.equal(advance(.1, { lean: -.5, u: .46 }).clipName, 'BottomTurn');
+});
+
+test('grounded grab keeps the turning clip and authored bank instead of selecting an aerial tuck', () => {
+  const c = createV4ClipController(), advance = clock(c);
+  assert.equal(advance(.3, { compression: .8 }).clipName, 'Pump');
+  const grab = advance(10, { compression: .8, power: 1, lean: .9, grab: 1 });
+  assert.equal(grab.clipName, 'PowerCarve');
+  assert.equal(grab.clipTime, 1.3);
+  assert.equal(grab.status, 'Grab rail carve · holding');
+  assert.equal(advance(.3, { power: 1, lean: .9 }).clipName, 'PowerCarve');
+});
+
+test('a supported lip extension keeps the committed Square pose until drive-out, then can load the next bottom turn',()=>{
+ for(const hz of [60,120]){
+  const c=createV4ClipController(),dt=1/hz;let age=0;
+  const step=(values:Partial<V4AnimationInput>)=>{
+   age+=dt;
+   return c.update({...base,dt,age,...values});
+  };
+  for(let i=0;i<hz;i++)step({lean:.8,compression:.8,power:1,u:.233,flow:{bank:.5,releasing:false,extension:0,push:.5,recovery:'face'}});
+  const before=c.frame.clipTime;
+  for(let i=0;i<Math.ceil(hz*.18);i++){
+   const lip=step({lean:0,compression:.25,power:0,u:.272,flow:{bank:0,releasing:false,extension:0,push:0,recovery:'face',lip:{active:true,exposure:.4,support:.58,ghostHeight:.08,edgeU:2/7,reentryU:.27,contact:'partial',overrun:false}}});
+   assert.equal(lip.clipName,'PowerCarve',`${hz} Hz lip continuity`);
+   assert.ok((lip.layers.find(layer=>layer.name==='PowerCarve')?.weight??0)>.65,`${hz} Hz committed layer weight`);
+   assert.ok(lip.clipTime>=before-.001,`${hz} Hz authored pose rewound at lip`);
+  }
+  const exit=step({lean:0,compression:.25,power:0,u:.272,flow:{bank:0,releasing:true,extension:.7,push:0,recovery:'face',lip:{active:true,exposure:.4,support:.58,ghostHeight:.08,edgeU:2/7,reentryU:.27,contact:'partial',overrun:false}}});
+  assert.equal(exit.clipName,'PowerCarveExit',`${hz} Hz lip drive-out uses authored exit`);
+  for(let i=0;i<Math.ceil(hz*.7);i++)step({lean:0,compression:.25,power:0,u:.272,flow:{bank:0,releasing:true,extension:.7,push:0,recovery:'face'}});
+  const next=step({lean:-.8,compression:.8,power:0,u:.18,flow:{bank:-.5,releasing:false,extension:0,push:0,recovery:'face'}});
+  assert.equal(next.clipName,'BottomTurn',`${hz} Hz release should hand off to bottom turn`);
+ }
+});
+test('a supported Circle rail-grab extension keeps its loaded turn pose without a Square handoff',()=>{
+ for(const hz of [60,120]){
+  const c=createV4ClipController(),dt=1/hz;let age=0;
+  const step=(values:Partial<V4AnimationInput>)=>{age+=dt;return c.update({...base,dt,age,...values});};
+  for(let i=0;i<hz;i++)step({lean:-.8,compression:.8,power:0,grab:.8,u:.233,flow:{bank:-.5,releasing:false,extension:0,push:0,recovery:'face'}});
+  const before=c.frame.clipTime;
+  for(let i=0;i<Math.ceil(hz*.18);i++){
+   const lip=step({lean:0,compression:.25,power:0,grab:.8,u:.272,flow:{bank:0,releasing:false,extension:0,push:0,recovery:'face',lip:{active:true,exposure:.4,support:.58,ghostHeight:.08,edgeU:2/7,reentryU:.27,contact:'partial',overrun:false}}});
+   assert.equal(lip.clipName,'BottomTurn',`${hz} Hz Circle lip continuity`);
+   assert.ok((lip.layers.find(layer=>layer.name==='BottomTurn')?.weight??0)>.65,`${hz} Hz Circle committed layer weight`);
+   assert.ok(lip.clipTime>=before-.001,`${hz} Hz Circle pose rewound at lip`);
+  }
+  const exit=step({lean:0,compression:.25,power:0,grab:.8,u:.272,flow:{bank:0,releasing:true,extension:.7,push:0,recovery:'face',lip:{active:true,exposure:.4,support:.58,ghostHeight:.08,edgeU:2/7,reentryU:.27,contact:'partial',overrun:false}}});
+  assert.equal(exit.clipName,'BottomTurnExit',`${hz} Hz Circle release uses authored exit`);
+ }
+});
+
+test('entry uses simulation age, skips the duplicate pop-up, does not repeat, and restarts explicitly', () => {
+  const c = createV4ClipController(); c.reset(true);
+  c.update({ ...base, age: .1, dt: .1, entry: true });
+  assert.equal(c.frame.clipName, 'PaddleToStand');
+  c.update({ ...base, age: 3.3, dt: 3.2, entry: true });
+  assert.equal(c.frame.clipName, 'TakeOff');
+  assert.ok(Math.abs(c.frame.clipTime - .9) < 1e-7);
+  c.update({ ...base, age: 3.86, dt: .56, entry: true });
+  assert.equal(c.frame.clipName, 'Trim');
+  c.update({ ...base, age: 20, dt: 16.14, entry: true });
+  assert.equal(c.frame.clipName, 'Trim');
+  c.reset(true);
+  c.update({ ...base, age: 100.1, dt: .1 });
+  assert.equal(c.frame.clipName, 'PaddleToStand');
+  assert.ok(Math.abs(c.frame.clipTime - .1) < 1e-7);
+  c.reset(false); assert.equal(c.frame.clipName, 'Trim');
+});
+
+test('zero dt freezes clip selection, entry age, fade weights and times', () => {
+  const c = createV4ClipController(); c.reset(true);
+  c.update({ ...base, age: .2, dt: .2 });
+  const before = c.frame;
+  c.update({ ...base, age: 999, dt: 0, lean: 1, power: 1, grab: 1 });
+  assert.deepEqual(c.frame, before);
+});
+
+const durations: Record<string, number> = {
+  Trim: 2.4, Paddle: 1.2, PaddleToStand: 3.25, PopUp: .85, TakeOff: 1.45,
+  BottomTurn: 2.6, PowerCarve: 2.2, TopCarve: 2, Pump: 1.5,
+  AerialGrab: 2.3, Landing: 1.2, Roundhouse: 3, LinkedCarves: 4.8, Wipeout: 2,
+};
+function rig() {
+  const model = new THREE.Group(), root = new THREE.Bone(), pelvis = new THREE.Bone();
+  root.name = 'root'; pelvis.name = 'pelvis'; root.add(pelvis); model.add(root);
+  root.position.set(4, 5, 6); root.scale.set(1.2, .9, 1.1);
+  root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.4);
+  const rest = root.quaternion.clone();
+  const clips = Object.entries(durations).map(([name, duration], index) => {
+    const motion = name === 'Trim' ? new THREE.Quaternion()
+      : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), .2 + index * .015)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (name === 'TopCarve' || name === 'PowerCarve' ? -1 : 1) * (.2 + index * .02)));
+    const animatedRoot = motion.clone().multiply(rest);
+    return new THREE.AnimationClip(name, duration, [
+      new THREE.VectorKeyframeTrack('root.position', [0, duration], [40, 50, 60, 400, 500, 600]),
+      new THREE.VectorKeyframeTrack('root.scale', [0, duration], [8, 9, 10, 80, 90, 100]),
+      new THREE.QuaternionKeyframeTrack('root.quaternion', [0, duration], [...animatedRoot.toArray(), ...animatedRoot.toArray()]),
+      new THREE.QuaternionKeyframeTrack('pelvis.quaternion', [0, duration], [...motion.toArray(), ...motion.toArray()]),
+    ]);
+  });
+  return { model, root, pelvis, clips };
+}
+
+test('body mixer excludes every root transform channel while the shared proxy produces authored tilt', () => {
+  const { model, root, pelvis, clips } = rig();
+  const rest = { p: root.position.clone(), q: root.quaternion.clone(), s: root.scale.clone() };
+  const animation = createV4Animation(model, clips);
+  animation.update({ ...base, age: .06, dt: .06, lean: .8 });
+  assert.ok(animation.boardTilt.angleTo(new THREE.Quaternion()) > .01);
+  assert.ok(animation.boardTilt.angleTo(authoredBoardTilt(pelvis.quaternion, new THREE.Quaternion())) < 2e-6);
+  assert.deepEqual(root.position, rest.p); assert.deepEqual(root.quaternion.toArray(), rest.q.toArray()); assert.deepEqual(root.scale, rest.s);
+  assert.equal(clips.length, 14); assert.ok(clips.every(clip => clip.tracks.length === 4));
+  root.position.set(11, 22, 33);
+  animation.update({ ...base, age: .12, dt: .06, lean: .8, power: 1 });
+  assert.deepEqual(root.position.toArray(), [11, 22, 33]);
+  assert.ok(animation.boardTilt.angleTo(authoredBoardTilt(pelvis.quaternion, new THREE.Quaternion())) < 2e-6);
+  animation.dispose();
+  assert.deepEqual(root.position.toArray(), [11, 22, 33]);
+  assert.deepEqual(root.quaternion.toArray(), rest.q.toArray()); assert.deepEqual(root.scale, rest.s);
+});
+
+test('board tilt removes extrinsic heading, preserves roll/pitch, and mirrors with the existing stance reflection', () => {
+  const rest = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.7);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1.1);
+  const motion = yaw.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), .8));
+  const tilt = authoredBoardTilt(motion.clone().multiply(rest), rest);
+  assert.ok(Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(tilt).z) < 1e-8);
+  assert.ok(Math.abs(tilt.length() - 1) < 1e-8);
+  assert.ok(Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(tilt).y - new THREE.Vector3(0, 1, 0).applyQuaternion(motion).y) < 1e-8);
+  assert.ok(authoredBoardTilt(yaw.clone().multiply(rest), rest).angleTo(new THREE.Quaternion()) < 1e-7);
+  const noYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(12))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(62)));
+  const seventyYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(70));
+  const recovered = authoredBoardTilt(seventyYaw.multiply(noYaw).multiply(rest), rest);
+  assert.ok(recovered.angleTo(noYaw) < 1e-7, '70 degree source yaw must not redistribute the 62 degree bank and 12 degree pitch');
+  const mirrored = authoredBoardTilt(motion.clone().multiply(rest), rest, -1);
+  assert.ok(Math.abs(mirrored.x + tilt.x) < 1e-8 && Math.abs(mirrored.z - tilt.z) < 1e-8);
+});
+
+test('rapid controller changes keep normalized crossfades and finite mixers; adapter dt0 is a true pause', () => {
+  const c = createV4ClipController(), { model, pelvis, clips } = rig();
+  const a = createV4Animation(model, clips);
+  for (let i = 0; i < 300; i++) {
+    const input = { ...base, age: (i + 1) / 60, lean: i % 19 < 12 ? .8 : 0,
+      power: i % 31 < 10 ? 1 : 0, grab: i % 43 < 7 ? 1 : 0, u: i % 37 < 15 ? .5 : .2 };
+    const frame = c.update(input); a.update(input);
+    assert.ok(Math.abs(frame.layers.reduce((sum, layer) => sum + layer.weight, 0) - 1) < 1e-8);
+    assert.ok(frame.layers.every(layer => Number.isFinite(layer.time) && layer.weight >= 0));
+    model.updateMatrixWorld(true);
+    assert.ok(pelvis.matrixWorld.elements.every(Number.isFinite));
+    assert.ok(a.boardTilt.toArray().every(Number.isFinite));
+    assert.ok(Math.abs(a.boardTilt.length() - 1) < 1e-8);
+  }
+  const paused = { name: a.clipName, time: a.clipTime, q: pelvis.quaternion.clone(), tilt: a.boardTilt.clone() };
+  a.update({ ...base, dt: 0, age: 999, grab: 1, power: 1, lean: 1 });
+  assert.equal(a.clipName, paused.name); assert.equal(a.clipTime, paused.time);
+  assert.deepEqual(pelvis.quaternion.toArray(), paused.q.toArray()); assert.deepEqual(a.boardTilt, paused.tilt);
+  a.update({ ...base, dt: 0, age: 999, stanceSign: -1 });
+  assert.equal(a.clipTime, paused.time);
+  const mirrored = authoredBoardTilt(pelvis.quaternion, new THREE.Quaternion(), -1);
+  assert.ok(a.boardTilt.angleTo(mirrored) < 2e-6);
+  a.reset(true); assert.equal(a.clipName, 'PaddleToStand'); assert.equal(a.clipTime, 0);
+  a.dispose(); a.dispose();
+});
+
+
+test('opposite rails bank with -lean in both stances without changing foot-order or model transforms', () => {
+  for (const stanceSign of [1, -1] as const) for (const lean of [-.8, .8]) for (const power of [0, 1]) {
+    const { model, root, clips } = rig();
+    model.scale.z = stanceSign;
+    const rest = root.quaternion.toArray();
+    const a = createV4Animation(model, clips);
+    for (let i = 0; i < 240; i++) a.update({ ...base, age: (i + 1) / 60, lean, power, stanceSign });
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(a.boardTilt);
+    assert.ok(up.z * lean < 0, `bank must oppose lean for stance ${stanceSign}, lean ${lean}, clip ${a.clipName}`);
+    assert.equal(model.scale.z, stanceSign);
+    assert.deepEqual(root.quaternion.toArray(), rest);
+    if (power && lean * stanceSign < 0) assert.equal(a.status, 'Power hold · opposite rail');
+    a.dispose();
+  }
+});
+
+test('tail flair holds its crouched balance pose through the slide and uses an authored reentry',()=>{
+ for(const stanceSign of [1,-1] as const){
+  const c=createV4ClipController();
+  const pivot=c.update({...base,stanceSign,tailFlair:{phase:'pivot',time:.32,balance:0}});
+  const slide=c.update({...base,stanceSign,tailFlair:{phase:'slide',time:0,balance:.2}});
+  assert.equal(pivot.clipName,'TopCarve');assert.equal(slide.clipName,'TopCarve');assert.equal(slide.clipTime,pivot.clipTime,'phase change cannot rewind the crouch');
+  const paused=c.update({...base,dt:0,stanceSign,tailFlair:{phase:'slide',time:3,balance:.9}});assert.deepEqual(paused,slide);
+  const exit=c.update({...base,stanceSign,tailFlair:{phase:'reentry',time:.2,balance:.2}});assert.equal(exit.clipName,'TopCarveExit');
+ }
+});

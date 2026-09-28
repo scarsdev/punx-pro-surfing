@@ -1,0 +1,309 @@
+import {getBoardHandling} from './surf-quiver';
+import {sampleSessionCurrent} from './surf-session-conditions';
+import {superAirApproachRail} from './surf-super-air-approach';
+import {createTailFlair,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {createBarrelLine,stepBarrelLine,stepBarrelTrim} from './surf-barrel-line';
+import {faceContact,FACE_MAX} from './surf-contact';
+import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
+import {sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
+import {startSurf,type SurfMotion} from './surf-motion';
+import {hullAndFins} from './surf-hydrodynamics';
+import {boostAcceleration} from './surf-boost';
+import {createSurfDrive,stepSurfDrive,type SurfDrive} from './surf-drive';
+import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
+import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
+import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
+
+const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
+const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
+const MANEUVERABILITY=2.25;
+const POWER_CARVE_FORCE_BANK=3.3;
+export interface DynamicRide extends SurfMotion {
+ barrelLine:ReturnType<typeof createBarrelLine>;
+ model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
+ rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
+ recovery:'face'|'lip'|'flats';stallTime:number;misalignmentTime:number;powerCarry:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+}
+export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
+export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
+ s=resolveSessionWaveSettings(s);const m=startSurf(time,s),heading=-.28,speed=8.5;
+ return {...m,barrelLine:createBarrelLine(),model:'dynamic',heading,course:heading,speed,u:.205,
+  velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),
+  rollRate:0,rearLoad:.5,gripUsage:0,slipTime:0,phase:0,power:0,grab:0,pigdog:false,recovery:'face',stallTime:0,misalignmentTime:0,powerCarry:0,aerial:createAerialState(),drive:createSurfDrive(),barrel:{...createBarrelState(),distance:-6},lipCarve:createLipCarveState(),tailFlair:createTailFlair()};
+}
+
+/** Board-local forces per unit combined rider/board mass (m/s²).
+ * No target speed or heading-to-velocity assignment. Passive resistance always
+ * removes kinetic energy. Coefficients are tunable, not measured hydrodynamics.
+ */
+export function boardForces(vForward:number,vSide:number,bank:number,rearLoad:number,power=0,grab=0){
+ const planing=clamp(vForward*vForward/16,0,1);
+ const capacity=MANEUVERABILITY*(14+Math.abs(bank)*(18+power*5+grab*2))*planing;
+ const sideDemand=-vSide*(7+rearLoad*6+power*3+grab*2);
+ return {forward:-.009*vForward*Math.abs(vForward)-(.045+power*.035+grab*.05)*Math.abs(bank)*vForward,
+  side:clamp(sideDemand,-capacity,capacity),capacity,
+  usage:Math.abs(sideDemand)/Math.max(.1,capacity)};
+}
+
+/** Engaged rail lift bends the velocity vector without doing work. Exact
+ * rotation avoids the artificial energy gain of Euler centripetal forces.
+ * Remaining grip is available for dissipative sideways-slip correction. */
+export function railRedirect(along:number,across:number,yaw:number,capacity:number,dt:number){
+ const speed=Math.hypot(along,across);
+ const acceleration=clamp(speed*yaw,-capacity,capacity);
+ const angle=speed>1e-6?acceleration/speed*dt:0;
+ return {along:along*Math.cos(angle)-across*Math.sin(angle),
+  across:along*Math.sin(angle)+across*Math.cos(angle),acceleration};
+}
+
+/** Higher peeling speed needs more projection through a linked power line.
+ * A loaded Square turn earns this bounded arcade drive; it fades after release.
+ * This changes forward work only, never position, heading or the wave clock. */
+export function powerCarveSpeedCeiling(peelSpeed:number,carry:number){
+ const top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4,16,26);
+ return 16+(top-16)*clamp(Number.isFinite(carry)?carry:0,0,1);
+}
+/** Arcade approximation of work supplied by the moving wave to a planing
+ * board. Not a fluid solver or conserved passive-ramp model. No drive at rest,
+ * backwards or during a broadside slide; no target-speed reset. The lower
+ * apron retains arcade planing drive so a projected bottom turn can carry. */
+export function waveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,speedCeiling=16){
+ const planing=clamp((vForward-2)/4,0,1);
+ const contact=clamp((u-.025)/.075,0,1)*clamp((.32-u)/.035,0,1);
+ const alignment=vForward*vForward/Math.max(1,vForward*vForward+vSide*vSide*4);
+ const headroom=clamp((speedCeiling-vForward)/3,0,1);
+ // Sustained arcade wave engine: a loaded, aligned board keeps driving through
+ // the entire arc. Extension is an extra accent, not the only source of drive.
+ // Cancel most of the climb loss and keep useful down-line thrust underneath.
+ return planing*contact*alignment*headroom*(4.6+1.3*Math.abs(slope)+9.81*Math.max(0,uphill)*1.15);
+}
+
+export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
+ if(m.reason||dt<=0)return;
+ s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
+ if((m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
+ if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
+ const local=localWaveSettings(s,m.x);
+ const grounded=m.aerial.phase==='grounded';
+ if(!grounded){m.barrelLine.strength=0;m.barrelLine.u=null;resetLipCarve(m.lipCarve);}
+ const pigdog=grounded&&m.pigdog&&grab>.01&&!m.aerial.groundGrabBlocked;
+ stepBarrelStall(m.barrel,barrelControl?.stall??0,dt,grounded);
+ m.barrel.drive=grounded&&m.barrel.inside?damp(m.barrel.drive,clamp(barrelControl?.drive??0,0,1),dt,.10):0;
+ m.barrel.dragRequest=damp(m.barrel.dragRequest,pigdog?clamp(grab,0,1)*(1-m.barrel.drive):grounded&&!grab?clamp(barrelControl?.armDrag??0,0,1):0,dt,.12);
+ m.barrel.curtainRequest=damp(m.barrel.curtainRequest,grounded&&!grab?clamp(barrelControl?.curtainDrag??0,0,1):0,dt,.12);
+ // Last rendered fingertip contact gates the force. Reaching through air cannot
+ // slow or stabilize the board; losing contact removes resistance immediately.
+ m.barrel.drag=grounded&&(!grab||pigdog)?Math.min(1.5,m.barrel.dragRequest*clamp(barrelControl?.handContact??0,0,1)+(pigdog?0:m.barrel.curtainRequest*clamp(barrelControl?.curtainContact??0,0,1))):0;
+ if(grounded&&(m.barrel.stall>.1||m.barrel.drag>.1))m.barrel.release=1;
+ else m.barrel.release=Math.max(0,m.barrel.release-dt*.5);
+ if(!grounded&&barrelControl)stepBarrel(m.barrel,m,dt,time,s,false);
+ if(aerial?.catchMode&&m.aerial.phase==='grounded'&&m.aerial.trick.catchMode!==aerial.catchMode){
+  m.aerial.trick.catchMode=aerial.catchMode;m.aerial.trick.queuedTrick=undefined;m.aerial.trick.inputGrace=0;
+ }
+ if(grounded)m.aerial.carry.enabled=aerial?.carryAssist??false;
+ const airSpin=aerial?.spin??rail;
+ if(flow&&!grounded)m.compression=damp(m.compression,.25+.65*flow.tuck,dt,.1);
+ if(stepAerial(m,airSpin,dt,time,s,aerial?.grab,aerial?.trick)){resetLipCarve(m.lipCarve);stepSurfDrive(m.drive,m.compression,0,0,0,m.u,false,dt);return;}
+ if(tryAerialLaunch(m,aerial?.held??false,dt,time,s,aerial?.tilt,airSpin)){resetLipCarve(m.lipCarve);stepSurfDrive(m.drive,m.compression,0,0,0,m.u,false,dt);stepAerial(m,airSpin,dt,time,s,aerial?.grab,aerial?.trick);return;}
+ if(m.aerial.phase!=='grounded'||m.aerial.groundGrabBlocked)grab=0;
+ const c=faceContact(m.x,m.u,time,s);
+ const d=.0001,p=sampleTravellingWave(m.x,m.u+d,time,s),q=sampleTravellingWave(m.x,m.u-d,time,s);
+ const tx=(p[0]-q[0])/(2*d),ty=(p[1]-q[1])/(2*d),tz=(p[2]-q[2])/(2*d);
+ const faceScale=Math.max(1,tx*c.across.x+ty*c.across.y+tz*c.across.z);
+ const alongBefore=m.velocityAlong,acrossBefore=m.velocityAcross;
+ const support=faceCarveSupport(m.u);
+ // Square cannot keep loading the same face-carve rail over flat water.
+ // Opposite rail remains available immediately for the next bottom turn.
+ const inputRail=clamp(superAirApproachRail(m,rail,!!aerial?.held,time,s),-1,1);
+ const requestedRail=(flow?clamp(inputRail*(.6+flow.turn*.8),-1,1):inputRail)*(power>.35&&inputRail<0?support:1);
+ // A powered face turn draws its pressure over a readable arc. An explicit
+ // rail-sign reversal is an unload event even while Square stays held, so the
+ // next bottom turn can engage without waiting for the old pressure to decay.
+ const railSwitch=Math.abs(inputRail)>.001&&Math.abs(m.pressure)>.08&&Math.sign(inputRail)!==Math.sign(m.pressure);
+ m.pressure=damp(m.pressure,requestedRail,dt,railSwitch?.025:power>.35?.045:.025);
+ m.power=Math.min(support,damp(m.power,clamp(power,0,1)*support,dt,.12));
+ m.grab=damp(m.grab,clamp(grab,0,1),dt,.12);
+ m.compression=damp(m.compression,clamp((aerial?.held&&m.aerial.armed? .50:.25)+Math.abs(m.pressure)*.4+crouch*.6+m.grab*.5+m.barrel.stall*.28,.2,.95),dt,.16);
+ // Toe/heel pressure selects the rail; tail pressure is an independent axis.
+ m.rearLoad=damp(m.rearLoad,clamp(.5+foreAft*.25+m.power*.25+m.barrel.stall*.375-m.barrel.drive*.12,.25,.8),dt,m.barrel.stall>.01||m.barrel.drive>.01?.10:.18);
+ const unloading=m.pressure*m.lean<0||Math.abs(m.pressure*.95)<Math.abs(m.lean);
+ m.lean=damp(m.lean,m.pressure*.95,dt,unloading?.035:.045);
+ // Roll inertia: moving the body applies a loading torque, not an instant bank.
+ // Square extends the line by holding a lower bank than a normal hard rail;
+ // the finite radius can still complete into a barrelward return when held.
+ const targetBank=m.lean*(power>.35?.50:.7);
+ const switching=targetBank*m.bank<0;
+ // Critically damped loading/release: quick input onset, same settled rail angle.
+ m.rollRate+=((unloading||switching?576:400)*board.rollResponse*board.rollResponse*(targetBank-m.bank)-(unloading||switching?48:40)*board.rollResponse*m.rollRate)*dt;
+ m.bank=clamp(m.bank+m.rollRate*dt,-.72,.72);
+ const f=Math.cos(m.heading),h=Math.sin(m.heading);
+ const vf=m.velocityAlong*f+m.velocityAcross*h;
+ const vs=-m.velocityAlong*h+m.velocityAcross*f;
+ // A sustained backwards ride loses planing fin authority, which can make
+ // yaw recovery impossible. Allow brief snap/pivot inputs, then gently weather-
+ // cock a grounded board back toward its actual travel direction. Airs, tail
+ // flair, barrel drag and normal slides are excluded from this recovery.
+ const travelHeading=Math.atan2(m.velocityAcross,m.velocityAlong);
+ const headingError=Math.atan2(Math.sin(travelHeading-m.heading),Math.cos(travelHeading-m.heading));
+ const reversed=grounded&&m.speed>3.5&&Math.cos(headingError)<-.8&&!m.barrel.inside&&m.barrel.drag<.1&&!m.lipCarve.active;
+ m.misalignmentTime=reversed?m.misalignmentTime+dt:Math.max(0,m.misalignmentTime-dt*2);
+ // A real loaded carve builds carry; pressing Square at rest or sliding
+ // sideways earns none. Let it persist through the opposite-rail bottom arc.
+ const loadedCarve=m.power>.65&&Math.abs(m.bank)>.08&&vf>5&&Math.abs(vs)<vf*.3;
+ m.powerCarry=clamp(m.powerCarry+dt*(loadedCarve?1.5:-.08),0,1);
+ // Square carries a visibly committed bank while the water force follows the
+ // finite-radius line; sustained pressure may therefore return barrelward.
+ const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
+ const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
+ // Moment from spatial hull/fin forces changes yaw through rotational inertia.
+ // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1);
+ if(m.misalignmentTime>.18){
+  let error=headingError;
+  // At exactly 180 degrees either direction is equally short; let the selected
+  // rail choose, with existing angular momentum as the zero-input tiebreaker.
+  if(Math.abs(Math.abs(error)-Math.PI)<.05){
+   const sign=Math.abs(inputRail)>.05?Math.sign(inputRail):Math.abs(m.yawRate)>.05?Math.sign(m.yawRate):1;
+   error=sign*Math.PI;
+  }
+  const blend=clamp((m.misalignmentTime-.18)/.3,0,1);
+  m.yawRate+=clamp(error*6-m.yawRate*3.5,-8,8)*blend*dt;
+  // A prolonged reverse slide should not turn the ordinary rail-washout timer
+  // into a permanent movement lock while this recovery is actively working.
+  m.slipTime=0;
+ }
+ // Hand resistance steadies the current line, while deliberate rail input wins.
+ if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
+ m.heading+=m.yawRate*dt;
+ m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
+ const side=forces.across*board.rail;
+ const forwardForce=(forces.along*board.rail+.009*(1-board.drag)*vf*Math.abs(vf))*(flow?1-.16*flow.tuck:1);
+ // Opt-in arcade thrust, not a speed reset; only while planing in forward contact.
+ const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);
+ if(flow){m.drive.compression=m.compression;m.drive.push=flow.pumpAcceleration;m.drive.releasing=flow.pumpAcceleration>.05;m.drive.extension=m.drive.releasing?clamp((.95-m.compression)/.7,0,1):0;m.drive.work+=Math.max(0,flow.pumpAcceleration)*Math.max(0,vf)*dt;}
+ const push=flow?flow.pumpAcceleration:stepSurfDrive(m.drive,m.compression,vf,vs,m.bank,m.u,m.aerial.phase==='grounded',dt);
+ // Brief arcade re-planing assistance after a deliberate brake prevents an
+ // unrecoverable dead stop below the existing wave engine's 2 m/s threshold.
+ const release=5*m.barrel.release*clamp((4-vf)/3,0,1)*clamp((m.u-.12)/.025,0,1);
+ const dragDriveCut=m.barrel.drag*clamp((vf-local.speed*.8)/Math.max(1,local.speed*.2),0,1)*.95;
+ // Square spends some wave projection on the drawn-out carve, but the old .85
+ // cut deadened the board before the loaded turn had earned carry. Keep a
+ // bounded 25% cut and restore 5% as the real loaded carve carries;
+ // this only scales existing wave work and never injects speed or heading.
+ const powerDriveCut=m.power*(.25-.05*m.powerCarry);
+ // Bigger-wave drive is scoped to the hidden surface; ordinary surfing keeps
+ // its existing tuning. Raise sustained speed and acceleration through forces,
+ // preserving steering, braking and continuous transfer/return velocities.
+ const bigWave=s.secret?.boardSpeedScale??1;
+ const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry)*bigWave)*bigWave*board.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
+ const carveResistance=faceCarveResistance(vf,m.power,local.height);
+ m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
+ m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;
+ // Down supports the current line immediately while brake strength builds;
+ // forward drive and wet-hand drag also offset downslope pull. No
+ // world-space line teleport; the player retains rail control in either direction.
+ m.velocityAcross+=9.81*c.across.y*Math.max((barrelControl?.stall??0)>.01?1:m.barrel.stall,m.barrel.drive,m.barrel.drag)*(1-Math.min(1,Math.abs(rail)))*dt;
+ stepBarrelLine(m,dt,time,s,rail,power,aerial?.held??false,alongBefore,acrossBefore,c.along.x,c.across.x,tx,faceScale,
+  (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01);
+ if(grounded&&m.barrel.inside){
+  m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
+   +(flow?0:barrelPumpAcceleration(m.barrel,m.velocityAlong,local.speed)))*(1-m.barrel.stall)*dt;
+  m.velocityAlong+=barrelTurbulenceAcceleration(m.barrel,m.velocityAlong,local.speed)/board.tubeStability*dt;
+  // Extra gun hold damps lateral disturbance; it never grants lip immunity.
+  m.velocityAcross*=Math.exp(-Math.max(0,board.tubeStability-1)*1.8*dt);
+ }
+ if(s.conditions){
+  const current=sampleSessionCurrent(m.x,m.u,time,s.conditions);
+  // Drag transfers current momentum into the shared tangent solver. A bounded
+  // force preserves contact/collision and does not move the rider directly.
+  m.velocityAlong+=(current.x*c.along.x+current.z*c.along.z)*.65*dt;
+  m.velocityAcross+=(current.x*c.across.x+current.z*c.across.z)*.65*dt;
+ }
+ const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);
+ m.velocityAlong=braked.along;m.velocityAcross=braked.across;
+ stepBarrelTrim(m,dt,time,s,rail,alongBefore,c.along.x,c.across.x,tx,faceScale,
+  (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||boost>.01);
+ // Wave work points toward the exit, not toward the rider's current heading.
+ m.velocityAlong+=foamballAcceleration(m.barrel,m.velocityAlong)*(1-m.barrel.stall*.9)*dt;
+ m.speed=Math.hypot(m.velocityAlong,m.velocityAcross);
+ m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
+ m.lateralAcceleration=side+9.81*c.along.y*h-9.81*c.across.y*f;
+ m.gripUsage=forces.usage;
+ m.slipTime=m.gripUsage>1.2?m.slipTime+dt:Math.max(0,m.slipTime-dt*2);
+ // Convert tangent velocity into surface coordinates, retaining the nonorthogonal
+ // x/u Jacobian. The animated face is a constraint, NOT a water velocity field.
+ const du=m.velocityAcross/faceScale;
+ m.x+=(c.along.x*m.velocityAlong+c.across.x*m.velocityAcross-tx*du)*dt;
+ const attemptedU=m.u+du*dt;
+ const continuingLip=m.lipCarve.active;
+ m.u=attemptedU;m.age+=dt;m.distance+=m.speed*dt;
+ stepLipCarve(m.lipCarve,{attemptedU,velocityAcross:m.velocityAcross,speed:m.speed,bank:m.bank,power:m.power,grab:m.grab,grounded:true,lipExtension,faceHeight:Math.abs(c.position.y-sampleTravellingWave(m.x,0,time,s)[1]),acrossY:c.across.y},dt);
+ if(continuingLip||m.lipCarve.active)m.u=.28;
+ recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
+ // Collision is mandatory even with no stall/hand-drag control packet.
+ if(barrelControl)stepBarrel(m.barrel,m,dt,time,s);
+ else checkBarrelLipCollision(m.barrel,m,dt,time,s);
+ if(m.reason)return;
+ const last=m.path.at(-1);
+ if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,drive:m.drive.push,spray:m.power*clamp(Math.abs(forces.across)/38,0,1)*clamp(m.speed/12,0,1)});if(m.path.length>128)m.path.shift();}
+}
+
+/** Arcade contact recovery: redirect outward carry at the face envelope
+ * without deleting kinetic energy or braking an inward return. */
+export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
+ m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
+ // A committed planing turn may briefly clear the visible edge. Keep the
+ // front-face coordinate bounded and let the shared lip state carry the
+ // board's real exposed footprint; the old redirect is only for ordinary
+ // edge approaches and would jolt a fins-out carve upright.
+ if(m.lipCarve.active){
+  m.recovery='lip';
+  // A loaded tail-out carve meets a compliant outer edge. Bleed only outward
+  // travel progressively; do not rotate heading, stand the rider up or end the move.
+  const edgePressure=clamp((.55-m.lipCarve.support)/.33,0,1);
+  if(m.velocityAcross>0)m.velocityAcross*=Math.exp(-10*edgePressure*dt);
+  if(m.u>.28)m.u=.28;
+ }else {
+ // Temporary rounded lip return until aerial contact is integrated. Turn the
+ // outgoing path progressively without deleting speed or reflecting it in a
+ // single frame. This boundary assist is explicitly not a fluid force.
+ if(!lipApproach&&m.u>.25&&m.velocityAcross>0){
+  const angle=-clamp((m.u-.25)/.03,0,1)*4*dt;
+  const along=m.velocityAlong,across=m.velocityAcross;
+  const sign=along>=0?1:-1;
+  m.velocityAlong=along*Math.cos(angle)-sign*across*Math.sin(angle);
+  m.velocityAcross=sign*along*Math.sin(angle)+across*Math.cos(angle);
+ }
+ if(m.u>.28)m.u=.28;
+ // The lower apron redirects outward carry along the wave, just as the lip
+ // redirects an upward approach. Braking both directions here erased the
+ // carve exit and then braked the player's return toward the face as well.
+ if(m.u<.105&&m.velocityAcross<0){
+  const along=m.velocityAlong,across=m.velocityAcross;
+  // Follow the loaded rail through a roundhouse. Choosing only the current
+  // along-wave velocity would fight the next turn while pointing back at foam.
+  const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):along>=0?1:-1;
+  const angle=Math.min(Math.atan2(-across,sign*along),clamp((.105-m.u)/.025,0,1)*.5*dt);
+  m.velocityAlong=along*Math.cos(angle)-sign*across*Math.sin(angle);
+  m.velocityAcross=sign*along*Math.sin(angle)+across*Math.cos(angle);
+ }
+ if(m.u<.08)m.u=.08;
+ }
+ m.speed=Math.hypot(m.velocityAlong,m.velocityAcross);
+ m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
+ const intentionalStall=m.barrel.stall>.1||m.barrel.drag>.1||m.barrel.inside;
+ m.stallTime=m.speed<1.3&&!intentionalStall?m.stallTime+dt:0;
+ if(m.stallTime>4)m.reason='Stalled for four seconds — restart to catch another wave.';
+ if(m.slipTime>3)m.reason='Sustained rail washout — restart to catch another wave.';
+}
+
+/** Demonstration pilot supplies input only; never writes position or speed. */
+export function dynamicDemoInput(m:DynamicRide){
+ if(m.phase===0&&m.u<.17)m.phase=1;
+ if(m.phase===1&&m.heading>.5)m.phase=2;
+ if(m.phase===2&&m.u>.205)m.phase=3;
+ if(m.phase===3&&m.heading<-.3)m.phase=4;
+ const target=[-.4,.65,.65,-.5,0][m.phase];
+ return {rail:clamp((target-m.heading)*3-m.yawRate*.6,-1,1),
+  crouch:m.phase===1||m.phase===3?.7:0,foreAft:m.phase===1||m.phase===3?.85:-.25};
+}

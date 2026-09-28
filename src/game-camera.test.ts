@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Box3,PerspectiveCamera,Vector3} from 'three';
+import {GameCameraRig,GAME_CAMERA_PRESETS,isGameCameraPreset,type GameCameraInput} from './game-camera';
+
+function input(h=1,aspect=16/9):GameCameraInput{
+ return {rider:new Vector3(40,2,50),crest:new Vector3(43,5,45),ahead:new Vector3(48,3,49),height:4,speed:12,course:0,airHeight:0,handedness:h,aspect,fov:48,shore:new Vector3(64,5,250),shoulder:new Vector3(54,.1,63),time:20};
+}
+function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
+ const c=new PerspectiveCamera(rig.fov,i.aspect,.1,10000);c.position.copy(rig.position);c.lookAt(rig.target);c.updateMatrixWorld();
+ for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
+}
+test('six distinct selectable views mirror across left and right breaks',()=>{
+ assert.equal(GAME_CAMERA_PRESETS.length,6);assert(!isGameCameraPreset('invalid'));
+ const positions=new Set<string>();
+ for(const {value} of GAME_CAMERA_PRESETS){
+  const a=new GameCameraRig(),b=new GameCameraRig();a.update(value,input(1),0);b.update(value,input(-1),0);
+  assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
+  assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
+ }
+ assert.equal(positions.size,6);
+});
+test('follow views stay behind, drones stay overhead, jetski looks back from the shoulder',()=>{
+ const i=input();const poses=Object.fromEntries(GAME_CAMERA_PRESETS.map(({value})=>{const r=new GameCameraRig();r.update(value,i,0);return [value,r];}));
+ for(const id of ['follow-close','follow-medium'])assert(poses[id].position.x<i.rider.x);
+ assert(poses['follow-medium'].position.distanceTo(i.rider)>poses['follow-close'].position.distanceTo(i.rider)*1.4);
+ assert(poses['drone-follow'].position.y>poses['drone-close'].position.y+10);
+ assert(poses['drone-close'].position.y>i.crest.y+7);
+ assert(poses.jetski.position.x>i.rider.x+10);assert(poses.jetski.position.y>i.shoulder.y+1.5);assert(poses.jetski.position.y<i.shoulder.y+2);
+});
+test('all views frame the rider and board at desktop and narrow aspect ratios',()=>{
+ for(const {value} of GAME_CAMERA_PRESETS)for(const h of [-1,1])for(const aspect of [.55,1,16/9])for(const tube of [0,1]){
+  const i={...input(h,aspect),tube},r=new GameCameraRig();r.update(value,i,0);
+  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0)),i.rider.clone().add(new Vector3(-1.5,0,0)),i.rider.clone().add(new Vector3(1.5,0,0))]);
+ }
+});
+test('high airs remain framed while jetski stays on the ocean and beach camera stays on land',()=>{
+ for(const {value} of GAME_CAMERA_PRESETS)for(const h of [-1,1])for(const aspect of [.55,16/9]){
+  const i=input(h,aspect),r=new GameCameraRig();r.update(value,i,0);const original=r.position.clone();
+  i.airborne=true;i.superAir=true;i.airHeight=30;i.rider.y+=30;
+  i.airBounds=new Box3(i.rider.clone().add(new Vector3(-4,-1,-2)),i.rider.clone().add(new Vector3(4,3,2)));
+  r.update(value,i,0,true);
+  const points=[];for(let n=0;n<8;n++)points.push(new Vector3(n&1?i.airBounds.max.x:i.airBounds.min.x,n&2?i.airBounds.max.y:i.airBounds.min.y,n&4?i.airBounds.max.z:i.airBounds.min.z));
+  visible(r,i,points);
+  if(value==='jetski'||value==='beach-follow')assert.deepEqual(r.position,original);
+  else assert(r.position.y>i.rider.y);
+ }
+});
+test('beach camera pans from one fixed shoreline position through a long ride and resets at the next wave',()=>{
+ const i=input(),r=new GameCameraRig();r.update('beach-follow',i,0);const original=r.position.clone(),oldTarget=r.target.clone();
+ for(let n=0;n<180;n++){i.rider.x+=2;i.rider.z+=1;i.shore.x+=2;i.shore.z+=1;r.update('beach-follow',i,1/60);}
+ assert.deepEqual(r.position,original);assert(r.target.distanceTo(oldTarget)>300);assert(r.fov<10);
+ visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+ r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(original)>300);
+});
+test('moving follow views translate immediately instead of losing fast waves',()=>{
+ for(const {value} of GAME_CAMERA_PRESETS.filter(p=>p.value!=='beach-follow')){
+  const i=input(-1),r=new GameCameraRig();r.update(value,i,0);const initial=r.position.clone();
+  for(const p of [i.rider,i.crest,i.ahead,i.shoulder])p.add(new Vector3(20,0,15));
+  r.update(value,i,1/60);assert(r.position.distanceTo(initial.add(new Vector3(-20,0,15)))<1e-8);
+ }
+});
+
+test('selected views retain the complete animated surfer through moving Super Air flights',()=>{
+ for(const {value} of GAME_CAMERA_PRESETS)for(const hz of [30,120])for(const aspect of [.55,16/9]){
+  const base=input(-1,aspect),r=new GameCameraRig();r.update(value,base,0);
+  for(let n=0;n<=hz*4;n++){
+   const t=n/hz,shift=new Vector3(t*12,0,t*4),airHeight=30*Math.sin(t/4*Math.PI);
+   const rider=base.rider.clone().add(shift);rider.y+=airHeight;
+   const i={...base,rider,airHeight,airborne:true,superAir:true,shoulder:base.shoulder.clone().add(shift),crest:base.crest.clone().add(shift),time:base.time+t,
+    airBounds:new Box3(rider.clone().add(new Vector3(-4,-1,-2)),rider.clone().add(new Vector3(4,3,2)))};
+   r.update(value,i,1/hz);
+   const points=[];for(let c=0;c<8;c++)points.push(new Vector3(c&1?i.airBounds.max.x:i.airBounds.min.x,c&2?i.airBounds.max.y:i.airBounds.min.y,c&4?i.airBounds.max.z:i.airBounds.min.z));
+   try{visible(r,i,points);}catch(e){throw new Error(value+' '+hz+'Hz '+aspect+' frame '+n+': '+e);}
+  }
+ }
+});

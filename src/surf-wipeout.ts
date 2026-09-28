@@ -1,0 +1,96 @@
+import * as T from 'three';
+import {aerialSurface} from './surf-aerial';
+import type {WaveSettings} from './wave';
+
+const ramp=(t:number,a:number,b:number)=>T.MathUtils.smoothstep(t,a,b);
+const Y=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0);
+/** Deterministic visual fall. Existing ride failure rules remain authoritative.
+ * The rider and board travel separately; the first body/water crossing is latched. */
+export function createSurfWipeout(){
+ const boardPosition=new T.Vector3(),boardQuaternion=new T.Quaternion();
+ const riderPosition=new T.Vector3(),riderQuaternion=new T.Quaternion();
+ const center=new T.Vector3(),velocity=new T.Vector3(),boardVelocity=new T.Vector3();
+ const initialQ=new T.Quaternion(),levelQ=new T.Quaternion(),impactPosition=new T.Vector3();
+ const pivot=new T.Vector3(-.2,.76,0),tmp=new T.Vector3(),rotation=new T.Quaternion();
+ let active=false,elapsed=0,impactAt:number|null=null,boardRoll=1,done=false,severity=0,hold=0,breath=0,breathing=false,autoSurface=true,reason='';
+ const surface=(p:T.Vector3,time:number,s:WaveSettings)=>{const c=aerialSurface(p.x,p.z,time,s);return c?.position.y??0;};
+ function clear(){active=false;elapsed=0;impactAt=null;done=false;hold=0;breath=0;breathing=false;}
+ function start(p:T.Vector3,q:T.Quaternion,speed:number,side:number,s:WaveSettings,failure=''){
+  clear();active=true;reason=failure;severity=T.MathUtils.clamp((s.height-2)/6+(speed-8)/28+(/lip|falls|inside|roof/i.test(failure)?.2:0),0,1);hold=severity>.55?.8+severity:0;initialQ.copy(q);boardPosition.copy(p);boardQuaternion.copy(q);
+  riderPosition.copy(p);riderQuaternion.copy(q);center.copy(p).add(tmp.copy(pivot).applyQuaternion(q));
+  tmp.copy(X).applyQuaternion(q);tmp.y=0;if(tmp.lengthSq()<.001)tmp.set(1,0,0);tmp.normalize();
+  const forward=tmp.clone(),lateral=new T.Vector3().crossVectors(forward,Y);
+  levelQ.setFromRotationMatrix(new T.Matrix4().makeBasis(forward,Y,lateral));boardRoll=side<0?-1:1;
+  const carry=T.MathUtils.clamp(speed*.48,2,7);
+  velocity.copy(forward).multiplyScalar(carry).addScaledVector(lateral,boardRoll*2.3);velocity.y=1.6+severity*.8;
+  velocity.z=Math.max(s.waveSpeed/3.6+2,velocity.z+s.waveSpeed/3.6);
+  boardVelocity.copy(forward).multiplyScalar(carry+2.2).addScaledVector(lateral,-boardRoll*1.2);boardVelocity.z=Math.max(s.waveSpeed/3.6+3.5,boardVelocity.z+s.waveSpeed/3.6);boardVelocity.y=.65;
+ }
+ function step(dt:number,time:number,s:WaveSettings){
+  if(!active||done||!Number.isFinite(dt)||dt<=0)return;
+  elapsed+=dt;
+  const waterSpeed=s.waveSpeed/3.6;
+  boardVelocity.x*=Math.exp(-dt*.75);boardVelocity.z=waterSpeed+3.5+(boardVelocity.z-waterSpeed-3.5)*Math.exp(-dt*.75);
+  boardVelocity.y-=9.81*dt;boardPosition.addScaledVector(boardVelocity,dt);
+  const boardWater=surface(boardPosition,time,s)+.045;
+  if(boardPosition.y<boardWater){boardPosition.y=boardWater;boardVelocity.y=0;}
+  boardQuaternion.copy(initialQ).slerp(levelQ,ramp(elapsed,.12,1.6));
+  boardQuaternion.multiply(rotation.setFromAxisAngle(X,boardRoll*.75*Math.sin(Math.min(1,elapsed/1.6)*Math.PI)));
+  if(impactAt===null){
+   const previous=center.clone();velocity.y-=9.81*dt;center.addScaledVector(velocity,dt);
+   const water=surface(center,time,s);
+   // Torso-sized contact proxy: splash fires on the first downward crossing.
+   if(elapsed>.10&&center.y-.42<=water&&velocity.y<0){
+    impactAt=elapsed;impactPosition.copy(center);impactPosition.y=water;
+    const gap=previous.y-.42-surface(previous,time-dt,s);
+    const nextGap=center.y-.42-water;
+    if(gap>0&&nextGap<0)impactPosition.lerpVectors(previous,center,gap/(gap-nextGap));
+    impactPosition.y=water;
+   }
+  }
+  const wet=impactAt===null?0:elapsed-impactAt;
+  const pulse=.5+.5*Math.sin(wet*Math.PI*2);
+  if(wet>1&&wet<1+hold&&!autoSurface){const correct=breathing===(pulse>.5);breath=T.MathUtils.clamp(breath+(correct?.7:-.15)*dt,0,1);}
+  const extra=hold*(1-breath*.65);
+  const recover=impactAt===null?0:ramp(wet,1.15+extra,2.7+extra);
+  riderQuaternion.copy(initialQ).slerp(levelQ,ramp(elapsed,0,.6));
+  // Shoulder-first loss of balance, then one compact tumble under the surface.
+  const turn=impactAt===null?ramp(elapsed,.05,.7)*1.2:1.2+(3.6+severity*3.3)*ramp(wet,0,1.3+hold*.25);
+  riderQuaternion.multiply(rotation.setFromAxisAngle(X,boardRoll*turn));
+  riderQuaternion.slerp(boardQuaternion,recover);
+  if(impactAt!==null){
+   center.x+=velocity.x*dt*Math.exp(-wet*2);center.z+=(waterSpeed+2.5)*dt+(velocity.z-waterSpeed-2.5)*dt*Math.exp(-wet*2);
+   center.y=surface(center,time,s)-.25-(.72+severity*.85)*Math.sin(Math.PI*Math.min(1,wet/(2.1+extra)));
+  }
+  // A tension-only leash impulse keeps board and rider connected without a teleport.
+  const separation=tmp.copy(center).sub(boardPosition),distance=separation.length();
+  if(distance>3.2){separation.multiplyScalar(1/distance);const force=Math.min(28,(distance-3.2)*18);velocity.addScaledVector(separation,-force*dt);boardVelocity.addScaledVector(separation,force*dt*.55);center.addScaledVector(separation,-Math.min(distance-3.2,force*dt*dt));}
+  riderPosition.copy(center).sub(tmp.copy(pivot).applyQuaternion(riderQuaternion));
+  riderPosition.lerp(boardPosition,recover);
+  if(wet>=2.7+extra&&impactAt!==null){done=true;riderPosition.copy(boardPosition);riderQuaternion.copy(boardQuaternion);}
+ }
+ return {start,step,clear,setBreathing(held:boolean){breathing=held;},setAutoSurface(value:boolean){autoSurface=value;},get severity(){return severity;},get snapped(){return severity>.92&&impactAt!==null;},get holding(){return impactAt!==null&&hold>0&&elapsed-impactAt>1&&elapsed-impactAt<1+hold*(1-breath*.65);},get breathPhase(){return .5+.5*Math.sin(Math.max(0,elapsed-(impactAt??elapsed))*Math.PI*2);},get breathProgress(){return breath;},get recovery(){return impactAt===null?0:ramp(elapsed-impactAt,1.15+hold*(1-breath*.65),2.7+hold*(1-breath*.65));},boardPosition,boardQuaternion,riderPosition,riderQuaternion,impactPosition,
+  get active(){return active;},get elapsed(){return elapsed;},get impact(){return impactAt!==null;},get impactAge(){return impactAt===null?-1:elapsed-impactAt;},get finished(){return done;},
+  get clipTime(){return impactAt===null?Math.min(.5,elapsed):Math.min(3.2,.5+elapsed-impactAt);},
+  get phase(){return !active?'':impactAt===null?'Losing balance':done?'Back on board':elapsed-impactAt<.45?'Water impact':this.holding?'Hold steady · surface coming':elapsed-impactAt<1.4?(severity>.55?'Over the falls':'Underwater tumble'):'Recovering';},
+ };
+}
+
+export function createWipeoutSplash(){
+ const count=110,points=new Float32Array(count*3),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(points,3));
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+ const ctx=canvas.getContext('2d')!,gradient=ctx.createRadialGradient(16,16,3,16,16,16);
+ gradient.addColorStop(0,'#fff');gradient.addColorStop(.55,'#ffffffdc');gradient.addColorStop(1,'#ffffff00');
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,32,32);const texture=new T.CanvasTexture(canvas);
+ const m=new T.PointsMaterial({map:texture,color:0xe9ffff,size:.22,transparent:true,opacity:0,depthWrite:false});
+ const mesh=new T.Points(g,m);mesh.visible=false;mesh.frustumCulled=false;
+ return {mesh,update(w:ReturnType<typeof createSurfWipeout>,s:WaveSettings){
+  const age=w.impactAge;mesh.visible=w.active&&age>=0&&age<.85;if(!mesh.visible)return;
+  const p=w.impactPosition;
+  for(let i=0;i<count;i++){const angle=i*2.399963,speed=.65+(i%11)*.14;
+   points[i*3]=p.x+Math.cos(angle)*speed*age;points[i*3+1]=p.y+.1+(1.8+(i%7)*.28)*age-4.9*age*age;
+   points[i*3+2]=p.z+Math.sin(angle)*speed*age+s.waveSpeed/3.6*age;
+  }
+  g.attributes.position.needsUpdate=true;m.opacity=.9*(1-age/.85);
+ },dispose(){g.dispose();m.dispose();texture.dispose();mesh.removeFromParent();}};
+}

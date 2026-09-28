@@ -1,0 +1,33 @@
+#super-air-replay[hidden]{display:none}
+#super-air-replay{position:fixed;inset:0;z-index:9000;color:#fff8e6;font-family:Arial,Helvetica,sans-serif;overflow:hidden;isolation:isolate;outline:0;background:linear-gradient(0deg,#051424d9,transparent 28%,transparent 80%,#05142499)}
+#super-air-replay header{position:absolute;top:6%;left:4%;right:4%;display:flex;justify-content:space-between;align-items:start}
+#super-air-replay header b{font-size:clamp(16px,2vw,28px);letter-spacing:-1px;font-style:italic;line-height:.95;border-left:5px solid #eac961;padding-left:12px}
+#super-air-replay header b span{display:block;font-size:9px;letter-spacing:3px;font-style:normal;margin-top:8px}
+.replay-bug{background:#091e30ec;padding:12px 16px;font-size:12px;letter-spacing:2px;border-top:3px solid #f1d27c}
+.replay-bug i{display:inline-block;width:7px;height:7px;background:#c99aff;border-radius:50%;margin-right:7px;box-shadow:0 0 12px #b878ff}
+.replay-bug small{display:block;text-align:right;font-size:9px;letter-spacing:3px;color:#eed7a1;margin-top:5px}
+.replay-letterbox{position:absolute;left:0;right:0;height:3%;background:#06131c}.replay-top{top:0}.replay-bottom{bottom:0}
+#super-air-replay footer{position:absolute;bottom:14%;left:4%;right:4%;display:flex;justify-content:space-between;align-items:end;gap:20px}
+.replay-lower{max-width:72%;border-left:5px solid #edc665;padding:12px 20px;background:linear-gradient(90deg,#071c30ed,#071c3070,transparent)}
+.replay-kicker{font-size:10px;letter-spacing:3px;color:#edd18a}
+.replay-lower h2{font-size:clamp(27px,5vw,66px);font-weight:950;font-style:italic;letter-spacing:-2px;margin:5px 0;line-height:1}
+.replay-lower p{font-size:clamp(12px,1.3vw,18px);margin:6px 0 0;max-width:640px;line-height:1.45}
+.replay-result{text-align:right;filter:drop-shadow(0 2px 9px #000)}.replay-result strong{display:block;font-size:clamp(25px,4vw,58px);font-weight:900;color:#ffe392;font-style:italic}.replay-result span{font-size:10px;letter-spacing:2px}
+.replay-speed{position:absolute;top:20%;left:4%;font-size:10px;letter-spacing:3px;padding:7px 10px;border:1px solid #ffffff45;background:#091e30a8}
+#super-air-replay[data-slow=true] .replay-speed{color:#edc9ff;border-color:#c794fb}
+#super-air-replay button{position:absolute;bottom:5%;right:4%;border:1px solid #ffffff55;background:#0b2237df;color:#fff8e6;padding:10px 15px;font-size:11px;letter-spacing:1px;cursor:pointer}
+#super-air-replay button span{font-size:9px;color:#edd18a;margin-left:12px}
+#super-air-replay button:focus-visible{outline:3px solid #eac961;outline-offset:4px}
+.replay-progress{position:absolute;bottom:3%;height:3px;background:#ffffff20;left:0;right:0}.replay-progress i{display:block;background:linear-gradient(90deg,#a37aff,#f4d67c);height:100%;transform:scaleX(var(--replay-progress,0));transform-origin:left}
+.replay-energy{position:absolute;inset:4% -10%;border:2px solid #b777ee20;border-radius:50%;box-shadow:inset 0 0 80px #ac58fa12,0 0 50px #eec56216;pointer-events:none}
+#super-air-replay[data-slow=true] .replay-energy{border-color:#e9c67145;box-shadow:inset 0 0 100px #9346d535,0 0 60px #edc66535}
+.replay-bumper{position:absolute;inset:0;display:grid;align-content:center;text-align:center;background:#07192df2;font-style:italic;font-weight:950;font-size:clamp(55px,11vw,160px);letter-spacing:-6px;line-height:.82;transform:translateX(-110%);transition:transform .22s ease;z-index:3;text-shadow:5px 5px #7d48ba}
+.replay-bumper span{color:#f1ce73;font-size:1.4em}
+#super-air-replay[data-intro=true] .replay-bumper{transform:translateX(0)}
+#super-air-replay[data-outcome=wipeout] .replay-lower{border-color:#c49af7}
+body.super-air-replaying :is(#surf-score-hud,#surf-arc-hud,#surf-arc-world-hud,#surf-combo-chain,#game-pause-menu,#surf-score,#surf-arc-meter,#lab-panel,#main-menu-link,#flowmeter-hud,#flow-point-flights,#surf-combo-hud,#heat-clock,#aerial-hud,#barrel-hud,#boost-hud,#wipeout-hud,#slow-mo-hud,#lab-panel-toggle){visibility:hidden!important}
+@media(max-width:650px){.replay-bug{padding:8px;font-size:9px;letter-spacing:1px}.replay-lower{padding:8px 12px;max-width:68%}.replay-kicker{font-size:8px;letter-spacing:1px}.replay-result span{font-size:8px;letter-spacing:0}.replay-lower h2{letter-spacing:-1px}#super-air-replay header b span{letter-spacing:1px;font-size:8px}#super-air-replay button span{display:none}}
+@media(prefers-reduced-motion:reduce){.replay-bumper{transition:none}.replay-energy{display:none}}
+/* Isolate the broadcast graphics from the laboratory's global footer styling. */
+#super-air-replay footer{background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;padding:0;color:inherit;font:inherit;max-width:none}
+body.super-air-replaying #app>header,body.super-air-replaying #app>footer{visibility:hidden!important}

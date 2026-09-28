@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,TOUR_BREAK_IDS,createBreakProfile,sampleBreak,breakPosition,breakPeelTime,breakPeelPosition} from './break-profile';
+import {INITIAL_BREAK_IDS,INITIAL_BREAKS} from './initial-breaks';
+import {breakOpportunities} from './break-cues';
+import {entryZones} from './surf-entry-zones';
+import {breakArchetype} from './surf-session-conditions';
+import {createInitialBreakScenery} from './initial-break-scenery';
+import {atlasAerialWaterMask,ATLAS_AERIAL_PLATE_URLS,ATLAS_AERIAL_WAVE_ROUTES} from './atlas-aerial';
+import {COAST_PHOTOS} from './photographic-coast-profile';
+import {finishDestination} from './ride-finish';
+import {FINISH_VENUES} from './finish-venue-profile';
+import {seabedKind,sampleReef,reefLine,coastalShoreOffset} from './reef-topography';
+import {Vector3,Mesh} from 'three';
+
+test('ten first-pass waves are registered without changing the existing tour calendar',()=>{
+ assert.equal(new Set(BREAK_IDS).size,16);assert.equal(INITIAL_BREAK_IDS.length,10);assert.equal(TOUR_BREAK_IDS.length,6);
+ const lefts=['skeleton-bay','g-land','pipeline','macaronis'];
+ for(const id of INITIAL_BREAK_IDS){const d=INITIAL_BREAKS[id];assert.ok(BREAK_IDS.includes(id));assert.equal(BREAK_CONFIG[id].hand,lefts.includes(id)?1:-1);assert.ok(BREAK_NAMES[id].includes(d.name));assert.equal(breakArchetype(id),d.archetype);}
+ assert.equal(seabedKind('skeleton-bay'),0);assert.equal(seabedKind('duranbah'),0);assert.equal(seabedKind('lowers'),1);assert.equal(seabedKind('temae'),2);
+});
+for(const id of INITIAL_BREAK_IDS)test(`${id}: continuous finite profile, shared cues and monotonic peeling`,()=>{
+ const config=BREAK_CONFIG[id];
+ for(const seed of [1,7,498393889])for(const length of [config.minLength,config.length,config.maxLength]){
+  const p=createBreakProfile(id,seed,length),copy=createBreakProfile(id,seed,length);let previous=-Infinity;
+  for(let i=0;i<=220;i++){
+   const q=-.1+i/200,s=sampleBreak(p,q),x=breakPosition(p,q),time=breakPeelTime(p,x,12);
+   assert.deepEqual(s,sampleBreak(copy,q));assert.ok(Object.values(s).every(v=>typeof v==='string'||Number.isFinite(v)));
+   assert.ok(s.pace>.5&&s.height>0&&s.hollow>=0&&s.hollow<=1);assert.ok(time>previous);previous=time;
+   assert.ok(Math.abs(breakPeelPosition(p,time,12)-x)<.1);
+   const near=sampleBreak(p,q+.00001);for(const k of ['height','hollow','pace','projection'] as const)assert.ok(Math.abs(s[k]-near[k])<.002,`${id} ${q} ${k} jumps`);
+  }
+  for(const cue of breakOpportunities(p)){const shape=sampleBreak(p,cue.progress);assert.ok(cue.kind==='barrel'?shape.hollow>.7:shape.pitch>.4,`${id} ${cue.kind} cue mismatches face`);}
+  for(const zone of entryZones(p)){assert.ok(zone.progress>=0&&zone.progress<1);assert.equal(zone.section,sampleBreak(p,zone.progress).label);}
+ }
+});
+test('wave identity changes skill rhythm, not just the name',()=>{
+ const get=(id:typeof INITIAL_BREAK_IDS[number],q:number)=>sampleBreak(createBreakProfile(id),q);
+ assert.ok(get('skeleton-bay',.7).pace>get('lowers',.7).pace*1.4);
+ assert.ok(get('g-land',.8).hollow>get('g-land',.08).hollow*2);
+ assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.4).hollow<.3);
+ assert.ok(get('sunset',.75).hollow>get('sunset',.3).hollow*2);
+ assert.ok(get('macaronis',.16).hollow>.9&&get('macaronis',.4).hollow<.4);
+ assert.ok(breakOpportunities(createBreakProfile('duranbah')).filter(c=>c.kind==='air').length===2);
+});
+test('initial scenic meshes and finish points are finite and retain their own place identity',()=>{
+ for(const id of INITIAL_BREAK_IDS){const p=createBreakProfile(id),scene=createInitialBreakScenery(id,p.length);
+  try{assert.ok(scene.root.name.includes(INITIAL_BREAKS[id].name));let vertices=0;scene.root.traverse(o=>{if(o instanceof Mesh){const a=o.geometry.attributes.position;vertices+=a.count;for(let i=0;i<a.count;i++)assert.ok(Number.isFinite(a.getX(i)+a.getY(i)+a.getZ(i)));}});assert.ok(vertices>0||id==='skeleton-bay');
+   if(id==='skeleton-bay')assert.equal(scene.root.children.length,0,'desert relies on dune terrain without fabricated palms or villages');
+  }finally{scene.dispose();}
+  const end=finishDestination(id,new Vector3(20,0,0),p.length);assert.ok(end.toArray().every(Number.isFinite));assert.ok(end.y>0);assert.equal(end.y,sampleReef(id,end.x,end.z,p.length).height);assert.ok(FINISH_VENUES[id].title.includes(INITIAL_BREAKS[id].name.toUpperCase()));
+  assert.equal(COAST_PHOTOS[id],undefined,'no borrowed photography');
+  const shore=coastalShoreOffset(id,100,p.length);assert.ok(sampleReef(id,100,reefLine(id,100)+shore-50,p.length).height<0);
+ }
+});
+test('original initial overview plates have working animated routes on water',()=>{
+ for(const id of INITIAL_BREAK_IDS){assert.match(ATLAS_AERIAL_PLATE_URLS[id],/^data:image\/svg\+xml/);for(const route of ATLAS_AERIAL_WAVE_ROUTES[id]){for(const [x,y] of route.points)assert.ok(atlasAerialWaterMask(id,x,y)>.95);assert.equal(Math.sign(route.points.at(-1)![1]-route.points[0][1]),['skeleton-bay','g-land','pipeline','macaronis'].includes(id)?1:-1);}}
+});

@@ -1,0 +1,119 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
+import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
+import {startV4Ride} from './surf-line-demo';
+import {beginPaddleEntry,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {stepDynamicRide} from './surf-dynamics';
+import {createV4ClipController} from './surf-v4-animation';
+import {entryZone,type EntryZoneId} from './surf-entry-zones';
+function fixture(id:BreakId='teahupoo',seed=2,zoneId?:EntryZoneId){const s={...ridingDefaults,profile:createBreakProfile(id,seed)},origin=40/(s.waveSpeed/3.6)+29/s.speed,zone=zoneId?entryZone(s.profile!,zoneId):undefined,start=origin+(zone?breakPeelTime(s.profile!,zone.x-16,s.speed):0),m=startV4Ride(start,s),time=start-PADDLE_ENTRY_LEAD_TIME;beginPaddleEntry(m,zone,waveLifecycle(time,s).z+PADDLE_APPROACH_DISTANCE);return {s,m,time};}
+function selectedFixture(zoneId:EntryZoneId='runner'){const f=fixture('snapper',1,zoneId);f.m.x=entryZone(f.s.profile!,zoneId).x;return f;}
+function paddle(f:ReturnType<typeof fixture>,seconds:number,effort=1,pop=false,rail=0,hz=120,depth=0){for(let i=0;i<Math.round(seconds*hz)&&!f.m.reason;i++){stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort,rail,pop,depth});f.time+=1/hz;}}
+function mapped(f:ReturnType<typeof fixture>,seconds:number,direction:'in'|'out'|'hold'='in',pop=false,hz=120){const effort=direction==='in'?1:0,crossShore=direction==='in'?.45:direction==='out'?-.85:0;for(let i=0;i<Math.round(seconds*hz)&&!f.m.reason;i++){stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort,crossShore,rail:0,pop});f.time+=1/hz;}}
+// Place a powered rider on the rendered face at the requested along-break
+// timing. Movement/approach from the actual drop-off is covered separately.
+function catchWave(id:BreakId='teahupoo',gap=22,seed=2,hz=120,zoneId?:EntryZoneId){
+ const f=fixture(id,seed,zoneId);f.time+=PADDLE_ENTRY_LEAD_TIME;
+ f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+gap;
+ const e=f.m.takeoff!;e.speed=5;e.worldZ=sampleTravellingWave(f.m.x,.25,f.time,f.s)[2];e.initialWorldZ=e.worldZ;
+ stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort:1,crossShore:0,rail:0,pop:true});f.time+=1/hz;
+ paddle(f,2.1,1,false,0,hz);return f;
+}
+test('paddling builds speed; neutral never automatically stands up and eventually misses',()=>{const idle=fixture(),active=fixture();paddle(idle,2,0);paddle(active,2);assert.ok(active.m.speed>idle.m.speed+2);assert.equal(active.m.takeoff!.phase,'paddling');paddle(idle,15,0);assert.equal(idle.m.takeoff!.phase,'missed');assert.match(idle.m.reason,/Wave passed/);});
+test('Atlas drop-off choice changes the actual start line and retains section metadata',()=>{const peak=fixture('jbay',2,'peak'),shoulder=fixture('jbay',2,'shoulder');assert.equal(peak.m.takeoff!.zoneId,'peak');assert.equal(shoulder.m.takeoff!.zoneId,'shoulder');assert.equal(peak.m.takeoff!.section,entryZone(peak.s.profile!,'peak').section);assert.equal(shoulder.m.takeoff!.section,entryZone(shoulder.s.profile!,'shoulder').section);assert.ok(Math.abs(peak.m.x-shoulder.m.x)>20,'drop-off zones are real along-break positions');assert.notEqual(peak.m.takeoff!.startU,shoulder.m.takeoff!.startU,'zones also expose a different offshore depth');});
+test('inward paddling warns and retreat recovers without declaring a wipeout from travel alone',()=>{
+ const f=fixture();mapped(f,3,'in');assert.equal(f.m.reason,'');assert.match(f.m.takeoff!.message,/S \/ hold Down/);
+ mapped(f,1.5,'out');assert.equal(f.m.reason,'');assert.ok(f.m.takeoff!.worldZ!-f.m.takeoff!.initialWorldZ!<PADDLE_INSIDE_WARNING);
+});
+test('Snapper mapped paddling permits a late front-face pop at 30/60/120 Hz',()=>{
+ for(const zone of ['peak','runner'] as const)for(const hz of [30,60,120]){
+  const f=selectedFixture(zone);let popped=false;
+  for(let n=0;n<20*hz&&!f.m.reason&&f.m.takeoff!.phase!=='riding';n++){
+   const e=f.m.takeoff!,local=paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s);
+   const nearCrest=local.catchable&&e.worldZ!<local.faceMinZ+(local.faceMaxZ-local.faceMinZ)*.45;
+   const pop=!popped&&nearCrest&&e.speed>=2.3;if(pop)popped=true;
+   stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/hz;
+  }
+  assert.ok(popped,`${zone} ${hz}Hz late face window`);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');
+ }
+});
+test('breaking contact is local, excludes forewater and backside, and an unbroken late face survives',()=>{
+ for(const hz of [30,60,120]){
+  const f=selectedFixture();f.time+=PADDLE_ENTRY_LEAD_TIME;f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)-45;
+  for(const u of [.02,.9]){
+   const z=sampleTravellingWave(f.m.x,u,f.time,f.s)[2];assert.equal(paddleLocalWaveState(f.m.x,z,f.time,f.s).breakingWater,false);
+  }
+  const e=f.m.takeoff!;e.worldZ=sampleTravellingWave(f.m.x,.22,f.time,f.s)[2];e.initialWorldZ=e.worldZ-10;
+  assert.equal(paddleLocalWaveState(f.m.x,e.worldZ,f.time,f.s).breakingWater,true);
+  stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort:0,crossShore:0,rail:0,pop:false});assert.match(f.m.reason,/Caught inside/);
+  const clear=selectedFixture();clear.time+=PADDLE_ENTRY_LEAD_TIME;clear.m.x=peelPosition(waveLifecycle(clear.time,clear.s).peelTime,clear.s)+22;
+  const ce=clear.m.takeoff!;ce.worldZ=sampleTravellingWave(clear.m.x,.26,clear.time,clear.s)[2];ce.initialWorldZ=ce.worldZ-10;ce.speed=5;
+  assert.equal(paddleLocalWaveState(clear.m.x,ce.worldZ,clear.time,clear.s).breakingWater,false);
+  stepPaddleEntry(clear.m,1/hz,clear.time,clear.s,{effort:1,crossShore:0,rail:0,pop:true});assert.equal(clear.m.reason,'');assert.equal(ce.phase,'popup');
+ }
+});
+test('a physically passed wave cannot be caught using sticky arrival',()=>{
+ const f=selectedFixture(),e=f.m.takeoff!;f.time+=PADDLE_ENTRY_LEAD_TIME;e.arrived=e.faceSeen=true;e.speed=6;
+ e.worldZ=waveLifecycle(f.time,f.s).z-40;e.initialWorldZ=e.worldZ;
+ stepPaddleEntry(f.m,.25,f.time,f.s,{effort:1,crossShore:0,rail:0,pop:true});assert.equal(e.phase,'missed');assert.match(f.m.reason,/Wave passed/);
+});
+test('timed mapped strokes reach a forgiving catch window without auto-stand',()=>{
+ const f=fixture(),window=takeoffWindow(f.s);let attempted=false;
+ for(let i=0;i<15*120&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
+  const seconds=i/120,direction=seconds<2?'in':seconds<4?'out':'in',entry=f.m.takeoff!,distance=f.m.x-peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s),ready=paddleLocalWaveState(f.m.x,entry.worldZ!,f.time,f.s).catchable&&entry.speed>=window.minSpeed,pop=ready&&!attempted;
+  if(pop)attempted=true;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:direction==='in'?1:0,crossShore:direction==='in'?.45:-.85,rail:0,pop});f.time+=1/120;
+ }
+ assert.equal(attempted,true);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.speed>6);assert.ok(f.m.takeoff!.quality>0);
+});
+test('no-input waiting holds world position while the wave closes, and an inward stroke translates the rider',()=>{
+ const idle=fixture(),idleEntry=idle.m.takeoff!;stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,crossShore:0});idle.time+=1/120;const x=idle.m.x,z=idleEntry.worldZ!,before=idleEntry.waveDistance;
+ for(let i=0;i<15*120&&!idle.m.reason;i++){stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,crossShore:0});idle.time+=1/120;}
+ assert.equal(idle.m.x,x);assert.equal(idleEntry.worldZ,z);assert.ok(idleEntry.waveDistance<before);assert.match(idle.m.reason,/Wave passed/);
+ const stroke=fixture(),strokeEntry=stroke.m.takeoff!;stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:0,rail:0,crossShore:0});stroke.time+=1/120;const strokeX=stroke.m.x,strokeZ=strokeEntry.worldZ!;
+ for(let i=0;i<1*120;i++){stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:1,rail:0,crossShore:1});stroke.time+=1/120;}
+ assert.ok(stroke.m.x>strokeX);assert.ok(strokeEntry.worldZ!>strokeZ);assert.ok(stroke.m.heading<-.4,'board nose follows the inward travel vector');
+});
+test('retry after a no-input miss keeps the chosen drop-off and catches after renewed input',()=>{const first=fixture('jbay',2,'shoulder');paddle(first,15,0);assert.equal(first.m.takeoff!.phase,'missed');assert.match(first.m.reason,/Wave passed/);const retry=catchWave('jbay',22,2,120,'shoulder');assert.equal(retry.m.takeoff!.zoneId,'shoulder');assert.equal(retry.m.takeoff!.phase,'riding');assert.equal(retry.m.reason,'');});
+test('holding an early pop commits when the wave arrives; no repeated precision press needed',()=>{
+ for(const id of ['hts','snapper','cloudbreak','jbay','teahupoo','desert-point'] as const)for(const hz of [30,60,120]){
+  const f=fixture(id);mapped(f,12,'in',true,hz);
+  assert.equal(f.m.reason,'',`${id} ${hz}Hz`);assert.equal(f.m.takeoff!.phase,'riding',`${id} ${hz}Hz`);
+ }
+});
+test('an early tap stays buffered for two seconds and retreat cancels the catch intent',()=>{
+ const f=fixture();stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:1,pop:true,rail:0,crossShore:0});f.time+=1/60;
+ paddle(f,1,1,false);assert.ok(f.m.takeoff!.popBuffer>.9);
+ stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:0,pop:false,rail:0,crossShore:-.85});assert.equal(f.m.takeoff!.popBuffer,0);
+});
+test('the surfer plants on the open face and drops continuously beside the apex',()=>{
+ const f=fixture('hts');let caught=false,lastU=1,sawPeak=false,sawDrop=false;
+ for(let i=0;i<15*120&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop:true});f.time+=1/120;
+  const e=f.m.takeoff!;if(e.phase!=='popup')continue;caught=true;
+  if(e.popupTime>=.7&&e.popupTime<=.85){assert.ok(f.m.u<.25&&f.m.u>.22,'feet plant below the crest while the drop is already moving');assert.ok(!takeoffBehindLip(f.m.x,f.time,f.s),'popup must remain shoulder-side of the moving curl');sawPeak=true;}
+  if(e.popupTime>1){assert.ok(f.m.u<=lastU,'drop moves down the face');sawDrop=true;}
+  lastU=f.m.u;
+ }
+ assert.ok(caught&&sawPeak&&sawDrop);assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.u<.22);assert.ok(f.m.speed>8);
+});
+test('all six breaks can be caught with player input and carry speed into the real ride',()=>{for(const id of ['teahupoo','desert-point','hts','snapper','cloudbreak','jbay'] as const){const f=catchWave(id,takeoffWindow(fixture(id).s).sweet);assert.equal(f.m.reason,'',id);assert.equal(f.m.takeoff!.phase,'riding',id);assert.ok(f.m.speed>6,id);assert.ok(f.m.u>.19&&f.m.u<.22);assert.ok(f.m.takeoff!.blockAir);}});
+test('an apex entry carries speed continuously into the normal solver',()=>{
+ const f=catchWave('teahupoo',22),x=f.m.x,u=f.m.u,speed=f.m.speed;
+ assert.equal(f.m.reason,'');stepDynamicRide(f.m,0,1/120,f.time,f.s);
+ assert.ok(Math.abs(f.m.x-x)<.3);assert.ok(Math.abs(f.m.u-u)<.002);assert.ok(Math.abs(f.m.speed-speed)<1);
+});
+test('taking off underneath the curling lip fails at every frame rate and break',()=>{
+ for(const id of ['teahupoo','desert-point','hts','snapper','cloudbreak','jbay'] as const)for(const hz of [30,60,120]){
+  const f=catchWave(id,5,2,hz);assert.equal(f.m.takeoff!.phase,'missed');assert.match(f.m.reason,/Caught inside/);assert.equal(f.m.takeoff!.popupTime,0);
+ }
+});
+test('an advancing lip cannot pass through a popup or rescue it with a position snap',()=>{
+ const f=fixture('teahupoo');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
+ f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+takeoffApexGap(f.s)-.5;const x=f.m.x;
+ stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:-1,pop:false});
+ assert.match(f.m.reason,/Caught inside/);assert.equal(e.phase,'missed');assert.ok(f.m.x-x<.3);
+});
+test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.001);}});
+test('animation keeps paddling beyond old timer, commits only on popup input, then returns to riding',()=>{const c=createV4ClipController();c.reset();const input={dt:1/60,age:10,lean:0,compression:0,power:0,grab:0,u:.26,yawRate:0,stanceSign:1 as const};for(let i=0;i<300;i++)assert.equal(c.update({...input,paddle:{phase:'paddling',time:i/60}}).clipName,'Paddle');const popup=c.update({...input,paddle:{phase:'popup',time:.5}});assert.equal(popup.clipName,'PaddleToStand');assert.equal(popup.clipTime,2.9);assert.equal(c.update(input).clipName,'Trim');});

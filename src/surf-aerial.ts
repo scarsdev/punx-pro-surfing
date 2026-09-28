@@ -1,0 +1,365 @@
+import {resolveSessionWaveSettings} from './wave';
+import {getBoardHandling} from './surf-quiver';
+import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
+import {createAirCarry,beginAirCarry,airCarryVelocity,type AirCarryState} from './surf-air-carry';
+import {teahupooAirSection,perfectFinishCatch} from './surf-teahupoo-finish';
+import {authoredRideOrientation} from './surf-authored-frame';
+import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
+import {faceContact,FACE_MAX} from './surf-contact';
+import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
+import {checkBarrelLipCollision} from './surf-barrel';
+import {sampleTravellingWave,barrelDimensions,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
+import type {DynamicRide} from './surf-dynamics';
+import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
+import {bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode} from './surf-air-tricks';
+import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-trick-transform';
+
+type Vec=[number,number,number];type Quat=[number,number,number,number];
+export interface AerialState {
+ carry:AirCarryState;
+ windup:AirWindup;
+ /** Cross-wave flights query the receiving face instead of the original lip. */
+ transfer?:'hidden'|'return';
+ mermaidGrace?:boolean;
+ returnArc?:{points:[Vec,Vec,Vec,Vec];duration:number;catch?:{start:number;points:[Vec,Vec,Vec,Vec]}};
+ transferDrift?:{points:[number,number,number,number];duration:number;startTime:number};
+ phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
+ charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;
+ position:Vec;velocity:Vec;orientation:Quat;launchOrientation:Quat;
+ impact:number;height:number;lipU:number|null;lipOffsetZ:number;landings:number;lastResult:string;failure:string;
+ /** Scoring telemetry only: manual/coasting spin excludes automatic catch yaw. */
+ scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;catchOrientation?:Quat;
+ nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
+ moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
+}
+export interface AerialControl {held:boolean;catchMode?:AirCatchMode;carryAssist?:boolean;spin?:number;tilt?:Quat;grab?:AerialGrabId|null;trick?:AirTrickInput}
+const clamp=MathUtils.clamp,V=(a:Vec)=>new Vector3(...a),q=(a:Quat)=>new Quaternion(...a);
+const angle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+export const AIR_GRAVITY=9.81;
+export function createAerialState():AerialState{return {windup:createAirWindup(),carry:createAirCarry(),phase:'grounded',grab:createAerialGrab(),landingAssist:0,groundGrabBlocked:false,time:0,flightTime:0,charge:0,armed:true,wasHeld:false,releaseBuffer:0,releaseCharge:0,progress:0,spin:0,scoringSpin:0,landingAngle:0,nextSuperAir:1,superAirReady:false,superAir:null,spentSuperWedges:[],trick:createAirTrick(),moves:[],yaw:0,yawRate:0,launchYaw:0,launchVy:0,position:[0,0,0],velocity:[0,0,0],orientation:[0,0,0,1],launchOrientation:[0,0,0,1],impact:0,height:0,lipU:null,lipOffsetZ:0,landings:0,lastResult:'',failure:'',pierceContact:false};}
+export const isAirborne=(a:AerialState)=>a.phase==='launch'||a.phase==='flight'||a.phase==='wipeout';
+
+/** Local velocity of the same animated surface point, including shoreward wave
+ * travel. The constrained ride stores velocity relative to this moving face. */
+export function wavePointVelocity(x:number,u:number,time:number,s:WaveSettings){
+ const a=sampleTravellingWave(x,u,time+.002,s),b=sampleTravellingWave(x,u,time-.002,s);
+ return new Vector3((a[0]-b[0])/.004,(a[1]-b[1])/.004,(a[2]-b[2])/.004);
+}
+
+/** Vertical query over the FRONT face only. A curled roof has a downward normal
+ * and is never accepted as a landing. Multiple z roots are filtered explicitly. */
+export function aerialSurface(x:number,z:number,time:number,s:WaveSettings){
+ let found:ReturnType<typeof faceContact>|undefined;
+ let lo=0,p=sampleTravellingWave(x,0,time,s);
+ for(let i=1;i<=24;i++){
+  const hi=FACE_MAX*i/24,next=sampleTravellingWave(x,hi,time,s);
+  if((p[2]-z)*(next[2]-z)<=0){
+   let a=lo,b=hi,za=p[2]-z;
+   for(let j=0;j<16;j++){const mid=(a+b)/2,zm=sampleTravellingWave(x,mid,time,s)[2]-z;if(za*zm<=0)b=mid;else{a=mid;za=zm;}}
+   const c=faceContact(x,(a+b)/2,time,s);
+   if(c.normal.y>.08&&(!found||c.position.y>found.position.y))found=c;
+  }
+  lo=hi;p=next;
+ }
+ return found;
+}
+
+/** The constrained air stays over its launch parameter, so its receiving root
+ * is close to that lip point. A descending z bracket identifies the upward
+ * front-face branch; a curled/ambiguous bracket uses the general roof-filtered
+ * scan. Unknown trajectories must continue to use aerialSurface directly. */
+export function aerialLipSurface(x:number,z:number,time:number,s:WaveSettings,lipU:number|null){
+ const fallback=()=>aerialSurface(x,z,time,s);
+ if(lipU===null||!Number.isFinite(lipU)||lipU<.235||lipU>.255)return fallback();
+ let lo=lipU-.012,hi=Math.min(FACE_MAX,lipU+.012);
+ const residual=(u:number)=>sampleTravellingWave(x,u,time,s)[2]-z;
+ if(!(residual(lo)>=0&&residual(hi)<=0))return fallback();
+ let u=lipU;
+ for(let i=0;i<7;i++){
+  const error=residual(u);
+  if(Math.abs(error)<1e-8){
+   // Keep the same branch admissibility as the full scan: a tiny folded pair
+   // hidden inside one scan cell must not become a new landing in this path.
+   const cell=FACE_MAX/24,edge=Math.floor(u/cell)*cell;
+   if(!(residual(edge)>=0&&residual(Math.min(FACE_MAX,edge+cell))<=0))return fallback();
+   const contact=faceContact(x,u,time,s);
+   return contact.normal.y>.08?contact:fallback();
+  }
+  if(error>0)lo=u;else hi=u;
+  const d=(residual(u+.0001)-residual(u-.0001))/.0002;
+  if(!Number.isFinite(d)||d>=0)return fallback();
+  const candidate=u-error/d;
+  u=candidate>lo&&candidate<hi?candidate:(lo+hi)/2;
+ }
+ return fallback();
+}
+
+export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number,s:WaveSettings,tilt?:Quat,spin=0){
+ s=resolveSessionWaveSettings(s);
+ const a=m.aerial;if(a.phase!=='grounded'||dt<=0||!Number.isFinite(dt))return false;
+ // Compression in a tube is a tuck/pump, never a roof launch. Query the
+ // current water before stepBarrel runs so a first covered frame is protected
+ // even when the previous frame's inside flag is still false.
+ const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),distance=peelPosition(wave.peelTime,s)-m.x;
+ const underRoof=wave.breaking>.96&&localWaveSettings(s,m.x).hollow>.15&&localWavePitch(s,m.x)>.7
+  &&distance>=0&&distance<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
+ if(m.barrel.inside||underRoof){
+  a.charge=0;a.releaseCharge=0;a.releaseBuffer=0;a.wasHeld=false;a.armed=false;resetAirWindup(a.windup);
+  return false;
+ }
+ const preparing=a.armed&&(held||a.wasHeld||a.releaseBuffer>0)&&m.u>=.18&&m.u<=.255&&m.speed>=5&&m.velocityAcross>2&&Math.sin(m.heading)>.30;
+ stepAirWindup(a.windup,spin,preparing,dt);
+ // Leave the early lip window available for the release bonus. If Cross/Shift
+ // is still loaded at the far end, carry the approach into a smaller basic air.
+ const heldReward=a.superAirReady&&held&&a.armed?superAirAtLaunch({x:m.x,u:m.u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.charge+dt,releaseAge:0},time,s,a.spentSuperWedges):null;
+ const heldLaunch=held&&a.armed&&a.charge+dt>=.12&&(!!heldReward||m.u>=.249);
+ if(held){
+  a.wasHeld=true;a.releaseBuffer=0;if(a.armed)a.charge=Math.min(.7,a.charge+dt);
+  if(!heldLaunch)return false;
+ }else{
+  if(a.wasHeld&&a.armed&&a.charge>=.12){a.releaseBuffer=.18;a.releaseCharge=a.charge;}
+  a.wasHeld=false;a.charge=0;if(!a.armed)a.armed=true;
+  if(a.releaseBuffer<=0)return false;a.releaseBuffer=Math.max(0,a.releaseBuffer-dt);
+ }
+ // Launch before the front-face tangent curls into an underside. A jump key
+ // on flat water or a stalled/broadside board cannot manufacture a lip air.
+ const c=faceContact(m.x,m.u,time,s);
+ if((!heldLaunch&&a.releaseCharge<.12)||m.u<.235||m.u>.255||m.speed<5||m.velocityAcross<2||Math.sin(m.heading)<.30||c.across.y<.55)return false;
+ const tangent=c.along.clone().multiplyScalar(m.velocityAlong).addScaledVector(c.across,m.velocityAcross);
+ const carry=wavePointVelocity(m.x,m.u,time,s);
+ // KS-style projection rises above the lip. Preserve down-line carry, convert
+ // upface drive into height, and add no beachward kick. The moving lip carries
+ // the horizontal flight plane; vertical flight remains ballistic.
+ // Compare with the normal timed-release height for this same approach/load.
+ // Ballistic rise is v² / (2g), so half height needs sqrt(0.5) launch speed.
+ const launchCharge=heldLaunch?a.charge:a.releaseCharge;
+ const timedLift=clamp(7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5,8.2,10.6);
+ // Upgrade only after the normal launch gate succeeds. Failed attempts keep
+ // the earned charge; no ramp, extra hold or special release timing is needed.
+ if(heldLaunch)a.releaseCharge=a.superAirReady?launchCharge:0;
+ a.superAir=a.superAirReady?(heldReward??superAirAtLaunch({x:m.x,u:m.u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.releaseCharge,releaseAge:.18-a.releaseBuffer},time,s,a.spentSuperWedges)??flowSuperAirReward(s)):null;
+ if(a.superAir){a.superAir.waveOrdinal=a.nextSuperAir;a.superAir.multiplier=superAirPointMultiplier(a.nextSuperAir);a.superAirReady=false;a.spentSuperWedges.push(a.superAir.wedge);}
+ a.perfectLandingRequired=a.trick.catchMode==='manual'&&teahupooAirSection(s.profile,m.x);
+ const baseLift=heldLaunch&&!a.superAir?timedLift*Math.SQRT1_2:timedLift;
+ const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*getBoardHandling(s.equipment).airLift;
+ const ahead=sampleTravellingWave(m.x+tangent.x*.002,m.u,time+.002,s);
+ const behind=sampleTravellingWave(m.x-tangent.x*.002,m.u,time-.002,s);
+ const velocity=new Vector3(tangent.x,carry.y+lift,(ahead[2]-behind[2])/.004);
+ launchAirWindup(a.windup);
+ a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
+ const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
+ const side=new Vector3().crossVectors(forward,c.normal).normalize();
+ const rotation=tilt?authoredRideOrientation(forward,c.normal,q(tilt))
+  :new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(forward,c.normal,side)); // Match the live board frame at release.
+ const up=new Vector3(0,1,0).applyQuaternion(rotation);
+ const clearance=tilt? .04+.24*Math.sqrt(Math.max(0,1-c.normal.dot(up)**2)):.04;
+ const nose=new Vector3(1,0,0).applyQuaternion(rotation);
+ a.transfer=undefined;a.returnArc=undefined;a.transferDrift=undefined;a.grab=createAerialGrab();a.landingAssist=0;a.releaseBuffer=0;a.charge=0;a.phase='launch';a.time=0;a.flightTime=0;a.progress=0;a.armed=false;a.spin=0;a.yawRate=0;a.impact=0;a.failure='';
+ a.scoringSpin=0;a.landingAngle=0;a.reverseLanding=false;a.tailFirst=false;a.catchOrientation=undefined;a.trick={...createAirTrick(a.trick.wasHeld,a.trick.catchMode),queuedTrick:a.trick.queuedTrick,inputGrace:a.trick.inputGrace};a.trick.multi=!!a.superAir;a.trickPivotOffset=undefined;a.moves=[];a.remainingTime=undefined;
+ a.yaw=a.launchYaw=Math.atan2(-nose.z,nose.x);a.launchVy=velocity.y-carry.y;
+ // Project the approach's turning rate onto world yaw. A face-heading change
+ // near a vertical lip is not numerically the same as a world-y rotation.
+ const yawAt=(heading:number)=>{
+  const f=c.along.clone().multiplyScalar(Math.cos(heading)).addScaledVector(c.across,Math.sin(heading)).normalize();
+  const side=new Vector3().crossVectors(f,c.normal).normalize();
+  const r=tilt?authoredRideOrientation(f,c.normal,q(tilt)):new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(f,c.normal,side));
+  const n=new Vector3(1,0,0).applyQuaternion(r);return Math.atan2(-n.z,n.x);
+ };
+ const projection=angle(yawAt(m.heading+.001)-yawAt(m.heading-.001))/.002;
+ a.yawRate=clamp((Number.isFinite(m.yawRate)?m.yawRate:0)*projection,-4.3,4.3);
+ a.position=c.position.clone().addScaledVector(c.normal,clearance).toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+ a.lipOffsetZ=a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2];
+ a.orientation=rotation.toArray() as Quat;a.launchOrientation=[...a.orientation];a.lastResult=a.superAir?(a.trick.catchMode==='auto'?`Super air · land to bank ×${a.superAir.multiplier}`:`Super air · ×${a.superAir.multiplier} pending clean ride-out`):heldLaunch?'Basic air · 50% height · time X release for full pop':'Lip launch';
+ m.grab=0;m.power=0;m.slipTime=0;m.gripUsage=0;
+ return true;
+}
+
+/** Returns true when free flight owns integration, false for normal face riding.
+ * Gravity uses an exact constant-acceleration step; impact uses swept crossing
+ * against the moving surface, not a timer or a teleport at the end of a clip. */
+export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:WaveSettings,requestedGrab:AerialGrabId|null=null,trickInput?:AirTrickInput){
+ s=resolveSessionWaveSettings(s);
+ const a=m.aerial;if(dt<=0||!Number.isFinite(dt))return isAirborne(a);
+ if(requestedGrab===null)a.groundGrabBlocked=false;else if(a.phase!=='grounded')a.groundGrabBlocked=true;
+ if(a.phase==='grounded'){a.carry.active=false;if(a.trick.catchMode==='auto')bufferAirTrick(a.trick,trickInput,dt);else a.trick.wasHeld=!!trickInput?.held;return false;}
+ if(a.phase==='landing'){resetAirWindup(a.windup);a.carry.active=false;stepAerialGrab(a.grab,null,false,dt);a.time+=dt;if(a.pierceLip)a.pierceTime=(a.pierceTime??0)+dt;const recoveryTime=a.pierceLip?.9:a.trick.catchMode==='auto'?.25:.75;if(a.time>=recoveryTime){a.phase='grounded';a.time=0;a.charge=0;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;}return false;}
+ // Sustained lift extends the repeat arc by 30% instead of adding a stronger
+ // launch impulse. Keep trick timing real-time and the physical face catch.
+ const gravity=AIR_GRAVITY/(a.phase!=='wipeout'&&!a.transfer?superAirAirtimeScale(a.superAir):1);
+ const oldRotation=q(a.orientation),old=V(a.position),velocity=V(a.velocity),next=old.clone().addScaledVector(velocity,dt);next.y-=.5*gravity*dt*dt;velocity.y-=gravity*dt;
+ a.carry.active=false;
+ if(a.phase!=='wipeout'&&a.lipU!==null&&!a.transfer){
+  const vx=velocity.x;
+  velocity.x=airCarryVelocity(a.carry,old.x,vx,a.remainingTime??Math.max(0,2*a.launchVy/gravity-a.flightTime),dt,time,s);
+  if(a.carry.active)a.carryAssisted=true;
+  next.x=old.x+(vx+velocity.x)*.5*dt;
+ }
+ // A short return air crosses to the main pocket, then joins its travel before
+ // descending. Both cubic segments share a tangent; swept contact owns landing.
+ if(a.transfer==='return'&&a.returnArc){
+  const arc=a.returnArc,elapsed=a.flightTime+dt,catching=arc.catch&&elapsed>=arc.catch.start;
+  const points=catching?arc.catch!.points:arc.points,duration=catching?arc.duration-arc.catch!.start:arc.catch?.start??arc.duration;
+  const u=Math.min(1,(elapsed-(catching?arc.catch!.start:0))/duration),v=1-u;
+  for(let k=0;k<3;k++){
+   next.setComponent(k,v*v*v*points[0][k]+3*v*v*u*points[1][k]+3*v*u*u*points[2][k]+u*u*u*points[3][k]);
+   velocity.setComponent(k,3*(v*v*(points[1][k]-points[0][k])+2*v*u*(points[2][k]-points[1][k])+u*u*(points[3][k]-points[2][k]))/duration);
+  }
+ }
+ // The split-wave current carries the rider across the channel, then eases
+ // lateral travel to the receiving wave's velocity. Vertical flight stays
+ // ballistic and the usual swept contact/angle/impact checks still apply.
+ if(a.transfer==='hidden'&&a.transferDrift&&a.phase!=='wipeout'){
+  const {points:p,duration,startTime}=a.transferDrift,elapsed=a.flightTime+dt-startTime,u=clamp(elapsed/duration,0,1),v=1-u;
+  velocity.z=3*(v*v*(p[1]-p[0])+2*v*u*(p[2]-p[1])+u*u*(p[3]-p[2]))/duration;
+  next.z=v*v*v*p[0]+3*v*v*u*p[1]+3*v*u*u*p[2]+u*u*u*p[3]+Math.max(0,elapsed-duration)*velocity.z;
+ }
+ // Keep the board over its launch line as the crest peels/travels. Spin changes
+ // orientation only; it must never steer the trajectory out toward the beach.
+ if(a.phase!=='wipeout'&&a.lipU!==null){
+  next.z=sampleTravellingWave(next.x,a.lipU,time+dt,s)[2]+a.lipOffsetZ;
+  velocity.z=(next.z-old.z)/dt;
+ }
+ a.flightTime+=dt;a.time+=dt;m.age+=dt;m.distance+=Math.hypot(velocity.x,velocity.z-s.waveSpeed/3.6)*dt;
+ m.x=next.x;m.speed=Math.hypot(velocity.x,velocity.y,velocity.z-s.waveSpeed/3.6);m.grab=0;m.power=0;m.gripUsage=0;m.lateralAcceleration=0;
+ if(a.phase==='wipeout'){stepAerialGrab(a.grab,null,false,dt);a.landingAssist=0;
+  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+  if(a.time>=.7)m.reason=a.failure;return true;
+ }
+ // A caught trick cannot turn the falling sheet into a landing surface. Resolve
+ // its swept impact before the face query, orientation assist or landing score.
+ const lipHit=velocity.y<0?sweptBarrelLipContact(old,next,time,dt,s):undefined;
+ if(lipHit){
+  a.phase='wipeout';a.time=0;a.failure='Landed on the barrel lip — wipeout.';a.lastResult='Lip collision';
+  a.landingAssist=0;a.height=0;a.impact=Math.abs(velocity.y);a.trickPivotOffset=undefined;
+  a.position=lipHit.position.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+  m.x=lipHit.position.x;m.reason=a.failure;
+  stepAerialGrab(a.grab,null,false,dt);return true;
+ }
+ const surface=aerialLipSurface(next.x,next.z,time+dt,s,a.lipU);
+ a.height=surface?Math.max(0,next.y-surface.position.y):Math.max(0,next.y);
+ const surfaceVelocity=surface?wavePointVelocity(next.x,surface.u,time+dt,s):undefined;
+ const waterVertical=surfaceVelocity?.y??0;
+ const relativeUp=velocity.y-waterVertical;
+ // Approximate moving-face contact time, useful for risk feedback, not a
+ // landing timer. The swept crossing below is still the only touchdown owner.
+ a.remainingTime=(relativeUp+Math.sqrt(relativeUp*relativeUp+2*gravity*a.height))/gravity;
+ const previousCatches=a.trick.completed?.length??0;
+ if(a.trick.catchMode==='manual'&&trickInput?.held&&!a.trick.wasHeld&&a.grab.weight>.05){
+  a.trick.wasHeld=true;a.trick.message='Release the grab before starting another special';
+ }else stepAirTrick(a.trick,trickInput,dt,a.flightTime,a.height,a.mermaidGrace,a.remainingTime,a.trick.catchMode==='manual'||a.grab.weight<=.05);
+ const caught=a.trick.completed??[];
+ for(let i=previousCatches;i<caught.length;i++){
+  a.moves.push({kind:'special',...caught[i]});
+  const exitYaw=a.trick.retryReset?0:airTrickExitYaw(caught[i].id,caught[i].turns);a.yaw+=exitYaw;
+  if(Math.abs(Math.sin(exitYaw/2))>.5)a.reverseLanding=!a.reverseLanding;
+ }
+ // KS references keep the committed shape around the apex, then open before
+ // contact (Indy114.75-115.125). Predict the remaining fall against the moving
+ // face instead of treating a fixed downward velocity as 'animation finished'.
+ const untilContact=relativeUp<0
+  ?2*a.height/(Math.sqrt(relativeUp*relativeUp+2*gravity*a.height)-relativeUp):Infinity;
+ const preparing=relativeUp<0?MathUtils.smoothstep(.65-untilContact,0,.59):0;
+ const relative=new Vector3(velocity.x,velocity.y,velocity.z-s.waveSpeed/3.6);
+ const steering=Math.abs(steer)>.12;
+ // A completed half-turn is trick history, not a command to catch backwards.
+ // Align to the same moving-face tangent used by touchdown, starting while
+ // there is still time to turn. A held spin remains fully player-controlled.
+ const catchTravel=surface?velocity.clone().sub(surfaceVelocity!):relative.clone();
+ if(surface)catchTravel.addScaledVector(surface.normal,-catchTravel.dot(surface.normal));
+ const settleYaw=Math.atan2(-catchTravel.z,catchTravel.x);
+ const aligning=airTrickReady(a.trick)&&surface&&(a.lipU!==null||a.transfer!==undefined)&&!steering
+  ?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
+ if(steering||aligning>0){
+  // Only the direction prepared before takeoff earns the extra manual spin.
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
+  const response=steering?1:aligning;
+  a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*response/.11));
+ }else a.yawRate*=Math.exp(-dt/.85); // Release coasts; it does not reverse the spin at the apex.
+ a.yaw+=a.yawRate*dt;a.spin=a.yaw-a.launchYaw;
+ if(steering||aligning===0)a.scoringSpin+=a.yawRate*dt;
+ const pitch=clamp(Math.atan2(velocity.y,Math.max(3,Math.hypot(relative.x,relative.z)))*.65,-.42,.62);
+ const rotation=new Quaternion().setFromEuler(new Euler(clamp(steer*.16,-.16,.16),a.yaw,pitch,'YXZ'));
+ if(a.flightTime<.28)rotation.copy(q(a.launchOrientation).slerp(rotation,MathUtils.smoothstep(a.flightTime,0,.28)));
+ if(a.phase==='launch'&&a.time>=.28){a.phase='flight';a.time=0;}
+ // Bound the correction from the last displayed catch orientation. Blending
+ // afresh from the uncorrected flight frame each tick caused a late 180° whip.
+ // Neither this orientation assist nor trick completion changes translation.
+ a.landingAssist=aligning;
+ if(surface&&aligning>0&&catchTravel.lengthSq()>.01){
+  const tangent=catchTravel.clone().normalize(),side=new Vector3().crossVectors(tangent,surface.normal).normalize();
+  const target=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(tangent,surface.normal,side));
+  const desired=rotation.clone().slerp(target,aligning).normalize();
+  rotation.copy(q(a.catchOrientation??a.orientation).normalize().rotateTowards(desired,6*dt).normalize());
+  a.catchOrientation=rotation.toArray() as Quat;
+ }else a.catchOrientation=undefined;
+ a.orientation=rotation.toArray() as Quat;
+ // Backflip/rodeo rotate the rider and board together. Board-only shove-it and
+ // Christ separation are rendered by their contact layer, never the wave solver.
+ if(a.trick.id){
+  const base=rotation.clone();rotation.multiply(airTrickRotation(a.trick));
+  a.trickPivotOffset=airTrickPivotOffset(base,rotation).toArray() as Vec;
+  a.orientation=rotation.toArray() as Quat;
+ }
+ // A successful landing may pierce the lip with its rail or tail, but a
+ // normal face catch is not a lip hit. Record a real swept mesh intersection
+ // near touchdown; assistance and trick choice do not decide this event.
+ if(relativeUp<0&&a.height<1.5&&!a.lipCrossing&&airTrickReady(a.trick)){
+  const crossing=sweptBoardLipCrossing(old,next,oldRotation,rotation,time,dt,s);
+  if(crossing)a.lipCrossing={position:crossing.position.toArray() as Vec,normal:crossing.normal.toArray() as Vec,u:crossing.u,flightTime:a.flightTime-dt*(1-crossing.fraction)};
+ }
+ // Preserve the compact apex until the predicted landing-preparation window.
+ // Moving-face changes may advance that window, but cannot rewind the pose.
+ const poseProgress=relativeUp>0?.5*(1-clamp(relativeUp/Math.max(.01,a.launchVy),0,1)):.5+.5*preparing;
+ a.progress=Math.max(a.progress,clamp(poseProgress,0,1));
+ // Open the hands and restore both feet before the catch, even if Circle stays held.
+ const allowGrab=a.trick.catchMode==='auto'?!a.trick.queuedTrick&&(a.trick.phase==='idle'||a.trick.phase==='caught'):!a.trick.id||!!a.superAir&&a.trick.phase==='caught';
+ stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(velocity.y>=0||a.height>2.2),dt);
+ if(a.grab.id&&a.grab.heldTime>=.1&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
+ if(surface&&velocity.y<0&&a.flightTime>.25){
+  const prior=aerialLipSurface(old.x,old.z,time,s,a.lipU);
+  const before=prior?old.y-prior.position.y-.04*prior.normal.y:Infinity,after=next.y-surface.position.y-.04*surface.normal.y;
+  if(before>0&&after<=0){
+   let lo=0,hi=1;
+   for(let i=0;i<12;i++){const f=(lo+hi)/2,p=old.clone().lerp(next,f),c=aerialLipSurface(p.x,p.z,time+dt*f,s,a.lipU);if(c&&p.y-c.position.y<=.04*c.normal.y)hi=f;else lo=f;}
+   const p=old.clone().lerp(next,hi),hit=aerialLipSurface(p.x,p.z,time+dt*hi,s,a.lipU)!;
+   const water=wavePointVelocity(p.x,hit.u,time+dt*hi,s),rel=velocity.clone().sub(water),normalSpeed=rel.dot(hit.normal);
+   const travel=rel.clone().addScaledVector(hit.normal,-normalSpeed),nose=new Vector3(1,0,0).applyQuaternion(rotation);
+   const tangentNose=nose.clone().addScaledVector(hit.normal,-nose.dot(hit.normal)).normalize();
+   const rawAngle=Math.acos(clamp(tangentNose.dot(travel.clone().normalize()),-1,1));
+   const landing=airTrickLandingAlignment(a.reverseLanding?'alley-oop':a.trick.id,a.trick.phase==='caught'&&steering,rawAngle);
+   a.landingAngle=landing.angle;a.tailFirst=landing.tailFirst;
+   const aligned=a.landingAngle<65*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
+   a.impact=Math.abs(normalSpeed);
+   const perfectCatch=!a.perfectLandingRequired||perfectFinishCatch(a.trick,a.moves);
+   if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&a.impact<13){
+    // Reject a board catch that would put the rider's head/torso in the lip
+    // before incrementing landings or allowing Auto catch to bank the air.
+    const landingBody={x:p.x,u:hit.u,reason:'',compression:.5};
+    if(checkBarrelLipCollision(m.barrel,landingBody,dt,time+dt*hi,s)){
+     a.phase='wipeout';a.time=0;a.failure=landingBody.reason;a.lastResult='Lip collision';
+     a.landingAssist=0;a.trickPivotOffset=undefined;a.position=p.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+     m.x=p.x;m.reason=a.failure;return true;
+    }
+    if(a.superAir?.perfectLandingOnly)a.finishAirLanded=true;
+    const contactFlightTime=a.flightTime-dt*(1-hi);
+    const crossedLip=!!a.lipCrossing&&a.lipCrossing.flightTime<=contactFlightTime+1e-7&&contactFlightTime-a.lipCrossing.flightTime<.4;
+    a.pierceLip=crossedLip;a.pierceTime=crossedLip?0:-1;a.pierceContact=crossedLip;
+    if(crossedLip)a.lipCrossing!.touchdownTime=time+dt*hi;
+    a.phase='landing';a.time=0;a.progress=1;a.landings++;a.lastResult=`Landed · ${a.grab.performed.length?a.grab.performed.map(grabLabel).join(' + ')+' · ':''}${Math.abs(a.spin)*180/Math.PI<70?'straight air':`${Math.round(Math.abs(a.spin)*180/Math.PI/90)*90}° air`}`;
+    if(a.trick.id)a.lastResult=`Landed · ${a.moves.map(airMoveLabel).join(' + ')}${a.tailFirst?' · tail-first':''} · ${a.trick.catchMode==='auto'?'banked on landing':'ride out to bank'}`;
+    const retention=clamp(.97-a.impact*.012,.76,.95);travel.multiplyScalar(retention);
+    m.x=p.x;m.u=hit.u;m.velocityAlong=travel.dot(hit.along);m.velocityAcross=travel.dot(hit.across);m.speed=travel.length();
+    m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
+    // Preserve the nose at contact. Velocity and board heading are distinct;
+    // resetting both to the course hid backwards catches with a ground spin.
+    m.heading=Math.atan2(tangentNose.dot(hit.across),tangentNose.dot(hit.along));m.lean=0;m.bank=0;m.rollRate=0;m.yawRate=0;m.pressure=0;m.slipTime=0;m.stallTime=0;m.recovery='face';m.compression=.5;
+    a.position=hit.position.clone().addScaledVector(hit.normal,.04).toArray() as Vec;a.velocity=velocity.toArray() as Vec;m.path=[];return true;
+   }
+   a.phase='wipeout';a.time=0;a.failure=!perfectCatch?'Teahupoʻo finale — PERFECT trick catch required. Clean, sloppy or no catch wipes out.':!airTrickReady(a.trick)?`${a.trick.message||'Trick not caught'} — release in the catch window before touchdown.`:aligned?'Hard landing — restart to try a softer re-entry.':'Sideways landing — release rotation earlier to line up with your travel.';a.lastResult='Aerial wipeout';
+  }
+ }
+ if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
+ a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+ return true;
+}

@@ -1,0 +1,215 @@
+import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
+import {type Flowmeter} from './surf-flowmeter';
+import './surf-flowmeter-hud.css';
+
+let globuleSerial=0;
+// A brief score read, then overlapping melt and suction. All timings use the
+// HUD clock, so gameplay bullet time cannot turn the collection into a crawl.
+
+
+/** Presentation never grants flow: it trails banked scoring with a point-to-orb transfer. */
+export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>void;onSpend?:()=>void;onAbsorb?:(points:number)=>void;onCue?:(points:number)=>void;soundOffset?:()=>number}={}){
+ const root=document.createElement('section');root.id='flowmeter-hud';root.hidden=true;
+ root.setAttribute('aria-label','Flowmeter');
+ root.innerHTML=`<div class="flow-aura"></div><svg class="flow-orb" viewBox="0 0 220 880" aria-hidden="true"><defs>
+ <linearGradient id="flow-liquid" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#26c7aa"/><stop offset=".28" stop-color="#a3ffe6"/><stop offset=".55" stop-color="#59e0ce"/><stop offset=".82" stop-color="#39b8c6"/><stop offset="1" stop-color="#c6fff0"/></linearGradient>
+ <clipPath id="flow-bowl"><path d="M110 61C130 91 158 108 164 151C174 219 166 274 171 335C177 402 176 475 170 540C164 606 164 670 154 733C148 775 130 803 110 822C90 803 72 775 66 733C56 670 56 606 50 540C44 475 43 402 49 335C54 274 46 219 56 151C62 108 90 91 110 61Z"/></clipPath></defs>
+ <g class="flow-drain-stream" aria-hidden="true" fill="none" stroke-linecap="round"><path class="flow-drain-sunset" d="M164 420Q205 393 228 421T289 408"/><path class="flow-drain-lagoon" d="M164 428Q201 449 238 421T289 416"/><path class="flow-drain-core" d="M170 424Q217 416 250 422T289 411"/></g>
+ <g clip-path="url(#flow-bowl)"><path class="flow-fluid-back" fill="#aaffdf" opacity=".16"/><path class="flow-fluid" fill="url(#flow-liquid)"/><path class="flow-foam" fill="none" stroke="#e4fff5" stroke-width="3"/>
+ <g class="flow-current" fill="none" stroke="#c4fff0" stroke-width="1.5" opacity=".35"><path d="M57 600Q110 582 163 600M57 625Q110 608 163 625M57 650Q110 636 163 650"/></g>
+ <g class="flow-bubbles" fill="#effff2">${Array.from({length:11},(_,i)=>`<circle cx="${64+(i*29)%91}" cy="${770-(i*47)%385}" r="${1.3+i%3*.45}"/>`).join('')}</g>
+ <g class="flow-orb-swirls" aria-hidden="true">
+  <path class="flow-orb-trace flow-orb-trace-a" d="M75 764C151 707 68 661 144 602S67 515 143 452 68 357 145 299 71 207 146 121"/>
+  <path class="flow-orb-trace flow-orb-trace-b" d="M145 774C69 713 151 663 76 602S151 514 76 453 150 356 74 298 149 207 74 122"/>
+  <path class="flow-orb-vapor" d="M102 758C146 705 78 658 119 603S151 522 105 463 80 363 124 305 145 203 101 130"/>
+  <g class="flow-orb-lap flow-orb-lap-a"><circle cx="110" cy="164" r="5"/><circle cx="110" cy="164" r="11" class="flow-orb-halo"/></g>
+  <g class="flow-orb-lap flow-orb-lap-b"><circle cx="110" cy="387" r="4"/><circle cx="110" cy="387" r="9" class="flow-orb-halo"/></g>
+  <g class="flow-orb-lap flow-orb-lap-c"><circle cx="110" cy="617" r="3.5"/><circle cx="110" cy="617" r="8" class="flow-orb-halo"/></g>
+  <circle class="flow-orb-drifter" cx="80" cy="259" r="3"/><circle class="flow-orb-drifter flow-orb-drifter-b" cx="140" cy="505" r="2.6"/><circle class="flow-orb-drifter" cx="86" cy="706" r="2"/>
+ </g>
+ <g class="flow-ready-energy" aria-hidden="true">${Array.from({length:9},(_,i)=>`<g class="flow-wisp ${i%2?'flow-wisp-lagoon':'flow-wisp-sunset'}" style="--wisp-start:${i*40}deg;--wisp-duration:${3.4+(i%4)*.65}s;--wisp-delay:${-i*.37}s;--wisp-direction:${i%3?'normal':'reverse'}"><path class="flow-wisp-tail" d="M74 ${130+i*73}q36 -32 72 0t-8 27"/><path class="flow-wisp-core" d="M82 ${136+i*73}q30 -25 59 0"/><path class="flow-wisp-thread" d="M88 ${145+i*73}q23 -18 45 0"/><circle cx="145" cy="${130+i*73}" r="2.1"/></g>`).join('')}</g>
+ <path d="M58 135V742" fill="none" stroke="#fff" stroke-width="4" opacity=".16" stroke-linecap="round"/>
+ </g>
+ <image class="flow-canoe-art" href="/assets/flowmeter-canoe.png" x="-155" y="0" width="530" height="880" preserveAspectRatio="none" aria-hidden="true"/>
+ <g class="flow-orbits" fill="none" stroke="#9affec"><path d="M78 755C156 679 65 604 142 529S65 377 142 302 65 181 142 111" opacity=".36"/><path d="M142 755C64 679 155 604 78 529S155 377 78 302 155 181 78 111" opacity=".2"/><circle class="flow-mote" cx="80" cy="620" r="4" fill="#d5fff2"/><circle cx="143" cy="344" r="3" fill="#ffb4a0"/></g>
+ <g class="flow-impact-effects" opacity="0" aria-hidden="true">
+ <ellipse class="flow-impact-flash" cx="110" cy="440" rx="58" ry="75" fill="#d8fff2"/>
+ <ellipse class="flow-shock-ring" cx="110" cy="440" rx="57" ry="74" fill="none" stroke="#a3fff0" stroke-width="5"/>
+ <ellipse class="flow-shock-echo" cx="110" cy="440" rx="52" ry="68" fill="none" stroke="#ffad98" stroke-width="2"/>
+ <g class="flow-impact-sparks" stroke="#ecfff8" stroke-linecap="round">${Array.from({length:16},(_,i)=>`<path transform="rotate(${i*22.5+7} 110 440)" d="M110 355v-14" stroke-width="${i%3===0?3:1.5}"/>`).join('')}</g>
+ </g><ellipse class="flow-absorption" cx="110" cy="440" rx="45" ry="52" fill="none" stroke="#caffef" stroke-width="3" opacity="0"/><g class="flow-glints" fill="#eafff5"><circle cx="151" cy="91" r="2.4"/><circle cx="155" cy="91" r="5" fill="none" stroke="#eafff5" stroke-width=".8"/><circle cx="49" cy="780" r="1.8"/><circle cx="49" cy="780" r="4" fill="none" stroke="#eafff5" stroke-width=".7"/></g>
+ </svg><div class="flow-caption"><span>FLOWMETER</span><strong>0%</strong><small>LAND AIR COMBOS TO CHARGE</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
+ document.body.append(root);
+ const flights=document.createElement('div');flights.id='flow-point-flights';document.body.append(flights);
+ const fluid=root.querySelector('.flow-fluid')!,back=root.querySelector('.flow-fluid-back')!,foam=root.querySelector('.flow-foam')!;
+ const value=root.querySelector('strong')!,hint=root.querySelector('small')!,announcement=root.querySelector('.flow-announcement')!;
+ root.setAttribute('role','meter');root.setAttribute('aria-valuemin','0');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduceMotion=()=>options.reducedMotion??reduced.matches;
+ type Flight={id:number;points:number;energy:number;age:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
+ let time=0,shown=0,revision=-1,wasReady=false,impact=0,impactAge=1,impactStrength=0;
+ const absorption=root.querySelector('.flow-absorption')!;
+ const impactEffects=root.querySelector('.flow-impact-effects')!,impactFlash=root.querySelector('.flow-impact-flash')!;
+ const shockRing=root.querySelector('.flow-shock-ring')!,shockEcho=root.querySelector('.flow-shock-echo')!,impactSparks=root.querySelector('.flow-impact-sparks')!;
+ function resetImpact(){impact=0;impactAge=1;impactStrength=0;root.style.transform='';root.style.setProperty('--flow-hit-flash','0');impactEffects.setAttribute('opacity','0');}
+
+ const fullCue=createFlowFullCue(),drain=createFlowDrainTiming();
+ let drainFrom=0;
+ const queue:Flight[]=[];
+ function clear(){queue.forEach(f=>{f.node?.remove();f.melt?.remove();});queue.length=0;}
+ return {
+  award(id:number,points:number,earnedPoints=points){if(queue.length<16)queue.push({id,points,energy:Math.max(points,earnedPoints),age:0,timing:createFlowTransferTiming(options.soundOffset?.()??0,reduceMotion()),x:0,y:0,tx:0,ty:0});},
+  reset(points=0){clear();resetImpact();fullCue.reset();drain.reset();root.dataset.draining='false';shown=points;wasReady=false;announcement.textContent='';},
+  update(flow:Flowmeter,dt:number,enabled:boolean,paused:boolean){
+   root.hidden=!enabled;flights.hidden=!enabled;document.body.classList.toggle('flowmeter-visible',enabled);root.dataset.paused=String(paused);root.dataset.motion=reduceMotion()?'reduced':'full';
+   if(revision!==flow.revision){
+    const spent=revision>=0&&flow.change==='spent';revision=flow.revision;clear();resetImpact();drain.reset();
+    if(spent){drainFrom=flow.capacity;shown=drainFrom;drain.start();announcement.textContent='Super Air activated. Flowmeter draining.';}
+    else shown=flow.points;
+    root.dataset.ready='false';
+   }
+   if(!flow.ready)fullCue.step(false,false);
+   if(!enabled)return;
+   const step=paused?0:Math.max(0,Math.min(.1,dt));time+=step;impactAge=Math.min(1,impactAge+step);
+   for(let i=queue.length-1;i>=0;i--){
+    const f=queue[i],event=f.timing.update(step);f.age=f.timing.age;
+    if(event.cue)options.onCue?.(f.points);
+    if(event.absorb){options.onAbsorb?.(f.points);impactStrength=Math.min(1,.32+.68*Math.sqrt(f.energy/25000));impactAge=0;f.node?.remove();f.melt?.remove();}
+    if(f.timing.done){queue.splice(i,1);continue;}
+    if(f.timing.absorbed)continue;
+    if(f.age>=SCORE_READ&&!f.node){
+     const stamp=document.querySelector<HTMLElement>(`.trick-stamp[data-score-id="${f.id}"]`);
+     const source=stamp;
+     const a=source?.getBoundingClientRect(),b=root.querySelector('svg')!.getBoundingClientRect();
+     f.x=a&&a.width?a.left+a.width/2:innerWidth*.62;f.y=a&&a.width?a.top+a.height/2:innerHeight*.22;
+     f.tx=b.left+b.width/2;f.ty=b.top+b.height/2;
+     const melt=document.createElement('div');melt.className='flow-melting-score';
+     melt.style.left=`${f.x}px`;melt.style.top=`${f.y}px`;
+     f.letters=[];
+     if(source){
+      // Capture each rendered glyph, including the smaller + / PTS styling, so
+      // the score dissolves in place rather than jumping to a replacement label.
+      const walker=document.createTreeWalker(source,NodeFilter.SHOW_TEXT);
+      let textNode:Node|null;
+      while((textNode=walker.nextNode())){const text=textNode.textContent||'',style=getComputedStyle(textNode.parentElement!);
+       for(let j=0;j<text.length;j++){if(!text[j].trim())continue;
+        const range=document.createRange();range.setStart(textNode,j);range.setEnd(textNode,j+1);const box=range.getBoundingClientRect();
+        if(!box.width||textNode.parentElement!.closest('svg'))continue;
+        const letter=document.createElement('span');letter.textContent=text[j];letter.style.font=style.font;letter.style.letterSpacing=style.letterSpacing;
+        const x=box.left+box.width/2-f.x,y=box.top+box.height/2-f.y;
+        letter.style.left=`${x}px`;letter.style.top=`${y}px`;melt.append(letter);f.letters.push({node:letter,x,y});
+       }
+      }
+      source.classList.add('flow-collected');
+     }else{
+      const text=`+${Math.round(f.energy).toLocaleString()}`;
+      for(let j=0;j<text.length;j++){const letter=document.createElement('span');letter.textContent=text[j];const x=(j-(text.length-1)/2)*23;letter.style.left=`${x}px`;letter.style.top='0px';melt.append(letter);f.letters.push({node:letter,x,y:0});}
+     }
+     const furnace=document.createElement('i');furnace.className='flow-melt-furnace';melt.prepend(furnace);
+     flights.append(melt);f.melt=melt;
+     const n=document.createElement('div');n.className='flow-liquid-packet';
+     // Score controls perceived liquid volume; keep even tiny awards visible.
+     const size=34+42*Math.sqrt(Math.min(1,f.energy/25000));
+     n.style.width=`${size}px`;n.style.height=`${size}px`;n.dataset.points=String(f.energy);
+     const gid=`flow-globule-${++globuleSerial}`;
+     n.innerHTML=`<svg viewBox="-70 -70 140 140" aria-hidden="true"><defs>
+      <linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#49ddc3" stop-opacity="0"/><stop offset=".34" stop-color="#56ead0" stop-opacity=".48"/><stop offset=".72" stop-color="#c7fff0"/><stop offset="1" stop-color="#fff8e7"/></linearGradient>
+      </defs><path class="flow-globule-body" fill="url(#${gid})"/>
+      <path class="flow-globule-shine" fill="none" stroke="#fffef0" stroke-width="3" stroke-linecap="round"/>
+      ${Array.from({length:5},()=>`<path class="flow-globule-drop" fill="none" stroke="#a8fff0" stroke-linecap="round"/>`).join('')}
+      </svg>`;
+     flights.append(n);f.node=n;f.body=n.querySelector<SVGPathElement>('.flow-globule-body')!;f.shine=n.querySelector<SVGPathElement>('.flow-globule-shine')!;f.drops=n.querySelectorAll('.flow-globule-drop');
+    }
+    if(f.node){
+     const meltAge=f.age-SCORE_READ;
+     const shortFlight=reduceMotion(),flightStart=shortFlight?0:PULL_START,flightTime=shortFlight?0.24:PULL_TIME;
+     const p=Math.max(0,Math.min(1,(meltAge-flightStart)/flightTime));
+     // Immediate forward motion, accelerating into the gauge without a pause
+     // between melting and flight. A shallow curl straightens on absorption.
+     const pull=p*(.55+.45*p),dx=f.tx-f.x,dy=f.ty-f.y;
+     const distance=Math.max(1,Math.hypot(dx,dy)),nx=-dy/distance,ny=dx/distance;
+     const bend=shortFlight?0:Math.min(36,distance*.055)*(f.id%2?1:-1);
+     const curl=Math.sin(p*Math.PI)*(1-p)*bend;
+     const x=f.x+dx*pull+nx*curl,y=f.y+dy*pull+ny*curl;
+     const tangent=(Math.PI*Math.cos(p*Math.PI)*(1-p)-Math.sin(p*Math.PI))*bend;
+     const angle=Math.atan2(dy*(.55+.9*p)+ny*tangent,dx*(.55+.9*p)+nx*tangent)*180/Math.PI;
+     f.melt?.style.setProperty('--melt-angle',`${angle}deg`);
+     f.melt?.style.setProperty('--melt-pull-x',`${x-f.x}px`);
+     f.melt?.style.setProperty('--melt-pull-y',`${y-f.y}px`);
+     f.melt?.style.setProperty('--melt-heat',String(Math.sin(Math.min(1,meltAge/(MELT_TIME+.08))*Math.PI)));
+     // Melt the entire inscription together, pulling its outer letters into
+     // one stream rather than sending individual beads across the screen.
+     const q=Math.max(0,Math.min(1,meltAge/MELT_TIME)),gather=q*q*(3-2*q),stretch=Math.sin(q*Math.PI);
+     f.letters?.forEach(letter=>{
+      letter.node.style.transform=`translate(-50%,-50%) translate(${x-f.x-letter.x*gather}px,${y-f.y-letter.y*gather}px) rotate(${angle}deg) scale(${1-.94*q+2.1*stretch},${1-.97*q}) rotate(${-angle}deg)`;
+      letter.node.style.opacity=String(1-q*q*q);
+      const heat=Math.min(1,meltAge/.07);letter.node.style.color=`rgb(255,${Math.round(174+81*heat)},${Math.round(55+165*heat)})`;
+      letter.node.style.textShadow=`0 0 ${3+heat*7}px #fff0a0,0 0 ${8+heat*14}px #ff9800`;
+      letter.node.style.filter=`blur(${q*q*1.2}px)`;
+     });
+     if(meltAge>=MELT_TIME+.08){f.melt?.remove();f.melt=undefined;f.letters=undefined;}
+     const merge=Math.max(0,(p-.76)/.24),birth=Math.max(0,Math.min(1,(meltAge-.045)/.13));
+     const speed=Math.sin(p*Math.PI),tail=46+220*Math.pow(speed,.65),width=12-5*p;
+     f.node.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(.2+.8*birth)*(1-.88*merge)})`;
+     f.node.style.opacity=String(birth*(1-.45*merge));
+     const ripple=Math.sin(meltAge*24+f.id)*2*speed;
+     f.body!.setAttribute('d',`M30 0 C19 ${-width} 1 ${-width-3} -18 ${-width+1} C${-tail*.48} ${-6+ripple} ${-tail*.8} -2 ${-tail} 0 C${-tail*.75} 3 ${-tail*.4} ${8+ripple} -18 ${width} C3 ${width+2} 23 ${width} 30 0Z`);
+     f.shine!.setAttribute('d',`M${-tail*.64} 0 Q-20 ${-4+ripple} 22 -1`);
+     f.shine!.setAttribute('opacity',String(.4+.6*speed));
+     f.drops!.forEach((drop,j)=>{
+      const lane=(j%2?1:-1)*(14+j*2),back=23+j*27+(shortFlight?0:Math.sin(meltAge*18+j)*7);
+      drop.setAttribute('d',`M${-back-12-18*speed} ${lane+ripple} Q${-back} ${lane} ${-back+10} ${lane*.7}`);
+      drop.setAttribute('stroke-width',String(j%2?1:2));drop.setAttribute('opacity',String(speed*(1-.13*j)*(1-merge)));
+     });
+    }
+
+
+   }
+   const pending=queue.reduce((n,f)=>n+(f.timing.absorbed?0:f.points),0),target=Math.max(0,flow.points-pending);
+   const draining=drain.active;
+   if(drain.update(step,reduceMotion()))options.onSpend?.();
+   if(draining){const p=drain.progress;shown=drainFrom*(1-p*p*(3-2*p));}
+   else {shown+=(target-shown)*(1-Math.exp(-step*15));if(Math.abs(shown-target)<.5)shown=target;}
+   root.dataset.draining=String(drain.active);
+   root.style.setProperty('--flow-drain-progress',String(drain.progress));
+   root.style.setProperty('--flow-drain-glow',String(drain.active&&!reduceMotion()?Math.sin(drain.progress*Math.PI):0));
+   // A local HUD hit impulse: snap/compress, overshoot, then a damped recoil.
+   // Keeping this on the frame clock makes pause freeze the entire impact.
+   const hitTime=impactAge,hit=reduceMotion()?0:impactStrength;
+   impact=hit*Math.pow(1-hitTime,2);
+   const recoil=hit*Math.exp(-hitTime*7)*(Math.sin(hitTime*23)-.34*Math.exp(-hitTime*35));
+   const shake=hit*7*Math.sin(hitTime*87)*Math.exp(-hitTime*9);
+   const scale=1+.26*recoil;
+   root.style.transform=hitTime<1&&hit?`translate(${shake}px,${-recoil*10}px) rotate(${shake*.32}deg) scale(${scale},${1+.2*recoil})`:'';
+   root.style.setProperty('--flow-hit-flash',String(hit*Math.max(0,1-hitTime/.19)));
+   root.dataset.impact=String(hit>0&&hitTime<.85);
+   impactEffects.setAttribute('opacity',String(hitTime<.85?hit:0));
+   const ringTravel=1-Math.pow(1-Math.min(1,hitTime/.7),3);
+   shockRing.setAttribute('rx',String(57+ringTravel*(45+hit*20)));shockRing.setAttribute('ry',String(74+ringTravel*(58+hit*26)));
+   shockRing.setAttribute('opacity',String(Math.pow(Math.max(0,1-hitTime/.7),1.7)));
+   shockRing.setAttribute('stroke-width',String(1+5*(1-ringTravel)));
+   const echoTime=Math.max(0,(hitTime-.07)/.72);
+   shockEcho.setAttribute('rx',String(52+(1-Math.pow(1-Math.min(1,echoTime),2))*52));shockEcho.setAttribute('ry',String(68+(1-Math.pow(1-Math.min(1,echoTime),2))*66));
+   shockEcho.setAttribute('opacity',String(hitTime>.07?Math.pow(Math.max(0,1-echoTime),2)*.75:0));
+   impactFlash.setAttribute('opacity',String(Math.max(0,1-hitTime/.12)*.7));
+   impactSparks.setAttribute('transform',`translate(110 440) scale(${1+ringTravel*.75}) translate(-110 -440)`);
+   impactSparks.setAttribute('opacity',String(Math.pow(Math.max(0,1-hitTime/.45),2)));
+   absorption.setAttribute('rx',String(45+ringTravel*30));absorption.setAttribute('ry',String(52+ringTravel*42));absorption.setAttribute('opacity',String(impact*.8));
+   root.style.setProperty('--flow-impact',String(impact));
+   const ratio=Math.max(0,Math.min(1,shown/flow.capacity)),ready=flow.ready&&ratio>.997;
+   root.dataset.ready=String(ready);root.dataset.points=String(flow.points);
+   if(fullCue.step(ready,!paused))options.onFull?.();
+   root.style.setProperty('--flow-energy',String(.15+.85*ratio));
+   const percent=Math.floor(ratio*100);value.textContent=drain.active?'USING SUPER AIR':ready?'SUPER AIR READY':`${percent}%`;
+   hint.textContent=drain.active?`RELEASING ENERGY · ${percent}%`:ready?'NEXT AIR = SUPER AIR':`${Math.round(shown).toLocaleString()} / ${flow.capacity.toLocaleString()} · ${flow.difficulty.toUpperCase()}`;
+   if(ready&&!wasReady)announcement.textContent='Flowmeter full. Your next air will automatically be a Super Air.';
+   if(!ready&&wasReady&&!drain.active)announcement.textContent='Flow spent. Land a combo of two or more air moves to charge again.';wasReady=ready;
+   root.setAttribute('aria-valuemax',String(flow.capacity));root.setAttribute('aria-valuenow',String(flow.points));root.setAttribute('aria-valuetext',drain.active?'Super Air activated. Charge spent; gauge draining':flow.ready?'Full. Next air is a Super Air':`${Math.round(flow.ratio*100)} percent charged`);
+   const y=820-730*ratio,ripple=reduceMotion()?0:(4+impact*12)*Math.sin(time*(3.2+impact*4));
+   const wave=`M49 ${y} Q78 ${y+ripple} 110 ${y} T171 ${y}`;
+   fluid.setAttribute('d',wave+' V812 H49Z');foam.setAttribute('d',wave);
+   back.setAttribute('d',`M49 ${y+4} Q81 ${y-ripple*2} 110 ${y+3} T171 ${y+4} V812H49Z`);
+  },
+  dispose(){clear();root.remove();flights.remove();document.body.classList.remove('flowmeter-visible');},
+ };
+}

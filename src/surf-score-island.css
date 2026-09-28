@@ -1,0 +1,102 @@
+/* Open island-wood frame and arcade score readout. The center of the plaque
+   art is transparent, so the wave remains visible behind live score numbers. */
+#surf-score-hud .surf-score-total{
+  position:relative;isolation:isolate;overflow:visible;box-sizing:border-box;
+  display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto;
+  align-items:center;justify-items:stretch;gap:2px 8px;
+  min-height:184px;padding:17px 48px 18px 52px;
+  clip-path:none;border:0;background:transparent;box-shadow:none;
+  filter:drop-shadow(0 8px 7px #041c28a8);transform:rotate(-.7deg);
+}
+#surf-score-hud .surf-score-total:before{
+  content:'';position:absolute;z-index:0;inset:0;pointer-events:none;
+  background:url('/assets/score-timber-plaque.png') center/100% 100% no-repeat;
+}
+#surf-score-hud .surf-score-total:after{display:none}
+#surf-score-hud .score-total-topline{
+  position:relative;z-index:2;grid-column:1/-1;grid-row:1;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-width:0;margin-top:7px;border-bottom:0;
+}
+#surf-score-hud .score-total-label{
+  padding:0;border:0;background:transparent;color:#fff4d4;
+  font:900 10px/1 Arial,sans-serif;letter-spacing:.22em;
+  text-shadow:0 2px 3px #2e190f,0 0 8px #603b1f;
+}
+#surf-score-hud .score-total-live{
+  display:flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;
+  color:#edffbe;font:900 8px/1 Arial,sans-serif;letter-spacing:.14em;white-space:nowrap;
+  text-shadow:0 2px 3px #25170e,0 0 7px #284d20;box-shadow:none;transform:none;
+}
+#surf-score-hud .score-total-live i{
+  width:7px;height:7px;border-radius:50%;background:#a7ff81;
+  box-shadow:0 0 0 2px #315a2c,0 0 9px #b6ff72;
+}
+#surf-score-hud .score-total-readout{
+  position:relative;z-index:2;grid-column:1/-1;grid-row:2;
+  display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;
+}
+#surf-score-hud .score-total-value{
+  position:relative;font:italic 900 78px/.86 Impact,'Arial Black',sans-serif;
+  letter-spacing:-.018em;font-variant-numeric:tabular-nums;white-space:nowrap;
+  color:#fff5b4;-webkit-text-fill-color:#fff5b4;
+  -webkit-text-stroke:3px #07182b;paint-order:stroke fill;
+  text-shadow:2px 3px 0 #ff805d,5px 6px 0 #041426,0 0 23px #ffe66e8c;
+  filter:drop-shadow(0 2px 1px #1d271b);
+}
+#surf-score-hud .score-total-value:after{content:none}
+#surf-score-hud .score-total-units{
+  align-self:flex-end;margin:0 0 7px;padding:0;border:0;background:transparent;
+  color:#d9fff0;font:italic 900 11px/1 Impact,'Arial Black',sans-serif;
+  letter-spacing:.16em;text-shadow:1px 2px 0 #3d2919,0 0 7px #052e32;box-shadow:none;transform:none;
+}
+#surf-score-hud .score-total-footer{
+  position:relative;z-index:2;grid-column:1/-1;grid-row:3;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+  margin:0 0 7px;
+}
+#surf-score-hud .score-total-caption{
+  display:flex;align-items:center;gap:6px;box-sizing:border-box;max-width:72%;
+  margin:0;padding:0;border:0;background:transparent;color:#fff2d5;
+  font:900 8px/1.1 Arial,sans-serif;letter-spacing:.14em;text-shadow:0 2px 3px #352014,0 0 7px #152c24;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none;
+}
+#surf-score-hud .score-total-caption:before{content:'≈';color:#8cf6ff;font:900 13px/1 Arial,sans-serif;text-shadow:0 0 7px #5adfff}
+#surf-score-hud .score-total-session{color:#e5ffd0;font:900 7px/1 Arial,sans-serif;letter-spacing:.12em;text-shadow:0 2px 3px #2d2014}
+#surf-score-hud .score-total-track,#surf-score-hud .score-total-scan,#surf-score-hud .score-total-side-stamp{display:none}
+#surf-score-hud .score-total-burst{position:absolute;z-index:3;inset:-9px 18px 0;overflow:visible;pointer-events:none}
+#surf-score-hud .score-total-burst i{
+  position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:50% 50% 50% 0;
+  background:radial-gradient(circle at 32% 28%,#fff 0%,#c6ffff 27%,#5deaff 62%,#1989ad 100%);
+  box-shadow:0 0 4px #b9ffff,0 0 10px #38cfffbb;transform-origin:0 50%;
+}
+#surf-score-hud .score-total-burst i:nth-child(3n){background:radial-gradient(circle at 32% 28%,#fffbd0 0%,#ffe16e 38%,#ff875e 100%);box-shadow:0 0 5px #fff2a5,0 0 11px #ff865eaa}
+#surf-score-hud .score-total-burst i:nth-child(2n){width:7px;height:7px}
+#surf-score-hud .score-total-burst i:nth-child(4n){width:13px;height:13px}
+
+/* Matching fruit-sunrise arcade numerals on the live trick call. */
+#surf-score-hud .trick-points,#surf-score-hud .trick-next b{
+  color:#fff5b4;-webkit-text-fill-color:#fff5b4;
+  -webkit-text-stroke:2px #07182b;paint-order:stroke fill;
+  text-shadow:2px 3px 0 #ff805d,5px 6px 0 #041426,0 0 23px #ffe66e8c;
+}
+
+@media(max-width:1150px) and (min-width:901px){
+  #surf-score-hud .surf-score-total{min-height:148px;padding:14px 38px 14px 42px}
+  #surf-score-hud .score-total-value{font-size:63px}
+}
+@media(max-width:900px) and (min-width:651px){
+  #surf-score-hud .surf-score-total{min-height:132px;padding:13px 32px 12px 36px}
+  #surf-score-hud .score-total-value{font-size:54px;-webkit-text-stroke-width:2.5px}
+  #surf-score-hud .score-total-label{font-size:8px}
+}
+@media(max-width:650px){
+  #surf-score-hud .surf-score-total{min-height:118px;padding:11px 27px 11px 30px;gap:2px 6px}
+  #surf-score-hud .score-total-value{font-size:47px;-webkit-text-stroke-width:2px}
+  #surf-score-hud .score-total-label{font-size:7px}
+  #surf-score-hud .score-total-live{font-size:6px}
+  #surf-score-hud .score-total-caption{font-size:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  #surf-score-hud .score-total-live i{animation:none}
+}

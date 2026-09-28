@@ -1,0 +1,7 @@
+#teahupoo-finish-cue {position:fixed;z-index:35;top:112px;left:50%;transform:translateX(-50%) skew(-4deg);display:grid;gap:3px;text-align:center;pointer-events:none;padding:10px 22px 12px;color:#fff8c7;background:linear-gradient(100deg,transparent,#062e40e8 12%,#062e40e8 88%,transparent);border-bottom:3px solid #ffbf47;text-shadow:2px 2px #071923;max-width:calc(100vw - 40px);width:max-content;}
+#teahupoo-finish-cue[hidden] {display:none;}
+#teahupoo-finish-cue small {font:800 10px system-ui;letter-spacing:.18em;color:#90fff1;}
+#teahupoo-finish-cue strong {font:900 italic 22px system-ui;letter-spacing:.02em;color:#ffe052;}
+#teahupoo-finish-cue span {font:700 11px system-ui;}
+#teahupoo-finish-cue[data-phase=flight] {border-color:#ff6a46;}
+@media(max-width:700px) {#teahupoo-finish-cue {top:90px;padding:7px 12px;}#teahupoo-finish-cue strong {font-size:17px;}}

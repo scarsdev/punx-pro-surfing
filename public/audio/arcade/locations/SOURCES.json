@@ -1,0 +1,58 @@
+[
+  {
+    "location": "jbay",
+    "source": "/Users/spirit/Downloads/j-bay.mp3",
+    "url": "/audio/arcade/locations/jbay.wav",
+    "durationSeconds": 1.36,
+    "gainDb": 2.8,
+    "loop": false
+  },
+  {
+    "location": "desert-point",
+    "source": "/Users/spirit/Downloads/desert-point.mp3",
+    "url": "/audio/arcade/locations/desert-point.wav",
+    "durationSeconds": 1.8,
+    "gainDb": 2.0,
+    "loop": false
+  },
+  {
+    "location": "hts",
+    "source": "/Users/spirit/Downloads/h-t-s.mp3",
+    "url": "/audio/arcade/locations/hts.wav",
+    "durationSeconds": 1.32,
+    "gainDb": 3.0,
+    "loop": false
+  },
+  {
+    "location": "snapper",
+    "source": "/Users/spirit/Downloads/snapper-rocks.mp3",
+    "url": "/audio/arcade/locations/snapper.wav",
+    "durationSeconds": 1.84,
+    "gainDb": 1.8,
+    "loop": false
+  },
+  {
+    "location": "cloudbreak",
+    "source": "/Users/spirit/Downloads/cloudy.mov",
+    "url": "/audio/arcade/locations/cloudbreak.wav",
+    "durationSeconds": 1.429958,
+    "gainDb": -4.4,
+    "loop": false
+  },
+  {
+    "location": "teahupoo",
+    "source": "/Users/spirit/Downloads/teahupoo.mp3",
+    "url": "/audio/arcade/locations/teahupoo.wav",
+    "durationSeconds": 1.64,
+    "gainDb": 1.2,
+    "loop": false
+  },
+  {
+    "location": "wave-pool",
+    "source": "/Users/spirit/Downloads/wavepool.mp3",
+    "url": "/audio/arcade/locations/wave-pool.wav",
+    "durationSeconds": 1.64,
+    "gainDb": 2.6,
+    "loop": false
+  }
+]

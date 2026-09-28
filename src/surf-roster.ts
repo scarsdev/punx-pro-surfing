@@ -1,0 +1,33 @@
+import type {SurferStance} from './surfer-stance';
+
+/** Portrait/competition identity. Tuning remains shared until rider-specific mechanics are authored. */
+export const SURFER_IDS=['kelly-slater','tom-curren','gabriel-medina','barron-mamiya','ethan-ewing','dane-henry','bobby-martinez','harry-bryant'] as const;
+export type SurferId=typeof SURFER_IDS[number];
+export const GOOFY_SURFER_IDS:ReadonlySet<SurferId>=new Set(['gabriel-medina','bobby-martinez','harry-bryant']);
+export const SURFER_STATS=['Style','Control','Speed','Power','Barrel','Air','Big Waves','Agility','Psyche','Edge'] as const;
+export type SurferStats=readonly [number,number,number,number,number,number,number,number,number,number];
+export interface SurferProfile {subtitle:string;stats:SurferStats;stance:SurferStance;id:SurferId;first:string;last:string;name:string;country:string;flag:string;accent:string;portrait:string;size:string;position:string;aspect:number;facesRight:boolean}
+const original='/assets/versus/slater-curren.png',newcomers='/assets/versus/surfer-roster.png';
+const people=[
+ ['Kelly','Slater','United States','us','#72ede2'],['A','I','United States','us','#ff9970'],
+ ['Gabriel','Medina','Brazil','br','#86e6ad'],['Barron','Mamiya','Hawaii','haw','#ffc471'],
+ ['Ethan','Ewing','Australia','au','#81baf4'],['Dane','Henry','Australia','au','#ff9073'],
+ ['Bobby','Martinez','United States','us','#82dddb'],['Harry','Bryant','Australia','au','#d7a2ed'],
+];
+// Initial arcade profile ratings, out of five. Display only; these are game
+// design choices, not measured athlete statistics or hidden physics modifiers.
+const stats:SurferStats[]=[[5,5,4,4,5,4,5,4,5,5],[5,5,4,5,4,2,4,4,4,5],[4,4,5,4,5,5,4,5,5,5],[3,4,5,4,5,5,5,5,4,4],[5,5,4,5,4,3,4,4,4,4],[4,4,5,4,3,5,3,5,4,4],[5,5,4,4,4,3,4,4,4,5],[5,3,4,4,5,4,4,4,5,5]];
+const subtitles=["The GOAT · 11x World Champ","Everyone’s favourite surfer","The best goofy ever!?","Barrel wizard and can punt.","Powerhouse from Downunder.","Pro Junior World Champ","Most underrated Goofy ever","Raw, Rough and Rips."];
+export const SURFERS:readonly SurferProfile[]=people.map(([first,last,country,flag,accent],index)=>({
+ id:SURFER_IDS[index],subtitle:subtitles[index],stats:stats[index],stance:GOOFY_SURFER_IDS.has(SURFER_IDS[index])?'goofy':'natural',first,last,name:`${first} ${last}`,country,flag,accent,
+ portrait:index<2?original:newcomers,size:index<2?'200% 100%':'300% 200%',
+ position:index<2?`${index*100}% 0%`:`${((index-2)%3)*50}% ${Math.floor((index-2)/3)*100}%`,
+ aspect:index<2?.75:1,facesRight:index!==1,
+}));
+export function isSurferId(value:unknown):value is SurferId{return typeof value==='string'&&(SURFER_IDS as readonly string[]).includes(value);}
+export function surferProfile(id:unknown):SurferProfile{return SURFERS.find(s=>s.id===id)??SURFERS[0];}
+export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find(s=>s.name===name);}
+export function heatRivals(player:SurferId,count:number){return SURFERS.filter(s=>s.id!==player).slice(0,count);}
+export const SELECTED_SURFER_KEY='breakwater-selected-surfer';
+export function readSelectedSurfer():SurferId{try{const value=localStorage.getItem(SELECTED_SURFER_KEY);return isSurferId(value)?value:SURFER_IDS[0];}catch{return SURFER_IDS[0];}}
+export function saveSelectedSurfer(id:SurferId){try{localStorage.setItem(SELECTED_SURFER_KEY,id);}catch{}}

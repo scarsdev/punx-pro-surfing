@@ -1,2 +1,12 @@
 node_modules/
 dist/
+.DS_Store
+# Vite dependency cache and local audio-editor backups/locks
+.vite-cache/
+.audio-project/
+.local/
+# Codex evidence captures (screenshots, videos, before-copies) - not source
+artifacts/
+# User-uploaded media is large and machine-local; the manifest (assignments) is tracked
+public/audio/user-library/*
+!public/audio/user-library/manifest.json

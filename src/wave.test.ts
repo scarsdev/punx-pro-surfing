@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {breakPeelTime,breakPosition,createBreakProfile} from './break-profile';
 test('unbroken crest does not expose a vertical lip-thickness wall',()=>{
  for(const thickness of [.15,.35,.7])for(const height of [2,4.2,6]){
   const s={...defaults,thickness,height};
@@ -7,19 +8,90 @@ test('unbroken crest does not expose a vertical lip-thickness wall',()=>{
   assert.ok(Math.hypot(inner[1]-outer[1],inner[2]-outer[2])<1e-6);
  }
 });
-import { defaults, barrelDimensions, barrelTurbulence, sampleWave, surfaceFoam, peelPosition, sampleTravellingWave, travellingFoam, waveLifecycle, impactAge, impactRidges, reverberationAge } from './wave';
+import { defaults, barrelDimensions, barrelTurbulence, localWaveSettings, sampleWave, surfaceFoam, peelPosition, sampleTravellingWave, travellingFoam, waveLifecycle, impactAge, impactRidges, reverberationAge } from './wave';
+test('profiled Teahupoo roof follows the rounded secret-wave oval',()=>{
+ const profile=createBreakProfile('teahupoo',7),s={...defaults,profile};
+ const x=breakPosition(profile,.5),time=breakPeelTime(profile,x,s.speed);
+ const shape=localWaveSettings(s,x),height=shape.height,barrel=barrelDimensions(shape);
+ const radiusZ=Math.min(barrel.projection*.7+height*.1,height*.72),radiusY=height*.5;
+ const crown=sampleWave(x,2/7,time,s),tip=sampleWave(x,3/7,time,s);
+ for(const t of [.1,.3,.5,.7,.9]){
+  const point=sampleWave(x,(2+t)/7,time,s);
+  const oval=((point[2]-crown[2])/radiusZ)**2+((point[1]-height*.5)/radiusY)**2;
+  assert.ok(Math.abs(oval-1)<.12,`roof left the shared oval at ${t}: ${oval}`);
+ }
+ assert.ok(tip[1]<crown[1]&&tip[2]>crown[2],'the lip should curl out and down from the crown');
+});
+test('incoming-to-curl boundary has no lateral wall or position jump',()=>{
+ for(const steepness of [.25,.5,.75,1])for(const incomingSteepness of [.25,.75,1]){
+  const s={...defaults,steepness,incomingSteepness};
+  for(let j=40;j<=80;j++){
+   const u=j/280,e=1e-5;
+   const a=sampleWave(20-e,u,0,s),b=sampleWave(20+e,u,0,s);
+   assert.ok(Math.hypot(...a.map((v,i)=>v-b[i]))<.001,`wall at ${u}/${steepness}/${incomingSteepness}`);
+  }
+ }
+});
+test('barrel face midpoint stays at mid-height instead of rising into an internal wall',()=>{
+ for(const steepness of [.25,.5,.75,1])for(const d of [-10,-6,0,4]){
+  const s={...defaults,steepness},x=peelPosition(0,s)-d;
+  const floor=sampleWave(x,1/7,0,s),middle=sampleWave(x,1.5/7,0,s),roof=sampleWave(x,2/7,0,s);
+  const fraction=(middle[1]-floor[1])/(roof[1]-floor[1]);
+  assert.ok(fraction>.4&&fraction<.6,`raised interior at ${d}/${steepness}: ${fraction}`);
+ }
+});
+test('round barrel blends into the incoming wall without a shoulder overshoot',()=>{
+ for(const incomingSteepness of [.25,.75,.94,1]){
+  const s={...defaults,steepness:.25,incomingSteepness};
+  for(let u=.19;u<=.28;u+=.005){
+   // Measure relative to the crest to exclude the shared plan-view waviness.
+   const offset=(d:number)=>{
+    const x=peelPosition(0,s)-d;
+    return sampleWave(x,u,0,s)[2]-sampleWave(x,2/7,0,s)[2];
+   };
+   const incoming=offset(-46),barrel=offset(0);
+   for(let d=-46;d<=0;d+=.25){
+    const z=offset(d);
+    assert.ok(z>=Math.min(incoming,barrel)-.03&&z<=Math.max(incoming,barrel)+.03,
+     `shoulder bulge at ${d}/${u}/${incomingSteepness}: ${z}`);
+   }
+  }
+ }
+});
 test('upper face continues into the roof with matching slope and bend',()=>{
- const u=2/7,e=1e-5;
- for(const height of [2,4.2,6])for(const steepness of [.25,.75,1])for(const projection of [1,2.8,4])for(const distance of [-8,0,4]){
+ // One-sided bend estimates converge linearly at this C2 join. Use a
+ // smaller step so the wider roof's third derivative doesn't dominate.
+ const e=2e-6;
+ for(const u of [1.5/7,2/7])for(const height of [2,4.2,6])for(const steepness of [.25,.75,1])for(const projection of [1,2.8,4])for(const distance of [-8,0,4]){
   const s={...defaults,height,steepness,throw:projection},x=peelPosition(0,s)-distance;
   const p=sampleWave(x,u,0,s),l=sampleWave(x,u-e,0,s),ll=sampleWave(x,u-2*e,0,s),r=sampleWave(x,u+e,0,s),rr=sampleWave(x,u+2*e,0,s);
   for(const axis of [1,2]){
    const left=(p[axis]-l[axis])/e,right=(r[axis]-p[axis])/e;
    assert.ok(Math.abs(left-right)<.03,`slope mismatch ${distance}/${height}/${steepness}`);
-   const bendL=(p[axis]-2*l[axis]+ll[axis])/(e*e),bendR=(rr[axis]-2*r[axis]+p[axis])/(e*e);
+   const bendL0=(p[axis]-2*l[axis]+ll[axis])/(e*e),bendR0=(rr[axis]-2*r[axis]+p[axis])/(e*e);
+   // Extrapolate the one-sided estimates to the join itself, removing
+   // their first-order offset on the tightly curved lower-face connection.
+   const lh=sampleWave(x,u-e/2,0,s),rh=sampleWave(x,u+e/2,0,s);
+   const bendL=2*(p[axis]-2*lh[axis]+l[axis])/(e*e/4)-bendL0;
+   const bendR=2*(r[axis]-2*rh[axis]+p[axis])/(e*e/4)-bendR0;
    assert.ok(Math.abs(bendL-bendR)<2,`bend mismatch ${distance}/${height}/${steepness}: ${bendL}/${bendR}`);
   }
  }
+});
+test('barrel roundness opens riding room without changing the incoming face',()=>{
+ const broad={...defaults,steepness:.25},upright={...defaults,steepness:1};
+ assert.ok(barrelDimensions(broad).projection>barrelDimensions(upright).projection*1.15);
+ assert.ok(barrelDimensions(broad).projection<defaults.height,'avoid an oversized cavern');
+ assert.ok(barrelDimensions(defaults).projection>defaults.throw*1.1);
+ let last=Infinity;
+ for(let i=0;i<=15;i++){
+  const s={...defaults,steepness:.25+i*.05};
+  const projection=barrelDimensions(s).projection;
+  assert.ok(projection<last);last=projection;
+  for(let j=0;j<=140;j++)assert.ok(sampleWave(0,j/140,0,s).every(Number.isFinite));
+ }
+ // Outside the existing shoulder-transition band, the incoming face is independent.
+ for(let j=0;j<=140;j++)assert.deepEqual(sampleWave(100,j/140,0,broad),sampleWave(100,j/140,0,upright));
 });
 test('reverberation trails the lip deeper into broken water with a crash delay',()=>{
  const s=defaults,t=20,mouth=peelPosition(waveLifecycle(t,s).peelTime,s)-4;
@@ -187,21 +259,32 @@ test('inner and outer lip stay a bounded thick matched sheet',()=>{
   if(j===0)assert.ok(distance>thickness*1.5,'throwing crown retains a substantial roof');
  }
 });
-test('lip projects while high, then drops outside the face',()=>{
+test('lip launches as an arc rather than a crown-height shelf, then lands',()=>{
  const x=0,tEarly=(-4-4)/defaults.speed,tLate=0;
  const crown=sampleWave(x,2/7,tEarly,defaults),early=sampleWave(x,3/7,tEarly,defaults),late=sampleWave(x,3/7,tLate,defaults);
  assert.ok(early[2]-crown[2]>defaults.throw*.8);
- assert.ok(early[1]>defaults.height*.9);
+ assert.ok(early[1]>defaults.height*.6&&early[1]<defaults.height*.8);
  assert.ok(late[1]<defaults.height*.2);
 });
-test('default pre-impact cross-sections do not intersect themselves during throw',()=>{
+test('initial heave spans 17 metres without changing travel or landing position',()=>{
+ for(const waveSpeed of [9,18,45]){
+  const s={...defaults,waveSpeed},v=waveSpeed/3.6;
+  assert.equal(waveLifecycle(26/v,s).breaking,0);
+  assert.equal(waveLifecycle(43/v,s).breaking,1);
+  const mid=waveLifecycle(34.5/v,s);
+  assert.ok(Math.abs(mid.breaking-.5)<1e-8);
+  assert.ok(Math.abs(mid.z+13.5)<1e-8);
+ }
+});
+test('pre-impact cross-sections keep the backing outside the barrel at slider extremes',()=>{
  const cross=(a:number[],b:number[],c:number[])=>(b[2]-a[2])*(c[1]-a[1])-(b[1]-a[1])*(c[2]-a[2]);
- for(let d=-13;d<=4;d++){
-  const points=Array.from({length:281},(_,i)=>sampleWave(0,i/280,(d-4)/defaults.speed,defaults));
+ for(const steepness of [.25,.39,.75,1])for(const incomingSteepness of [.25,.75,1])for(const height of [2,5.5,6])for(const projection of [1,3.1,4])for(const d of [-13,-6,0,4]){
+  const settings={...defaults,steepness,incomingSteepness,height,throw:projection};
+  const points=Array.from({length:281},(_,i)=>sampleWave(0,i/280,(d-4)/settings.speed,settings));
   for(let i=0;i<280;i++)for(let j=i+2;j<280;j++){
    const [a,b,c,e]=[points[i],points[i+1],points[j],points[j+1]];
    const intersects=cross(a,b,c)*cross(a,b,e)<-1e-12&&cross(c,e,a)*cross(c,e,b)<-1e-12;
-   assert.ok(!intersects,`intersection at break distance ${d}, segments ${i}/${j}`);
+   assert.ok(!intersects,`intersection at ${height}/${steepness}/${projection}, break distance ${d}, segments ${i}/${j}`);
   }
  }
 });

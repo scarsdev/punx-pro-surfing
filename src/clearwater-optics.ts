@@ -1,0 +1,167 @@
+/** Clearwater-derived optical detail. Copyright (c) 2026 Lumaris, MIT.
+ * Adapted for Breakwater's folded wave and location-specific seabed.
+ * See THIRD_PARTY_NOTICES/Clearwater.md. */
+export const clearwaterSamplingGLSL=`
+uniform sampler2D cwSurface;
+uniform float cwGain;
+const float CW_PATCH=4.6;
+vec4 cwFiltered(vec2 uv){
+ vec2 ts=vec2(textureSize(cwSurface,0)),p=uv*ts-.5,f=fract(p);p=floor(p);
+ vec2 f2=f*f,f3=f2*f;
+ vec2 w0=(-f3+3.*f2-3.*f+1.)/6.,w1=(3.*f3-6.*f2+4.)/6.;
+ vec2 w2=(-3.*f3+3.*f2+3.*f+1.)/6.,w3=f3/6.;
+ vec2 g0=w0+w1,g1=w2+w3,h0=(w1/g0-.5+p)/ts,h1=(w3/g1+1.5+p)/ts;
+ // Preserve the original footprint through the cubic lookup so distant
+ // mip levels retain slope energy instead of turning into sparkling pixels.
+ vec2 dx=dFdx(uv),dy=dFdy(uv);
+ return (textureGrad(cwSurface,vec2(h0.x,h0.y),dx,dy)*g0.x+textureGrad(cwSurface,vec2(h1.x,h0.y),dx,dy)*g1.x)*g0.y
+      +(textureGrad(cwSurface,vec2(h0.x,h1.y),dx,dy)*g0.x+textureGrad(cwSurface,vec2(h1.x,h1.y),dx,dy)*g1.x)*g1.y;
+}
+vec3 cwDetail(vec2 p,float distanceToEye){
+ const mat2 M=mat2(.8,-.6,.6,.8);
+ vec4 a=cwFiltered(p/CW_PATCH),b=cwFiltered(M*p/(CW_PATCH*.41)+.37);
+ const mat2 M2=mat2(.28,.96,-.96,.28);
+ vec4 c=cwFiltered(M2*p/(CW_PATCH*.13)+.71);
+ float fine=.13*exp(-distanceToEye*.18);
+ vec2 slope=(a.yz+.10*transpose(M)*b.yz+fine*transpose(M2)*c.yz)*cwGain;
+ float variance=max(a.w-dot(a.yz,a.yz),0.)+.01*max(b.w-dot(b.yz,b.yz),0.);
+ variance+=fine*fine*max(c.w-dot(c.yz,c.yz),0.);
+ return vec3(slope,variance*cwGain*cwGain);
+}
+`;
+export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
+uniform float cwEnabled;
+uniform sampler2D cwCaustics,cwFarCaustics;
+uniform vec3 cwSunDirection;
+uniform vec3 cwRegion;
+float cwFresnel(float ci){
+ ci=clamp(ci,0.,1.);float n=1.3335,ct=sqrt(max(0.,1.-(1.-ci*ci)/(n*n)));
+ float rs=(ci-n*ct)/(ci+n*ct),rp=(n*ci-ct)/(n*ci+ct);
+ return .5*(rs*rs+rp*rp);
+}
+vec3 cwNormal(vec3 N,vec3 P,vec2 uv,vec2 slope){
+ vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);
+ float det=dot(sx,r1);if(abs(det)<1e-20)return N;
+ // A unit tangent frame keeps ripple slope in metres on a vertical face,
+ // rather than amplifying/compressing it with the folded mesh UV scale.
+ vec2 dx=dFdx(uv),dy=dFdy(uv);
+ // Remove the pixel footprint before testing the frame. Otherwise close-up
+ // water drops all ripple detail at a hard screen-resolution-dependent edge.
+ vec3 U=(dx.x*r1+dy.x*r2)/det,W=(dx.y*r1+dy.y*r2)/det;
+ if(dot(U,U)<1e-12||dot(W,W)<1e-12)return N;
+ U=normalize(U);W-=U*dot(U,W);
+ if(dot(W,W)<1e-12)return N;
+ return normalize(N-U*slope.x-normalize(W)*slope.y);
+}
+float cwHighlight(vec3 N,vec3 V,vec3 L,float variance){
+ float nv=max(.02,dot(N,V)),nl=max(0.,dot(N,L));
+ vec3 H=normalize(V+L);float nh=max(0.,dot(N,H)),c2=max(nh*nh,1e-4);
+ float a2=.00012+1.2*variance;
+ float D=exp(-(1.-c2)/(c2*a2))/(3.14159265*a2*c2*c2);
+ float vis=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-5);
+ float spec=D*vis*cwFresnel(max(dot(H,V),0.))*nl;
+ return min(spec,320.);
+}
+vec3 cwReefLight(vec2 worldXZ,float depth){
+ vec2 uv=(worldXZ-cwRegion.xy)/cwRegion.z+.5;
+ float edge=1.-smoothstep(.30,.47,max(abs(uv.x-.5),abs(uv.y-.5)));
+ vec3 energy=texture2D(cwCaustics,clamp(uv,.001,.999)).rgb;
+ vec3 sunRay=refract(-cwSunDirection,vec3(0.,1.,0.),1./1.3335);
+ vec2 shift=sunRay.xz*depth/max(.1,-sunRay.y);
+ vec3 farEnergy=texture2D(cwFarCaustics,(worldXZ-shift)/CW_PATCH,1.).rgb;
+ vec3 projected=mix(farEnergy,energy,edge);
+ return mix(vec3(1.),clamp(projected,vec3(.04),vec3(24.)),1.-smoothstep(14.,24.,depth));
+}
+`;
+/** Insert after the shared reef and sky declarations. All distances are metres;
+ * only the B branch calls this, leaving A's palette and foam expressions intact. */
+export const clearwaterWaterGLSL=`
+uniform sampler2D cwBedMap;
+vec4 cwBedAt(vec2 p){
+ vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
+ vec4 bed=texture2D(reefMap,clamp(uv,0.,1.));
+ float inside=reefInside(uv)*reefShape.x;
+ bed.a=mix(-40.,bed.a*56.-40.,inside);
+ bed.rgb=mix(vec3(.14,.16,.12),bed.rgb,inside);
+ if(reefBottom.y>.5)bed.a=-1.1;
+ return bed;
+}
+vec3 cwPebbles(vec2 p,float scale,out float height){
+ vec2 uv=p/(.78*scale),dx=dFdx(uv),dy=dFdy(uv);
+ float l=noise(p*.85)*8.,ia=floor(l),f=fract(l);
+ vec3 a=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*ia),dx,dy).rgb;
+ vec3 b=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*(ia+1.)),dx,dy).rgb;
+ vec3 stone=mix(a,b,smoothstep(.2,.8,f-.1*dot(a-b,vec3(1.))));
+ height=dot(stone,vec3(.3,.55,.15));
+ return stone;
+}
+vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
+ const float CW_PI=3.14159265;
+ // Filter unresolved slopes into the specular lobe, not isolated fireflies.
+ vec3 ndx=dFdx(N),ndy=dFdy(N);
+ variance+=.25*(dot(ndx,ndx)+dot(ndy,ndy));
+ float nv=dot(N,V);if(nv<.02)N=normalize(N+V*(.02-nv));
+ vec3 ray=refract(-V,N,1./1.3335);
+ float travel=max(.1,P.y-cwBedAt(P.xz).a)/max(.12,-ray.y);
+ vec3 hit=P+ray*travel;
+ for(int i=0;i<3;i++){
+  travel=clamp((P.y-cwBedAt(hit.xz).a)/max(.12,-ray.y),.1,160.);
+  hit=P+ray*travel;
+ }
+ vec4 bed=cwBedAt(hit.xz);
+ float depth=max(.1,P.y-bed.a),h,h2;
+ vec3 fine=cwPebbles(hit.xz,1.,h),coarse=cwPebbles(hit.zx*vec2(-1.,1.)+5.3,1.7,h2);
+ float broad=fbm(hit.xz*.21+40.);
+ vec3 stone=mix(fine,coarse,smoothstep(.45,.62,broad));
+ h=mix(h,h2,smoothstep(.45,.62,broad));
+ float grain=noise(hit.xz*37.),dune=.5+.5*sin(dot(hit.xz,vec2(.93,.37))*16.+3.*noise(hit.xz*.8));
+ vec3 sand=vec3(.36,.32,.23)*(.85+.12*grain+.10*dune);
+ vec3 albedo;
+ if(reefBottom.y>.5){
+  vec2 pool=(reefPoolInverse*vec4(hit,1.)).xz;
+  vec2 tile=abs(fract(pool*1.5)-.5);
+  float grout=smoothstep(.46,.495,max(tile.x,tile.y));
+  albedo=mix(vec3(.55,.66,.63),vec3(.24,.31,.30),grout);
+ }else if(reefBottom.x>1.5){
+  // Porous reef rubble under coral colonies; keep the location's broad bottom
+  // variation instead of turning every break into the reference's pebble beach.
+  float colony=smoothstep(.32,.70,fbm(hit.xz*.63));
+  vec3 rubble=stone*vec3(.80,.86,.63);
+  vec3 coral=mix(vec3(.11,.13,.065),vec3(.25,.21,.13),broad)*(.55+1.6*h);
+  albedo=mix(rubble,coral,colony*.72);
+  albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
+ }else if(reefBottom.x>.5){
+  albedo=mix(stone*.85,sand,smoothstep(.45,.7,fbm(hit.xz*.18))*.65);
+ }else{albedo=mix(sand,stone,smoothstep(.60,.77,broad)*.25);}
+ albedo*=.80+.35*noise(hit.xz*.45);
+ float ao=mix(.62,1.,smoothstep(.01,.22,h));
+ vec3 sunT=refract(-skySun,vec3(0.,1.,0.),1./1.3335);
+ float sunCos=max(.12,-sunT.y),Ts=1.-cwFresnel(max(.0,skySun.y));
+ vec3 sunPower=skyCloud*6.*weatherSun*smoothstep(.0,.12,skySun.y);
+ vec3 skyIrr=mix(skyHorizon,skyTop,.35)*2.5;
+ // Absorption and scattering are separate: clear reef shallows transmit the
+ // bottom, deep water builds its own colour over the actual refracted path.
+ vec3 absorption=mix(vec3(.30,.070,.050),vec3(.40,.074,.088),step(1.5,reefBottom.x));
+ vec3 scatter=mix(vec3(.025,.047,.055),vec3(.028,.052,.068),step(1.5,reefBottom.x));
+ if(reefBottom.y>.5){absorption=vec3(.22,.050,.036);scatter*=.45;}
+ vec3 extinction=absorption+scatter;
+ vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);
+ vec3 Esun=sunPower*Ts*exp(-extinction*depth/sunCos)*caus*sunCos*ao;
+ vec3 Esky=skyIrr*exp(-(absorption+.4*scatter)*depth*1.25)*ao;
+ vec3 floorLight=albedo/CW_PI*(Esun+Esky);
+ vec3 Tv=exp(-extinction*travel);
+ float cosScatter=dot(-ray,sunT),g=.8;
+ float phase=(1.-g*g)/(4.*CW_PI*pow(max(.01,1.+g*g-2.*g*cosScatter),1.5));
+ vec3 mid=sunPower*Ts*exp(-extinction*depth*.5/sunCos)*(phase+.02)+skyIrr*exp(-absorption*depth*.6)/(4.*CW_PI);
+ vec3 scatterLight=scatter/extinction*mid*(1.-Tv)*3.2;
+ // The analytical single-scatter approximation needs a deep-ocean ambient
+ // term once neither the sun nor the camera can see the bottom.
+ scatterLight+=vec3(.003,.030,.055)*(1.-exp(-extinction*travel))*(1.-exp(-depth*.12));
+ vec3 under=floorLight*Tv+scatterLight;
+ float F=cwFresnel(max(0.,dot(N,V)));
+ vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
+ vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
+ vec3 spec=sunPower*cwHighlight(N,V,skySun,variance);
+ return mix(under,reflection,F)+spec;
+}
+`;

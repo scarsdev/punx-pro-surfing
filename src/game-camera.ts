@@ -1,0 +1,114 @@
+import {Vector3} from 'three';
+import type {SurfCameraInput} from './surf-camera';
+
+export const GAME_CAMERA_PRESETS=[
+ {value:'follow-close',label:'Close follow behind'},
+ {value:'follow-medium',label:'Medium follow behind'},
+ {value:'beach-follow',label:'From the beach'},
+ {value:'drone-follow',label:'Drone follow from above'},
+ {value:'drone-close',label:'Close drone'},
+ {value:'jetski',label:'From the jetski'},
+] as const;
+export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
+export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
+export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
+export interface GameCameraInput extends SurfCameraInput {
+ /** Fixed world geography and a sampled flat-water shoulder, before mirroring. */
+ shore:Vector3;shoulder:Vector3;time:number;
+}
+const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+
+/** Optional player-selected views. The established cinematic rig stays separate. */
+export class GameCameraRig {
+ readonly position=new Vector3();readonly target=new Vector3();
+ readonly desiredPosition=new Vector3();readonly desiredTarget=new Vector3();
+ fov=48;
+ private preset?:GameCameraPreset;
+ private initialized=false;
+ private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
+ private beach=new Vector3();private offset=new Vector3();private point=new Vector3();
+ reset(){this.initialized=false;}
+ update(preset:GameCameraPreset,input:GameCameraInput,dt:number,snap=false){
+  const {rider,crest,height,handedness:h}=input;
+  const first=!this.initialized||this.preset!==preset;
+  this.preset=preset;
+  const airborne=!!input.airborne;
+  const tube=!airborne?clamp(input.tube??0,0,1):0;
+  const follow=preset==='follow-close'||preset==='follow-medium';
+  const lead=follow&&!airborne?.8:0;
+  this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
+  this.anchor.set(rider.x*h,rider.y,rider.z);
+  let lens=48;
+  if(preset==='beach-follow'){
+   // A shoreline tripod pans and zooms, but never travels with the wave.
+   if(first)this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
+   this.desiredPosition.copy(this.beach);
+   const distance=this.beach.distanceTo(this.desiredTarget);
+   const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
+   lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,.2,65);
+  }else if(preset==='jetski'){
+   // Look back from ahead of the surfer, through the open barrel mouth.
+   this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
+   this.anchor.copy(input.shoulder);this.anchor.x*=h;
+  }else{
+   if(preset==='follow-close')this.offset.set(-6.8*h,2.7,5.5);
+   else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);
+   else if(preset==='drone-close')this.offset.set(-5*h,10+height*.35,7);
+   else this.offset.set(-9*h,23+height*.7,13);
+   if(follow&&tube>0){
+    // Keep the lens inside the curtain, looking out alongside the rider.
+    this.offset.lerp(this.point.set(-(preset==='follow-close'?6:10)*h,.5,.7),tube);
+   }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
+   this.desiredPosition.copy(this.desiredTarget).add(this.offset);
+   if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
+  }
+  // A sphere around the rendered carrier keeps board spins and inverted poses
+  // framed at narrow aspect ratios without orbiting with each trick rotation.
+  let radius=2.5;
+  if(airborne){
+   radius=3.2;
+   if(input.airBounds&&!input.airBounds.isEmpty()){
+    const {min,max}=input.airBounds;
+    for(let n=0;n<8;n++){
+     this.point.set((n&1?max.x:min.x)*h,n&2?max.y:min.y,n&4?max.z:min.z);
+     radius=Math.max(radius,this.point.distanceTo(this.desiredTarget));
+    }
+   }
+  }
+  const aspect=Math.max(.45,input.aspect),margin=.84;
+  let distance=this.desiredPosition.distanceTo(this.desiredTarget);
+  if(preset==='beach-follow'||preset==='jetski'){
+   const half=Math.asin(clamp(radius/Math.max(radius+.1,distance),0,.99));
+   lens=Math.max(lens,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/margin)*180/Math.PI);
+  }else{
+   const half=Math.atan(Math.tan(lens*Math.PI/360)*Math.min(1,aspect)*margin);
+   const safe=radius/Math.sin(half);
+   if(safe>distance){this.desiredPosition.sub(this.desiredTarget).multiplyScalar(safe/distance).add(this.desiredTarget);distance=safe;}
+  }
+  if(first||snap){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.fov=lens;}
+  else{
+   // Translate with the rider first; only damp reframing, never lag behind a fast wave.
+   if(preset!=='beach-follow'){
+    this.delta.subVectors(this.anchor,this.previous);this.position.add(this.delta);this.target.add(this.delta);
+   }
+   const blend=1-Math.exp(-clamp(dt,0,.1)*7);
+   this.position.lerp(this.desiredPosition,blend);this.target.lerp(this.desiredTarget,blend);
+   this.fov+=(lens-this.fov)*blend;
+  }
+  if(airborne){
+   // Smoothing may still be at the tighter ground framing on the launch frame.
+   // Expand immediately if needed; easing back in is safe once the pose fits.
+   const safeRadius=radius+this.target.distanceTo(this.desiredTarget);
+   const currentDistance=this.position.distanceTo(this.target);
+   if(preset==='beach-follow'||preset==='jetski'){
+    const half=Math.asin(clamp(safeRadius/Math.max(safeRadius+.1,currentDistance),0,.99));
+    this.fov=Math.max(this.fov,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.92)*180/Math.PI);
+   }else{
+    const half=Math.atan(Math.tan(this.fov*Math.PI/360)*Math.min(1,aspect)*.92);
+    const safe=safeRadius/Math.sin(half);
+    if(safe>currentDistance)this.position.sub(this.target).multiplyScalar(safe/currentDistance).add(this.target);
+   }
+  }
+  this.previous.copy(this.anchor);this.initialized=true;
+ }
+}

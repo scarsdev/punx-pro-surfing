@@ -1,0 +1,90 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {barrelOptics,barrelOpticsBounds} from './barrel-optics';
+import {barrelDimensions,defaults} from './wave';
+import {createWhitewater,impactAnchor} from './whitewater';
+import {curtainAerosolScale} from './arcade-crest';
+import {createWater,createLightingUniforms} from './water';
+import {ShaderLib} from 'three';
+
+test('V5 thins curtain aerosol without reducing the steep leading shoulder or impact zone',()=>{
+ for(const d of [-100,-30,-10,-4])assert.equal(curtainAerosolScale(d,defaults),1);
+ for(const d of [0,1,2,4])assert.ok(curtainAerosolScale(d,defaults)<.2);
+ for(const d of [8,15,40])assert.equal(curtainAerosolScale(d,defaults),1);
+ assert.equal(curtainAerosolScale(15,defaults,-3),.18,'old mist cannot brighten again after crossing the curtain');
+});
+test('water refraction covers the upper face in every style while preserving solid foam and depth',()=>{
+ const water=createWater(createLightingUniforms());
+ const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
+ water.material.onBeforeCompile(shader as never,undefined as never);
+ assert.ok(!/[^\n\r\t ]#(?:define|include|ifdef)/.test(shader.fragmentShader));
+ assert.ok(shader.fragmentShader.includes('through=waveWindow*waveClarity*(1.-fresnel)*transmission'));
+ assert.ok(shader.fragmentShader.includes('waveWindow*=smoothstep(.2,1.4,waterWorld.y)*(1.-foam)'));
+ assert.ok(shader.fragmentShader.includes('vFlow.z;'));
+ assert.ok(shader.fragmentShader.includes('beachView=smoothstep(-.18,.18,normalize(cameraPosition-waterWorld).z)'));
+ assert.ok(shader.fragmentShader.includes('waveWindow*=mix(1.,.15,beachView)'),'beach-facing clarity is 15% of the unchanged offshore view');
+ assert.equal(water.material.transparent,false,'refraction retains opaque depth instead of alpha sorting');
+ assert.equal(water.material.depthWrite,true);
+ assert.ok(shader.fragmentShader.includes('material.diffuseContribution=mix'));
+ assert.ok(shader.fragmentShader.includes('coverage=max(coverage,barrelZones.y)'));
+ water.material.dispose();
+});
+
+test('clear throwing sheet hands over to opaque aeration after contact, at every size',()=>{
+ for(const height of [2,4.2,8,12])for(const hollow of [0,.5,1]){
+  const s={...defaults,height,hollow},b=barrelDimensions(s),bounds=barrelOpticsBounds(s);
+  assert.equal(bounds[0],b.contact);
+  for(const u of [.32,3/7,.55,.68]){
+   assert.equal(barrelOptics(-2,u,s).clear,1);
+   assert.equal(barrelOptics(-2,u,s).aerated,0);
+   assert.equal(barrelOptics(b.closure+b.closureLength,u,s).clear,0);
+   assert.equal(barrelOptics(b.closure+b.closureLength,u,s).aerated,1);
+   let last=0;
+   for(let d=b.contact;d<45;d+=.1){const mask=barrelOptics(d,u,s);assert.ok(mask.aerated>=last);last=mask.aerated;}
+  }
+  for(const u of [0,.15,.9,1])assert.equal(barrelOptics(0,u,s).clear,0);
+ }
+});
+
+test('V5 replaces mist fence with dense forward fans, keeps the open sheet free of foam emitters',()=>{
+ const fx=createWhitewater(),g=fx.mesh.geometry,s=defaults,t=26;
+ const count=()=>{
+  let dense=0,forward=0,angled=0;
+  const mouth=impactAnchor(0,t,s)[0];
+  for(let i=0;i<g.attributes.foamAlpha.count;i++){
+   if(g.attributes.foamAlpha.getX(i)<.25||g.attributes.foamKind.getX(i)!==0)continue;
+   const d=mouth-g.attributes.position.getX(i);
+   assert.ok(d>=-.25,'dense foam cannot spawn on the airborne curtain');
+   if(d>=2&&d<28){
+    dense++;
+    const anchor=impactAnchor(d,t,s);
+    if(g.attributes.position.getZ(i)-anchor[2]>3)forward++;
+    if(g.attributes.foamDirection.getZ(i)>3)angled++;
+   }
+  }
+  return {dense,forward,angled};
+ };
+ fx.update(t,s,900,undefined,1);const old=count();
+ fx.update(t,s,900,undefined,1,true);const next=count();
+ assert.ok(next.dense>old.dense*1.7,JSON.stringify({old,next}));
+ assert.ok(next.forward>500,JSON.stringify(next));assert.ok(next.angled>1500,JSON.stringify(next));
+ g.dispose();fx.mesh.material.dispose();
+});
+
+test('V5 foam reuses its pool, scrubs deterministically, responds to size and restores V3 exactly',()=>{
+ const fx=createWhitewater(),g=fx.mesh.geometry,attrs=Object.values(g.attributes);
+ const snapshot=()=>Object.values(g.attributes).map(a=>Array.from(a.array));
+ fx.update(26,defaults,900,[0,-5],1);const legacy=snapshot();
+ fx.update(26,defaults,900,[0,-5],1,true);const enhanced=snapshot();
+ fx.update(26,defaults,900,[0,-5],1,true);assert.deepEqual(snapshot(),enhanced);
+ fx.update(26.2,defaults,900,[0,-5],1,true);assert.notDeepEqual(snapshot(),enhanced);
+ for(const height of [2,8,12]){
+  fx.update(26,{...defaults,height},900,[0,5],1,true);
+  assert.ok(snapshot().flat().every(Number.isFinite));
+ }
+ fx.update(0,defaults,900,undefined,1,true);assert.equal(fx.mesh.visible,false);
+ assert.ok(Array.from(g.attributes.foamAlpha.array).every(a=>a===0));
+ fx.update(26,defaults,900,[0,-5],1);assert.deepEqual(snapshot(),legacy);
+ Object.values(g.attributes).forEach((a,i)=>assert.equal(a,attrs[i]));
+ g.dispose();fx.mesh.material.dispose();
+});

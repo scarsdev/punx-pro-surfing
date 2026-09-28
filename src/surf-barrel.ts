@@ -1,0 +1,189 @@
+import {BARREL_LIP_TOLERANCE,FOAMBALL_WIPEOUT_PRESSURE,barrelDepthPressure,barrelRiskRate} from './barrel-risk';
+import {barrelDimensions,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {barrelBodyClearance} from './surf-water-contact';
+const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
+export interface BarrelControl {stall:number;drive?:number;armDrag:number;handContact?:number;curtainDrag?:number;curtainContact?:number;pump?:number}
+export interface BarrelExit {id:number;time:number;points:number;depth:number;stallTime:number;pumpCycles:number;exitQuality:number;riskSeconds?:number;riskPoints?:number}
+export interface BarrelState {
+ stall:number;stallHold:number;drive:number;drag:number;dragRequest:number;curtainRequest:number;clearance:number;headClearance:number;inside:boolean;time:number;danger:number;score:number;completed:number;
+ distance:number;cue:string;result:string;resultTime:number;release:number;
+ lipContactTime:number;foamDanger:number;depthPressure:number;riskSeconds:number;riskPoints:number;
+ seed:number;foamRolled:boolean;foamPush:number;foamPushes:number;
+ skillLevel:number;depth:number;maxDepth:number;stallTime:number;pumpQuality:number;pumpRequest:number;pumpCycles:number;pumpBoost:number;
+ pumpPeak:number;pumpLoad:number;pumpLoaded:boolean;exitWindow:number;bestTime:number;totalTime:number;encounterId:number;lastExit:BarrelExit|null;
+}
+export const TUBE_MIN_TIME=1.2;
+export const LIP_CONTACT_PENETRATION=BARREL_LIP_TOLERANCE; // Ignore skin-level grazing / proxy noise (metres).
+type LipRider={x:number;u:number;reason:string;compression?:number};
+function failLipContact(b:BarrelState,m:LipRider,body:{head:number;chest:number},dt:number){
+ if(Math.min(body.head,body.chest)>=-LIP_CONTACT_PENETRATION)return false;
+ b.clearance=Math.min(body.head,body.chest);b.headClearance=body.head;b.lipContactTime=dt;
+ m.reason=body.head<-LIP_CONTACT_PENETRATION?'Head hit the barrel lip — wipeout.':'Body hit the barrel lip — wipeout.';
+ b.cue=b.result=m.reason;b.resultTime=4;b.danger=1;b.inside=false;b.foamPush=0;
+ return true;
+}
+/** Mandatory collision independent of optional barrel controls/scoring. Check
+ * before launch/assistance too, so a button cannot rescue an existing overlap. */
+export function checkBarrelLipCollision(b:BarrelState,m:LipRider,dt:number,time:number,s:WaveSettings){
+ if(dt<=0||m.reason||m.u<=1/7||m.u>=2/7)return false;
+ const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),d=peelPosition(wave.peelTime,s)-m.x;
+ if(wave.breaking<=.96||localWaveSettings(s,m.x).hollow<=.15||localWavePitch(s,m.x)<=.7||d<0||d>=shape.closure+shape.closureLength*.45)return false;
+ return failLipContact(b,m,barrelBodyClearance(m.x,m.u,time,s,m.compression),dt);
+}
+export const createBarrelState=(seed=1):BarrelState=>({stall:0,stallHold:0,drive:0,drag:0,dragRequest:0,curtainRequest:0,clearance:Infinity,headClearance:Infinity,inside:false,time:0,danger:0,lipContactTime:0,foamDanger:0,depthPressure:0,riskSeconds:0,riskPoints:0,score:0,completed:0,distance:0,cue:'Down: tail stall · Up in tube: drive · L1 / R1: walls',result:'',resultTime:0,release:0,seed:seed>>>0,foamRolled:false,foamPush:0,foamPushes:0,skillLevel:0,depth:0,maxDepth:0,stallTime:0,pumpQuality:0,pumpRequest:0,pumpCycles:0,pumpBoost:0,pumpPeak:0,pumpLoad:0,pumpLoaded:false,exitWindow:0,bestTime:0,totalTime:0,encounterId:0,lastExit:null});
+export function barrelStallStrength(heldSeconds:number){
+ const t=clamp(heldSeconds/.20);return .65+.15*t*t*(3-2*t);
+}
+/** Tail pressure bites immediately; the short settle is pose/force smoothing,
+ * not a hold-to-charge mechanic. Partial stick pressure feathers the brake. */
+export function stepBarrelStall(b:BarrelState,requested:number,dt:number,grounded=true){
+ if(!Number.isFinite(dt)||dt<=0)return;
+ if(!grounded){b.stallHold=0;b.stall=0;return;}
+ const input=clamp(requested);
+ b.stallHold=input>.01?Math.min(.20,b.stallHold+dt):0;
+ const target=input>.01?input*barrelStallStrength(b.stallHold):0;
+ b.stall+=(target-b.stall)*(1-Math.exp(-dt/.045));
+ if(input<=.01&&b.stall<.0001)b.stall=0;
+}
+/** Bounded arcade projection through cover. Forward pressure adds exitward
+ * acceleration, not a position snap; it tapers to zero above the drive ceiling. */
+export function barrelExitAcceleration(along:number,drive:number,peelSpeed:number){
+ const ceiling=Math.max(12,peelSpeed*1.65);
+ return 6.5*clamp(drive)*clamp((ceiling-along)/3);
+}
+/** Compression stores one stroke. A release spends it once; holding the
+ * tuck or tapping it rapidly cannot provide repeated pulses. */
+export function stepBarrelPump(b:BarrelState,compression:number,dt:number){
+ if(!b.inside||dt<=0||!Number.isFinite(dt))return;
+ b.pumpBoost=Math.max(0,b.pumpBoost-dt);
+ b.pumpQuality=Math.max(0,b.pumpQuality-dt*.7);
+ const tuck=clamp(compression);b.pumpRequest=tuck;
+ if(tuck>.68){
+  b.pumpPeak=Math.max(b.pumpPeak,tuck);b.pumpLoad=Math.min(.6,b.pumpLoad+dt);
+  if(b.pumpLoad>=.18)b.pumpLoaded=true;
+ }else if(tuck<.48){
+  if(b.pumpLoaded){
+   b.pumpQuality=clamp((b.pumpPeak-.48)/.37)*clamp(b.pumpLoad/.32);
+   b.pumpCycles++;b.pumpBoost=.65;
+  }
+  b.pumpPeak=0;b.pumpLoad=0;b.pumpLoaded=false;
+ }
+}
+/** Bounded loss of drive to turbulent water. Skill reduces that loss, but
+ * never reverses the board or cancels a physical water collision. */
+export function barrelTurbulenceAcceleration(b:BarrelState,along:number,peelSpeed:number){
+ if(!b.inside||along<=0)return 0;
+ const control=1-.4*clamp(b.drive)-.18*clamp(b.pumpQuality)-.055*clamp(b.skillLevel,0,2);
+ return -(4.8+4*b.depth)*control*clamp(along/Math.max(3,peelSpeed));
+}
+export function barrelPumpAcceleration(b:BarrelState,along:number,peelSpeed:number){
+ if(!b.inside||b.pumpBoost<=0)return 0;
+ return (2.4+clamp(b.skillLevel,0,2)*.65)*b.pumpQuality*Math.min(1,b.pumpBoost/.2)*clamp((Math.max(10,peelSpeed*1.45)-along)/3);
+}
+/** Earned once per encounter. Timing a real pump at the closing curtain is
+ * deterministic; an unlock never grants immunity to the lip or infinite rescue. */
+export function tryFoamballPush(b:BarrelState,distance:number,closure:number){
+ if(!b.inside||b.foamRolled||b.skillLevel<2||distance<closure-3||b.pumpBoost<=.25||b.pumpQuality<.5||b.stall>.2)return false;
+ b.foamRolled=true;b.foamPush=.8;b.foamPushes++;
+ b.foamDanger=Math.max(0,b.foamDanger-.4);b.danger=Math.max(0,b.danger-.4);
+ return true;
+}
+/** Pure breakdown shared by telemetry and the authoritative trick scorer. */
+export function barrelDisciplinePoints(time:number,depth:number,stallTime:number,pumpCycles:number,exitQuality=1,riskPoints=0){
+ const duration=clamp(time,0,30),deep=clamp(depth),precision=clamp(stallTime,0,6),pumps=clamp(pumpCycles,0,8);
+ return Math.round((250+duration*190)*(1+deep*.65)+precision*160+pumps*45+250*clamp(exitQuality)+clamp(riskPoints,0,27000));
+}
+export function foamballAcceleration(b:BarrelState,along:number){
+ return b.foamPush>0?9*Math.min(1,b.foamPush/.2)*clamp((17-along)/3):0;
+}
+/** Arcade brake/line assist, not measured hand drag. Only dissipates velocity;
+ * never snaps position to a tube line or accelerates a slow board to peel speed. */
+export function barrelBrake(along:number,across:number,stall:number,drag:number,rail:number,peelSpeed:number,dt:number){
+ const brake=Math.exp(-3.8*clamp(stall)*dt);
+ along*=brake;across*=brake;
+ const trim=Math.max(.7,peelSpeed*.88);
+ if(along>trim)along=trim+(along-trim)*Math.exp(-4*clamp(drag,0,1.5)*dt);
+ across*=Math.exp(-9*clamp(drag)*(1-clamp(Math.abs(rail))*.85)*dt);
+ return {along,across};
+}
+/** Warnings/failure follow metre clearance and the drawn closure, not a fixed
+ * high/low lane. Steering alone never causes a fictitious rail collision. */
+export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reason:string;compression?:number;speed?:number},dt:number,time:number,s:WaveSettings,grounded=true){
+ if(dt<=0||!Number.isFinite(dt)||m.reason)return;
+ b.foamPush=Math.max(0,b.foamPush-dt);
+ b.resultTime=Math.max(0,b.resultTime-dt);
+ const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),local=localWaveSettings(s,m.x);
+ const d=peelPosition(wave.peelTime,s)-m.x;b.distance=d;
+ const formed=wave.breaking>.96&&local.hollow>.15&&localWavePitch(s,m.x)>.7;
+ const body=barrelBodyClearance(m.x,m.u,time,s,m.compression);
+ b.clearance=Math.min(body.head,body.chest);b.headClearance=body.head;
+ const covered=formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
+ if(!b.inside&&covered){
+  b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
+  b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;
+  // A rider who enters from already-broken water has no open entry line.
+  if(d>shape.closure+1){m.reason='Over the falls — enter beside the curling apex, toward the shoulder.';b.cue=b.result=m.reason;b.resultTime=4;b.inside=false;b.danger=1;return;}
+ }
+ // Proximity only warns; actual head/torso overlap ends the ride this step.
+ // Keep the small geometric tolerance, but never grant a contact grace period.
+ const contact=formed&&grounded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
+ b.lipContactTime=contact?b.lipContactTime+dt:0;
+ if(contact){
+  failLipContact(b,m,body,dt);
+  return;
+ }
+ if(b.inside){
+  b.time+=dt;
+  stepBarrelPump(b,m.compression??.65,dt);
+  b.depth=clamp(d/Math.max(1,shape.closure));b.maxDepth=Math.max(b.maxDepth,b.depth);
+  const deep=clamp((d-shape.closure)/Math.max(2,shape.closureLength*.35));
+  const lipWarning=.6*clamp((.3-b.clearance)/.3);
+  const sideways=clamp((Math.abs(Math.sin(m.course))-.35)/.55);
+  if(grounded&&formed)tryFoamballPush(b,d,shape.closure);
+  // The foamball keeps its own pressure meter. A harmless near miss cannot
+  // fill that meter and later masquerade as either a lip or foamball impact.
+  const pressure=deep*(b.foamPush>0?.25:1);
+  b.foamDanger=clamp(b.foamDanger+dt*(pressure>.15?pressure*1.2:-.65));
+  b.danger=Math.max(b.foamDanger,lipWarning);
+  b.depthPressure=barrelDepthPressure(d,shape.closure,shape.closureLength,b.foamDanger);
+  const alignment=clamp(1-Math.abs(Math.sin(m.course))/.6);
+  b.exitWindow=d<3?alignment*clamp((.95-b.foamDanger)/.55)*clamp((m.speed??local.speed*1.2)/Math.max(4,local.speed)):0;
+  // A controlled stall counts only under meaningful cover and pressure.
+  if(b.stall>.08&&b.stall<.5&&b.depth>.25&&b.depth<.9&&b.foamDanger<.75&&alignment>.5)b.stallTime+=dt;
+  if(b.foamPush>0)b.cue='Foamball burst! Drive through the opening';
+  else if(b.foamDanger>.45||d>shape.closure-2)b.cue=b.skillLevel>=2?'Foam closing — compress, release, then drive':'Foam closing — release stall and pump toward the exit';
+  else if(b.clearance<.3)b.cue='Lip close — stay compressed or ease down the face';
+  else if(sideways>.3)b.cue='Turn toward the exit';
+  else if(d<3)b.cue=b.time<TUBE_MIN_TIME?'Brief cover — stall gently to stay deeper':b.exitWindow>.5?'Exit open — point down the line and drive':'Exit narrowing — straighten your line';
+  else if(b.stall>.08)b.cue=b.stall<.5?'Precision stall — release before the foam reaches you':'Deep stall — release now to recover speed';
+  else if(b.pumpLoaded)b.cue='Pump loaded — release compression to accelerate';
+  else if(b.pumpBoost>.2)b.cue='Pump! Carry speed toward the light';
+  else if(b.drag>.2)b.cue='Fingers in water — feather the drag before the foam closes';
+  else if(Math.max(b.dragRequest,b.curtainRequest)>.2)b.cue='Reaching for water — move closer to the wall';
+  else b.cue='Compress to tuck · release to pump · Down to stall';
+  if(!grounded||!formed||m.u<=1/7||m.u>=2/7){
+   b.result='Left barrel cover';b.resultTime=2;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.foamPush=0;
+  }else if(d<-.8&&grounded){
+   if(b.time>=TUBE_MIN_TIME&&b.exitWindow>=.35){
+    const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints);
+    b.score+=points;b.completed++;b.bestTime=Math.max(b.bestTime,b.time);b.totalTime+=b.time;
+    b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints};
+    b.result=`Clean barrel! ${b.time.toFixed(1)} s · +${points}`;
+   }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
+   b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
+   b.foamPush=0;
+  }else if(b.foamDanger>=FOAMBALL_WIPEOUT_PRESSURE){
+   m.reason='Caught by the foamball — release stall/drag earlier.';
+   b.result=m.reason;b.resultTime=4;b.inside=false;b.foamPush=0;
+  }
+  if(b.inside&&covered&&!m.reason){
+   const rate=barrelRiskRate(b.depthPressure),credited=Math.min(dt,Math.max(0,30-b.riskSeconds));
+   if(rate>0){b.riskSeconds+=credited;b.riskPoints+=rate*credited;}
+  }
+ }else{
+  b.exitWindow=0;b.pumpBoost=0;
+  b.foamDanger=Math.max(0,b.foamDanger-dt);
+  b.danger=Math.max(0,b.danger-dt);
+  b.cue=!formed?'Tube not formed here yet':d<-1?'Ahead of pocket — hold Down to let it catch you':d>shape.closure?'Behind the open tube — drive toward the exit':'Find the low-middle face line';
+ }
+}
