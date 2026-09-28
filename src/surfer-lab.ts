@@ -42,6 +42,7 @@ import {createV4RailGrab} from './surf-v4-grab';
 import {createV4AirGrab} from './surf-v4-air-grab';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4Animation} from './surf-v4-animation';
+import {captureMotionRequested,loadCaptureClips,mergeCaptureClips} from './capture-motion';
 import {createV4DrivePose} from './surf-v4-drive-pose';
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
@@ -104,6 +105,8 @@ export function createSurferLab(nativeModelUrl?:string){
  let bottomTurnPose:ReturnType<typeof createBottomTurnPose>|undefined;
  let drivePose:ReturnType<typeof createV4DrivePose>|undefined;
  let secondaryEnabled=true;
+ // ?motion=capture: mocap-retargeted clips replace authored clips of the same name.
+ const captureMotion=captureMotionRequested();let capturedClips=new Set<string>();
  let secondaryPose:ReturnType<typeof createSurferSecondaryPose>|undefined;
  let windupPose:ReturnType<typeof createAirWindupPose>|undefined;
  let backsideTurn:ReturnType<typeof createSurfBacksideTurn>|undefined,backsideAge=0;
@@ -164,22 +167,23 @@ export function createSurferLab(nativeModelUrl?:string){
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
    v4.update({dt,age,lean:bodyInput.lean,compression:bodyInput.compression,power:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
-   drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
+   const captureDriven=capturedClips.has(v4.clipName);
+   drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
    const flairFootAdvance=dynamic&&tailFlairActive(dynamic.tailFlair)?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
    if((stanceSign===1||(motion?.pressure??0)>0)&&(!dynamic||dynamic.aerial.phase==='grounded')&&(bodyInput.grab??0)<.001)
     footContact?.update(v4.clipName,0,v4.poseTime,flairFootAdvance);
-   applyBackside(v4.clipName);
+   if(!captureDriven)applyBackside(v4.clipName);
    const phase=dynamic?.aerial.phase,windup=dynamic?airWindupPoseAmount(dynamic.aerial.windup,phase!,dynamic.aerial.flightTime):0;
-   const secondaryAllowed=secondaryEnabled&&!!dynamic&&(bodyInput.grab??0)<.01&&!tailFlairActive(dynamic.tailFlair)&&!dynamic.pigdog
+   const secondaryAllowed=!captureDriven&&secondaryEnabled&&!!dynamic&&(bodyInput.grab??0)<.01&&!tailFlairActive(dynamic.tailFlair)&&!dynamic.pigdog
     &&!['Paddle','PaddleToStand','PopUp','Wipeout'].includes(v4.clipName)
     &&(dynamic.aerial.grab.weight??0)<.001&&(dynamic.aerial.trick.weight??0)<.001
     &&!['executing','recovering','retry','failed'].includes(dynamic.aerial.trick.phase);
    secondaryPose?.update({time:age,enabled:secondaryAllowed,stanceSign,lean:bodyInput.lean,compression:bodyInput.compression,
     extension:dynamic?.drive.extension??0,speed:motion?.speed??0,yawRate:bodyInput.yawRate??0,power:bodyInput.power??0,
     airborne:!!phase&&phase!=='grounded'&&phase!=='landing',windup});
-   bottomTurnPose?.update({dt,enabled:!!dynamic&&!tailFlairActive(dynamic.tailFlair),grounded:phase==='grounded',stanceSign,
+   bottomTurnPose?.update({dt,enabled:!captureDriven&&!!dynamic&&!tailFlairActive(dynamic.tailFlair),grounded:phase==='grounded',stanceSign,
     commitment:motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(motion.u,.215,.25)):0,
     extension:dynamic?.drive.extension??0,grab:bodyInput.grab??0,clip:v4.clipName,bank:-new T.Euler().setFromQuaternion(v4.boardTilt,'ZXY').x});
    takeoffPose?.update(dynamic?.takeoff,age,phase==='grounded'&&!wipeout.active);
@@ -231,9 +235,11 @@ export function createSurferLab(nativeModelUrl?:string){
  function loadV4(){
   if(v4Load!=='idle'||disposed)return;v4Load='loading';
   const loader=new GLTFLoader();
-  Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))).then(packs=>{
+  const captured=captureMotion?loadCaptureClips().catch(error=>{console.warn('Captured surfer motion unavailable; using authored clips',error);return [];}):Promise.resolve([]);
+  Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured]).then(([packs,captureClips])=>{
    const gltf=packs[0];gltf.animations=[...gltf.animations.filter(c=>c.name!=='Wipeout'&&c.name!=='PowerCarve'),...packs[1].animations,...packs[2].animations,...packs[3].animations];
-   if(!disposed){v4Clips=gltf.animations;initializeV4();}
+   const merged=mergeCaptureClips(gltf.animations,captureClips);capturedClips=merged.names;
+   if(!disposed){v4Clips=merged.clips;initializeV4();}
    // The game retains its remodeled body, board and materials. Only clips transfer.
    const textures=new Set<T.Texture>(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),skeletons=new Set<T.Skeleton>();
    packs.forEach(pack=>pack.scene.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}if(o instanceof T.SkinnedMesh)skeletons.add(o.skeleton);}));
