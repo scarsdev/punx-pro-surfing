@@ -97,7 +97,7 @@ test('actual live and V4 replay frames engage the rail through the bottom arc wi
  try{for(const profile of ['cloudbreak','jbay'] as const)for(const authored of [false,true]){
   const settings={...ridingDefaults,profile:createBreakProfile(profile,1,360,0)},start=40/(settings.waveSpeed/3.6)+29/settings.speed;
   const m=authored?startV4Ride(start,settings):startDynamicRide(start,settings),demo=createSurfLineDemo();animation.reset();
-  let wet=0,loaded=0,maxRail=-Infinity,minRail=Infinity,minNose=Infinity,maxLiftStep=0,maxOldStep=0,previous:number|undefined,oldPrevious:number|undefined,worst='';
+  let wet=0,loaded=0,maxRail=-Infinity,minRail=Infinity,minNose=Infinity,maxLiftStep=0,maxOldStep=0,maxContactStep=0,previous:number|undefined,oldPrevious:number|undefined,previousLoad=0,worst='';
   for(let i=0;i<420;i++){
    const input=authored?demo.update(m,dt):dynamicDemoInput(m);
    stepDynamicRide(m,input.rail,dt,start+m.age,settings,input.crouch,input.foreAft,'power' in input?input.power:0);
@@ -110,6 +110,7 @@ test('actual live and V4 replay frames engage the rail through the bottom arc wi
    const contactQ=boardContactOrientation(c,q,load),lift=boardContactLift(c,contactQ,start+m.age,settings,load);
    const old=boardContactLift(c,q,start+m.age,settings,0);
    if(oldPrevious!==undefined)maxOldStep=Math.max(maxOldStep,Math.abs(old-oldPrevious));oldPrevious=old;
+   if(previous!==undefined&&(load>0||previousLoad>0))maxContactStep=Math.max(maxContactStep,Math.abs(lift-previous));previousLoad=load;
    if(previous!==undefined&&Math.abs(lift-previous)>maxLiftStep){maxLiftStep=Math.abs(lift-previous);worst=`age ${m.age} / load ${load} / bank ${m.bank} / u ${m.u}`;}previous=lift;
    assert.deepEqual(q,beforeQ);assert.deepEqual(c.position,beforeP);assert.deepEqual([...rig.rests.values()].map(r=>r.bone.quaternion.toArray()),pose);
    if(load>.99&&c.normal.dot(new Vector3(0,0,1).applyQuaternion(q))>.22){
@@ -121,11 +122,13 @@ test('actual live and V4 replay frames engage the rail through the bottom arc wi
     minRail=Math.min(minRail,rail);maxRail=Math.max(maxRail,rail);minNose=Math.min(minNose,gap(nose));
    }
   }
-  t.diagnostic(JSON.stringify({profile,authored,loaded,wet,minRail,maxRail,minNose,maxLiftStep,maxOldStep,worst}));
+  t.diagnostic(JSON.stringify({profile,authored,loaded,wet,minRail,maxRail,minNose,maxLiftStep,maxOldStep,maxContactStep,worst}));
   assert.ok(loaded>30,'exercise a sustained real bottom turn');
   assert.equal(wet,loaded,'every fully loaded heel sample is wet');
   assert.ok(minRail>-.13,'working rail immersion stays bounded');
   assert.ok(minNose>.008,'nose does not spear the face');
-  assert.ok(maxLiftStep<.035&&maxLiftStep<maxOldStep+.005,'contact must not add a pop to the existing board tilt transition');
+  // The .035 cap applies to frames where contact is engaged: since wave sections may only strengthen the tube (wave.ts localSection),
+  // J-Bay's authored crest tilt already steps ~.0354 with load 0 (unchanged by contact), which the relative bound still covers.
+  assert.ok(maxContactStep<.035&&maxLiftStep<maxOldStep+.005,'contact must not add a pop to the existing board tilt transition');
  }}finally{animation.dispose();rig.dispose();}
 });

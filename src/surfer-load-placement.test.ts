@@ -30,7 +30,8 @@ async function readAsset(path:string){
 test('asynchronous V4 loading applies the tail placement before the first paused preview',async t=>{
  if(typeof ProgressEvent==='undefined')Object.assign(globalThis,{ProgressEvent:class{}});
  const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
- Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})}});
+ // createElementNS: the wake's rail-curl atlas (wake-rail-exit, 27 Sep) now loads through THREE.TextureLoader.
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}});
  t.after(()=>{if(oldDocument)Object.defineProperty(globalThis,'document',oldDocument);else Reflect.deleteProperty(globalThis,'document');});
  const requests=new Map<string,number>();
  t.mock.method(GLTFLoader.prototype,'loadAsync',async (path:string)=>{

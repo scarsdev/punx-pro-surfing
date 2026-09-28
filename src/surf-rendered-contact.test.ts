@@ -36,7 +36,9 @@ test('waiting board follows the rendered backside root through wave arrival and 
  const profile=createBreakProfile('snapper',1,420,0),settings={...ridingDefaults,profile},zone=entryZone(profile,'runner');
  const entryClock=40/(settings.waveSpeed/3.6)+29/settings.speed+breakPeelTime(profile,zone.x-16,settings.speed);
  const approachTime=entryClock-8,worldZ=waveLifecycle(approachTime,settings).z+26;
- for(const age of [0,2,4,5.5,7,10]){
+ // wave-pacing (21 Sep) raised shoreward travel 18->24 km/h, so the packet reaches and passes the drop line proportionally sooner.
+ const pace=18/settings.waveSpeed;
+ for(const age of [0,2,4,5.5,7,10].map(a=>a*pace)){
   const contact=renderedSurfaceContact(zone.x,worldZ,approachTime+age,settings);
   assert(contact,`full rendered profile should have a contact root at age ${age}`);
   assert.ok(contact.normal.y>.05,`contact normal should face the air at age ${age}`);
@@ -44,8 +46,8 @@ test('waiting board follows the rendered backside root through wave arrival and 
  }
  // Once the folded packet has travelled past the fixed drop line, there is no
  // wave root. The waiting renderer must then use its calm ocean fallback.
- const passed=approachTime+12;
- assert.equal(aerialSurface(zone.x,worldZ,approachTime+5.5,settings),undefined,'front query intentionally loses the backside root');
+ const passed=approachTime+12*pace;
+ assert.equal(aerialSurface(zone.x,worldZ,approachTime+5.5*pace,settings),undefined,'front query intentionally loses the backside root');
  assert.equal(renderedSurfaceContact(zone.x,worldZ,passed,settings),undefined,'calm miss has no stale wave contact');
  const fallback={position:new Vector3(zone.x,oceanSwell(zone.x,worldZ,passed)*.5,worldZ),normal:new Vector3(0,1,0),along:new Vector3(1,0,0),across:new Vector3(0,0,-1),u:0,distance:0,valid:true};
  const support=renderedBoardSupport(fallback,new Quaternion(),passed,settings);
@@ -111,7 +113,8 @@ test('paddle footprint stays above the actual water1 and water5 meshes through h
 
 test('moving W paddle world-Z and popup keep the live board footprint clear',()=>{
  const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
- Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){},fillStyle:''})})}});
+ // createElementNS: the wake's rail-curl atlas (wake-rail-exit, 27 Sep) now loads through THREE.TextureLoader.
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){},fillStyle:''})}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}});
  let lab:ReturnType<typeof createSurferLab>|undefined;
  try{
   const settings={...ridingDefaults,profile:createBreakProfile('snapper',1,700,0)},zone=entryZone(settings.profile,'runner');

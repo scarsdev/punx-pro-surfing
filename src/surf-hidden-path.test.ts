@@ -191,9 +191,13 @@ test('each hidden set samples its own break shape throughout the extended runout
  for(const id of BREAK_IDS){
   const f=fixture(id);f.step();const s=f.path.branch!,route=s.secret!;
   for(const distance of [0,80,240,480,720]){
-   const x=route.origin+distance,sourceX=route.origin+distance*route.sectionScale!;
+   // Map x exactly as localSection does: (origin+distance)-origin is not always bit-identical to distance at the new break origins.
+   const x=route.origin+distance,sourceX=route.origin+(x-route.origin)*route.sectionScale!;
    const expected=localWaveSettings({...f.settings,height:HIDDEN_WAVE_HEIGHT,throw:f.settings.throw*1.28,speed:s.speed},sourceX);
-   assert.deepEqual(localWaveSettings(s,x),expected,`${id}: section at ${distance}m`);
+   // barrel-camera-risk (27 Sep) thickens only Skeleton Bay's main-wave outer lip (x2.2, `!s.secret` in wave.ts); the hidden set keeps the unthickened section.
+   const {thickness,...shape}=localWaveSettings(s,x),{thickness:parentThickness,...parentShape}=expected;
+   assert.deepEqual(shape,parentShape,`${id}: section at ${distance}m`);
+   assert.ok(Math.abs(thickness*(id==='skeleton-bay'?2.2:1)-parentThickness)<1e-12,`${id}: thickness at ${distance}m`);
    assert.ok(expected.height>10,`${id}: must retain a big face all the way along the bonus ride`);
   }
  }
