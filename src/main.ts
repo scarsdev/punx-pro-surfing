@@ -86,7 +86,7 @@ import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStan
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,type LightingPreset } from './water';
-import { defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingFoam, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
+import { defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
 import {createWhitewater} from './whitewater';
 import {createExteriorImpact} from './barrel-exterior-impact';
@@ -141,6 +141,8 @@ import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
 import {freeSurfHeight} from './free-surf-height';
+import {computeVertexNormalsFast} from './fast-normals';
+import {byId,setData,setText} from './dom-writes';
 
 const routeQuery=new URLSearchParams(location.search);
 const requestedMode=routeQuery.get('mode');
@@ -1893,10 +1895,10 @@ function updateSurfer(){
  const entry=surfMotion?.takeoff;
  updateEntryZoneUi();
  takeoffHud.hidden=!entry||entry.phase==='riding'||heatVersus.active||playerSelect.active;
- if(entry){const paddleButton=takeoffHud.querySelector<HTMLButtonElement>('#paddle-hold')!;paddleButton.disabled=entry.phase!=='paddling';takeoffHud.querySelector<HTMLButtonElement>('#paddle-pop')!.disabled=entry.phase!=='paddling';paddleButton.textContent=paddlePointer?'Stop paddling':'Paddle';paddleButton.setAttribute('aria-pressed',String(paddlePointer));takeoffHud.dataset.phase=entry.phase;takeoffHud.dataset.gap=entry.gap.toFixed(2);takeoffHud.dataset.waveDistance=Number.isFinite(entry.waveDistance)?entry.waveDistance.toFixed(2):'';takeoffHud.dataset.worldZ=entry.worldZ?.toFixed(2)??'';takeoffHud.dataset.arrived=String(entry.arrived);takeoffHud.dataset.quality=entry.quality.toFixed(3);takeoffHud.dataset.shoreSpeed=entry.shoreSpeed.toFixed(2);takeoffHud.dataset.alongSpeed=entry.alongSpeed.toFixed(2);
+ if(entry){const paddleButton=takeoffHud.querySelector<HTMLButtonElement>('#paddle-hold')!;paddleButton.disabled=entry.phase!=='paddling';takeoffHud.querySelector<HTMLButtonElement>('#paddle-pop')!.disabled=entry.phase!=='paddling';setText(paddleButton,paddlePointer?'Stop paddling':'Paddle');paddleButton.setAttribute('aria-pressed',String(paddlePointer));setData(takeoffHud,'phase',entry.phase);setData(takeoffHud,'gap',entry.gap.toFixed(2));setData(takeoffHud,'waveDistance',Number.isFinite(entry.waveDistance)?entry.waveDistance.toFixed(2):'');setData(takeoffHud,'worldZ',entry.worldZ?.toFixed(2)??'');setData(takeoffHud,'arrived',String(entry.arrived));setData(takeoffHud,'quality',entry.quality.toFixed(3));setData(takeoffHud,'shoreSpeed',entry.shoreSpeed.toFixed(2));setData(takeoffHud,'alongSpeed',entry.alongSpeed.toFixed(2));
  takeoffHud.querySelector('#takeoff-cue')!.textContent=entry.message;
  const zone=entry.zoneId&&settings.profile?entryZone(settings.profile,entry.zoneId):undefined;
- takeoffHud.dataset.zone=zone?.id??'';takeoffHud.dataset.u=surfMotion?.u.toFixed(3)??'';
+ setData(takeoffHud,'zone',zone?.id??'');setData(takeoffHud,'u',surfMotion?.u.toFixed(3)??'');
  takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
  }
 
@@ -1916,41 +1918,41 @@ function updateSurfer(){
  updateBreakReadout();
  surferLab.stance=stance;
  surferLab.handedness=handedness;
- surferLab.enabled=(document.getElementById('surfer-enabled') as HTMLInputElement).checked;
+ surferLab.enabled=(byId('surfer-enabled') as HTMLInputElement).checked;
  marker.visible=!surferLab.enabled;
  // Shape sliders deform the live surface; they must not silently remove the
  // rider. Timeline changes (including wave-speed reset) still end the old ride.
  if(surfMotion&&(!surferLab.enabled||Math.abs(time-(surfStartTime+surfMotion.age))>.15&&!surfMotion.reason))stopRide();
  surfSettings=JSON.stringify(settings);
  surferLab.waterSurface=hiddenPath.settings(settings)===settings?renderedWaterContact:undefined;
- const report=surferLab.update(time,hiddenPath.settings(settings),labValue('surfer-offset'),labValue('surfer-line'),labValue('surfer-heading')*Math.PI/180,(document.getElementById('surfer-probes') as HTMLInputElement).checked,surfMotion,bodyMotion,grabRail);
+ const report=surferLab.update(time,hiddenPath.settings(settings),labValue('surfer-offset'),labValue('surfer-line'),labValue('surfer-heading')*Math.PI/180,(byId('surfer-probes') as HTMLInputElement).checked,surfMotion,bodyMotion,grabRail);
  Object.assign(barrelHud.dataset,{handGap:String(surferLab.handWaterGap),handContact:String(surfMotion?surferLab.handContact(surfMotion.age):0),curtainGap:String(surferLab.curtainWaterGap),curtainContact:String(surfMotion?surferLab.curtainContact(surfMotion.age):0),insideRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.dragRequest:0),curtainRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.curtainRequest:0),headClearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.headClearance:Infinity),clearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.clearance:Infinity)});
  if(surfMotion){
   const p=surferLab.position.clone();p.x*=handedness;
   // Keep the lip visible beneath the air. Following 100% of board height made
   // the crest fall out of frame and flattened the perceived vertical arc.
   if(isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight'))p.y-=surfMotion.aerial.height*.4;
-  if(followReady&&cameraControl.value!=='drone'&&!usesSurfCamera()&&(document.getElementById('surfer-follow') as HTMLInputElement).checked){const delta=p.clone().sub(previousRider);camera.position.add(delta);orbit.target.add(delta);}
+  if(followReady&&cameraControl.value!=='drone'&&!usesSurfCamera()&&(byId('surfer-follow') as HTMLInputElement).checked){const delta=p.clone().sub(previousRider);camera.position.add(delta);orbit.target.add(delta);}
   previousRider.copy(p);followReady=true;
-  document.getElementById('ride-readout')!.textContent=surfMotion.reason?`Ride ended · ${surfMotion.reason}\nStart / restart ride to retry.`:`${paused?'Paused pose':'Riding'} ${surfMotion.age.toFixed(1)} s · ${(surfMotion.speed*3.6).toFixed(1)} km/h*\nBody lean ${(surfMotion.lean*180/Math.PI).toFixed(0)}° · rail ${(surfMotion.bank*180/Math.PI).toFixed(0)}°\nLateral support ${(surfMotion.lateralAcceleration/9.81).toFixed(2)} g · slip ${((surfMotion.heading-surfMotion.course)*180/Math.PI).toFixed(0)}°\nLine ${surfMotion.u.toFixed(3)} · ${surfMotion.distance.toFixed(1)} m travelled\n*Assisted moving face; approximate forces.\n120 Hz · constrained contact, not buoyancy.`;
+  setText(byId('ride-readout'),surfMotion.reason?`Ride ended · ${surfMotion.reason}\nStart / restart ride to retry.`:`${paused?'Paused pose':'Riding'} ${surfMotion.age.toFixed(1)} s · ${(surfMotion.speed*3.6).toFixed(1)} km/h*\nBody lean ${(surfMotion.lean*180/Math.PI).toFixed(0)}° · rail ${(surfMotion.bank*180/Math.PI).toFixed(0)}°\nLateral support ${(surfMotion.lateralAcceleration/9.81).toFixed(2)} g · slip ${((surfMotion.heading-surfMotion.course)*180/Math.PI).toFixed(0)}°\nLine ${surfMotion.u.toFixed(3)} · ${surfMotion.distance.toFixed(1)} m travelled\n*Assisted moving face; approximate forces.\n120 Hz · constrained contact, not buoyancy.`);
  }
  if(surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason){
   const flying=isAirborne(surfMotion.aerial);
   const names=['Drop','Load bottom turn','Climb / release','Face carve','Recover / trim'];
-  const readout=document.getElementById('ride-readout')!;
+  const readout=byId('ride-readout');
   Object.assign(readout.dataset,{workingRailGap:String(surferLab.workingRailGap??''),heading:String(surfMotion.heading),yawRate:String(surfMotion.yawRate),speed:String(surfMotion.speed),compression:String(surfMotion.compression),drivePush:String(surfMotion.drive.push),driveWork:String(surfMotion.drive.work)});
   Object.assign(readout.dataset,{lipActive:String(surfMotion.lipCarve.active),lipExposure:String(surfMotion.lipCarve.exposure),lipHeight:String(surfMotion.lipCarve.ghostHeight),flairPhase:surfMotion.tailFlair.phase,flairBalance:String(surfMotion.tailFlair.balance),flairSlideTime:String(surfMotion.tailFlair.slideTime)});
   const carveSurface=surferLab.carveSurfaceContact;Object.assign(readout.dataset,{carveHipGap:String(carveSurface?.hipGap??''),carveHandGap:String(carveSurface?.handGap??''),carveShift:String(carveSurface?.shift??'')});
-  readout.textContent=`${carvingTest?(lineDemo?.label??names[surfMotion.phase]):'Manual ride'} · Momentum\n${paused?'Paused':'Running'} ${surfMotion.age.toFixed(1)} s · ${(surfMotion.speed*3.6).toFixed(1)} km/h relative to face\nLean ${(surfMotion.lean*180/Math.PI).toFixed(0)}° · ${surferLab.visual==='authored'?'authored bank':'bank'} ${(surferLab.visual==='authored'?surferLab.authoredBankDegrees:surfMotion.bank*180/Math.PI).toFixed(0)}°\nGrip demand ${(surfMotion.gripUsage*100).toFixed(0)}% · rear foot ${(surfMotion.rearLoad*100).toFixed(0)}%\n${flying?'Airborne — rail forces released':surfMotion.gripUsage>1?'Grip saturated — ease loading':'Rail holding'}\n${flying?'Gravity flight · moving-face landing':'Arcade wave drive · constrained face contact'}\nBoard 6′2″ · curved rocker`;
+  setText(readout,`${carvingTest?(lineDemo?.label??names[surfMotion.phase]):'Manual ride'} · Momentum\n${paused?'Paused':'Running'} ${surfMotion.age.toFixed(1)} s · ${(surfMotion.speed*3.6).toFixed(1)} km/h relative to face\nLean ${(surfMotion.lean*180/Math.PI).toFixed(0)}° · ${surferLab.visual==='authored'?'authored bank':'bank'} ${(surferLab.visual==='authored'?surferLab.authoredBankDegrees:surfMotion.bank*180/Math.PI).toFixed(0)}°\nGrip demand ${(surfMotion.gripUsage*100).toFixed(0)}% · rear foot ${(surfMotion.rearLoad*100).toFixed(0)}%\n${flying?'Airborne — rail forces released':surfMotion.gripUsage>1?'Grip saturated — ease loading':'Rail holding'}\n${flying?'Gravity flight · moving-face landing':'Arcade wave drive · constrained face contact'}\nBoard 6′2″ · curved rocker`);
   if(superAirDemo)readout.textContent=readout.textContent.replace('Manual ride','Scripted super-air example');
   readout.textContent+=`\n${superAirDemo?'Scripted controls — pauses after result':carvingTest?(lineDemo?'Full line — real controls and forces':'Timed 9-second test'):'Continuous ride — no replay timer'}\n${flying?'Free flight':surfMotion.lipCarve.active?'Fins-out carve — draw back onto the face':surfMotion.recovery==='lip'?'Lip recovery — redirect down the face':surfMotion.recovery==='flats'?'Flats recovery — load a rail to return':'Face contact'}`;
-  if(surferLab.visual==='authored'){const a=surfMotion.aerial;readout.dataset.aerialPhase=a.phase;readout.dataset.superAirOrdinal=String(a.superAir?.waveOrdinal??0);readout.dataset.superAirsUsed=String(flowmeter.superAirsUsed);readout.dataset.line=surfMotion.u.toFixed(5);readout.dataset.airProgress=a.progress.toFixed(5);readout.dataset.superAirMotion=surferLab.superAirFeedback.phase;readout.dataset.superAirBodyWeight=String(surferLab.superAirBodyFeedback?.weight??0);readout.dataset.superAirArmWeight=String(surferLab.superAirBodyFeedback?.arms??0);readout.dataset.superAirStreakStrength=surferLab.superAirFeedback.strength.toFixed(3);readout.dataset.simTime=surfMotion.age.toFixed(5);readout.dataset.airGrab=a.grab.id??'';readout.dataset.airGrabWeight=a.grab.weight.toFixed(4);readout.dataset.airPalmError=String(surferLab.airGrabContactError??'');readout.dataset.landingAssist=a.landingAssist.toFixed(4);readout.textContent+=`\nAerial: ${a.phase==='grounded'?(a.charge>0&&a.armed?(surfMotion.u>.222&&surfMotion.u<.251?'Release now — extra pop':'Loaded — drive up to the lip'):'Ready — release Cross / Shift at lip'):a.phase} · ${a.height.toFixed(1)} m clearance${a.lastResult?'\n'+a.lastResult:''} · ${a.landings} landed`;if(a.grab.id&&a.grab.weight>.01)readout.textContent+=`\nAir grab: ${grabLabel(a.grab.id)} · ${Math.round(a.grab.weight*100)}%`;if(a.landingAssist>.1)readout.textContent+='\nMagnetic lip catch';}
+  if(surferLab.visual==='authored'){const a=surfMotion.aerial;setData(readout,'aerialPhase',a.phase);setData(readout,'superAirOrdinal',String(a.superAir?.waveOrdinal??0));setData(readout,'superAirsUsed',String(flowmeter.superAirsUsed));setData(readout,'line',surfMotion.u.toFixed(5));setData(readout,'airProgress',a.progress.toFixed(5));setData(readout,'superAirMotion',surferLab.superAirFeedback.phase);setData(readout,'superAirBodyWeight',String(surferLab.superAirBodyFeedback?.weight??0));setData(readout,'superAirArmWeight',String(surferLab.superAirBodyFeedback?.arms??0));setData(readout,'superAirStreakStrength',surferLab.superAirFeedback.strength.toFixed(3));setData(readout,'simTime',surfMotion.age.toFixed(5));setData(readout,'airGrab',a.grab.id??'');setData(readout,'airGrabWeight',a.grab.weight.toFixed(4));setData(readout,'airPalmError',String(surferLab.airGrabContactError??''));setData(readout,'landingAssist',a.landingAssist.toFixed(4));readout.textContent+=`\nAerial: ${a.phase==='grounded'?(a.charge>0&&a.armed?(surfMotion.u>.222&&surfMotion.u<.251?'Release now — extra pop':'Loaded — drive up to the lip'):'Ready — release Cross / Shift at lip'):a.phase} · ${a.height.toFixed(1)} m clearance${a.lastResult?'\n'+a.lastResult:''} · ${a.landings} landed`;if(a.grab.id&&a.grab.weight>.01)readout.textContent+=`\nAir grab: ${grabLabel(a.grab.id)} · ${Math.round(a.grab.weight*100)}%`;if(a.landingAssist>.1)readout.textContent+='\nMagnetic lip catch';}
  }
- if(surfMotion&&surferLab.visual!=='authored')document.getElementById('ride-readout')!.textContent+=`\nBody: ${bodyMotion.phase} · load ${Math.round(bodyMotion.load*100)}% · drive ${Math.round(bodyMotion.drive*100)}%`;
- if(surfMotion&&surferLab.visual!=='authored'&&bodyMotion.reference)document.getElementById('ride-readout')!.textContent+=`\nLive body: ${bodyMotion.reference.kind} · commitment ${Math.round(bodyMotion.reference.phase*100)}%`;
- if(surfMotion&&isDynamic(surfMotion))document.getElementById('ride-readout')!.textContent+=`\nGrab ${Math.round(surfMotion.grab*100)}%${surferLab.bodyContact?.grabError!=null?` · palm/rail ${(surferLab.bodyContact.grabError*100).toFixed(1)} cm`:''}`;
- if(surferLab.animationStatus){const readout=document.getElementById('ride-readout')!;const animation=`V4: ${surferLab.animationStatus}${surfMotion?.takeoff?' · '+surfMotion.takeoff.phase:''}`;if(surfMotion)readout.textContent+=`\n${animation}`;else readout.textContent=`Contact mode · start a ride to continue.\n${animation}`;}
- document.getElementById('surfer-readout')!.textContent=surfMotion?report.split('\n').slice(0,3).join('\n'):report||'Contact test off · scale marker visible.';
+ if(surfMotion&&surferLab.visual!=='authored')byId('ride-readout').textContent+=`\nBody: ${bodyMotion.phase} · load ${Math.round(bodyMotion.load*100)}% · drive ${Math.round(bodyMotion.drive*100)}%`;
+ if(surfMotion&&surferLab.visual!=='authored'&&bodyMotion.reference)byId('ride-readout').textContent+=`\nLive body: ${bodyMotion.reference.kind} · commitment ${Math.round(bodyMotion.reference.phase*100)}%`;
+ if(surfMotion&&isDynamic(surfMotion))byId('ride-readout').textContent+=`\nGrab ${Math.round(surfMotion.grab*100)}%${surferLab.bodyContact?.grabError!=null?` · palm/rail ${(surferLab.bodyContact.grabError*100).toFixed(1)} cm`:''}`;
+ if(surferLab.animationStatus){const readout=byId('ride-readout');const animation=`V4: ${surferLab.animationStatus}${surfMotion?.takeoff?' · '+surfMotion.takeoff.phase:''}`;if(surfMotion)readout.textContent+=`\n${animation}`;else setText(readout,`Contact mode · start a ride to continue.\n${animation}`);}
+ setText(byId('surfer-readout'),surfMotion?report.split('\n').slice(0,3).join('\n'):report||'Contact test off · scale marker visible.');
 }
 function focusSurfer(){
  if(!surferLab.enabled)return;
@@ -2135,7 +2137,7 @@ function updateWave(updateRider=true){
   bottom.reefBottom.value.set(0,1);
   bottom.reefPoolInverse.value.copy(wavePoolStage.root.matrixWorld).invert();
  }
- reefControls.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{button.disabled=!hasBreakScenery(settings.profile?.id);});
+ {const disabled=!hasBreakScenery(settings.profile?.id);reefControls.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{if(button.disabled!==disabled)button.disabled=disabled;});}
  heatControls.hidden=!settings.profile||isFreeSurf;
  careerLinks.hidden=isFreeSurf;
  finishPreview.disabled=!hasBreakFinale(settings.profile?.id);
@@ -2164,18 +2166,18 @@ function updateWave(updateRider=true){
  }:undefined;
  if(!studioWorld)hiddenVisual.update(time,hiddenPath,surfMotion?.x??hiddenPath.entrance,settings,effectsWave.secret?lipImpact:undefined);else hiddenVisual.root.visible=false;
  barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
- barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
+ barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
- crestSpray.mesh.visible=(document.getElementById('surface') as HTMLSelectElement).value==='water';
- arcadeCrest.mesh.visible=surfaceStyle.value>=2&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
+ crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
+ arcadeCrest.mesh.visible=surfaceStyle.value>=2&&(byId('surface') as HTMLSelectElement).value==='water';
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5);
  impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater);
- impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(document.getElementById('surface') as HTMLSelectElement).value==='water';
+ impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  // The shared impact layer covers ordinary surfing. Add the main wave's own
  // placement only when that shared layer moves onto the secret set.
  if(effectsWave.secret){
   mainWaveExterior.update(time,settings,wind);
-  mainWaveExterior.mesh.visible&&=(document.getElementById('surface') as HTMLSelectElement).value==='water';
+  mainWaveExterior.mesh.visible&&=(byId('surface') as HTMLSelectElement).value==='water';
  }else mainWaveExterior.mesh.visible=false;
  if(import.meta.env.DEV&&effectsWave.secret&&barrelAerosolLayer!=='all'){
   barrelSpit.mesh.visible&&=barrelAerosolLayer==='impact';
@@ -2190,12 +2192,12 @@ function updateWave(updateRider=true){
  const pocket=peelPosition(state.peelTime,settings),local=localWaveSettings(settings,pocket);
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));
- document.getElementById('barrel-size')!.textContent=`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`;
- (document.getElementById('wave-type') as HTMLSelectElement).value=String(settings.hollow);
+ setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
+ {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  const sea= oceanGeometry.attributes.position;
  const oceanStart=performance.now();
- for(let i=0;i<sea.count;i++)sea.setY(i,oceanSwell(sea.getX(i),sea.getZ(i),time)*.5);
- sea.needsUpdate=true;oceanGeometry.computeVertexNormals();
+ {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5;}
+ sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
  profiler.record('Ocean + normals',performance.now()-oceanStart);
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
@@ -2203,15 +2205,19 @@ function updateWave(updateRider=true){
  const xStart=crestSampleX(0,nx,pocket),xEnd=crestSampleX(nx,nx,pocket);
  const mainLipImpact=effectsWave.secret?undefined:lipImpact;
  let offshoreEdge=Infinity;
+ // Column-constant wave terms (section lookup, barrel size, lip timing, foam pulse) are
+ // evaluated once per crest sample, not per vertex; output is bit-identical (bench/wave-frame.bench.ts).
+ const frameState=waveLifecycle(time,settings);
  for(let i=0;i<=nx;i+=stride){
   const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
+  const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
   for(let j=0;j<=nu;j+=stride){
-   const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWave(x,u,time,settings);
+   const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u);
    if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
    offshoreEdge=Math.min(offshoreEdge,p[2]);
    const visibleWaveY=p[1]*(1-hiddenBackwashCut(x,u,hiddenFocus,studioWorld?0:hiddenPath.visibility));
    const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd),seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
-   foamWeights[i*(nu+1)+j]=travellingFoam(x,u,time,settings);
+   foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u);
    positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-seaY)*seamBlend;positions[k+2]=p[2];
    surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
   }
@@ -2224,7 +2230,7 @@ function updateWave(updateRider=true){
  geometry.attributes.foamWeight.needsUpdate=true;
  profiler.record('Wave shape',performance.now()-shapeStart);
  const normalStart=performance.now();
- geometry.attributes.position.needsUpdate=true;geometry.computeVertexNormals();
+ geometry.attributes.position.needsUpdate=true;computeVertexNormalsFast(geometry);
  profiler.record('Wave normals',performance.now()-normalStart);
  for(let i=0;i<foamCount;i++){
    const x=-30+60*i/foamCount;const d=peelPosition(state.peelTime,settings)-x;
@@ -2237,15 +2243,15 @@ function updateWave(updateRider=true){
  }
  foamGeometry.attributes.position.needsUpdate=true;
  marker.position.set(10,oceanSwell(10,18,time)*.5+.06,18);
- if((document.getElementById('barrel-marker') as HTMLInputElement).checked){
+ if((byId('barrel-marker') as HTMLInputElement).checked){
   const x=peelPosition(state.peelTime,settings)+1;
   const floor=sampleTravellingWave(x,.19,time,settings),tip=sampleTravellingWave(x,3/7,time,settings);
   marker.position.set(x,floor[1]+.06,(floor[2]+tip[2])*.5);
  }
- const timelineInput=document.getElementById('timeline') as HTMLInputElement;
+ const timelineInput=byId('timeline') as HTMLInputElement;
  timelineInput.max=String(settings.profile?Math.max(60,40/(settings.waveSpeed/3.6)+29/settings.speed+breakPeelTime(settings.profile,breakPosition(settings.profile,1.1),settings.speed)):60);
  timelineInput.value=String(time);
- document.getElementById('stage')!.textContent=state.stage;
+ setText(byId('stage'),state.stage);
  waterTime.value=time;
  oceanWater.clock.value=time;
  water.thickness=settings.thickness;
@@ -2381,17 +2387,17 @@ function frame(now:number){
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive);
  lipExtensionEligible=slowEligible&&turnHeld&&carveTime.scale<.995;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
- slowMoHud.textContent=`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`;
- const readout=document.getElementById('ride-readout')!;
- readout.dataset.timeScale=String(carveTime.scale);
- readout.dataset.airSlowMotion=String(airMoveActive);
+ setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
+ const readout=byId('ride-readout');
+ setData(readout,'timeScale',String(carveTime.scale));
+ setData(readout,'airSlowMotion',String(airMoveActive));
  const airCarry=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.carry:undefined;
- readout.dataset.airCarryEnabled=String(airCarryAssist);
- readout.dataset.lipPierceContact=String(!!(surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.pierceContact));
- readout.dataset.airCarryActive=String(airMoveActive&&airCarry?.active===true);
- readout.dataset.airCarryAddedSpeed=String(airCarry?.addedSpeed??0);
- readout.dataset.worldTime=String(time);
- const modelStatus=document.getElementById('surfer-model-status')!;
+ setData(readout,'airCarryEnabled',String(airCarryAssist));
+ setData(readout,'lipPierceContact',String(!!(surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.pierceContact)));
+ setData(readout,'airCarryActive',String(airMoveActive&&airCarry?.active===true));
+ setData(readout,'airCarryAddedSpeed',String(airCarry?.addedSpeed??0));
+ setData(readout,'worldTime',String(time));
+ const modelStatus=byId('surfer-model-status');
  if(finishInvite?.isConnected)finishInvite.querySelector('button')!.disabled=!surferLab.animationReady;
  if(takeoffInspectionPending&&surferLab.animationReady){takeoffInspectionPending=false;startRide(false,0,true);tubePractice=true;if(!paused)togglePause();}
  if(bottomTurnInspectionPending&&surferLab.animationReady){bottomTurnInspectionPending=false;startRide(true,2.4);}
@@ -2399,7 +2405,7 @@ function frame(now:number){
  if(isFreeSurf&&!freeSurfStarted&&surferLab.animationReady){startFreeSurfRide();}
  else if(careerEntryPending&&surferLab.animationReady){careerEntryPending=false;startCompetitionRide(true);}
  if(modelStatus.textContent!==surferLab.modelStatus){
-  modelStatus.textContent=surferLab.modelStatus;
+  setText(modelStatus,surferLab.modelStatus);
   // Async assets need a complete contact/board refresh even with time frozen.
   if(paused)updateSurfer();
  }
@@ -2443,12 +2449,12 @@ function frame(now:number){
    }
   }
   if(secretInspect&&hiddenPath.phase==='riding'&&hiddenPath.remaining<25){secretInspect=false;togglePause();}
-  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((document.getElementById('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished)||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
+  if(!superAirReplay.waiting&&!paused&&!rideFinish.active&&!waveCloseout.active&&(hiddenReplay&&hiddenPath.phase==='complete'&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||superAirDemo&&surfMotion&&(surfScoring.last?.kind==='air'||surfMotion.age>=6*(isDynamic(surfMotion)?superAirAirtimeScale(surfMotion.aerial.superAir):1))||!surfMotion&&time>=Number((byId('timeline') as HTMLInputElement).max)||surfMotion?.reason&&(!animateFailure||surferLab.wipeout.finished)||carvingTest&&surfMotion&&!surfMotion.reason&&(lineDemo?lineDemo.finished:surfMotion.age>=9)))togglePause();
  }
  // A replay can pause on the same fixed step as touchdown. Clear the air clock
  // on contact as well as at the next frame, so no slow-motion state leaks out.
  if(airMoveActive&&(!surfMotion||!isDynamic(surfMotion)||!!surfMotion.reason||!isAirMovePhase(surfMotion.aerial.phase))){
-  carveTime.reset();readout.dataset.timeScale='1';readout.dataset.airSlowMotion='false';
+  carveTime.reset();setData(readout,'timeScale','1');setData(readout,'airSlowMotion','false');
  }
  previousWaveHud.update(paused||document.hidden||heatVersus.active||playerSelect.active?0:dt,waveCloseout.departing,waveCloseout.opacity,rideFinish.active||breakComplete);
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
@@ -2464,7 +2470,7 @@ function frame(now:number){
   const desired=isNewFinish(rideFinish.id)?venueShot.position:end.clone().add(new THREE.Vector3(.4,3.8,island?9.5:-8));
   const focus=isNewFinish(rideFinish.id)?venueShot.focus:end.clone().add(new THREE.Vector3(0,2,island?-2.2:3));
   desired.x*=handedness;focus.x*=handedness;
-  const report=document.getElementById('finish-hud-layout')!.getBoundingClientRect();
+  const report=byId('finish-hud-layout').getBoundingClientRect();
   const narrowFinish=innerWidth<=800,finishWidth=narrowFinish?innerWidth:Math.max(300,report.left-20),finishHeight=narrowFinish?Math.max(200,report.top-12):innerHeight;
   desired.sub(focus).multiplyScalar(Math.max(1,1.15/(finishWidth/finishHeight))).add(focus);
   if(!finishPostShot)camera.position.copy(desired);else camera.position.lerp(desired,1-Math.exp(-dt*2.5));
@@ -2517,14 +2523,14 @@ function frame(now:number){
  if(!scene.fog)scene.fog=weatherFog;
  concealed.forEach(o=>o.visible=false);if(islandFinish)scene.fog=null;
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
- document.documentElement.dataset.characterStatus=surferLab.characterStatus;
+ setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
  const oceanDetailStart=performance.now();openOcean.prepare(time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
- const distantStatus=document.getElementById('distant-ocean-status')!,distantDetail=openOcean.diagnostics;
- distantStatus.textContent=distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model!=='b'?'Spectral preview needs water model B':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`);
+ const distantStatus=byId('distant-ocean-status'),distantDetail=openOcean.diagnostics;
+ setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model!=='b'?'Spectral preview needs water model B':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));
  Object.assign(distantStatus.dataset,{state:distantDetail.state,frames:String(distantDetail.frames),passes:String(distantDetail.passes),targets:String(distantDetail.targets),textureMiB:String(distantDetail.textureMiB)});
- const waterDetail=clearwater.diagnostics,waterStatus=document.getElementById('water-model-status')!;
- waterStatus.textContent=waterDetail.error||(waterDetail.model==='a'?'A · Current water':`B · Clearwater trial · ${waterDetail.state}`);
+ const waterDetail=clearwater.diagnostics,waterStatus=byId('water-model-status');
+ setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':`B · Clearwater trial · ${waterDetail.state}`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);
@@ -2544,7 +2550,7 @@ function frame(now:number){
  }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}
  const closeoutDiagnostic=document.getElementById('closeout-inspector-status');
- if(closeoutDiagnostic){closeoutDiagnostic.textContent=`${waveCloseout.phase} · ${waveCloseout.age.toFixed(1)}s · ${surfMotion?.takeoff?.phase??'ride'} · ${surfMotion?.takeoff?.zoneId??''}`;Object.assign(closeoutDiagnostic.dataset,{riderX:String(surferLab.position.x),riderY:String(surferLab.position.y),riderZ:String(surferLab.position.z),cameraDistance:String(camera.position.distanceTo(orbit.target)),strokeTime:String(surfMotion?.takeoff?.strokeTime??0)});}
+ if(closeoutDiagnostic){setText(closeoutDiagnostic,`${waveCloseout.phase} · ${waveCloseout.age.toFixed(1)}s · ${surfMotion?.takeoff?.phase??'ride'} · ${surfMotion?.takeoff?.zoneId??''}`);Object.assign(closeoutDiagnostic.dataset,{riderX:String(surferLab.position.x),riderY:String(surferLab.position.y),riderZ:String(surferLab.position.z),cameraDistance:String(camera.position.distanceTo(orbit.target)),strokeTime:String(surfMotion?.takeoff?.strokeTime??0)});}
  if(inspectNextEntry&&!waveCloseout.active&&surfMotion?.takeoff?.phase==='paddling'){inspectNextEntry=false;if(!paused)togglePause();}
  if(inspectSuperMotion&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.superAir&&surfMotion.aerial.phase==='flight'){
   const a=surfMotion.aerial;
@@ -2561,10 +2567,10 @@ function frame(now:number){
   if(superAirReplay.ready)startSuperAirReplay();
  }
  if(now>communityRetryAt&&communityOutbox.items.length){communityRetryAt=now+30000;void flushCommunity();}
- if(noticeUntil&&now>noticeUntil){expansionNotice.textContent='';noticeUntil=0;}
+ if(noticeUntil&&now>noticeUntil){setText(expansionNotice,'');noticeUntil=0;}
  const priority=competitionActive&&heat.priority;
  const hazard=settings.conditions&&surfMotion?sessionHazardAt(surfMotion.x+18,settings.conditions):undefined;
- lineupNotice.textContent=[careerSession?`${CAREER_STAGES[cultureCareer.stage].name.toUpperCase()} · ${TIER_GOALS[cultureCareer.stage].filter(g=>cultureCareer.completed.includes(g.id)).length}/3 goals · ${cultureCareer.contracts[cultureCareer.stage]?.delivered?'film delivered':'film required'} · ${careerSession.location==='local-beach'?'Local sandbank':BREAK_NAMES[careerSession.location]} · ${TIER_GOALS[cultureCareer.stage].find(g=>!cultureCareer.completed.includes(g.id))?.label??'Deliver your sponsor part in SESSION'}`:null,sessionDesk?.heat?(asyncWaveNumber>10?'ASYNC HEAT · TEN ATTEMPTS COMPLETE':`ASYNC HEAT · WAVE ${asyncWaveNumber}/10 · BEST TWO COUNT`):null,priority?`PRIORITY · ${priority.queue.map(id=>heat.entrants.find(e=>e.id===id)?.name??id).join(' → ')} · ${priority.attempts.player??0}/10 waves · P to pass`:null,hazard?.label,crowdWarning].filter(Boolean).join(' / ');
+ setText(lineupNotice,[careerSession?`${CAREER_STAGES[cultureCareer.stage].name.toUpperCase()} · ${TIER_GOALS[cultureCareer.stage].filter(g=>cultureCareer.completed.includes(g.id)).length}/3 goals · ${cultureCareer.contracts[cultureCareer.stage]?.delivered?'film delivered':'film required'} · ${careerSession.location==='local-beach'?'Local sandbank':BREAK_NAMES[careerSession.location]} · ${TIER_GOALS[cultureCareer.stage].find(g=>!cultureCareer.completed.includes(g.id))?.label??'Deliver your sponsor part in SESSION'}`:null,sessionDesk?.heat?(asyncWaveNumber>10?'ASYNC HEAT · TEN ATTEMPTS COMPLETE':`ASYNC HEAT · WAVE ${asyncWaveNumber}/10 · BEST TWO COUNT`):null,priority?`PRIORITY · ${priority.queue.map(id=>heat.entrants.find(e=>e.id===id)?.name??id).join(' → ')} · ${priority.attempts.player??0}/10 waves · P to pass`:null,hazard?.label,crowdWarning].filter(Boolean).join(' / '));
  if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);const standing=heatStandings(heat),place=standing.standings.findIndex(row=>row.id==='player')+1;const waves=heat.entrants[0].waves;const earned=recordSurfEvidence(cultureCareer,{id:`heat:${heat.breakId}:${heat.seed}:${careerMatchId??''}`,kind:'heat',breakId:heat.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:!!careerSession,stage:careerRunStage,waveScore:Math.max(0,...waves.map(w=>w.score)),tubeTime:0,rotation:0,heatPlace:place,scoredWaves:waves.filter(w=>w.score>0).length,priorityClean:!!heat.priority,flow:0});saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}
  if(!paused&&surfMotion&&surferLab.animationReady&&!rideFinish.active&&!waveCloseout.active){
   sessionTapeClock+=gameDt;
@@ -2573,10 +2579,10 @@ function frame(now:number){
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
  profiler.record('Color submit',performance.now()-renderStart);
- statusElement.textContent=`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`;
+ setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
  if(now-profileStamp>500&&diagnostics.open){
   profileStamp=now;
-  profileElement.textContent=['Frame interval','Active frame interval','Update total','Particles','Ocean + normals','Wave shape','Wave normals','Character transfer','Water B submit','Distant ocean submit','Depth submit','Color submit'].map(name=>{const s=profiler.summary(name);return `${name}: ${s.mean.toFixed(1)} ms / p95 ${s.p95.toFixed(1)}`;}).join('\n')+`\nDraw calls: ${renderer.info.render.calls}\nTriangles: ${renderer.info.render.triangles.toLocaleString()}\nGeometries: ${renderer.info.memory.geometries} · textures: ${renderer.info.memory.textures}\nReef inventory: ${breakEnvironment.stats.triangles.toLocaleString()} triangles / ${breakEnvironment.stats.drawCalls} batches\nSurfer spray: ${surferLab.wakeMetrics.visibleDrops} active / ${surferLab.wakeMetrics.capacity} pooled · ${surferLab.wakeMetrics.drawCalls} wake draws\nDPR: ${renderer.getPixelRatio()} · ${paused?'paused':'running'}`;
+  setText(profileElement,['Frame interval','Active frame interval','Update total','Particles','Ocean + normals','Wave shape','Wave normals','Character transfer','Water B submit','Distant ocean submit','Depth submit','Color submit'].map(name=>{const s=profiler.summary(name);return `${name}: ${s.mean.toFixed(1)} ms / p95 ${s.p95.toFixed(1)}`;}).join('\n')+`\nDraw calls: ${renderer.info.render.calls}\nTriangles: ${renderer.info.render.triangles.toLocaleString()}\nGeometries: ${renderer.info.memory.geometries} · textures: ${renderer.info.memory.textures}\nReef inventory: ${breakEnvironment.stats.triangles.toLocaleString()} triangles / ${breakEnvironment.stats.drawCalls} batches\nSurfer spray: ${surferLab.wakeMetrics.visibleDrops} active / ${surferLab.wakeMetrics.capacity} pooled · ${surferLab.wakeMetrics.drawCalls} wake draws\nDPR: ${renderer.getPixelRatio()} · ${paused?'paused':'running'}`);
  }
 }
 raf=requestAnimationFrame(frame);

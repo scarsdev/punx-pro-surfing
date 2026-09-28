@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import {createWater,type createLightingUniforms} from './water';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import {barrelOpticsBounds} from './barrel-optics';
-import {localWaveSettings,sampleTravellingWave,travellingFoam,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
+import {localWaveSettings,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
 import {updateWaveSurfaceDistance} from './wave-surface-distance';
 import {createHiddenFoamTrail} from './hidden-foam-trail';
 import {HIDDEN_ENTRY_RADIUS,type HiddenPath} from './surf-hidden-path';
 import {deformLipSurface,refineLipSampleX,type LipDeformationImpact} from './surf-lip-deformation';
+import {computeVertexNormalsFast} from './fast-normals';
 
 /** Offshore big set, using the same water optics and selected break sampler as
  * the main wave. Opaque depth keeps the rider correctly behind a throwing lip. */
@@ -89,18 +90,23 @@ export function createHiddenPathVisual(lighting:ReturnType<typeof createLighting
    const center=(pocket+focus)*.5,visibility=smooth(0,1,path.visibility);
    trail.update(t,s,focus,visibility);
    water.clock.value=t;water.lipState.value.set(pocket,1);water.barrelBounds.value.set(...barrelOpticsBounds({...localWaveSettings(s,pocket),secret:s.secret}));
-   for(let i=0;i<=nx;i++)for(let j=0;j<=nu;j++){
+   const frameState=waveLifecycle(t,s);
+   for(let i=0;i<=nx;i++){
     // Dense around the pocket, long shoulders beyond it: no isolated dome or
     // cropped-off wall beside the rider on a face of this size.
     const q=i/nx,r=q*2-1,baseX=center+90*r+550*r*r*r,x=lipImpact?refineLipSampleX(baseX,lipImpact):baseX;
-    const u=j/nu,k=(i*(nu+1)+j)*3,pos=sampleTravellingWave(x,u,t,s);
-    if(lipImpact)deformLipSurface(pos,u,lipImpact,pos);
+    // Column-constant terms once per crest sample (bit-identical to per-vertex sampling).
+    const waveColumn=travellingWaveColumn(x,t,s,frameState),foamColumn=travellingFoamColumn(x,t,s,frameState);
     const edge=smooth(0,.07,q)*(1-smooth(.93,1,q));
-    p[k]=pos[0];p[k+1]=pos[1]*visibility*edge-.025;p[k+2]=pos[2];
-    foamWeights[k/3]=travellingFoam(x,u,t,s);flow[k]=x;flow[k+1]=u;flow[k+2]=1;
+    for(let j=0;j<=nu;j++){
+     const u=j/nu,k=(i*(nu+1)+j)*3,pos=sampleTravellingWaveAt(waveColumn,u);
+     if(lipImpact)deformLipSurface(pos,u,lipImpact,pos);
+     p[k]=pos[0];p[k+1]=pos[1]*visibility*edge-.025;p[k+2]=pos[2];
+     foamWeights[k/3]=travellingFoamAt(foamColumn,u);flow[k]=x;flow[k+1]=u;flow[k+2]=1;
+    }
    }
    updateWaveSurfaceDistance(p,surfaceDistance,nx,nu);g.attributes.surfaceDistance.needsUpdate=true;
-   g.attributes.foamWeight.needsUpdate=true;g.attributes.surfaceFlow.needsUpdate=true;g.attributes.position.needsUpdate=true;g.computeVertexNormals();
+   g.attributes.foamWeight.needsUpdate=true;g.attributes.surfaceFlow.needsUpdate=true;g.attributes.position.needsUpdate=true;computeVertexNormalsFast(g);
   },
   dispose(){trail.dispose();g.dispose();water.material.dispose();markerGeometry.dispose();markerMaterial.dispose();root.removeFromParent();}
  };

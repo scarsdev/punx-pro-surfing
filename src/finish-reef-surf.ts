@@ -2,6 +2,7 @@ import * as T from 'three';
 import {createShoreBreakReef} from './shorebreak-reef';
 import {reefLine,reefSlope} from './reef-topography';
 import type {BreakId} from './break-profile';
+import {computeVertexNormalsFast} from './fast-normals';
 /** Small authored peeling sets locate the break behind a judging venue. The
  * spectral ocean handles the surrounding surface, not the surfable gameplay. */
 export function createFinishReefSurf(id:BreakId,target:T.Vector3){
@@ -31,7 +32,7 @@ export function createFinishReefSurf(id:BreakId,target:T.Vector3){
      foam.setX(idx,(Math.exp(-(((q-1.2)/1.6)**2))*crest+Math.exp(-(((q-4)/5)**2))*trail*.8)*edge);
     }
    }
-   p.needsUpdate=true;foam.needsUpdate=true;g.computeVertexNormals();
+   p.needsUpdate=true;foam.needsUpdate=true;computeVertexNormalsFast(g);
   });
  },dispose(){geometries.forEach(g=>g.dispose());fallback.dispose();root.removeFromParent();}};
 }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {brkStageJS,type BreakerStage} from './vendor/shorebreak/stage';
+import {computeVertexNormalsFast} from './fast-normals';
 
 /** Adapted from ShoreBreak's breaker.js profile and ballistic lip. This is an
  * authored reef breaker layered over our spectral sea, not a fluid solver.
@@ -66,7 +67,7 @@ export function createShoreBreakReef(options:ReefBreakerOptions){
      put(body+j,T.MathUtils.lerp(g.za*s,q,lipFade),T.MathUtils.lerp(g.ya*s*fade,y*fade,lipFade),lipFade*(.24+.7*smooth(.5,1,u)));
     }
    }
-   pos.needsUpdate=true;foam.needsUpdate=true;mesh.geometry.computeVertexNormals();
+   pos.needsUpdate=true;foam.needsUpdate=true;computeVertexNormalsFast(mesh.geometry);
   });
  }
  update(0);

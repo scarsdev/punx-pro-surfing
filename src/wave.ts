@@ -136,7 +136,12 @@ export function lipFall(progress:number){
 export function oceanSwell(x:number,z:number,time:number){
  return .09*Math.sin(x*.18+z*.29-time*.8)+.045*Math.sin(x*.43-z*.22-time*.63);
 }
-export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking=1):[number,number,number] {
+/** Everything in the folded cross-section that depends only on the position
+ * along the crest (x), time and settings. Rendering evaluates one column per
+ * crest sample and then many points across it with sampleWaveAt, instead of
+ * recomputing section lookups, barrel dimensions and lip timing per vertex.
+ * sampleWave(x,u,...) === sampleWaveAt(waveColumn(x,...),u), bit for bit. */
+export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1){
   s=resolveSessionWaveSettings(s);const conditions=s.conditions;
   const distance=peelPosition(time,s)-x;
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
@@ -208,6 +213,25 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   const arcEnd=Math.acos(Math.max(0,Math.min(1,1-(h-tipY)/arcDepth)));
   const arcRadius=reach/Math.max(.001,Math.sin(arcEnd));
   const arcRate=Math.min(Math.PI/2,arcEnd*1.4);
+  const ovalBarrel=giant||ovalWeight>0;
+  // Oval cross-section terms are constant along u for this column.
+  const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
+  // Keep the normal break's crest on its existing line. Centring the oval
+  // on the shoreward trough moved its crown up to seven metres in only
+  // sixteen metres along the break, making a dogleg beside the shoulder.
+  const rz=Math.min(barrel.projection*.7+h*.1,h*.72),ry=h*.5,centre=giant?trough[0]:crown[0];
+  const end=Math.acos(Math.max(-.98,Math.min(1,(tipY-h*.5)/ry)));
+  const edge:P=[centre+rz*Math.sin(end),h*.5+ry*Math.cos(end)];
+  const edgeOut:P=[edge[0]+th*Math.sin(end),edge[1]+th*Math.cos(end)];
+  const turbulence=barrelTurbulence(distance,s)*breaking;
+  const roller=whitewaterEnergy(distance-barrel.contact).roller*collapse;
+  const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
+  return {x,time,s,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift};
+}
+export type WaveColumn=ReturnType<typeof waveColumn>;
+export function sampleWaveAt(c:WaveColumn,u:number):[number,number,number]{
+  const {x,time,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift}=c;
+  let s=c.s;
   const v=Math.max(0,Math.min(1,u))*7;
   const i=Math.min(6,Math.floor(v)),t=v-i;
   // Sample only the requested segment. Constructing all seven control nets
@@ -260,16 +284,7 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   // The shape control blends the entire almond cross-section into the
   // secret-wave oval. Face, apron, roof, curtain and back move together;
   // the normal wave's crown stays on its existing crest line.
-  const ovalBarrel=giant||ovalWeight>0;
   if(ovalBarrel){
-   const open=giant?smooth(-100,-30,distance):curl*ovalWeight;
-   // Keep the normal break's crest on its existing line. Centring the oval
-   // on the shoreward trough moved its crown up to seven metres in only
-   // sixteen metres along the break, making a dogleg beside the shoulder.
-   const rz=Math.min(barrel.projection*.7+h*.1,h*.72),ry=h*.5,centre=giant?trough[0]:crown[0];
-   const end=Math.acos(Math.max(-.98,Math.min(1,(tipY-h*.5)/ry)));
-   const edge:P=[centre+rz*Math.sin(end),h*.5+ry*Math.cos(end)];
-   const edgeOut:P=[edge[0]+th*Math.sin(end),edge[1]+th*Math.cos(end)];
    let oval:P;
    // The apron must move with the oval's floor, with the same horizontal
    // tangent. Blend the whole join, rather than leaving a gap at u=1/7.
@@ -313,13 +328,11 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   }
   // Raise the former cavity into the roller without pulling either roof
   // attachment downward. Matched high anchors prevent a saddle in the crown.
-  const turbulence=barrelTurbulence(distance,s)*breaking;
   const roofProtection=1-.9*smooth(.22,2/7,u)*(1-smooth(5/7,.8,u));
   const floorBand=Math.exp(-(((u-.19)/.12)**2))*roofProtection;
   const agitation=endFade*Math.sin(Math.PI*u)**2*(collapse*.4+turbulence*floorBand*2);
   p[1]+=roofProtection*agitation*s.height*(.035*Math.sin(x*1.3+u*24-time*2)+.018*Math.sin(x*2.7-u*39+time*2.2));
   // Rolling front continues to churn after airborne spray starts settling.
-  const roller=whitewaterEnergy(distance-barrel.contact).roller*collapse;
   const frontBand=Math.exp(-(((u-.22)/.12)**2));
   p[0]+=roller*frontBand*s.height*.15*Math.sin(x*1.1+u*24-time*2.6);
   p[1]+=roofProtection*roller*frontBand*s.height*.045*Math.sin(x*.8-u*30+time*2.6);
@@ -328,8 +341,8 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   // Keep a clean oval around the rider; let the unbroken shoulder breathe in
   // long, unequal swells instead of one perfectly extruded crest line.
   if(giant){
-   const drift=giantShoulderDrift(x,distance,time,giantSeed),raised=smooth(.03,.8,Math.max(0,p[1])/s.height);
-   p[1]*=1+drift.height*fineVariance;p[0]+=s.height*drift.shore*raised*fineVariance;
+   const raised=smooth(.03,.8,Math.max(0,p[1])/s.height);
+   p[1]*=1+drift!.height*fineVariance;p[0]+=s.height*drift!.shore*raised*fineVariance;
   }
   // Broad, continuous face deformation is shared by rendering and contact.
   // Use spatial coordinates (not segment-local u) so the lip and back follow
@@ -348,6 +361,10 @@ export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking
   return [x,p[1]+ripple+oceanSwell(x,z,time)*.5*fine+weather.height*fine,z+weather.shore*fine];
 }
 
+export function sampleWave(x:number,u:number,time:number,s:WaveSettings,breaking=1):[number,number,number] {
+ return sampleWaveAt(waveColumn(x,time,s,breaking),u);
+}
+
 // Smooth seeded variation: repeatable when scrubbing, irregular in playback.
 export function barrelFoamPulse(distance:number,time:number){
  const noise=(v:number,seed:number)=>{
@@ -363,23 +380,34 @@ export function barrelFoamPulse(distance:number,time:number){
  };
 }
 
-export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
+/** Column-constant part of surfaceFoam (see waveColumn). */
+export function foamColumn(x:number,time:number,s:WaveSettings){
  const d=peelPosition(time,s)-x,giant=!!s.secret;
  const pitch=localWavePitch(s,x);s=localWaveSettings(s,x);
  const barrel=barrelDimensions(s);
  const broken=smooth(barrel.closure,barrel.closure+barrel.closureLength,d);
- const crest=pitch*smooth(-4,4,d)*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
- const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
+ const crestAlong=pitch*smooth(-4,4,d);
  const pulse=barrelFoamPulse(d,time);
- const floorFoam=barrelTurbulence(d,s)*.95*pulse.strength*Math.exp(-(((u-pulse.centre)/pulse.width)**2));
+ const floorStrength=barrelTurbulence(d,s)*.95*pulse.strength;
+ const landing=smooth(barrel.contact-2,barrel.contact,d);
+ return {giant,broken,crestAlong,pulse,floorStrength,landing};
+}
+export type FoamColumn=ReturnType<typeof foamColumn>;
+export function surfaceFoamAt(c:FoamColumn,u:number){
+ const {giant,broken,crestAlong,pulse,floorStrength,landing}=c;
+ const crest=crestAlong*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
+ const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
+ const floorFoam=floorStrength*Math.exp(-(((u-pulse.centre)/pulse.width)**2));
  // Coat both sides of the rounded landing edge. The old crest Gaussian
  // covered only the inner tip (3/7), leaving the outer tip (4/7) dark under spray.
- const landing=smooth(barrel.contact-2,barrel.contact,d);
  const lipSkirt=smooth(giant?.405:.35,3/7,u)*(1-smooth(4/7,giant?.595:.65,u))*landing;
  // A continuous aerated footprint under the billows, feathering shoreward
  // instead of ending in a hard dark water/particle intersection.
  const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(pulse.strength,1,broken);
  return Math.max(crest,bore,floorFoam,lipSkirt,wash);
+}
+export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
+ return surfaceFoamAt(foamColumn(x,time,s),u);
 }
 
 // A travelling packet, independent of the peel along X. The seabed/build zone
@@ -426,16 +454,31 @@ export function impactRidges(x:number,shoreDistance:number,age:number,height:num
  }
  return height*.075*life*ridges*smooth(0,1,shoreDistance)*(1-smooth(17,22,shoreDistance));
 }
-export function sampleTravellingWave(x:number,u:number,time:number,s:WaveSettings):[number,number,number]{
- s=resolveSessionWaveSettings(s);const state=waveLifecycle(time,s);
- const p=sampleWave(x,u,state.peelTime,s,state.breaking);
+/** One crest column of the travelling wave. Pass a frame's waveLifecycle
+ * state to share it across columns; results match sampleTravellingWave exactly. */
+export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
+ s=resolveSessionWaveSettings(s);state??=waveLifecycle(time,s);
+ return {x,time,s,state,column:waveColumn(x,state.peelTime,s,state.breaking)};
+}
+export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
+export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number):[number,number,number]{
+ const {x,time,s,state}=c;
+ const p=sampleWaveAt(c.column,u);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
  const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
  return [x,(p[1]-localRipple)*mix(.24,1,state.build)+oceanSwell(x,z,time)*.5,z];
 }
+export function sampleTravellingWave(x:number,u:number,time:number,s:WaveSettings):[number,number,number]{
+ return sampleTravellingWaveAt(travellingWaveColumn(x,time,s),u);
+}
+export function travellingFoamColumn(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
+ state??=waveLifecycle(time,s);
+ return {scale:smooth(.96,1,state.breaking),column:foamColumn(x,state.peelTime,s)};
+}
+export type TravellingFoamColumn=ReturnType<typeof travellingFoamColumn>;
+export function travellingFoamAt(c:TravellingFoamColumn,u:number){return c.scale*surfaceFoamAt(c.column,u);}
 export function travellingFoam(x:number,u:number,time:number,s:WaveSettings){
- const state=waveLifecycle(time,s);
- return smooth(.96,1,state.breaking)*surfaceFoam(x,u,state.peelTime,s);
+ return travellingFoamAt(travellingFoamColumn(x,time,s),u);
 }
