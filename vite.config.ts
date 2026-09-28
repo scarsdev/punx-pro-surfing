@@ -1,3 +1,21 @@
 import {audioProjectPlugin} from './scripts/audio-project-store';
-import {defineConfig} from 'vite';
-export default defineConfig({cacheDir:'.vite-cache',plugins:[audioProjectPlugin()],server:{proxy:{'/community':{target:'http://127.0.0.1:5193',changeOrigin:true}},host:'127.0.0.1',port:5173,strictPort:true,watch:{ignored:['**/audio/user-library/**','**/.audio-project/**']}},build:{target:'es2022',rollupOptions:{input:{audioSettings:'settings/audio/index.html',beachStage:'debug/beach-stage/index.html',contest:'debug/contest/index.html',pigdog:'debug/pigdog/index.html',results:'results/index.html',eventDraw:'results/event/index.html',resultsReview:'debug/results/index.html',heat:'debug/heat/index.html',playerSelect:'debug/player-select/index.html',reefs:'debug/reefs/index.html',main:'index.html',powerClip:'power-clip.html',animation:'animation.html',motion:'motion.html',lighting:'lighting.html',tourGlobe:'debug/tour-globe/index.html'}}}});
+import {defineConfig,type Plugin} from 'vite';
+import {cp} from 'node:fs/promises';
+import path from 'node:path';
+
+/** Vite copies public/ wholesale, which put ~1.4 GB of user-uploaded videos from the
+ * audio editor into every build. Copy public/ ourselves and leave uploaded videos out
+ * unless BREAKWATER_INCLUDE_USER_VIDEO=1. Uploaded audio and the manifest are kept. */
+function publicAssets():Plugin{
+ let root='',outDir='';
+ const includeVideo=process.env.BREAKWATER_INCLUDE_USER_VIDEO==='1';
+ const userVideo=/[\\/]audio[\\/]user-library[\\/][^\\/]+\.(mp4|mov|m4v|webm)$/i;
+ return {name:'breakwater-public-assets',apply:'build',
+  configResolved(config){root=config.root;outDir=path.resolve(config.root,config.build.outDir);},
+  async writeBundle(){
+   let skipped=0;
+   await cp(path.join(root,'public'),outDir,{recursive:true,force:true,filter:source=>{const skip=!includeVideo&&userVideo.test(source);if(skip)skipped++;return !skip;}});
+   if(skipped)this.warn(`left ${skipped} uploaded video file(s) out of dist (set BREAKWATER_INCLUDE_USER_VIDEO=1 to include them)`);
+  }};
+}
+export default defineConfig({cacheDir:'.vite-cache',plugins:[audioProjectPlugin(),publicAssets()],server:{proxy:{'/community':{target:'http://127.0.0.1:5193',changeOrigin:true}},host:'127.0.0.1',port:5173,strictPort:true,watch:{ignored:['**/audio/user-library/**','**/.audio-project/**']}},build:{target:'es2022',copyPublicDir:false,rollupOptions:{input:{audioSettings:'settings/audio/index.html',beachStage:'debug/beach-stage/index.html',contest:'debug/contest/index.html',pigdog:'debug/pigdog/index.html',results:'results/index.html',eventDraw:'results/event/index.html',resultsReview:'debug/results/index.html',heat:'debug/heat/index.html',playerSelect:'debug/player-select/index.html',reefs:'debug/reefs/index.html',main:'index.html',powerClip:'power-clip.html',animation:'animation.html',motion:'motion.html',lighting:'lighting.html',tourGlobe:'debug/tour-globe/index.html'}}}});
