@@ -1,9 +1,22 @@
-# Breakwater — wave laboratory
+# Breakwater — surf game prototype
 
-Original Three.js prototype. Run `npm install`, then `npm run dev` from this directory. Open the local address printed in the terminal. `npm run build` validates TypeScript and creates `dist/`; `npm test` runs geometry tests.
+Three.js + TypeScript + Vite. Run `npm install`, then `npm run dev`, and open
+http://127.0.0.1:5173/?surfer=authored&graphics=5&look=r186&water=5&break=snapper
 
-Drag to orbit, scroll to zoom. Use the panel to adjust height, steepness, lip projection, thickness and peel speed. Compare Water, Plain shading and Wireframe. Space pauses; R resets shape and simulation time. Playback automatically restarts after the break travels off the patch. Camera and display choices survive Reset.
+## Development gate
 
-The 1.8 m orange mannequin is only a scale reference. This is an authored wave-shape model, not fluid simulation or surfer physics. The sky is procedural; photographic sky mapping is a later pass. Foam is a placeholder particle approximation. Extreme shapes still require visual and intersection testing.
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Full-project typecheck (app, tests, scripts), the whole test suite, and the production build. Run before every commit. |
+| `npm run smoke` | Boots Vite and loads the game and main entry pages in headless Chrome. Fails on page errors or a stalled game loop. Run after changes to `main.ts`, rendering or UI. |
+| `npm test` | Test suite only (~2,000 tests). Tests marked `todo` are open design decisions; see `KNOWN_ISSUES.md`. |
+| `node --import tsx bench/wave-frame.bench.ts 2 jbay column` | Per-frame wave rebuild timing; also used for byte-for-byte equivalence checks. |
 
-Next acceptance gate: user review of face curvature, lip shape and wave-to-human scale before adding rider mechanics or investing in final water materials.
+Work in git, one commit per task (see `AGENTS.md`).
+
+## Where things are documented
+- `AGENTS.md`: rules for coding agents working in this repo.
+- `KNOWN_ISSUES.md`: gameplay and tuning questions waiting on a decision.
+- `docs/ARCHITECTURE-PLAN.md`: frame-budget numbers, the GPU water path, the `main.ts` split order and the experiments to keep or remove.
+- `PLACEHOLDER_ASSETS.md`: music, likeness and photo assets to clear before any public build.
+- The `*.md` files in the root are design and study notes from individual passes.
