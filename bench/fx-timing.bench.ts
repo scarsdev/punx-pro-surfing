@@ -1,4 +1,5 @@
-import {createBreakProfile} from '/home/claude/wl/src/break-profile';
+// Usage: node --import tsx bench/fx-timing.bench.ts <path-to-src> (compare two trees).
+import {createBreakProfile} from '../src/break-profile';
 const root=process.argv[2];
 const {ridingDefaults}=await import(root+'/wave.ts');const {createWhitewater}=await import(root+'/whitewater.ts');const {createCrestSpray}=await import(root+'/crest-spray.ts');const {createArcadeCrest}=await import(root+'/arcade-crest.ts');
 const s={...ridingDefaults,profile:createBreakProfile('jbay')};const ww=createWhitewater(),cs=createCrestSpray(),ac=createArcadeCrest();
