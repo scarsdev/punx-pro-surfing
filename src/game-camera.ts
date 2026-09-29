@@ -18,7 +18,7 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK=.75;
+const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
 
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
@@ -28,7 +28,7 @@ export class GameCameraRig {
  private preset?:GameCameraPreset;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
- private beach=new Vector3();private riderStart=new Vector3();private offset=new Vector3();private point=new Vector3();
+ private beach=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
  reset(){this.initialized=false;}
  update(preset:GameCameraPreset,input:GameCameraInput,dt:number,snap=false){
   const {rider,crest,height,handedness:h}=input;
@@ -65,10 +65,14 @@ export class GameCameraRig {
     this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
    }
    if(preset==='beach-follow'){
-    // A filmer walking the sand: head most of the way toward the current
-    // shore spot just ahead of the rider. A tripod left where the wave began
-    // ends up behind a long ride, filming it through the broken whitewater.
-    this.desiredPosition.lerp(this.point.set(input.shore.x*h,input.shore.y,input.shore.z),BEACH_WALK);
+    // Someone filming from the sand: they stand and pan while the surfer is
+    // near, and only walk (a person's pace, never the surfer's) once the ride
+    // is well past them, so a long ride isn't filmed back through whitewater.
+    if(first)this.walker.copy(this.beach);
+    this.step.set(input.shore.x*h,input.shore.y,input.shore.z).sub(this.walker);
+    const gap=this.step.length();
+    if(gap>BEACH_STAND)this.walker.addScaledVector(this.step,Math.min(gap-BEACH_STAND,BEACH_WALK_SPEED*clamp(dt,0,.1))/gap);
+    this.desiredPosition.copy(this.walker);
    }
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));

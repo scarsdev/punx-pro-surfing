@@ -47,13 +47,15 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   else assert(r.position.y>i.rider.y);
  }
 });
-test('beach camera walks the sand with a long ride, keeps the rider framed and resets at the next wave',()=>{
- // Was a fixed tripod; on long rides it ended up behind the surfer, filming through whitewater.
+test('beach camera is a filmer on foot: stands while the surfer is near, walks at a person\'s pace, resets next wave',()=>{
+ // Fixed tripod ended up behind long rides; a 75% follow felt like a car. Walk at ~3 m/s after a 25 m stand.
  const i=input(),r=new GameCameraRig();r.update('beach-follow',i,0);const original=r.position.clone();
+ for(let n=0;n<60;n++){i.rider.x+=.2;i.shore.x+=.2;r.update('beach-follow',i,1/60);}assert(r.position.distanceTo(original)<.5,'stands while the surfer is near');
  // 30 s ride at a realistic ~12 m/s along the shore.
  for(let n=0;n<1800;n++){i.rider.x+=.2;i.rider.z+=.02;i.shore.x+=.2;i.shore.z+=.02;i.time+=1/60;r.update('beach-follow',i,1/60);}
  const walked=r.position.distanceTo(original),shoreMoved=Math.hypot(360,36);
- assert(walked>shoreMoved*.6&&walked<shoreMoved*.9,String(walked/shoreMoved));
+ assert(walked>40&&walked<95,String(walked)); // ~3 m/s for most of 30 s, far less than the 362 m ride
+ assert(walked<shoreMoved*.3);
  assert(Math.abs(r.position.y-i.shore.y)<.01,'stays on the beach');
  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
  r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(i.shore)<1e-6);
