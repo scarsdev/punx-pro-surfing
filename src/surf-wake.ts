@@ -1,3 +1,4 @@
+import {effectLight} from './effect-light';
 import * as T from 'three';
 import {faceContact,projectToFace} from './surf-contact';
 import {BOARD,boardBottom,boardWidth} from './surf-board';
@@ -20,9 +21,9 @@ export function createSurfWake(){
  const geometry=new T.BufferGeometry(),positions=new Float32Array(CAPACITY*6),coords=new Float32Array(CAPACITY*4),alphas=new Float32Array(CAPACITY*2);
  geometry.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geometry.setAttribute('uv',new T.BufferAttribute(coords,2).setUsage(T.DynamicDrawUsage));geometry.setAttribute('strength',new T.BufferAttribute(alphas,1).setUsage(T.DynamicDrawUsage));
  const indices=[];for(let i=0;i<CAPACITY-1;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}geometry.setIndex(indices);geometry.setDrawRange(0,0);
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0}},
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0},effectLight},
  vertexShader:'attribute float strength;varying vec2 vUv;varying float vStrength;void main(){vUv=uv;vStrength=strength;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform float wakeTime;varying vec2 vUv;varying float vStrength;
+ fragmentShader:`uniform vec3 effectLight;uniform float wakeTime;varying vec2 vUv;varying float vStrength;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  float foamCells(vec2 p){vec2 cell=floor(p),f=fract(p);float first=8.,second=8.;
@@ -30,66 +31,44 @@ export function createSurfWake(){
  vec2 jitter=vec2(hash(key),hash(key+vec2(31.,17.)));vec2 d=offset+jitter-f;float v=dot(d,d);
  if(v<first){second=first;first=v;}else second=min(second,v);}
  return 1.-smoothstep(.025,.11,second-first);}
- void main(){vec2 p=vUv*vec2(12.,46.);float crossStream=abs(vUv.x*2.-1.);
- float broad=noise(p*.38+vec2(wakeTime*.13,-wakeTime*.055));
- float rolling=noise(p*1.7+vec2(-wakeTime*.23,wakeTime*.11));
- float lace=noise(p*6.2+vec2(wakeTime*.31,-wakeTime*.19));
- float grain=noise(p*16.+vec2(-wakeTime*.48,wakeTime*.27));
- // Preserve the boat-wake silhouette: two broken foam shoulders frame a
- // translucent blue-green aerated track that still shows the water below.
- float core=1.-smoothstep(.49,.88,crossStream);
- float ridgeAt=mix(.62,.79,broad)+.09*(rolling-.5);
- float ridgeWidth=.035+.045*rolling;
- float ridge=1.-smoothstep(ridgeWidth,ridgeWidth+.075,abs(crossStream-ridgeAt));
- float edgeLace=smoothstep(.30,.72,.55*rolling+.31*lace+.14*grain);
- float brokenRidge=ridge*(.26+.74*edgeLace);
- float bubbles=smoothstep(.54,.75,.52*grain+.31*lace+.17*rolling)*core;
- float streaks=smoothstep(.51,.72,.38*lace+.34*grain+.28*rolling)*core;
- float web=foamCells(p*vec2(1.35,.75)+vec2(rolling,broad)*2.5)*(1.-smoothstep(.88,1.,crossStream))*(.24+.76*lace);
- float outerFade=1.-smoothstep(.95,1.,crossStream);
- float blueBody=core*(.20+.16*broad+.12*rolling);
- float foamBody=brokenRidge*(.55+.42*edgeLace)+bubbles*.64+streaks*.22+web*.72;
- float alpha=clamp((blueBody+foamBody)*outerFade*vStrength,0.,1.);if(alpha<.012)discard;
- vec3 sea=mix(vec3(.025,.24,.39),vec3(.08,.48,.62),clamp(.58*broad+.42*rolling,0.,1.));
- vec3 white=mix(vec3(.43,.76,.85),vec3(.97,.99,1.),clamp(.50*lace+.32*grain+.18*rolling,0.,1.));
- vec3 color=mix(sea,white,clamp(brokenRidge*.92+bubbles*.88+streaks*.50+web*.86,0.,1.));
+ void main(){float x=vUv.x*2.-1.,cs=abs(x),age=max(0.,wakeTime-vUv.y);
+ // One continuous aerated trail: foam streaks stretched ALONG the path (very low
+ // frequency in path time), two soft shoulders and a translucent core. No cell,
+ // bubble or grain patterns, which read as separate patches along the trail.
+ float along=vUv.y*2.2;
+ float s1=noise(vec2(x*6.,along)+vec2(0.,-wakeTime*.05));
+ float s2=noise(vec2(x*17.,along*1.6)+vec2(3.,wakeTime*.04));
+ float streak=smoothstep(.3,.72,s1*.55+s2*.45);
+ float shoulderAt=mix(.64,.78,s1);
+ float shoulder=exp(-pow((cs-shoulderAt)/.14,2.));
+ float core=1.-smoothstep(.25,.9,cs);
+ float open=smoothstep(0.,2.8,age);
+ // Water shows between the streaks: the core is foam lines, not a filled band.
+ float foam=clamp(shoulder*(.7+.3*streak)+core*streak*(.7-.4*open),0.,1.);
+ float outer=1.-smoothstep(.84,1.,cs);
+ float alpha=clamp((foam+core*.08)*outer*vStrength*1.9,0.,.92);if(alpha<.01)discard;
+ vec3 sea=mix(vec3(.05,.33,.45),vec3(.10,.46,.58),s1);
+ vec3 color=mix(sea,vec3(.93,.97,1.),clamp(foam*1.15,0.,1.))*effectLight;
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});material.allowOverride=false;
- const plumeMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0}},
+ const plumeMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0},effectLight},
  vertexShader:'attribute float strength;varying vec2 vUv;varying float vStrength;void main(){vUv=uv;vStrength=strength;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform float wakeTime;varying vec2 vUv;varying float vStrength;
+ fragmentShader:`uniform vec3 effectLight;uniform float wakeTime;varying vec2 vUv;varying float vStrength;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  void main(){float age=max(0.,wakeTime-vUv.y),reach=clamp((vUv.x-.10)/.80,0.,1.);
- vec2 p=vec2(reach*5.2,vUv.y*19.);
- float swell=noise(p*.68+vec2(age*.8,-age*.4));
- float roll=noise(p*2.35+vec2(-age*1.8,age*.9));
- float lace=noise(p*7.4+vec2(age*2.5,-age*1.4));
- float grain=noise(p*23.+vec2(-age*4.,age*2.));
- // Blue-green sheets stretch into filaments, then perforate and disperse.
- // Noise is tied to each contact's birth time, never the camera or frame count.
- float crest=smoothstep(.08,.58,reach),dispersal=smoothstep(.12,1.05,age);
- float strands=noise(vec2(reach*10.-age*3.4,vUv.y*350.+roll*3.));
- float filaments=smoothstep(.48,.72,strands*.72+lace*.28);
- float pockets=smoothstep(.40,.66,roll*.68+lace*.32);
- float edge=.55+.24*swell+.16*lace;
- float outer=1.-smoothstep(edge-.05,edge,reach);
- float root=smoothstep(0.,.05,reach);
- // No full-sheet opacity floor: the bulk is separated water threads and
- // aerated clusters with actual clear holes between them, even close up.
- float micro=noise(p*62.+vec2(age*5.,-age*4.));
- float droplets=smoothstep(.57,.72,grain*.65+micro*.35);
- float waterThreads=filaments*(1.-crest*.68)*(1.-dispersal*.70);
- float foamClusters=(.14+.86*filaments)*droplets*(.52+.48*lace);
- float holes=1.-pockets*mix(.70,1.,dispersal);
- float body=waterThreads*.16+foamClusters*2.6;
- float alpha=clamp(root*outer*body*holes*vStrength*2.2,0.,.85);
- if(alpha<.012)discard;
- vec3 water=mix(vec3(.025,.24,.34),vec3(.12,.49,.58),swell*.55+roll*.45);
- vec3 foam=mix(water,vec3(.93,.98,1.),clamp(foamClusters*3.8+crest*.20,0.,1.));
- gl_FragColor=vec4(foam,alpha);
+ // A continuous thrown sheet with soft streaks, thinning as it disperses.
+ // (The old holes/droplet clusters made a spotty, segmented fan.)
+ float s=noise(vec2(reach*3.5,vUv.y*2.5)+vec2(-age*1.1,0.));
+ float streak=noise(vec2(reach*12.-age*2.2,vUv.y*5.));
+ float root=smoothstep(0.,.22,reach),edge=1.-smoothstep(.45+.25*s,1.,reach);
+ float disperse=smoothstep(.1,1.15,age);
+ float body=(.18+.82*smoothstep(.35,.8,streak))*(1.-disperse*.7);
+ float alpha=clamp(root*edge*body*vStrength,0.,.6);if(alpha<.01)discard;
+ vec3 col=mix(vec3(.10,.44,.54),vec3(.94,.98,1.),.5+.4*(1.-reach*.5)+.1*streak)*effectLight;
+ gl_FragColor=vec4(col,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});plumeMaterial.allowOverride=false;
@@ -139,8 +118,8 @@ export function createSurfWake(){
    // The lofted throw is a fresh burst, not a second long-lived wake ribbon.
    // Keeping it short prevents the widening fan from stretching into a flat
    // triangular panel over several seconds of path history.
-   const sheet=ends*plumeFade*plumeLoad*planing*Math.abs(turnSide)*WAKE_INTENSITY,flutter=Math.sin(h.age*9.7+seed(Math.round(h.age*34)+7)*6.28318)*.18;
-   const burst=.68+seed(Math.round(h.age*120)+17)*.50;
+   const sheet=ends*plumeFade*plumeLoad*planing*Math.abs(turnSide)*WAKE_INTENSITY,flutter=Math.sin(h.age*9.7)*.12;
+   const burst=.9+.1*Math.sin(h.age*3.1); // smooth along the path; per-station random sizes read as segments
    const lateral=[-.025,.015+load*.045,.065+load*.12,.12+load*.22,.19+load*.35,.27+load*.50,.36+load*.67,.46+load*.84,.56+load*1.0,.65+load*1.12,.65+load*1.05,.48+load*.72];
    const lift=[.018,.045+load*.09,.10+load*.21,.18+load*.38,.29+load*.60,.41+load*.83,.51+load*1.05,.58+load*1.23,.61+load*1.35,.59+load*1.39,.38+load*1.08,.16+load*(.70+flutter+speed/24*.08)];
    const trail=[.22,.25,.29,.34,.39,.44,.49,.54,.58,.63,.66,.58],bandAlpha=[.94,.98,1,1,.99,.97,.94,.89,.82,.76,.61,.42];

@@ -1,13 +1,14 @@
+import {effectLight} from './effect-light';
 import * as T from 'three';
 /** One pooled draw for coarse droplets and entrained mist, sized in metres. */
 export function createSurfSprayMaterial(waterBody=0){
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight:{value:900},waterBody:{value:waterBody}},
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight:{value:900},waterBody:{value:waterBody},effectLight},
  vertexShader:`attribute float strength;attribute float radius;attribute float mist;attribute vec3 velocity;
  uniform float pixelHeight,waterBody;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
  void main(){vec4 p=modelViewMatrix*vec4(position,1.);vec3 v=mat3(modelViewMatrix)*velocity;
  vDirection=normalize(v.xy+vec2(.0001,0.));vAlpha=strength;vMist=mist;vPoint=mix(p.xyz,(modelMatrix*vec4(position,1.)).xyz,waterBody);
  gl_Position=projectionMatrix*p;gl_PointSize=clamp(radius*pixelHeight*projectionMatrix[1][1]/max(.25,-p.z),1.,36.);}`,
- fragmentShader:`uniform float waterBody;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
+ fragmentShader:`uniform vec3 effectLight;uniform float waterBody;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  void main(){vec2 p=(gl_PointCoord-.5)*2.;vec2 q=vec2(dot(p,vDirection),dot(p,vec2(-vDirection.y,vDirection.x)));
@@ -30,7 +31,7 @@ export function createSurfSprayMaterial(waterBody=0){
  vec3 water=mix(vec3(.06,.29,.38),vec3(.38,.68,.73),broad);
  vec3 aerated=mix(water,vec3(.98,1.,1.),clamp(beads*.88+highlight*.65,0.,1.));
  color=mix(color,aerated,waterBody);
- gl_FragColor=vec4(color,vAlpha*mix(profile,waterProfile,waterBody));
+ gl_FragColor=vec4(color*effectLight,vAlpha*mix(profile,waterProfile,waterBody));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});

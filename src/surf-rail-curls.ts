@@ -1,3 +1,4 @@
+import {effectLight} from './effect-light';
 import * as T from 'three';
 import {windDrift,type WindVector} from './wind';
 
@@ -13,14 +14,14 @@ export function createRailSprayCurls(stations:number){
  geometry.setAttribute('curlAxis',new T.InstancedBufferAttribute(axes,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('curlState',new T.InstancedBufferAttribute(states,4).setUsage(T.DynamicDrawUsage));geometry.instanceCount=0;
  const empty=new T.Texture();let disposed=false,used=0;
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{atlas:{value:empty},ready:{value:0}},
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{atlas:{value:empty},ready:{value:0},effectLight},
   vertexShader:`attribute vec3 curlCentre,curlSize,curlAxis;attribute vec4 curlState;varying vec2 vUV;varying vec4 state;
    void main(){vUV=position.xy*.5+.5;state=curlState;vec4 p=modelViewMatrix*vec4(curlCentre,1.);
     vec2 direction=(modelViewMatrix*vec4(curlAxis,0.)).xy;
     float angle=atan(direction.y,direction.x)-1.570796+curlSize.z;
     float c=cos(angle),s=sin(angle);p.xy+=mat2(c,-s,s,c)*(position.xy*curlSize.xy*.5);
     gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`uniform sampler2D atlas;uniform float ready;varying vec2 vUV;varying vec4 state;
+  fragmentShader:`uniform vec3 effectLight;uniform sampler2D atlas;uniform float ready;varying vec2 vUV;varying vec4 state;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
    void main(){if(ready<.5||state.z<.002)discard;
@@ -39,7 +40,7 @@ export function createRailSprayCurls(stations:number){
     float luma=dot(tex.rgb,vec3(.25,.60,.15));
     vec3 colour=mix(vec3(.035,.23,.29),vec3(.96,.99,1.),smoothstep(.035,.84,luma));
     colour=mix(colour,tex.rgb*1.25,.32);
-    gl_FragColor=vec4(colour,alpha);
+    gl_FragColor=vec4(colour*effectLight,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});material.allowOverride=false;

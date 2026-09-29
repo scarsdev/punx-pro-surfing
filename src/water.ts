@@ -12,12 +12,13 @@ import type {ClearwaterUniforms} from './clearwater-detail';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
+// effect tints the unlit wake/spray/curl shaders (effect-light.ts).
 const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
- morning:{sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
- midday:{sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
- afternoon:{sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true},
- moonlight:{sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
+ morning:{effect:[.9,.84,.76],sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
+ midday:{effect:[1,1,1],sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
+ afternoon:{effect:[.52,.36,.27],sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true},
+ moonlight:{effect:[.16,.18,.25],sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
 };
 export type LightingPreset=keyof typeof lightingPresets;
 export function createLightingUniforms(){return {

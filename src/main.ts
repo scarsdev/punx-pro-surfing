@@ -144,6 +144,7 @@ import {createWavePoolStage} from './wave-pool-stage';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
+import {effectLight} from './effect-light';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -678,6 +679,7 @@ let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
  setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
  document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
+ effectLight.value.fromArray(p.effect).multiplyScalar(1-.45*conditions.dark); // wake and spray follow the light
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
  breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
  lighting.weatherSun.value=conditions.sun;
