@@ -75,3 +75,38 @@ body #game-pause-menu{display:none}
 body #barrel-depth-gauge .depth-halo{stroke-width:30;opacity:.45;filter:blur(8px)}
 body #barrel-depth-gauge .depth-ribbon{stroke-width:12;opacity:.85;filter:blur(2px)}
 body #barrel-depth-gauge .depth-edge{stroke-width:2}
+
+/* ── Trick call (IN THE TUBE, TURN BANKED…) ─────────────────────────────
+   Shredders-style: move name on a slanted accent bar, points as big floating
+   numerals, facts as plain readouts. No cards, banners or boxes. */
+body #surf-score-hud .trick-stamp{filter:none;padding:0;margin-top:22px;align-items:flex-end;text-align:right;
+ transform:perspective(900px) rotateY(-12deg) rotateZ(1.5deg);transform-origin:100% 0;text-shadow:var(--hud-shadow)}
+body #surf-score-hud .trick-stamp::before,body #surf-score-hud .trick-stamp::after,body #surf-score-hud .trick-wake{display:none}
+body #surf-score-hud .trick-kicker{background:none;border:0;box-shadow:none;margin:0}
+body #surf-score-hud .trick-state{color:var(--hud-accent);font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em;background:none;border:0;box-shadow:none;padding:0}
+body #surf-score-hud .trick-bonus{background:var(--hud-accent);color:var(--hud-ink);text-shadow:none;border:0;box-shadow:none}
+body #surf-score-hud .trick-award{justify-content:flex-end;background:none;border:0;box-shadow:none;margin:2px 0}
+body #surf-score-hud .trick-points,body #surf-score-hud .trick-plus{font:italic 900 56px/1 system-ui,sans-serif;color:var(--hud-accent);-webkit-text-fill-color:var(--hud-accent);-webkit-text-stroke:0;text-shadow:var(--hud-shadow)}
+body #surf-score-hud .trick-plus{font-size:30px}
+body #surf-score-hud .trick-points-unit{color:var(--hud-accent);font:800 13px/1 system-ui,sans-serif;text-shadow:var(--hud-shadow)}
+body #surf-score-hud .trick-name{width:auto;max-width:100%;padding:6px 26px 7px 16px;background:var(--hud-accent);color:var(--hud-ink);border:0;box-shadow:none;
+ font:italic 900 22px/1.1 system-ui,sans-serif;text-shadow:none;clip-path:polygon(12px 0,100% 0,100% 100%,0 100%)}
+body #surf-score-hud .trick-name::before,body #surf-score-hud .trick-name::after{content:none}
+body #surf-score-hud[data-long-name='true'] .trick-name{font-size:17px}
+body #surf-score-hud[data-phase='bailed'] .trick-name{--hud-accent:#ff3d6e;background:#ff3d6e;color:#fff}
+body #surf-score-hud .trick-verdict{justify-content:flex-end;background:none;border:0;box-shadow:none;margin-top:6px}
+body #surf-score-hud .trick-rating{color:#fff;font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em;background:none;border:0;padding:0}
+body #surf-score-hud .trick-check{stroke:var(--hud-accent)}
+body #surf-score-hud .trick-level i{background:#ffffff4d;box-shadow:none}
+body #surf-score-hud .trick-detail{display:flex;justify-content:flex-end;gap:20px;max-width:none;margin-top:10px;text-align:right}
+body #surf-score-hud .trick-fact{padding:0;border:0;border-radius:0;background:none;box-shadow:none;align-items:flex-end}
+body #surf-score-hud .trick-fact::before,body #surf-score-hud .trick-fact::after{content:none}
+body #surf-score-hud .trick-fact dt{color:#ffffffc7;font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em}
+body #surf-score-hud .trick-fact dd{padding:0;justify-content:flex-end}
+body #surf-score-hud .trick-fact dd svg{display:none}
+body #surf-score-hud .trick-fact strong{color:#fff;font:italic 900 26px/1 system-ui,sans-serif}
+body #surf-score-hud .trick-fact span{color:#fff;font:800 12px/1 system-ui,sans-serif}
+body #surf-score-hud .trick-next{background:none;border:0;border-radius:0;padding:0;margin-top:12px;justify-items:end;text-align:right;text-shadow:var(--hud-shadow)}
+body #surf-score-hud .trick-next span{color:var(--hud-accent);font:800 10px/1 system-ui,sans-serif;letter-spacing:.14em}
+body #surf-score-hud .trick-next strong{color:#fff;font:italic 800 14px/1.1 system-ui,sans-serif}
+body #surf-score-hud .trick-next b{color:var(--hud-accent);text-shadow:var(--hud-shadow);-webkit-text-stroke:0}
