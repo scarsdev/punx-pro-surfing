@@ -92,3 +92,11 @@ test('paddling out starts half as far as the beach view at water level, bobs, an
  // Bobbing on the swell.
  const ys=new Set<number>();for(let n=0;n<60;n++){i.time+=.05;paddle.update('paddle-out',i,1/60);ys.add(+paddle.position.y.toFixed(3));}assert(ys.size>10);
 });
+
+test('paddling out backs in ahead of the wave instead of letting it roll over the camera',()=>{
+ const i=input(),r=new GameCameraRig();r.update('paddle-out',i,0);
+ const gap=r.position.z-i.rider.z;
+ for(let n=0;n<600;n++){i.rider.z+=.15;i.crest.z+=.15;i.rider.x+=.1;i.time+=1/60;r.update('paddle-out',i,1/60);}
+ assert(r.position.z-Math.max(i.rider.z,i.crest.z)>gap*.7,String(r.position.z-i.rider.z));
+ visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+});

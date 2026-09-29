@@ -18,7 +18,7 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-const PADDLE_FOLLOW=.4;
+const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8;
 
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
@@ -57,6 +57,11 @@ export class GameCameraRig {
     // rises and falls on the swell. Mostly it still zooms from one spot.
     this.desiredPosition.x+=(rider.x*h-this.riderStart.x)*PADDLE_FOLLOW;
     this.desiredPosition.z+=(rider.z-this.riderStart.z)*PADDLE_FOLLOW;
+    // The wave travels shoreward and would roll over a fixed spot, burying the
+    // view in whitewater. Back in ahead of it: keep most of the starting gap
+    // between the camera and whichever is further in, the rider or the crest.
+    const gap=(this.beach.z-this.riderStart.z)*PADDLE_KEEP_CLEAR;
+    this.desiredPosition.z=Math.max(this.desiredPosition.z,Math.max(rider.z,input.crest.z)+gap);
     this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
    }
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
