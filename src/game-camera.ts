@@ -5,6 +5,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
  {value:'follow-medium',label:'Medium follow behind'},
  {value:'beach-follow',label:'From the beach'},
+ {value:'paddle-out',label:'Paddling out'},
  {value:'drone-follow',label:'Drone follow from above'},
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
@@ -35,13 +36,19 @@ export class GameCameraRig {
   const airborne=!!input.airborne;
   const tube=!airborne?clamp(input.tube??0,0,1):0;
   const follow=preset==='follow-close'||preset==='follow-medium';
+  // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
+  const tripod=preset==='beach-follow'||preset==='paddle-out';
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
   let lens=48;
-  if(preset==='beach-follow'){
+  if(tripod){
    // A shoreline tripod pans and zooms, but never travels with the wave.
-   if(first)this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
+   // Paddling out sits halfway between the shore and the rider, just above the water.
+   if(first){
+    this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
+    if(preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;}
+   }
    this.desiredPosition.copy(this.beach);
    const distance=this.beach.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
@@ -77,7 +84,7 @@ export class GameCameraRig {
   }
   const aspect=Math.max(.45,input.aspect),margin=.84;
   let distance=this.desiredPosition.distanceTo(this.desiredTarget);
-  if(preset==='beach-follow'||preset==='jetski'){
+  if(tripod||preset==='jetski'){
    const half=Math.asin(clamp(radius/Math.max(radius+.1,distance),0,.99));
    lens=Math.max(lens,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/margin)*180/Math.PI);
   }else{
@@ -88,7 +95,7 @@ export class GameCameraRig {
   if(first||snap){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.fov=lens;}
   else{
    // Translate with the rider first; only damp reframing, never lag behind a fast wave.
-   if(preset!=='beach-follow'){
+   if(!tripod){
     this.delta.subVectors(this.anchor,this.previous);this.position.add(this.delta);this.target.add(this.delta);
    }
    const blend=1-Math.exp(-clamp(dt,0,.1)*7);
@@ -100,7 +107,7 @@ export class GameCameraRig {
    // Expand immediately if needed; easing back in is safe once the pose fits.
    const safeRadius=radius+this.target.distanceTo(this.desiredTarget);
    const currentDistance=this.position.distanceTo(this.target);
-   if(preset==='beach-follow'||preset==='jetski'){
+   if(tripod||preset==='jetski'){
     const half=Math.asin(clamp(safeRadius/Math.max(safeRadius+.1,currentDistance),0,.99));
     this.fov=Math.max(this.fov,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.92)*180/Math.PI);
    }else{

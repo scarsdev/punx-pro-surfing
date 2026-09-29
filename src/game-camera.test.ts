@@ -10,15 +10,15 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  const c=new PerspectiveCamera(rig.fov,i.aspect,.1,10000);c.position.copy(rig.position);c.lookAt(rig.target);c.updateMatrixWorld();
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
-test('six distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,6);assert(!isGameCameraPreset('invalid'));
+test('seven distinct selectable views mirror across left and right breaks',()=>{
+ assert.equal(GAME_CAMERA_PRESETS.length,7); // + Paddling outassert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
   const a=new GameCameraRig(),b=new GameCameraRig();a.update(value,input(1),0);b.update(value,input(-1),0);
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,6);
+ assert.equal(positions.size,7);
 });
 test('follow views stay behind, drones stay overhead, jetski looks back from the shoulder',()=>{
  const i=input();const poses=Object.fromEntries(GAME_CAMERA_PRESETS.map(({value})=>{const r=new GameCameraRig();r.update(value,i,0);return [value,r];}));
@@ -42,7 +42,8 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   r.update(value,i,0,true);
   const points=[];for(let n=0;n<8;n++)points.push(new Vector3(n&1?i.airBounds.max.x:i.airBounds.min.x,n&2?i.airBounds.max.y:i.airBounds.min.y,n&4?i.airBounds.max.z:i.airBounds.min.z));
   visible(r,i,points);
-  if(value==='jetski'||value==='beach-follow')assert.deepEqual(r.position,original);
+  // Both tripods (beach, paddling out) stay put and zoom; they do not rise with the air.
+  if(value==='jetski'||value==='beach-follow'||value==='paddle-out')assert.deepEqual(r.position,original);
   else assert(r.position.y>i.rider.y);
  }
 });
@@ -54,7 +55,8 @@ test('beach camera pans from one fixed shoreline position through a long ride an
  r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(original)>300);
 });
 test('moving follow views translate immediately instead of losing fast waves',()=>{
- for(const {value} of GAME_CAMERA_PRESETS.filter(p=>p.value!=='beach-follow')){
+ // Fixed tripods (beach, paddling out) deliberately do not travel with the wave.
+ for(const {value} of GAME_CAMERA_PRESETS.filter(p=>p.value!=='beach-follow'&&p.value!=='paddle-out')){
   const i=input(-1),r=new GameCameraRig();r.update(value,i,0);const initial=r.position.clone();
   for(const p of [i.rider,i.crest,i.ahead,i.shoulder])p.add(new Vector3(20,0,15));
   r.update(value,i,1/60);assert(r.position.distanceTo(initial.add(new Vector3(-20,0,15)))<1e-8);
@@ -74,4 +76,14 @@ test('selected views retain the complete animated surfer through moving Super Ai
    try{visible(r,i,points);}catch(e){throw new Error(value+' '+hz+'Hz '+aspect+' frame '+n+': '+e);}
   }
  }
+});
+
+test('paddling out is a fixed tripod half as far from the rider as the beach view, at water level',()=>{
+ const i=input(),beach=new GameCameraRig(),paddle=new GameCameraRig();beach.update('beach-follow',i,0);paddle.update('paddle-out',i,0);
+ const flat=(v:Vector3)=>new Vector3(v.x,0,v.z),rider=flat(i.rider);
+ const ratio=flat(paddle.position).distanceTo(rider)/flat(beach.position).distanceTo(rider);
+ assert(Math.abs(ratio-.5)<.02,String(ratio));
+ assert(paddle.position.y<beach.position.y+3&&paddle.position.y>0);
+ visible(paddle,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+ const original=paddle.position.clone();i.rider.x+=40;paddle.update('paddle-out',i,1/60);assert.deepEqual(paddle.position,original);
 });
