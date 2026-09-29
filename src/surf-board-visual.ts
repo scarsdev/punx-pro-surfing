@@ -51,6 +51,11 @@ export function createSurfBoard(){
   const box=mesh(new T.BoxGeometry(.118,.002,.018),silver,`fin-box-${i}`);box.position.set(fin.x,boardBottom(fin.x,fin.z)-.001,fin.z);box.rotation.y=f.rotation.y;
  }
  // Original sponsor-style marks rather than extracted game textures/logos.
+ // Millimetre layer gaps z-fight at distance (beach/drone cameras sit 100 m+
+ // away with a 0.1 m near plane), which showed as speckled holes in the board.
+ // A depth-buffer polygon offset is resolution-independent, so art layers win.
+ const layered=new Map<T.Material,T.Material>();
+ const layer=(m:T.Material)=>{let o=layered.get(m);if(!o){o=m.clone();Object.assign(o,{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:m===ink?-2:m===teal?-4:-6});layered.set(m,o);materials.push(o as T.MeshStandardMaterial);}return o;};
  function decal(points:number[][],m:T.Material,name:string,bottom=false){
   const vectors=points.map(([x,z])=>new T.Vector2(x,z));const faces=T.ShapeUtils.triangulateShape(vectors,[]);
   // Tessellate before projecting to the curved deck. Give printed colour layers
@@ -61,7 +66,7 @@ export function createSurfBoard(){
    for(const [x,z] of bottom?[a,b,c]:[c,b,a])p.push(x,bottom?boardBottom(x,z)-height:boardDeck(x,z)+height,z);
   }
   faces.forEach(([a,b,c])=>triangle(points[a],points[b],points[c],3));
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();const o=mesh(g,m,name);o.castShadow=false;
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();const o=mesh(g,layer(m),name);o.castShadow=false;
  }
  for(const bottom of [false,true]){
   decal([[.69,-.052],[.82,0],[.69,.052],[.725,0]],ink,'nose-chevron',bottom);
