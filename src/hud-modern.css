@@ -57,3 +57,15 @@ body #previous-wave .previous-wave-score span{color:var(--hud-accent);font:800 1
 body #previous-wave .previous-wave-progress{height:4px;background:#ffffff33;transform:skewX(-20deg)}
 body #previous-wave .previous-wave-progress::after{background:var(--hud-accent)}
 body #previous-wave[data-phase=pending] .previous-wave-score b{color:#ffffffa6}
+
+/* ── Old bottom-right button row removed ──────────────────────────────────
+   Session and Edit live in the pause menu; Capture (C), Pass (P) and Next wave
+   (R / L2+R2) are on keys and pad; Space/Escape pause. Touch players keep a
+   small pause mark, since they have no other way to pause. */
+body .session-tools{display:none}
+body #game-pause-menu{display:none}
+@media (pointer:coarse){
+ body #game-pause-menu{display:grid;place-items:center;position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));
+  width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#00000059;color:#fff;font:900 0/0 system-ui,sans-serif;box-shadow:none}
+ body #game-pause-menu::before{content:'Ⅱ';font-size:18px;line-height:1;text-shadow:var(--hud-shadow)}
+}
