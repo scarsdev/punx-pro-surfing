@@ -88,6 +88,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,type LightingPreset } from './water';
 import { defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
+import './takeoff-hud.css';
 import {createWhitewater} from './whitewater';
 import {createExteriorImpact} from './barrel-exterior-impact';
 import {barrelOpticsBounds} from './barrel-optics';
@@ -945,8 +946,7 @@ for(const [id,key] of [['body-lean','lean'],['body-compression','compression'],[
  });
 }
 const takeoffHud=document.createElement('div');takeoffHud.id='takeoff-hud';takeoffHud.hidden=true;
- takeoffHud.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%) skew(-3deg);z-index:30;width:min(430px,80vw);padding:14px 22px;background:linear-gradient(115deg,#092e40f2,#123e47e8);color:#f0fffa;border:2px solid #86e5d5;border-left:7px solid #fff19b;box-shadow:6px 7px 0 #071e2bb0;font:14px/1.4 system-ui';
- takeoffHud.innerHTML='<strong id="takeoff-cue" style="display:block;font-size:20px;font-style:italic;color:#fff2b3;line-height:1.15;margin-bottom:6px"></strong><div id="takeoff-detail"></div><small>Hold ↑ / W to paddle · ↓ / S to retreat offshore · ← / → stick to angle<br>Hold Cross / Shift to catch · L2 + R2 / R: next wave</small><div><button id="paddle-hold" aria-pressed="false">Paddle</button> <button id="paddle-pop">Catch wave</button></div>';
+ takeoffHud.innerHTML='<strong id="takeoff-cue"></strong><div id="takeoff-detail"></div><div class="tk-keys"><span><kbd>↑</kbd><kbd>W</kbd>Paddle</span><span><kbd>↓</kbd><kbd>S</kbd>Back off</span><span><kbd>←</kbd><kbd>→</kbd>Angle</span><span><kbd>Shift</kbd><kbd>✕</kbd>Catch</span><span><kbd>R</kbd><kbd>L2+R2</kbd>Next wave</span></div><div class="tk-touch"><button id="paddle-hold" aria-pressed="false">Paddle</button><button id="paddle-pop">Catch wave</button></div>';
  document.body.append(takeoffHud);
  let paddlePointer=false,popupPointer=false;
  takeoffHud.querySelector<HTMLButtonElement>('#paddle-hold')!.onclick=()=>{paddlePointer=!paddlePointer;};
