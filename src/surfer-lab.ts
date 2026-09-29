@@ -292,6 +292,12 @@ export function createSurferLab(nativeModelUrl?:string){
    superAirSlipstream.update({superAir:{wedge:'replay',multiplier:2,liftScale:1,waveOrdinal},phase:'flight',velocity},boardGroup.position,age);
   },
   clearSuperAirEffects(){superAirFlames.reset();superAirSlipstream.reset();},
+  /** Replay studio: the wake is a function of the recent path, so a recorded trail
+   * (x, u, age, bank, speed) rebuilds it without the live ride solver. */
+  updateReplayWake(trail:{x:number;u:number;age:number;bank:number;speed:number}[],time:number,s:WaveSettings,grounded:boolean){
+   const last=trail[trail.length-1];if(!last){wake.update(undefined,time,s,effectWind);return;}
+   wake.update({...last,path:trail} as unknown as SurfMotion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded,lipSlide:0,surface:waterSurface});
+  },
   get superAirFeedback(){return superAirSlipstream.metrics;},
   get superAirBodyFeedback(){return superAirBody?.metrics;},
   set waterSurface(value:Parameters<typeof planingBoardContact>[5]){waterSurface=value;},
