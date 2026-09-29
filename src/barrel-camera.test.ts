@@ -35,7 +35,21 @@ test('deep cover brings the lens closer while following the beachward board line
   assert.ok(rig.position.distanceTo(new Vector3(rider.x*hand,rider.y,rider.z))<open-.6);
   assert.ok((rig.position.x-rider.x*hand)*hand<0,'still behind');
   assert.ok(rig.position.z>rider.z,'lens stays inside the open side');
-  assert.ok(rig.target.z>rider.z+.8,'looks along beachward drive');
+  // Leans toward the beachward drive but no longer aims 3.2 m down it: that swung the rider out of frame.
+  assert.ok(rig.target.z>rider.z+.2,'leans toward beachward drive');
+ }
+});
+
+test('the rider stays centre of frame when the board angles steeply across the face',()=>{
+ // Measured in game at Snapper: board heading ~50° shoreward and pitched down.
+ for(const hand of [-1,1])for(const aspect of [.55,1.19,16/9])for(const depth of [0,.96]){
+  const rider=new Vector3(8.4,1,39.1),rig=new BarrelCameraRig();
+  rig.update({rider,handedness:hand,aspect,forward:new Vector3(.59,-.35,.73),depth});
+  const camera=new PerspectiveCamera(rig.fov,aspect,.1,1000);camera.position.copy(rig.position);camera.lookAt(rig.target);camera.updateMatrixWorld();
+  for(const height of [.1,.9,1.6]){
+   const p=rider.clone().add(new Vector3(0,height,0));p.x*=hand;p.project(camera);
+   assert.ok(Math.abs(p.x)<.45&&Math.abs(p.y)<.8&&p.z<1,JSON.stringify({hand,aspect,depth,height,p}));
+  }
  }
 });
 

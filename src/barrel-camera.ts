@@ -8,14 +8,18 @@ export class BarrelCameraRig {
  private readonly sight=new Ray();
  private readonly a=new Vector3();private readonly b=new Vector3();private readonly c=new Vector3();private readonly hit=new Vector3();
  update({rider,handedness,aspect,forward,depth=0}:Pick<SurfCameraInput,'rider'|'handedness'|'aspect'>&{forward?:Vector3;depth?:number}){
-  // Stay about 2.8 m behind the board, below the roof, with just enough
-  // shoulder offset to see the opening beside the surfer. No entry easing.
+  // Stay about 2.8 m behind the rider along the tube, below the roof, with just
+  // enough shoulder offset to see the opening beside the surfer. No entry easing.
+  // Deep cover pulls the lens closer to the rider.
   const deep=Math.max(0,Math.min(1,(depth-.7)/.25)),distance=2.8-deep*1.0;
   const direction=forward?.clone().setY(0).normalize()??new Vector3(1,0,0);
-  // Stay on the open side of the back wall while looking along the actual
-  // beachward board line. Deep cover pulls the lens closer to the rider.
-  this.position.set((rider.x-direction.x*distance)*handedness,rider.y+1.15,rider.z+Math.max(.28,-direction.z*distance+.28));
-  this.target.set((rider.x+direction.x*3.2)*handedness,rider.y+.95,rider.z+direction.z*3.2+.18);
+  const along=direction.x<0?-1:1;
+  // The surfer is the subject: aim at the chest with a short lead toward the
+  // exit. Aiming 3.2 m down the board heading swung the rider out of frame
+  // whenever the board angled across the face, because the lens is held on the
+  // open side of the back wall and cannot follow that heading shoreward.
+  this.position.set((rider.x-along*distance)*handedness,rider.y+1.15,rider.z+.28);
+  this.target.set((rider.x+along*.9)*handedness,rider.y+.95,rider.z+.18+direction.z*.35);
   // Widen the lens on portrait screens instead of moving outside the tube.
   this.fov=Math.min(95,2*Math.atan(Math.tan((68+deep*16)*Math.PI/360)/Math.min(1,Math.max(.5,aspect)))*180/Math.PI);
  }
