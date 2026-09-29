@@ -1,0 +1,14 @@
+{
+  "source": "Pexels video 7425557 (slow motion, treated as 4x), GVHMR 6ec3ca3, tools/mocap/bake.ts",
+  "note": "Pipeline test clip, not foundation motion. Replace with Jesse's own footage.",
+  "clips": [
+    {
+      "name": "TopCarve",
+      "frames": 161,
+      "duration": 1.333,
+      "captureLegMetres": 0.765,
+      "maxPerFrameRotationDeg": 10.8,
+      "mirror": false
+    }
+  ]
+}
