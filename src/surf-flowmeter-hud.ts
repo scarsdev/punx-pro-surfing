@@ -30,7 +30,6 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  <g class="flow-ready-energy" aria-hidden="true">${Array.from({length:9},(_,i)=>`<g class="flow-wisp ${i%2?'flow-wisp-lagoon':'flow-wisp-sunset'}" style="--wisp-start:${i*40}deg;--wisp-duration:${3.4+(i%4)*.65}s;--wisp-delay:${-i*.37}s;--wisp-direction:${i%3?'normal':'reverse'}"><path class="flow-wisp-tail" d="M74 ${130+i*73}q36 -32 72 0t-8 27"/><path class="flow-wisp-core" d="M82 ${136+i*73}q30 -25 59 0"/><path class="flow-wisp-thread" d="M88 ${145+i*73}q23 -18 45 0"/><circle cx="145" cy="${130+i*73}" r="2.1"/></g>`).join('')}</g>
  <path d="M58 135V742" fill="none" stroke="#fff" stroke-width="4" opacity=".16" stroke-linecap="round"/>
  </g>
- <image class="flow-canoe-art" href="/assets/flowmeter-canoe.png" x="-155" y="0" width="530" height="880" preserveAspectRatio="none" aria-hidden="true"/>
  <g class="flow-orbits" fill="none" stroke="#9affec"><path d="M78 755C156 679 65 604 142 529S65 377 142 302 65 181 142 111" opacity=".36"/><path d="M142 755C64 679 155 604 78 529S155 377 78 302 155 181 78 111" opacity=".2"/><circle class="flow-mote" cx="80" cy="620" r="4" fill="#d5fff2"/><circle cx="143" cy="344" r="3" fill="#ffb4a0"/></g>
  <g class="flow-impact-effects" opacity="0" aria-hidden="true">
  <ellipse class="flow-impact-flash" cx="110" cy="440" rx="58" ry="75" fill="#d8fff2"/>
@@ -38,9 +37,11 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  <ellipse class="flow-shock-echo" cx="110" cy="440" rx="52" ry="68" fill="none" stroke="#ffad98" stroke-width="2"/>
  <g class="flow-impact-sparks" stroke="#ecfff8" stroke-linecap="round">${Array.from({length:16},(_,i)=>`<path transform="rotate(${i*22.5+7} 110 440)" d="M110 355v-14" stroke-width="${i%3===0?3:1.5}"/>`).join('')}</g>
  </g><ellipse class="flow-absorption" cx="110" cy="440" rx="45" ry="52" fill="none" stroke="#caffef" stroke-width="3" opacity="0"/><g class="flow-glints" fill="#eafff5"><circle cx="151" cy="91" r="2.4"/><circle cx="155" cy="91" r="5" fill="none" stroke="#eafff5" stroke-width=".8"/><circle cx="49" cy="780" r="1.8"/><circle cx="49" cy="780" r="4" fill="none" stroke="#eafff5" stroke-width=".7"/></g>
- </svg><div class="flow-caption"><span>FLOWMETER</span><strong>0%</strong><small>LAND AIR COMBOS TO CHARGE</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
+ 
+ <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></svg><div class="flow-caption"><span>FLOWMETER</span><strong>0%</strong><small>LAND AIR COMBOS TO CHARGE</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
  document.body.append(root);
  const flights=document.createElement('div');flights.id='flow-point-flights';document.body.append(flights);
+ const gaugeReach=root.querySelector('.flow-gauge-reach')!;let gaugeShown='';
  const fluid=root.querySelector('.flow-fluid')!,back=root.querySelector('.flow-fluid-back')!,foam=root.querySelector('.flow-foam')!;
  const value=root.querySelector('strong')!,hint=root.querySelector('small')!,announcement=root.querySelector('.flow-announcement')!;
  root.setAttribute('role','meter');root.setAttribute('aria-valuemin','0');
@@ -205,6 +206,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    if(ready&&!wasReady)announcement.textContent='Flowmeter full. Your next air will automatically be a Super Air.';
    if(!ready&&wasReady&&!drain.active)announcement.textContent='Flow spent. Land a combo of two or more air moves to charge again.';wasReady=ready;
    root.setAttribute('aria-valuemax',String(flow.capacity));root.setAttribute('aria-valuenow',String(flow.points));root.setAttribute('aria-valuetext',drain.active?'Super Air activated. Charge spent; gauge draining':flow.ready?'Full. Next air is a Super Air':`${Math.round(flow.ratio*100)} percent charged`);
+   const reach=`${(ratio*100).toFixed(1)} 200`;if(reach!==gaugeShown){gaugeShown=reach;gaugeReach.setAttribute('stroke-dasharray',reach);}
    const y=820-730*ratio,ripple=reduceMotion()?0:(4+impact*12)*Math.sin(time*(3.2+impact*4));
    const wave=`M49 ${y} Q78 ${y+ripple} 110 ${y} T171 ${y}`;
    fluid.setAttribute('d',wave+' V812 H49Z');foam.setAttribute('d',wave);

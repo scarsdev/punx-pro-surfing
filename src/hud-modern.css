@@ -1,0 +1,59 @@
+/* Modern HUD scheme (Shredders-style): no boxes or timber, text and gauges sit
+   on the scene with shadows that read on day, sunset and night water. One accent
+   (--hud-accent), angled toward the centre, kept off the rider and the line ahead.
+   Loaded last so it overrides the older component skins. */
+:root{--hud-accent:#ffe45c;--hud-ink:#10161a;--hud-shadow:0 1px 2px #000c,0 0 12px #0009}
+
+/* ── Flow gauge: a segmented arc hugging the left edge ─────────────────── */
+body #flowmeter-hud{--flow-max-width:200px;filter:none}
+body #flowmeter-hud .flow-orb>:not(defs):not(.flow-gauge),body #flowmeter-hud .flow-aura{display:none}
+body #flowmeter-hud .flow-orb{filter:none;opacity:1}
+.flow-gauge-track,.flow-gauge-lit{fill:none;stroke-width:26;stroke-dasharray:2.9 .8;stroke-linecap:butt}
+.flow-gauge-track{stroke:#ffffff2b;filter:drop-shadow(0 0 1px #0006)}
+.flow-gauge-lit{stroke:url(#flow-gauge-heat);filter:drop-shadow(0 0 5px #5ff6e099)}
+#flowmeter-hud[data-ready=true] .flow-gauge-lit{filter:drop-shadow(0 0 8px #ff8a4d) drop-shadow(0 0 16px #ff4d6d99);animation:flow-gauge-ready 1.1s ease-in-out infinite alternate}
+#flowmeter-hud[data-draining=true] .flow-gauge-lit{filter:drop-shadow(0 0 10px #ffb347)}
+@keyframes flow-gauge-ready{to{opacity:.72}}
+@media(prefers-reduced-motion:reduce){#flowmeter-hud .flow-gauge-lit{animation:none}}
+body #flowmeter-hud .flow-caption{margin-top:4px;align-items:flex-start;padding-left:18%;text-shadow:var(--hud-shadow)}
+body #flowmeter-hud .flow-caption>span{font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:var(--hud-accent)}
+body #flowmeter-hud .flow-caption strong{font:italic 900 30px/1 system-ui,sans-serif;color:#fff;text-shadow:var(--hud-shadow)}
+body #flowmeter-hud[data-ready=true] .flow-caption strong{font-size:16px;color:var(--hud-accent);text-shadow:var(--hud-shadow)}
+body #flowmeter-hud .flow-caption small{background:none;border:0;padding:0;color:#ffffffc7;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.1em}
+
+/* ── Combo: floating, angled in from the bottom-left ───────────────────── */
+body #surf-combo-hud{left:28px;bottom:max(28px,env(safe-area-inset-bottom));width:340px;padding:0;background:none;border:0;box-shadow:none;clip-path:none;
+ color:#fff;text-shadow:var(--hud-shadow);transform:perspective(900px) rotateY(12deg) rotateZ(-1.5deg);transform-origin:0 100%}
+body #surf-combo-hud::before,body #surf-combo-hud::after{content:none}
+body #surf-combo-hud .combo-heading{margin:0 0 2px;padding:0;min-height:0;background:none;color:var(--hud-accent);display:flex;align-items:center;gap:10px}
+body #surf-combo-hud .combo-heading>span{font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em}
+body #surf-combo-hud .combo-count{background:var(--hud-accent);color:var(--hud-ink);border:0;box-shadow:none;transform:none;padding:3px 7px;font:900 10px/1 system-ui,sans-serif;text-shadow:none}
+body #surf-combo-hud .combo-tally{min-height:0;padding-right:0;display:flex;align-items:baseline;gap:12px}
+body #surf-combo-hud .combo-points{font:italic 900 44px/1 system-ui,sans-serif;color:#fff;letter-spacing:-.01em;text-shadow:var(--hud-shadow)}
+body #surf-combo-hud[data-phase=idle] .combo-points{font-size:22px;letter-spacing:.04em;text-transform:uppercase}
+body #surf-combo-hud .combo-multiplier{position:static;width:auto;height:auto;display:inline;background:none;clip-path:none;transform:none;
+ color:var(--hud-accent);-webkit-text-stroke:0;font:italic 900 40px/1 system-ui,sans-serif;text-shadow:var(--hud-shadow)}
+body #surf-combo-hud .combo-track{height:8px;margin-top:6px;border:0;background:#ffffff33;box-shadow:none;transform:skewX(-20deg)}
+body #surf-combo-hud .combo-track i{background:var(--hud-accent);box-shadow:none}
+body #surf-combo-hud .combo-track span{display:none}
+body #surf-combo-hud .combo-footer{margin-top:7px;color:#ffffffd9;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+body #surf-combo-hud .combo-time{background:var(--hud-accent);color:var(--hud-ink);box-shadow:none;padding:2px 7px;font:900 11px/1.2 system-ui,sans-serif;text-shadow:none;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+body #surf-combo-hud[data-urgent=true]{--hud-accent:#ff7a4d}
+body #surf-combo-hud[data-phase=banked]{--hud-accent:#9cf1b0}
+body #surf-combo-hud[data-phase=broken]{--hud-accent:#ff3d6e}
+body #surf-combo-hud[data-phase=broken] .combo-points{opacity:.6}
+@media(max-width:650px){body #surf-combo-hud{left:12px;width:min(300px,calc(100vw - 24px));transform:rotateZ(-1.5deg)}}
+
+/* ── Last wave result: upper centre, clear of the combo and coaching ───── */
+body #previous-wave{left:50%;top:13vh;bottom:auto;width:auto;max-width:92vw;background:none;border:0;box-shadow:none;
+ transform:translateX(-50%) rotateZ(-1.5deg);align-items:flex-end;gap:26px;text-shadow:var(--hud-shadow)}
+body #previous-wave .previous-wave-brand{display:none}
+body #previous-wave .previous-wave-surfer,body #previous-wave .previous-wave-score{padding:0;border:0;max-width:none}
+body #previous-wave small{color:var(--hud-accent);font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em}
+body #previous-wave .previous-wave-surfer strong{font:italic 900 clamp(24px,3vw,38px)/1 system-ui,sans-serif;color:#fff}
+body #previous-wave .previous-wave-status{color:#ffffffc7;font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em}
+body #previous-wave .previous-wave-score b{font:italic 900 clamp(40px,4.5vw,58px)/1 system-ui,sans-serif;color:var(--hud-accent)}
+body #previous-wave .previous-wave-score span{color:var(--hud-accent);font:800 13px/1 system-ui,sans-serif}
+body #previous-wave .previous-wave-progress{height:4px;background:#ffffff33;transform:skewX(-20deg)}
+body #previous-wave .previous-wave-progress::after{background:var(--hud-accent)}
+body #previous-wave[data-phase=pending] .previous-wave-score b{color:#ffffffa6}

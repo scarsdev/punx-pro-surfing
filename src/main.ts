@@ -144,6 +144,7 @@ import {createWavePoolStage} from './wave-pool-stage';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
+import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
 const requestedMode=routeQuery.get('mode');
