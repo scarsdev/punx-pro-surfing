@@ -9,32 +9,65 @@ import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
 import {weatherSkyGLSL} from './weather-sky';
 import type {ClearwaterUniforms} from './clearwater-detail';
+// disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
+// original pin-point sun. followWave mirrors the sun with the wave so a low sun
+// or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
+const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
- morning:{sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1},
- midday:{sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1},
- afternoon:{sun:[.8,.18,.45],top:[.10,.19,.36],horizon:[1,.48,.20],cloud:[1,.67,.38],warmth:.8,key:0xffbc79,intensity:2.3,fill:0xbabddc,exposure:.95},
+ morning:{sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
+ midday:{sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
+ afternoon:{sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true},
+ moonlight:{sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
 };
 export type LightingPreset=keyof typeof lightingPresets;
 export function createLightingUniforms(){return {
  weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
- skySun:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},foamTint:{value:new THREE.Color(0xffffff)},
+ skySun:{value:new THREE.Vector3()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},foamTint:{value:new THREE.Color(0xffffff)},
 };}
-export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset){
- const p=lightingPresets[name];uniforms.skySun.value.fromArray(p.sun).normalize();
+export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1){
+ const p=lightingPresets[name];uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;uniforms.skySun.value.normalize();
+ uniforms.skyDisc.value.fromArray(p.disc);uniforms.skyDiscColor.value.fromArray(p.discColor);
  uniforms.foamTint.value.setHex(p.key);
  uniforms.skyTop.value.fromArray(p.top);uniforms.skyHorizon.value.fromArray(p.horizon);uniforms.skyCloud.value.fromArray(p.cloud);uniforms.skyWarmth.value=p.warmth;
 }
 const noise=`
 uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
 uniform float skyWarmth;
+uniform vec4 skyDisc; // angular radius (rad), glow, moon, horizon band
+uniform vec3 skyDiscColor;
 ${weatherSkyGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
+// Visible sun or moon, its glow, a warm band along the horizon beneath it and,
+// at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
+vec3 celestialRadiance(vec3 d){
+ if(skyDisc.x<=0.)return vec3(0.);
+ float r=skyDisc.x,a=acos(clamp(dot(d,skySun),-1.,1.));
+ vec3 flatD=normalize(vec3(d.x,0.,d.z)+vec3(1e-5,0.,0.)),flatS=normalize(vec3(skySun.x,0.,skySun.z)+vec3(1e-5,0.,0.));
+ float band=pow(max(dot(flatD,flatS),0.),5.)*exp(-max(d.y,0.)*12.)*skyDisc.w;
+ // Golden halo hugging the disc plus a broad warm bloom across the sky.
+ vec3 c=skyDiscColor*(skyDisc.y*(exp(-a/(r*2.2))*1.3+exp(-a/(r*16.))*.4)+band);
+ float disc=1.-smoothstep(r*.9,r,a);
+ if(disc>0.){
+  vec3 t=normalize(cross(skySun,vec3(0.,1.,0.))),b=cross(t,skySun);
+  vec2 q=vec2(dot(d,t),dot(d,b))/r;
+  float rim=sqrt(max(0.,1.-dot(q,q)));
+  vec3 face=skyDisc.z>.5
+   ?skyDiscColor*1.5*(1.-smoothstep(.42,.72,noise(q*2.3+4.))*.45-smoothstep(.55,.8,noise(q*6.1+9.))*.2)*(.8+.2*rim)
+   :mix(vec3(1.,.42,.08)*2.2,vec3(1.,.82,.5)*5.,pow(rim,.55));
+  c=mix(c,face,disc);
+ }
+ if(skyDisc.z>.5){
+  vec2 cell=floor(d.xz/(d.y+.35)*170.);float s=hash(cell);
+  c+=vec3(.8,.86,1.)*step(.9965,s)*smoothstep(.02,.22,d.y)*(.55+.45*sin(weatherTime*2.3+s*91.));
+ }
+ return c*smoothstep(-.003,.004,d.y);
+}
 vec3 skyRadiance(vec3 d){
  float h=max(d.y,0.);
- vec3 c=mix(skyHorizon,skyTop,pow(h,.45));
- if(weatherSky.x>.5){float mu=max(dot(d,skySun),0.);return weatherSkyRadiance(d,c+skyCloud*weatherSun*(pow(mu,900.)*2.+pow(mu,12.)*skyWarmth*.35));}
+ vec3 c=mix(skyHorizon,skyTop,pow(h,.45))+celestialRadiance(d);
+ if(weatherSky.x>.5){float mu=max(dot(d,skySun),0.),pin=skyDisc.x>0.?0.:1.;return weatherSkyRadiance(d,c+skyCloud*weatherSun*pin*(pow(mu,900.)*2.+pow(mu,12.)*skyWarmth*.35));}
  vec2 p=d.xz/max(.12,d.y+.18)*2.;
  float field=fbm(p)+.12*noise(p*8.1);
  float cloud=smoothstep(.48,.69,field)*smoothstep(0.,.1,d.y);
@@ -42,7 +75,9 @@ vec3 skyRadiance(vec3 d){
  c=mix(c,cloudColor,cloud);
  float alignment=max(dot(d,skySun),0.);
  float sun=pow(alignment,900.);
- return c+(sun*2.+pow(alignment,12.)*skyWarmth*.35)*skyCloud;
+ // A preset with its own disc replaces the pin-point sun and its halo.
+ float pin=skyDisc.x>0.?0.:1.;
+ return c+(sun*2.*pin+pow(alignment,12.)*skyWarmth*.35*pin)*skyCloud;
 }
 `;
 export function createSky(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms){

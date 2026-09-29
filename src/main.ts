@@ -367,6 +367,7 @@ handednessControl.querySelector('select')!.addEventListener('change',e=>{
  waveWorld.scale.x=next;
  camera.position.x*=-1;orbit.target.x*=-1;droneAnchorX*=-1;
  handedness=next;followReady=false;surfCamera.reset();gameCamera.reset();orbit.update();
+ applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset); // a low sun/moon follows the wave
  updateStanceHint();
  updateWave();
 });
@@ -673,20 +674,21 @@ const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
 const finishHud=createRideFinishHud(()=>{if(careerSession&&heat.finished){sessionDesk?.open(true);return;}if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
- setSkyLighting(lighting,name);const p=lightingPresets[name],conditions=weatherConditions;
+ setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
- breakEnvironment.setPhotoLighting(conditions.dark);
+ breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
  lighting.weatherSun.value=conditions.sun;
  lighting.weatherWind.value.set(...weatherWind(weatherSelection));
  for(const option of Array.from(windControl.querySelector('select')!.options)){if(option.value!=='calm')option.text=option.text.replace(/^\d+ kn/,`${weatherConditions.knots||WEATHER_PRESETS[weatherSelection.preset].knots} kn`);}
  light.position.copy(lighting.skySun.value).multiplyScalar(100);light.color.setHex(p.key);light.intensity=p.intensity*conditions.sun;
  shadowSun.position.copy(light.position);shadowSun.color.copy(light.color);shadowSun.intensity=light.intensity;
  // Cloud cover removes the direct key, but still illuminates the rider from a broad sky.
- fill.intensity=(enhancedLighting?.75:1.2)*conditions.diffuseFill;scene.environmentIntensity=(enhancedLighting?.8:1)*conditions.fill;
+ fill.intensity=(enhancedLighting?.75:1.2)*conditions.diffuseFill*(1-.55*p.night);scene.environmentIntensity=(enhancedLighting?.8:1)*conditions.fill*(1-.6*p.night);
  fill.color.setHex(p.fill).lerp(new THREE.Color(0xd7dce0),conditions.dark);
  fill.groundColor.setHex(0x29777a).lerp(new THREE.Color(0x78807f),conditions.dark);
  renderer.toneMappingExposure=p.exposure*conditions.exposure;
- weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark);weatherFog.density=conditions.haze;
+ weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
+ if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset hazeweatherFog.density=conditions.haze;
  foamMaterial.color.setHex(p.key);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
  crestSpray.mesh.material.uniforms.tint.value.setHex(p.key);
@@ -697,10 +699,13 @@ function applyLighting(name:LightingPreset){
  scene.environment=next.texture;environment?.dispose();environment=next;generator.dispose();
 }
 const lightingControl=document.createElement('label');
-lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="afternoon">Afternoon Glow</option></select>';
+lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="afternoon">Afternoon Glow</option><option value="moonlight">Moonlight</option></select>';
 document.getElementById('surface')!.parentElement!.before(lightingControl);
 lightingControl.querySelector('select')!.addEventListener('change',e=>applyLighting((e.target as HTMLSelectElement).value as LightingPreset));
-applyLighting('midday');
+// ?lighting=afternoon|moonlight lets a special stage open at sunset or by moonlight.
+const routeLighting=routeQuery.get('lighting');
+if(routeLighting&&routeLighting in lightingPresets)(document.getElementById('lighting') as HTMLSelectElement).value=routeLighting;
+applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset);
 function setWeather(next:WeatherSelection){
  weatherSelection=sanitizeWeather(next);weatherConditions=resolveWeather(weatherSelection);windPreset=weatherConditions.wind;
  windControl.querySelector('select')!.value=windPreset;

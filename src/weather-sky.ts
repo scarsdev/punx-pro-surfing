@@ -10,7 +10,8 @@ float wxFbm(vec2 p){float sum=0.,weight=.53;mat2 turn=mat2(.8,-.6,.6,.8);for(int
 vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
  if(weatherSky.x<.5)return clearSky;
  float cover=weatherSky.y,dark=weatherSky.z;
- vec3 horizon=mix(vec3(.57,.69,.77),vec3(.14,.19,.23),dark);
+ // Daylight haze meets the sea; a sunset or night preset (own disc) hazes to its own horizon.
+ vec3 horizon=mix(mix(vec3(.57,.69,.77),skyHorizon,skyDisc.x>0.?1.:0.),vec3(.14,.19,.23),dark);
  vec3 sky=mix(clearSky,mix(horizon,horizon*.62,pow(max(d.y,0.),.45)),dark*.66);
  if(cover<.001)return sky;
  // Intersect two high cloud decks; a compressed horizon prevents unstable
@@ -27,6 +28,12 @@ vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
  float density=smoothstep(threshold-.04,threshold+.23,field);
  vec3 shade=mix(vec3(.47,.56,.62),vec3(.055,.085,.12),dark);
  vec3 lit=mix(vec3(.96,.98,1.),vec3(.29,.34,.39),dark);
+ // Sunset clouds glow gold with dark crimson bellies; moonlit clouds stay dim.
+ if(skyDisc.x>0.){
+  float moon=step(.5,skyDisc.z);
+  shade=mix(shade,mix(vec3(.16,.035,.05),vec3(.012,.016,.03),moon),1.-dark*.5);
+  lit=mix(lit,mix(skyCloud*.85,vec3(.09,.11,.16),moon),1.-dark*.5);
+ }
  float sunEdge=pow(max(dot(d,skySun),0.),12.)*(1.-density);
  vec3 cloudLight=mix(lit,shade,density*.82)+skyCloud*sunEdge*.24*weatherSun;
  sky=mix(sky,cloudLight,cloud);
