@@ -304,7 +304,10 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // A successful landing may pierce the lip with its rail or tail, but a
  // normal face catch is not a lip hit. Record a real swept mesh intersection
  // near touchdown; assistance and trick choice do not decide this event.
- if(relativeUp<0&&a.height<1.5&&!a.lipCrossing&&airTrickReady(a.trick)){
+ // Record the crossing even while a trick is still being caught: a late catch
+ // (~0.1 s to face) passes through the lip first. Only a successful landing
+ // below ever turns it into a pierce, so the catch still gates the reward.
+ if(relativeUp<0&&a.height<1.5&&!a.lipCrossing){
   const crossing=sweptBoardLipCrossing(old,next,oldRotation,rotation,time,dt,s);
   if(crossing)a.lipCrossing={position:crossing.position.toArray() as Vec,normal:crossing.normal.toArray() as Vec,u:crossing.u,flightTime:a.flightTime-dt*(1-crossing.fraction)};
  }
