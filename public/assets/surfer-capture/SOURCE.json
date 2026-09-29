@@ -1,14 +1,25 @@
 {
-  "source": "Pexels video 7425557 (slow motion, treated as 4x), GVHMR 6ec3ca3, tools/mocap/bake.ts",
-  "note": "Pipeline test clip, not foundation motion. Replace with Jesse's own footage.",
+  "source": "Pro clip 'bottom turn only.mp4' (BreakwaterOPUS/footage, shot 07-bottom-turn), GVHMR 6ec3ca3 static-cam + track_surfer v2, tools/mocap/bake.ts",
+  "segments": [
+    {
+      "name": "BottomTurn",
+      "shot": "07-bottom-turn",
+      "start": 0,
+      "end": 40,
+      "levelFeet": true,
+      "mirror": false
+    }
+  ],
+  "note": "Only clip kept from the 29 Sep v2 capture review: TopCarve/PowerCarve/Trim/Wipeout/TakeOff captures looked worse than authored (leg fold in spray, hunched trim, standing take-off, feet-pinned wipeout). Rider is regular stance (no mirror). Frames after 40 dropped: GVHMR swaps left/right legs at frame 42.",
   "clips": [
     {
-      "name": "TopCarve",
-      "frames": 161,
-      "duration": 1.333,
-      "captureLegMetres": 0.765,
-      "maxPerFrameRotationDeg": 10.8,
-      "mirror": false
+      "name": "BottomTurn",
+      "frames": 41,
+      "duration": 1.667,
+      "captureLegMetres": 0.716,
+      "maxPerFrameRotationDeg": 23.3,
+      "mirror": false,
+      "levelFeet": true
     }
   ]
 }
