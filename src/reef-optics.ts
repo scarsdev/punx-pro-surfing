@@ -98,6 +98,8 @@ export const reefOpticsFragment=`
     // Shallow coral returns more blue daylight across the flat water; relief
     // and the actual seabed depth keep the shelf and deeper channels legible.
     if(coralBottom)reefWater+=vec3(.007,.10,.20)*reefShallows*(.82+.18*relief);
+    // Seabed light is authored for daylight; moonlight (skyDisc.z) keeps only a faint blue return.
+    reefWater*=skyDisc.x>0.&&skyDisc.z>.5?.14:1.;
     // Broaden reflected cloud detail over visible shallows. Sharp procedural
     // cloud contours otherwise read as oily rings painted onto the bottom.
     vec3 shallowReflection=mix(reflected,mix(skyHorizon,skyTop,.48),.58);

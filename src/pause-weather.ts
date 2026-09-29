@@ -1,5 +1,7 @@
 import {WEATHER_PRESETS,CLOUD_OPTIONS,WIND_OPTIONS,resolveWeather,type WeatherSelection,type WeatherPreset,type CloudChoice,type WindChoice} from './weather';
-export interface PauseWeatherControl {get:()=>WeatherSelection;set:(next:WeatherSelection)=>void}
+export const TIME_OF_DAY_OPTIONS=[['morning','Morning'],['midday','Midday'],['afternoon','Sunset'],['moonlight','Moonlight']] as const;
+export type TimeOfDay=typeof TIME_OF_DAY_OPTIONS[number][0];
+export interface PauseWeatherControl {get:()=>WeatherSelection;set:(next:WeatherSelection)=>void;timeOfDay?:{get:()=>TimeOfDay;set:(next:TimeOfDay)=>void}}
 const icons={
  bluebird:'<circle cx="24" cy="24" r="8"/><path d="M24 3v7m0 28v7M3 24h7m28 0h7M9 9l5 5m20 20 5 5M9 39l5-5m20-20 5-5"/>',
  windy:'<path d="M5 16h26c10 0 10-12 3-12M5 25h33c9 0 9 12 2 12M5 34h18c8 0 8 10 2 10"/>',
@@ -10,7 +12,7 @@ const icons={
 } as const;
 export function createPauseWeather(control:PauseWeatherControl){
  const root=document.createElement('section');root.className='pause-weather';
- root.innerHTML='<button type="button" class="pause-weather-toggle" id="pause-weather-toggle" aria-expanded="false" aria-controls="pause-weather-panel"><span>WEATHER & SKY</span><b></b><i aria-hidden="true">＋</i></button><div id="pause-weather-panel" hidden><div class="pause-weather-grid" role="group" aria-label="Weather presets"></div><div class="pause-weather-overrides"><h3>PROCEDURAL CLOUDS</h3><div class="pause-cloud-options" role="group" aria-label="Procedural clouds"></div><h3>WIND DIRECTION</h3><div class="pause-wind-options" role="group" aria-label="Wind direction"></div></div><p class="pause-weather-status" role="status"></p><p class="pause-weather-note">Changes apply immediately and are saved for your next session.</p></div>';
+ root.innerHTML='<button type="button" class="pause-weather-toggle" id="pause-weather-toggle" aria-expanded="false" aria-controls="pause-weather-panel"><span>WEATHER & SKY</span><b></b><i aria-hidden="true">＋</i></button><div id="pause-weather-panel" hidden><div class="pause-weather-grid" role="group" aria-label="Weather presets"></div><div class="pause-weather-overrides"><h3 class="pause-time-title">TIME OF DAY</h3><div class="pause-time-options" role="group" aria-label="Time of day"></div><h3>PROCEDURAL CLOUDS</h3><div class="pause-cloud-options" role="group" aria-label="Procedural clouds"></div><h3>WIND DIRECTION</h3><div class="pause-wind-options" role="group" aria-label="Wind direction"></div></div><p class="pause-weather-status" role="status"></p><p class="pause-weather-note">Changes apply immediately and are saved for your next session.</p></div>';
  const toggle=root.querySelector<HTMLButtonElement>('#pause-weather-toggle')!,panel=root.querySelector<HTMLElement>('#pause-weather-panel')!;
  toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));toggle.querySelector('i')!.textContent=panel.hidden?'＋':'−';};
  for(const [id,preset] of Object.entries(WEATHER_PRESETS)){
@@ -23,12 +25,18 @@ export function createPauseWeather(control:PauseWeatherControl){
    button.onclick=()=>{const value=control.get();control.set(field==='clouds'?{...value,clouds:id as CloudChoice}:{...value,wind:id as WindChoice});refresh();};root.querySelector(selector)!.append(button);}
  }
  addOptions(CLOUD_OPTIONS,'.pause-cloud-options','clouds');addOptions(WIND_OPTIONS,'.pause-wind-options','wind');
+ const time=control.timeOfDay;
+ if(time)for(const [id,label] of TIME_OF_DAY_OPTIONS){const button=document.createElement('button');button.type='button';button.dataset.time=id;button.textContent=label;
+  button.onclick=()=>{time.set(id);refresh();};root.querySelector('.pause-time-options')!.append(button);}
+ else{root.querySelector('.pause-time-title')!.remove();root.querySelector('.pause-time-options')!.remove();}
  function refresh(){
   const selection=control.get(),p=resolveWeather(selection);toggle.querySelector('b')!.textContent=p.label.toUpperCase();
   root.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.weather===selection.preset)));
+  const timeOfDay=time?.get();root.querySelectorAll<HTMLButtonElement>('[data-time]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.time===timeOfDay)));
   for(const field of ['clouds','wind'] as const)root.querySelectorAll<HTMLButtonElement>(`[data-${field}]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[field]===selection[field])));
   const wind=WIND_OPTIONS.find(([id])=>id===p.wind)![1],cloud=CLOUD_OPTIONS.find(([id])=>id===p.clouds)![1];
-  root.querySelector('.pause-weather-status')!.textContent=`${wind} · ${p.knots} kn / ${cloud} sky / ${p.rain===0?'Dry':p.rain<.6?'Steady rain':'Heavy rain'}`;
+  const timeLabel=TIME_OF_DAY_OPTIONS.find(([id])=>id===timeOfDay)?.[1];
+  root.querySelector('.pause-weather-status')!.textContent=`${timeLabel?timeLabel+' / ':''}${wind} · ${p.knots} kn / ${cloud} sky / ${p.rain===0?'Dry':p.rain<.6?'Steady rain':'Heavy rain'}`;
   Object.assign(root.dataset,{preset:p.preset,clouds:p.clouds,wind:p.wind,knots:String(p.knots),rain:String(p.rain)});
  }
  refresh();return {root,refresh};

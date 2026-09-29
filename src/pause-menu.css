@@ -67,7 +67,7 @@
 .pause-weather-grid button[aria-pressed=true] .weather-selected{display:block}
 .pause-weather-overrides{margin-top:18px}
 .pause-weather-overrides h3{margin:16px 0 8px;color:var(--acid);font-size:10px;letter-spacing:2px}
-.pause-cloud-options,.pause-wind-options{display:flex;flex-wrap:wrap;gap:6px}
+.pause-time-options,.pause-cloud-options,.pause-wind-options{display:flex;flex-wrap:wrap;gap:6px}
 .pause-weather-overrides button{flex:1 1 60px;min-height:40px;padding:8px;border:1px solid #718b8580;background:#0e2731;color:var(--ink);font:700 11px Arial;cursor:pointer}
 .pause-weather-overrides button[aria-pressed=true]{background:var(--acid);color:#142219;border-color:var(--acid)}
 .pause-weather button[data-pause-selected=true],.pause-weather button:focus-visible{outline:2px solid var(--acid);outline-offset:2px;background-color:#365148}
