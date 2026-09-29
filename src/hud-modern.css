@@ -110,3 +110,33 @@ body #surf-score-hud .trick-next{background:none;border:0;border-radius:0;paddin
 body #surf-score-hud .trick-next span{color:var(--hud-accent);font:800 10px/1 system-ui,sans-serif;letter-spacing:.14em}
 body #surf-score-hud .trick-next strong{color:#fff;font:italic 800 14px/1.1 system-ui,sans-serif}
 body #surf-score-hud .trick-next b{color:var(--hud-accent);text-shadow:var(--hud-shadow);-webkit-text-stroke:0}
+
+/* ── Combo chain: Shredders-style stacked trick list ───────────────────────
+   One slanted bar per move, newest at the bottom, older ones fading. Sits right
+   of the rider, low, instead of spelling "A + B + C" across the bottom centre. */
+body #surf-combo-chain{left:calc(50% + min(11vw,190px));right:auto;bottom:max(210px,29vh);width:min(360px,34vw);transform:perspective(900px) rotateY(-14deg) rotateZ(-2deg);transform-origin:0 100%;text-align:left}
+body #surf-combo-chain .combo-chain-caption{display:block;margin:0 0 6px;padding:0;background:none;border:0;box-shadow:none;color:var(--hud-accent);font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-shadow:var(--hud-shadow)}
+body #surf-combo-chain .combo-chain-caption::after,body #surf-combo-chain .combo-chain-moves::before,body #surf-combo-chain .combo-chain-moves::after{content:none}
+body #surf-combo-chain .combo-chain-moves{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:0;padding:0;filter:none;perspective:none}
+body #surf-combo-chain .combo-link-entry{--bar:var(--hud-accent);display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 22px 6px;transform:none;background:var(--bar);
+ clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+body #surf-combo-chain .combo-link-entry:nth-last-child(n+6){display:none}
+body #surf-combo-chain .combo-link-entry:nth-last-child(n+3){opacity:.55}
+body #surf-combo-chain .combo-link-entry::before,body #surf-combo-chain .combo-link-word-wrap::before,body #surf-combo-chain .combo-link-name::after,
+body #surf-combo-chain .combo-link-plus,body #surf-combo-chain .combo-burst,body #surf-combo-chain .combo-merge-ghost{display:none}
+body #surf-combo-chain .combo-link-word-wrap{padding:0;color:var(--hud-ink)}
+body #surf-combo-chain .combo-link-name{max-width:none;font:italic 900 17px/1.1 system-ui,sans-serif;letter-spacing:.02em;color:var(--hud-ink);-webkit-text-stroke:0;text-shadow:none}
+body #surf-combo-chain .combo-link-exponent{top:-.45em;color:var(--hud-ink);font:900 .6em/0 system-ui,sans-serif;-webkit-text-stroke:0;text-shadow:none}
+body #surf-combo-chain .combo-link-stack{position:static;order:-1;padding:2px 6px;background:var(--hud-ink);color:var(--hud-accent);border:0;box-shadow:none;transform:none;font:900 10px/1.2 system-ui,sans-serif;text-shadow:none}
+body #surf-combo-chain[data-phase=banked]{--hud-accent:#9cf1b0}
+body #surf-combo-chain[data-phase=broken]{--hud-accent:#ff3d6e}
+body #surf-combo-chain[data-phase=broken] .combo-link-name{color:#fff}
+body #surf-combo-chain .combo-link-entry *{animation:none!important}
+body #surf-combo-chain[data-paused=false] .combo-link-entry.is-new{animation:hud-bar-in .32s cubic-bezier(.2,.8,.2,1) both}
+body #surf-combo-chain .combo-link-entry.is-merged{--bar:#fff}
+@keyframes hud-bar-in{from{opacity:0;transform:translateX(28px)}}
+@media(prefers-reduced-motion:reduce){body #surf-combo-chain .combo-link-entry{animation:none!important}}
+@media(max-width:700px){body #surf-combo-chain{left:16px;right:16px;width:auto;bottom:150px;transform:rotateZ(-1.5deg)}}
+/* Outranks the older body:has(#aerial-hud…) #surf-combo-chain placement so the list stays put during airs. */
+body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:calc(50% + min(11vw,190px));right:auto;bottom:max(210px,29vh);width:min(360px,34vw);transform:perspective(900px) rotateY(-14deg) rotateZ(-2deg)}
+@media(max-width:700px){body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:16px;right:16px;width:auto;bottom:150px;transform:rotateZ(-1.5deg)}}
