@@ -2,6 +2,7 @@
  * Bake captured motion onto the driver rig.
  *   node --import tsx tools/mocap/bake.ts <capture.json> <out-dir> <segments.json>
  * segments.json: [{"name":"Trim","start":0,"end":90,"mirror":false,"loop":true}]
+ * ("levelFeet":true removes board pitch — use for carves on a steep face)
  * (start/end are capture frame indices). Writes <out-dir>/clips.json (three.js
  * AnimationClip JSON) and <out-dir>/report.json.
  */
@@ -12,16 +13,16 @@ import {createRetargeter,loadCapture,smoothJoints,toFeetFrame,mirrorFrames,captu
 
 const [capturePath,outDir,segmentsPath]=process.argv.slice(2);
 const capture=JSON.parse(readFileSync(capturePath,'utf8'));
-const segments:{name:string;start:number;end:number;mirror?:boolean;loop?:boolean;reference?:string}[]=JSON.parse(readFileSync(segmentsPath,'utf8'));
+const segments:{name:string;start:number;end:number;mirror?:boolean;loop?:boolean;levelFeet?:boolean;reference?:string}[]=JSON.parse(readFileSync(segmentsPath,'utf8'));
 const {model,clips}=await loadDriver();
 const clip=(n:string)=>clips.find(c=>c.name===n)!;
-const joints=toFeetFrame(smoothJoints(loadCapture(capture),1.2));
+const smoothed=smoothJoints(loadCapture(capture),1.2),gravityFeet=toFeetFrame(smoothed),levelFeet=toFeetFrame(smoothed,4,true);
 mkdirSync(outDir,{recursive:true});
 const out:T.AnimationClip[]=[],report:any[]=[];
 for(const seg of segments){
  const reference=samplePose(model,clip(seg.reference??'Trim'),0);
  const r=createRetargeter(model,reference);
- let frames=joints.slice(seg.start,seg.end+1);if(seg.mirror)frames=mirrorFrames(frames);
+ let frames=(seg.levelFeet?levelFeet:gravityFeet).slice(seg.start,seg.end+1);if(seg.mirror)frames=mirrorFrames(frames);
  const leg=frames.map(captureLegLength).sort((a,b)=>a-b)[Math.floor(frames.length/2)];
  let poses:Pose[]=frames.map(j=>r.solve(j,leg));
  if(seg.loop&&poses.length>8){
@@ -32,7 +33,7 @@ for(const seg of segments){
  }
  const c=posesToClip(seg.name,poses,capture.fps);out.push(c);
  let maxStep=0;for(let i=1;i<poses.length;i++)for(const [k,v] of poses[i])maxStep=Math.max(maxStep,v.q.angleTo(poses[i-1].get(k)!.q));
- report.push({name:seg.name,frames:poses.length,duration:+c.duration.toFixed(3),captureLegMetres:+leg.toFixed(3),maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),mirror:!!seg.mirror});
+ report.push({name:seg.name,frames:poses.length,duration:+c.duration.toFixed(3),captureLegMetres:+leg.toFixed(3),maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),mirror:!!seg.mirror,levelFeet:!!seg.levelFeet});
 }
 writeFileSync(outDir+'/clips.json',JSON.stringify({clips:out.map(c=>T.AnimationClip.toJSON(c))}));
 writeFileSync(outDir+'/report.json',JSON.stringify(report,null,2));

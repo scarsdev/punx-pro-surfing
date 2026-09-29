@@ -31,15 +31,18 @@ export function smoothJoints(frames:T.Vector3[][],sigma=1.2){
 
 /** Express every frame relative to the feet: origin between the ankles, x from the
  * right ankle to the left ankle (horizontal), y up, z = facing. The driver's Trim
- * pose uses the same convention (left foot at +x, facing +z). */
-export function toFeetFrame(frames:T.Vector3[][],smoothFrame=4){
- const raw=frames.map(j=>{const x=j[SMPL.lAnkle].clone().sub(j[SMPL.rAnkle]);x.y=0;return x.lengthSq()>1e-8?x.normalize():new T.Vector3(1,0,0);});
+ * pose uses the same convention (left foot at +x, facing +z).
+ * levelFeet: take x along the real ankle line (not flattened), removing board pitch so
+ * both feet sit level, as on the authored board. Needed for carves on a steep face,
+ * where gravity-up leaves the front foot far above the back foot; body lean is kept. */
+export function toFeetFrame(frames:T.Vector3[][],smoothFrame=4,levelFeet=false){
+ const raw=frames.map(j=>{const x=j[SMPL.lAnkle].clone().sub(j[SMPL.rAnkle]);if(!levelFeet)x.y=0;return x.lengthSq()>1e-8?x.normalize():new T.Vector3(1,0,0);});
  // Smooth the heading so foot jitter does not rotate the whole body.
  const xs=raw.map((_,f)=>{const s=new T.Vector3();for(let k=-smoothFrame;k<=smoothFrame;k++)s.add(raw[Math.min(raw.length-1,Math.max(0,f+k))]);return s.normalize();});
  return frames.map((j,f)=>{
-  const x=xs[f],z=new T.Vector3().crossVectors(x,UP).normalize();
+  const x=xs[f],y=UP.clone().addScaledVector(x,-UP.dot(x)).normalize(),z=new T.Vector3().crossVectors(x,y).normalize();
   const origin=j[SMPL.lAnkle].clone().add(j[SMPL.rAnkle]).multiplyScalar(.5);
-  const inv=new T.Matrix4().makeBasis(x,UP,z).invert();
+  const inv=new T.Matrix4().makeBasis(x,y,z).invert();
   return j.map(p=>p.clone().sub(origin).applyMatrix4(inv));
  });
 }

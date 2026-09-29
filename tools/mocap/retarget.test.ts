@@ -32,3 +32,14 @@ test('retarget reproduces authored poses (limb directions within 3°, pelvis wit
   void dirs;
  }
 });
+test('levelFeet removes board pitch: ankles level, body tilted with the board',()=>{
+ // A rider on a board pitched 50° nose-up: the ankle line climbs, the body stays perpendicular to it.
+ const pitch=T.MathUtils.degToRad(50),rot=new T.Matrix4().makeRotationZ(pitch);
+ const joints=Array.from({length:22},()=>new T.Vector3(0,1,0));
+ joints[7]=new T.Vector3(.3,0,0);joints[8]=new T.Vector3(-.3,0,0);joints[0]=new T.Vector3(0,.9,0);
+ const tilted=joints.map(p=>p.clone().applyMatrix4(rot));
+ const [gravity]=toFeetFrame([tilted],0),[level]=toFeetFrame([tilted],0,true);
+ assert.ok(Math.abs(gravity[7].y-gravity[8].y)>.4,'gravity frame keeps the pitch');
+ assert.ok(Math.abs(level[7].y-level[8].y)<1e-6,'level frame puts both ankles at the same height');
+ assert.ok(level[0].distanceTo(new T.Vector3(0,.9,0))<1e-6,'pelvis is back above the feet');
+});

@@ -10,3 +10,5 @@ artifacts/
 # User-uploaded media is large and machine-local; the manifest (assignments) is tracked
 public/audio/user-library/*
 !public/audio/user-library/manifest.json
+# Local mocap bake outputs (tools/mocap/bake.ts, preview.html ?clips=)
+tools/mocap/_out/
