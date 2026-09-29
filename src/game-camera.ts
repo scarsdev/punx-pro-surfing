@@ -84,8 +84,9 @@ export class GameCameraRig {
    // Flies the shoreline 2 m above the water, keeping pace just behind the
    // rider and filming the ride side-on from the beach side.
    this.desiredPosition.set((rider.x-8)*h,Math.max(input.shoulder.y,0)+2,input.shore.z-6);
-   // Zoom like the beach view so the wave, not open water, fills the frame.
-   const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
+   // Zoom right in on the surfer (about 7 m of frame, wider on portrait);
+   // the air-framing pass below still widens the lens for airs.
+   const halfFrame=Math.max(3.5,height*.8,3/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,.2,65);
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
