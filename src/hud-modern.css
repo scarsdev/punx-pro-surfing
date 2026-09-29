@@ -8,6 +8,7 @@
 body #flowmeter-hud{--flow-max-width:200px;filter:none}
 body #flowmeter-hud .flow-orb>:not(defs):not(.flow-gauge),body #flowmeter-hud .flow-aura{display:none}
 body #flowmeter-hud .flow-orb{filter:none;opacity:1}
+.flow-gauge-bed{fill:none;stroke:#00000038;stroke-width:30;stroke-dasharray:2.9 .8;stroke-linecap:butt}
 .flow-gauge-track,.flow-gauge-lit{fill:none;stroke-width:26;stroke-dasharray:2.9 .8;stroke-linecap:butt}
 .flow-gauge-track{stroke:#ffffff2b;filter:drop-shadow(0 0 1px #0006)}
 .flow-gauge-lit{stroke:url(#flow-gauge-heat);filter:drop-shadow(0 0 5px #5ff6e099)}
@@ -69,3 +70,8 @@ body #game-pause-menu{display:none}
   width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#00000059;color:#fff;font:900 0/0 system-ui,sans-serif;box-shadow:none}
  body #game-pause-menu::before{content:'Ⅱ';font-size:18px;line-height:1;text-shadow:var(--hud-shadow)}
 }
+
+/* Tube risk: a slim lane inside the flow arc, same curve (see surf-tube-hud.ts). */
+body #barrel-depth-gauge .depth-halo{stroke-width:30;opacity:.45;filter:blur(8px)}
+body #barrel-depth-gauge .depth-ribbon{stroke-width:12;opacity:.85;filter:blur(2px)}
+body #barrel-depth-gauge .depth-edge{stroke-width:2}

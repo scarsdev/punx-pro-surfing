@@ -15,8 +15,16 @@ export function createTubeDisciplineHud(root:HTMLElement){
  gauge.setAttribute('aria-valuemin','0');gauge.setAttribute('aria-valuemax','100');
  // The same smooth outline drives the exterior mask, light and depth marker.
  // Clip the entire effect AFTER blurring, so no glow can enter the canoe.
- const edge=(y:number)=>110+93*Math.pow(Math.max(0,Math.sin(Math.PI*y/880)),.76);
- const outline=Array.from({length:89},(_,i)=>`${i?'L':'M'}${edge(i*10).toFixed(2)} ${i*10}`).join(' ');
+ // Follow the flow gauge's arc (M160 812C42 640 42 240 160 70 in the shared
+ // 220-wide units): sample the Bezier once, then read its x at any height.
+ const arcSamples=Array.from({length:201},(_,i)=>{const t=i/200,u=1-t;
+  return {x:u*u*u*160+3*u*u*t*42+3*u*t*t*42+t*t*t*160,y:u*u*u*812+3*u*u*t*640+3*u*t*t*240+t*t*t*70};}).reverse();
+ const arcX=(y:number)=>{const c=Math.min(812,Math.max(70,y));let i=arcSamples.findIndex(p=>p.y>=c);if(i<=0)return arcSamples[0].x;
+  const a=arcSamples[i-1],b=arcSamples[i];return a.x+(b.x-a.x)*(c-a.y)/Math.max(1e-6,b.y-a.y);};
+ // The risk lane sits just inside the arc's concave side; clip at the segments' outer edge.
+ const inset=30,edge=(y:number)=>arcX(y)+14;
+ const lane=Array.from({length:75},(_,i)=>`${i?'L':'M'}${arcX(70+i*10).toFixed(2)} ${70+i*10}`).join(' ');
+ const outline=`M${edge(0).toFixed(2)} 0 `+Array.from({length:89},(_,i)=>`L${edge(i*10).toFixed(2)} ${i*10}`).join(' ');
  gauge.innerHTML=`<svg class="depth-light" viewBox="0 0 300 880" preserveAspectRatio="none" aria-hidden="true">
   <defs>
    <linearGradient id="depth-spectrum" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="860">
@@ -29,10 +37,10 @@ export function createTubeDisciplineHud(root:HTMLElement){
   </defs>
   <g clip-path="url(#depth-exterior)">
    <g class="depth-radiance" fill="none" stroke="url(#depth-spectrum)">
-    <path class="depth-halo" d="${outline}" transform="translate(18 0)"/>
-    <path class="depth-ribbon" d="${outline}" transform="translate(14 0)"/>
-    <path class="depth-edge" d="${outline}" transform="translate(6 0)"/>
-    <path class="depth-trace" d="${outline}" transform="translate(42 0)"/>
+    <path class="depth-halo" d="${lane}" transform="translate(${inset} 0)"/>
+    <path class="depth-ribbon" d="${lane}" transform="translate(${inset} 0)"/>
+    <path class="depth-edge" d="${lane}" transform="translate(${inset-6} 0)"/>
+    <path class="depth-trace" d="${lane}" transform="translate(${inset+12} 0)"/>
    </g>
    <g class="depth-marker">
     <ellipse class="depth-marker-halo" cx="8" rx="24" ry="18"/>
@@ -70,7 +78,7 @@ export function createTubeDisciplineHud(root:HTMLElement){
     if(clean&&exitReward?.id!==b.encounterId)exitReward={id:b.encounterId,points:barrelRiskReward(score)};
     const lost=!b.inside&&!clean,points=lost?0:clean?exitReward?.points??0:barrelRiskReward(score);
     const markerY=72+reading.value*736;
-    marker.setAttribute('transform',`translate(${edge(markerY)+28} ${markerY})`);gauge.dataset.zone=reading.zone;
+    marker.setAttribute('transform',`translate(${arcX(markerY)+inset} ${markerY})`);gauge.dataset.zone=reading.zone;
     Object.assign(gauge.dataset,{depth:String(reading.value),riskBase:String(b.riskPoints),riskSeconds:String(b.riskSeconds),riskReward:String(points),outcome:b.inside?'pending':clean?'clean':'lost',paused:String(dt===0),motion:flow?.dataset.motion??'full'});
     gauge.setAttribute('aria-valuenow',String(Math.round(reading.value*100)));
     gauge.setAttribute('aria-valuetext',b.inside?`${Math.round(reading.value*100)}% toward wipeout. ${reading.label}`:clean?'Clean barrel exit':reading.zone==='wipeout'?'Wipeout':'Barrel ended');
