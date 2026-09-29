@@ -100,3 +100,18 @@
 @media(prefers-reduced-motion:reduce){
   #surf-score-hud .score-total-live i{animation:none}
 }
+
+/* Minimal score (Shredders-style): no timber plaque, just the label and the
+   numbers on the scene, shadowed so they read on day, sunset and night water. */
+#surf-score-hud .surf-score-total{min-height:0;padding:0 8px;filter:none;transform:none;justify-items:end}
+#surf-score-hud .surf-score-total:before{content:none}
+#surf-score-hud .score-total-topline{justify-content:flex-end;margin:0}
+#surf-score-hud .score-total-label{color:#ffe45c;font:800 13px/1 system-ui,sans-serif;letter-spacing:.08em;text-shadow:0 1px 2px #000c,0 0 10px #0009}
+#surf-score-hud .score-total-live,#surf-score-hud .score-total-footer{display:none}
+#surf-score-hud .score-total-readout{justify-content:flex-end;gap:6px}
+#surf-score-hud .score-total-value{font:900 56px/1 system-ui,sans-serif;letter-spacing:-.01em;color:#ffe45c;-webkit-text-fill-color:#ffe45c;
+ -webkit-text-stroke:0;text-shadow:0 2px 3px #000b,0 0 16px #0008;filter:none}
+#surf-score-hud .score-total-units{margin:0 0 9px;color:#ffe45c;font:800 13px/1 system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 1px 2px #000c}
+#surf-score-hud .trick-points,#surf-score-hud .trick-next b{color:#ffe45c;-webkit-text-fill-color:#ffe45c;-webkit-text-stroke:0;text-shadow:0 2px 3px #000b}
+@media(max-width:900px){#surf-score-hud .score-total-value{font-size:44px}}
+@media(max-width:650px){#surf-score-hud .score-total-value{font-size:36px}}
