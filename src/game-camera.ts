@@ -6,6 +6,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'follow-medium',label:'Medium follow behind'},
  {value:'beach-follow',label:'From the beach'},
  {value:'paddle-out',label:'Paddling out'},
+ {value:'shore-drone',label:'Shoreline drone'},
  {value:'drone-follow',label:'Drone follow from above'},
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
@@ -39,6 +40,8 @@ export class GameCameraRig {
   const follow=preset==='follow-close'||preset==='follow-medium';
   // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
   const tripod=preset==='beach-follow'||preset==='paddle-out';
+  // Views far from the rider frame with the lens (zoom) rather than by moving closer.
+  const zoomLens=tripod||preset==='jetski'||preset==='shore-drone';
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
@@ -77,6 +80,13 @@ export class GameCameraRig {
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,.2,65);
+  }else if(preset==='shore-drone'){
+   // Flies the shoreline 2 m above the water, keeping pace just behind the
+   // rider and filming the ride side-on from the beach side.
+   this.desiredPosition.set((rider.x-8)*h,Math.max(input.shoulder.y,0)+2,input.shore.z-6);
+   // Zoom like the beach view so the wave, not open water, fills the frame.
+   const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
+   lens=clamp(2*Math.atan(halfFrame/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,.2,65);
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
@@ -108,7 +118,7 @@ export class GameCameraRig {
   }
   const aspect=Math.max(.45,input.aspect),margin=.84;
   let distance=this.desiredPosition.distanceTo(this.desiredTarget);
-  if(tripod||preset==='jetski'){
+  if(zoomLens){
    const half=Math.asin(clamp(radius/Math.max(radius+.1,distance),0,.99));
    lens=Math.max(lens,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/margin)*180/Math.PI);
   }else{
@@ -131,7 +141,7 @@ export class GameCameraRig {
    // Expand immediately if needed; easing back in is safe once the pose fits.
    const safeRadius=radius+this.target.distanceTo(this.desiredTarget);
    const currentDistance=this.position.distanceTo(this.target);
-   if(tripod||preset==='jetski'){
+   if(zoomLens){
     const half=Math.asin(clamp(safeRadius/Math.max(safeRadius+.1,currentDistance),0,.99));
     this.fov=Math.max(this.fov,2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.92)*180/Math.PI);
    }else{
