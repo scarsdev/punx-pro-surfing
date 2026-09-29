@@ -47,12 +47,16 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   else assert(r.position.y>i.rider.y);
  }
 });
-test('beach camera pans from one fixed shoreline position through a long ride and resets at the next wave',()=>{
- const i=input(),r=new GameCameraRig();r.update('beach-follow',i,0);const original=r.position.clone(),oldTarget=r.target.clone();
- for(let n=0;n<180;n++){i.rider.x+=2;i.rider.z+=1;i.shore.x+=2;i.shore.z+=1;r.update('beach-follow',i,1/60);}
- assert.deepEqual(r.position,original);assert(r.target.distanceTo(oldTarget)>300);assert(r.fov<10);
+test('beach camera walks the sand with a long ride, keeps the rider framed and resets at the next wave',()=>{
+ // Was a fixed tripod; on long rides it ended up behind the surfer, filming through whitewater.
+ const i=input(),r=new GameCameraRig();r.update('beach-follow',i,0);const original=r.position.clone();
+ // 30 s ride at a realistic ~12 m/s along the shore.
+ for(let n=0;n<1800;n++){i.rider.x+=.2;i.rider.z+=.02;i.shore.x+=.2;i.shore.z+=.02;i.time+=1/60;r.update('beach-follow',i,1/60);}
+ const walked=r.position.distanceTo(original),shoreMoved=Math.hypot(360,36);
+ assert(walked>shoreMoved*.6&&walked<shoreMoved*.9,String(walked/shoreMoved));
+ assert(Math.abs(r.position.y-i.shore.y)<.01,'stays on the beach');
  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
- r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(original)>300);
+ r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(i.shore)<1e-6);
 });
 test('moving follow views translate immediately instead of losing fast waves',()=>{
  // Fixed tripods (beach, paddling out) deliberately do not travel with the wave.

@@ -18,7 +18,7 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8;
+const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK=.75;
 
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
@@ -63,6 +63,12 @@ export class GameCameraRig {
     const gap=(this.beach.z-this.riderStart.z)*PADDLE_KEEP_CLEAR;
     this.desiredPosition.z=Math.max(this.desiredPosition.z,Math.max(rider.z,input.crest.z)+gap);
     this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
+   }
+   if(preset==='beach-follow'){
+    // A filmer walking the sand: head most of the way toward the current
+    // shore spot just ahead of the rider. A tripod left where the wave began
+    // ends up behind a long ride, filming it through the broken whitewater.
+    this.desiredPosition.lerp(this.point.set(input.shore.x*h,input.shore.y,input.shore.z),BEACH_WALK);
    }
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
