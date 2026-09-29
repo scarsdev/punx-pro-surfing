@@ -675,6 +675,7 @@ const finishHud=createRideFinishHud(()=>{if(careerSession&&heat.finished){sessio
 let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
  setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
+ document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
  breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
  lighting.weatherSun.value=conditions.sun;

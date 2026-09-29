@@ -161,7 +161,8 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  float F=cwFresnel(max(0.,dot(N,V)));
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
- vec3 spec=sunPower*cwHighlight(N,V,skySun,variance);
+ // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
+ vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,variance+1.6*skyDisc.x*skyDisc.x); // moonlight glitter stays gold, not white
  return mix(under,reflection,F)+spec;
 }
 `;

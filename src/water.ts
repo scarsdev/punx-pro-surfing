@@ -41,6 +41,9 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
 // Visible sun or moon, its glow, a warm band along the horizon beneath it and,
 // at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
+// Water sets this: a reflected disc on calm distant water reads as a second
+// moon, so reflections get the soft glow only and the glitter carries the path.
+float celestialReflection=0.;
 vec3 celestialRadiance(vec3 d){
  if(skyDisc.x<=0.)return vec3(0.);
  float r=skyDisc.x,a=acos(clamp(dot(d,skySun),-1.,1.));
@@ -48,6 +51,7 @@ vec3 celestialRadiance(vec3 d){
  float band=pow(max(dot(flatD,flatS),0.),5.)*exp(-max(d.y,0.)*12.)*skyDisc.w;
  // Golden halo hugging the disc plus a broad warm bloom across the sky.
  vec3 c=skyDiscColor*(skyDisc.y*(exp(-a/(r*2.2))*1.3+exp(-a/(r*16.))*.4)+band);
+ if(celestialReflection>.5)return skyDiscColor*skyDisc.y*exp(-a/(r*4.))*.7*smoothstep(-.003,.004,d.y);
  float disc=1.-smoothstep(r*.9,r,a);
  if(disc>0.){
   vec3 t=normalize(cross(skySun,vec3(0.,1.,0.))),b=cross(t,skySun);
@@ -110,6 +114,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader='uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   celestialReflection=1.; // every sky lookup below is a reflection
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
    flow+=vec2(sin(flow.y*.6-waveTime*1.8),cos(flow.x*.7+waveTime*1.3))*.5;

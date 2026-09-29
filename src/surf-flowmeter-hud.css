@@ -1,4 +1,4 @@
-#flowmeter-hud{position:fixed;z-index:9;left:max(14px,env(safe-area-inset-left));--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:190px;--flow-bottom:62px;top:var(--flow-top);width:min(var(--flow-max-width),calc((100dvh - var(--flow-top) - var(--flow-bottom))/4));pointer-events:none;color:#e4fff6;text-align:center;filter:drop-shadow(0 4px 8px #031d2bd9);--flow-energy:.15}
+#flowmeter-hud{position:fixed;z-index:9;left:max(14px,env(safe-area-inset-left));--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:190px;--flow-bottom:62px;top:var(--flow-top);width:min(var(--flow-max-width),calc((100dvh - var(--flow-top) - var(--flow-bottom))/4));pointer-events:none;color:#e4fff6;text-align:center;filter:drop-shadow(0 4px 8px #0a0806cc);--flow-energy:.15}
 #flowmeter-hud[hidden],#flow-point-flights[hidden]{display:none}
 .flow-orb{position:relative;display:block;width:100%;height:auto;aspect-ratio:1/4;overflow:visible;overflow-y:visible}
 .flow-aura{position:absolute;inset:8% -4% 14%;border-radius:50%;background:radial-gradient(ellipse,#63eed179,#18aeb84c 38%,#ffad9824 61%,transparent 74%);mask-image:radial-gradient(ellipse 21% 37% at 50% 50%,transparent 97%,#000 116%);opacity:var(--flow-energy);filter:blur(12px);transform:scale(1.13)}
@@ -66,7 +66,7 @@ body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;wid
 #flowmeter-hud{transform-origin:50% 42%;will-change:transform}
 .flow-impact-effects{pointer-events:none;filter:drop-shadow(0 0 5px #ffcc5d)}
 .flow-impact-flash{mix-blend-mode:screen}
-#flowmeter-hud .flow-orb{filter:brightness(calc(1 + var(--flow-hit-flash,0) * .9)) drop-shadow(0 0 calc(var(--flow-hit-flash,0) * 17px) #8effe0)}
+#flowmeter-hud .flow-orb{filter:brightness(calc(1 + var(--flow-hit-flash,0) * .9)) drop-shadow(0 0 calc(var(--flow-hit-flash,0) * 17px) rgb(142 255 224 / var(--flow-hit-flash,0)))}
 #flowmeter-hud[data-ready=true] .flow-orb{filter:brightness(calc(1 + var(--flow-hit-flash,0) * .9)) drop-shadow(0 0 9px #56edda88)}
 #flowmeter-hud[data-impact=true] .flow-caption strong{color:#fff;text-shadow:0 0 12px #7bffe5,0 2px 3px #06191b}
 
@@ -103,3 +103,9 @@ body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;wid
 #flowmeter-hud[data-motion=reduced] .flow-drain-stream{display:none}
 
 
+/* HUD must read at any time of day: the container shadow is neutral near-black
+   (a dark teal shadow read as an aqua halo over night and sunset scenes), and the
+   resting aura was lagoon cyan tuned for daylight water; at sunset and by
+   moonlight it read as a blue halo. The ready and draining glows keep their colours. */
+:root[data-time-of-day=afternoon] .flow-aura{background:radial-gradient(ellipse,#ffd08a79,#ff8a4a4c 38%,#ff5f5a24 61%,transparent 74%)}
+:root[data-time-of-day=moonlight] .flow-aura{background:radial-gradient(ellipse,#fff0c85c,#c9b48a33 38%,#8fa6d01c 61%,transparent 74%);opacity:calc(var(--flow-energy)*.8)}
