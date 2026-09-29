@@ -18,6 +18,7 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+const PADDLE_FOLLOW=.4;
 
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
@@ -27,7 +28,7 @@ export class GameCameraRig {
  private preset?:GameCameraPreset;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
- private beach=new Vector3();private offset=new Vector3();private point=new Vector3();
+ private beach=new Vector3();private riderStart=new Vector3();private offset=new Vector3();private point=new Vector3();
  reset(){this.initialized=false;}
  update(preset:GameCameraPreset,input:GameCameraInput,dt:number,snap=false){
   const {rider,crest,height,handedness:h}=input;
@@ -47,10 +48,18 @@ export class GameCameraRig {
    // Paddling out sits halfway between the shore and the rider, just above the water.
    if(first){
     this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
-    if(preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;}
+    if(preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;this.riderStart.copy(this.point);}
    }
    this.desiredPosition.copy(this.beach);
-   const distance=this.beach.distanceTo(this.desiredTarget);
+   if(preset==='paddle-out'){
+    // A paddler drifts along with the ride (40% of the rider's travel, eased
+    // by the blend below) so the surfer never slides to the frame edge, and
+    // rises and falls on the swell. Mostly it still zooms from one spot.
+    this.desiredPosition.x+=(rider.x*h-this.riderStart.x)*PADDLE_FOLLOW;
+    this.desiredPosition.z+=(rider.z-this.riderStart.z)*PADDLE_FOLLOW;
+    this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
+   }
+   const distance=this.desiredPosition.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,.2,65);
   }else if(preset==='jetski'){

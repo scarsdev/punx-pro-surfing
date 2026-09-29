@@ -78,12 +78,17 @@ test('selected views retain the complete animated surfer through moving Super Ai
  }
 });
 
-test('paddling out is a fixed tripod half as far from the rider as the beach view, at water level',()=>{
+test('paddling out starts half as far as the beach view at water level, bobs, and follows only slightly',()=>{
  const i=input(),beach=new GameCameraRig(),paddle=new GameCameraRig();beach.update('beach-follow',i,0);paddle.update('paddle-out',i,0);
  const flat=(v:Vector3)=>new Vector3(v.x,0,v.z),rider=flat(i.rider);
  const ratio=flat(paddle.position).distanceTo(rider)/flat(beach.position).distanceTo(rider);
  assert(Math.abs(ratio-.5)<.02,String(ratio));
  assert(paddle.position.y<beach.position.y+3&&paddle.position.y>0);
  visible(paddle,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
- const original=paddle.position.clone();i.rider.x+=40;paddle.update('paddle-out',i,1/60);assert.deepEqual(paddle.position,original);
+ // Slight follow: over a long ride it drifts with the surfer, but much less than the surfer travels.
+ const start=paddle.position.clone();for(let n=0;n<240;n++){i.rider.x+=.25;i.time+=1/60;paddle.update('paddle-out',i,1/60);}
+ const moved=Math.hypot(paddle.position.x-start.x,paddle.position.z-start.z);assert(moved>60*.25&&moved<60*.6,String(moved)); // rider travelled 60 m
+ visible(paddle,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+ // Bobbing on the swell.
+ const ys=new Set<number>();for(let n=0;n<60;n++){i.time+=.05;paddle.update('paddle-out',i,1/60);ys.add(+paddle.position.y.toFixed(3));}assert(ys.size>10);
 });
