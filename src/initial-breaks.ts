@@ -9,7 +9,9 @@ export interface InitialSection {at:number;shape:BreakSection;cue?:'barrel'|'air
 export interface InitialBreak {
  /** A-frame peak: the wave also peels the other way, and the surfer picks a shoulder. */
  aFrame?:boolean;
- name:string;region:string;country:string;hand:1|-1;archetype:'point'|'reef'|'beach'|'slab';substrate:'sand'|'rock'|'coral';
+ name:string;region:string;country:string;hand:1|-1;archetype:'point'|'reef'|'beach'|'slab';substrate:'sand'|'rock'|'boulder'|'coral';
+ /** Seaward bank depth in metres, when it differs from the substrate default. */
+ bankDepth?:number;
  length:number;minLength:number;maxLength:number;recommendedHeight:number;intent:string;lon:number;lat:number;offset:[number,number];
  swell:string;description:string;source:string;clarity:number;fog:number;
  coast:{shore:number;curve:number;slope:number;beach:number;hill:number;vegetation:number;palms:number;houses:number;seed:number;sand:number;green:number};
@@ -46,21 +48,21 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Temae ledge · angle into the right',[1.06,1.02,.90,.96,1.33,.88,.94,.45]),section(.22,'Hollow reef sprint · tuck and drive',[1.25,1.07,1,1,1.60,1,1,.67],'barrel'),section(.51,'Reef shoulder · quick release',[1.02,.94,.71,.82,.81,.46,.56,.12]),section(.69,'Inside pocket · reconnect',[1.23,1.02,.95,.98,1.43,.95,1,.45],'barrel'),section(.94,'Reef exit · make the opening',[.95,.85,.65,.74,.62,.26,.36,.02])],
  },
  sunset:{
-  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'rock',length:520,minLength:220,maxLength:832,recommendedHeight:5,
+  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:520,minLength:220,maxLength:832,recommendedHeight:5,
   intent:'Read the outside peak, draw powerful turns and prepare for the inside bowl.',lon:202.96,lat:21.68,offset:[54,-64],swell:'WNW–NW groundswell',
   description:'A broad North Shore reef with a shifting outside peak and powerful inside bowl. Golden sand, coastal homes, palms and an inland ridge.',source:'https://www.surfline.com/surf-report/sunset-beach/5842041f4e65fad6a770888d/spot-guide',clarity:.55,fog:0x377c88,
   coast:{shore:210,curve:28,slope:.54,beach:52,hill:76,vegetation:.7,palms:.48,houses:22,seed:1905,sand:0xc5ad7d,green:0x465d39},
   sections:[section(0,'West peak · committed outside drop',[.98,1.22,.8,.91,.91,.47,.60,.17]),section(.23,'Outside wall · power and flow',[.85,1.13,.65,.77,.67,.27,.37,.05]),section(.51,'Wrapping shoulder · line up the bowl',[1.04,1.07,.78,.88,.97,.59,.68,.16]),section(.73,'Inside bowl · thick right barrel',[1.27,1.2,.99,1,1.54,.97,1,.63],'barrel'),section(.96,'Inside release · finish the wall',[1.04,.91,.74,.83,.83,.42,.49,.13])],
  },
  pipeline:{
-  name:'Pipeline',region:'Oʻahu',country:'Hawaiʻi',hand:1,archetype:'slab',substrate:'rock',length:286,minLength:130,maxLength:520,recommendedHeight:5,
+  name:'Pipeline',region:'Oʻahu',country:'Hawaiʻi',hand:1,archetype:'slab',substrate:'coral',bankDepth:30,length:286,minLength:130,maxLength:520,recommendedHeight:5,
   intent:'A steep left drop into a deep reef barrel. Commit early and time the short exit.',lon:202.95,lat:21.665,offset:[-142,-22],swell:'W–NW groundswell',
   description:'The concentrated left at ʻEhukai: shallow lava reef, a close golden beach and a low line of palms and North Shore homes. Backdoor is not part of this initial line.',source:'https://www.gohawaii.com/islands/oahu/things-to-do/beaches',clarity:.7,fog:0x2b7685,
   coast:{shore:104,curve:9,slope:.48,beach:47,hill:42,vegetation:.68,palms:.55,houses:18,seed:1906,sand:0xcab180,green:0x3d5535},
   sections:[section(0,'First reef ledge · commit',[1.02,1.04,.95,1,1.48,.95,1,.62]),section(.18,'Pipeline bowl · deep left tube',[1.18,1.16,1,1,1.79,1,1,.88],'barrel'),section(.58,'Reef cylinder · hold your line',[1.24,1.06,.98,1,1.62,.98,1,.66],'barrel'),section(.88,'Short exit · punch out',[1.02,.95,.79,.86,.94,.58,.67,.18]),section(.99,'Beachward finish',[1.08,.86,.80,.88,1.03,.56,.68,.18])],
  },
  waimea:{
-  name:'Waimea Bay',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'rock',length:416,minLength:200,maxLength:728,recommendedHeight:6,
+  name:'Waimea Bay',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:416,minLength:200,maxLength:728,recommendedHeight:6,
   intent:'Make the big outside drop, carry speed across the open shoulder and respect the inside.',lon:202.97,lat:21.64,offset:[-84,44],swell:'NW–N groundswell',
   description:'A broad crescent beach enclosed by rocky headlands and the green Waimea valley. The outside right is a big-wave drop and open-face ride, not a continuous tube.',source:'https://www.gohawaii.com/islands/oahu/things-to-do/beaches',clarity:.35,fog:0x436f78,
   coast:{shore:265,curve:110,slope:.59,beach:70,hill:130,vegetation:.78,palms:.15,houses:4,seed:1907,sand:0xbfa478,green:0x435938},
@@ -77,7 +79,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  },
  lowers:{
   aFrame:true,
-  name:'Lower Trestles',region:'California',country:'United States',hand:-1,archetype:'beach',substrate:'rock',length:416,minLength:180,maxLength:728,recommendedHeight:3,
+  name:'Lower Trestles',region:'California',country:'United States',hand:-1,archetype:'beach',substrate:'boulder',length:416,minLength:180,maxLength:728,recommendedHeight:3,
   intent:'Pick the left or right off the peak, build speed, link rail turns and release off the lip.',lon:242.411,lat:33.381,offset:[-123,47],swell:'S–SW groundswell',
   description:'A cobblestone and sand bank with an A-frame peak and repeatable performance walls both ways. Low coastal bluffs, dry scrub and the railway bridge frame the shore.',source:'https://content.govdelivery.com/accounts/CNRA/bulletins/422522e',clarity:.22,fog:0x69888b,
   coast:{shore:126,curve:26,slope:.55,beach:30,hill:31,vegetation:.25,palms:0,houses:0,seed:1909,sand:0xa89b7d,green:0x797b4c},

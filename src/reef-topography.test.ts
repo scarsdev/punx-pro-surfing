@@ -34,7 +34,8 @@ test('Profile switching replaces reef resources, retains shared water uniforms a
 test('each location routes its bottom material to both wave and ocean water',()=>{
  const env=createBreakEnvironment(),wave=createReefUniforms(),ocean=createReefUniforms();
  env.bind(wave);env.bind(ocean);
- for(const [id,kind] of [['jbay',1],['snapper',0],['cloudbreak',2],['hts',2],['desert-point',2],['teahupoo',2]] as const){
+ // J-Bay is rock with sand patches now (was plain rock, 1).
+ for(const [id,kind] of [['jbay',1.3],['snapper',0],['cloudbreak',2],['hts',2],['desert-point',2],['teahupoo',2]] as const){
   env.configure(id);
   assert.equal(seabedKind(id),kind);
   assert.equal(wave.reefBottom.value.x,kind);

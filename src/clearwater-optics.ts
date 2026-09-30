@@ -1,3 +1,4 @@
+import {seabedGLSL} from './seabed-glsl';
 /** Clearwater-derived optical detail. Copyright (c) 2026 Lumaris, MIT.
  * Adapted for Breakwater's folded wave and location-specific seabed.
  * See THIRD_PARTY_NOTICES/Clearwater.md. */
@@ -75,7 +76,7 @@ vec3 cwReefLight(vec2 worldXZ,float depth){
 `;
 /** Insert after the shared reef and sky declarations. All distances are metres;
  * only the B branch calls this, leaving A's palette and foam expressions intact. */
-export const clearwaterWaterGLSL=`
+export const clearwaterWaterGLSL=seabedGLSL+`
 uniform sampler2D cwBedMap;
 vec4 cwBedAt(vec2 p){
  vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
@@ -130,6 +131,11 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   vec3 coral=mix(vec3(.11,.13,.065),vec3(.25,.21,.13),broad)*(.55+1.6*h);
   albedo=mix(rubble,coral,colony*.72);
   albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
+ }else if(reefBottom.x>.5&&reefBottom.x<.85){
+  float relief;albedo=seabedBoulders(hit.xz,sand,relief);h=mix(h,relief,.8);
+ }else if(reefBottom.x>1.15&&reefBottom.x<1.5){
+  // J-Bay: rock with sand pockets across about a third of the bed.
+  float relief;albedo=seabedRockAndSand(hit.xz,stone*.85,sand*1.15,fbm(hit.xz*.09+7.),relief);h=mix(h,relief,.5);
  }else if(reefBottom.x>.5){
   albedo=mix(stone*.85,sand,smoothstep(.45,.7,fbm(hit.xz*.18))*.65);
  }else{albedo=mix(sand,stone,smoothstep(.60,.77,broad)*.25);}

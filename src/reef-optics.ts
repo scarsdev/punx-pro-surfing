@@ -1,13 +1,14 @@
+import {seabedGLSL} from './seabed-glsl';
 import * as THREE from 'three';
 /** RGB: linear seabed reflectance. A: height encoded over [-40,16] metres. */
 export function createReefUniforms(){
  const empty=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);empty.needsUpdate=true;
  return {reefSediment:{value:0},reefBottom:{value:new THREE.Vector2(2,0)},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
 }
-export const reefOpticsDeclarations=`
+export const reefOpticsDeclarations=seabedGLSL+`
 uniform sampler2D reefMap;
 uniform float reefSediment; // suspended sand; zero retains the location's existing optics
-uniform vec2 reefBottom; // sand=0, rock/sand=1, coral=2; pool enabled
+uniform vec2 reefBottom; // sand=0, boulders=.7, rock=1, sand-and-rock=1.3, coral=2 (seabed-glsl.ts); pool enabled
 uniform mat4 reefPoolInverse;
 uniform vec4 reefBounds; // minimum x,v; inverse width,height
 uniform vec4 reefShape; // enabled, coast slope, handedness, Cloudbreak=1
@@ -74,12 +75,20 @@ export const reefOpticsFragment=`
      vec3 encrusting=vec3(.045,.072,.068)*(.74+.26*rubble);
      substrate=mix(encrusting,coral,colony);
      substrate=mix(substrate,bed.rgb,.18);
+    }else if(reefBottom.x>.5&&reefBottom.x<.85){
+     substrate=seabedBoulders(warpBed,bed.rgb,relief);
     }else if(reefBottom.x>.5){
      vec2 strataUV=vec2(warpBed.x*.36+warpBed.y*.78,warpBed.y*.11);
      float slab=fbm(strataUV);
      float rock=smoothstep(.38,.61,slab);
      relief=rock*(.45+.55*rubble);
      substrate=mix(bed.rgb,vec3(.17,.20,.18)*(.65+.55*rubble),rock*.7);
+     if(reefBottom.x>1.15){
+      // J-Bay: the same rock, with pale sand pockets across about a third.
+      float dune=fbm(warpBed*vec2(.38,1.7)),patchRelief;
+      substrate=seabedRockAndSand(warpBed,substrate,vec3(.62,.59,.48)*(.90+.13*dune),shelf,patchRelief);
+      relief=mix(relief,patchRelief,.5);
+     }
     }else{
      // Short, interrupted sand ripples of varying direction and spacing.
      float dune=fbm(warpBed*vec2(.38,1.7));

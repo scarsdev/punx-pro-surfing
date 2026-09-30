@@ -10,6 +10,7 @@ import {atlasAerialWaterMask,ATLAS_AERIAL_PLATE_URLS,ATLAS_AERIAL_WAVE_ROUTES} f
 import {COAST_PHOTOS} from './photographic-coast-profile';
 import {finishDestination} from './ride-finish';
 import {FINISH_VENUES} from './finish-venue-profile';
+import {SEABED_BOULDER} from './seabed-glsl';
 import {seabedKind,sampleReef,reefLine,coastalShoreOffset} from './reef-topography';
 import {Vector3,Mesh} from 'three';
 
@@ -17,7 +18,8 @@ test('ten first-pass waves are registered without changing the existing tour cal
  assert.equal(new Set(BREAK_IDS).size,16);assert.equal(INITIAL_BREAK_IDS.length,10);assert.equal(TOUR_BREAK_IDS.length,6);
  const lefts=['skeleton-bay','g-land','pipeline','macaronis'];
  for(const id of INITIAL_BREAK_IDS){const d=INITIAL_BREAKS[id];assert.ok(BREAK_IDS.includes(id));assert.equal(BREAK_CONFIG[id].hand,lefts.includes(id)?1:-1);assert.ok(BREAK_NAMES[id].includes(d.name));assert.equal(breakArchetype(id),d.archetype);}
- assert.equal(seabedKind('skeleton-bay'),0);assert.equal(seabedKind('duranbah'),0);assert.equal(seabedKind('lowers'),1);assert.equal(seabedKind('temae'),2);
+ // Lowers is now cobbled boulders (was rock); Hawaii's reefs are drawn as tropical reef.
+ assert.equal(seabedKind('skeleton-bay'),0);assert.equal(seabedKind('duranbah'),0);assert.equal(seabedKind('lowers'),SEABED_BOULDER);assert.equal(seabedKind('pipeline'),2);assert.equal(seabedKind('temae'),2);
 });
 for(const id of INITIAL_BREAK_IDS)test(`${id}: continuous finite profile, shared cues and monotonic peeling`,()=>{
  const config=BREAK_CONFIG[id];

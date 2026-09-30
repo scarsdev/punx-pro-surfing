@@ -1,3 +1,4 @@
+import {SEABED_BOULDER,SEABED_MIXED,SEABED_ROCK} from './seabed-glsl';
 import {INITIAL_BREAKS,isInitialBreak,initialBreakRecord,type InitialBreakId} from './initial-breaks';
 import {snapperMapShore,snapperMapLayout,snapperWorldToMap,snapperMapDistances,snapperMapPark} from './snapper-map';
 import type {BreakId} from './break-profile';
@@ -62,7 +63,8 @@ const fbm=(x:number,y:number)=>reefNoise(x,y)*.57+reefNoise(x*2.07+19,y*2.07+7)*
 export interface ReefSample {height:number;hard:number;r:number;g:number;b:number}
 // Components are linear-light reflectances, not display sRGB.
 /** Visual treatment only: preserve all authored depths, channels and coastline. */
-export const seabedKind=(id:BreakId|'wave-pool')=>isInitialBreak(id)?({sand:0,rock:1,coral:2}[INITIAL_BREAKS[id].substrate]):id==='jbay'?1:id==='snapper'||id==='wave-pool'?0:2;
+// sand 0, boulders .7, rock 1, rock with sand patches 1.3 (J-Bay), coral 2 (seabed-glsl.ts).
+export const seabedKind=(id:BreakId|'wave-pool')=>isInitialBreak(id)?({sand:0,boulder:SEABED_BOULDER,rock:SEABED_ROCK,coral:2}[INITIAL_BREAKS[id].substrate]):id==='jbay'?SEABED_MIXED:id==='snapper'||id==='wave-pool'?0:2;
 export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
  const bed=sampleBathymetry(id,x,z,length);
  const kind=seabedKind(id);
@@ -72,7 +74,9 @@ export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
  const sand=[.70,.68,.55];
  let color:number[];
  if(kind===0)color=[.77,.75,.65].map(c=>c*(.89+.11*n));
- else if(kind===1){const rock=clamp(bed.hard*.88);color=sand.map((c,i)=>mix(c,[.15,.19,.18][i],rock)*(.82+.18*n));}
+ else if(kind===SEABED_BOULDER)color=sand.map((c,i)=>mix(c,[.15,.17,.15][i],.45)*(.8+.2*n)); // sand and gravel between boulders
+ else if(kind===SEABED_ROCK||kind===SEABED_MIXED){ // the shader cuts J-Bay's sand patches
+  const rock=clamp(bed.hard*.88);color=sand.map((c,i)=>mix(c,[.15,.19,.18][i],rock)*(.82+.18*n));}
  else {
   // Continuous coral substrate, including the low areas between colonies.
   // Keep the authored reef/channel depths; only their reflectance changes.
@@ -198,7 +202,7 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  const land=smooth(-2,8,inland),vegetation=smooth(c.beach,c.beach+30,inland)*c.vegetation;
  const rock=d.substrate==='sand'?0:clamp(.58+.42*n);
  const offshore=1-smooth(-75,-12,bank);
- const outerDepth=d.substrate==='coral'?24:d.substrate==='rock'?30:16;
+ const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
  let height=-2.8-.8*n-outerDepth*offshore;
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));
  const dune=2.5+Math.max(0,inland)*.028+Math.sin(x*.009+inland*.018)*1.3;
