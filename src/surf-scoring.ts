@@ -56,6 +56,12 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 
 
 export function scoreTailFlair(f:TailFlairState):TrickScore{
+ if(f.mode==='blast'){
+  // An over-committed Square carve blasted out over the lip: always under
+  // control (no balance game), scored on how far round it came.
+  return card({basis:{difficulty:D.tailFlair+420,input:1,risk:.35,fullness:1,section:'wall'},kind:'turn',name:'Tail blast',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:200,landingAngle:null,
+   detail:`Fins-out blast over the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
+ }
  const control=f.slideTime>0?clamp(f.controlSum/f.slideTime):0;
  const quality=clamp(.7*control+.3*(1-Math.abs(f.releaseBalance)));
  return card({basis:{difficulty:D.tailFlair+Math.min(6,f.slideTime)*240+Math.min(6,f.slideTime)**2*65,input:1,risk:clamp(Math.abs(f.releaseBalance)),fullness:quality,section:'wall'},kind:'turn',name:'Tail flair',quality,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180,landingAngle:null,

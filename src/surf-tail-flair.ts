@@ -16,6 +16,9 @@ export interface TailFlairState {
  difficulty:number;dangerTime:number;controlSum:number;entryHeading:number;entryU:number;
  entrySpeed:number;exitHeading:number;returnWeight:number;returnPitch:number;returnExposure:number;releaseBalance:number;weight:number;pitch:number;
  exposure:number;id:number;releaseRequired:boolean;
+ /** 'blast': an over-committed Square carve breaking free at the lip. It keeps
+  * rotating in the carve's direction (yawDir) with no balance game. */
+ mode?:'flair'|'blast';yawDir?:number;heading?:number;travel?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 export function createTailFlair():TailFlairState{return {phase:'idle',time:0,slideTime:0,balance:0,balanceVelocity:0,difficulty:0,dangerTime:0,controlSum:0,entryHeading:0,entryU:0,entrySpeed:0,exitHeading:0,returnWeight:0,returnPitch:0,returnExposure:0,releaseBalance:0,weight:0,pitch:0,exposure:0,id:0,releaseRequired:false};}
@@ -43,6 +46,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
   f.phase='failed';f.weight=0;resetLipCarve(m.lipCarve);return false;
  }
  f.time+=dt;
+ if(f.mode==='blast')return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
  if(f.phase==='pivot'){
@@ -83,5 +87,61 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  m.yawRate=0;m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';
  m.age+=dt;m.distance+=m.speed*dt;
  const last=m.path.at(-1);if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,spray:f.phase==='pivot'?1:.65});if(m.path.length>128)m.path.shift();}
+ return true;
+}
+
+/** Seconds of the tail blast's pivot, slide and re-entry, and the heading it
+ * leaves on (down the face, angled the way the carve was turning). */
+export const TAIL_BLAST={pivot:.2,slide:.34,reentry:.5,exitAngle:.6};
+/** An over-committed Square carve at the lip: instead of stopping dead, the
+ * tail breaks free and blasts out over the lip, the board keeps rotating round
+ * in the carve's direction, then the rider re-enters down the face. */
+export function startTailBlast(m:DynamicRide){
+ const f=m.tailFlair;
+ if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ const yawDir=Math.sign(m.yawRate||-m.pressure||1);
+ const exitHeading=angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
+ // Carry the board's exposure over the lip into the blast and ease it out.
+ Object.assign(f,createTailFlair(),{phase:'pivot',mode:'blast',yawDir,id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading,heading:m.heading,
+  travel:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
+ m.barrelLine.strength=0;m.barrelLine.u=null;
+ return true;
+}
+function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
+ const B=TAIL_BLAST,dir=f.yawDir??1;
+ // The whole rotation, always the carve's way round, from entry to the exit heading.
+ let total=angle(f.exitHeading-f.entryHeading)*dir;if(total<0)total+=Math.PI*2;
+ const at=(fraction:number)=>angle(f.entryHeading+dir*total*fraction);
+ if(f.phase==='pivot'){
+  const p=smooth(f.time/B.pivot);
+  m.u=f.entryU+(FACE_MAX-f.entryU)*p;m.heading=at(.45*p);
+  f.weight=p;f.pitch=Math.sin(p*Math.PI)*.72+TAIL_FLAIR_SLIDE_PITCH*p;f.exposure=f.returnExposure*(1-p);
+  if(f.time>=B.pivot){f.phase='slide';f.time=0;f.pitch=TAIL_FLAIR_SLIDE_PITCH;f.exposure=0;}
+ }else if(f.phase==='slide'){
+  const p=f.time/B.slide;f.slideTime+=dt;f.controlSum+=dt;
+  m.u=FACE_MAX;m.heading=at(.45+.4*clamp(p,0,1));f.weight=1;f.pitch=TAIL_FLAIR_SLIDE_PITCH;
+  if(f.time>=B.slide){f.phase='reentry';f.time=0;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;}
+ }else if(f.phase==='reentry'){
+  const p=smooth(f.time/B.reentry);
+  m.heading=at(.85+.15*p);m.u=f.entryU+(.224-f.entryU)*p;
+  f.weight=f.returnWeight*(1-p);f.pitch=f.returnPitch*(1-p);f.exposure=f.returnExposure*(1-p);
+  if(f.time>=B.reentry){f.phase='landed';f.weight=0;f.pitch=0;f.exposure=0;m.heading=f.exitHeading;resetLipCarve(m.lipCarve);}
+ }
+ f.heading=m.heading;
+ const c=faceContact(m.x,m.u,time,s);
+ // Only the pivot eases the lip overhang out; after that the tail rides the crest.
+ if(f.phase==='pivot')Object.assign(m.lipCarve,{active:true,contact:'partial',overrun:false,exposure:f.exposure,support:.55,ghostHeight:Math.min(.15,m.lipCarve.ghostHeight)});
+ else if(m.lipCarve.active)resetLipCarve(m.lipCarve);
+ // Travel runs along the crest while the tail slides, then realigns with the nose.
+ const base=f.travel??0,travelAngle=f.phase==='reentry'?angle(base+angle(f.exitHeading-base)*smooth(f.time/B.reentry)):f.phase==='landed'?f.exitHeading:base;
+ const speedTarget=Math.max(7,f.entrySpeed*(f.phase==='pivot'?.9:f.phase==='slide'?.8:.85));
+ m.speed+=(speedTarget-m.speed)*(1-Math.exp(-dt/.22));
+ m.velocityAlong=m.speed*Math.cos(travelAngle);m.velocityAcross=m.speed*Math.sin(travelAngle);
+ m.course=travelAngle;m.x+=c.along.x*m.velocityAlong*dt;
+ m.bank=-.3*dir;m.lean=-.55*dir;m.compression=.9;m.rearLoad=.85;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
+ m.yawRate=0;m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';
+ m.age+=dt;m.distance+=m.speed*dt;
+ // Full spray the whole way through: the blast is a fan thrown off the tail.
+ const last=m.path.at(-1);if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,spray:f.phase==='reentry'?.7:1});if(m.path.length>128)m.path.shift();}
  return true;
 }

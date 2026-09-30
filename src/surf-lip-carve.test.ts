@@ -76,7 +76,9 @@ test('real Square and Circle controls clear the lip and return at 60/120 Hz with
    entered ||= m.lipCarve.active;returned ||= entered&&!m.lipCarve.active;
    max=Math.max(max,m.lipCarve.exposure);maxHeight=Math.max(maxHeight,m.lipCarve.ghostHeight);
    maxStep=Math.max(maxStep,Math.abs(m.lipCarve.exposure-prior)*BOARD.length);prior=m.lipCarve.exposure;
-   assert.ok(m.u<=.28,'never sample the folded roof');
+   // An over-committed Square carve now blasts (tail flair 'blast'), which rides
+   // the crest line itself (FACE_MAX = 2/7), still never the folded roof.
+   assert.ok(m.u<=(m.tailFlair.mode==='blast'&&m.tailFlair.phase!=='idle'?2/7+1e-9:.28),'never sample the folded roof');
   });
   assert.ok(entered&&returned,`${mode}/${hz} real controls must enter and return`);
   assert.equal(m.reason,'');assert.ok(max>.1);assert.ok(maxHeight<=.150001);

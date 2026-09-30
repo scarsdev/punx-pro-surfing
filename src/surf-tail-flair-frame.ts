@@ -10,8 +10,12 @@ export function tailFlairFrame(x:number,time:number,s:WaveSettings,f:TailFlairSt
  const crest=new Vector3(...sampleTravellingWave(x,2/7,time,s));
  const along=new Vector3(...sampleTravellingWave(x+.02,2/7,time,s)).sub(new Vector3(...sampleTravellingWave(x-.02,2/7,time,s)));along.y=0;along.normalize();
  const face=new Vector3(...sampleTravellingWave(x,1/7,time,s)).sub(crest);face.y=0;face.addScaledVector(along,-face.dot(along)).normalize();
- const up=new Vector3(0,1,0),side=new Vector3().crossVectors(face,up).normalize();
- const orientation=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(face,up,side));
+ const up=new Vector3(0,1,0);
+ // A tail blast keeps rotating: point the nose along its heading (0 along the
+ // wave, -pi/2 down the face) instead of straight down the face.
+ const nose=f.mode==='blast'&&f.heading!==undefined?along.clone().multiplyScalar(Math.cos(f.heading)).addScaledVector(face,-Math.sin(f.heading)).normalize():face;
+ const side=new Vector3().crossVectors(nose,up).normalize();
+ const orientation=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(nose,up,side));
  // Signed nose/tail rocking about the lip: positive balance drops the nose,
  // negative eases the nose pressure. Keep the tail above the nose throughout
  // the slide, including the edge of the balance range.

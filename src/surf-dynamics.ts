@@ -2,7 +2,7 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {createTailFlair,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {createTailFlair,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim} from './surf-barrel-line';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
@@ -262,6 +262,10 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const continuingLip=m.lipCarve.active;
  m.u=attemptedU;m.age+=dt;m.distance+=m.speed*dt;
  stepLipCarve(m.lipCarve,{attemptedU,velocityAcross:m.velocityAcross,speed:m.speed,bank:m.bank,power:m.power,grab:m.grab,grounded:true,lipExtension,faceHeight:Math.abs(c.position.y-sampleTravellingWave(m.x,0,time,s)[1]),acrossY:c.across.y},dt);
+ // Over-committing a Square carve into the lip blasts the tail out over it
+ // (surf-tail-flair.ts) instead of stopping dead; the flair carrier owns the
+ // motion from the next step.
+ if(m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
  // Collision is mandatory even with no stall/hand-drag control packet.
@@ -276,6 +280,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  * without deleting kinetic energy or braking an inward return. */
 /** Lip carve: how fast outward travel is turned to follow the board (rad/s)
  * and how much speed it bleeds (1/s), both at full edge pressure. */
+/** Lip-carve support at or below which an over-committed Square carve blasts. */
+export const TAIL_BLAST_SUPPORT=.55;
 export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';

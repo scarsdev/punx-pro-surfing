@@ -1427,7 +1427,10 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // Down for a backflip) only queues the trick. Its buttons are also power turn
   // and stall on the ground; letting them act bled up-face speed and launched
   // a lower air than an ordinary one.
-  const lipTrickChord=padSteering&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
+  // Only while setting up an air (Cross held): Square + stick is otherwise a
+  // power carve, and cutting its power near the lip stood the rider up then
+  // flicked him back into the carve.
+  const lipTrickChord=padSteering&&padInput.aerial&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
   squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
@@ -2643,7 +2646,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair);
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&surfMotion.tailFlair.mode!=='blast'; // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();
