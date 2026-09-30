@@ -18,6 +18,12 @@ const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
 const MANEUVERABILITY=2.25;
 const POWER_CARVE_FORCE_BANK=3.3;
+/** How deep toward the beach riding can go (u: 0 far flat water, 1/7 foot of the face). */
+export const APRON_REDIRECT_U=.05,APRON_FLOOR_U=.015,APRON_NEUTRAL_FLOOR_U=.08;
+/** Bank that counts as carving a bottom turn (radians of lean). */
+export const APRON_CARVE_BANK=.25;
+/** Rides currently below the usual apron because they carved there. */
+const apronDeep=new WeakSet<object>();
 export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
@@ -278,16 +284,42 @@ export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  // The lower apron redirects outward carry along the wave, just as the lip
  // redirects an upward approach. Braking both directions here erased the
  // carve exit and then braked the player's return toward the face as well.
- if(m.u<.105&&m.velocityAcross<0){
+ // A rider carving on a loaded rail can draw a bottom turn right out to the
+ // far edge of the apron (it used to stop dead at u .08 with the velocity
+ // still pointing at the beach: an invisible wall). Without that commitment
+ // the old, higher redirect keeps neutral ride-outs off the dead flats.
+ const carving=Math.abs(m.bank)>APRON_CARVE_BANK;
+ if(carving&&m.u<APRON_NEUTRAL_FLOOR_U)apronDeep.add(m);else if(m.u>=APRON_NEUTRAL_FLOOR_U)apronDeep.delete(m);
+ const carvingDeep=carving||apronDeep.has(m);
+ if(!carvingDeep){
+  if(m.u<.105&&m.velocityAcross<0){
+   const along=m.velocityAlong,across=m.velocityAcross;
+   // Follow the loaded rail through a roundhouse. Choosing only the current
+   // along-wave velocity would fight the next turn while pointing back at foam.
+   const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):along>=0?1:-1;
+   const angle=Math.min(Math.atan2(-across,sign*along),clamp((.105-m.u)/.025,0,1)*.5*dt);
+   m.velocityAlong=along*Math.cos(angle)-sign*across*Math.sin(angle);
+   m.velocityAcross=sign*along*Math.sin(angle)+across*Math.cos(angle);
+  }
+  if(m.u<APRON_NEUTRAL_FLOOR_U)m.u=APRON_NEUTRAL_FLOOR_U;
+ }else if(m.velocityAcross<0){
   const along=m.velocityAlong,across=m.velocityAcross;
-  // Follow the loaded rail through a roundhouse. Choosing only the current
-  // along-wave velocity would fight the next turn while pointing back at foam.
   const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):along>=0?1:-1;
-  const angle=Math.min(Math.atan2(-across,sign*along),clamp((.105-m.u)/.025,0,1)*.5*dt);
+  // Deep and still carving: turn late, sooner the faster the carry. Deep and
+  // no longer carving: come round firmly toward the face.
+  const depth=clamp((APRON_REDIRECT_U-m.u)/(APRON_REDIRECT_U-APRON_FLOOR_U),0,1);
+  const rate=carving?depth*(.5+.3*Math.abs(across)):Math.max(2.5,depth*(.5+.3*Math.abs(across)));
+  const angle=Math.min(Math.atan2(-across,sign*along),rate*dt);
   m.velocityAlong=along*Math.cos(angle)-sign*across*Math.sin(angle);
   m.velocityAcross=sign*along*Math.sin(angle)+across*Math.cos(angle);
  }
- if(m.u<.08)m.u=.08;
+ // Out of a deep carve without the rail: ease back up to the usual apron.
+ if(carvingDeep&&!carving&&m.u<APRON_NEUTRAL_FLOOR_U)m.u+=(APRON_NEUTRAL_FLOOR_U-m.u)*(1-Math.exp(-4*dt));
+ if(m.u<APRON_FLOOR_U){
+  m.u=APRON_FLOOR_U;
+  // At the very edge, carry along the wave rather than stopping against it.
+  if(m.velocityAcross<0){const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):m.velocityAlong>=0?1:-1;m.velocityAlong=sign*Math.hypot(m.velocityAlong,m.velocityAcross);m.velocityAcross=0;}
+ }
  }
  m.speed=Math.hypot(m.velocityAlong,m.velocityAcross);
  m.course=Math.atan2(m.velocityAcross,m.velocityAlong);

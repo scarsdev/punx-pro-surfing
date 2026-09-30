@@ -370,7 +370,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      turn.bankSum+=Math.abs(m.bank)*elapsed;turn.slipSum+=slip*elapsed;
      turn.bank=turn.bankSum/turn.duration;turn.slip=turn.slipSum/turn.duration;turn.power+=elapsed;
      refreshArcMeter();
-    }else if(turn){turn.quiet+=elapsed;if(turn.quiet>=.12||m.u<.075||m.u>=2/7||turn.power>=.12&&m.u<=1/7)add(finishTurn());}
+    }else if(turn){turn.quiet+=elapsed;if(turn.quiet>=.12||m.u<.025||m.u>=2/7||turn.power>=.12&&m.u<=1/7)add(finishTurn());}
    }else{
     if(!turn&&delta*direction>=0){if(flowMode())flowAllowed.turn=flowWindow.open&&['bottom','wall','lip','closeout'].includes(flowWindow.section);turn={bonus,duration:0,arc:0,bank:0,slip:0,entrySpeed:m.speed,exitSpeed:m.speed,power:0,grab:0,minU:m.u,maxU:m.u,direction,quiet:0,bankSum:0,slipSum:0,square:false};}
     if(turn){
