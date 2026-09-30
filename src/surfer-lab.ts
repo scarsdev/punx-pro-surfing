@@ -24,8 +24,8 @@ import {surferPose} from './surf-pose';
 import {BOARD,boardRocker} from './surf-board';
 import {planingBoardContact} from './surf-planing-contact';
 import {createSuperAirFlames} from './surf-super-air-effects';
-import {standardAirFire} from './air-drama';
-import {PLAIN_AIR,airApexHeight} from './air-gravity';
+import {airFireEarned} from './air-drama';
+import {createAirSmoke} from './air-smoke';
 import {createSuperAirSlipstream} from './surf-super-air-slipstream';
 import {createSuperAirBodyPose} from './surf-super-air-body';
 import {createSurfBoard} from './surf-board-visual';
@@ -65,6 +65,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
  const wake=createSurfWake();root.add(wake.mesh);const aerialSplash=createAerialSplash();root.add(aerialSplash.mesh);const lipPierceEffect=createLipPierceEffect();root.add(lipPierceEffect.root);
  const superAirFlames=createSuperAirFlames();root.add(superAirFlames.mesh);
+ const airSmoke=createAirSmoke();root.add(airSmoke.mesh);
  const superAirSlipstream=createSuperAirSlipstream();root.add(superAirSlipstream.mesh);
  const firePosition=new T.Vector3(),fireOrientation=new T.Quaternion(),boardSpin=new T.Quaternion(),spinAxis=new T.Vector3(0,1,0);
  const shapes:T.BufferGeometry[]=[];
@@ -293,7 +294,7 @@ export function createSurferLab(nativeModelUrl?:string){
    superAirFlames.update({superAir:{waveOrdinal},phase:'flight',velocity},firePosition,fireOrientation,age);
    superAirSlipstream.update({superAir:{wedge:'replay',multiplier:2,liftScale:1,waveOrdinal},phase:'flight',velocity},boardGroup.position,age);
   },
-  clearSuperAirEffects(){superAirFlames.reset();superAirSlipstream.reset();},
+  clearSuperAirEffects(){superAirFlames.reset();airSmoke.reset();superAirSlipstream.reset();},
   /** Replay studio: the wake is a function of the recent path, so a recorded trail
    * (x, u, age, bank, speed) rebuilds it without the live ride solver. */
   updateReplayWake(trail:{x:number;u:number;age:number;bank:number;speed:number}[],time:number,s:WaveSettings,grounded:boolean){
@@ -326,11 +327,11 @@ export function createSurferLab(nativeModelUrl?:string){
    root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
    if(onFoot){boardVisual.root.position.set(.95,1.04,.2);boardVisual.root.rotation.set(0,Math.PI/2,1.35,'YXZ');}
    lipPiercePose?.clear();lipPierceEffect.clear();
-   wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
+   wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;airSmoke.reset();superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
   },
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
-  resetAnimation(withEntry=false){tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
+  resetAnimation(withEntry=false){tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
   get boardOrientation(){return boardGroup.quaternion;},
   get finishActor(){return human?.root;},
   get aerialLaunchTilt(){return authoredTilt.toArray() as [number,number,number,number];},
@@ -380,7 +381,7 @@ export function createSurferLab(nativeModelUrl?:string){
     wipeout.start(boardGroup.position,boardGroup.quaternion,motion.speed,motion.lean||1,s,motion.reason||(isDynamic(motion)?motion.aerial.failure:''));wipeoutJoints?.reset();wipeoutAge=motion.age;
    }
    if(wipeout.active&&motion){
-    superAirFlames.reset();superAirSlipstream.reset();
+    superAirFlames.reset();airSmoke.reset();superAirSlipstream.reset();
     const dt=Math.max(0,motion.age-wipeoutAge);wipeoutAge=motion.age;
     for(let remaining=dt;remaining>1e-8;){const h=Math.min(1/120,remaining);wipeout.step(h,time-remaining+h,s);remaining-=h;}
     animateBody(motion);wipeoutJoints?.update(wipeout.elapsed,wipeout.impactAge,wipeout.severity,wipeout.recovery);boardGroup.position.copy(wipeout.boardPosition);boardGroup.quaternion.copy(wipeout.boardQuaternion);
@@ -531,8 +532,11 @@ export function createSurferLab(nativeModelUrl?:string){
     pierceOrigin&&pierceHit?{lipPosition:new T.Vector3(...pierceOrigin),lipVelocity:wavePointVelocity(pierceHit.position[0],pierceHit.u,time,s)}:undefined);
    firePosition.copy(boardVisual.root.position).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
    fireOrientation.copy(boardGroup.quaternion).multiply(boardVisual.root.quaternion);
-   // High standard airs get a small rail fire (air-drama.ts); super airs keep the full one.
-   superAirFlames.update(air&&{superAir:air.superAir,phase:air.phase,velocity:air.velocity,fireScale:air.superAir?1:standardAirFire(airApexHeight(air.launchVy,air.airProfile??PLAIN_AIR))},firePosition,fireOrientation,motion?.age??0);
+   // Standard airs light up once earned (540°+ or two+ tricks/grabs, air-drama.ts),
+   // with a smoke trail; super airs keep the full fire.
+   const earnedFire=air&&!air.superAir?airFireEarned(air):0;
+   superAirFlames.update(air&&{superAir:air.superAir,phase:air.phase,velocity:air.velocity,fireScale:air.superAir?1:earnedFire},firePosition,fireOrientation,motion?.age??0);
+   airSmoke.update(earnedFire>0&&!!air&&(air.phase==='launch'||air.phase==='flight'),earnedFire,firePosition,fireOrientation,motion?.age??0);
    superAirSlipstream.update(air,boardGroup.position,motion?.age??0);
    // Diagnostic path drawn on the current face, not a simulated foam wake.
    history.forEach((h,i)=>{const p=sampleTravellingWave(h.x,h.u,time,s);trailData.set([p[0],p[1]+.07,p[2]],i*3);const fade=(i+1)/history.length;trailColors.set([.35*fade,.95*fade,fade],i*3);});
@@ -551,6 +555,6 @@ export function createSurferLab(nativeModelUrl?:string){
    }
    return `FACE ONLY · ${valid}/5 nearby probes\nMax probe separation: ${(maxGap*100).toFixed(1)} cm\nFace u: ${c.u.toFixed(3)} · normal Y: ${c.normal.y.toFixed(2)}\nKinematic placement · no forces / speed yet\nBody/roof collisions not implemented.`;
   },
-  dispose(){disposed=true;tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();secondaryPose?.clear();windupPose?.restore();turnGaze?.clear();airTrickPose?.clear();lipPiercePose?.clear();backsideTurn?.clear();root.removeFromParent();v4?.dispose();nativeBody?.dispose();human?.dispose();rider.dispose();wipeoutEquipment.dispose();boardVisual.dispose();wake.dispose();aerialSplash.dispose();lipPierceEffect.dispose();superAirFlames.dispose();superAirSlipstream.dispose();wipeoutSplash.dispose();for(const g of shapes)g.dispose();probeMaterial.dispose();lineMat.dispose();trailMat.dispose();}
+  dispose(){disposed=true;airSmoke.dispose();tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();secondaryPose?.clear();windupPose?.restore();turnGaze?.clear();airTrickPose?.clear();lipPiercePose?.clear();backsideTurn?.clear();root.removeFromParent();v4?.dispose();nativeBody?.dispose();human?.dispose();rider.dispose();wipeoutEquipment.dispose();boardVisual.dispose();wake.dispose();aerialSplash.dispose();lipPierceEffect.dispose();superAirFlames.dispose();superAirSlipstream.dispose();wipeoutSplash.dispose();for(const g of shapes)g.dispose();probeMaterial.dispose();lineMat.dispose();trailMat.dispose();}
  };
 }

@@ -29,9 +29,15 @@ export function createCameraLift(){
  };
 }
 
-/** Standard (non-super) airs above this apex get a small rail fire, growing a
- * little with height; 0 below it. `apex` in metres above the launch. */
-export const STANDARD_AIR_FIRE_APEX=4.2;
-export function standardAirFire(apex:number){
- return apex>=STANDARD_AIR_FIRE_APEX?.45+.2*smooth(STANDARD_AIR_FIRE_APEX,5.6,apex):0;
+/** A standard (non-super) air lights up once it has earned it: 540° or more
+ * of rotation (spin plus flips, 360° per special turn) or two or more tricks
+ * and grabs. Returns the fire size, 0 until earned, growing a little with
+ * everything stacked beyond that (never the full super-air fire). */
+export const AIR_FIRE_ROTATION=540,AIR_FIRE_MOVES=2;
+export function airFireEarned(a:{scoringSpin:number;moves:readonly {kind:string;turns?:number}[]}){
+ const rotation=Math.abs(a.scoringSpin)*180/Math.PI+a.moves.reduce((sum,m)=>sum+(m.kind==='special'?360*(m.turns??1):0),0);
+ const moves=a.moves.length;
+ if(rotation<AIR_FIRE_ROTATION&&moves<AIR_FIRE_MOVES)return 0;
+ const beyond=Math.max(0,(rotation-AIR_FIRE_ROTATION)/360)+Math.max(0,moves-AIR_FIRE_MOVES);
+ return .5+.3*smooth(0,2,beyond);
 }
