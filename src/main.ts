@@ -2150,7 +2150,10 @@ function updateSurfCamera(dt:number,snap=false){
   const shoreZ=profile?breakEnvironment.worldZ(shoreX,reefLine(profile.id,shoreX)+coastalShoreOffset(profile.id,shoreX,profile.length)+4):p.z+75;
   gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,time}) as GameCameraInput,dt,snap||paused);
+  // Bottom turn toward the lip: low on the face with the rail loaded, or climbing.
+  const lipFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'&&!surfMotion.barrel.inside
+   ?(1-smooth(.19,.25,surfMotion.u))*Math.min(1,Math.max(Math.abs(surfMotion.bank)/.45,surfMotion.velocityAcross>1?1:0)):0;
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,time,lipFocus}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

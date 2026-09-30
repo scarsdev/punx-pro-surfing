@@ -129,3 +129,15 @@ test('beach camera sways like a handheld shot, gently and at any zoom; other vie
  assert(moved>.01,'the aim does move');
  for(const {value} of GAME_CAMERA_PRESETS)if(value!=='beach-follow'){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
 });
+test('in a bottom turn the follow lens swings its aim up toward the lip; the camera itself stays put',()=>{
+ for(const preset of ['follow-close','follow-medium'] as const){
+  const base={...input(),lip:new Vector3(43,5.5,46)};
+  const plain=new GameCameraRig(),eyeing=new GameCameraRig();
+  plain.update(preset,{...base,lipFocus:0},0);eyeing.update(preset,{...base,lipFocus:1},0);
+  assert.deepEqual(eyeing.position.toArray(),plain.position.toArray(),'position unchanged');
+  const lip=base.lip.clone();
+  assert(eyeing.target.distanceTo(lip)<plain.target.distanceTo(lip)*.7,'aim moves toward the lip');
+  const drone=new GameCameraRig(),drone0=new GameCameraRig();drone.update('drone-follow',{...base,lipFocus:1},0);drone0.update('drone-follow',{...base,lipFocus:0},0);
+  assert.deepEqual(drone.target.toArray(),drone0.target.toArray(),'only the follow views do this');
+ }
+});

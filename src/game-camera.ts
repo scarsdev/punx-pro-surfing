@@ -11,12 +11,16 @@ export const GAME_CAMERA_PRESETS=[
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
 ] as const;
+/** How far the follow lens swings toward the lip in a bottom turn (0-1). */
+export const LIP_FOCUS=.45;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
 export interface GameCameraInput extends SurfCameraInput {
  /** Fixed world geography and a sampled flat-water shoulder, before mirroring. */
  shore:Vector3;shoulder:Vector3;time:number;
+ /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
+ lipFocus?:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -105,6 +109,14 @@ export class GameCameraRig {
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
    if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
+   // Through the bottom turn the lens swings up to eye the lip it is about to
+   // hit (the camera stays put; only its aim moves), then returns to the
+   // rider as the carve comes back down the face.
+   const lipFocus=clamp(input.lipFocus??0,0,1);
+   if(follow&&!airborne&&tube===0&&input.lip&&lipFocus>0){
+    this.point.set(input.lip.x*h,input.lip.y,input.lip.z);
+    this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus);
+   }
   }
   // A sphere around the rendered carrier keeps board spins and inverted poses
   // framed at narrow aspect ratios without orbiting with each trick rotation.
