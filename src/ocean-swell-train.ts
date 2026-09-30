@@ -2,11 +2,14 @@ import {waveLifecycle,type WaveSettings} from './wave';
 
 /** The rest of the set: long, parallel swell lines seaward of the ridden wave,
  * travelling shoreward at its speed so a new line reaches the lineup every
- * 12-18 s. Visual only, on the open-sea mesh: nothing here is surfable, and it
+ * 18-27 s. Visual only, on the open-sea mesh: nothing here is surfable, and it
  * fades to zero before the ridden wave's own mesh (no seam) and around the rider. */
-export const SWELL_PERIOD_RANGE=[12,18] as const;
-/** Bigger swell has a longer period (and so wider spacing): about 12 s for
- * 1.5 m surf rising to 18 s at 6 m, with a little variety per session. */
+// The game wave travels ~6.7 m/s, slower than open-ocean swell, so realistic
+// 12-18 s periods put lines only ~80-120 m apart and read as crowded. The
+// range starts at 18 s so the spacing looks right (~120-180 m).
+export const SWELL_PERIOD_RANGE=[18,27] as const;
+/** Bigger swell has a longer period (and so wider spacing): about 18 s for
+ * 1.5 m surf rising to 27 s at 6 m, with a little variety per session. */
 export function swellPeriod(s:WaveSettings){
  const seed=s.profile?.seed??1,r=Math.sin(seed*91.7+13.1)*43758.5453,jitter=(r-Math.floor(r)-.5)*1.2;
  const size=Math.max(0,Math.min(1,(s.height-1.5)/4.5));

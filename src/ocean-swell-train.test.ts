@@ -1,15 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {swellPeriod,swellTrain,swellTrainFrame,swellHeight} from './ocean-swell-train';
+import {SWELL_PERIOD_RANGE,swellPeriod,swellTrain,swellTrainFrame,swellHeight} from './ocean-swell-train';
 import {BREAK_IDS,createBreakProfile} from './break-profile';
 import {ridingDefaults,type WaveSettings} from './wave';
 
 const s:WaveSettings={...ridingDefaults,height:4,profile:createBreakProfile('lowers',1)};
-test('every break gets a 12-18 s set period, and the lines arrive that often',()=>{
- for(const id of BREAK_IDS)for(const seed of [1,2,7])for(const height of [.8,2,4,7,12]){const T=swellPeriod({...s,height,profile:createBreakProfile(id,seed)});assert(T>=12&&T<=18,`${id} ${T}`);}
+// Range raised from 12-18 s: at the game's wave speed 12 s lines looked crowded.
+test('every break gets an 18-27 s set period, and the lines arrive that often',()=>{
+ for(const id of BREAK_IDS)for(const seed of [1,2,7])for(const height of [.8,2,4,7,12]){const T=swellPeriod({...s,height,profile:createBreakProfile(id,seed)});assert(T>=SWELL_PERIOD_RANGE[0]&&T<=SWELL_PERIOD_RANGE[1],`${id} ${T}`);}
  // A fixed point seaward sees successive crests one period apart.
  const T=swellPeriod(s),crests:number[]=[];let prev=0,rising=false;
- for(let t=0;t<80;t+=.05){const f=swellTrainFrame(t,s,-100),y=swellTrain(0,-400,f);if(rising&&y<prev&&t>1)crests.push(t);rising=y>prev;prev=y;}
+ for(let t=0;t<130;t+=.05){const f=swellTrainFrame(t,s,-100),y=swellTrain(0,-400,f);if(rising&&y<prev&&t>1)crests.push(t);rising=y>prev;prev=y;}
  const gaps=crests.slice(1).map((c,i)=>c-crests[i]);
  assert(gaps.length>=3);// Lines bend a little along their length, so arrivals wander by under a second.
  for(const g of gaps)assert(Math.abs(g-T)<1,`${g} vs ${T}`);
@@ -18,7 +19,7 @@ test('every break gets a 12-18 s set period, and the lines arrive that often',()
 test('bigger swell has a longer period and wider spacing between lines',()=>{
  const at=(height:number)=>{const w={...s,height};return {T:swellPeriod(w),L:swellTrainFrame(0,w,-100).spacing};};
  const small=at(1.5),mid=at(4),big=at(6);
- assert(small.T<13&&big.T>17,`${small.T} ${big.T}`);
+ assert(small.T<19&&big.T>26,`${small.T} ${big.T}`);
  assert(small.T<mid.T&&mid.T<big.T);assert(small.L<mid.L&&mid.L<big.L);
 });
 test('a 4 m wave has clearly visible lines behind it: over a metre crest to trough',()=>{
