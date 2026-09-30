@@ -266,7 +266,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // contact (Indy114.75-115.125). Predict the remaining fall against the moving
  // face instead of treating a fixed downward velocity as 'animation finished'.
  const untilContact=relativeUp<0
-  ?2*a.height/(Math.sqrt(relativeUp*relativeUp+2*gravity*a.height)-relativeUp):Infinity;
+  ?profile?airTimeToDrop(relativeUp,a.height,profile,scale):2*a.height/(Math.sqrt(relativeUp*relativeUp+2*gravity*a.height)-relativeUp):Infinity;
  const preparing=relativeUp<0?MathUtils.smoothstep(.65-untilContact,0,.59):0;
  const relative=new Vector3(velocity.x,velocity.y,velocity.z-s.waveSpeed/3.6);
  const steering=Math.abs(steer)>.12;
