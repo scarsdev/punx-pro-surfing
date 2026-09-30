@@ -24,6 +24,8 @@ const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
  readonly position=new Vector3();readonly target=new Vector3();
+ /** Where the lens actually points: the target, plus handheld sway on the beach. */
+ readonly aim=new Vector3();
  readonly desiredPosition=new Vector3();readonly desiredTarget=new Vector3();
  fov=48;
  private preset?:GameCameraPreset;
@@ -151,6 +153,25 @@ export class GameCameraRig {
     if(safe>currentDistance)this.position.sub(this.target).multiplyScalar(safe/currentDistance).add(this.target);
    }
   }
+  this.aim.copy(this.target);
+  if(preset==='beach-follow'){
+   // Handheld: slow breathing drift plus a little hand tremor, as a share of
+   // the frame so it reads the same at any zoom and never loses the surfer.
+   const t=input.time,half=this.position.distanceTo(this.target)*Math.tan(this.fov*Math.PI/360);
+   const sway=handheldSway(t);
+   this.step.subVectors(this.target,this.position).normalize();
+   this.offset.set(-this.step.z,0,this.step.x).normalize(); // screen right, level
+   this.point.crossVectors(this.offset,this.step).normalize(); // screen up
+   this.aim.addScaledVector(this.offset,sway[0]*half).addScaledVector(this.point,sway[1]*half);
+  }
   this.previous.copy(this.anchor);this.initialized=true;
  }
+}
+
+/** Handheld sway as a fraction of the half frame [right, up]: breathing
+ * (~0.25 Hz), slow weight shifts, and a faint tremor. Stays within ±5%. */
+export function handheldSway(t:number):[number,number]{
+ const x=.022*Math.sin(t*.43+.7)+.012*Math.sin(t*1.57+2.1)+.004*Math.sin(t*7.3)+.004*Math.sin(t*11.1+1.3);
+ const y=.018*Math.sin(t*1.62)+.01*Math.sin(t*.37+2.4)+.004*Math.sin(t*8.9+.4)+.003*Math.sin(t*12.7);
+ return [x,y];
 }

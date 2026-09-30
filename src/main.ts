@@ -2123,7 +2123,7 @@ function updateSurfCamera(dt:number,snap=false){
   gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,time}) as GameCameraInput,dt,snap||paused);
-  camera.position.copy(gameCamera.position);orbit.target.copy(gameCamera.target);
+  camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush))*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);

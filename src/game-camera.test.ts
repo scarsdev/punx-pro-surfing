@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_PRESETS,isGameCameraPreset,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,handheldSway,isGameCameraPreset,type GameCameraInput} from './game-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
  return {rider:new Vector3(40,2,50),crest:new Vector3(43,5,45),ahead:new Vector3(48,3,49),height:4,speed:12,course:0,airHeight:0,handedness:h,aspect,fov:48,shore:new Vector3(64,5,250),shoulder:new Vector3(54,.1,63),time:20};
@@ -117,4 +117,15 @@ test('shoreline drone flies the shoreline at 2 m, keeps pace along the shore and
   assert(Math.abs(r.position.x-(i.rider.x-8)*h)<1,String(r.position.x));
   visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
  }
+});
+test('beach camera sways like a handheld shot, gently and at any zoom; other views aim true',()=>{
+ let peak=0,moved=0;
+ for(let t=0;t<120;t+=.05){const [x,y]=handheldSway(t);peak=Math.max(peak,Math.abs(x),Math.abs(y));}
+ assert(peak<.05&&peak>.02,String(peak));
+ const i=input(),r=new GameCameraRig();r.update('beach-follow',i,0);
+ const half=()=>r.position.distanceTo(r.target)*Math.tan(r.fov*Math.PI/360);
+ for(let n=0;n<120;n++){i.time+=1/30;r.update('beach-follow',i,1/30);
+  const d=r.aim.distanceTo(r.target);assert(d<=half()*.075,'surfer stays near centre frame');moved=Math.max(moved,d/half());}
+ assert(moved>.01,'the aim does move');
+ for(const {value} of GAME_CAMERA_PRESETS)if(value!=='beach-follow'){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
 });
