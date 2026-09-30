@@ -145,7 +145,7 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {effectLight} from './effect-light';
-import {createAFrameMirror} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -365,16 +365,19 @@ stanceControl.querySelector('select')!.addEventListener('change',e=>{
  stanceOverride=true;
  updateStanceHint();updateSurfer();
 });
-handednessControl.querySelector('select')!.addEventListener('change',e=>{
- const next=Number((e.target as HTMLSelectElement).value);
+/** Mirror the wave world (a left <-> right). The ride's wave-local state is
+ * untouched; everything drawn and every camera reflects about x = 0. */
+function setHandedness(next:1|-1){
  if(next===handedness)return;
+ handednessControl.querySelector('select')!.value=String(next);
  waveWorld.scale.x=next;
  camera.position.x*=-1;orbit.target.x*=-1;droneAnchorX*=-1;
  handedness=next;followReady=false;surfCamera.reset();gameCamera.reset();orbit.update();
  applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset); // a low sun/moon follows the wave
  updateStanceHint();
  updateWave();
-});
+}
+handednessControl.querySelector('select')!.addEventListener('change',e=>setHandedness(Number((e.target as HTMLSelectElement).value) as 1|-1));
 // Optional real-break behaviour profiles. The unprofiled laboratory remains
 // available; switching profiles doesn't overwrite the user's shape sliders.
 const breakControls=document.createElement('section');breakControls.id='break-controls';
@@ -424,7 +427,8 @@ function changeBreak(id:BreakId|'lab',seed=settings.profile?.seed??1,start=0,len
 }
 breakSelect.addEventListener('change',()=>changeBreak(breakSelect.value as BreakId|'lab'));
 handednessControl.querySelector('select')!.addEventListener('change',()=>{
- const p=settings.profile;if(p&&BREAK_CONFIG[p.id].hand!==handedness)changeBreak(handedness===1?'cloudbreak':'jbay');
+ // A-frame breaks ride both ways; others snap to a break that peels this way.
+ const p=settings.profile;if(p&&!isAFrameBreak(p.id)&&BREAK_CONFIG[p.id].hand!==handedness)changeBreak(handedness===1?'cloudbreak':'jbay');
 });
 breakStart.addEventListener('change',()=>{const p=settings.profile;if(!p)return;changeBreak(p.id,p.seed,breakStart.value==='deep'?BREAK_CONFIG[p.id].start:0,p.length);});
 breakLength.addEventListener('change',()=>{const p=settings.profile;if(p)changeBreak(p.id,p.seed,p.start,Number(breakLength.value));});
@@ -952,7 +956,7 @@ for(const [id,key] of [['body-lean','lean'],['body-compression','compression'],[
  });
 }
 const takeoffHud=document.createElement('div');takeoffHud.id='takeoff-hud';takeoffHud.hidden=true;
- takeoffHud.innerHTML='<strong id="takeoff-cue"></strong><div id="takeoff-detail"></div><div class="tk-keys"><span><kbd>↑</kbd><kbd>W</kbd>Paddle</span><span><kbd>↓</kbd><kbd>S</kbd>Back off</span><span><kbd>←</kbd><kbd>→</kbd>Angle</span><span><kbd>Shift</kbd><kbd>✕</kbd>Catch</span><span><kbd>R</kbd><kbd>L2+R2</kbd>Next wave</span></div><div class="tk-touch"><button id="paddle-hold" aria-pressed="false">Paddle</button><button id="paddle-pop">Catch wave</button></div>';
+ takeoffHud.innerHTML='<strong id="takeoff-cue"></strong><div id="takeoff-detail"></div><div class="tk-keys"><span><kbd>↑</kbd><kbd>W</kbd>Paddle</span><span><kbd>↓</kbd><kbd>S</kbd>Back off</span><span><kbd>A</kbd><kbd>D</kbd>Angle</span><span><kbd>Shift</kbd><kbd>✕</kbd>Catch</span><span><kbd>R</kbd><kbd>L2+R2</kbd>Next wave</span></div><div class="tk-touch"><button id="paddle-hold" aria-pressed="false">Paddle</button><button id="paddle-pop">Catch wave</button></div>';
  document.body.append(takeoffHud);
  let paddlePointer=false,popupPointer=false;
  takeoffHud.querySelector<HTMLButtonElement>('#paddle-hold')!.onclick=()=>{paddlePointer=!paddlePointer;};
@@ -1321,6 +1325,18 @@ function pollSurfGamepad(){
  if(padInput.pause)togglePause(true);
  if(padInput.active){padSteering=true;carvingTest=false;superAirDemo=false;hiddenReplay=false;}
 }
+// A-frame shoulder choice (see stepSurf). The mirror flip happens under a
+// short fade so it reads as a cut rather than a jump.
+let shoulderHold=0;
+const shoulderFade=document.createElement('div');shoulderFade.id='shoulder-switch-fade';shoulderFade.setAttribute('aria-hidden','true');
+shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:none;background:#061018;opacity:0';document.body.append(shoulderFade);
+function switchShoulder(){
+ setHandedness(-handedness as 1|-1);
+ sessionNotice(handedness===-1?'Going right':'Going left');
+ if(reducedMotion.matches)return;
+ shoulderFade.style.transition='none';shoulderFade.style.opacity='.9';
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{shoulderFade.style.transition='opacity .35s ease-out';shoulderFade.style.opacity='0';}));
+}
 function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,crouch=0){
  if(breakComplete&&!carvingTest)return;
  if(surferLab.visual==='authored'&&!surferLab.animationReady&&surferLab.animationPending)return;
@@ -1333,6 +1349,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const priority=competitionActive?enableHeatPriority(heat):undefined;
   const denied=priority&&m.takeoff.phase==='paddling'?priorityReason(priority,'player'):'';
   const beforeEntry=m.takeoff.phase;
+  // A-frame: holding the steering toward the other shoulder while paddling
+  // switches to it. In wave-local terms that is always negative rail.
+  if(m.takeoff.phase==='paddling'&&s.profile&&isAFrameBreak(s.profile.id)){
+   const choice=stepShoulderChoice(shoulderHold,handedRail(padSteering?padInput.rail:rail,handedness),dt);shoulderHold=choice.hold;
+   // Keep the same turn toward the new shoulder once the world is mirrored.
+   if(choice.switch){m.heading=m.course=-m.heading;switchShoulder();}
+  }else shoulderHold=0;
   stepPaddleEntry(m,dt,t,s,{effort,crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:requestedPop&&!denied});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
@@ -1915,7 +1938,7 @@ function updateSurfer(){
  takeoffHud.querySelector('#takeoff-cue')!.textContent=entry.message;
  const zone=entry.zoneId&&settings.profile?entryZone(settings.profile,entry.zoneId):undefined;
  setData(takeoffHud,'zone',zone?.id??'');setData(takeoffHud,'u',surfMotion?.u.toFixed(3)??'');
- takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
+ takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':settings.profile&&isAFrameBreak(settings.profile.id)?`A-FRAME · Hold A / D toward a shoulder to go ${handedness===-1?'left':'right'} instead`:`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
  }
 
  if(waveCloseout.carrying){

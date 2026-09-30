@@ -49,3 +49,13 @@ export function createAFrameMirror(sources:readonly Object3D[]){
   },
  };
 }
+
+/** Seconds of steering toward the other shoulder before switching to it. */
+export const SHOULDER_SWITCH_SECONDS=.4;
+/** Paddling at an A-frame: holding wave-local rail below -0.6 (toward the other
+ * shoulder, whichever way the break faces) for SHOULDER_SWITCH_SECONDS picks it.
+ * Returns the new hold time and whether to switch now (hold then resets). */
+export function stepShoulderChoice(hold:number,localRail:number,dt:number){
+ const next=localRail<-.6?hold+dt:0;
+ return next>=SHOULDER_SWITCH_SECONDS?{hold:0,switch:true}:{hold:next,switch:false};
+}

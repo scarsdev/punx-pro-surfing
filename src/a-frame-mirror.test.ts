@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BufferGeometry,Group,Mesh,MeshBasicMaterial,Points,ShaderMaterial,Vector3} from 'three';
-import {createAFrameMirror} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice,SHOULDER_SWITCH_SECONDS} from './a-frame-mirror';
 import {BREAK_IDS,createBreakProfile,isAFrameBreak} from './break-profile';
 import {aFramePeak,ridingDefaults,waveLifecycle,peelPosition,type WaveSettings} from './wave';
 
@@ -46,4 +46,13 @@ test('only Lowers and Duranbah are A-frames, and the peak is where the lip first
   assert(Math.abs(waveLifecycle(t,s).breaking-.5)<1e-9);
   assert.equal(aFramePeak(s),peelPosition(waveLifecycle(t,s).peelTime,s));
  }
+});
+
+test('holding the steering toward the other shoulder for 0.4 s picks it; anything else never does',()=>{
+ const hold=(rail:number,seconds:number)=>{let h=0,switched=0;for(let t=0;t<seconds;t+=1/120){const c=stepShoulderChoice(h,rail,1/120);h=c.hold;if(c.switch)switched++;}return switched;};
+ assert.equal(hold(-1,SHOULDER_SWITCH_SECONDS-.05),0,'a brief touch does not switch');
+ assert.equal(hold(-1,SHOULDER_SWITCH_SECONDS+.02),1,'a deliberate hold switches once');
+ assert.equal(hold(1,3),0,'steering down the current shoulder never switches');
+ assert.equal(hold(-.4,3),0,'light steering toward the peak does not switch');
+ let h=0;for(let n=0;n<40;n++)h=stepShoulderChoice(h,-1,1/120).hold;assert.equal(stepShoulderChoice(h,0,1/120).hold,0,'letting go resets');
 });
