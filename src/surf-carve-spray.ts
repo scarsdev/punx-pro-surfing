@@ -1,0 +1,83 @@
+import * as T from 'three';
+import {createSurfSprayMaterial} from './surf-spray-material';
+
+/** A real particle stream for turn spray. Water leaves the tail rail every
+ * frame, sub-frame interpolated along the board's path, then flies, falls and
+ * drags in world space on its own. The old spray was re-derived from path
+ * stations each frame, so every station drew its own fan: a comb of separate
+ * spokes instead of one continuous sheet of water energy. */
+export const CARVE_SPRAY_CAPACITY=4096;
+const fract=(n:number)=>n-Math.floor(n);
+export interface CarveSprayEmit {
+ /** Tail contact point and board frame, world space. */
+ point:T.Vector3;tangent:T.Vector3;normal:T.Vector3;
+ /** +1/-1: which side of the board the water is thrown (the outside of the turn); 0 = both. */
+ side:number;speed:number;
+ /** 0-1 how hard the rail is loaded; 1+ for a blast. */
+ load:number;
+}
+export function createCarveSpray(){
+ const N=CARVE_SPRAY_CAPACITY;
+ const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
+ const strength=new Float32Array(N),radius=new Float32Array(N);
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
+ geometry.setAttribute('velocity',new T.BufferAttribute(vel,3).setUsage(T.DynamicDrawUsage));
+ geometry.setAttribute('strength',new T.BufferAttribute(strength,1).setUsage(T.DynamicDrawUsage));
+ geometry.setAttribute('radius',new T.BufferAttribute(radius,1).setUsage(T.DynamicDrawUsage));
+ geometry.setAttribute('mist',new T.BufferAttribute(mistA,1).setUsage(T.DynamicDrawUsage));
+ const material=createSurfSprayMaterial(0,1);
+ const mesh=new T.Points(geometry,material);mesh.name='Carve spray stream';mesh.frustumCulled=false;mesh.renderOrder=5;
+ let next=0,carry=0,rng=1,live=0,hasLast=false;
+ const lastPoint=new T.Vector3(),p=new T.Vector3(),side=new T.Vector3(),up=new T.Vector3(0,1,0);
+ const rand=()=>{rng=fract(Math.sin(rng*91.3458+17.13)*47453.5453)||.37;return rng;};
+ function emitOne(e:CarveSprayEmit,from:T.Vector3,fraction:number,dt:number){
+  const i=next;next=(next+1)%N;
+  const r1=rand(),r2=rand(),r3=rand(),r4=rand(),load=Math.min(1.8,e.load);
+  const s=e.side||(r4<.5?-1:1);
+  side.crossVectors(e.tangent,e.normal).normalize().multiplyScalar(s);
+  // Spread the release along the rear third of the rail and back along this
+  // frame's path, so emission is continuous in space as well as time.
+  p.copy(from).lerp(e.point,fraction).addScaledVector(e.tangent,-(r1*.55))
+   .addScaledVector(side,.12+r2*.1).addScaledVector(e.normal,.03);
+  const mist=r3<.7?1:0;
+  const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85);
+  const v=new T.Vector3().copy(e.tangent).multiplyScalar(e.speed*(.25+.45*r1))
+   .addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.6).addScaledVector(up,lift*.5)
+   .addScaledVector(e.tangent,(r4-.5)*1.4);
+  pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
+  vel[i*3]=v.x;vel[i*3+1]=v.y;vel[i*3+2]=v.z;
+  age[i]=(1-fraction)*dt;life[i]=(mist?.9:.55)+load*(mist?.55:.3)+r4*.35;
+  size[i]=mist?.07+.05*r1:.018+.02*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.5:.8)*Math.min(1,.45+.55*load);
+ }
+ function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
+ return {mesh,material,reset,
+  /** Advance by simulation dt (0 while paused holds everything still). */
+  update(dt:number,emit:CarveSprayEmit|undefined){
+   if(!(dt>0)||!Number.isFinite(dt)){return;}
+   dt=Math.min(dt,.1);
+   if(emit&&emit.load>.08&&emit.speed>2){
+    const from=hasLast?lastPoint:emit.point;
+    carry+=dt*(260+1500*Math.min(1.8,emit.load));
+    const n=Math.floor(carry);carry-=n;
+    for(let k=0;k<n;k++)emitOne(emit,from,(k+rand())/Math.max(1,n),dt);
+    lastPoint.copy(emit.point);hasLast=true;
+   }else hasLast=false;
+   live=0;
+   for(let i=0;i<N;i++){
+    if(age[i]>=life[i]){strength[i]=0;continue;}
+    age[i]+=dt;const a=age[i]/life[i];
+    if(a>=1){strength[i]=0;continue;}
+    live++;
+    const drag=Math.exp(-(mistA[i]?1.6:.5)*dt);
+    vel[i*3]*=drag;vel[i*3+2]*=drag;vel[i*3+1]=vel[i*3+1]*drag-9.81*dt*(mistA[i]?.55:1);
+    pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
+    radius[i]=size[i]*(1+a*(mistA[i]?3.2:.6));
+    strength[i]=peak[i]*Math.min(1,a*14)*Math.pow(1-a,mistA[i]?1.3:.8);
+   }
+   for(const k of ['position','velocity','strength','radius','mist'])geometry.attributes[k].needsUpdate=true;
+   geometry.setDrawRange(0,N);mesh.visible=live>0;
+  },
+  get live(){return live;},
+  dispose(){mesh.removeFromParent();geometry.dispose();material.dispose();}};
+}

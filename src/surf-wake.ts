@@ -9,6 +9,9 @@ import {createSurfSprayMaterial,sizeSurfSpray} from './surf-spray-material';
 import {createRailSprayCurls} from './surf-rail-curls';
 const CAPACITY=128,DROPS=144,JETS=576;
 const WAKE_INTENSITY=.5;
+export let LEGACY_SPRAY=false;
+/** Tests of the old analytic droplets can switch them back on. */
+export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
 // In the board frame +bank loads -Z (the rider leans into -side).
 // The displaced water exits toward +Z: opposite the loading force. This is
 // board-relative, so toe/heel and left/right break reflections need no flip.
@@ -170,6 +173,9 @@ export function createSurfWake(){
     a.copy(origin.position).addScaledVector(tangent,BOARD.tail+.14).addScaledVector(side,turnSide*.16).addScaledVector(origin.normal,.035);
     curls.emit(a,waterVelocity,ejection.copy(side).multiplyScalar(turnSide),origin.normal,age,load,h.age,wind);
    }
+   // Turn spray is now a real particle stream (surf-carve-spray.ts); these
+   // path-derived droplets drew one fan per path station: a comb of spokes.
+   if(!LEGACY_SPRAY)return;
    for(let j=0;j<DROPS;j++){
     const index=i*DROPS+j,r=seed(Math.round(h.age*120)*71+j),r2=seed(j*131+Math.round(h.age*120)*47),isMist=j<Math.floor(DROPS*(.84+.12*load));
     // No interval can bridge a flight or invent new water contacts.
@@ -194,7 +200,7 @@ export function createSurfWake(){
    }
   });
   let jetCount=0;
-  if(board?.grounded&&m.speed>1){
+  if(LEGACY_SPRAY&&board?.grounded&&m.speed>1){
    const contact=faceContact(m.x,m.u,time,s),load=clamp(Math.max(Math.sqrt(Math.abs(m.bank)/.6),board.lipSlide??0,board.blast??0),0,1),speed=T.MathUtils.smoothstep(m.speed,.45,4.4);
    tangent.set(1,0,0).applyQuaternion(board.quaternion);side.crossVectors(tangent,contact.normal).normalize();
    const wet=(local:T.Vector3)=>{const p=local.applyQuaternion(board.quaternion).add(board.position),water=board.surface?.(p,m.u)??projectToFace(p,m.u,time,s);return {water,gap:p.sub(water.position).dot(water.normal)};};

@@ -4,7 +4,9 @@ import {defaults} from './wave';
 import {faceContact} from './surf-contact';
 import {Vector3,Quaternion,Matrix4,Points,Mesh,type BufferGeometry,type InstancedBufferGeometry,type ShaderMaterial} from 'three';
 import {BOARD} from './surf-board';
-import {createSurfWake} from './surf-wake';
+import {createSurfWake,setLegacySpray} from './surf-wake';
+// These cover the path-derived droplets, now replaced in play by surf-carve-spray.ts.
+setLegacySpray(true);
 import {createAerialSplash} from './surf-aerial-effects';
 import {createAerialState} from './surf-aerial';
 import {startCarvingTest,stepSurf,carvingTestRail,SURF_STEP} from './surf-motion';
