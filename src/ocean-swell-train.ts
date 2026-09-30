@@ -3,7 +3,7 @@ import {waveLifecycle,type WaveSettings} from './wave';
 /** The rest of the set: long, parallel swell lines seaward of the ridden wave,
  * travelling shoreward at its speed so a new line reaches the lineup every
  * 18-27 s. Visual only, on the open-sea mesh: nothing here is surfable, and it
- * fades to zero before the ridden wave's own mesh (no seam) and around the rider. */
+ * fades to zero just before the ridden wave's own mesh (no seam) and around the rider. */
 // The game wave travels ~6.7 m/s, slower than open-ocean swell, so realistic
 // 12-18 s periods put lines only ~80-120 m apart and read as crowded. The
 // range starts at 18 s so the spacing looks right (~120-180 m).
@@ -21,18 +21,32 @@ export function swellPeriod(s:WaveSettings){
 export const swellHeight=(s:WaveSettings)=>Math.min(2,Math.max(.35,s.height*.3));
 
 export interface SwellTrainFrame {crestZ:number;spacing:number;height:number;edge:number;riderX:number;riderZ:number}
-/** Per-frame constants. `edge`: the ridden wave mesh's seaward z. */
-export function swellTrainFrame(time:number,s:WaveSettings,edge:number,rider?:{x:number;z:number}):SwellTrainFrame{
+/** Per-frame constants. `crestZ`: where the set's lead crest is (the ridden
+ * wave while it runs; see createSwellClock). `edge`: the wave mesh's seaward z. */
+export function swellTrainFrame(crestZ:number,s:WaveSettings,edge:number,rider?:{x:number;z:number}):SwellTrainFrame{
  const spacing=s.waveSpeed/3.6*swellPeriod(s);
- return {crestZ:waveLifecycle(time,s).z,spacing,height:swellHeight(s),edge,riderX:rider?.x??NaN,riderZ:rider?.z??NaN};
+ return {crestZ,spacing,height:swellHeight(s),edge,riderX:rider?.x??NaN,riderZ:rider?.z??NaN};
+}
+/** The set keeps rolling shoreward after the ridden wave's own clock stops
+ * (wave passed, wipeout, ride over). While the wave time runs, the lead crest
+ * is locked to the ridden wave; once it stops, the lines carry on at the same
+ * speed from there. `dt` is real elapsed time (0 while paused). A new wave
+ * (the wave time jumps) re-locks. */
+export function createSwellClock(){
+ let clock=0,offset=NaN,lastTime=NaN;
+ return {crestZ(time:number,s:WaveSettings,dt:number){
+  const speed=s.waveSpeed/3.6;clock+=dt;
+  if(time!==lastTime||offset!==offset){offset=waveLifecycle(time,s).z-speed*clock;lastTime=time;}
+  return offset+speed*clock;
+ }};
 }
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
 export function swellTrain(x:number,z:number,f:SwellTrainFrame){
  const behind=f.edge-z;
- if(!(behind>15))return 0;
- // Fade in beyond the wave mesh; fade out before the stretched horizon rows.
- let envelope=smooth(15,70,behind)*(1-smooth(520,700,behind));
- if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(18,45,d);}
+ if(!(behind>6))return 0;
+ // Fade in just beyond the wave mesh; fade out before the stretched horizon rows.
+ let envelope=smooth(6,32,behind)*(1-smooth(520,700,behind));
+ if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(10,28,d);}
  if(envelope<=0)return 0;
  // Line k sits k spacings behind the ridden crest. Each line bends and swells
  // along its length a little differently, so the set is not a ruled pattern.

@@ -145,7 +145,7 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {setEffectLight,breakLight} from './effect-light';
-import {swellTrain,swellTrainFrame} from './ocean-swell-train';
+import {createSwellClock,swellTrain,swellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
@@ -1342,6 +1342,8 @@ function pollSurfGamepad(){
 let shoulderHold=0,ridingSince=-Infinity;
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
+// The set rolls on in real time after the ridden wave's clock stops.
+const swellClock=createSwellClock();let swellStamp=performance.now();
 const shoulderFade=document.createElement('div');shoulderFade.id='shoulder-switch-fade';shoulderFade.setAttribute('aria-hidden','true');
 shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:none;background:#061018;opacity:0';document.body.append(shoulderFade);
 function switchShoulder(){
@@ -2263,16 +2265,7 @@ function updateWave(updateRider=true){
  barrelBounds.value.set(...barrelOpticsBounds(local));
  setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
- const sea= oceanGeometry.attributes.position;
- const oceanStart=performance.now();
- // The rest of the set rolls in behind the ridden wave (ocean-swell-train.ts).
- const swellFrame=swellTrainFrame(time,settings,seaEdge,surfMotion?surferLab.position:undefined);
- {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);}
- sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
- // Long, low swell barely tilts the surface; steepen its lighting (not its
- // height) so the lines catch the sky and moon the way they do in real life.
- {const n=oceanGeometry.attributes.normal,a=n.array as Float32Array;for(let k=0;k<a.length;k+=3){const x=a[k]*OCEAN_SLOPE_LIGHT,z=a[k+2]*OCEAN_SLOPE_LIGHT,l=Math.hypot(x,a[k+1],z);a[k]=x/l;a[k+1]/=l;a[k+2]=z/l;}n.needsUpdate=true;}
- profiler.record('Ocean + normals',performance.now()-oceanStart);
+ updateSeaSurface(!paused);
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
  const hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
@@ -2381,6 +2374,20 @@ function selectGameCamera(name:string){
 document.getElementById('camera')!.addEventListener('change',e=>selectGameCamera((e.target as HTMLSelectElement).value));
 document.getElementById('surface')!.addEventListener('change',e=>{const mode=(e.target as HTMLSelectElement).value;wave.material=mode==='water'?water:mode==='clay'?clay:wire;foam.visible=mode==='water';updateWave();});
 document.getElementById('rate')!.addEventListener('change',e=>{rate=Number((e.target as HTMLSelectElement).value);});
+/** Open sea: ripples plus the rest of the set rolling in behind the ridden
+ * wave (ocean-swell-train.ts). `advancing`: real time moves the set on. */
+function updateSeaSurface(advancing:boolean){
+ const sea=oceanGeometry.attributes.position;
+ const oceanStart=performance.now();
+ const swellDt=advancing?Math.min(.1,Math.max(0,(oceanStart-swellStamp)/1000)):0;swellStamp=oceanStart;
+ const swellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
+ {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);}
+ sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
+ // Long, low swell barely tilts the surface; steepen its lighting (not its
+ // height) so the lines catch the sky and moon the way they do in real life.
+ {const n=oceanGeometry.attributes.normal,a=n.array as Float32Array;for(let k=0;k<a.length;k+=3){const x=a[k]*OCEAN_SLOPE_LIGHT,z=a[k+2]*OCEAN_SLOPE_LIGHT,l=Math.hypot(x,a[k+1],z);a[k]=x/l;a[k+1]/=l;a[k+2]=z/l;}n.needsUpdate=true;}
+ profiler.record('Ocean + normals',performance.now()-oceanStart);
+}
 function togglePause(showMenu=false){frameClock.reset();paused=!paused;document.getElementById('pause')!.textContent=paused?'Resume':'Pause';if(paused&&showMenu){clearRideKeys();pauseMenu?.open();}else if(!paused)pauseMenu?.close();if(surfMotion)updateSurfer();}
 const sfxMixer=createSfxMixer();
 const sfxMixerButton=document.createElement('button');sfxMixerButton.id='sfx-mixer-open';sfxMixerButton.className='sfx-mixer-launch';sfxMixerButton.textContent='SFX mixer · individual volumes';sfxMixerButton.onclick=()=>{clearRideKeys();void sfxMixer.open();};rideControls.append(sfxMixerButton);
@@ -2506,6 +2513,8 @@ function frame(now:number){
   // Async assets need a complete contact/board refresh even with time frozen.
   if(paused)updateSurfer();
  }
+ // The ride ended and the game held still: the set still rolls in (not in menus).
+ if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active)updateSeaSurface(true);
  if(!paused&&!heatVersus.active&&!playerSelect.active){
   const heatTakeoffPhase=surfMotion?.takeoff?.phase;
   if(competitionActive&&!rideFinish.active&&surfMotion){advanceSurfHeat(heat,dt);const second=Math.floor(heat.elapsed);if(second!==heatSavedSecond){heatSavedSecond=second;saveHeat();}}
