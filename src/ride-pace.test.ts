@@ -15,9 +15,9 @@ function bottomTurn(pace:RidePace,heading:number,rail:number){setRidePace(pace);
   out=Math.max(out,sampleTravellingWave(m.x,m.u,t+m.age,s)[2]-sampleTravellingWave(m.x,1/7,t+m.age,s)[2]);minU=Math.min(minU,m.u);if(m.velocityAcross>0&&minU<.2)back=i/120;}
  return {out,back};}
 
-test('tight pace cruises near 13 m/s, below the classic 16',()=>{
+test('tight pace keeps the classic rocket: same cruising speed (13 m/s lost the projection for big airs)',()=>{
  const tight=cruise('tight'),classic=cruise('classic');setRidePace('classic');
- assert(tight<14&&tight>11,String(tight));assert(classic>tight+1.5,`${classic} vs ${tight}`);
+ assert(Math.abs(tight-classic)<.5,`${tight} vs ${classic}`);
 });
 test('tight pace draws its turns no wider than classic, with no steering assist',()=>{
  for(const heading of [-1.2,-1.5,-2])for(const rail of [1,-1]){
