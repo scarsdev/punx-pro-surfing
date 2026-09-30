@@ -145,7 +145,7 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {setEffectLight,breakLight} from './effect-light';
-import {createSwellClock,swellTrain,swellTrainFrame} from './ocean-swell-train';
+import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
@@ -1343,7 +1343,9 @@ let shoulderHold=0,ridingSince=-Infinity;
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
 // The set rolls on in real time after the ridden wave's clock stops.
-const swellClock=createSwellClock();let swellStamp=performance.now();
+const swellClock=createSwellClock();let swellStamp=performance.now(),lastSwellFrame:SwellTrainFrame|undefined;
+// Where a new ride's wave starts (z), so the next swell line can become it.
+let rideStartWaveZ=NaN;
 const shoulderFade=document.createElement('div');shoulderFade.id='shoulder-switch-fade';shoulderFade.setAttribute('aria-hidden','true');
 shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:none;background:#061018;opacity:0';document.body.append(shoulderFade);
 function switchShoulder(){
@@ -1641,6 +1643,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
   surferLab.animateBody(surfMotion,bodyMotion,grabRail);
  }
  time=surfStartTime+surfMotion.age;
+ if(withEntry&&!test)rideStartWaveZ=waveLifecycle(surfStartTime,settings).z;
  (document.getElementById('surfer-enabled') as HTMLInputElement).checked=true;
  (document.getElementById('surfer-probes') as HTMLInputElement).checked=false;
  (document.getElementById('surfer-rail') as HTMLInputElement).value='0';
@@ -2380,7 +2383,7 @@ function updateSeaSurface(advancing:boolean){
  const sea=oceanGeometry.attributes.position;
  const oceanStart=performance.now();
  const swellDt=advancing?Math.min(.1,Math.max(0,(oceanStart-swellStamp)/1000)):0;swellStamp=oceanStart;
- const swellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
+ const swellFrame=lastSwellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
  {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);}
  sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
  // Long, low swell barely tilts the surface; steepen its lighting (not its
@@ -2514,7 +2517,16 @@ function frame(now:number){
   if(paused)updateSurfer();
  }
  // The ride ended and the game held still: the set still rolls in (not in menus).
- if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active)updateSeaSurface(true);
+ if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active){
+  updateSeaSurface(true);
+  // Blew the takeoff in free surf: the next wave of the set is the second
+  // chance, arriving when the next swell line reaches the lineup.
+  if(isFreeSurf&&!competitionActive&&lastSwellFrame&&rideStartWaveZ===rideStartWaveZ&&takeoffStuffed(surfMotion.takeoff?.phase,surfMotion.reason,surfMotion.age-ridingSince)){
+   const eta=nextSetWaveEta(lastSwellFrame,rideStartWaveZ,settings);
+   if(eta<=0){clearRideKeys();startFreeSurfRide();sessionNotice('Next wave of the set');}
+   else setText(takeoffHud.querySelector<HTMLElement>('#takeoff-detail')!,`Next wave of the set in ${Math.ceil(eta)} s · or retry now`);
+  }
+ }
  if(!paused&&!heatVersus.active&&!playerSelect.active){
   const heatTakeoffPhase=surfMotion?.takeoff?.phase;
   if(competitionActive&&!rideFinish.active&&surfMotion){advanceSurfHeat(heat,dt);const second=Math.floor(heat.elapsed);if(second!==heatSavedSecond){heatSavedSecond=second;saveHeat();}}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SWELL_PERIOD_RANGE,createSwellClock,swellPeriod,swellTrain,swellTrainFrame,swellHeight} from './ocean-swell-train';
+import {SWELL_PERIOD_RANGE,TAKEOFF_GRACE_SECONDS,createSwellClock,nextSetWaveEta,takeoffStuffed,swellPeriod,swellTrain,swellTrainFrame,swellHeight} from './ocean-swell-train';
 import {BREAK_IDS,createBreakProfile} from './break-profile';
 import {ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
 
@@ -47,4 +47,18 @@ test('after the ridden wave stops, the lines keep rolling shoreward at its speed
  assert(Math.abs(z-(waveLifecycle(30,s).z+5*speed))<1e-6,'carries on shoreward');
  const held=clock.crestZ(30,s,0);assert.equal(held,clock.crestZ(30,s,0),'paused holds still');
  assert(Math.abs(clock.crestZ(0,s,.1)-waveLifecycle(0,s).z)<1e-6,'a new wave re-locks the set to it');
+});
+test('after a blown takeoff the next line of the set arrives about one period behind the passed wave',()=>{
+ const speed=s.waveSpeed/3.6,start=waveLifecycle(0,s).z,passed=15; // the missed wave has gone through the lineup
+ const f=swellTrainFrame(passed,s,-100),eta=nextSetWaveEta(f,start,s);
+ const T=swellPeriod(s),since=(passed-start)/speed; // the passed wave left the start this long ago
+ assert(Math.abs(eta+since-T)<1e-6,'wave-to-wave gap is the set period');
+ assert(eta>0&&eta<T);
+ assert(nextSetWaveEta(swellTrainFrame(start+f.spacing,s,-100),start,s)<=1e-9,'here when the line reaches the start');
+});
+test('only a blown takeoff earns the next wave of the set, not a finished ride',()=>{
+ assert(takeoffStuffed('missed','Wave passed',0));assert(takeoffStuffed('popup','Pearled',0));
+ assert(takeoffStuffed('riding','Pearled',TAKEOFF_GRACE_SECONDS-.5),'wiped out on the drop');
+ assert(!takeoffStuffed('riding','Wipeout',TAKEOFF_GRACE_SECONDS+5),'a real ride that ended');
+ assert(!takeoffStuffed('paddling','',0),'still paddling, nothing failed');
 });

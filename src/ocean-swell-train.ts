@@ -60,3 +60,17 @@ export function swellTrain(x:number,z:number,f:SwellTrainFrame){
  const c=(1+Math.cos(phase))/2;
  return f.height*group*envelope*(Math.pow(c,1.6)-.37);
 }
+
+/** Seconds until the next line of the set (one spacing behind the lead crest)
+ * reaches `startZ`, where a new ride's wave begins. <=0: it is here. */
+export function nextSetWaveEta(f:SwellTrainFrame,startZ:number,s:WaveSettings){
+ return (startZ-(f.crestZ-f.spacing))/(s.waveSpeed/3.6);
+}
+/** A blown takeoff (as opposed to a finished ride): the wave passed, caught
+ * inside, or a wipeout before or just after standing. Like a real session,
+ * the next wave in the set is the second chance. */
+export const TAKEOFF_GRACE_SECONDS=3;
+export function takeoffStuffed(phase:'paddling'|'popup'|'riding'|'missed'|undefined,reason:string,ridingFor:number){
+ if(!reason||!phase)return false;
+ return phase!=='riding'||ridingFor<TAKEOFF_GRACE_SECONDS;
+}
