@@ -68,7 +68,8 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  },
  duranbah:{
   aFrame:true,
-  name:'Duranbah (Dbah)',region:'Tweed Heads',country:'Australia',hand:-1,archetype:'beach',substrate:'sand',length:234,minLength:130,maxLength:416,recommendedHeight:2,
+  // Longer than the real banks so each shoulder of the A-frame is a full ride (~90 s).
+  name:'Duranbah (Dbah)',region:'Tweed Heads',country:'Australia',hand:-1,archetype:'beach',substrate:'sand',length:390,minLength:130,maxLength:520,recommendedHeight:2,
   intent:'Link the compact right-hand sandbank, hit the lip and land back on the face.',lon:153.551,lat:-28.166,offset:[62,74],swell:'E–SE swell',
   description:'Short, punchy sandbanks between Point Danger and the Tweed River breakwall. This initial build selects a right-hand bank from the real beach’s left/right peaks.',source:'https://www.surfline.com/surf-report/duranbah/5842041f4e65fad6a7708c11/spot-guide',clarity:.2,fog:0x478c93,
   coast:{shore:115,curve:38,slope:.57,beach:46,hill:35,vegetation:.43,palms:.06,houses:8,seed:1908,sand:0xcbb588,green:0x53633f},
