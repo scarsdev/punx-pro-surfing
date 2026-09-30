@@ -39,12 +39,14 @@ export function createSurfWake(){
  float s1=noise(vec2(x*6.,along)+vec2(0.,-wakeTime*.05));
  float s2=noise(vec2(x*17.,along*1.6)+vec2(3.,wakeTime*.04));
  float streak=smoothstep(.3,.72,s1*.55+s2*.45);
- float shoulderAt=mix(.64,.78,s1);
- float shoulder=exp(-pow((cs-shoulderAt)/.14,2.));
  float core=1.-smoothstep(.25,.9,cs);
  float open=smoothstep(0.,2.8,age);
- // Water shows between the streaks: the core is foam lines, not a filled band.
- float foam=clamp(shoulder*(.7+.3*streak)+core*streak*(.7-.4*open),0.,1.);
+ // One bright carved line down the middle with a soft foam wash either side
+ // (as the arcade classics draw a carve): parallel shoulder/streak lines read
+ // as a striped rainbow wherever a turn bends the trail into an arch.
+ float line=exp(-pow(cs/.24,2.));
+ float wash=(1.-smoothstep(.2,1.,cs))*(.22+.18*streak)*(1.-open*.6);
+ float foam=clamp(line*(.82+.18*streak)*(1.-open*.4)+wash,0.,1.);
  float outer=1.-smoothstep(.84,1.,cs);
  float alpha=clamp((foam+core*.08)*outer*vStrength*1.9,0.,.92);if(alpha<.01)discard;
  vec3 sea=mix(vec3(.05,.33,.45),vec3(.10,.46,.58),s1);
@@ -59,15 +61,22 @@ export function createSurfWake(){
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  void main(){float age=max(0.,wakeTime-vUv.y),reach=clamp((vUv.x-.10)/.80,0.,1.);
- // A continuous thrown sheet with soft streaks, thinning as it disperses.
- // (The old holes/droplet clusters made a spotty, segmented fan.)
- float s=noise(vec2(reach*3.5,vUv.y*2.5)+vec2(-age*1.1,0.));
- float streak=noise(vec2(reach*12.-age*2.2,vUv.y*5.));
- float root=smoothstep(0.,.22,reach),edge=1.-smoothstep(.45+.25*s,1.,reach);
- float disperse=smoothstep(.1,1.15,age);
- float body=(.18+.82*smoothstep(.35,.8,streak))*(1.-disperse*.7);
- float alpha=clamp(root*edge*body*vStrength,0.,.6);if(alpha<.01)discard;
- vec3 col=mix(vec3(.10,.44,.54),vec3(.94,.98,1.),.5+.4*(1.-reach*.5)+.1*streak)*effectLight;
+ // A see-through curtain thrown off the rail (as in the arcade classics):
+ // fine streaks run OUTWARD from the rail, one per flung jet of water, so a
+ // curving turn never draws concentric rings; the tip frays and it thins as
+ // it disperses. Light water colours only (dark teal read as shards where a
+ // tight turn folds the sheet over itself).
+ float jets=noise(vec2(vUv.y*46.,reach*1.4-age*.9));
+ float fine=noise(vec2(vUv.y*120.,reach*3.-age*1.6));
+ float streak=smoothstep(.30,.85,jets*.7+fine*.3);
+ float fray=noise(vec2(vUv.y*9.,age*2.));
+ float root=smoothstep(0.,.18,reach),edge=1.-smoothstep(.40+.30*fray,1.,reach);
+ float disperse=smoothstep(.05,1.1,age);
+ float body=(.10+.90*streak)*(1.-disperse*.8);
+ // Folded or wildly stretched triangles (tight turns) fade out, not flash.
+ float fold=1.-smoothstep(.35,1.4,fwidth(vUv.y)*60.);
+ float alpha=clamp(root*edge*body*vStrength*fold,0.,.42);if(alpha<.01)discard;
+ vec3 col=mix(vec3(.72,.86,.92),vec3(.97,.99,1.),.55+.45*streak)*effectLight;
  gl_FragColor=vec4(col,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

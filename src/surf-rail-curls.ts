@@ -2,6 +2,7 @@ import {effectLight} from './effect-light';
 import * as T from 'three';
 import {windDrift,type WindVector} from './wind';
 
+const RAIL_CURL_ALPHA=.3;
 const random=(n:number)=>{const x=Math.sin(n*73.193+29.731)*43758.5453;return x-Math.floor(x);};
 /** Mid-scale aerated water between the surface trail and individual droplets.
  * Every curl is evaluated from its water contact, not the current board pose. */
@@ -36,7 +37,9 @@ export function createRailSprayCurls(stations:number){
     float margin=smoothstep(0.,.04,vUV.x)*(1.-smoothstep(.96,1.,vUV.x))*smoothstep(0.,.05,vUV.y)*(1.-smoothstep(.97,1.,vUV.y));
     float scatter=noise(vUV*vec2(31.,39.)+vec2(state.y,-state.x*3.));
     float breakup=1.-smoothstep(.22,.95,state.x)*smoothstep(.36,.67,scatter);
-    float alpha=tex.a*state.z*margin*breakup;if(alpha<.008)discard;
+    // A faint mist at the rail now; the thrown curtain (surf-wake plume) carries
+    // the turn's spray, and full-strength stamped splashes read as spiky grass.
+    float alpha=tex.a*state.z*margin*breakup*${RAIL_CURL_ALPHA};if(alpha<.008)discard;
     float luma=dot(tex.rgb,vec3(.25,.60,.15));
     vec3 colour=mix(vec3(.035,.23,.29),vec3(.96,.99,1.),smoothstep(.035,.84,luma));
     colour=mix(colour,tex.rgb*1.25,.32);
