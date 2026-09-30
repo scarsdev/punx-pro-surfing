@@ -75,7 +75,7 @@ export function createSurfWake(){
  float body=(.10+.90*streak)*(1.-disperse*.8);
  // Folded or wildly stretched triangles (tight turns) fade out, not flash.
  float fold=1.-smoothstep(.35,1.4,fwidth(vUv.y)*60.);
- float alpha=clamp(root*edge*body*vStrength*fold,0.,.42);if(alpha<.01)discard;
+ float alpha=clamp(root*edge*body*vStrength*fold*1.35,0.,.55);if(alpha<.01)discard;
  vec3 col=mix(vec3(.72,.86,.92),vec3(.97,.99,1.),.55+.45*streak)*effectLight;
  gl_FragColor=vec4(col,alpha);
  #include <tonemapping_fragment>
@@ -87,9 +87,12 @@ export function createSurfWake(){
  plumeGeo.setAttribute('position',new T.BufferAttribute(plumePos,3).setUsage(T.DynamicDrawUsage));plumeGeo.setAttribute('uv',new T.BufferAttribute(plumeUv,2).setUsage(T.DynamicDrawUsage));plumeGeo.setAttribute('strength',new T.BufferAttribute(plumeAlpha,1).setUsage(T.DynamicDrawUsage));plumeGeo.setIndex(plumeIndex);plumeGeo.setDrawRange(0,0);
  const plume=new T.Mesh(plumeGeo,plumeMaterial);plume.name='Loaded-turn foam sheet';plume.frustumCulled=false;plume.renderOrder=4;mesh.add(plume);
  const curls=createRailSprayCurls(CAPACITY);mesh.add(curls.mesh);
+ // The stamped rail splashes read as spiky grass; the thrown curtain and fine
+ // mist carry the turn's spray (as in the arcade classics).
+ curls.mesh.visible=false;curls.mesh.layers.disableAll();
  const count=CAPACITY*DROPS+JETS,sprayGeometry=new T.BufferGeometry(),sprayPositions=new Float32Array(count*3),sprayAlpha=new Float32Array(count),radii=new Float32Array(count),mist=new Float32Array(count),velocities=new Float32Array(count*3);
  for(const [name,array,itemSize] of [['position',sprayPositions,3],['strength',sprayAlpha,1],['radius',radii,1],['mist',mist,1],['velocity',velocities,3]] as const)sprayGeometry.setAttribute(name,new T.BufferAttribute(array,itemSize).setUsage(T.DynamicDrawUsage));
- sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(1),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
+ sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(0,.55),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
  const tangent=new T.Vector3(),side=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),velocity=new T.Vector3(),ejection=new T.Vector3();
  let visibleDrops=0;
  return {mesh,sprayMaterial,get metrics(){return {stations:geometry.drawRange.count?geometry.drawRange.count/6+1:0,visibleDrops,capacity:count,drawCalls:4};},update(m:SurfMotion|undefined,time:number,s:WaveSettings,wind:WindVector=CALM,board?:WakeBoard){
@@ -129,22 +132,24 @@ export function createSurfWake(){
    // triangular panel over several seconds of path history.
    const sheet=ends*plumeFade*plumeLoad*planing*Math.abs(turnSide)*WAKE_INTENSITY,flutter=Math.sin(h.age*9.7)*.12;
    const burst=.9+.1*Math.sin(h.age*3.1); // smooth along the path; per-station random sizes read as segments
+   // Square power carves throw a far bigger curtain than an ordinary turn.
+   const power=.7+.9*carve;
    const lateral=[-.025,.015+load*.045,.065+load*.12,.12+load*.22,.19+load*.35,.27+load*.50,.36+load*.67,.46+load*.84,.56+load*1.0,.65+load*1.12,.65+load*1.05,.48+load*.72];
    const lift=[.018,.045+load*.09,.10+load*.21,.18+load*.38,.29+load*.60,.41+load*.83,.51+load*1.05,.58+load*1.23,.61+load*1.35,.59+load*1.39,.38+load*1.08,.16+load*(.70+flutter+speed/24*.08)];
    const trail=[.22,.25,.29,.34,.39,.44,.49,.54,.58,.63,.66,.58],bandAlpha=[.94,.98,1,1,.99,.97,.94,.89,.82,.76,.61,.42];
    for(let band=0;band<PLUME_BANDS;band++){
     const vertex=i*PLUME_BANDS+band;
-    const crossShift=outside+turnSide*lateral[band]*2.08*growth*burst;
+    const crossShift=outside+turnSide*lateral[band]*2.08*growth*burst*power;
     a.copy(c.position).addScaledVector(tangent,BOARD.tail+.16-trail[band]*.18).addScaledVector(c.normal,.025).addScaledVector(side,crossShift);
     // Lateral distance lies along the sloping face, but thrown water rises
     // into the air; cancel the face's vertical component before adding lift.
     const fall=4.905*Math.max(0,age-.40)**2*(band/(PLUME_BANDS-1));
-    a.y+=Math.max(.015,lift[band]*2.02*growth*burst-fall)-side.y*crossShift;
+    a.y+=Math.max(.015,lift[band]*2.02*growth*burst*power-fall)-side.y*crossShift;
     a.toArray(plumePos,vertex*3);
     // The shared foam shader feathers at u=0 and u=1. Keep this narrower
     // plume profile inside its soft region so the rail root and crest render.
     plumeUv[vertex*2]=.10+band/(PLUME_BANDS-1)*.80;plumeUv[vertex*2+1]=h.age;
-    plumeAlpha[vertex]=sheet*bandAlpha[band];
+    plumeAlpha[vertex]=sheet*bandAlpha[band]*(.75+.45*carve);
    }
    if(gap>.2){alphas[i*2]=alphas[i*2+1]=0;for(let band=0;band<PLUME_BANDS;band++)plumeAlpha[i*PLUME_BANDS+band]=0;}
    if(age>1.9)return;

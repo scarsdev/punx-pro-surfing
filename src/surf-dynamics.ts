@@ -279,7 +279,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  * and how much speed it bleeds (1/s), both at full edge pressure. */
 export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
 /** Soft ceiling on a Square power carve's yaw rate (rad/s, ~240 deg/s). */
-export const POWER_CARVE_YAW_MAX=4.2;
+export const POWER_CARVE_YAW_MAX=3.3;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
  // A committed planing turn may briefly clear the visible edge. Keep the

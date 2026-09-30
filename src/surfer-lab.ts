@@ -445,7 +445,10 @@ export function createSurferLab(nativeModelUrl?:string){
    if(motion){
     // Lean into the resultant support, not straight world-up. Bound the
     // contribution during washout; this is pose feedback, never a board force.
-    const support=T.MathUtils.clamp(motion.lateralAcceleration/9.81,-.85,.85)*.75;
+    // Lay over into the turn in proportion to how hard it is (up to ~56 deg),
+    // like the arcade classics' carves; the old .85 x .75 cap kept him upright.
+    const squareLay=1+.5*T.MathUtils.clamp((motion as {power?:number}).power??0,0,1); // Square lays over further
+    const support=T.MathUtils.clamp(motion.lateralAcceleration/9.81*squareLay,-1.6,1.6);
     const lateral=c.across.clone().multiplyScalar(Math.cos(heading)).addScaledVector(c.along,-Math.sin(heading));
     gravityUp[0]+=lateral.dot(forward)*support;
     gravityUp[1]+=lateral.dot(boardUp)*support;

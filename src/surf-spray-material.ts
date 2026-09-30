@@ -1,13 +1,14 @@
 import {effectLight} from './effect-light';
 import * as T from 'three';
 /** One pooled draw for coarse droplets and entrained mist, sized in metres. */
-export function createSurfSprayMaterial(waterBody=0){
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight:{value:900},waterBody:{value:waterBody},effectLight},
+/** `sizeScale` shrinks the points (the carve's fine mist uses about half size). */
+export function createSurfSprayMaterial(waterBody=0,sizeScale=1){
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{pixelHeight:{value:900},waterBody:{value:waterBody},sizeScale:{value:sizeScale},effectLight},
  vertexShader:`attribute float strength;attribute float radius;attribute float mist;attribute vec3 velocity;
- uniform float pixelHeight,waterBody;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
+ uniform float pixelHeight,waterBody,sizeScale;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
  void main(){vec4 p=modelViewMatrix*vec4(position,1.);vec3 v=mat3(modelViewMatrix)*velocity;
  vDirection=normalize(v.xy+vec2(.0001,0.));vAlpha=strength;vMist=mist;vPoint=mix(p.xyz,(modelMatrix*vec4(position,1.)).xyz,waterBody);
- gl_Position=projectionMatrix*p;gl_PointSize=clamp(radius*pixelHeight*projectionMatrix[1][1]/max(.25,-p.z),1.,36.);}`,
+ gl_Position=projectionMatrix*p;gl_PointSize=clamp(radius*sizeScale*pixelHeight*projectionMatrix[1][1]/max(.25,-p.z),1.,36.*sizeScale);vAlpha*=mix(1.,.7,step(sizeScale,.99));}`,
  fragmentShader:`uniform vec3 effectLight;uniform float waterBody;varying float vAlpha,vMist;varying vec2 vDirection;varying vec3 vPoint;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}

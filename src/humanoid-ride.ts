@@ -50,7 +50,8 @@ export function humanoidRideTargets(input:HumanoidRideInput){
  // blending too: a weight-one authored pose must still respond to live load.
  // Smooth, signed and bounded to .57 rad; release reduces commitment without
  // changing the gravity frame (which keeps steep/inverted boards head-up).
- const turnLean=new T.Quaternion().setFromAxisAngle(X,-.60*lean*(.45+.55*load));
+ // Square (power) commits the body further into the turn.
+ const turnLean=new T.Quaternion().setFromAxisAngle(X,-.60*lean*(.45+.55*load)*(1+.5*power));
  const upright=new T.Quaternion();
  if(input.gravityUp){
   const up=V(...input.gravityUp).normalize();
@@ -58,7 +59,7 @@ export function humanoidRideTargets(input:HumanoidRideInput){
  }
  // Surfing starts flexed: trim is not an upright standing rest pose. Keep
  // extension below standing height and reserve compression travel for turns.
- const pelvis=V(-.25-(rearLoad-.5)*.35-load*.025+drive*.03,.64-compression*.29-power*.015-load*.025+drive*.075,-.10-lean*.18).applyAxisAngle(X,balanceRoll*.6);
+ const pelvis=V(-.25-(rearLoad-.5)*.35-load*.025+drive*.03,.64-compression*.29-power*.10-load*.025+drive*.075,-.10-lean*.18).applyAxisAngle(X,balanceRoll*.6);
  if(input.reference){
   pelvis.lerp(V(...input.reference.pelvis),input.reference.weight);
  }
