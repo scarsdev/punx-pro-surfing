@@ -339,7 +339,13 @@ for(const [key,name,min,max,step,unit] of controlsSpec){
 const scene=new THREE.Scene();
 const wavePoolStage=isWavePool?createWavePoolStage(scene):undefined;
 let handedness=-1;
-if(settings.profile)handedness=BREAK_CONFIG[settings.profile.id].hand;
+/** A break's direction: its configured one, or at A-frame breaks the shoulder
+ * the player last chose there (remembered across visits). */
+function breakHand(id:BreakId):1|-1{
+ if(isAFrameBreak(id)){try{const saved=localStorage.getItem(`breakwater.aFrameShoulder.${id}`);if(saved==='1'||saved==='-1')return Number(saved) as 1|-1;}catch{}}
+ return BREAK_CONFIG[id].hand;
+}
+if(settings.profile)handedness=breakHand(settings.profile.id);
 let stance:SurferStance=surferProfile(careerSurfer).stance;
 let stanceOverride=false;
 let weatherSelection=readWeather(routeQuery,localStorage);
@@ -421,7 +427,7 @@ function changeBreak(id:BreakId|'lab',seed=settings.profile?.seed??1,start=0,len
  if(id==='lab')delete settings.profile;
  else settings.profile=createBreakProfile(id,seed,length,start);
  if(settings.profile)selectedEntryZoneId=validEntryZoneId(settings.profile,selectedEntryZoneId);
- const next=id==='lab'?handedness:BREAK_CONFIG[id].hand;
+ const next=id==='lab'?handedness:breakHand(id);
  if(next!==handedness){handednessControl.querySelector('select')!.value=String(next);handednessControl.querySelector('select')!.dispatchEvent(new Event('change'));}
  syncBreakControls();syncShapeControls();saveBreakUrl();previewSurfer(true);syncEntryZoneFrame();
 }
@@ -1333,6 +1339,7 @@ shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:non
 function switchShoulder(){
  setHandedness(-handedness as 1|-1);
  sessionNotice(handedness===-1?'Going right':'Going left');
+ if(settings.profile)try{localStorage.setItem(`breakwater.aFrameShoulder.${settings.profile.id}`,String(handedness));}catch{}
  if(reducedMotion.matches)return;
  shoulderFade.style.transition='none';shoulderFade.style.opacity='.9';
  requestAnimationFrame(()=>requestAnimationFrame(()=>{shoulderFade.style.transition='opacity .35s ease-out';shoulderFade.style.opacity='0';}));
@@ -1938,7 +1945,7 @@ function updateSurfer(){
  takeoffHud.querySelector('#takeoff-cue')!.textContent=entry.message;
  const zone=entry.zoneId&&settings.profile?entryZone(settings.profile,entry.zoneId):undefined;
  setData(takeoffHud,'zone',zone?.id??'');setData(takeoffHud,'u',surfMotion?.u.toFixed(3)??'');
- takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':settings.profile&&isAFrameBreak(settings.profile.id)?`A-FRAME · Hold A / D toward a shoulder to go ${handedness===-1?'left':'right'} instead`:`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
+ takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':settings.profile&&isAFrameBreak(settings.profile.id)?`A-FRAME PEAK · Set up to go ${handedness===-1?'right':'left'} · hold A / D toward the other shoulder to go ${handedness===-1?'left':'right'}`:`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
  }
 
  if(waveCloseout.carrying){
