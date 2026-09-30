@@ -103,7 +103,7 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
     gl_FragColor=vec4(shade*mix(vec3(1.),tint,.12),alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});followLight(material);
+   }`});followLight(material);material.userData.aFrameX='cloudCentre.x'; // A-frame clip by billboard centre
  if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-rebound-splash.png',texture=>{
   if(disposed){texture.dispose();return;}
   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;

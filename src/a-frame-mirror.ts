@@ -6,7 +6,7 @@ import {Group,Vector2,type Material,type Object3D} from 'three';
  *
  * Every source is authored in wave space with an identity transform, so a
  * vertex's local x is its position along the wave. Each patched material draws
- * only local x >= peak; the reflected copy (same geometry, same material) then
+ * only local x >= peak (billboards: by their centre, `userData.aFrameX`); the reflected copy (same geometry, same material) then
  * fills the other side, meeting the original exactly at the peak. */
 const MAIN=/void\s+main\s*\(\s*\)\s*\{/;
 export function createAFrameMirror(sources:readonly Object3D[]){
@@ -21,7 +21,9 @@ export function createAFrameMirror(sources:readonly Object3D[]){
   m.onBeforeCompile=(shader,renderer)=>{
    previous(shader,renderer);
    shader.uniforms.aFrameClip=clip;
-   shader.vertexShader='varying float vAFrameX;\n'+shader.vertexShader.replace(MAIN,'$&\n vAFrameX=position.x;');
+   // Instanced billboards place each quad at a centre attribute; clip by that.
+   const x=(m.userData.aFrameX as string|undefined)??'position.x';
+   shader.vertexShader='varying float vAFrameX;\n'+shader.vertexShader.replace(MAIN,`$&\n vAFrameX=${x};`);
    shader.fragmentShader='uniform vec2 aFrameClip;varying float vAFrameX;\n'+shader.fragmentShader.replace(MAIN,'$&\n if(aFrameClip.x>.5&&vAFrameX<aFrameClip.y)discard;');
   };
   // Keep patched programs apart from unpatched materials of the same type.
@@ -34,7 +36,12 @@ export function createAFrameMirror(sources:readonly Object3D[]){
   const a:Object3D[]=[],b:Object3D[]=[];source.traverse(o=>a.push(o));copy.traverse(o=>b.push(o));
   a.forEach((o,i)=>pairs.push([o,b[i]]));
  }
+ const copies=new Map(pairs);
  return {root,clip,
+  /** The mirrored copy of a source (or any of its descendants). */
+  copyOf(source:Object3D){return copies.get(source);},
+  /** Clip another material (e.g. a depth pass override) to the ridden side. */
+  clipMaterial:patch,
   /** Call each frame after the sources update (their geometry, visibility and
    * transforms may change). `peak` is in wave space. */
   update(enabled:boolean,peak:number){

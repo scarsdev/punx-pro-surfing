@@ -684,6 +684,11 @@ renderer.info.autoReset=false;
 waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
 const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
+// Soft foam depth: mirrored effects stay out like their sources, and both wave
+// halves write depth only on their own side of the peak. Otherwise the unclipped
+// halves and billboard rectangles cut hard straight edges through the whitewater.
+softParticles.exclude(...[foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
 const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);

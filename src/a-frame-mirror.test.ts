@@ -40,6 +40,19 @@ test('the copy is reflected about the peak, shares geometry and material, and fo
  assert(p.distanceTo(new Vector3(3,1,3))<1e-9,JSON.stringify(p));
 });
 
+test('soft-particle depth can find each mirrored copy and clip its own material',()=>{
+ const wave=new Mesh(new BufferGeometry(),new MeshBasicMaterial()),foam=new Points(new BufferGeometry(),new MeshBasicMaterial());
+ const mirror=createAFrameMirror([wave,foam]);
+ assert.equal(mirror.copyOf(wave),mirror.root.children[0]);assert.equal(mirror.copyOf(foam),mirror.root.children[1]);
+ assert.equal(mirror.copyOf(new Mesh()),undefined);
+ const depth=new MeshBasicMaterial();mirror.clipMaterial(depth);
+ assert.match(compile(depth).fragmentShader,/aFrameClip/);
+ // Instanced billboards clip by their centre, not the corners of their quad.
+ const billboard=new ShaderMaterial();billboard.userData.aFrameX='impactCentre.x';
+ createAFrameMirror([new Mesh(new BufferGeometry(),billboard)]);
+ assert.match(compile(billboard).vertexShader,/vAFrameX=impactCentre\.x;/);
+});
+
 test('only Lowers and Duranbah are A-frames, and the peak is where the lip first forms',()=>{
  assert.deepEqual(BREAK_IDS.filter(isAFrameBreak).sort(),['duranbah','lowers']);
  for(const id of ['lowers','duranbah'] as const){

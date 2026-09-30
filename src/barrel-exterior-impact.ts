@@ -97,7 +97,7 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
     gl_FragColor=vec4(colour,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});followLight(material);
+   }`});followLight(material);material.userData.aFrameX='impactCentre.x'; // A-frame clip by billboard centre
  if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-exterior-impact.png',texture=>{
   if(disposed){texture.dispose();return;}
   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
