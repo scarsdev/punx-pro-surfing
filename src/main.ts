@@ -30,7 +30,7 @@ import {tailFlairActive} from './surf-tail-flair';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
-import {PADDLE_APPROACH_DISTANCE,startPaddleEntry,stepPaddleEntry,takeoffRush} from './surf-takeoff';
+import {startPaddleEntry,stepPaddleEntry,takeoffRush} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -2376,20 +2376,20 @@ document.getElementById('surface')!.addEventListener('change',e=>{const mode=(e.
 document.getElementById('rate')!.addEventListener('change',e=>{rate=Number((e.target as HTMLSelectElement).value);});
 /** Open sea: ripples plus the rest of the set rolling in behind the ridden
  * wave (ocean-swell-train.ts). `advancing`: real time moves the set on. */
-/** Blew the takeoff: the surfer stays where they are and is straight back
- * paddling, while the next line of the set, still out the back, becomes the
- * wave to catch. It arrives one set period after the last, like a real session. */
+/** Blew the takeoff: under a quick fade the surfer is back at the paddle-in
+ * spot, while the next line of the set, still out the back, becomes the wave
+ * to catch. It arrives one set period after the last, like a real session. */
 function startNextSetWave(f:SwellTrainFrame){
- const was=surfMotion,x=was?.x,worldZ=was?surferLab.position.z:undefined,lineZ=f.crestZ-f.spacing;
+ const lineZ=f.crestZ-f.spacing;
  clearRideKeys();startFreeSurfRide();
+ if(!reducedMotion.matches){shoulderFade.style.transition='none';shoulderFade.style.opacity='1';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{shoulderFade.style.transition='opacity .6s ease-out';shoulderFade.style.opacity='0';}));}
  const m=surfMotion;if(!m||!isDynamic(m)||!m.takeoff)return;
  // Rewind the new wave so it starts where that swell line is now; the peel,
  // takeoff window and everything else keep their timing relative to it.
  const earlier=nextSetWaveEta({...f,crestZ:lineZ+f.spacing},waveLifecycle(surfStartTime,settings).z,settings);
  if(earlier>0){surfStartTime-=earlier;time=surfStartTime+m.age;}
- // Keep the surfer where they ended up (no jump); they paddle into position.
- if(x!==undefined&&worldZ!==undefined&&worldZ>lineZ+PADDLE_APPROACH_DISTANCE){m.x=x;m.takeoff.worldZ=m.takeoff.initialWorldZ=worldZ;}
- m.takeoff.message='Next wave of the set · paddle into position';
+ m.takeoff.message='Next wave of the set';
  updateWave();updateSurfer();
 }
 function updateSeaSurface(advancing:boolean){
