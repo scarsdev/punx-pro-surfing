@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {followLight} from './effect-light';
 import {barrelDimensions,localWaveSettings,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {windDrift,type WindVector} from './wind';
 import {INTERIOR_SURGE_COUNT,INTERIOR_LOBES,interiorSurgeBirth,interiorSurgeClock,interiorSurgeParticle} from './barrel-interior-surge';
@@ -102,7 +103,7 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
     gl_FragColor=vec4(shade*mix(vec3(1.),tint,.12),alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});
+   }`});followLight(material);
  if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-rebound-splash.png',texture=>{
   if(disposed){texture.dispose();return;}
   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {followLight} from './effect-light';
 import {barrelDimensions,peelPosition,smooth,waveLifecycle,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,waveOpportunity,type WaveSettings} from './wave';
 import {CALM,type WindVector} from './wind';
 import {crestEmission,lipSprayAnchor} from './crest-spray';
@@ -136,7 +137,7 @@ export function createArcadeCrest(){
     gl_FragColor=vec4(vec3(.91,.98,1.),opacity*edge);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});
+   }`});followLight(material);
  const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;mesh.visible=false;
  // Wide, ragged translucent veils, not circular point sprites. As a child,
  // mist follows the mirrored wave and is excluded with its parent from depth.
@@ -167,7 +168,7 @@ export function createArcadeCrest(){
     gl_FragColor=vec4(vec3(.91,.98,1.),mistAlpha*edge*(.35+.65*n));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});
+   }`});followLight(mistMaterial);
  const mist=new THREE.Mesh(mistGeometry,mistMaterial);mist.frustumCulled=false;mesh.add(mist);
  // Lip position and face inclination are fixed at birth. Re-query only on a
  // new life/settings change, not on every frame of every airborne particle.

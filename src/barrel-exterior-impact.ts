@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {followLight} from './effect-light';
 import {barrelDimensions,impactAge,localWaveSettings,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {windDrift,type WindVector} from './wind';
 
@@ -96,7 +97,7 @@ export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){
     gl_FragColor=vec4(colour,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`});
+   }`});followLight(material);
  if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-exterior-impact.png',texture=>{
   if(disposed){texture.dispose();return;}
   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;

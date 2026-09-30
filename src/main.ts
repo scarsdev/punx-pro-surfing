@@ -144,7 +144,7 @@ import {createWavePoolStage} from './wave-pool-stage';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
-import {effectLight} from './effect-light';
+import {setEffectLight,breakLight} from './effect-light';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
@@ -692,7 +692,7 @@ let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
  setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
  document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
- effectLight.value.fromArray(p.effect).multiplyScalar(1-.45*conditions.dark); // wake and spray follow the light
+ setEffectLight(p.effect,conditions.dark); // wake, spray and whitewater follow the light
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
  breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
  lighting.weatherSun.value=conditions.sun;
@@ -707,7 +707,7 @@ function applyLighting(name:LightingPreset){
  renderer.toneMappingExposure=p.exposure*conditions.exposure;
  weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
  if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset hazeweatherFog.density=conditions.haze;
- foamMaterial.color.setHex(p.key);
+ foamMaterial.color.setHex(p.key).multiply(breakLight.value);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
  crestSpray.mesh.material.uniforms.tint.value.setHex(p.key);
  barrelSpit.mesh.material.uniforms.tint.value.setHex(p.key);

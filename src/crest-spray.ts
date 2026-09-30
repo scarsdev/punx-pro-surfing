@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {followLight} from './effect-light';
 import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
@@ -55,7 +56,7 @@ export function createCrestSpray(){
  }
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- }`});
+ }`});followLight(material);
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
  // Birth anchors do not change during a particle lifetime. Cache the costly

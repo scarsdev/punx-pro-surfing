@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {followLight} from './effect-light';
 import {createExteriorImpact} from './barrel-exterior-impact';
 import {CALM,windDrift,type WindVector} from './wind';
 import {foamRadianceGLSL} from './foam';
@@ -81,7 +82,7 @@ export function createWhitewater(){
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- }`});
+ }`});followLight(material);
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
  const exterior=createExteriorImpact(material.uniforms.foamTint);mesh.add(exterior.mesh);
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
