@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startDynamicRide,stepDynamicRide,recoverFaceEdge,powerCarveSpeedCeiling,waveDrive,APRON_CARVE_BANK} from './surf-dynamics';
+import {startDynamicRide,stepDynamicRide,recoverFaceEdge,powerCarveSpeedCeiling,waveDrive} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {startV4Ride} from './surf-line-demo';
 import {createSurfGamepad} from './surf-gamepad';
@@ -53,16 +53,10 @@ test('short Square redirects and opposite stick link across wave sizes without b
 
 test('apron recovery respects the next rail, leaves inward motion alone and supplies no kinetic energy',()=>{
  for(const bank of [-.3,0,.3])for(const along of [-9,9])for(const across of [-5,5]){
-  // A committed carve (|bank| > APRON_CARVE_BANK) now runs deeper before the
-  // apron redirects it (the old u .08 wall), so test the redirect where it acts.
-  const m=startDynamicRide(26,settings);m.u=Math.abs(bank)>APRON_CARVE_BANK?.03:.09;m.bank=bank;m.velocityAlong=along;m.velocityAcross=across;
+  const m=startDynamicRide(26,settings);m.u=.09;m.bank=bank;m.velocityAlong=along;m.velocityAcross=across;
   const before=Math.atan2(across,along);recoverFaceEdge(m,1/120);
   assert.ok(Math.abs(m.speed*m.speed-(along*along+across*across))<1e-9);
   if(across>0){assert.equal(m.velocityAlong,along);assert.equal(m.velocityAcross,across);}
-  else if(Math.abs(bank)>APRON_CARVE_BANK){
-   const carve=startDynamicRide(26,settings);carve.u=.09;carve.bank=bank;carve.velocityAlong=along;carve.velocityAcross=across;
-   recoverFaceEdge(carve,1/120);assert.equal(carve.velocityAcross,across,'a committed bottom turn passes the old wall untouched');
-  }
   else if(bank!==0){
    const angle=Math.atan2(Math.sin(m.course-before),Math.cos(m.course-before));
    assert.equal(Math.sign(angle),Math.sign(bank),'boundary must not fight the selected rail');

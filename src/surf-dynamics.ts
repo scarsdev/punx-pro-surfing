@@ -84,6 +84,17 @@ export function waveDrive(vForward:number,vSide:number,uphill:number,slope:numbe
  return planing*contact*alignment*headroom*(4.6+1.3*Math.abs(slope)+9.81*Math.max(0,uphill)*1.15);
 }
 
+/** Seconds after touching down from an air during which turns bite harder. */
+export const LANDING_SNAP_SECONDS=1.1;
+const landingWindow=new WeakMap<object,number>();
+/** 0-1 landing-snap strength: full while the landing settles, fading to 0
+ * LANDING_SNAP_SECONDS after it (only for rides that just landed an air). */
+export function landingSnap(m:{aerial:{phase:string}},dt:number){
+ if(m.aerial.phase==='landing'){landingWindow.set(m,LANDING_SNAP_SECONDS);return 1;}
+ const left=landingWindow.get(m);if(!left)return 0;
+ const next=Math.max(0,left-dt);if(next>0)landingWindow.set(m,next);else landingWindow.delete(m);
+ return next/LANDING_SNAP_SECONDS;
+}
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
@@ -139,8 +150,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // the finite radius can still complete into a barrelward return when held.
  const targetBank=m.lean*(power>.35?.50:.7);
  const switching=targetBank*m.bank<0;
+ // Landing snap: straight out of an air the bottom turn bites hard and tight
+ // (a short, fading window), rather than a long lazy arc.
+ const snap=landingSnap(m,dt);
  // Critically damped loading/release: quick input onset, same settled rail angle.
- m.rollRate+=((unloading||switching?576:400)*board.rollResponse*board.rollResponse*(targetBank-m.bank)-(unloading||switching?48:40)*board.rollResponse*m.rollRate)*dt;
+ const roll=board.rollResponse*(1+snap);
+ m.rollRate+=((unloading||switching?576:400)*roll*roll*(targetBank-m.bank)-(unloading||switching?48:40)*roll*m.rollRate)*dt;
  m.bank=clamp(m.bank+m.rollRate*dt,-.72,.72);
  const f=Math.cos(m.heading),h=Math.sin(m.heading);
  const vf=m.velocityAlong*f+m.velocityAcross*h;
@@ -163,7 +178,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1);
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -182,7 +197,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
- const side=forces.across*board.rail;
+ const side=forces.across*board.rail*(1+.8*snap);
  const forwardForce=(forces.along*board.rail+.009*(1-board.drag)*vf*Math.abs(vf))*(flow?1-.16*flow.tuck:1);
  // Opt-in arcade thrust, not a speed reset; only while planing in forward contact.
  const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);
@@ -305,10 +320,13 @@ export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  }else if(m.velocityAcross<0){
   const along=m.velocityAlong,across=m.velocityAcross;
   const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):along>=0?1:-1;
-  // Deep and still carving: turn late, sooner the faster the carry. Deep and
-  // no longer carving: come round firmly toward the face.
+  // Carving: the same along-wave redirect the apron has always given (it is
+  // what makes the bottom turn bite and drive round), just without the wall;
+  // near the far edge it firms up with the carry. Deep and no longer carving:
+  // come round firmly toward the face.
   const depth=clamp((APRON_REDIRECT_U-m.u)/(APRON_REDIRECT_U-APRON_FLOOR_U),0,1);
-  const rate=carving?depth*(.5+.3*Math.abs(across)):Math.max(2.5,depth*(.5+.3*Math.abs(across)));
+  const usual=clamp((.105-m.u)/.025,0,1)*.5;
+  const rate=carving?Math.max(usual,depth*(.5+.3*Math.abs(across))):Math.max(2.5,usual,depth*(.5+.3*Math.abs(across)));
   const angle=Math.min(Math.atan2(-across,sign*along),rate*dt);
   m.velocityAlong=along*Math.cos(angle)-sign*across*Math.sin(angle);
   m.velocityAcross=sign*along*Math.sin(angle)+across*Math.cos(angle);
