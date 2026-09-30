@@ -1,0 +1,49 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {BufferGeometry,Group,Mesh,MeshBasicMaterial,Points,ShaderMaterial,Vector3} from 'three';
+import {createAFrameMirror} from './a-frame-mirror';
+import {BREAK_IDS,createBreakProfile,isAFrameBreak} from './break-profile';
+import {aFramePeak,ridingDefaults,waveLifecycle,peelPosition,type WaveSettings} from './wave';
+
+const compile=(m:{onBeforeCompile:(s:any,r:any)=>void})=>{
+ const shader={uniforms:{} as Record<string,unknown>,vertexShader:'uniform float t;\nvoid main() {\n gl_Position=vec4(position,1.);\n}',fragmentShader:'void main(){ gl_FragColor=vec4(1.); }'};
+ m.onBeforeCompile(shader,undefined);return shader;
+};
+
+test('A-frame mirror clips every source to the ridden side of the peak and chains existing shader edits',()=>{
+ const edited=new ShaderMaterial();edited.onBeforeCompile=s=>{s.fragmentShader='// earlier edit\n'+s.fragmentShader;};
+ const basic=new MeshBasicMaterial(),before=basic.customProgramCacheKey();
+ const wave=new Mesh(new BufferGeometry(),edited),foam=new Points(new BufferGeometry(),basic);
+ const mirror=createAFrameMirror([wave,foam]);
+ for(const m of [edited,basic]){
+  const s=compile(m);
+  assert.match(s.vertexShader,/vAFrameX=position\.x;/);
+  assert.match(s.fragmentShader,/if\(aFrameClip\.x>\.5&&vAFrameX<aFrameClip\.y\)discard;/);
+  assert.equal(s.uniforms.aFrameClip,mirror.clip);
+ }
+ assert.match(compile(edited).fragmentShader,/earlier edit/,'existing onBeforeCompile still runs');
+ assert.notEqual(basic.customProgramCacheKey(),before,'patched programs are cached separately');
+});
+
+test('the copy is reflected about the peak, shares geometry and material, and follows the source',()=>{
+ const wave=new Mesh(new BufferGeometry(),new MeshBasicMaterial()),world=new Group();world.add(wave);
+ const mirror=createAFrameMirror([wave]);world.add(mirror.root);
+ mirror.update(false,5);assert.equal(mirror.root.visible,false);assert.equal(mirror.clip.value.x,0);
+ const next=new BufferGeometry();wave.geometry=next;wave.visible=false;
+ mirror.update(true,5);world.updateMatrixWorld(true);
+ const copy=mirror.root.children[0] as Mesh;
+ assert.equal(copy.geometry,next);assert.equal(copy.material,wave.material);assert.equal(copy.visible,false);
+ assert.deepEqual(mirror.clip.value.toArray(),[1,5]);
+ // A wave-space point 2 m ahead of the peak appears 2 m on the other side.
+ const p=new Vector3(7,1,3).applyMatrix4(copy.matrixWorld);
+ assert(p.distanceTo(new Vector3(3,1,3))<1e-9,JSON.stringify(p));
+});
+
+test('only Lowers and Duranbah are A-frames, and the peak is where the lip first forms',()=>{
+ assert.deepEqual(BREAK_IDS.filter(isAFrameBreak).sort(),['duranbah','lowers']);
+ for(const id of ['lowers','duranbah'] as const){
+  const s={...ridingDefaults,profile:createBreakProfile(id,1)} as WaveSettings,t=(48-13.5)/(s.waveSpeed/3.6);
+  assert(Math.abs(waveLifecycle(t,s).breaking-.5)<1e-9);
+  assert.equal(aFramePeak(s),peelPosition(waveLifecycle(t,s).peelTime,s));
+ }
+});

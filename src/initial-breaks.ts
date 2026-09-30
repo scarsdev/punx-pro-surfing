@@ -7,6 +7,8 @@ export type InitialBreakId=typeof INITIAL_BREAK_IDS[number];
 export const isInitialBreak=(id:unknown):id is InitialBreakId=>typeof id==='string'&&(INITIAL_BREAK_IDS as readonly string[]).includes(id);
 export interface InitialSection {at:number;shape:BreakSection;cue?:'barrel'|'air'}
 export interface InitialBreak {
+ /** A-frame peak: the wave also peels the other way, and the surfer picks a shoulder. */
+ aFrame?:boolean;
  name:string;region:string;country:string;hand:1|-1;archetype:'point'|'reef'|'beach'|'slab';substrate:'sand'|'rock'|'coral';
  length:number;minLength:number;maxLength:number;recommendedHeight:number;intent:string;lon:number;lat:number;offset:[number,number];
  swell:string;description:string;source:string;clarity:number;fog:number;
@@ -65,6 +67,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Outside Waimea · big committed drop',[1.02,1.45,.82,.94,.93,.35,.52,.12]),section(.22,'Open mountain · settle the board',[1.07,1.36,.74,.84,.75,.2,.3,.02]),section(.51,'Bay shoulder · speed and power',[.95,1.20,.62,.73,.61,.16,.24,0]),section(.78,'Inside bowl · hold the edge',[1.18,1.05,.91,.95,1.18,.74,.88,.35],'barrel'),section(.97,'Bay runout · ride it clear',[1,.92,.68,.80,.74,.3,.4,.08])],
  },
  duranbah:{
+  aFrame:true,
   name:'Duranbah (Dbah)',region:'Tweed Heads',country:'Australia',hand:-1,archetype:'beach',substrate:'sand',length:234,minLength:130,maxLength:416,recommendedHeight:2,
   intent:'Link the compact right-hand sandbank, hit the lip and land back on the face.',lon:153.551,lat:-28.166,offset:[62,74],swell:'E–SE swell',
   description:'Short, punchy sandbanks between Point Danger and the Tweed River breakwall. This initial build selects a right-hand bank from the real beach’s left/right peaks.',source:'https://www.surfline.com/surf-report/duranbah/5842041f4e65fad6a7708c11/spot-guide',clarity:.2,fog:0x478c93,
@@ -72,6 +75,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Dbah wedge · build speed',[.85,.98,.76,.88,.92,.57,.66,.1]),section(.20,'Sandbank pocket · quick tube',[1.02,1,.91,.96,1.22,.82,.93,.24],'barrel'),section(.39,'Open face · release the rail',[.74,.89,.52,.65,.51,.15,.21,0]),section(.62,'Air section · attack the lip',[.91,1,.77,.88,.98,.4,.56,.1],'air'),section(.79,'Landing wall · reconnect',[.78,.87,.58,.7,.6,.22,.29,.03]),section(.97,'Inside lip · final hit',[1.05,.95,.84,.92,1.10,.57,.71,.13],'air')],
  },
  lowers:{
+  aFrame:true,
   name:'Lower Trestles',region:'California',country:'United States',hand:-1,archetype:'point',substrate:'rock',length:416,minLength:180,maxLength:728,recommendedHeight:3,
   intent:'Build speed, link rail turns and release off the lip on the Lowers right.',lon:242.411,lat:33.381,offset:[-123,47],swell:'S–SW groundswell',
   description:'A cobblestone point with repeatable performance walls. Low coastal bluffs, dry scrub and the railway bridge frame the shore. This initial line is the right; the real peak also peels left.',source:'https://content.govdelivery.com/accounts/CNRA/bulletins/422522e',clarity:.22,fog:0x69888b,

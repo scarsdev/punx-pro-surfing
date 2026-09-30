@@ -1,4 +1,4 @@
-import {INITIAL_BREAK_IDS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
+import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -35,6 +35,8 @@ export function createBreakProfile(id:BreakId,seed=1,length=BREAK_CONFIG[id].len
  const c=BREAK_CONFIG[id];
  return Object.freeze({id,seed:(Number.isFinite(seed)?seed:1)>>>0,length:clamp(Number.isFinite(length)?length:c.length,c.minLength,c.maxLength),start:clamp(Number.isFinite(start)?start:0,c.start,0)});
 }
+/** Breaks that peel both ways from one peak (the surfer picks a shoulder). */
+export const isAFrameBreak=(id:BreakId)=>isInitialBreak(id)&&!!INITIAL_BREAKS[id].aFrame;
 export const breakProgress=(p:BreakProfile,x:number)=>(x-BREAK_ORIGIN)/p.length;
 export const breakPosition=(p:BreakProfile,progress:number)=>BREAK_ORIGIN+progress*p.length;
 const shape=(pace:number,height:number,wall:number,steepness:number,projection:number,hollow:number,pitch:number,box:number,label:string):BreakSection=>({pace,height,wall,steepness,projection,hollow,pitch,box,label});

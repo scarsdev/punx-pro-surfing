@@ -425,6 +425,12 @@ export function waveLifecycle(time:number,s:WaveSettings){
  const peelTime=s.secret?time-s.secret.epoch:time-40/metresPerSecond-29/s.speed;
  return {z,build,breaking,peelTime,stage:z<-30?'Offshore swell':z<-8?'Building face':peelPosition(peelTime,s)<32?'Peeling':'Whitewater'};
 }
+/** Where the lip first forms (the peel position when breaking is half
+ * developed, z = -13.5 in waveLifecycle). A-frame breaks mirror the wave here. */
+export function aFramePeak(s:WaveSettings){
+ s=resolveSessionWaveSettings(s);
+ return peelPosition(waveLifecycle((48-13.5)/(s.waveSpeed/3.6),s).peelTime,s);
+}
 /** Age of this section's landing, including the initial bay-wide impact. */
 export function impactAge(x:number,time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);

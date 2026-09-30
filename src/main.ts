@@ -86,7 +86,7 @@ import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStan
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,type LightingPreset } from './water';
-import { defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
+import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
 import './takeoff-hud.css';
 import {createWhitewater} from './whitewater';
@@ -137,7 +137,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -145,6 +145,7 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {effectLight} from './effect-light';
+import {createAFrameMirror} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -671,6 +672,8 @@ if(import.meta.env.DEV){
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
 waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
+// A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
 
 
 const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
@@ -839,7 +842,7 @@ function renderSuperAirReplay(now:number){
  replayView.update(sample.progress,sample.slow,sample.hold,sample.intro);
  replayView.root.dataset.replayTime=String(sample.time);replayView.root.dataset.liveWorldTime=String(time);replayView.root.dataset.liveScore=String(surfScoring.total);
  lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));
- sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);openOcean.prepare(sample.time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
+ updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);openOcean.prepare(sample.time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
  const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=previousFog;}
  updateSoundtrack();actionAudio.update(document.hidden);
 }
@@ -2137,6 +2140,11 @@ document.getElementById('surfer-reset')!.addEventListener('click',()=>previewSur
 document.getElementById('surfer-preview')!.addEventListener('click',()=>{
  previewSurfer(true);
 });
+/** Mirror the wave about its peak at A-frame breaks (see isAFrameBreak). */
+function updateAFrame(){
+ const on=!!settings.profile&&isAFrameBreak(settings.profile.id)&&!rideFinish.active;
+ aFrameMirror.update(on,on?aFramePeak(settings):0);
+}
 function updateWave(updateRider=true){
  const reefVisible=hasBreakScenery(settings.profile?.id)&&reefControls.querySelector<HTMLInputElement>('#reef-visible')!.checked;
  breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
@@ -2144,6 +2152,7 @@ function updateWave(updateRider=true){
   breakEnvironment.root.visible=reefVisible&&!(rideFinish.active&&rideFinish.id==='cloudbreak');breakEnvironment.uniforms.reefShape.value.x=reefVisible?1:0;breakEnvironment.update(time,camera.position.y,false,{x:camera.position.x*handedness,z:camera.position.z});
  const reefDescription=settings.profile?BREAK_GEOGRAPHY[settings.profile.id].description:'Choose a break to explore its seabed and coastal geography.';
  wavePoolStage?.update(settings,handedness);
+ updateAFrame();
  if(wavePoolStage){
   const bottom=breakEnvironment.uniforms;
   bottom.reefShape.value.set(1,0,handedness,.9);
@@ -2579,6 +2588,7 @@ function frame(now:number){
   }
   airLensFocus.copy(surferLab.position);airLensFocus.y+=.65;surferLab.root.localToWorld(airLensFocus);
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
+  updateAFrame();
   clearwaterGlare.render(()=>airLens.render(dt,lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,
    !!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});

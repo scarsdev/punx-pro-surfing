@@ -1,0 +1,51 @@
+import {Group,Vector2,type Material,type Object3D} from 'three';
+
+/** A-frame breaks (Lowers, Duranbah): the wave and its effects, reflected about
+ * the peak, draw the opposite shoulder. The ride itself stays one-directional;
+ * picking the other shoulder mirrors the whole wave world (handedness).
+ *
+ * Every source is authored in wave space with an identity transform, so a
+ * vertex's local x is its position along the wave. Each patched material draws
+ * only local x >= peak; the reflected copy (same geometry, same material) then
+ * fills the other side, meeting the original exactly at the peak. */
+const MAIN=/void\s+main\s*\(\s*\)\s*\{/;
+export function createAFrameMirror(sources:readonly Object3D[]){
+ const clip={value:new Vector2()}; // x: enabled, y: peak x in wave space
+ const root=new Group();root.name='A-frame opposite shoulder';root.scale.x=-1;root.visible=false;
+ const pairs:[Object3D,Object3D][]=[];
+ const patched=new WeakSet<Material>();
+ const materials=(o:Object3D)=>{const m=(o as {material?:Material|Material[]}).material;return m?Array.isArray(m)?m:[m]:[];};
+ function patch(m:Material){
+  if(patched.has(m))return;patched.add(m);
+  const previous=m.onBeforeCompile.bind(m),key=m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile=(shader,renderer)=>{
+   previous(shader,renderer);
+   shader.uniforms.aFrameClip=clip;
+   shader.vertexShader='varying float vAFrameX;\n'+shader.vertexShader.replace(MAIN,'$&\n vAFrameX=position.x;');
+   shader.fragmentShader='uniform vec2 aFrameClip;varying float vAFrameX;\n'+shader.fragmentShader.replace(MAIN,'$&\n if(aFrameClip.x>.5&&vAFrameX<aFrameClip.y)discard;');
+  };
+  // Keep patched programs apart from unpatched materials of the same type.
+  m.customProgramCacheKey=()=>key()+'|a-frame-clip';
+  m.needsUpdate=true;
+ }
+ for(const source of sources){
+  source.traverse(o=>materials(o).forEach(patch));
+  const copy=source.clone(true);root.add(copy);
+  const a:Object3D[]=[],b:Object3D[]=[];source.traverse(o=>a.push(o));copy.traverse(o=>b.push(o));
+  a.forEach((o,i)=>pairs.push([o,b[i]]));
+ }
+ return {root,clip,
+  /** Call each frame after the sources update (their geometry, visibility and
+   * transforms may change). `peak` is in wave space. */
+  update(enabled:boolean,peak:number){
+   clip.value.set(enabled?1:0,peak);root.visible=enabled;if(!enabled)return;
+   root.position.x=2*peak;
+   for(const [source,copy] of pairs){
+    copy.visible=source.visible;copy.position.copy(source.position);copy.quaternion.copy(source.quaternion);copy.scale.copy(source.scale);
+    const s=source as {geometry?:unknown;material?:unknown},c=copy as {geometry?:unknown;material?:unknown};
+    if(s.geometry)c.geometry=s.geometry;
+    if(s.material){c.material=s.material;materials(copy).forEach(patch);}
+   }
+  },
+ };
+}
