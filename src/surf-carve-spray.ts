@@ -50,7 +50,8 @@ export function createCarveSpray(){
   pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
   vel[i*3]=v.x;vel[i*3+1]=v.y;vel[i*3+2]=v.z;
   age[i]=(1-fraction)*dt;life[i]=(mist?.55:.5)+load*(mist?.25:.3)+r4*.25;
-  size[i]=mist?.045+.03*r1:.022+.026*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.28:.9)*Math.min(1,.45+.55*load);
+  // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
+  size[i]=mist?.09+.06*r1:.06+.07*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,
@@ -60,7 +61,7 @@ export function createCarveSpray(){
    dt=Math.min(dt,.1);
    if(emit&&emit.load>.08&&emit.speed>2){
     const from=hasLast?lastPoint:emit.point;
-    carry+=dt*(260+1500*Math.min(1.8,emit.load));
+    carry+=dt*(500+2600*Math.min(1.8,emit.load));
     const n=Math.floor(carry);carry-=n;
     for(let k=0;k<n;k++)emitOne(emit,from,(k+rand())/Math.max(1,n),dt);
     lastPoint.copy(emit.point);hasLast=true;

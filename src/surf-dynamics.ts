@@ -200,6 +200,10 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  // Hand resistance steadies the current line, while deliberate rail input wins.
  if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
+ // Square is the stylized, hard-leaning power carve (Kelly Slater's-style):
+ // it sweeps round at a strong, readable pace rather than whipping. Only its
+ // rate eases; how far round and where it goes stay the rider's.
+ if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
  const side=forces.across*board.rail*(1+.8*snap);
@@ -293,6 +297,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  * and how much speed it bleeds (1/s), both at full edge pressure. */
 /** Lip-carve support at or below which an over-committed Square carve blasts. */
 export const TAIL_BLAST_SUPPORT=.55;
+/** Square power carve's sweep rate (rad/s, ~200 deg/s). */
+export const POWER_CARVE_SWEEP=3.5;
 /** Face height (u) at which a steep, steering approach snaps off the lip. */
 export const SNAP_U=.255;
 /** Up-face drive (m/s^2) from a committed bottom turn in the tight pace. */

@@ -4,5 +4,5 @@
  * comes from the clip; this only scales it. */
 export function carveRollGain(power:number,blast:boolean,lean:number){
  const p=Math.max(0,Math.min(1,power)),l=Math.max(0,Math.min(1,(lean-.25)/.45));
- return 1+Math.max(.3*p,.15*l)*(blast?0:1); // 1.6x laid the rider flat past vertical // no extra roll in a blast: it laid the rider flat
+ return 1+Math.max(.45*p,.2*l)*(blast?0:1); // 1.6x laid the rider flat past vertical // no extra roll in a blast: it laid the rider flat
 }

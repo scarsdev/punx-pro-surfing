@@ -49,7 +49,8 @@ export function createSurfWake(){
  // as a striped rainbow wherever a turn bends the trail into an arch.
  float line=exp(-pow(cs/.13,2.));
  float wash=(1.-smoothstep(.15,.85,cs))*(.12+.14*streak)*(1.-open*.7);
- float foam=clamp(line*(.82+.18*streak)*(1.-open*.4)+wash,0.,1.);
+ // Softer than before: a full-strength white line read as a boat wake.
+ float foam=clamp(line*(.55+.2*streak)*(1.-open*.5)+wash,0.,1.);
  float outer=1.-smoothstep(.84,1.,cs);
  float alpha=clamp((foam+core*.08)*outer*vStrength*1.9,0.,.92);if(alpha<.01)discard;
  vec3 sea=mix(vec3(.05,.33,.45),vec3(.10,.46,.58),s1);

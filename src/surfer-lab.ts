@@ -183,7 +183,11 @@ export function createSurferLab(nativeModelUrl?:string){
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
    // Deep, exerted power-carve body (Kelly Slater's-style): crouch, chest
    // rotation and thrown arms, on the live carve clip and through a tail blast.
-   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,blast?blastGesture(dynamic!.tailFlair):undefined);
+   // Bottom turns and ordinary carves get the same low, loaded stance scaled by
+   // how hard the rider leans (rear arm trailing low, front arm leading).
+   const turnLoad=dynamic&&!['PowerCarve','PowerCarveExit'].includes(v4.clipName)?T.MathUtils.smoothstep(Math.abs(bodyInput.lean),.18,.6):0;
+   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,
+    blast?blastGesture(dynamic!.tailFlair):turnLoad>0?{weight:.85*turnLoad,extension:.35*turnLoad,recoil:0}:undefined);
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
@@ -219,7 +223,7 @@ export function createSurferLab(nativeModelUrl?:string){
     if(gain>1){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');e.x=T.MathUtils.clamp(e.x*gain,-1.1,1.1);authoredTilt.setFromEuler(e);}
     // Blasting the lip the rider stands tall over the board, not laid on a rail
     // that now faces away from the wave as the board swings round.
-    if(blast)authoredTilt.slerp(new T.Quaternion(),.75*dynamic!.tailFlair.weight);}
+    if(blast&&dynamic!.tailFlair.mode==='blast')authoredTilt.slerp(new T.Quaternion(),.75*dynamic!.tailFlair.weight);}
    lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
    // Reflect board inclination with the body's natural/goofy frame. Heading is
    // supplied by the ride solver; the animation's Y twist was removed upstream.
