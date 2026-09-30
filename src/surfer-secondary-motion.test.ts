@@ -29,7 +29,8 @@ test('body response agrees at 30, 60 and 120 fps and protects powered carve core
  };
  const reference=run(120);
  for(const fps of [30,60])for(const k of Object.keys(reference) as (keyof typeof reference)[])assert.ok(Math.abs(run(fps)[k]-reference[k])<1e-7,k);
- assert.ok(Math.abs(run(60,1).sink)<Math.abs(reference.sink)*.151);assert.ok(run(60,0,true).sink===0);
+ // Square keeps 60% of the body's secondary motion (was 15%, which read as a stiff mannequin).
+ assert.ok(Math.abs(run(60,1).sink)<Math.abs(reference.sink)*.601);assert.ok(run(60,0,true).sink===0);
 });
 test('fabric phase is continuous at speed changes even late in a ride, and frozen at pause',()=>{
  const cloth=createClothMotion();cloth.update(1000,8,-1,0);

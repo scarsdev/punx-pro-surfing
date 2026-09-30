@@ -273,7 +273,9 @@ export function createV4ClipController(durations: Readonly<Record<string, number
           // do not rewind its authored pose when the face support sample
           // temporarily falls away.
           if(lipContinuation&&target<=layer.time)layer.time=layer.time;
-          else if(key==='PowerCarve'&&extendedPower)layer.time=advanceExtendedPower(layer.time,target,dt);
+          // Square still held: never rewind a committed carve to its upright
+          // wind-up (read as standing up, then flicking back into the turn).
+          else if(key==='PowerCarve'&&extendedPower)layer.time=advanceExtendedPower(layer.time,input.power>.35&&layer.time>turn.load*.5?Math.max(target,layer.time):target,dt);
           else layer.time+=THREE.MathUtils.clamp((target*loading-layer.time)*(1-Math.exp(-dt/.055)),-dt*2.8,dt*3.2);
         }
         if(layer.weight<1e-7&&key!==active&&key!=='Trim')layers.delete(key);

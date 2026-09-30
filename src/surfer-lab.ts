@@ -46,6 +46,8 @@ import {createV4FootContact} from './surf-v4-contact';
 import {createV4Animation} from './surf-v4-animation';
 import {captureMotionRequested,loadCaptureClips,mergeCaptureClips} from './capture-motion';
 import {createV4DrivePose} from './surf-v4-drive-pose';
+import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
+import {carveRollGain} from './surf-carve-roll';
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
 import {createAirTrickPose,airTrickPoseAmount} from './surf-air-trick-pose';
@@ -107,6 +109,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let tailStallPose:ReturnType<typeof createTailStallPose>|undefined;
  let bottomTurnPose:ReturnType<typeof createBottomTurnPose>|undefined;
  let drivePose:ReturnType<typeof createV4DrivePose>|undefined;
+ let powerCarvePose:ReturnType<typeof createPowerCarvePose>|undefined;
  let secondaryEnabled=true;
  // ?motion=capture: mocap-retargeted clips replace authored clips of the same name.
  const captureMotion=captureMotionRequested();let capturedClips=new Set<string>();
@@ -134,7 +137,7 @@ export function createSurferLab(nativeModelUrl?:string){
  function animateBody(motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
   tailStallPose?.restore();lipPiercePose?.restore();
   if(!enabled)return;
-  flairPose?.restore();
+  flairPose?.restore();powerCarvePose?.restore();
   turnGaze?.restore();if(wipeout.active)turnGaze?.clear();
   armDragPose?.restore();
   carveContact?.restore();
@@ -143,6 +146,10 @@ export function createSurferLab(nativeModelUrl?:string){
   airGrab?.restore();railGrab?.restore();superAirBody?.restore();takeoffPose?.restore();bottomTurnPose?.restore();secondaryPose?.restore();backsideTurn?.restore();drivePose?.restore();
   const dynamic=motion&&isDynamic(motion)?motion:undefined;
   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
+  // A tail blast is an over-committed power carve, not the balanced flair:
+  // the body stays in the loaded carve instead of the perched flair pose.
+  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='blast';
+  const flairLive=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&!blast;
   bodyInput=motion?{lean:motion.lean,compression:motion.compression,rearLoad:dynamic?.rearLoad??.5,power:dynamic?.power??0,grab:dynamic?.grab??0,yawRate:motion.yawRate,balanceRoll,gravityUp,action,grabRail,reference:action?.reference}:{...bodyPreview,balanceRoll};
   // Wall drag is an upper-body overlay, never the old whole-body squat solve.
   bodyInput.armDrag=0;
@@ -168,11 +175,14 @@ export function createSurferLab(nativeModelUrl?:string){
     bodyContact=undefined;human.root.scale.z=stanceSign;return;
    }
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
-   v4.update({dt,age,lean:bodyInput.lean,compression:bodyInput.compression,power:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
+   v4.update({dt,age,lean:bodyInput.lean,compression:blast?.9:bodyInput.compression,power:blast?1:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&flairLive?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
    const captureDriven=capturedClips.has(v4.clipName);
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
-   const flairFootAdvance=dynamic&&tailFlairActive(dynamic.tailFlair)?.1524*dynamic.tailFlair.weight:0;
+   // Deep, exerted power-carve body (Kelly Slater's-style): crouch, chest
+   // rotation and thrown arms, on the live carve clip and through a tail blast.
+   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,blast?blastGesture(dynamic!.tailFlair):undefined);
+   const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
    if((stanceSign===1||(motion?.pressure??0)>0)&&(!dynamic||dynamic.aerial.phase==='grounded')&&(bodyInput.grab??0)<.001)
@@ -196,11 +206,15 @@ export function createSurferLab(nativeModelUrl?:string){
    airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
    airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
-   if(dynamic&&tailFlairActive(dynamic.tailFlair))flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
+   if(dynamic&&flairLive)flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
    windupPose?.update(dynamic?airWindupPoseAmount(dynamic.aerial.windup,dynamic.aerial.phase,dynamic.aerial.flightTime):0,stanceSign);
    const tailLoading=!!dynamic&&dynamic.aerial.phase==='grounded'&&!tailFlairActive(dynamic.tailFlair)&&dynamic.grab<.01&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
    tailStallPose?.update(dynamic?.barrel.stall??0,tailLoading);
    authoredTilt.copy(v4.boardTilt);
+   // Lay the board and rider over into the carve: amplify the clip's own rail
+   // roll (keeping its direction) with Square power, a blast, or a hard lean.
+   {const gain=carveRollGain(bodyInput.power??0,blast,Math.abs(bodyInput.lean));
+    if(gain>1){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');e.x=T.MathUtils.clamp(e.x*gain,-1.35,1.35);authoredTilt.setFromEuler(e);}}
    lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
    // Reflect board inclination with the body's natural/goofy frame. Heading is
    // supplied by the ride solver; the animation's Y twist was removed upstream.
@@ -227,7 +241,7 @@ export function createSurferLab(nativeModelUrl?:string){
   if(!human||!v4Clips||v4||disposed||visual!=='authored')return;
   const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;
   for(const r of human.rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
-  tailStallPose=createTailStallPose(human);takeoffPose=createTakeoffPose(human);bottomTurnPose=createBottomTurnPose(human);v4=createV4Animation(human.model,v4Clips);flairPose=createTailFlairPose(human.model);superAirBody=createSuperAirBodyPose(human.model);drivePose=createV4DrivePose(human.model);windupPose=createAirWindupPose(human.model);secondaryPose=createSurferSecondaryPose(human.model);carveContact=createV4CarveContact(human.model,root);footContact=createV4FootContact(human.model,boardGroup);railGrab=createV4RailGrab(human,boardGroup);airGrab=createV4AirGrab(human,boardGroup);v4.reset(entry);
+  tailStallPose=createTailStallPose(human);takeoffPose=createTakeoffPose(human);bottomTurnPose=createBottomTurnPose(human);v4=createV4Animation(human.model,v4Clips);flairPose=createTailFlairPose(human.model);superAirBody=createSuperAirBodyPose(human.model);drivePose=createV4DrivePose(human.model);powerCarvePose=createPowerCarvePose(human);windupPose=createAirWindupPose(human.model);secondaryPose=createSurferSecondaryPose(human.model);carveContact=createV4CarveContact(human.model,root);footContact=createV4FootContact(human.model,boardGroup);railGrab=createV4RailGrab(human,boardGroup);airGrab=createV4AirGrab(human,boardGroup);v4.reset(entry);
   airTrickPose=createAirTrickPose(human,boardGroup);
   // Loading can finish while the preview is paused. Apply the same placement
   // as the live update before exposing the newly loaded authored body.
@@ -461,7 +475,7 @@ export function createSurferLab(nativeModelUrl?:string){
    }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
    const dynamic=motion&&isDynamic(motion)?motion:undefined;
    const air=dynamic?.aerial;
-   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
+   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode!=='blast'?dynamic.tailFlair:undefined;
    const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;
 
    // All grounded stances use a wet planing patch. Dry hull corners do not
@@ -527,7 +541,7 @@ export function createSurferLab(nativeModelUrl?:string){
     turnGaze.update(dt,commitment,lip,eligible);
    }
    const history=motion?.path??[];
-   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='blast'?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    const pierceHit=air?.pierceContact?air.lipCrossing:undefined;
    const pierceOrigin=pierceHit?sampleTravellingWave(pierceHit.position[0],pierceHit.u,time,s):undefined;
    if(pierceOrigin&&pierceHit?.touchdownTime!==undefined)deformLipSurface(pierceOrigin,pierceHit.u,{center:pierceOrigin,normal:pierceHit.normal,age:time-pierceHit.touchdownTime,strength:1},pierceOrigin);

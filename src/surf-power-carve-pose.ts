@@ -3,6 +3,12 @@ import {limbFrame,solveHinge,type createHumanoidPopup} from './humanoid-popup';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ramp=T.MathUtils.smoothstep;
+/** The same gesture held fully loaded and extended through a tail blast, with
+ * the recoil (knee drawn back, arms in) as the rider re-enters. */
+export function blastGesture(f:{phase:string;time:number}){
+ const reentry=f.phase==='reentry'?Math.min(1,f.time/.5):0;
+ return {weight:1,extension:f.phase==='pivot'?Math.min(1,.5+f.time/.2*.5):1-.6*reentry,recoil:reentry};
+}
 export function powerCarveGesture(clip:string,time:number){
  const exit=clip==='PowerCarveExit';
  return {weight:exit?1-ramp(time,.32,.72):clip==='PowerCarve'?ramp(time,.08,.36):0,
@@ -37,9 +43,9 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
  const metrics={weight:0,extension:0,recoil:0,maxFootError:0};
  function restore(){for(const [b,s]of saved){b.position.copy(s.p);b.quaternion.copy(s.q);}saved.clear();root.updateWorldMatrix(true,true);}
  function clear(){restore();weight=extension=recoil=0;Object.assign(metrics,{weight:0,extension:0,recoil:0,maxFootError:0});}
- return {restore,clear,metrics,update(dt:number,clip:string,time:number,enabled:boolean){
+ return {restore,clear,metrics,update(dt:number,clip:string,time:number,enabled:boolean,override?:{weight:number;extension:number;recoil:number}){
   restore();if(!enabled){clear();return metrics;}
-  const wanted=powerCarveGesture(clip,time);
+  const wanted=override??powerCarveGesture(clip,time);
   if(dt>0&&Number.isFinite(dt)){
    const blend=1-Math.exp(-Math.min(dt,.1)/.075);
    weight+=(wanted.weight-weight)*blend;extension+=(wanted.extension-extension)*blend;recoil+=(wanted.recoil-recoil)*blend;
@@ -53,7 +59,8 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   const hips=get('pelvis').bone;
   // Rearward pelvis extends the front leg while the rear knee stays loaded.
   // A low, centred seat returns only during recoil, not throughout the carve.
-  const seat=V(-.24-.16*extension+.20*recoil,.64+.10*extension-.15*recoil,-.08-.16*extension+.09*recoil);
+  // Low and loaded like the arcade carves: the seat sits deep, rising only a little on extension.
+  const seat=V(-.24-.16*extension+.20*recoil,.54+.05*extension-.08*recoil,-.08-.16*extension+.09*recoil);
   position(hips,point(hips).lerp(seat,weight));
   const hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
   const chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.12*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));

@@ -28,7 +28,7 @@ export function createSecondaryMotionState(){
   stepMotionSpring(yaw,y,dt,.11);stepMotionSpring(yawLag,y,dt,.30);
   stepMotionSpring(speed,v,dt,.10);stepMotionSpring(speedLag,v,dt,.36);
   const w=stepMotionSpring(weight,input.enabled?1:0,dt,.16)*(1-.85*Math.abs(finite(input.windup,-1,1)));
-  const power=1-finite(input.power,0,1)*.85,ground=input.airborne?0:1;
+  const power=1-finite(input.power,0,1)*.4,ground=input.airborne?0:1;
   const compression=load.value-loadLag.value,roll=bank.value-bankLag.value,turn=yaw.value-yawLag.value,accel=speed.value-speedLag.value;
   // The existing authored carve still owns its silhouette. Pelvis travel is
   // capped below 3cm, and the final sole IK resolves the knees around the deck.

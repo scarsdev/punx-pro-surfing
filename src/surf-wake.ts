@@ -13,7 +13,7 @@ const WAKE_INTENSITY=.5;
 // The displaced water exits toward +Z: opposite the loading force. This is
 // board-relative, so toe/heel and left/right break reflections need no flip.
 const sprayExitSide=(bank:number)=>Math.abs(bank)>.035?Math.sign(bank):0;
-export type WakeBoard={position:T.Vector3;quaternion:T.Quaternion;grounded:boolean;lipSlide?:number;surface?:(p:T.Vector3,hint:number)=>{position:T.Vector3;normal:T.Vector3}|undefined};
+export type WakeBoard={position:T.Vector3;quaternion:T.Quaternion;grounded:boolean;lipSlide?:number;/** 0-1 tail blast: a much bigger fan thrown off the tail. */blast?:number;surface?:(p:T.Vector3,hint:number)=>{position:T.Vector3;normal:T.Vector3}|undefined};
 const clamp=T.MathUtils.clamp,seed=(n:number)=>{const x=Math.sin(n*127.1+19.7)*43758.5453;return x-Math.floor(x);};
 /** Foam follows the moving face; spray leaves it with gravity and wind.
  * Analytic simulation-age evaluation keeps pause/replay deterministic. */
@@ -191,7 +191,7 @@ export function createSurfWake(){
   });
   let jetCount=0;
   if(board?.grounded&&m.speed>1){
-   const contact=faceContact(m.x,m.u,time,s),load=clamp(Math.max(Math.sqrt(Math.abs(m.bank)/.6),board.lipSlide??0),0,1),speed=T.MathUtils.smoothstep(m.speed,.45,4.4);
+   const contact=faceContact(m.x,m.u,time,s),load=clamp(Math.max(Math.sqrt(Math.abs(m.bank)/.6),board.lipSlide??0,board.blast??0),0,1),speed=T.MathUtils.smoothstep(m.speed,.45,4.4);
    tangent.set(1,0,0).applyQuaternion(board.quaternion);side.crossVectors(tangent,contact.normal).normalize();
    const wet=(local:T.Vector3)=>{const p=local.applyQuaternion(board.quaternion).add(board.position),water=board.surface?.(p,m.u)??projectToFace(p,m.u,time,s);return {water,gap:p.sub(water.position).dot(water.normal)};};
    // Keep live spray at the tail. A rail-long wash used to put a milky strip
@@ -200,7 +200,7 @@ export function createSurfWake(){
     const x=BOARD.tail+.14,z=sign*boardWidth((x-BOARD.tail)/BOARD.length)*.9,tail=wet(new T.Vector3(x,boardBottom(x,z),z));
     // Lip-slides can lift the rear rail clear of the analytic face; keep their
     // displaced-water jet anchored to the projected tail contact.
-    return (board.lipSlide??0)>.5?{water:tail.water,gap:0}:tail;
+    return Math.max(board.lipSlide??0,board.blast??0)>.5?{water:tail.water,gap:0}:tail;
    });
    const exitSide=sprayExitSide(m.bank),tailWet=origins.some(origin=>origin.gap<=.09);
    for(let j=0;j<JETS;j++){
@@ -215,7 +215,7 @@ export function createSurfWake(){
     // emitter. A loaded carve uses only the outward tail exit; straight-line
     // spray still fans from both rails behind the tail.
     const phase=((m.age*(fine?2.15:2.65)+seed(j*7+31)*.61803398875)%1+1)%1,t=phase*life,index=path.length*DROPS+j;
-    const sign=exitSide||(edge?1:-1),sideJitter=(r-.5)*(.10+load*.30),sideThrow=fine?1.1+load*(5.6+grain*2.4):1.0+load*(4.2+grain*2.0),liftThrow=fine?.9+load*(3+grain*1.8):.8+load*(2.2+grain*1.5);
+    const sign=exitSide||(edge?1:-1),sideJitter=(r-.5)*(.10+load*.30),blastThrow=1+.9*(board.blast??0),sideThrow=(fine?1.1+load*(5.6+grain*2.4):1.0+load*(4.2+grain*2.0))*blastThrow,liftThrow=(fine?.9+load*(3+grain*1.8):.8+load*(2.2+grain*1.5))*(1+1.1*(board.blast??0));
     velocity.copy(tangent).multiplyScalar(-m.speed*(.58+r*.38)).addScaledVector(side,sign*sideThrow+sideJitter).addScaledVector(water.normal,liftThrow);
     a.copy(water.position).addScaledVector(water.normal,.025).addScaledVector(side,sideJitter*.45).addScaledVector(velocity,t);a.y-=4.905*t*t;const drift=windDrift(t,fine?.9:.42);a.x+=wind[0]*drift;a.z+=wind[1]*drift;a.toArray(sprayPositions,index*3);velocity.y-=9.81*t;velocity.toArray(velocities,index*3);
     mist[index]=fine?1:0;radii[index]=fine?.065+t*.10+grain*.025:.009+r2*.020;
