@@ -24,6 +24,8 @@ import {surferPose} from './surf-pose';
 import {BOARD,boardRocker} from './surf-board';
 import {planingBoardContact} from './surf-planing-contact';
 import {createSuperAirFlames} from './surf-super-air-effects';
+import {standardAirFire} from './air-drama';
+import {PLAIN_AIR,airApexHeight} from './air-gravity';
 import {createSuperAirSlipstream} from './surf-super-air-slipstream';
 import {createSuperAirBodyPose} from './surf-super-air-body';
 import {createSurfBoard} from './surf-board-visual';
@@ -529,7 +531,8 @@ export function createSurferLab(nativeModelUrl?:string){
     pierceOrigin&&pierceHit?{lipPosition:new T.Vector3(...pierceOrigin),lipVelocity:wavePointVelocity(pierceHit.position[0],pierceHit.u,time,s)}:undefined);
    firePosition.copy(boardVisual.root.position).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
    fireOrientation.copy(boardGroup.quaternion).multiply(boardVisual.root.quaternion);
-   superAirFlames.update(air,firePosition,fireOrientation,motion?.age??0);
+   // High standard airs get a small rail fire (air-drama.ts); super airs keep the full one.
+   superAirFlames.update(air&&{superAir:air.superAir,phase:air.phase,velocity:air.velocity,fireScale:air.superAir?1:standardAirFire(airApexHeight(air.launchVy,air.airProfile??PLAIN_AIR))},firePosition,fireOrientation,motion?.age??0);
    superAirSlipstream.update(air,boardGroup.position,motion?.age??0);
    // Diagnostic path drawn on the current face, not a simulated foam wake.
    history.forEach((h,i)=>{const p=sampleTravellingWave(h.x,h.u,time,s);trailData.set([p[0],p[1]+.07,p[2]],i*3);const fade=(i+1)/history.length;trailColors.set([.35*fade,.95*fade,fade],i*3);});

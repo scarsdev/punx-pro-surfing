@@ -28,3 +28,10 @@ export function createCameraLift(){
   reset(){y=NaN;},
  };
 }
+
+/** Standard (non-super) airs above this apex get a small rail fire, growing a
+ * little with height; 0 below it. `apex` in metres above the launch. */
+export const STANDARD_AIR_FIRE_APEX=4.2;
+export function standardAirFire(apex:number){
+ return apex>=STANDARD_AIR_FIRE_APEX?.45+.2*smooth(STANDARD_AIR_FIRE_APEX,5.6,apex):0;
+}

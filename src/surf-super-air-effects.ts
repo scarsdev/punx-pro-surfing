@@ -59,7 +59,7 @@ export function createSuperAirFlames(){
   // not an opaque obstacle: never stamp its full ribbon triangles into depth.
   allowOverride:false,
   toneMapped:false,side:T.DoubleSide,forceSinglePass:true,
-  uniforms:{uTime:{value:0},uIntensity:{value:1}},
+  uniforms:{uTime:{value:0},uIntensity:{value:1},uAlpha:{value:1}},
   vertexShader:`
    attribute float aLife; attribute float aKind; attribute float aSeed;
    varying vec2 vUv; varying float vLife; varying float vKind; varying float vSeed;
@@ -68,7 +68,7 @@ export function createSuperAirFlames(){
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
    }`,
   fragmentShader:`
-   uniform float uTime; uniform float uIntensity;
+   uniform float uTime; uniform float uIntensity; uniform float uAlpha;
    varying vec2 vUv; varying float vLife; varying float vKind; varying float vSeed;
    float hash21(vec2 p){
     p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y);
@@ -124,6 +124,7 @@ export function createSuperAirFlames(){
      color=mix(color,vec3(1.6,1.3,0.72),smoothstep(0.87,1.3,heat));
      color=mix(color,vec3(0.12,0.62,1.65),rocket*rootBand*0.75);
     }
+    alpha*=uAlpha;
     if(alpha<0.012)discard;
     gl_FragColor=vec4(color*uIntensity,alpha);
     #include <colorspace_fragment>
@@ -133,28 +134,29 @@ export function createSuperAirFlames(){
  mesh.name='super-air-rail-flames';mesh.frustumCulled=false;mesh.visible=false;
  const inverse=new T.Quaternion(),flow=new T.Vector3(),emberAxis=new T.Vector3();
  const wakeDirection=new T.Vector3(),wakeSide=new T.Vector3(),wakeUp=new T.Vector3(),wakeCenter=new T.Vector3();
- let lastTime:number|undefined,lastIntensity=1,disposed=false;
+ let lastTime:number|undefined,lastIntensity=1,lastSize=1,disposed=false;
  function reset(){
   positions.fill(0);life.fill(0);geometry.setDrawRange(0,0);
   geometry.attributes.position.needsUpdate=true;geometry.attributes.aLife.needsUpdate=true;
   material.uniforms.uTime.value=0;material.uniforms.uIntensity.value=1;lastIntensity=1;mesh.visible=false;lastTime=undefined;
   mesh.position.set(0,0,0);mesh.quaternion.identity();
  }
- return {mesh,reset,update(a:{superAir:Pick<SuperAirReward,'waveOrdinal'>|null;phase:AerialState['phase'];velocity:AerialState['velocity']}|undefined,position:T.Vector3,orientation:T.Quaternion,time:number){
+ return {mesh,reset,update(a:{superAir:Pick<SuperAirReward,'waveOrdinal'>|null;phase:AerialState['phase'];velocity:AerialState['velocity'];/** 0-1: a smaller fire for a high standard air (no super air). */fireScale?:number}|undefined,position:T.Vector3,orientation:T.Quaternion,time:number){
   if(disposed)return;
-  const active=!!a?.superAir&&(a.phase==='launch'||a.phase==='flight');
+  const size=a?.superAir?1:Math.max(0,Math.min(1,a?.fireScale??0));
+  const active=size>0&&(a!.phase==='launch'||a!.phase==='flight');
   if(!active||!Number.isFinite(time)||!Number.isFinite(position.x+position.y+position.z)
    ||!Number.isFinite(orientation.lengthSq())||orientation.lengthSq()<1e-8){reset();return;}
   // No shader, transform or buffer writes while paused. Inactive states above
   // still clear immediately, even when the simulation clock has not advanced.
   const intensity=superAirFlameIntensity(a?.superAir),rocket=intensity-1;
-  if(time===lastTime&&intensity===lastIntensity)return;
+  if(time===lastTime&&intensity===lastIntensity&&size===lastSize)return;lastSize=size;
   if(lastTime!==undefined&&time<lastTime)reset();
   mesh.position.copy(position);mesh.quaternion.copy(orientation).normalize();
   inverse.copy(mesh.quaternion).invert();
   flow.fromArray(a!.velocity);
   if(!Number.isFinite(flow.lengthSq()))flow.set(0,0,0);
-  const speed=flow.length(),wakeLength=T.MathUtils.clamp(speed*.25,.7,3.8)*(1+rocket*.55);
+  const speed=flow.length(),wakeLength=T.MathUtils.clamp(speed*.25,.7,3.8)*(1+rocket*.55)*size;
   flow.applyQuaternion(inverse);
   wakeDirection.copy(flow).multiplyScalar(-1);
   if(wakeDirection.lengthSq()<.01)wakeDirection.set(-1,0,0);
@@ -167,6 +169,7 @@ export function createSuperAirFlames(){
   flow.multiplyScalar(-.044).clampLength(0,.75);
   flow.x-=.24;flow.y=T.MathUtils.clamp(flow.y,-.085,.085);flow.z=T.MathUtils.clamp(flow.z,-.24,.24);
   material.uniforms.uTime.value=time;material.uniforms.uIntensity.value=intensity;lastIntensity=intensity;
+  material.uniforms.uAlpha.value=a!.superAir?1:.55+.35*size;
   for(let rail=0;rail<2;rail++)for(let station=0;station<=SEGMENTS;station++){
    const u=station/SEGMENTS,side=rail?1:-1,root=rail*(SEGMENTS+1)+station;
    const burn=1-T.MathUtils.smoothstep(u,.14,.72);
@@ -181,10 +184,10 @@ export function createSuperAirFlames(){
    const height=(cell%2===0?1:.66)*(.84+.16*h);
    const across=Math.abs(fract(strand)-.5)*2;
    for(let layer=0;layer<=LAYERS;layer++){
-    const v=layer/LAYERS,reach=v*v*(.55+.45*tongue),vertex=root*(LAYERS+1)+layer;
+    const v=layer/LAYERS,reach=v*v*(.55+.45*tongue)*size,vertex=root*(LAYERS+1)+layer;
     const flutter=Math.sin(phase+v*7.0)*v*v;
     positions[vertex*3]=roots[root*3]+flow.x*reach*(.6+burn*.9)+.02*flutter*burn;
-    positions[vertex*3+1]=roots[root*3+1]+(.065+.15*tongue)*Math.sin(v*Math.PI*.72)*burn+flow.y*reach*burn;
+    positions[vertex*3+1]=roots[root*3+1]+(.065+.15*tongue)*size*Math.sin(v*Math.PI*.72)*burn+flow.y*reach*burn;
     positions[vertex*3+2]=roots[root*3+2]+side*(.09*Math.sin(v*Math.PI*.85)+.06*v)*burn+flow.z*reach*.65*burn+side*.018*flutter*burn;
     const width=.97*Math.pow(Math.max(0,1-v/height),.5);
     const tendril=v<height?1-T.MathUtils.smoothstep(across,width*.3,width):0;
@@ -199,7 +202,7 @@ export function createSuperAirFlames(){
    wakeCenter.addScaledVector(wakeSide,Math.sin(age*12-time*8)*age*.16);
    wakeCenter.addScaledVector(wakeUp,Math.sin(age*9-time*6)*age*.13);
    const billow=.20+.08*Math.sin(age*13-time*7)+.05*Math.sin(age*29+time*4);
-   const width=billow*Math.pow(1-age,.55)*(1+rocket*.40);
+   const width=billow*Math.pow(1-age,.55)*(1+rocket*.40)*size;
    for(let plane=0;plane<2;plane++)for(let edge=0;edge<3;edge++){
     const vertex=trailStart+(plane*(TRAIL_SEGMENTS+1)+station)*3+edge,axis=plane?wakeUp:wakeSide;
     positions[vertex*3]=wakeCenter.x+axis.x*(edge-1)*width;
@@ -216,7 +219,7 @@ export function createSuperAirFlames(){
    wakeCenter.set(BOARD.tail,tailY,0).addScaledVector(wakeDirection,wakeLength*(.08+Math.min(age,1)*1.05));
    wakeCenter.addScaledVector(wakeSide,side*(.035+age*.10)).addScaledVector(wakeUp,Math.sin(time*5+h*8)*age*.12);
    const cx=wakeCenter.x,cy=wakeCenter.y,cz=wakeCenter.z;
-   const radius=.015*(1-Math.min(age,1)*.55)*(1+rocket*.5),base=railVertices+ember*6;
+   const radius=.015*(1-Math.min(age,1)*.55)*(1+rocket*.5)*size,base=railVertices+ember*6;
    for(let j=0;j<6;j++){
     const axis=j<2?(j===0?1:-1):0;
     positions[(base+j)*3]=brightness>0?cx+axis*emberAxis.x:0;
