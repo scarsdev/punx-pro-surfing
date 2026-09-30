@@ -1,3 +1,4 @@
+import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLaunchSpeed,stepAirVertical,type AirProfile} from './air-gravity';
 import {resolveSessionWaveSettings} from './wave';
 import {getBoardHandling} from './surf-quiver';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
@@ -31,7 +32,7 @@ export interface AerialState {
  /** Scoring telemetry only: manual/coasting spin excludes automatic catch yaw. */
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
- moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
+ moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
 }
 export interface AerialControl {held:boolean;catchMode?:AirCatchMode;carryAssist?:boolean;spin?:number;tilt?:Quat;grab?:AerialGrabId|null;trick?:AirTrickInput}
 const clamp=MathUtils.clamp,V=(a:Vec)=>new Vector3(...a),q=(a:Quat)=>new Quaternion(...a);
@@ -145,7 +146,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*getBoardHandling(s.equipment).airLift;
  const ahead=sampleTravellingWave(m.x+tangent.x*.002,m.u,time+.002,s);
  const behind=sampleTravellingWave(m.x-tangent.x*.002,m.u,time-.002,s);
- const velocity=new Vector3(tangent.x,carry.y+lift,(ahead[2]-behind[2])/.004);
+ // Same apex and airtime as the plain arc, launched faster for the rocket/hang/fall profile.
+ a.airProfile=airProfile(carry.y+lift);
+ const velocity=new Vector3(tangent.x,profiledLaunchSpeed(carry.y+lift,a.airProfile,superAirAirtimeScale(a.superAir)),(ahead[2]-behind[2])/.004);
  launchAirWindup(a.windup);
  a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
  const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
@@ -186,12 +189,17 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  if(a.phase==='landing'){resetAirWindup(a.windup);a.carry.active=false;stepAerialGrab(a.grab,null,false,dt);a.time+=dt;if(a.pierceLip)a.pierceTime=(a.pierceTime??0)+dt;const recoveryTime=a.pierceLip?.9:a.trick.catchMode==='auto'?.25:.75;if(a.time>=recoveryTime){a.phase='grounded';a.time=0;a.charge=0;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;}return false;}
  // Sustained lift extends the repeat arc by 30% instead of adding a stronger
  // launch impulse. Keep trick timing real-time and the physical face catch.
- const gravity=AIR_GRAVITY/(a.phase!=='wipeout'&&!a.transfer?superAirAirtimeScale(a.superAir):1);
- const oldRotation=q(a.orientation),old=V(a.position),velocity=V(a.velocity),next=old.clone().addScaledVector(velocity,dt);next.y-=.5*gravity*dt*dt;velocity.y-=gravity*dt;
+ const scale=a.phase!=='wipeout'&&!a.transfer?superAirAirtimeScale(a.superAir):1,gravity=AIR_GRAVITY/scale;
+ // Lip airs: rocket out, hang at the top, accelerate down (air-gravity.ts).
+ // Transfers keep the exact ballistic arcs they were solved with; wipeouts fall plainly.
+ const profile=a.phase!=='wipeout'&&!a.transfer&&a.lipU!==null?a.airProfile??PLAIN_AIR:undefined;
+ const oldRotation=q(a.orientation),old=V(a.position),velocity=V(a.velocity),next=old.clone().addScaledVector(velocity,dt);
+ if(profile){const [y,vy]=stepAirVertical(old.y,velocity.y,dt,profile,scale);next.y=y;velocity.y=vy;}
+ else{next.y-=.5*gravity*dt*dt;velocity.y-=gravity*dt;}
  a.carry.active=false;
  if(a.phase!=='wipeout'&&a.lipU!==null&&!a.transfer){
   const vx=velocity.x;
-  velocity.x=airCarryVelocity(a.carry,old.x,vx,a.remainingTime??Math.max(0,2*a.launchVy/gravity-a.flightTime),dt,time,s);
+  velocity.x=airCarryVelocity(a.carry,old.x,vx,a.remainingTime??Math.max(0,(profile?airTimeToDrop(a.launchVy,0,profile,scale):2*a.launchVy/gravity)-a.flightTime),dt,time,s);
   if(a.carry.active)a.carryAssisted=true;
   next.x=old.x+(vx+velocity.x)*.5*dt;
  }
@@ -243,7 +251,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  const relativeUp=velocity.y-waterVertical;
  // Approximate moving-face contact time, useful for risk feedback, not a
  // landing timer. The swept crossing below is still the only touchdown owner.
- a.remainingTime=(relativeUp+Math.sqrt(relativeUp*relativeUp+2*gravity*a.height))/gravity;
+ a.remainingTime=profile?airTimeToDrop(relativeUp,a.height,profile,scale):(relativeUp+Math.sqrt(relativeUp*relativeUp+2*gravity*a.height))/gravity;
  const previousCatches=a.trick.completed?.length??0;
  if(a.trick.catchMode==='manual'&&trickInput?.held&&!a.trick.wasHeld&&a.grab.weight>.05){
   a.trick.wasHeld=true;a.trick.message='Release the grab before starting another special';
@@ -334,8 +342,11 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    a.landingAngle=landing.angle;a.tailFirst=landing.tailFirst;
    const aligned=a.landingAngle<65*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
    a.impact=Math.abs(normalSpeed);
+   // The rocket/hang/fall profile comes down faster by design; judge the
+   // landing (hard-landing limit, speed kept) as the plain arc would have hit.
+   const judged=a.impact/Math.sqrt((profile??PLAIN_AIR).strong/AIR_GRAVITY);
    const perfectCatch=!a.perfectLandingRequired||perfectFinishCatch(a.trick,a.moves);
-   if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&a.impact<13){
+   if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&judged<13){
     // Reject a board catch that would put the rider's head/torso in the lip
     // before incrementing landings or allowing Auto catch to bank the air.
     const landingBody={x:p.x,u:hit.u,reason:'',compression:.5};
@@ -351,7 +362,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
     if(crossedLip)a.lipCrossing!.touchdownTime=time+dt*hi;
     a.phase='landing';a.time=0;a.progress=1;a.landings++;a.lastResult=`Landed · ${a.grab.performed.length?a.grab.performed.map(grabLabel).join(' + ')+' · ':''}${Math.abs(a.spin)*180/Math.PI<70?'straight air':`${Math.round(Math.abs(a.spin)*180/Math.PI/90)*90}° air`}`;
     if(a.trick.id)a.lastResult=`Landed · ${a.moves.map(airMoveLabel).join(' + ')}${a.tailFirst?' · tail-first':''} · ${a.trick.catchMode==='auto'?'banked on landing':'ride out to bank'}`;
-    const retention=clamp(.97-a.impact*.012,.76,.95);travel.multiplyScalar(retention);
+    const retention=clamp(.97-judged*.012,.76,.95);travel.multiplyScalar(retention);
     m.x=p.x;m.u=hit.u;m.velocityAlong=travel.dot(hit.along);m.velocityAcross=travel.dot(hit.across);m.speed=travel.length();
     m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
     // Preserve the nose at contact. Velocity and board heading are distinct;

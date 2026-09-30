@@ -1,3 +1,4 @@
+import {AIR_G,airApexHeight,stepAirVertical} from './air-gravity';
 import {formulaPoints} from './surf-score-formula';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,12 +45,14 @@ test('physical launch gets bounded lift once; holding at a qualified ramp now la
  const f=fixture(),normal=structuredClone(f.m);normal.aerial.superAirReady=false;
  assert.ok(tryAerialLaunch(normal,false,DT,f.time,f.s));assert.equal(normal.aerial.superAir,null);
  assert.ok(tryAerialLaunch(f.m,false,DT,f.time,f.s));assert.equal(f.m.aerial.superAir?.multiplier,2);
- assert.equal(f.m.aerial.launchVy,superAirLaunchLift(normal.aerial.launchVy,f.m.speed,.45));
+ // Compare the plain-arc lift each stands for (the air-gravity profile launches faster for the same apex).
+ const plainLift=(a:typeof f.m.aerial)=>{const carry=a.velocity[1]-a.launchVy;return Math.sqrt(2*AIR_G*airApexHeight(a.velocity[1],a.airProfile!))-carry;};
+ assert.ok(Math.abs(plainLift(f.m.aerial)-superAirLaunchLift(plainLift(normal.aerial),f.m.speed,.45))<1e-9);
  const once=f.m.aerial.launchVy;assert.equal(tryAerialLaunch(f.m,false,DT,f.time,f.s),false);assert.equal(f.m.aerial.launchVy,once);
  assert.equal(f.m.aerial.spentSuperWedges.length,1);
  const held=fixture();assert.equal(tryAerialLaunch(held.m,true,DT,held.time,held.s),true);assert.ok(held.m.aerial.superAir);
 });
-test('super air uses ballistic flight and the existing swept landing solver',t=>{
+test('super air uses the air-gravity flight and the existing swept landing solver',t=>{
  for(const id of ['cloudbreak','jbay'] as const){
   // The falling lip is solid since the immediate-lip-wipeout pass: a 1.05 rad launch comes down on it
   // (why Cloudbreak practice moved to 1.10). 1.12 rad lands on the face at both breaks (1.10-1.20 all clear).
@@ -57,7 +60,7 @@ test('super air uses ballistic flight and the existing swept landing solver',t=>
   let peak=0;
   for(let i=0;i<500&&['launch','flight'].includes(f.m.aerial.phase);i++){
    const y=f.m.aerial.position[1],vy=f.m.aerial.velocity[1];stepAerial(f.m,0,DT,f.time+f.m.age,f.s);
-   if(f.m.aerial.phase==='flight')assert.ok(Math.abs(f.m.aerial.position[1]-(y+vy*DT-.5*9.81*DT*DT))<1e-8);
+   if(f.m.aerial.phase==='flight')assert.ok(Math.abs(f.m.aerial.position[1]-stepAirVertical(y,vy,DT,f.m.aerial.airProfile!)[0])<1e-8);
    peak=Math.max(peak,f.m.aerial.height);
   }
   t.diagnostic(JSON.stringify({id,phase:f.m.aerial.phase,peak,impact:f.m.aerial.impact,angle:f.m.aerial.landingAngle}));

@@ -59,7 +59,7 @@ for(const hz of [30,120])for(const id of ['cloudbreak','jbay','snapper','teahupo
   const first=fly(id,1,hz),second=fly(id,2,hz);
   assert.equal(first.air.phase,'landing');assert.equal(second.air.phase,'landing',second.air.failure);
   assert.ok(Math.abs(second.air.flightTime/first.air.flightTime-1.3)<.02,'moving-wave touchdown stays within 2% of the 30% arc extension');
-  assert.ok(second.peak>first.peak*1.2);assert.equal(second.air.launchVy,first.air.launchVy,'sustain lift instead of increasing touchdown speed');
+  assert.ok(second.peak>first.peak*1.2);assert.ok(Math.abs(second.air.launchVy-first.air.launchVy)<1e-9,'sustain lift instead of increasing touchdown speed');
   assert.equal(second.air.landings,1);assert.ok(second.air.flightTime>5,'old five-second timeout cannot cut off the reward');
  });
 }

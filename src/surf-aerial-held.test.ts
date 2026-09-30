@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startDynamicRide as startUnchargedRide,stepDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch,stepAerial} from './surf-aerial';
+import {AIR_G,airApexHeight} from './air-gravity';
 import {defaults,ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
 import {createBreakProfile,breakPosition,breakPeelTime} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {superAirPracticeSetup} from './surf-super-air-practice';
 
 const DT=1/120,TIME=26.125;
+/** The rider's lift over the wave's own rise, as the plain 9.81 arc would launch it. */
+const ownLift=(m:ReturnType<typeof loaded>)=>{const a=m.aerial,carry=a.velocity[1]-a.launchVy;return Math.sqrt(2*AIR_G*airApexHeight(a.velocity[1],a.airProfile!))-carry;};
 function loaded(u=.25,s:WaveSettings=defaults,time=TIME){
  const m=startUnchargedRide(time,s);
  Object.assign(m,{u,heading:1.05,course:1.05,speed:9,velocityAlong:9*Math.cos(1.05),velocityAcross:9*Math.sin(1.05)});
@@ -21,7 +24,9 @@ test('held X leaves the release window open then launches at half the timed-rele
  assert.ok(tryAerialLaunch(held,true,DT,TIME,defaults));
  assert.ok(tryAerialLaunch(released,false,DT,TIME,defaults));
  assert.equal(held.aerial.phase,'launch');assert.equal(held.aerial.superAir,null);
- assert.ok(Math.abs(held.aerial.launchVy**2/released.aerial.launchVy**2-.5)<1e-12,'half ballistic apex height, not half velocity');
+ // The held penalty halves the rider's own lift height. The air-gravity profile
+ // launches faster for the same apex, so compare the plain-arc lift it stands for.
+ assert.ok(Math.abs(ownLift(held)**2/ownLift(released)**2-.5)<1e-9,'half ballistic apex height, not half velocity');
  assert.ok(released.aerial.launchVy-held.aerial.launchVy>2,'timing the release retains a noticeable pop advantage');
  assert.equal(held.aerial.velocity[0],released.aerial.velocity[0],'retain the same down-line momentum');
  assert.equal(held.aerial.velocity[2],released.aerial.velocity[2],'no extra beachward push');
@@ -37,7 +42,7 @@ test('half-height penalty scales with approach speed and charge, including the n
   const released=structuredClone(held);released.aerial.charge=Math.min(.7,charge+DT);
   assert.ok(tryAerialLaunch(held,true,DT,TIME,defaults));
   assert.ok(tryAerialLaunch(released,false,DT,TIME,defaults));
-  assert.ok(Math.abs(held.aerial.launchVy**2/released.aerial.launchVy**2-.5)<1e-12);
+  assert.ok(Math.abs(ownLift(held)**2/ownLift(released)**2-.5)<1e-9);
  }
 });
 

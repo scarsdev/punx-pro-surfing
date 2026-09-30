@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';import {defaults,sampleTravellingWave,type WaveSettings} from './wave';
-import {aerialSurface,isAirborne,tryAerialLaunch,stepAerial} from './surf-aerial';
+import {aerialSurface,isAirborne,tryAerialLaunch,stepAerial} from './surf-aerial';import {stepAirVertical} from './air-gravity';
 const DT=1/120,TIME=26.125;
 function approach(s:WaveSettings=defaults){const m=startDynamicRide(TIME,s);m.u=.202;m.heading=m.course=1.05;m.speed=8.8;m.velocityAlong=8.8*Math.cos(m.heading);m.velocityAcross=8.8*Math.sin(m.heading);return m;}
 function run(steer:(m:ReturnType<typeof approach>)=>number=()=>0,s:WaveSettings=defaults){const m=approach(s),phases=new Set<string>(),samples=[];for(let i=0;i<650&&!m.reason;i++){stepDynamicRide(m,steer(m),DT,TIME+m.age,s,0,0,0,0,0,{held:m.aerial.landings===0&&m.aerial.phase==='grounded'&&m.u<.234});phases.add(m.aerial.phase);samples.push({age:m.age,phase:m.aerial.phase,p:[...m.aerial.position],v:[...m.aerial.velocity],progress:m.aerial.progress,spin:m.aerial.spin,speed:m.speed,along:m.velocityAlong});}return {m,phases,samples};}
@@ -11,7 +11,8 @@ test('real approach launches once, clears the wave, prepares before contact and 
  const flight=samples.filter(s=>s.phase==='flight');assert.ok(Math.max(...flight.map(s=>s.p[1]))>5,'Visible clearance above4.2mcrest');
  assert.ok(m.aerial.flightTime>1.2&&m.aerial.flightTime<2.3);assert.ok(flight.at(-1)!.progress>.95,'Extend before impact');
  const landed=samples.find(s=>s.phase==='landing')!;assert.ok(landed.along>0&&landed.speed>2,'Landing retains usable forward momentum');
- const y=flight[0].p[1],vy=flight[0].v[1],seconds=flight[10].age-flight[0].age;assert.ok(Math.abs(flight[10].p[1]-(y+vy*seconds-.5*9.81*seconds*seconds))<1e-8,'Air translation follows gravity, not the animation');
+ // Stepped with the air-gravity profile (rocket/hang/fall), not the plain arc.
+ let [y,vy]=[flight[0].p[1],flight[0].v[1]];for(let k=0;k<10;k++)[y,vy]=stepAirVertical(y,vy,flight[k+1].age-flight[k].age,m.aerial.airProfile!);assert.ok(Math.abs(flight[10].p[1]-y)<1e-8,'Air translation follows gravity, not the animation');
 });
 test('no flatwater hop, stalled jump, downface jump, or uncommanded aerial',()=>{
  for(const [u,speed,heading,held] of [[.15,9,1,true],[.236,2,1,true],[.236,9,-1,true],[.236,9,1,false]] as const){

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
-import {tryAerialLaunch,stepAerial,AIR_GRAVITY} from './surf-aerial';
+import {tryAerialLaunch,stepAerial} from './surf-aerial';
+import {stepAirVertical} from './air-gravity';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave,type WaveSettings} from './wave';
 import {BREAK_IDS,createBreakProfile,breakPeelTime} from './break-profile';
 
@@ -16,13 +17,14 @@ function launch(s:WaveSettings,enabled:boolean,along=0,gap=6){
 }
 function fly(f:ReturnType<typeof launch>,dt=DT){
  const {m,time,s}=f;let minGap=Infinity,assistedSteps=0;
- const y=m.aerial.position[1],vy=m.aerial.velocity[1];let pierceFlightSteps=0;
+ // Expected height: the same air-gravity profile stepped alongside (not the plain arc since the rocket/hang/fall change).
+ let ey=m.aerial.position[1],evy=m.aerial.velocity[1],pierceFlightSteps=0;
  for(let i=0;i<5/dt&&(m.aerial.phase==='launch'||m.aerial.phase==='flight');i++){
-  const beforeV=m.aerial.velocity[0];stepAerial(m,0,dt,time+m.age,s);
+  const beforeV=m.aerial.velocity[0];stepAerial(m,0,dt,time+m.age,s);[ey,evy]=stepAirVertical(ey,evy,dt,m.aerial.airProfile!);
   minGap=Math.min(minGap,m.x-peelPosition(waveLifecycle(time+m.age,s).peelTime,s));
   if(m.aerial.carry.active)assistedSteps++;if(m.aerial.phase==='flight'&&m.aerial.pierceLip)pierceFlightSteps++;
   if(m.aerial.phase==='launch'||m.aerial.phase==='flight'){
-   assert.ok(Math.abs(m.aerial.position[1]-(y+vy*m.age-.5*AIR_GRAVITY*m.age*m.age))<1e-7,'height is still ballistic');
+   assert.ok(Math.abs(m.aerial.position[1]-ey)<1e-7,'height follows gravity alone, whatever the carry does');
    assert.ok(Math.abs(m.aerial.position[2]-sampleTravellingWave(m.x,m.aerial.lipU!,time+m.age,s)[2]-m.aerial.lipOffsetZ)<1e-8,'follows the actual moving lip');
    assert.ok(m.aerial.velocity[0]-beforeV<=20*dt+1e-8,'bounded carry acceleration');
   }
