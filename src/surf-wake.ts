@@ -91,14 +91,17 @@ export function createSurfWake(){
  const PLUME_BANDS=12,plumeGeo=new T.BufferGeometry(),plumePos=new Float32Array(CAPACITY*PLUME_BANDS*3),plumeUv=new Float32Array(CAPACITY*PLUME_BANDS*2),plumeAlpha=new Float32Array(CAPACITY*PLUME_BANDS),plumeIndex:number[]=[];
  for(let i=0;i<CAPACITY-1;i++)for(let band=0;band<PLUME_BANDS-1;band++){const a=i*PLUME_BANDS+band;plumeIndex.push(a,a+1,a+PLUME_BANDS,a+1,a+PLUME_BANDS+1,a+PLUME_BANDS);}
  plumeGeo.setAttribute('position',new T.BufferAttribute(plumePos,3).setUsage(T.DynamicDrawUsage));plumeGeo.setAttribute('uv',new T.BufferAttribute(plumeUv,2).setUsage(T.DynamicDrawUsage));plumeGeo.setAttribute('strength',new T.BufferAttribute(plumeAlpha,1).setUsage(T.DynamicDrawUsage));plumeGeo.setIndex(plumeIndex);plumeGeo.setDrawRange(0,0);
- const plume=new T.Mesh(plumeGeo,plumeMaterial);plume.name='Loaded-turn foam sheet';plume.frustumCulled=false;plume.renderOrder=4;mesh.add(plume);
+ const plume=new T.Mesh(plumeGeo,plumeMaterial);plume.name='Loaded-turn foam sheet';plume.frustumCulled=false;plume.renderOrder=4;
+ // The ribbon sheet folds and tears into shards in tight turns and at the lip;
+ // the carve curtain is now built from the streaked spray particles instead.
+ plume.visible=false;mesh.add(plume);
  const curls=createRailSprayCurls(CAPACITY);mesh.add(curls.mesh);
  // The stamped rail splashes read as spiky grass; the thrown curtain and fine
  // mist carry the turn's spray (as in the arcade classics).
  curls.mesh.visible=false;curls.mesh.layers.disableAll();
  const count=CAPACITY*DROPS+JETS,sprayGeometry=new T.BufferGeometry(),sprayPositions=new Float32Array(count*3),sprayAlpha=new Float32Array(count),radii=new Float32Array(count),mist=new Float32Array(count),velocities=new Float32Array(count*3);
  for(const [name,array,itemSize] of [['position',sprayPositions,3],['strength',sprayAlpha,1],['radius',radii,1],['mist',mist,1],['velocity',velocities,3]] as const)sprayGeometry.setAttribute(name,new T.BufferAttribute(array,itemSize).setUsage(T.DynamicDrawUsage));
- sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(0,.55),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
+ sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(0,.8),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
  const tangent=new T.Vector3(),side=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),velocity=new T.Vector3(),ejection=new T.Vector3();
  let visibleDrops=0;
  return {mesh,sprayMaterial,get metrics(){return {stations:geometry.drawRange.count?geometry.drawRange.count/6+1:0,visibleDrops,capacity:count,drawCalls:4};},update(m:SurfMotion|undefined,time:number,s:WaveSettings,wind:WindVector=CALM,board?:WakeBoard){
@@ -129,7 +132,8 @@ export function createSurfWake(){
    // Bring the fresh water up to the tail; a 90 ms fade left a visible
    // board-length gap at speed before the wake became readable.
    const ends=T.MathUtils.smoothstep(h.age-path[0].age,0,.16)*T.MathUtils.smoothstep(age,0,.025);
-   const fade=Math.max(0,1-age/5.2),foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);alphas[i*2]=alphas[i*2+1]=foamStrength;
+   const lipFade=1-T.MathUtils.smoothstep(h.u,.245,.275); // the trail never wraps over the folding lip
+   const fade=Math.max(0,1-age/5.2)*lipFade,foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);alphas[i*2]=alphas[i*2+1]=foamStrength;
    // The rail roots a compact, curled sheet; the crest rolls outward and
    // slightly back instead of stretching into a triangular billboard.
    const plumeLoad=T.MathUtils.smoothstep(load,.05,.6),plumeFade=Math.pow(Math.max(0,1-age/1.25),1.1);
@@ -183,10 +187,10 @@ export function createSurfWake(){
     a.y-=4.905*particleAge*particleAge;const drift=windDrift(particleAge,isMist?.8:.25);a.x+=wind[0]*drift;a.z+=wind[1]*drift;
     const clearance=b.copy(a).sub(c.position).dot(c.normal),settle=T.MathUtils.smoothstep(clearance,-.03,.10);
     const fadeIn=T.MathUtils.smoothstep(particleAge,0,.045),fadeOut=Math.pow(Math.max(0,1-particleAge/life),isMist?1.2:.65);
-    sprayAlpha[index]=settle*fadeIn*fadeOut*planing*(isMist?.40+load*.20:.72)*(.5+load*.5)*WAKE_INTENSITY;if(sprayAlpha[index]>.001)visibleDrops++;
+    sprayAlpha[index]=settle*fadeIn*fadeOut*planing*(isMist?.30+load*.55:.72)*(.5+load*.5)*WAKE_INTENSITY;if(sprayAlpha[index]>.001)visibleDrops++;
     a.toArray(sprayPositions,index*3);velocity.y-=9.81*particleAge;velocity.toArray(velocities,index*3);mist[index]=isMist?1:0;
     // Fine mist stays as airy grain; coarse drops remain readable but small.
-    radii[index]=isMist?.055+Math.min(particleAge,1.1)*.055+r*.015:.009+r*.020;
+    radii[index]=isMist?(.055+Math.min(particleAge,1.1)*.075+r*.02)*(.8+.6*load):.009+r*.020;
    }
   });
   let jetCount=0;

@@ -93,6 +93,9 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
 /** Seconds of the tail blast's pivot, slide and re-entry, and the heading it
  * leaves on (down the face, angled the way the carve was turning). */
 export const TAIL_BLAST={pivot:.2,slide:.34,reentry:.5,exitAngle:.6};
+/** The blast rides just below the crest: at the crest line itself (2/7) the
+ * face is near vertical and the rider rendered lying flat. */
+export const TAIL_BLAST_U=.27;
 /** An over-committed Square carve at the lip: instead of stopping dead, the
  * tail breaks free and blasts out over the lip, the board keeps rotating round
  * in the carve's direction, then the rider re-enters down the face. */
@@ -102,7 +105,7 @@ export function startTailBlast(m:DynamicRide){
  const yawDir=Math.sign(m.yawRate||-m.pressure||1);
  const exitHeading=angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
  // Carry the board's exposure over the lip into the blast and ease it out.
- Object.assign(f,createTailFlair(),{phase:'pivot',mode:'blast',yawDir,id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading,heading:m.heading,
+ Object.assign(f,createTailFlair(),{phase:'pivot',mode:'blast',yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
   travel:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
  m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
@@ -114,12 +117,12 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  const at=(fraction:number)=>angle(f.entryHeading+dir*total*fraction);
  if(f.phase==='pivot'){
   const p=smooth(f.time/B.pivot);
-  m.u=f.entryU+(FACE_MAX-f.entryU)*p;m.heading=at(.45*p);
+  m.u=f.entryU+(TAIL_BLAST_U-f.entryU)*p;m.heading=at(.45*p);
   f.weight=p;f.pitch=Math.sin(p*Math.PI)*.72+TAIL_FLAIR_SLIDE_PITCH*p;f.exposure=f.returnExposure*(1-p);
   if(f.time>=B.pivot){f.phase='slide';f.time=0;f.pitch=TAIL_FLAIR_SLIDE_PITCH;f.exposure=0;}
  }else if(f.phase==='slide'){
   const p=f.time/B.slide;f.slideTime+=dt;f.controlSum+=dt;
-  m.u=FACE_MAX;m.heading=at(.45+.4*clamp(p,0,1));f.weight=1;f.pitch=TAIL_FLAIR_SLIDE_PITCH;
+  m.u=TAIL_BLAST_U;m.heading=at(.45+.4*clamp(p,0,1));f.weight=1;f.pitch=TAIL_FLAIR_SLIDE_PITCH;
   if(f.time>=B.slide){f.phase='reentry';f.time=0;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;}
  }else if(f.phase==='reentry'){
   const p=smooth(f.time/B.reentry);

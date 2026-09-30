@@ -16,7 +16,9 @@ export function createSurfSprayMaterial(waterBody=0,sizeScale=1){
  // Turbulent, broken silhouettes keep the spray from reading as a row of
  // perfect white beads. The projected velocity stretches droplets downwind.
  float broad=noise(q*2.8+vPoint.xy*1.4),grain=noise(q*12.+vPoint.xz*4.8),lace=noise(q*27.+vPoint.yz*8.3);
- float aspect=mix(2.25,1.25,vMist);vec2 shape=mix(vec2(.42,aspect),vec2(.78,1.38),vMist);
+ // Mist streaks along its flight too, so a loaded carve reads as a sheer
+ // streaky curtain rather than round dots.
+ float aspect=mix(2.25,1.9,vMist);vec2 shape=mix(vec2(.42,aspect),vec2(.78,1.38),vMist);
  float d=length(q*shape),edgeNoise=(broad-.5)*.18+(grain-.5)*.13+(lace-.5)*.07;
  float contour=d+edgeNoise;float rim=1.-smoothstep(mix(.72,.46,vMist),mix(1.04,1.34,vMist),contour);if(rim<=.001||vAlpha<.001)discard;
  float core=exp(-max(contour,0.)*max(contour,0.)*mix(8.,1.65,vMist));

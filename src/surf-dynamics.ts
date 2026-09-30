@@ -101,7 +101,9 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
- if((m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
+ // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
+ const blasting=m.tailFlair.mode==='blast'&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
+ if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  const local=localWaveSettings(s,m.x);
  const grounded=m.aerial.phase==='grounded';

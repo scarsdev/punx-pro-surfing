@@ -25,7 +25,7 @@ test('an over-committed Square carve into the lip blasts the tail out instead of
  assert(r.turned>2,`keeps rotating round (${(r.turned*57.3).toFixed(0)} deg)`);
  assert(r.m.u<.25&&r.m.velocityAcross<0,'heading back down the face');
  assert(r.m.speed>9,'carries its speed');
- assert(r.maxU<=2/7+1e-9,'never samples the folded roof');
+ assert(r.maxU<=.28+1e-9,`rides just below the crest, never the folded roof (${r.maxU})`);
  assert(r.names.includes('Tail blast'),JSON.stringify(r.names));
 });
 test('a carve that comes back down before the lip does not blast',()=>{
