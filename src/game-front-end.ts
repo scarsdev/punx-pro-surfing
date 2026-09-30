@@ -24,7 +24,7 @@ import './free-surf-pvm.css';
 type FreeVenue=BreakId|'wave-pool';
 const FREE_VENUES:readonly FreeVenue[]=[...BREAK_IDS,'wave-pool'];
 const STOPS:Record<FreeVenue,{name:string;country:string;tag:string;description:string;lon:number;lat:number;image:string;offset:[number,number]}>= {
- ...initialBreakRecord((id,d)=>({name:d.name,country:d.country,tag:(d.hand===1?'LEFT':'RIGHT')+' / '+d.archetype.toUpperCase(),description:d.intent,lon:d.lon,lat:d.lat,image:id,offset:d.offset})),
+ ...initialBreakRecord((id,d)=>({name:d.name,country:d.country,tag:(d.aFrame?'A-FRAME':d.hand===1?'LEFT':'RIGHT')+' / '+d.archetype.toUpperCase(),description:d.intent,lon:d.lon,lat:d.lat,image:id,offset:d.offset})),
  'wave-pool':{name:'Wave Pool',country:'California',tag:'ARENA / WAVE LAB',description:'Perfect walls on repeat. Our wave lab, now inside a purpose-built surf arena.',lon:240.2,lat:36,image:'wave-pool',offset:[-112,-20]},
  cloudbreak:{name:'Cloudbreak',country:'Fiji',tag:'LEFT / REEF',description:'Deep blue water. A heavy reef. Room to go enormous.',lon:177.18,lat:-17.89,image:'cloudbreak',offset:[24,-69]},
  jbay:{name:'J-Bay',country:'South Africa',tag:'RIGHT / POINT',description:'Long walls and open faces. Find your rhythm, then draw your line.',lon:24.93,lat:-34.03,image:'jbay',offset:[27,25]},

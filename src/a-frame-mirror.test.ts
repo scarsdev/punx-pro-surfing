@@ -4,6 +4,7 @@ import {BufferGeometry,Group,Mesh,MeshBasicMaterial,Points,ShaderMaterial,Vector
 import {createAFrameMirror,stepShoulderChoice,SHOULDER_SWITCH_SECONDS} from './a-frame-mirror';
 import {BREAK_IDS,createBreakProfile,isAFrameBreak} from './break-profile';
 import {aFramePeak,ridingDefaults,waveLifecycle,peelPosition,type WaveSettings} from './wave';
+import {A_FRAME_AXIS,bankAcross,reefLine} from './reef-topography';
 
 const compile=(m:{onBeforeCompile:(s:any,r:any)=>void})=>{
  const shader={uniforms:{} as Record<string,unknown>,vertexShader:'uniform float t;\nvoid main() {\n gl_Position=vec4(position,1.);\n}',fragmentShader:'void main(){ gl_FragColor=vec4(1.); }'};
@@ -55,4 +56,22 @@ test('holding the steering toward the other shoulder for 0.4 s picks it; anythin
  assert.equal(hold(1,3),0,'steering down the current shoulder never switches');
  assert.equal(hold(-.4,3),0,'light steering toward the peak does not switch');
  let h=0;for(let n=0;n<40;n++)h=stepShoulderChoice(h,-1,1/120).hold;assert.equal(stepShoulderChoice(h,0,1/120).hold,0,'letting go resets');
+});
+
+test('A-frame bank is an upside-down V: its offshore edge mirrors about the peak; the beach stays straight',()=>{
+ for(const id of ['lowers','duranbah'] as const){
+  const s={...ridingDefaults,profile:createBreakProfile(id,1)} as WaveSettings;
+  assert(Math.abs(aFramePeak(s)-A_FRAME_AXIS)<1,`fold axis ${A_FRAME_AXIS} drifted from the peak ${aFramePeak(s).toFixed(1)}`);
+  const tipZ=reefLine(id,A_FRAME_AXIS);
+  for(const d of [5,40,120]){
+   // The same seaward line is equally far outside the bank on both shoulders...
+   assert.equal(bankAcross(id,A_FRAME_AXIS-d,tipZ),bankAcross(id,A_FRAME_AXIS+d,tipZ));
+   // ...and further outside than at the peak: the bank sweeps back toward shore both ways.
+   assert(bankAcross(id,A_FRAME_AXIS-d,tipZ)<bankAcross(id,A_FRAME_AXIS,tipZ));
+   // The coastline itself is not folded.
+   assert.notEqual(reefLine(id,A_FRAME_AXIS-d),reefLine(id,A_FRAME_AXIS+d));
+  }
+ }
+ // Point and reef breaks keep their one-way bank.
+ assert.equal(bankAcross('macaronis',A_FRAME_AXIS-40,0),0-reefLine('macaronis',A_FRAME_AXIS-40));
 });

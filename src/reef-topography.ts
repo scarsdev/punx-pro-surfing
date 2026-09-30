@@ -15,6 +15,14 @@ export const REEF_DEPTH_RANGE=40;
 const REEF_SLOPES={...initialBreakRecord((_,d)=>d.coast.slope),cloudbreak:.51,jbay:.58,snapper:.53,hts:.46,'desert-point':.39,teahupoo:.46};
 export const reefSlope=(id:BreakId)=>REEF_SLOPES[id];
 export const reefLine=(id:BreakId,x:number)=>6+(x-20)*reefSlope(id);
+/** A-frame breaks (Lowers, Duranbah) sit on an upside-down-V bank: the offshore
+ * edge of the ridden side's bank mirrored about the peak, so it reaches furthest
+ * out at the peak and sweeps back toward the (unchanged, straight) beach on both
+ * shoulders. Wave-space x of the peak (aFramePeak at riding defaults; test-pinned). */
+export const A_FRAME_AXIS=-26;
+export const aFrameFold=(id:BreakId,x:number)=>isInitialBreak(id)&&INITIAL_BREAKS[id].aFrame&&x<A_FRAME_AXIS?2*A_FRAME_AXIS-x:x;
+/** Across-shore distance from the bank edge (equals z - reefLine except on the mirrored side of an A-frame). */
+export const bankAcross=(id:BreakId,x:number,z:number)=>z-reefLine(id,aFrameFold(id,x));
 export const reefShoreOffset=(x:number)=>104+17*Math.sin(x*.0055)+5*Math.sin(x*.023)+.000045*(x-370)*(x-370);
 const hill=(x:number,center:number,width:number)=>Math.exp(-(((x-center)/width)**2));
 /** Shoreward offsets fitted to game coordinates. Not a geographic survey. */
@@ -75,7 +83,7 @@ export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
 }
 function sampleBathymetry(id:BreakId,x:number,z:number,length=480):ReefSample{
  const v=z-reefLine(id,x),n=fbm(x*.035,v*.045),fine=reefNoise(x*.8,v*.8),grain=reefNoise(x*2.7,v*2.7);
- if(isInitialBreak(id))return sampleInitialCoast(id,x,v,length,n,fine);
+ if(isInitialBreak(id))return sampleInitialCoast(id,x,v,length,n,fine,bankAcross(id,x,z));
  if(id!=='cloudbreak'&&id!=='jbay')return sampleNewCoast(id,x,v,length,n,fine,grain);
  if(id==='cloudbreak'){
   const edge=-38+18*Math.sin(x*.008)+6*Math.sin(x*.024)+26*smooth(length*.45,length+80,x);
@@ -185,11 +193,11 @@ function sampleRefinedReef(id:'teahupoo'|'desert-point',x:number,v:number,length
 
 /** Terrain is static and seed-independent, then fitted outside the full ride envelope.
  * Sand, cobble/lava and coral have different relief; none are collision gimmicks. */
-function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:number,fine:number):ReefSample{
+function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:number,fine:number,bank=v):ReefSample{
  const d=INITIAL_BREAKS[id],c=d.coast,shore=coastalShoreOffset(id,x,length),inland=v-shore;
  const land=smooth(-2,8,inland),vegetation=smooth(c.beach,c.beach+30,inland)*c.vegetation;
  const rock=d.substrate==='sand'?0:clamp(.58+.42*n);
- const offshore=1-smooth(-75,-12,v);
+ const offshore=1-smooth(-75,-12,bank);
  const outerDepth=d.substrate==='coral'?24:d.substrate==='rock'?30:16;
  let height=-2.8-.8*n-outerDepth*offshore;
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));
