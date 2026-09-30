@@ -145,6 +145,8 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {setEffectLight,breakLight} from './effect-light';
+import {AIR_PUNCH_DEGREES,airHaze,airPunch,createCameraLift} from './air-drama';
+import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
@@ -2032,6 +2034,13 @@ let superAirCameraActive=false;
 let beforeSuperAirCamera='surf',beforeSuperAirFollow=true;
 const airCameraBounds=new THREE.Box3();
 const coastalCameraPosition=new THREE.Vector3(),coastalCameraTarget=new THREE.Vector3();
+/** An ordinary air of decent height (a timed release) or a super air, while
+ * airborne: the ones that get the launch punch, camera lag and air haze. */
+function bigAirDrama(){
+ const a=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!surferLab.wipeout.active?surfMotion.aerial:undefined;
+ return a&&isAirMovePhase(a.phase)&&!a.transfer&&(!!a.superAir||a.launchVy>=NORMAL_AIR_SLIPSTREAM_LAUNCH)?a:undefined;
+}
+const cameraLift=createCameraLift();
 function updateSurfCamera(dt:number,snap=false){
  if(waveCloseout.carrying){
   closeoutDelta.copy(closeoutPosition).sub(closeoutStart);closeoutDelta.x*=handedness;
@@ -2091,7 +2100,10 @@ function updateSurfCamera(dt:number,snap=false){
  if(hiddenTarget&&['forming','open','transfer'].includes(hiddenPath.phase)){input.opportunity!.fromArray(hiddenTarget);input.anticipation=.85;}
  input.giantBarrel=hiddenPath.phase==='riding';
  const entryRush=surfMotion?.takeoff?.phase==='popup'?takeoffRush(surfMotion.takeoff.popupTime):0;
- if(!isGameCameraPreset(cameraControl.value)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush);if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
+ // Big airs: lens punch off the lip, a camera that trails the rise (air-drama.ts).
+ const dramaAir=bigAirDrama();
+ const airFov=dramaAir&&!reducedMotion.matches?AIR_PUNCH_DEGREES*airPunch(dramaAir.flightTime):0;
+ if(!isGameCameraPreset(cameraControl.value)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush)+airFov;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
  input.height=rideWave.height;input.speed=surfMotion?.speed??6;input.course=surfMotion?.course??0;
  input.line=surfMotion?.u??labValue('surfer-line');input.yawRate=surfMotion?.yawRate??0;input.pressure=surfMotion?.pressure??0;
  input.power=surfMotion&&isDynamic(surfMotion)?surfMotion.power:0;
@@ -2112,6 +2124,7 @@ function updateSurfCamera(dt:number,snap=false){
   input.rider.copy(carrier.position);input.airOrientation!.copy(carrier.quaternion);
   if(superFollow)input.airBounds=surferLab.airCameraBounds(airCameraBounds);
  }
+ input.rider.y=cameraLift.update(input.rider.y,!!dramaAir&&!reducedMotion.matches,(dramaAir?.velocity[1]??0)>0,dt);
  if(surferLab.wipeout.active){input.airHeight=0;input.power=0;input.course=0;input.yawRate=0;input.pressure=0;input.tube=0;input.line=.18;}
  input.handedness=handedness;
  // Off-axis projection centres play in the space not covered by the lab panel.
@@ -2130,7 +2143,7 @@ function updateSurfCamera(dt:number,snap=false){
   gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,time}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
-  camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush))*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
+  camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
   cameraReadout.textContent=GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
   cameraReadout.dataset.preset=preset;
@@ -2673,7 +2686,8 @@ function frame(now:number){
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
   updateAFrame();
   clearwaterGlare.render(()=>airLens.render(dt,lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,
-   !!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture);
+   !!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,
+   (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
  }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}

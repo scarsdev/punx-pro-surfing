@@ -8,14 +8,14 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
  const mask=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
  const white=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false,side:T.DoubleSide});
  const size=new T.Vector2(),viewFocus=new T.Vector3(),clear=new T.Color();
- const uniforms={tColor:{value:color.texture},tDepth:{value:color.depthTexture},tMask:{value:mask.texture},tHeroDepth:{value:mask.depthTexture},resolution:{value:size},near:{value:camera.near},far:{value:camera.far},focus:{value:10},strength:{value:0}};
+ const uniforms={tColor:{value:color.texture},tDepth:{value:color.depthTexture},tMask:{value:mask.texture},tHeroDepth:{value:mask.depthTexture},resolution:{value:size},near:{value:camera.near},far:{value:camera.far},focus:{value:10},strength:{value:0},haze:{value:0},hazeCentre:{value:new T.Vector2(.5,.5)},hazeTime:{value:0}};
  const material=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`
    varying vec2 vUv;
    uniform sampler2D tColor,tDepth,tMask,tHeroDepth;
    uniform vec2 resolution;
-   uniform float near,far,focus,strength;
+   uniform float near,far,focus,strength,haze,hazeTime;uniform vec2 hazeCentre;
    float distanceAt(float d){return near*far/(far-d*(far-near));}
    float heroAt(vec2 uv){
     float visible=step(distanceAt(texture2D(tHeroDepth,uv).r),distanceAt(texture2D(tDepth,uv).r)+.12);
@@ -28,8 +28,29 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
     float foreground=z<focus?${AIR_LENS.foregroundStrength}:1.;
     return ${AIR_LENS.maxRadius}.0*resolution.x/1920.*graduation*foreground*strength;
    }
+   // Air rushing past a fast-moving rider: vertical, streaky refraction around
+   // them (not on them), scrolling with the flight. Zero outside big airs.
+   vec2 hazeOffset(vec2 uv){
+    if(haze<=0.)return vec2(0.);
+    vec2 d=(uv-hazeCentre)*vec2(resolution.x/resolution.y,1.);
+    float ring=smoothstep(.34,.08,length(d))*smoothstep(.015,.06,length(d));
+    float streak=sin(uv.x*resolution.x*.045+sin(uv.y*9.+hazeTime*3.)*2.)*sin(uv.y*resolution.y*.012-hazeTime*38.);
+    return vec2(streak*.009,streak*.004)*haze*ring;
+   }
+   // Faint bright filaments of the same airflow, so it reads over flat water too.
+   float hazeGlint(vec2 uv){
+    if(haze<=0.)return 0.;
+    vec2 d=(uv-hazeCentre)*vec2(resolution.x/resolution.y,1.);
+    float ring=smoothstep(.30,.08,length(d))*smoothstep(.02,.07,length(d));
+    float line=pow(max(0.,sin(uv.x*resolution.x*.03+sin(uv.y*7.+hazeTime*2.)*3.)),24.);
+    float flow=.5+.5*sin(uv.y*resolution.y*.02-hazeTime*30.);
+    return line*flow*ring*haze;
+   }
    void main(){
-    vec3 original=texture2D(tColor,vUv).rgb;
+    float heroHere=texture2D(tMask,vUv).r;
+    vec2 hazeUv=clamp(vUv+hazeOffset(vUv)*(1.-heroHere),vec2(.001),vec2(.999));
+    vec3 original=texture2D(tColor,hazeUv).rgb;
+    original+=vec3(.10,.12,.13)*hazeGlint(vUv)*(1.-heroHere);
     float hero=heroAt(vUv),depth=distanceAt(texture2D(tDepth,vUv).r);
     float radius=radiusAt(depth);
     vec3 sum=original;float weight=1.;vec3 glow=vec3(0.);
@@ -58,10 +79,14 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
   get enabled(){return enabled;},
   get strength(){return strength;},
   get depthTexture(){return enabled&&strength>0?color.depthTexture??undefined:undefined;},
-  render(dt:number,height:number,phase:string,focusPoint:T.Vector3,eligible:boolean){
+  render(dt:number,height:number,phase:string,focusPoint:T.Vector3,eligible:boolean,haze=0,time=0){
    strength=eligible?advanceAirLens(strength,airLensTarget(height,phase),dt):0;
+   const hazeNow=eligible?haze:0;
    renderer.domElement.dataset.airLens=(enabled?strength:0).toFixed(3);
-   if(strength===0||!enabled){renderer.render(scene,camera);return;}
+   renderer.domElement.dataset.airHaze=(enabled?hazeNow:0).toFixed(3);
+   if(strength===0&&hazeNow<=0||!enabled){renderer.render(scene,camera);return;}
+   uniforms.haze.value=hazeNow;uniforms.hazeTime.value=time;
+   {const p=focusPoint.clone().project(camera);uniforms.hazeCentre.value.set(p.x*.5+.5,p.y*.5+.5);}
    renderer.getDrawingBufferSize(size);
    if(color.width!==size.x||color.height!==size.y){color.setSize(size.x,size.y);mask.setSize(size.x,size.y);}
    viewFocus.copy(focusPoint).applyMatrix4(camera.matrixWorldInverse);
