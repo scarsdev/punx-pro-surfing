@@ -40,15 +40,17 @@ export function createCarveSpray(){
   // frame's path, so emission is continuous in space as well as time.
   p.copy(from).lerp(e.point,fraction).addScaledVector(e.tangent,-(r1*.55))
    .addScaledVector(side,.12+r2*.1).addScaledVector(e.normal,.03);
-  const mist=r3<.7?1:0;
+  // Mostly bright droplets that streak and fall; only a little fine mist.
+  // (70% soft mist swelling 4x and hanging for 1.5 s read as diesel smoke.)
+  const mist=r3<.25?1:0;
   const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85);
   const v=new T.Vector3().copy(e.tangent).multiplyScalar(e.speed*(.25+.45*r1))
    .addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.6).addScaledVector(up,lift*.5)
    .addScaledVector(e.tangent,(r4-.5)*1.4);
   pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
   vel[i*3]=v.x;vel[i*3+1]=v.y;vel[i*3+2]=v.z;
-  age[i]=(1-fraction)*dt;life[i]=(mist?.9:.55)+load*(mist?.55:.3)+r4*.35;
-  size[i]=mist?.07+.05*r1:.018+.02*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.5:.8)*Math.min(1,.45+.55*load);
+  age[i]=(1-fraction)*dt;life[i]=(mist?.55:.5)+load*(mist?.25:.3)+r4*.25;
+  size[i]=mist?.045+.03*r1:.022+.026*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.28:.9)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,
@@ -69,10 +71,10 @@ export function createCarveSpray(){
     age[i]+=dt;const a=age[i]/life[i];
     if(a>=1){strength[i]=0;continue;}
     live++;
-    const drag=Math.exp(-(mistA[i]?1.6:.5)*dt);
-    vel[i*3]*=drag;vel[i*3+2]*=drag;vel[i*3+1]=vel[i*3+1]*drag-9.81*dt*(mistA[i]?.55:1);
+    const drag=Math.exp(-(mistA[i]?1.1:.35)*dt);
+    vel[i*3]*=drag;vel[i*3+2]*=drag;vel[i*3+1]=vel[i*3+1]*drag-9.81*dt*(mistA[i]?.85:1);
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
-    radius[i]=size[i]*(1+a*(mistA[i]?3.2:.6));
+    radius[i]=size[i]*(1+a*(mistA[i]?1.3:.35));
     strength[i]=peak[i]*Math.min(1,a*14)*Math.pow(1-a,mistA[i]?1.3:.8);
    }
    for(const k of ['position','velocity','strength','radius','mist'])geometry.attributes[k].needsUpdate=true;

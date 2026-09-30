@@ -1347,6 +1347,8 @@ function pollSurfGamepad(){
 let shoulderHold=0,ridingSince=-Infinity;
 /** Face band (u) where a pad trick chord is a trick request, not stall/power. */
 const LIP_CHORD_U=[.17,.26] as const;
+/** Game speed during a snap or blast (the move plays at about half speed). */
+const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1;
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
 // The set rolls on in real time after the ridden wave's clock stops.
@@ -2535,7 +2537,11 @@ function frame(now:number){
  const slowEligible=slowMoEnabled.checked&&turnTimeEligible;
  const turnHeld=activeControlPlan==='flow'?false:carvingTest?scriptedTurnHeld:padSteering?(padInput.power>.35||padInput.grab>.35):(rideKeys.has('KeyQ')||rideKeys.has('KeyE'));
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
- const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive);
+ // Snaps and blasts get a brief slow-motion accent so the move can be seen
+ // and savoured, easing in fast and back out gently (off with reduced motion).
+ const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&(surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='blast')&&!reducedMotion.matches;
+ snapTimeScale+=((showcase?SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:.22)));
+ const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale;
  lipExtensionEligible=turnTimeEligible&&turnHeld;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);

@@ -94,8 +94,9 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  * leaves on (down the face, angled the way the carve was turning). */
 export const TAIL_BLAST={pivot:.2,slide:.34,reentry:.5,exitAngle:.6};
 /** A vertical snap (J-Bay style): whips ~160 deg in ~0.4 s and re-enters down
- * the face angled back toward the pocket. */
-export const SNAP={pivot:.12,slide:.12,reentry:.26,exitAngle:.45};
+ * the face angled back toward the pocket. Timed to be seen (~1 s, plus the
+ * game's slow-motion accent), not blinked past. */
+export const SNAP={pivot:.24,slide:.3,reentry:.42,exitAngle:.45};
 /** The blast rides just below the crest: at the crest line itself (2/7) the
  * face is near vertical and the rider rendered lying flat. */
 export const TAIL_BLAST_U=.27;
