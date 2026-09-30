@@ -795,7 +795,7 @@ const rideControls=document.createElement('div');
 rideControls.innerHTML=`<p>Load the rail, carry speed through the bottom turn, release into the climb, then carve down. A / D: opposite rails · W / S: front / back foot · Shift: compress · Space: pause.</p><label>Controller<select id="surfer-controller"><option value="dynamic">Momentum · experimental</option><option value="baseline">Assisted · previous baseline</option></select></label><small>Momentum integrates gravity, drag and grip. Contact still follows the moving face; V4 includes lip aerials; no free buoyancy simulation.</small><button id="surfer-ride">Start / restart ride</button><button id="surfer-stop">Contact mode</button><label>Rail pressure · down / up face<input id="surfer-rail" aria-label="Rail pressure" type="range" min="-1" max="1" step=".05" value="0"></label><label><input id="surfer-follow" type="checkbox" checked> Follow rider</label><pre id="ride-readout">Ready · start a ride to test carving.</pre>`;
 surferPanel.querySelector('summary')!.after(rideControls);
 const slowMoControl=document.createElement('label');
-slowMoControl.innerHTML='<input id="square-slowmo" type="checkbox" checked> Square / Circle bullet time · 28% speed<small style="display:block">Automatic in grounded face turns: hold Square / Q or Circle / E to stretch the action and carve beyond the lip. The wave, surfer and spray share the slower clock; release eases back to real time.</small>';
+slowMoControl.innerHTML='<input id="square-slowmo" type="checkbox"> Square / Circle bullet time · 28% speed (off: carves run at real speed, like the arcade classics)<small style="display:block">Automatic in grounded face turns: hold Square / Q or Circle / E to stretch the action and carve beyond the lip. The wave, surfer and spray share the slower clock; release eases back to real time.</small>';
 document.getElementById('surfer-ride')!.before(slowMoControl);
 const powerClipLink=document.createElement('a');powerClipLink.href='/power-clip.html';powerClipLink.target='_blank';powerClipLink.textContent='Preview extended power carve · 4.4 s';powerClipLink.style.display='block';slowMoControl.after(powerClipLink);
 const slowMoEnabled=document.getElementById('square-slowmo') as HTMLInputElement;
@@ -2519,13 +2519,15 @@ function frame(now:number){
  superAirReplay.wait(dt,paused||document.hidden);
  pollSurfGamepad();
  const scriptedTurnHeld=scriptedCircleHeld||carvingTest&&!!lineDemo&&!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.power>.35||surfMotion.grab>.35||surfMotion.tailFlair.phase==='pivot'||surfMotion.tailFlair.phase==='slide');
- const slowEligible=slowMoEnabled.checked&&!paused&&!document.hidden&&!rideFinish.active&&!!surfMotion&&!waveCloseout.active
+ const turnTimeEligible=!paused&&!document.hidden&&!rideFinish.active&&!!surfMotion&&!waveCloseout.active
   &&!surfMotion.reason&&(!carvingTest||!!lineDemo)&&!superAirDemo&&!hiddenReplay&&!hiddenPath.cinematic&&isDynamic(surfMotion)
   &&surfMotion.aerial.phase==='grounded'&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding');
+ // Bullet time is opt-in; the lip extension no longer needs it.
+ const slowEligible=slowMoEnabled.checked&&turnTimeEligible;
  const turnHeld=activeControlPlan==='flow'?false:carvingTest?scriptedTurnHeld:padSteering?(padInput.power>.35||padInput.grab>.35):(rideKeys.has('KeyQ')||rideKeys.has('KeyE'));
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive);
- lipExtensionEligible=slowEligible&&turnHeld&&carveTime.scale<.995;
+ lipExtensionEligible=turnTimeEligible&&turnHeld;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
  const readout=byId('ride-readout');

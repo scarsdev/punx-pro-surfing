@@ -195,6 +195,10 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  // Hand resistance steadies the current line, while deliberate rail input wins.
  if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
+ // A Square power carve sweeps round at a sustained, powerful pace instead of
+ // flicking: its yaw eases toward a ceiling (Kelly Slater's-style top carves
+ // take ~0.75 s for 180 degrees) rather than spinning up as the board slows.
+ if(power>.35&&Math.abs(m.yawRate)>POWER_CARVE_YAW_MAX)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_YAW_MAX+(Math.abs(m.yawRate)-POWER_CARVE_YAW_MAX)*Math.exp(-10*dt));
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
  const side=forces.across*board.rail*(1+.8*snap);
@@ -271,6 +275,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
 
 /** Arcade contact recovery: redirect outward carry at the face envelope
  * without deleting kinetic energy or braking an inward return. */
+/** Lip carve: how fast outward travel is turned to follow the board (rad/s)
+ * and how much speed it bleeds (1/s), both at full edge pressure. */
+export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
+/** Soft ceiling on a Square power carve's yaw rate (rad/s, ~240 deg/s). */
+export const POWER_CARVE_YAW_MAX=4.2;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
  // A committed planing turn may briefly clear the visible edge. Keep the
@@ -279,10 +288,21 @@ export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  // edge approaches and would jolt a fins-out carve upright.
  if(m.lipCarve.active){
   m.recovery='lip';
-  // A loaded tail-out carve meets a compliant outer edge. Bleed only outward
-  // travel progressively; do not rotate heading, stand the rider up or end the move.
+  // A loaded tail-out carve meets a compliant outer edge. Its outward travel
+  // is carried round the top, not deleted: the fins turn it to follow the
+  // board (speed kept, a little bled), so the carve sweeps smoothly through the
+  // lip instead of stopping dead and pivoting. Heading is never rotated here.
   const edgePressure=clamp((.55-m.lipCarve.support)/.33,0,1);
-  if(m.velocityAcross>0)m.velocityAcross*=Math.exp(-10*edgePressure*dt);
+  if(m.velocityAcross>0&&edgePressure>0){
+   const speed=Math.hypot(m.velocityAlong,m.velocityAcross),course=Math.atan2(m.velocityAcross,m.velocityAlong);
+   // Carried round in the carve's own turning direction (its yaw).
+   const turn=Math.sign(m.yawRate||1)*LIP_CARRY_TURN*edgePressure*dt;
+   const kept=speed*Math.exp(-LIP_CARRY_BLEED*edgePressure*dt),next=course+turn;
+   // Only when following the board brings the rider back down the face; a
+   // board still pointing up and over bleeds its outward travel as before.
+   if(Math.sin(next)*kept<m.velocityAcross){m.velocityAlong=Math.cos(next)*kept;m.velocityAcross=Math.sin(next)*kept;}
+   else m.velocityAcross*=Math.exp(-10*edgePressure*dt);
+  }
   if(m.u>.28)m.u=.28;
  }else {
  // Temporary rounded lip return until aerial contact is integrated. Turn the
