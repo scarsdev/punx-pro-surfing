@@ -30,7 +30,7 @@ import {tailFlairActive} from './surf-tail-flair';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
-import {startPaddleEntry,stepPaddleEntry,takeoffRush} from './surf-takeoff';
+import {PADDLE_APPROACH_DISTANCE,startPaddleEntry,stepPaddleEntry,takeoffRush} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -1344,8 +1344,6 @@ let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
 // The set rolls on in real time after the ridden wave's clock stops.
 const swellClock=createSwellClock();let swellStamp=performance.now(),lastSwellFrame:SwellTrainFrame|undefined;
-// Where a new ride's wave starts (z), so the next swell line can become it.
-let rideStartWaveZ=NaN;
 const shoulderFade=document.createElement('div');shoulderFade.id='shoulder-switch-fade';shoulderFade.setAttribute('aria-hidden','true');
 shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:none;background:#061018;opacity:0';document.body.append(shoulderFade);
 function switchShoulder(){
@@ -1643,7 +1641,6 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
   surferLab.animateBody(surfMotion,bodyMotion,grabRail);
  }
  time=surfStartTime+surfMotion.age;
- if(withEntry&&!test)rideStartWaveZ=waveLifecycle(surfStartTime,settings).z;
  (document.getElementById('surfer-enabled') as HTMLInputElement).checked=true;
  (document.getElementById('surfer-probes') as HTMLInputElement).checked=false;
  (document.getElementById('surfer-rail') as HTMLInputElement).value='0';
@@ -2379,6 +2376,22 @@ document.getElementById('surface')!.addEventListener('change',e=>{const mode=(e.
 document.getElementById('rate')!.addEventListener('change',e=>{rate=Number((e.target as HTMLSelectElement).value);});
 /** Open sea: ripples plus the rest of the set rolling in behind the ridden
  * wave (ocean-swell-train.ts). `advancing`: real time moves the set on. */
+/** Blew the takeoff: the surfer stays where they are and is straight back
+ * paddling, while the next line of the set, still out the back, becomes the
+ * wave to catch. It arrives one set period after the last, like a real session. */
+function startNextSetWave(f:SwellTrainFrame){
+ const was=surfMotion,x=was?.x,worldZ=was?surferLab.position.z:undefined,lineZ=f.crestZ-f.spacing;
+ clearRideKeys();startFreeSurfRide();
+ const m=surfMotion;if(!m||!isDynamic(m)||!m.takeoff)return;
+ // Rewind the new wave so it starts where that swell line is now; the peel,
+ // takeoff window and everything else keep their timing relative to it.
+ const earlier=nextSetWaveEta({...f,crestZ:lineZ+f.spacing},waveLifecycle(surfStartTime,settings).z,settings);
+ if(earlier>0){surfStartTime-=earlier;time=surfStartTime+m.age;}
+ // Keep the surfer where they ended up (no jump); they paddle into position.
+ if(x!==undefined&&worldZ!==undefined&&worldZ>lineZ+PADDLE_APPROACH_DISTANCE){m.x=x;m.takeoff.worldZ=m.takeoff.initialWorldZ=worldZ;}
+ m.takeoff.message='Next wave of the set · paddle into position';
+ updateWave();updateSurfer();
+}
 function updateSeaSurface(advancing:boolean){
  const sea=oceanGeometry.attributes.position;
  const oceanStart=performance.now();
@@ -2521,11 +2534,7 @@ function frame(now:number){
   updateSeaSurface(true);
   // Blew the takeoff in free surf: the next wave of the set is the second
   // chance, arriving when the next swell line reaches the lineup.
-  if(isFreeSurf&&!competitionActive&&lastSwellFrame&&rideStartWaveZ===rideStartWaveZ&&takeoffStuffed(surfMotion.takeoff?.phase,surfMotion.reason,surfMotion.age-ridingSince)){
-   const eta=nextSetWaveEta(lastSwellFrame,rideStartWaveZ,settings);
-   if(eta<=0){clearRideKeys();startFreeSurfRide();sessionNotice('Next wave of the set');}
-   else setText(takeoffHud.querySelector<HTMLElement>('#takeoff-detail')!,`Next wave of the set in ${Math.ceil(eta)} s · or retry now`);
-  }
+  if(isFreeSurf&&!competitionActive&&lastSwellFrame&&takeoffStuffed(surfMotion.takeoff?.phase,surfMotion.reason,surfMotion.age-ridingSince))startNextSetWave(lastSwellFrame);
  }
  if(!paused&&!heatVersus.active&&!playerSelect.active){
   const heatTakeoffPhase=surfMotion?.takeoff?.phase;
