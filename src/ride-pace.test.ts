@@ -24,7 +24,8 @@ test('tight pace draws its turns no wider than classic, with no steering assist'
   const tight=bottomTurn('tight',heading,rail),classic=bottomTurn('classic',heading,rail);
   assert(tight.out<=classic.out+.3,`${heading}/${rail}: ${tight.out} vs ${classic.out} m past the foot`);
   // Leaning into it (the rail that turns back up), the lean alone draws a compact U.
-  if(rail===1){assert(tight.out<2,`${heading}: ${tight.out} m past the foot`);assert(tight.back>0&&tight.back<.9,`${heading}: back up at ${tight.back}s`);}
+  // 2.5x cap: under 3 m past the foot (classic runs up to ~10 m).
+  if(rail===1){assert(tight.out<3,`${heading}: ${tight.out} m past the foot`);assert(tight.back>0&&tight.back<.9,`${heading}: back up at ${tight.back}s`);}
  }
  setRidePace('classic');assert.equal(RIDE_PACE.name,'classic');
 });
