@@ -1342,6 +1342,8 @@ function pollSurfGamepad(){
 // A-frame shoulder choice (see stepSurf). The mirror flip happens under a
 // short fade so it reads as a cut rather than a jump.
 let shoulderHold=0,ridingSince=-Infinity;
+/** Face band (u) where a pad trick chord is a trick request, not stall/power. */
+const LIP_CHORD_U=[.17,.26] as const;
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
 // The set rolls on in real time after the ridden wave's clock stops.
@@ -1418,13 +1420,18 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const demo:{rail:number;crouch:number;foreAft:number;grab?:number;power?:number}|undefined=superAirDemo?{rail:0,crouch:0,foreAft:0,grab:0,power:0}:carvingTest?(lineDemo?.update(m,dt)??dynamicDemoInput(m)):undefined;
   if(lineDemo&&carvingTest)m.phase=lineDemo.phase;
   rail=secretDemo?secretInput.rail:demo?.rail??rail;
-  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
+  // Near the lip a pad trick chord (Square/Triangle + direction, e.g. Square +
+  // Down for a backflip) only queues the trick. Its buttons are also power turn
+  // and stall on the ground; letting them act bled up-face speed and launched
+  // a lower air than an ordinary one.
+  const lipTrickChord=padSteering&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
+  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
   m.pigdog=wantsPigdog(m.pigdog,{requested:0,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
   const selection=stepGrabRail(grabRail,m.grab,0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
   grabRail=selection.rail;
-  const stall=m.aerial.phase!=='grounded'||carvingTest||superAirDemo?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
+  const stall=m.aerial.phase!=='grounded'||carvingTest||superAirDemo||lipTrickChord?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
   const barrelDrive=carvingTest||superAirDemo?0:padSteering?padInput.drive:(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))&&m.aerial.phase==='grounded'?1:0;
   const wallDrag=wallDragInputs(flow||carvingTest?0:padSteering?padInput.leftDrag:rideKeys.has('KeyF')?1:0,flow||carvingTest?0:padSteering?padInput.rightDrag:rideKeys.has('KeyG')?1:0,handedness,m.heading);
   if(flow){
@@ -1439,7 +1446,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?padInput.foreAft:stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'?true:airCarryAssist,catchMode:careerSession?.stage==='local'?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'?true:airCarryAssist,catchMode:careerSession?.stage==='local'?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible});
   if(!carvingTest&&!superAirDemo)hiddenPath.after(m,t+dt,settings,secretDemo||(padSteering?padInput.foreAft<-.35:rideKeys.has('KeyW')||rideKeys.has('ArrowUp')));
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
