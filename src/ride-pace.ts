@@ -7,9 +7,11 @@
  * Slater's Pro Surfer-style cadence). No steering assists: the rider is free. The game selects it at startup (?pace=classic to
  * compare); modules and tests default to classic. */
 export type RidePace='classic'|'tight';
-export const RIDE_PACE={name:'classic' as RidePace,cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:1};
+export const RIDE_PACE={name:'classic' as RidePace,cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:1,
+ /** J-Bay-style pocket surfing: vertical snaps at the lip and projecting bottom turns. */
+ snap:false};
 export function setRidePace(pace:RidePace){
  Object.assign(RIDE_PACE,pace==='tight'
-  ?{name:'tight',cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:2.5}
-  :{name:'classic',cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:1});
+  ?{name:'tight',cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:2.5,snap:true}
+  :{name:'classic',cruise:16,topScale:1,topMax:26,overDrag:0,lowerRail:1,snap:false});
 }

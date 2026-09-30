@@ -2646,7 +2646,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&surfMotion.tailFlair.mode!=='blast'; // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!(surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='snap'); // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();

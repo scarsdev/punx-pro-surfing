@@ -56,6 +56,8 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 
 
 export function scoreTailFlair(f:TailFlairState):TrickScore{
+ if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
+   detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){
   // An over-committed Square carve blasted out over the lip: always under
   // control (no balance game), scored on how far round it came.
@@ -277,7 +279,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=flair.mode==='blast'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=flair.mode==='blast'||flair.mode==='snap'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      return updateCombo(events,elapsed);
     }
    }

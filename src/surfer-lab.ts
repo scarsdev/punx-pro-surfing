@@ -150,7 +150,7 @@ export function createSurferLab(nativeModelUrl?:string){
   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
   // A tail blast is an over-committed power carve, not the balanced flair:
   // the body stays in the loaded carve instead of the perched flair pose.
-  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='blast';
+  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap');
   const flairLive=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&!blast;
   bodyInput=motion?{lean:motion.lean,compression:motion.compression,rearLoad:dynamic?.rearLoad??.5,power:dynamic?.power??0,grab:dynamic?.grab??0,yawRate:motion.yawRate,balanceRoll,gravityUp,action,grabRail,reference:action?.reference}:{...bodyPreview,balanceRoll};
   // Wall drag is an upper-body overlay, never the old whole-body squat solve.
@@ -480,7 +480,7 @@ export function createSurferLab(nativeModelUrl?:string){
    }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
    const dynamic=motion&&isDynamic(motion)?motion:undefined;
    const air=dynamic?.aerial;
-   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode!=='blast'?dynamic.tailFlair:undefined;
+   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?dynamic.tailFlair:undefined;
    const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;
 
    // All grounded stances use a wet planing patch. Dry hull corners do not
@@ -546,11 +546,11 @@ export function createSurferLab(nativeModelUrl?:string){
     turnGaze.update(dt,commitment,lip,eligible);
    }
    const history=motion?.path??[];
-   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='blast'?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    {// Continuous turn spray off the tail rail (surf-carve-spray.ts).
     const sprayDt=Number.isFinite(sprayAge)&&motion?Math.max(0,motion.age-sprayAge):0;sprayAge=motion?.age??NaN;
     const grounded=!!motion&&(!air||!isAirborne(air));
-    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='blast'?1:0;
+    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?1:0;
     const bank=motion?.bank??0,load=Math.max(Math.sqrt(Math.min(1,Math.abs(bank)/.6))*(.55+.45*(dynamic?.power??0)),blastW*1.6,(flair?.weight??0)*.9);
     if(grounded&&motion){
      const tangent=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);

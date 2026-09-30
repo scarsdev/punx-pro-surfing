@@ -18,7 +18,7 @@ export interface TailFlairState {
  exposure:number;id:number;releaseRequired:boolean;
  /** 'blast': an over-committed Square carve breaking free at the lip. It keeps
   * rotating in the carve's direction (yawDir) with no balance game. */
- mode?:'flair'|'blast';yawDir?:number;heading?:number;travel?:number;
+ mode?:'flair'|'blast'|'snap';yawDir?:number;heading?:number;travel?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 export function createTailFlair():TailFlairState{return {phase:'idle',time:0,slideTime:0,balance:0,balanceVelocity:0,difficulty:0,dangerTime:0,controlSum:0,entryHeading:0,entryU:0,entrySpeed:0,exitHeading:0,returnWeight:0,returnPitch:0,returnExposure:0,releaseBalance:0,weight:0,pitch:0,exposure:0,id:0,releaseRequired:false};}
@@ -46,7 +46,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
   f.phase='failed';f.weight=0;resetLipCarve(m.lipCarve);return false;
  }
  f.time+=dt;
- if(f.mode==='blast')return stepTailBlast(m,f,rail,dt,time,s);
+ if(f.mode==='blast'||f.mode==='snap')return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
  if(f.phase==='pivot'){
@@ -93,25 +93,29 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
 /** Seconds of the tail blast's pivot, slide and re-entry, and the heading it
  * leaves on (down the face, angled the way the carve was turning). */
 export const TAIL_BLAST={pivot:.2,slide:.34,reentry:.5,exitAngle:.6};
+/** A vertical snap (J-Bay style): whips ~160 deg in ~0.4 s and re-enters down
+ * the face angled back toward the pocket. */
+export const SNAP={pivot:.12,slide:.12,reentry:.26,exitAngle:.45};
 /** The blast rides just below the crest: at the crest line itself (2/7) the
  * face is near vertical and the rider rendered lying flat. */
 export const TAIL_BLAST_U=.27;
 /** An over-committed Square carve at the lip: instead of stopping dead, the
  * tail breaks free and blasts out over the lip, the board keeps rotating round
  * in the carve's direction, then the rider re-enters down the face. */
-export function startTailBlast(m:DynamicRide){
+export function startTailBlast(m:DynamicRide,mode:'blast'|'snap'='blast'){
  const f=m.tailFlair;
  if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
  const yawDir=Math.sign(m.yawRate||-m.pressure||1);
- const exitHeading=angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
+ // A snap re-enters down and back toward the pocket; a blast continues its arc.
+ const exitHeading=mode==='snap'?angle(-Math.PI/2-(Math.cos(m.course)>=0?1:-1)*SNAP.exitAngle):angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
  // Carry the board's exposure over the lip into the blast and ease it out.
- Object.assign(f,createTailFlair(),{phase:'pivot',mode:'blast',yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
+ Object.assign(f,createTailFlair(),{phase:'pivot',mode,yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
   travel:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
  m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
 function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
- const B=TAIL_BLAST,dir=f.yawDir??1;
+ const B=f.mode==='snap'?SNAP:TAIL_BLAST,dir=f.yawDir??1;
  // The whole rotation, always the carve's way round, from entry to the exit heading.
  let total=angle(f.exitHeading-f.entryHeading)*dir;if(total<0)total+=Math.PI*2;
  const at=(fraction:number)=>angle(f.entryHeading+dir*total*fraction);
@@ -137,7 +141,7 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  else if(m.lipCarve.active)resetLipCarve(m.lipCarve);
  // Travel runs along the crest while the tail slides, then realigns with the nose.
  const base=f.travel??0,travelAngle=f.phase==='reentry'?angle(base+angle(f.exitHeading-base)*smooth(f.time/B.reentry)):f.phase==='landed'?f.exitHeading:base;
- const speedTarget=Math.max(7,f.entrySpeed*(f.phase==='pivot'?.9:f.phase==='slide'?.8:.85));
+ const speedTarget=Math.max(7,f.entrySpeed*(f.mode==='snap'?(f.phase==='slide'?.86:.92):f.phase==='pivot'?.9:f.phase==='slide'?.8:.85));
  m.speed+=(speedTarget-m.speed)*(1-Math.exp(-dt/.22));
  m.velocityAlong=m.speed*Math.cos(travelAngle);m.velocityAcross=m.speed*Math.sin(travelAngle);
  m.course=travelAngle;m.x+=c.along.x*m.velocityAlong*dt;

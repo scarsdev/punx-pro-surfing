@@ -102,7 +102,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.reason||dt<=0)return;
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
- const blasting=m.tailFlair.mode==='blast'&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
+ const blasting=(m.tailFlair.mode==='blast'||m.tailFlair.mode==='snap')&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  const local=localWaveSettings(s,m.x);
@@ -245,6 +245,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   m.velocityAlong+=(current.x*c.along.x+current.z*c.along.z)*.65*dt;
   m.velocityAcross+=(current.x*c.across.x+current.z*c.across.z)*.65*dt;
  }
+ // Tight pace: a committed bottom turn projects the rider up the face (drive
+ // along the board as it swings toward the lip), so snaps are easy to line up.
+ if(RIDE_PACE.snap&&grounded&&!m.barrel.inside&&m.u<.2&&Math.abs(rail)>.4&&m.velocityAcross>0&&vf>5){
+  const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1);
+  m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
+ }
  const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);
  m.velocityAlong=braked.along;m.velocityAcross=braked.across;
  stepBarrelTrim(m,dt,time,s,rail,alongBefore,c.along.x,c.across.x,tx,faceScale,
@@ -268,6 +274,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // (surf-tail-flair.ts) instead of stopping dead; the flair carrier owns the
  // motion from the next step.
  if(m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
+ // J-Bay-style vertical snap: arriving at the lip steep (over ~48 deg up the
+ // face) and steering hard whips the board round and back down the face.
+ if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
  // Collision is mandatory even with no stall/hand-drag control packet.
@@ -284,6 +293,10 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  * and how much speed it bleeds (1/s), both at full edge pressure. */
 /** Lip-carve support at or below which an over-committed Square carve blasts. */
 export const TAIL_BLAST_SUPPORT=.55;
+/** Face height (u) at which a steep, steering approach snaps off the lip. */
+export const SNAP_U=.255;
+/** Up-face drive (m/s^2) from a committed bottom turn in the tight pace. */
+export const BOTTOM_PROJECTION=4;
 export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
