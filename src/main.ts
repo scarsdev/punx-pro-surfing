@@ -145,7 +145,7 @@ import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
 import {effectLight} from './effect-light';
-import {createAFrameMirror,stepShoulderChoice} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -1333,7 +1333,7 @@ function pollSurfGamepad(){
 }
 // A-frame shoulder choice (see stepSurf). The mirror flip happens under a
 // short fade so it reads as a cut rather than a jump.
-let shoulderHold=0;
+let shoulderHold=0,ridingSince=-Infinity;
 const shoulderFade=document.createElement('div');shoulderFade.id='shoulder-switch-fade';shoulderFade.setAttribute('aria-hidden','true');
 shoulderFade.style.cssText='position:fixed;inset:0;z-index:28;pointer-events:none;background:#061018;opacity:0';document.body.append(shoulderFade);
 function switchShoulder(){
@@ -1356,15 +1356,17 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const priority=competitionActive?enableHeatPriority(heat):undefined;
   const denied=priority&&m.takeoff.phase==='paddling'?priorityReason(priority,'player'):'';
   const beforeEntry=m.takeoff.phase;
-  // A-frame: holding the steering toward the other shoulder while paddling
-  // switches to it. In wave-local terms that is always negative rail.
-  if(m.takeoff.phase==='paddling'&&s.profile&&isAFrameBreak(s.profile.id)){
-   const choice=stepShoulderChoice(shoulderHold,handedRail(padSteering?padInput.rail:rail,handedness),dt);shoulderHold=choice.hold;
-   // Keep the same turn toward the new shoulder once the world is mirrored.
-   if(choice.switch){m.heading=m.course=-m.heading;switchShoulder();}
+  // A-frame: holding the steering toward the other shoulder while paddling or
+  // popping up switches to it. In wave-local terms that is always negative rail.
+  if(s.profile&&isAFrameBreak(s.profile.id)&&shoulderChoiceOpen(m.takeoff.phase,0,0)){
+   const paddling=m.takeoff.phase==='paddling';
+   const choice=stepShoulderChoice(shoulderHold,handedRail(padSteering?padInput.rail:rail,handedness),dt,paddling?SHOULDER_SWITCH_SECONDS:SHOULDER_DROP_SWITCH_SECONDS);shoulderHold=choice.hold;
+   // Paddling: keep the same turn toward the new shoulder once mirrored (the pop-up sets its own heading).
+   if(choice.switch){if(paddling)m.heading=m.course=-m.heading;switchShoulder();}
   }else shoulderHold=0;
   stepPaddleEntry(m,dt,t,s,{effort,crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:requestedPop&&!denied});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
+  if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
   popupPointer=false;
   return;
@@ -1379,6 +1381,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  if(flow&&!padSteering)crouch=Number(rideKeys.has('KeyZ'));
  if(flow)crouch=Math.max(crouch,padSteering?padInput.pump:Number(rideKeys.has('KeyV')));
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'))rail=handedRail(rail,handedness);
+ // A-frame: the choice stays open down the drop until the first bottom turn.
+ // The local ride carries on unchanged (already ahead of the new shoulder's
+ // curl); the same held key now carves down the new shoulder.
+ if(isDynamic(m)&&m.takeoff?.phase==='riding'&&s.profile&&isAFrameBreak(s.profile.id)&&!carvingTest&&shoulderChoiceOpen('riding',m.age-ridingSince,m.bank,rail)){
+  const choice=stepShoulderChoice(shoulderHold,rail,dt,SHOULDER_DROP_SWITCH_SECONDS);shoulderHold=choice.hold;
+  if(choice.switch){switchShoulder();rail=-rail;}
+ }
  const sectionScores:TrickScore[]=[];
  const wasGrounded=isDynamic(m)&&m.aerial.phase==='grounded';
  let squarePower=0;
@@ -1945,7 +1954,7 @@ function updateSurfer(){
  takeoffHud.querySelector('#takeoff-cue')!.textContent=entry.message;
  const zone=entry.zoneId&&settings.profile?entryZone(settings.profile,entry.zoneId):undefined;
  setData(takeoffHud,'zone',zone?.id??'');setData(takeoffHud,'u',surfMotion?.u.toFixed(3)??'');
- takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':settings.profile&&isAFrameBreak(settings.profile.id)?`A-FRAME PEAK · Set up to go ${handedness===-1?'right':'left'} · hold A / D toward the other shoulder to go ${handedness===-1?'left':'right'}`:`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
+ takeoffHud.querySelector('#takeoff-detail')!.textContent=entry.phase==='popup'?'LIFT → PLANT → DROP':entry.phase==='missed'?'Hit retry to take the next wave':entry.popBuffer>0?'CATCH ARMED · hold your line':settings.profile&&isAFrameBreak(settings.profile.id)?`A-FRAME PEAK · Set up to go ${handedness===-1?'right':'left'} · lean A / D toward the other shoulder, any time before your first bottom turn, to go ${handedness===-1?'left':'right'}`:`${zone?.shortLabel??'PEAK'} · Paddle, then press or hold to commit`;
  }
 
  if(waveCloseout.carrying){

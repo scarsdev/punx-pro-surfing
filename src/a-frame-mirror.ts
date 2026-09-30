@@ -50,12 +50,22 @@ export function createAFrameMirror(sources:readonly Object3D[]){
  };
 }
 
-/** Seconds of steering toward the other shoulder before switching to it. */
-export const SHOULDER_SWITCH_SECONDS=.4;
-/** Paddling at an A-frame: holding wave-local rail below -0.6 (toward the other
- * shoulder, whichever way the break faces) for SHOULDER_SWITCH_SECONDS picks it.
- * Returns the new hold time and whether to switch now (hold then resets). */
-export function stepShoulderChoice(hold:number,localRail:number,dt:number){
+/** Seconds of steering toward the other shoulder before switching to it: a
+ * deliberate hold while paddling, a quicker lean once up and dropping. */
+export const SHOULDER_SWITCH_SECONDS=.4,SHOULDER_DROP_SWITCH_SECONDS=.25;
+/** The choice stays open through the pop-up and the drop, until the first
+ * bottom turn: 1.6 s of riding, or earlier once the rail is really loaded down
+ * the current shoulder. Leaning toward the other shoulder loads the rail too,
+ * so that lean (wave-local rail below -0.6) never counts as the commitment. */
+export const DROP_CHOICE_SECONDS=1.6,DROP_CHOICE_MAX_BANK=.45;
+export function shoulderChoiceOpen(phase:'paddling'|'popup'|'riding'|'missed',ridingFor:number,bank:number,localRail=0){
+ if(phase==='paddling'||phase==='popup')return true;
+ return phase==='riding'&&ridingFor<DROP_CHOICE_SECONDS&&(Math.abs(bank)<DROP_CHOICE_MAX_BANK||localRail<-.6);
+}
+/** Holding wave-local rail below -0.6 (toward the other shoulder, whichever way
+ * the break faces) for `seconds` picks it. Returns the new hold time and whether
+ * to switch now (hold then resets). */
+export function stepShoulderChoice(hold:number,localRail:number,dt:number,seconds=SHOULDER_SWITCH_SECONDS){
  const next=localRail<-.6?hold+dt:0;
- return next>=SHOULDER_SWITCH_SECONDS?{hold:0,switch:true}:{hold:next,switch:false};
+ return next>=seconds?{hold:0,switch:true}:{hold:next,switch:false};
 }

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BufferGeometry,Group,Mesh,MeshBasicMaterial,Points,ShaderMaterial,Vector3} from 'three';
-import {createAFrameMirror,stepShoulderChoice,SHOULDER_SWITCH_SECONDS} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,DROP_CHOICE_SECONDS,DROP_CHOICE_MAX_BANK} from './a-frame-mirror';
 import {BREAK_IDS,createBreakProfile,isAFrameBreak} from './break-profile';
 import {aFramePeak,ridingDefaults,waveLifecycle,peelPosition,type WaveSettings} from './wave';
 import {A_FRAME_AXIS,bankAcross,reefLine} from './reef-topography';
@@ -56,6 +56,15 @@ test('holding the steering toward the other shoulder for 0.4 s picks it; anythin
  assert.equal(hold(1,3),0,'steering down the current shoulder never switches');
  assert.equal(hold(-.4,3),0,'light steering toward the peak does not switch');
  let h=0;for(let n=0;n<40;n++)h=stepShoulderChoice(h,-1,1/120).hold;assert.equal(stepShoulderChoice(h,0,1/120).hold,0,'letting go resets');
+});
+
+test('the shoulder choice stays open through the pop-up and drop, and closes at the first bottom turn',()=>{
+ assert(shoulderChoiceOpen('paddling',0,0));assert(shoulderChoiceOpen('popup',0,0));
+ assert(shoulderChoiceOpen('riding',.5,.1),'dropping in, rail not yet loaded');
+ assert(!shoulderChoiceOpen('riding',DROP_CHOICE_SECONDS+.01,0),'too late once the drop is over');
+ assert(!shoulderChoiceOpen('riding',.5,DROP_CHOICE_MAX_BANK+.1,.5),'a loaded bottom turn down this shoulder commits');
+ assert(shoulderChoiceOpen('riding',.5,-(DROP_CHOICE_MAX_BANK+.2),-1),'the lean toward the other shoulder is the choice, not the commitment');
+ assert(!shoulderChoiceOpen('missed',0,0));
 });
 
 test('A-frame bank is an upside-down V: its offshore edge mirrors about the peak; the beach stays straight',()=>{
