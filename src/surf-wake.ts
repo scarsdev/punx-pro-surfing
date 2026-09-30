@@ -44,8 +44,8 @@ export function createSurfWake(){
  // One bright carved line down the middle with a soft foam wash either side
  // (as the arcade classics draw a carve): parallel shoulder/streak lines read
  // as a striped rainbow wherever a turn bends the trail into an arch.
- float line=exp(-pow(cs/.24,2.));
- float wash=(1.-smoothstep(.2,1.,cs))*(.22+.18*streak)*(1.-open*.6);
+ float line=exp(-pow(cs/.13,2.));
+ float wash=(1.-smoothstep(.15,.85,cs))*(.12+.14*streak)*(1.-open*.7);
  float foam=clamp(line*(.82+.18*streak)*(1.-open*.4)+wash,0.,1.);
  float outer=1.-smoothstep(.84,1.,cs);
  float alpha=clamp((foam+core*.08)*outer*vStrength*1.9,0.,.92);if(alpha<.01)discard;
@@ -68,11 +68,17 @@ export function createSurfWake(){
  // tight turn folds the sheet over itself).
  float jets=noise(vec2(vUv.y*46.,reach*1.4-age*.9));
  float fine=noise(vec2(vUv.y*120.,reach*3.-age*1.6));
- float streak=smoothstep(.30,.85,jets*.7+fine*.3);
+ // Crisp, separate white strands in a nearly clear sheet (Kelly Slater's-
+ // style curtain), brightest along the leading tip.
+ float strands=smoothstep(.56,.92,jets*.65+fine*.35);
+ float streak=strands;
  float fray=noise(vec2(vUv.y*9.,age*2.));
  float root=smoothstep(0.,.18,reach),edge=1.-smoothstep(.40+.30*fray,1.,reach);
+ float tip=smoothstep(.45,.80,reach)*(1.-smoothstep(.80+.12*fray,1.,reach));
+ // Frayed ends along the path too, so the sheet never starts on a hard edge.
+ float ends=smoothstep(.0,.25,fray+.08);
  float disperse=smoothstep(.05,1.1,age);
- float body=(.10+.90*streak)*(1.-disperse*.8);
+ float body=(.05+.95*strands+.35*tip*strands)*ends*(1.-disperse*.8);
  // Folded or wildly stretched triangles (tight turns) fade out, not flash.
  float fold=1.-smoothstep(.35,1.4,fwidth(vUv.y)*60.);
  float alpha=clamp(root*edge*body*vStrength*fold*1.35,0.,.55);if(alpha<.01)discard;
@@ -126,7 +132,7 @@ export function createSurfWake(){
    const fade=Math.max(0,1-age/5.2),foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);alphas[i*2]=alphas[i*2+1]=foamStrength;
    // The rail roots a compact, curled sheet; the crest rolls outward and
    // slightly back instead of stretching into a triangular billboard.
-   const plumeLoad=T.MathUtils.smoothstep(load,.10,.42),plumeFade=Math.pow(Math.max(0,1-age/1.25),1.1);
+   const plumeLoad=T.MathUtils.smoothstep(load,.05,.6),plumeFade=Math.pow(Math.max(0,1-age/1.25),1.1);
    // The lofted throw is a fresh burst, not a second long-lived wake ribbon.
    // Keeping it short prevents the widening fan from stretching into a flat
    // triangular panel over several seconds of path history.
