@@ -1,7 +1,11 @@
 import * as T from 'three';
 import type {AerialState} from './surf-aerial';
 
-type Flight=Pick<AerialState,'superAir'|'phase'|'velocity'>;
+type Flight=Pick<AerialState,'superAir'|'phase'|'velocity'>&{launchVy?:number};
+/** Ordinary airs launched at least this fast (timed releases, not held half
+ * airs) get a lighter slipstream: fewer, thinner, fainter, cool-only streaks. */
+export const NORMAL_AIR_SLIPSTREAM_LAUNCH=12;
+const NORMAL_STREAMS=10;
 const STREAMS=20,STEPS=12,STRIDE=(STEPS+1)*2;
 const fract=(n:number)=>n-Math.floor(n);
 const hash=(n:number)=>fract(Math.sin(n*127.1+19.7)*43758.5453);
@@ -53,21 +57,23 @@ export function createSuperAirSlipstream(){
  reset();
  return {mesh,metrics,reset,update(a:Flight|undefined,position:T.Vector3,time:number){
   if(disposed)return;
-  if(!a?.superAir||!['launch','flight'].includes(a.phase)||!Number.isFinite(time)
+  const normal=!a?.superAir&&(a?.launchVy??0)>=NORMAL_AIR_SLIPSTREAM_LAUNCH;
+  if(!a||!a.superAir&&!normal||!['launch','flight'].includes(a.phase)||!Number.isFinite(time)
    ||!Number.isFinite(position.x+position.y+position.z)||!a.velocity.every(Number.isFinite)){reset();return;}
   if(lastTime===time)return;
   direction.fromArray(a.velocity);const speed=direction.length();
   if(speed<.1){reset();return;}
   const vy=a.velocity[1],vertical=T.MathUtils.smoothstep(Math.abs(vy),1.5,17);
-  const fall=T.MathUtils.smoothstep(-vy,1,10),strength=(.14+.86*vertical)*T.MathUtils.smoothstep(speed,1,12);
+  const fall=T.MathUtils.smoothstep(-vy,1,10),strength=(normal?.6*vertical:.14+.86*vertical)*T.MathUtils.smoothstep(speed,1,12);
   metrics.phase=vy>2?'rising':vy< -2?'falling':'apex';metrics.strength=strength;metrics.verticalSpeed=vy;
-  material.uniforms.uFall.value=fall;
+  material.uniforms.uFall.value=normal?0:fall; // board fire colours are the super air's alone
   direction.normalize().negate();side.crossVectors(direction,axis.set(0,1,0));
   if(side.lengthSq()<.01)side.crossVectors(direction,axis.set(0,0,1));
   side.normalize();up.crossVectors(side,direction).normalize();
   mesh.position.copy(position);center.set(0,.65,0);
   const length=T.MathUtils.clamp(speed*.25,1.6,6.4),travel=time*(1.6+Math.min(speed,35)*.065);
-  for(let line=0;line<STREAMS;line++){
+  const lines=normal?NORMAL_STREAMS:STREAMS;
+  for(let line=0;line<lines;line++){
    const h=hash(line+3),angle=h*Math.PI*2,cycle=fract(travel*(.8+h*.35)+hash(line+80));
    const bow=line<6,life=Math.sin(Math.PI*cycle)**2;
    const radius=.62+hash(line+20)*.82;
@@ -87,12 +93,12 @@ export function createSuperAirSlipstream(){
     previous.copy(path[Math.min(STEPS,j+1)]).sub(path[Math.max(0,j-1)]).normalize();
     for(let edge=0;edge<2;edge++){
      const i=line*STRIDE+j*2+edge;path[j].toArray(positions,i*3);previous.toArray(tangents,i*3);
-     widths[i]=(bow?.027:.012+h*.017)*(1+vertical*.45);
+     widths[i]=(bow?.027:.012+h*.017)*(1+vertical*.45)*(normal?.75:1);
      alpha[i]=strength*(bow?.36+.32*fall:.22+.33*h)*(.3+.7*life);
     }
    }
   }
   for(const name of ['position','aTangent','aWidth','aAlpha'])geometry.attributes[name].needsUpdate=true;
-  geometry.setDrawRange(0,indices.length);mesh.visible=true;lastTime=time;
+  geometry.setDrawRange(0,lines*STEPS*6);mesh.visible=true;lastTime=time;
  },dispose(){if(disposed)return;reset();disposed=true;mesh.removeFromParent();geometry.dispose();material.dispose();}};
 }

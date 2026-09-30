@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3,Group} from 'three';
 import {createAerialState} from './surf-aerial';
-import {createSuperAirSlipstream} from './surf-super-air-slipstream';
+import {createSuperAirSlipstream,NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 
 const air=()=>{const a=createAerialState();a.phase='flight';a.superAir={wedge:'test',multiplier:2,liftScale:1.22};a.velocity=[6,18,2];return a;};
 const origin=new Vector3();
@@ -42,4 +42,18 @@ test('normal airs, landing, wipeout, reset and invalid data clear immediately; d
  const invalid=air();invalid.velocity[1]=Infinity;f.update(invalid,origin,3);assert.equal(f.mesh.visible,false);
  let geometry=0,material=0;f.mesh.geometry.addEventListener('dispose',()=>geometry++);f.mesh.material.addEventListener('dispose',()=>material++);
  f.dispose();f.dispose();f.update(air(),origin,4);assert.equal(f.mesh.visible,false);assert.equal(f.mesh.parent,null);assert.equal(geometry,1);assert.equal(material,1);
+});
+test('decent ordinary airs get a lighter, cool-only slipstream on the rocket out and the fall',t=>{
+ const f=createSuperAirSlipstream(),sup=createSuperAirSlipstream();t.after(()=>{f.dispose();sup.dispose();});
+ const normal=air();normal.superAir=null;normal.launchVy=NORMAL_AIR_SLIPSTREAM_LAUNCH+4;
+ const strength:number[]=[];
+ for(const vy of [16,0,-16]){normal.velocity=[6,vy,2];f.update(normal,origin,10+vy);strength.push(f.metrics.strength);}
+ assert.ok(strength[0]>.3&&strength[2]>.3,'visible while rocketing up and falling');
+ assert.ok(strength[1]<.05,'the hang is still air');
+ normal.velocity=[6,16,2];f.update(normal,origin,40);const s=air();s.velocity=[6,16,2];sup.update(s,origin,40);
+ assert.ok(f.metrics.strength<sup.metrics.strength,'lighter than a super air');
+ assert.ok(f.mesh.geometry.drawRange.count<sup.mesh.geometry.drawRange.count,'fewer streaks');
+ assert.equal(f.mesh.material.uniforms.uFall.value,0,'no board-fire colours');
+ const small=air();small.superAir=null;small.launchVy=NORMAL_AIR_SLIPSTREAM_LAUNCH-3;f.update(small,origin,50);
+ assert.equal(f.mesh.visible,false,'held half-height airs stay clean');
 });
