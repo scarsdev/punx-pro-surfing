@@ -1,0 +1,45 @@
+import {waveLifecycle,type WaveSettings} from './wave';
+
+/** The rest of the set: long, parallel swell lines seaward of the ridden wave,
+ * travelling shoreward at its speed so a new line reaches the lineup every
+ * 12-18 s. Visual only, on the open-sea mesh: nothing here is surfable, and it
+ * fades to zero before the ridden wave's own mesh (no seam) and around the rider. */
+export const SWELL_PERIOD_RANGE=[12,18] as const;
+/** Bigger swell has a longer period (and so wider spacing): about 12 s for
+ * 1.5 m surf rising to 18 s at 6 m, with a little variety per session. */
+export function swellPeriod(s:WaveSettings){
+ const seed=s.profile?.seed??1,r=Math.sin(seed*91.7+13.1)*43758.5453,jitter=(r-Math.floor(r)-.5)*1.2;
+ const size=Math.max(0,Math.min(1,(s.height-1.5)/4.5));
+ const [lo,hi]=SWELL_PERIOD_RANGE;
+ return Math.max(lo,Math.min(hi,lo+size*(hi-lo)+jitter));
+}
+/** Crest-to-trough height of the open-sea lines: smaller than the breaking
+ * wave (they have not shoaled yet), but clearly more than a lake. */
+export const swellHeight=(s:WaveSettings)=>Math.min(2,Math.max(.35,s.height*.3));
+
+export interface SwellTrainFrame {crestZ:number;spacing:number;height:number;edge:number;riderX:number;riderZ:number}
+/** Per-frame constants. `edge`: the ridden wave mesh's seaward z. */
+export function swellTrainFrame(time:number,s:WaveSettings,edge:number,rider?:{x:number;z:number}):SwellTrainFrame{
+ const spacing=s.waveSpeed/3.6*swellPeriod(s);
+ return {crestZ:waveLifecycle(time,s).z,spacing,height:swellHeight(s),edge,riderX:rider?.x??NaN,riderZ:rider?.z??NaN};
+}
+const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+export function swellTrain(x:number,z:number,f:SwellTrainFrame){
+ const behind=f.edge-z;
+ if(!(behind>15))return 0;
+ // Fade in beyond the wave mesh; fade out before the stretched horizon rows.
+ let envelope=smooth(15,70,behind)*(1-smooth(520,700,behind));
+ if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(18,45,d);}
+ if(envelope<=0)return 0;
+ // Line k sits k spacings behind the ridden crest. Each line bends and swells
+ // along its length a little differently, so the set is not a ruled pattern.
+ // Varied smoothly with distance back (not per line index, which would kink
+ // every trough).
+ const along=(f.crestZ-z)/f.spacing;
+ const bend=(5*Math.sin(x*.006+along*.35)+2.5*Math.sin(x*.017-along*.8))/f.spacing;
+ const phase=(along+bend)*Math.PI*2;
+ const group=.72+.28*Math.sin(x*.009+along*1.7);
+ // Peaked crests and long flat troughs (mean ~0 over a cycle).
+ const c=(1+Math.cos(phase))/2;
+ return f.height*group*envelope*(Math.pow(c,1.6)-.37);
+}
