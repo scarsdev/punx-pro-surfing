@@ -147,11 +147,14 @@ import {byId,setData,setText} from './dom-writes';
 import {setEffectLight,breakLight} from './effect-light';
 import {AIR_PUNCH_DEGREES,airHaze,airPunch,createCameraLift} from './air-drama';
 import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
+import {setRidePace} from './ride-pace';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
+// Tight riding pace (Kelly Slater's-style cadence) unless ?pace=classic.
+setRidePace(routeQuery.get('pace')==='classic'?'classic':'tight');
 const requestedMode=routeQuery.get('mode');
 let cultureCareer=readCultureCareer((()=>{try{return localStorage;}catch{return undefined;}})());
 const careerRequested=routeQuery.get('career')==='1';

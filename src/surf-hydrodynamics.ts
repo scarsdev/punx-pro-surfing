@@ -1,3 +1,4 @@
+import {RIDE_PACE} from './ride-pace';
 import {THRUSTER_FINS} from './surf-board';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 // Base rail and foil authority. Lower-face curvature is shaped separately so
@@ -23,7 +24,10 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  const powerLevel=clamp(power,0,1);
  const upper=baseUpper*(1-.55*powerLevel)+(1-baseUpper)*powerLevel*.14;
  const commitment=clamp(Math.abs(bank)/.665,0,1);
- const limit=Math.max(.001,forward*forward*(.040+.027*commitment));
+ // RIDE_PACE.lowerRail loosens the lower-face cap: the classic tuning forces a
+ // broad bottom turn however hard the rider leans; the tight pace lets the
+ // lean decide, so a committed bottom turn can be a compact U.
+ const limit=Math.max(.001,forward*forward*(.040+.027*commitment)*RIDE_PACE.lowerRail);
  const bottom=limit*Math.tanh(raw/limit);
  return bottom+(raw-bottom)*upper;
 }
@@ -32,6 +36,8 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  * its own lateral velocity including yaw; tail forces therefore resist slip
  * and generate a moment, rather than commanding a target heading.
  * Coefficients are gameplay calibration, not measured thruster coefficients. */
+/** Speed (m/s) above which extra bow-wave drag (RIDE_PACE.overDrag) grows with the square of the excess. */
+export const OVERSPEED=13;
 export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number){
  const planing=clamp(forward/4,0,1);
  // A closed Circle grab braces the board against the selected rail. Keep the
@@ -66,5 +72,8 @@ export function hullAndFins(forward:number,side:number,yaw:number,bank:number,re
  // drag retains connected-carve carry; all resistance still opposes motion.
  // Steering authority must not also multiply the baseline rail-drag term.
  along-=.002*forward*Math.abs(forward)+Math.abs(rail)/RAIL_AUTHORITY*.018*Math.sign(forward)+grab*.05*Math.abs(bank)*forward;
+ // Above a surfable pace the hull pushes a growing bow wave: drops no longer
+ // run away to race-car speeds (keeps turns compact).
+ const over=Math.max(0,Math.abs(forward)-OVERSPEED);along-=RIDE_PACE.overDrag*over*over*Math.sign(forward);
  return {along,across,torque:torque-yaw*.8,finSide,usage};
 }

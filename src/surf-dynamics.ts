@@ -1,3 +1,4 @@
+import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
@@ -65,15 +66,17 @@ export function railRedirect(along:number,across:number,yaw:number,capacity:numb
 /** Higher peeling speed needs more projection through a linked power line.
  * A loaded Square turn earns this bounded arcade drive; it fades after release.
  * This changes forward work only, never position, heading or the wave clock. */
+/** Cruising pace comes from RIDE_PACE (ride-pace.ts): classic 16 m/s, or the
+ * tight ~11 m/s experiment that keeps turns compact and near the pocket. */
 export function powerCarveSpeedCeiling(peelSpeed:number,carry:number){
- const top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4,16,26);
- return 16+(top-16)*clamp(Number.isFinite(carry)?carry:0,0,1);
+ const base=RIDE_PACE.cruise,top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4*RIDE_PACE.topScale,base,RIDE_PACE.topMax);
+ return base+(top-base)*clamp(Number.isFinite(carry)?carry:0,0,1);
 }
 /** Arcade approximation of work supplied by the moving wave to a planing
  * board. Not a fluid solver or conserved passive-ramp model. No drive at rest,
  * backwards or during a broadside slide; no target-speed reset. The lower
  * apron retains arcade planing drive so a projected bottom turn can carry. */
-export function waveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,speedCeiling=16){
+export function waveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,speedCeiling=RIDE_PACE.cruise){
  const planing=clamp((vForward-2)/4,0,1);
  const contact=clamp((u-.025)/.075,0,1)*clamp((.32-u)/.035,0,1);
  const alignment=vForward*vForward/Math.max(1,vForward*vForward+vSide*vSide*4);
@@ -195,10 +198,6 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  // Hand resistance steadies the current line, while deliberate rail input wins.
  if(m.barrel.drag>0){const hold=m.barrel.drag*(1-Math.min(1,Math.abs(rail)));m.yawRate*=Math.exp(-8*hold*dt);m.heading=damp(m.heading,m.course,dt,1/Math.max(.001,hold*5));}
- // A Square power carve sweeps round at a sustained, powerful pace instead of
- // flicking: its yaw eases toward a ceiling (Kelly Slater's-style top carves
- // take ~0.75 s for 180 degrees) rather than spinning up as the board slows.
- if(power>.35&&Math.abs(m.yawRate)>POWER_CARVE_YAW_MAX)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_YAW_MAX+(Math.abs(m.yawRate)-POWER_CARVE_YAW_MAX)*Math.exp(-10*dt));
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
  const side=forces.across*board.rail*(1+.8*snap);
@@ -278,8 +277,6 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
 /** Lip carve: how fast outward travel is turned to follow the board (rad/s)
  * and how much speed it bleeds (1/s), both at full edge pressure. */
 export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
-/** Soft ceiling on a Square power carve's yaw rate (rad/s, ~240 deg/s). */
-export const POWER_CARVE_YAW_MAX=3.3;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
  // A committed planing turn may briefly clear the visible edge. Keep the

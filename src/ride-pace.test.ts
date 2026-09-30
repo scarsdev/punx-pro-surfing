@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {ridingDefaults,sampleTravellingWave} from './wave';
+import {RIDE_PACE,setRidePace,type RidePace} from './ride-pace';
+
+const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4;
+function cruise(pace:RidePace){setRidePace(pace);
+ const m=startDynamicRide(t,s);Object.assign(m,{u:.2,heading:-.15,course:-.15,speed:9,velocityAlong:9*Math.cos(-.15),velocityAcross:9*Math.sin(-.15)});
+ for(let i=0;i<600&&!m.reason;i++)stepDynamicRide(m,0,1/120,t+m.age,s);return m.speed;}
+function bottomTurn(pace:RidePace,heading:number,rail:number){setRidePace(pace);
+ const m=startDynamicRide(t,s);Object.assign(m,{u:.25,heading,course:heading,speed:12,velocityAlong:12*Math.cos(heading),velocityAcross:12*Math.sin(heading)});
+ let out=0,back=0,minU=1;
+ for(let i=1;i<=480&&!m.reason&&!back;i++){stepDynamicRide(m,rail,1/120,t+m.age,s);
+  out=Math.max(out,sampleTravellingWave(m.x,m.u,t+m.age,s)[2]-sampleTravellingWave(m.x,1/7,t+m.age,s)[2]);minU=Math.min(minU,m.u);if(m.velocityAcross>0&&minU<.2)back=i/120;}
+ return {out,back};}
+
+test('tight pace cruises near 13 m/s, below the classic 16',()=>{
+ const tight=cruise('tight'),classic=cruise('classic');setRidePace('classic');
+ assert(tight<14&&tight>11,String(tight));assert(classic>tight+1.5,`${classic} vs ${tight}`);
+});
+test('tight pace draws its turns no wider than classic, with no steering assist',()=>{
+ for(const heading of [-1.2,-1.5,-2])for(const rail of [1,-1]){
+  const tight=bottomTurn('tight',heading,rail),classic=bottomTurn('classic',heading,rail);
+  assert(tight.out<=classic.out+.3,`${heading}/${rail}: ${tight.out} vs ${classic.out} m past the foot`);
+  // Leaning into it (the rail that turns back up), the lean alone draws a compact U.
+  if(rail===1){assert(tight.out<2,`${heading}: ${tight.out} m past the foot`);assert(tight.back>0&&tight.back<.9,`${heading}: back up at ${tight.back}s`);}
+ }
+ setRidePace('classic');assert.equal(RIDE_PACE.name,'classic');
+});
