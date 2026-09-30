@@ -17,11 +17,15 @@ export function exteriorImpactClock(burst:number,time:number,seed=0){
 export function exteriorImpactBirth(burst:number,launch:number,s:WaveSettings){
  const seed=s.secret?.seed??s.profile?.seed??0,k=burst+seed*97+Math.floor(launch*3)*41;
  const pocket=peelPosition(waveLifecycle(launch,s).peelTime,s),b=barrelDimensions(s,pocket);
- // More mass at the fresh strike; irregular spacing continues into the roller.
- const q=(burst+.2+random(k)*.6)/EXTERIOR_BURSTS;
+ // More mass at the fresh strike. Each strike lands anywhere in its own wide
+ // band (bands overlap), so neighbours bunch up and leave gaps like real
+ // sections instead of sitting on an evenly spaced row.
+ const q=Math.max(0,(burst-.9+random(k)*2.8)/EXTERIOR_BURSTS);
  const behind=5+Math.pow(q,1.35)*b.depth*1.8,x=pocket-b.contact-behind;
  const lip=sampleTravellingWave(x,3/7,launch,s),h=localWaveSettings(s,x).height;
- return {x,pocket,z:lip[2],h,behind,seed:k,power:.76+random(k+17)*.46,
+ // Strikes differ in size, and a few fizzle into a small burst.
+ const size=.62+.78*random(k+29)**1.4,fizzle=random(k+41)<.16?.35:1;
+ return {x,pocket,z:lip[2],h,behind,seed:k,power:(.76+random(k+17)*.46)*fizzle,size,
   landed:smooth(.04,.2,impactAge(x,launch,s))};
 }
 export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,birth?:ReturnType<typeof exteriorImpactBirth>){
@@ -33,14 +37,16 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  const scale=p.h/12,rolling=lobe===1||lobe===2,fringe=lobe===3;
  const growth=1-Math.exp(-age*5),settle=1-smooth(.30,.95,a)*.55;
  const taper=1-.58*smooth(14,85,p.behind),power=p.power*taper;
- const width=(rolling?8.4+3.4*r:7.4+3.8*r)*(.35+.65*growth)*(1+a*.35)*scale*splashSize;
- const height=(rolling?3.1+2.0*q:7.8+3.5*q)*(.20+.80*growth)*settle*power*scale*splashSize;
+ const size=p.size??1;
+ const width=(rolling?8.4+3.4*r:7.4+3.8*r)*(.35+.65*growth)*(1+a*.35)*scale*splashSize*(.8+.2*size);
+ const height=(rolling?3.1+2.0*q:7.8+3.5*q)*(.20+.80*growth)*settle*power*scale*splashSize*size;
  const radius=Math.hypot(width,height)*.5;
  const pocket=peelPosition(waveLifecycle(time,s).peelTime,s),strike=pocket-barrelDimensions(s).contact;
  // Keep the approved giant-set placement and scale the main-wave lead.
  // The entire silhouette stays behind the landed lip.
  const forward=s.secret?5:5*scale;
- const x=Math.min(p.x+forward+(pocket-p.pocket)*.92+(r-.5)*2*scale,strike-radius-.65*scale);
+ // Lobes of one strike spread unevenly along the wave, not stacked on its centre.
+ const x=Math.min(p.x+forward+(pocket-p.pocket)*.92+(r-.5)*(rolling?5:2.6)*scale,strike-radius-.65*scale);
  // Shoreward ejection and gravity act on the same birth event. Keep the
  // underside seated in the wash, instead of floating detached clouds above it.
  const lift=Math.max(0,(rolling?1.3:2.8)*power*age-2.1*age*age)*scale;
@@ -51,7 +57,7 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  const envelope=smooth(0,.045,a)*(1-smooth(.48,.99,a));
  const alpha=landed*envelope*(fringe?.24:rolling?.87:.96)*taper;
  return {x,y,z,width,height,alpha,age,seed:p.seed+lobe*11,variant:lobe===0||lobe===2?4:Math.floor(random(p.seed+lobe*89+3)*4),
-  angle:(r-.5)*.20+Math.sin(age*1.3+q*6)*.045,drift:windDrift(age,fringe?.28:.04),burst};
+  angle:(r-.5)*.34+Math.sin(age*1.3+q*6)*.06,drift:windDrift(age,fringe?.28:.04),burst};
 }
 
 export function createExteriorImpact(tint:THREE.IUniform<THREE.Color>){

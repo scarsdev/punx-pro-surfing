@@ -102,3 +102,14 @@ test('main and secret waves retain separate impact positions during the secret r
  assert.deepEqual(Array.from(main.mesh.geometry.attributes.impactCentre.array),positions);
  main.dispose();secret.dispose();
 });
+
+test('strikes along the crest are irregular: uneven gaps and sizes, not an evenly spaced row',()=>{
+ const main:WaveSettings={...ridingDefaults,profile:createBreakProfile('lowers',1)};
+ const cv=(v:number[])=>{const m=v.reduce((a,b)=>a+b,0)/v.length;return Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length)/m;};
+ for(const launch of [30,41.3,57.9]){
+  const births=Array.from({length:EXTERIOR_BURSTS},(_,i)=>exteriorImpactBirth(i,launch,main));
+  const xs=births.map(b=>b.x).sort((a,b)=>a-b),gaps=xs.slice(1).map((x,i)=>x-xs[i]);
+  assert.ok(cv(gaps)>.6,`gap spread ${cv(gaps).toFixed(2)} reads as a regular row`);
+  assert.ok(cv(births.map(b=>b.size*b.power))>.2,'strikes differ in size');
+ }
+});
