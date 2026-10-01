@@ -264,7 +264,10 @@ export function createV4ClipController(durations: Readonly<Record<string, number
           const turn=turns[key],effort=THREE.MathUtils.clamp((finite(input.compression)-.25)/.7,0,1);
           // Power must reach the authored shoulder sweep, not freeze in its
           // early wind-up because the stick is drawing a moderate-radius arc.
-          const carveEffort=key==='PowerCarve'?Math.max(effort,THREE.MathUtils.clamp(input.power,0,1)):effort;
+          // A bottom turn goes deep whenever the rail is truly loaded (Kelly's
+          // every-turn crouch), not only when compression is also held.
+          const carveEffort=key==='PowerCarve'?Math.max(effort,THREE.MathUtils.clamp(input.power,0,1))
+            :key==='BottomTurn'?Math.max(effort,THREE.MathUtils.smoothstep(railWeight,.35,.85)):effort;
           const target=turn?.18+(turn.hold-.18)*carveEffort:.65*effort;
           // Traverse the authored loading gesture before holding its pressure
           // pose. Previously a .065s filter skipped the wind-up in live play.
@@ -276,7 +279,8 @@ export function createV4ClipController(durations: Readonly<Record<string, number
           // Square still held: never rewind a committed carve to its upright
           // wind-up (read as standing up, then flicking back into the turn).
           else if(key==='PowerCarve'&&extendedPower)layer.time=advanceExtendedPower(layer.time,input.power>.35&&layer.time>turn.load*.5?Math.max(target,layer.time):target,dt);
-          else layer.time+=THREE.MathUtils.clamp((target*loading-layer.time)*(1-Math.exp(-dt/.055)),-dt*2.8,dt*3.2);
+          // The bottom turn sinks at about real speed: emphasised, never fast-forwarded.
+          else layer.time+=THREE.MathUtils.clamp((target*loading-layer.time)*(1-Math.exp(-dt/.055)),-dt*2.8,dt*(key==='BottomTurn'?1.3:3.2));
         }
         if(layer.weight<1e-7&&key!==active&&key!=='Trim')layers.delete(key);
       }

@@ -2,7 +2,8 @@
 (docs/references/bottom-turn-style-and-spray-origin.webp; Kelly Slater's Pro
 Surfer bottom turn 3.0-4.2 s). Writes a tools/mocap capture JSON (22 SMPL-order
 joints, feet frame: front/left foot +x, toes +z = inside rail, y up, metres)
-for tools/mocap/bake.ts.   Usage: python bottom_turn.py out.json"""
+for tools/mocap/bake.ts. Timed to the game's BottomTurn contract
+(surf-v4-animation.ts: 2.6 s, loaded by 0.9, held deep to 1.8, exit from 2.05).   Usage: python bottom_turn.py out.json"""
 import sys,json,math
 import numpy as np
 FPS=30
@@ -25,12 +26,12 @@ KEYS=[
  # the face (target past arm's reach so the elbow locks; it slides forward through
  # the turn), front arm tucked beside the body bent at the elbow
  (0.80,[ .00,.58,.02],[ .25,.45,.86],[ .25,-.9,.35],[-.15,-.06,1.05],[.32,.52,.36]),
- (1.10,[ .02,.56,.04],[ .27,.44,.86],[ .25,-.9,.35],[ .30,-.06,1.10],[.34,.52,.38]),
+ (1.80,[ .02,.56,.04],[ .27,.44,.86],[ .25,-.9,.35],[ .30,-.06,1.10],[.34,.52,.38]),
  # 1.40 rise and drive up the face: legs extend, back arm swings up (Kelly), front arm low forward
- (1.25,[ .03,.52,.22],[ .25,.70,.60],[ .35,0,1],[-.40,.40,.75],[.40,.56,.40]),
- (1.55,[ .02,.66,.14],[ .12,.92,.36],[ .2,0,1],[-.70,1.40,.10],[.42,.74,.36]),
+ (2.10,[ .03,.52,.22],[ .25,.70,.60],[ .35,0,1],[-.30,.30,.85],[.40,.56,.40]),
+ (2.35,[ .02,.66,.14],[ .12,.92,.36],[ .2,0,1],[-.60,1.20,.18],[.42,.74,.36]),
  # 1.70 settle back toward trim
- (1.90,[-.03,.78,.04],[ .06,1,.2],[ .1,0,1],[-.55,1.00,.15],[.62,.95,.22]),
+ (2.60,[-.03,.78,.04],[ .06,1,.2],[ .1,0,1],[-.55,1.00,.15],[.62,.95,.22]),
 ]
 def ease(t):return t*t*(3-2*t)
 def sample(t):
@@ -65,7 +66,7 @@ for f in range(T):
  # Front arm (reference zoom): upper arm runs back along the ribs, elbow raised
  # up by the hip; forearm drops forward and down beside the front knee, hand
  # hanging loose over the deck.
- k=window(t,.25,.6,1.35,1.75)
+ k=window(t,.25,.6,2.0,2.4)
  if k>0:
   el=lsh+n(n(lhip-lsh)+WATER_N*.55+side*.25)*UPPER
   wr=el+n(lknee+np.array([.08,.0,.10])+WATER_N*.08-el)*FORE
@@ -73,7 +74,7 @@ for f in range(T):
  # Trailing arm (reference zoom): near straight from the shoulder down to the
  # water, palm flat beside the head, fingers feeling the face; the palm strums
  # the surface like a hand through wheat (a slow brush along it, a light lift).
- g=window(t,.45,.75,1.12,1.3)
+ g=window(t,.45,.75,1.85,2.05)
  if g>0:
   out=n(np.array([.3,0,1])-WATER_N*np.dot([.3,0,1],WATER_N));along=n(np.array([1,0,0])-WATER_N*WATER_N[0])
   base=rsh-WATER_N*(np.dot(rsh,WATER_N)-WATER_H-.03)+out*.42
@@ -83,6 +84,8 @@ for f in range(T):
  # The palm lies flat on the surface, fingers forward and out across the face.
  fingers=n(n(np.array([.3,0,1])-WATER_N*np.dot([.3,0,1],WATER_N))*.6+n(np.array([1,0,0])-WATER_N*WATER_N[0])*.4)
  palms.append({'r':{'w':round(float(g),3),'dir':[round(float(c),4) for c in fingers],'normal':[round(float(-c),4) for c in WATER_N]}})
+ # Exit: the back arm swings up behind; its elbow keeps pointing down and back.
+ x=ease(min(1,max(0,(t-1.85)/.25)));rpole=rpole*(1-x)+np.array([-.3,-1,-.2])*x
  # Hands touch the water at most; they never sink through it.
  surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
  hf,hb=surface(hf),surface(hb)
