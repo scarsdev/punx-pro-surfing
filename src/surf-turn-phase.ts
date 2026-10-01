@@ -8,7 +8,7 @@ export function createTurnPhase(){
  let stage:TurnStage='idle',t=0,peak=0,dir=0,prev=0;
  const w={load:0,drive:0,release:0};
  return {
-  get stage(){return stage;},get dir(){return dir;},weights:w,
+  get stage(){return stage;},get dir(){return dir;},/** Seconds in the current stage. */get time(){return t;},weights:w,
   update(lean:number,dt:number,grounded=true){
    if(!(dt>0)||!Number.isFinite(dt))return w;
    const a=Math.abs(lean),P=TURN_PHASE,rising=a>prev+1e-4||Math.sign(lean)!==dir;prev=a;t+=dt;

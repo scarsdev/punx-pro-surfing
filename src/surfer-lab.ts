@@ -38,6 +38,7 @@ import {createSurfWake} from './surf-wake';
 import {createCarveSpray} from './surf-carve-spray';
 import {createSprayCurtain} from './surf-spray-curtain';
 import {createTurnPhase} from './surf-turn-phase';
+import {KIMODO_CARVE,type TrackFrame} from './kimodo-carve-track';
 import {createSkinnedSurfer} from './surf-skin';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createHumanoidPopup} from './humanoid-popup';
@@ -53,6 +54,15 @@ import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
 const RIDER_BALANCE=.55;
+/** The Kimodo carve body track at this turn moment: LOAD plays up to the peak,
+ * DRIVE holds it, RELEASE plays out the rest (linear between 30 fps frames). */
+function carveTrackFrame(stage:string,time:number):TrackFrame|undefined{
+ const {frames,peak}=KIMODO_CARVE,last=frames.length-1;
+ const at=stage==='load'?peak*Math.min(1,time/.35):stage==='drive'?peak:stage==='release'?peak+(last-peak)*Math.min(1,time/.45):-1;
+ if(at<0)return undefined;
+ const i=Math.floor(at),j=Math.min(last,i+1),k=at-i;
+ return frames[i].map((v,n)=>v.map((x,c)=>x+(frames[j][n][c]-x)*k)) as TrackFrame;
+}
 /** Board roll at the peak of a driven turn (rad, ~110 deg: past vertical). */
 /** Between turns the rider keeps a crouched, arms-wide stance (Kelly's trim). */
 const RIDE_STANCE=.85;
@@ -205,7 +215,8 @@ export function createSurferLab(nativeModelUrl?:string){
    const stages=turnPhase.update(bodyInput.lean,dt,riding&&!flairLive&&!blast);
    const staged=Math.max(stages.load,stages.drive,stages.release);
    powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&riding&&!flairLive,
-    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1});
+    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1},
+    !blast&&staged>.02?carveTrackFrame(turnPhase.stage,turnPhase.time):undefined);
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
@@ -247,7 +258,7 @@ export function createSurferLab(nativeModelUrl?:string){
      // Past-vertical roll is a top-turn move; bottom turns stay around 50 deg.
      const peak=T.MathUtils.lerp(.9,DRIVE_ROLL,T.MathUtils.smoothstep(motion?.u??0,.18,.24));
      if(d>.01&&!blast){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');const s=Math.sign(e.x||turnPhase.dir||1);e.x=T.MathUtils.lerp(e.x,s*peak,d);authoredTilt.setFromEuler(e);}}
-    if(blast)authoredTilt.slerp(new T.Quaternion(),(dynamic!.tailFlair.mode==="blast"?.75:.7)*dynamic!.tailFlair.weight);}
+    if(blast)authoredTilt.slerp(new T.Quaternion(),(dynamic!.tailFlair.mode==="blast"?.75:.92)*dynamic!.tailFlair.weight);}
    lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
    // Reflect board inclination with the body's natural/goofy frame. Heading is
    // supplied by the ride solver; the animation's Y twist was removed upstream.

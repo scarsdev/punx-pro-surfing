@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {limbFrame,solveHinge,type createHumanoidPopup} from './humanoid-popup';
+import type {TrackFrame} from './kimodo-carve-track';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const ramp=T.MathUtils.smoothstep;
@@ -41,11 +42,16 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
  const orient=(b:T.Object3D,q:T.Quaternion)=>{b.quaternion.copy(orientation(b.parent!).invert().multiply(q)).normalize();b.updateWorldMatrix(false,true);};
  const position=(b:T.Object3D,p:T.Vector3)=>{b.position.copy(b.parent!.worldToLocal(root.localToWorld(p.clone())));b.updateWorldMatrix(false,true);};
  const aim=(b:T.Object3D,target:T.Vector3,normal:T.Vector3)=>orient(b,limbFrame(target.clone().sub(point(b)),normal).multiply(frames.get(b.name)!));
+ // Rest torso frame (shoulder line back->front, chest up) and toe direction, root space.
+ const restUp=get('neck_01').p.clone().sub(get('pelvis').p).normalize();
+ const restX=get('upperarm_l').p.clone().sub(get('upperarm_r').p);restX.addScaledVector(restUp,-restX.dot(restUp)).normalize();
+ const restTorso=new T.Matrix4().makeBasis(restX,restUp,new T.Vector3().crossVectors(restX,restUp));
+ const toeRest=rests.has('ball_l')?get('ball_l').p.clone().sub(get('foot_l').p):V(0,0,1);toeRest.y=0;
  let weight=0,extension=0,recoil=0;
  const metrics={weight:0,extension:0,recoil:0,maxFootError:0};
  function restore(){for(const [b,s]of saved){b.position.copy(s.p);b.quaternion.copy(s.q);}saved.clear();root.updateWorldMatrix(true,true);}
  function clear(){restore();weight=extension=recoil=0;Object.assign(metrics,{weight:0,extension:0,recoil:0,maxFootError:0});}
- return {restore,clear,metrics,update(dt:number,clip:string,time:number,enabled:boolean,override?:{weight:number;extension:number;recoil:number}){
+ return {restore,clear,metrics,update(dt:number,clip:string,time:number,enabled:boolean,override?:{weight:number;extension:number;recoil:number},track?:TrackFrame){
   restore();if(!enabled){clear();return metrics;}
   const wanted=override??powerCarveGesture(clip,time);
   if(dt>0&&Number.isFinite(dt)){
@@ -69,10 +75,24 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   // and the hips drop toward the engaged (lower) rail: the body is the pivot,
   // the board swings around it (Kelly Slater's Pro Surfer power turn).
   const lowRail=-Math.sign(worldUp.z||1);
-  const seat=V(-.24-.16*extension+.20*recoil,.54+.22*extension-.08*recoil,-.08-.16*extension+.09*recoil+lowRail*DRIVE_HIP_SHIFT*extension);
+  // A Kimodo body track (kimodo-carve-track.ts) is stance-relative: map its
+  // x (back->front foot), y (up) and z (toes) onto this rider and its limbs.
+  const front=chains.find(c=>c.side==='l')!,back=chains.find(c=>c.side==='r')!;
+  const sx=front.ankle.clone().sub(back.ankle);sx.addScaledVector(worldUp,-sx.dot(worldUp)).normalize();
+  const sz=new T.Vector3().crossVectors(sx,worldUp).normalize();if(sz.dot(toeRest)<0)sz.negate();
+  const stance=(v:number[])=>sx.clone().multiplyScalar(v[0]).addScaledVector(worldUp,v[1]).addScaledVector(sz,v[2]);
+  const legLength=front.hip.distanceTo(front.knee)+front.knee.distanceTo(front.ankle);
+  const seat=track?front.ankle.clone().add(back.ankle).multiplyScalar(.5).addScaledVector(stance(track[0]),legLength):V(-.24-.16*extension+.20*recoil,.54+.22*extension-.08*recoil,-.08-.16*extension+.09*recoil+lowRail*DRIVE_HIP_SHIFT*extension);
   position(hips,point(hips).lerp(seat,weight));
-  const hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
-  const chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.38*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));
+  let hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
+  let chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.38*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));
+  if(track){
+   // Torso: rotate the rest torso frame (chest up, shoulder line) onto the track's.
+   const ty=stance(track[1]).normalize(),tx=stance(track[2]);tx.addScaledVector(ty,-tx.dot(ty)).normalize();
+   const target=new T.Matrix4().makeBasis(tx,ty,new T.Vector3().crossVectors(tx,ty));
+   chestQ=new T.Quaternion().setFromRotationMatrix(target.multiply(restTorso.clone().invert()));
+   hipQ=new T.Quaternion().slerp(chestQ,.45);
+  }
   const pose=(n:string,q:T.Quaternion)=>orient(get(n).bone,base.get(get(n).bone)!.clone().slerp(q.clone().multiply(get(n).q),weight));
   pose('pelvis',hipQ);
   ['spine_01','spine_02','spine_03'].forEach((n,i)=>pose(n,hipQ.clone().slerp(chestQ,(i+1)/3)));
@@ -110,7 +130,9 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
    const gUp=worldUp,gNose=V(1,0,0).addScaledVector(gUp,-gUp.x);if(gNose.lengthSq()<1e-6)gNose.set(0,0,1);gNose.normalize();
    const gSide=new T.Vector3().crossVectors(gNose,gUp).normalize();if(gSide.z<0)gSide.negate();
    const gravityOffset=gNose.multiplyScalar(offset.x).addScaledVector(gUp,offset.y).addScaledVector(gSide,offset.z);
-   const target=c.wrist.clone().lerp(shoulder.clone().add(gravityOffset.setLength(.56-.06*recoil)),weight);
+   const armLength=c.shoulder.distanceTo(c.elbow)+c.elbow.distanceTo(c.wrist);
+   const reachTo=track?shoulder.clone().addScaledVector(stance(front?track[3]:track[4]),armLength):shoulder.clone().add(gravityOffset.setLength(.56-.06*recoil));
+   const target=c.wrist.clone().lerp(reachTo,weight);
    const lengthA=c.shoulder.distanceTo(c.elbow),lengthB=c.elbow.distanceTo(c.wrist),reach=target.clone().sub(shoulder);
    if(reach.length()>(lengthA+lengthB)*.97)target.copy(shoulder).add(reach.setLength((lengthA+lengthB)*.97));
    const armPole=c.elbow.clone().sub(c.shoulder).normalize().lerp(front?V(.2,-.5,.6):V(-.25,-.5,.6),weight);
