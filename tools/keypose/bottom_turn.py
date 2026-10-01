@@ -24,8 +24,8 @@ KEYS=[
  # rail, chest to the toes, rear arm locked straight with the palm gliding along
  # the face (target past arm's reach so the elbow locks; it slides forward through
  # the turn), front arm tucked beside the body bent at the elbow
- (0.80,[ .02,.38,.18],[ .74,.50,.40],[ .55,.05,.85],[-.15,-.06,1.05],[.32,.52,.36]),
- (1.10,[ .04,.36,.20],[ .76,.48,.40],[ .55,.05,.85],[ .30,-.06,1.10],[.34,.52,.38]),
+ (0.80,[ .00,.58,.02],[ .25,.45,.86],[ .25,-.9,.35],[-.15,-.06,1.05],[.32,.52,.36]),
+ (1.10,[ .02,.56,.04],[ .27,.44,.86],[ .25,-.9,.35],[ .30,-.06,1.10],[.34,.52,.38]),
  # 1.40 rise and drive up the face: legs extend, back arm swings up (Kelly), front arm low forward
  (1.25,[ .03,.52,.22],[ .25,.70,.60],[ .35,0,1],[-.40,.40,.75],[.40,.56,.40]),
  (1.55,[ .02,.66,.14],[ .12,.92,.36],[ .2,0,1],[-.70,1.40,.10],[.42,.74,.36]),
@@ -43,7 +43,7 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  a=(l1*l1+dist*dist-l2*l2)/(2*l1*dist);a=max(-1,min(1,a))
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
-frames=[];hands=[]
+frames=[];hands=[];palms=[]
 T=int(KEYS[-1][0]*FPS)+1
 for f in range(T):
  pel,tor,face,hb,hf=sample(f/FPS);up=n(tor);fc=n(face-up*np.dot(face,up))
@@ -62,27 +62,33 @@ for f in range(T):
  # Hand targets are relative to the feet frame (hb back/right hand, hf front/left hand).
  # Elbow poles ride with the chest (down and out to each side) so they never swing through the arm.
  t=f/FPS;lpole,rpole=-up*.7+side*.6-fc*.2,-up*.5-side*.8-fc*.2
- # Front arm tucked softly beside the body: upper arm hanging by the ribs, elbow
- # bent, forearm loose and level toward the nose, hand relaxed clear of the water.
+ # Front arm (reference zoom): upper arm runs back along the ribs, elbow raised
+ # up by the hip; forearm drops forward and down beside the front knee, hand
+ # hanging loose over the deck.
  k=window(t,.25,.6,1.35,1.75)
  if k>0:
-  X=np.array([1,0,0]);el=lsh+n(-WATER_N*.6+side*.5-X*.3)*UPPER  # elbow soft, out by the ribs
-  wr=el+n(X*.8-WATER_N*.15+side*.15)*FORE                       # forearm loose toward the nose
-  wr=wr+WATER_N*max(0,WATER_H+.10-np.dot(wr,WATER_N))  # never dips in
+  el=lsh+n(n(lhip-lsh)+WATER_N*.55+side*.25)*UPPER
+  wr=el+n(lknee+np.array([.08,.0,.10])+WATER_N*.08-el)*FORE
   hf=np.array(hf)*(1-k)+wr*k;lpole=lpole*(1-k)+(el-(lsh+wr)/2)*k*4
- # Deep in the turn the trailing forearm lies on the water, elbow to open palm,
- # gliding across the face: elbow on the surface below and behind the shoulder,
- # forearm reaching out across the water toward the toes and a little forward
- # (the reference's hand on the water out by the head).
+ # Trailing arm (reference zoom): near straight from the shoulder down to the
+ # water, palm flat beside the head, fingers feeling the face; the palm strums
+ # the surface like a hand through wheat (a slow brush along it, a light lift).
  g=window(t,.45,.75,1.12,1.3)
  if g>0:
-  drop=np.dot(rsh,WATER_N)-WATER_H;flat=n(np.array([-.6,0,.3])-WATER_N*np.dot([-.6,0,.3],WATER_N))
-  d=min(drop,UPPER*.97);el=rsh-WATER_N*d+flat*math.sqrt(UPPER*UPPER-d*d)
-  along=n(np.array([.25,0,1])-WATER_N*np.dot([.25,0,1],WATER_N));wr=el+along*FORE
-  hb=np.array(hb)*(1-g)+wr*g;rpole=rpole*(1-g)+(el-(rsh+wr)/2)*g*4
+  out=n(np.array([.3,0,1])-WATER_N*np.dot([.3,0,1],WATER_N));along=n(np.array([1,0,0])-WATER_N*WATER_N[0])
+  base=rsh-WATER_N*(np.dot(rsh,WATER_N)-WATER_H-.03)+out*.42
+  ph=2*math.pi*1.4*t
+  wr=base+along*.05*math.sin(ph)+WATER_N*.012*(1-math.cos(2*ph))
+  hb=np.array(hb)*(1-g)+wr*g;rpole=rpole*(1-g)+(-along*.7-WATER_N*.3)*g
+ # The palm lies flat on the surface, fingers forward and out across the face.
+ fingers=n(n(np.array([.3,0,1])-WATER_N*np.dot([.3,0,1],WATER_N))*.6+n(np.array([1,0,0])-WATER_N*WATER_N[0])*.4)
+ palms.append({'r':{'w':round(float(g),3),'dir':[round(float(c),4) for c in fingers],'normal':[round(float(-c),4) for c in WATER_N]}})
+ # Hands touch the water at most; they never sink through it.
+ surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
+ hf,hb=surface(hf),surface(hb)
  lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(.5*k),3),round(float(g),3)])  # front hand soft and half open; trailing palm opens flat on the water
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: docs/references bottom-turn image + Kelly Slater Pro Surfer'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: docs/references bottom-turn image + Kelly Slater Pro Surfer'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

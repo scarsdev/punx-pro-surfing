@@ -133,7 +133,11 @@ export function createRetargeter(model:T.Object3D,reference:Pose){
   model.updateMatrixWorld(true);
  }
  /** Solve one captured frame (already in the feet frame) into a driver pose. */
- function solve(j:T.Vector3[],captureLeg:number):Pose{
+ // Hands have no SMPL-22 joint past the wrist; a capture may give a palm frame
+ // instead (fingers direction + palm normal, feet frame) and a weight.
+ const handRest=(s:'l'|'r')=>basis(P('middle_01_'+s).clone().sub(P('hand_'+s)),UP.clone().negate());
+ const handRestBasis={l:handRest('l'),r:handRest('r')};
+ function solve(j:T.Vector3[],captureLeg:number,palms?:Partial<Record<'l'|'r',{w:number;dir:T.Vector3;normal:T.Vector3}>>):Pose{
   const pose:Pose=new Map();
   // Start from the reference pose (authored Trim) so fingers, hands and root keep
   // their authored values; every solved bone below overrides it.
@@ -148,6 +152,10 @@ export function createRetargeter(model:T.Object3D,reference:Pose){
    const local=parentQ.invert().multiply(wq).normalize();
    pose.get(s.bone)!.q.copy(local);b.quaternion.copy(local);b.updateMatrixWorld(true);
   }
+  for(const side of ['l','r'] as const){const h=palms?.[side];if(!h||h.w<=0)continue;
+   const name='hand_'+side,wq=basis(h.dir.clone(),h.normal.clone()).multiply(handRestBasis[side].clone().invert()).multiply(restWorldQ.get(name)!);
+   const b=bone(name),parentQ=b.parent!.getWorldQuaternion(new T.Quaternion());
+   const local=parentQ.invert().multiply(wq).normalize(),q=pose.get(name)!.q.slerp(local,h.w);b.quaternion.copy(q);b.updateMatrixWorld(true);}
   // Pelvis height/offset relative to the feet, scaled to the driver's legs.
   const scale=driverLeg/Math.max(.2,captureLeg);
   const offset=j[SMPL.pelvis].clone().sub(j[SMPL.lAnkle].clone().add(j[SMPL.rAnkle]).multiplyScalar(.5)).multiplyScalar(scale);
