@@ -61,7 +61,7 @@ export function createCarveSpray(){
    dt=Math.min(dt,.1);
    if(emit&&emit.load>.08&&emit.speed>2){
     const from=hasLast?lastPoint:emit.point;
-    carry+=dt*(500+2600*Math.min(1.8,emit.load));
+    carry+=dt*(250+1300*Math.min(1.8,emit.load)); // droplets accent the curtain (surf-spray-curtain.ts)
     const n=Math.floor(carry);carry-=n;
     for(let k=0;k<n;k++)emitOne(emit,from,(k+rand())/Math.max(1,n),dt);
     lastPoint.copy(emit.point);hasLast=true;

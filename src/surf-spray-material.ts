@@ -19,6 +19,9 @@ export function createSurfSprayMaterial(waterBody=0,sizeScale=1){
  // Mist streaks along its flight too, so a loaded carve reads as a sheer
  // streaky curtain rather than round dots.
  float aspect=mix(2.25,1.9,vMist);vec2 shape=mix(vec2(.42,aspect),vec2(.78,1.38),vMist);
+ // Keep the stretched ellipse inside the square point sprite: a long axis past
+ // its edge was clipped flat and every droplet rendered as a white rectangle.
+ shape/=min(shape.x,shape.y);
  float d=length(q*shape),edgeNoise=(broad-.5)*.18+(grain-.5)*.13+(lace-.5)*.07;
  float contour=d+edgeNoise;float rim=1.-smoothstep(mix(.72,.46,vMist),mix(1.04,1.34,vMist),contour);if(rim<=.001||vAlpha<.001)discard;
  float core=exp(-max(contour,0.)*max(contour,0.)*mix(8.,1.65,vMist));

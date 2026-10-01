@@ -21,6 +21,8 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
  /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
  lipFocus?:number;
+ /** 0-1: how hard the rider is carving (camera pulls in during turns). */
+ carveFocus?:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -103,6 +105,10 @@ export class GameCameraRig {
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);
    else if(preset==='drone-close')this.offset.set(-5*h,10+height*.35,7);
    else this.offset.set(-9*h,23+height*.7,13);
+   // In a loaded turn the follow lens pulls in closer and lower so the whole
+   // arc and its spray curtain fill the frame (Kelly Slater's Pro Surfer).
+   const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
+   if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'?6:10)*h,.5,.7),tube);

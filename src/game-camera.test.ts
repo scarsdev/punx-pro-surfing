@@ -141,3 +141,11 @@ test('in a bottom turn the follow lens swings its aim up toward the lip; the cam
   assert.deepEqual(drone.target.toArray(),drone0.target.toArray(),'only the follow views do this');
  }
 });
+test('during a loaded turn the follow camera pulls in closer and lower',()=>{
+ for(const preset of ['follow-close','follow-medium'] as const){
+  const a=new GameCameraRig(),b=new GameCameraRig(),i=input();
+  a.update(preset,{...i,carveFocus:0},0);b.update(preset,{...i,carveFocus:1},0);
+  assert(b.position.distanceTo(b.target)<a.position.distanceTo(a.target)*.85);
+  assert(b.position.y<a.position.y);
+ }
+});
