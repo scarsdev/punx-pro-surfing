@@ -149,3 +149,7 @@ test('during a loaded turn the follow camera pulls in closer and lower',()=>{
   assert(b.position.y<a.position.y);
  }
 });
+test('pulled in for a carve, the lip glance never pushes the rider out of frame',()=>{
+ const r=new GameCameraRig(),i={...input(),lip:new Vector3(43,5.5,46),lipFocus:1,carveFocus:1};r.update('follow-close',i,0);
+ visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,1.8,0))]);
+});

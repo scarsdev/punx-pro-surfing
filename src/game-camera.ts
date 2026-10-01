@@ -121,7 +121,9 @@ export class GameCameraRig {
    const lipFocus=clamp(input.lipFocus??0,0,1);
    if(follow&&!airborne&&tube===0&&input.lip&&lipFocus>0){
     this.point.set(input.lip.x*h,input.lip.y,input.lip.z);
-    this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus);
+    // Pulled in close for a carve, eyeing the lip pushed the rider out of the
+    // bottom of the frame; keep the aim mostly on the rider then.
+    this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus*(1-.7*clamp(input.carveFocus??0,0,1)));
    }
   }
   // A sphere around the rendered carrier keeps board spins and inverted poses
