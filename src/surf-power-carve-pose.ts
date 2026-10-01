@@ -91,7 +91,9 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
    metrics.maxFootError=Math.max(metrics.maxFootError,point(c.foot).distanceTo(c.ankle));
    // Open the arms on separate paths, then draw them in as the knee recovers.
    // The inside hand can skim the actual water through the existing contact pass.
-   const shoulder=point(c.upper),offset=front?V(.28,.04+.24*extension,.14-.12*extension):V(-.20,-.20-.19*extension,-.22);
+   // Kelly Slater's Pro Surfer drive: the back arm goes straight up above the
+   // head, the front arm reaches out to the side and down toward the water.
+   const shoulder=point(c.upper),offset=front?V(.28+.06*extension,.04-.30*extension,.14+.12*extension):V(-.20+.12*extension,-.20+.68*extension,-.22+.16*extension);
    offset.lerp(front?V(.26,-.16,.24):V(-.22,-.12,.27),recoil);
    const target=c.wrist.clone().lerp(shoulder.clone().add(offset.setLength(.48)),weight);
    const lengthA=c.shoulder.distanceTo(c.elbow),lengthB=c.elbow.distanceTo(c.wrist),reach=target.clone().sub(shoulder);

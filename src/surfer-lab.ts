@@ -53,6 +53,8 @@ import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
 const RIDER_BALANCE=.55;
+/** Board roll at the peak of a driven turn (rad, ~110 deg: past vertical). */
+const DRIVE_ROLL=1.9;
 let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
@@ -234,6 +236,10 @@ export function createSurferLab(nativeModelUrl?:string){
     if(gain>1){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');e.x=T.MathUtils.clamp(e.x*gain,-1.1,1.1);authoredTilt.setFromEuler(e);}
     // Blasting the lip the rider stands tall over the board, not laid on a rail
     // that now faces away from the wave as the board swings round.
+    // Drive: torque the board past vertical (~110 deg) the way the turn is going,
+    // tail and back foot above the head, as in Kelly Slater's Pro Surfer.
+    {const d=turnPhase.weights.drive*Math.max(T.MathUtils.smoothstep(Math.abs(bodyInput.lean),.3,.6),T.MathUtils.clamp(bodyInput.power??0,0,1));
+     if(d>.01&&!blast){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');const s=Math.sign(e.x||turnPhase.dir||1);e.x=T.MathUtils.lerp(e.x,s*DRIVE_ROLL,d);authoredTilt.setFromEuler(e);}}
     if(blast&&dynamic!.tailFlair.mode==='blast')authoredTilt.slerp(new T.Quaternion(),.75*dynamic!.tailFlair.weight);}
    lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
    // Reflect board inclination with the body's natural/goofy frame. Heading is
@@ -532,7 +538,8 @@ export function createSurferLab(nativeModelUrl?:string){
     const up=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion.clone().invert());
     const roll=Math.atan2(up.z,up.y),drive=turnPhase.weights.drive,release=turnPhase.weights.release;
     // Counter-balance the rail, except at the drive, where the torso is thrown into the turn.
-    const balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-.75*drive)-(Math.abs(roll)>.1?Math.sign(roll)*.24*drive:0),-.7,.7);
+    // At the drive the rider hangs back with the board (no upright counter-balance).
+    const balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
     const unwind=turnPhase.dir*.42*release;
     const spine=human.model.getObjectByName('spine_01');
     if(spine&&spine.parent&&(Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
