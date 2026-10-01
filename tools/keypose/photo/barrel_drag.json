@@ -1,0 +1,92 @@
+{
+ "image": "docs/references/backside-6.webp",
+ "mirror": true,
+ "front": "r",
+ "scale": 650,
+ "deck_normal": [
+  -0.35,
+  0.8,
+  0.65
+ ],
+ "joints": {
+  "pelvis": [
+   500,
+   780
+  ],
+  "r_hip": [
+   445,
+   785
+  ],
+  "l_hip": [
+   565,
+   775
+  ],
+  "r_knee": [
+   395,
+   715
+  ],
+  "r_ankle": [
+   388,
+   945
+  ],
+  "l_knee": [
+   300,
+   872
+  ],
+  "l_ankle": [
+   470,
+   882
+  ],
+  "neck": [
+   435,
+   620
+  ],
+  "head": [
+   338,
+   512
+  ],
+  "r_shoulder": [
+   300,
+   665
+  ],
+  "l_shoulder": [
+   570,
+   580
+  ],
+  "r_elbow": [
+   260,
+   792
+  ],
+  "r_wrist": [
+   226,
+   935
+  ],
+  "l_elbow": [
+   650,
+   560
+  ],
+  "l_wrist": [
+   720,
+   585
+  ]
+ },
+ "depth": {
+  "r_hip": 1,
+  "l_hip": -1,
+  "r_knee": 1,
+  "r_ankle": -1,
+  "l_knee": 1,
+  "l_ankle": -1,
+  "neck": -1,
+  "head": 0,
+  "r_shoulder": 1,
+  "l_shoulder": -1,
+  "r_elbow": 1,
+  "r_wrist": 1,
+  "l_elbow": -1,
+  "l_wrist": -1
+ },
+ "dz": {
+  "neck": 0.32
+ }
+}
