@@ -54,6 +54,11 @@ import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
 const RIDER_BALANCE=.55;
+/** The layered turn-body experiment (Kelly Slater's Pro Surfer matching: carve
+ * gesture, Kimodo track, roll amplification, torso balance) made the rider's
+ * style far worse in play (1 Oct). Off by default: the rider uses the authored
+ * clips exactly as before. ?body=new to compare. */
+const NEW_BODY=typeof location!=='undefined'&&new URLSearchParams(location.search).get('body')==='new';
 /** The Kimodo carve body track at this turn moment: LOAD plays up to the peak,
  * DRIVE holds it, RELEASE plays out the rest (linear between 30 fps frames). */
 function carveTrackFrame(stage:string,time:number):TrackFrame|undefined{
@@ -199,7 +204,7 @@ export function createSurferLab(nativeModelUrl?:string){
     bodyContact=undefined;human.root.scale.z=stanceSign;return;
    }
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
-   v4.update({dt,age,lean:blast?0:bodyInput.lean,compression:blast?.8:bodyInput.compression,power:blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
+   v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin}:undefined});
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
    const captureDriven=capturedClips.has(v4.clipName);
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
@@ -214,7 +219,7 @@ export function createSurferLab(nativeModelUrl?:string){
    const riding=!!dynamic&&dynamic.aerial.phase==='grounded'&&(!dynamic.takeoff||dynamic.takeoff.phase==='riding')&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
    const stages=turnPhase.update(bodyInput.lean,dt,riding&&!flairLive&&!blast);
    const staged=Math.max(stages.load,stages.drive,stages.release);
-   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&riding&&!flairLive,
+   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,NEW_BODY&&!captureDriven&&riding&&!flairLive,
     blast&&dynamic!.tailFlair.mode==='snap'?{weight:RIDE_STANCE,extension:0,recoil:1}:blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1},
     !blast&&staged>.02?carveTrackFrame(turnPhase.stage,turnPhase.time):undefined);
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
@@ -248,7 +253,7 @@ export function createSurferLab(nativeModelUrl?:string){
    authoredTilt.copy(v4.boardTilt);
    // Lay the board and rider over into the carve: amplify the clip's own rail
    // roll (keeping its direction) with Square power, a blast, or a hard lean.
-   {const gain=carveRollGain(bodyInput.power??0,blast,Math.abs(bodyInput.lean));
+   if(NEW_BODY){const gain=carveRollGain(bodyInput.power??0,blast,Math.abs(bodyInput.lean));
     if(gain>1){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');e.x=T.MathUtils.clamp(e.x*gain,-1.1,1.1);authoredTilt.setFromEuler(e);}
     // Blasting the lip the rider stands tall over the board, not laid on a rail
     // that now faces away from the wave as the board swings round.
@@ -564,7 +569,7 @@ export function createSurferLab(nativeModelUrl?:string){
      :T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
     const unwind=turnPhase.dir*.42*release;
     const spine=human.model.getObjectByName('spine_01');
-    if(spine&&spine.parent&&(snapping||Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
+    if(NEW_BODY&&spine&&spine.parent&&(snapping||Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);
      const axis=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion).normalize();
