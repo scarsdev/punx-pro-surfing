@@ -6,7 +6,7 @@ export interface BottomTurnPoseInput {
  commitment:number; extension:number; grab:number; clip:string; bank?:number;
 }
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-const riding=new Set(['Trim','Pump','BottomTurn','BottomTurnExit','TopCarve','TopCarveExit','PowerCarve','PowerCarveExit','BottomTurnHeel','BottomTurnHeelExit','TopTurnToe','TopTurnToeExit']);
+const riding=new Set(['Trim','Pump','BottomTurn','BottomTurnExit','TopCarve','TopCarveExit','PowerCarve','PowerCarveExit','BottomTurnHeel','BottomTurnHeelExit','TopTurnToe','TopTurnToeExit','TopTurnToeHack','TopTurnToeHackExit','TopTurnToeCarve','TopTurnToeCarveExit','TopTurnToeVert','TopTurnToeVertExit']);
 const wrap=(a:number)=>T.MathUtils.euclideanModulo(a+Math.PI,2*Math.PI)-Math.PI;
 
 /** Frontside bottom-turn arms on the existing compressed riding pose.

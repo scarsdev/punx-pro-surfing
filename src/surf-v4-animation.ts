@@ -7,6 +7,8 @@ export interface V4AerialInput {
   progress: number;
   impact: number;
   spin: number;
+  /** No trick, grab or spin is being performed: a plain air may use a style variant. */
+  plain?: boolean;
 }
 
 /** Physical continuation state supplied by the ride solver while a committed
@@ -40,6 +42,8 @@ export interface V4AnimationInput {
   tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number};
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
+  /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
+  barrel?: {inside:boolean;drag:number;tall:boolean};
 }
 
 export interface V4ClipLayer { name: string; time: number; weight: number }
@@ -62,6 +66,9 @@ const TURNS: Record<string, { load: number; hold: number }> = {
   BottomTurn: { load: .9, hold: 1.8 },
   BottomTurnHeel: { load: .9, hold: 1.8 },
   TopTurnToe: { load: .55, hold: 1.08 },
+  TopTurnToeHack: { load: .55, hold: 1.08 },
+  TopTurnToeCarve: { load: .55, hold: 1.08 },
+  TopTurnToeVert: { load: .55, hold: 1.08 },
   PowerCarve: { load: 1.03, hold: 1.3 },
   TopCarve: { load: .55, hold: 1.08 },
 };
@@ -76,7 +83,9 @@ const HEEL_BOTTOM_TURN_U=.21;
  * rail that starts at or above this wave line. */
 const TOE_TOP_TURN_U=.21;
 /** Key-pose turns: depth committed from the bank, played at about real speed. */
-const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel'||clip==='TopTurnToe';
+const TOE_TOP_TURNS=new Set(['TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert']);
+const BARREL_STANCES=new Set(['BarrelDrag','BarrelTall','BarrelWide']);
+const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel'||TOE_TOP_TURNS.has(clip);
 const BOTTOM_TURN_COMMIT=(bank:number)=>THREE.MathUtils.smoothstep(Math.abs(bank),.08,.28);
 const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
 
@@ -185,7 +194,9 @@ export function createV4ClipController(durations: Readonly<Record<string, number
 
     if (input.aerial) {
       const aerial = input.aerial;
-      const requested = { load: 'AirLaunch', launch: 'AirLaunch', flight: 'AirFlight', landing: 'AirLand', wipeout: 'Wipeout' }[aerial.phase];
+      // A plain backside air flies the spread-arms style when it is loaded.
+      const requested = aerial.phase==='flight'&&aerial.plain&&input.stanceSign===1&&durations.AirSpread>0?'AirSpread'
+        :{ load: 'AirLaunch', launch: 'AirLaunch', flight: 'AirFlight', landing: 'AirLand', wipeout: 'Wipeout' }[aerial.phase];
       const next = available(requested);
       const sampleTime = aerial.phase === 'load' ? 0 : aerial.phase === 'flight'
         ? Math.max(0, Math.min(1, finite(aerial.progress))) * duration(next)
@@ -248,9 +259,16 @@ export function createV4ClipController(durations: Readonly<Record<string, number
         &&(flowWasTurning?flowTurn==='BottomTurnHeel':finite(input.u,1)<HEEL_BOTTOM_TURN_U);
       // A toe-rail turn started high on the face is the backside top turn /
       // snap (folded over the toe rail), not the deep bottom-turn crouch.
+      // The arsenal: which top turn comes from the input at its start (Circle =
+      // hack with the hand on the face, crouch = low drawn-out carve, a hard
+      // lean = vertical snap, else the folded snap), latched for the turn.
       const toeTop=rail>0&&durations.TopTurnToe>0&&input.power<=.35
-        &&(flowWasTurning?flowTurn==='TopTurnToe':finite(input.u,0)>=TOE_TOP_TURN_U);
-      const requested=available(rail>0?(toeTop?'TopTurnToe':'BottomTurn'):heelBottom?'BottomTurnHeel':input.power>.35
+        &&(flowWasTurning?TOE_TOP_TURNS.has(flowTurn):finite(input.u,0)>=TOE_TOP_TURN_U);
+      const toeTopTurn=flowWasTurning&&TOE_TOP_TURNS.has(flowTurn)?flowTurn
+        :input.grab>.2&&durations.TopTurnToeHack>0?'TopTurnToeHack'
+        :input.compression>.55&&durations.TopTurnToeCarve>0?'TopTurnToeCarve'
+        :Math.abs(lean)>.75&&durations.TopTurnToeVert>0?'TopTurnToeVert':'TopTurnToe';
+      const requested=available(rail>0?(toeTop?toeTopTurn:'BottomTurn'):heelBottom?'BottomTurnHeel':input.power>.35
         ||(flowWasTurning&&flowTurn==='PowerCarve')?'PowerCarve':'TopCarve');
       // Square commits the authored power stroke even on a moderate stick arc.
       // Requiring extra compression here made wide carves mostly blend to Trim.
@@ -269,10 +287,13 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       flowWasTurning=turnRequested;
       if(flowExit){flowExit.time+=dt;if(flowExit.time>=duration(flowExit.name)){flowExit=null;flowTurn='Trim';flowStrength=0;}}
       const release=flow.releasing&&!turnRequested&&turns[flowTurn];
-      const active=turnRequested?flowTurn:flowExit?.name??(release?flowTurn:available(input.compression>.38&&!drivingOut?'Pump':'Trim'));
+      // Inside the tube (backside): a held barrel stance, by input and tube size.
+      const b=input.barrel,barrelStance=b?.inside&&input.stanceSign===1?(b.drag>.2&&durations.BarrelDrag>0?'BarrelDrag'
+        :b.tall&&durations.BarrelTall>0?'BarrelTall':durations.BarrelWide>0?'BarrelWide':undefined):undefined;
+      const active=turnRequested?flowTurn:flowExit?.name??(release?flowTurn:barrelStance??available(input.compression>.38&&!drivingOut?'Pump':'Trim'));
       let amount=turnRequested?turnStrength:flowExit?flowExit.strength*(1-THREE.MathUtils.smoothstep(flowExit.time/duration(flowExit.name),.58,1))
         :release?flowStrength*(1-THREE.MathUtils.clamp(flow.extension,0,1))
-        :active==='Pump'?THREE.MathUtils.clamp((input.compression-.25)/.55,0,1):0;
+        :active==='Pump'?THREE.MathUtils.clamp((input.compression-.25)/.55,0,1):active===barrelStance?1:0;
       if(active==='PowerCarve'||active==='PowerCarveExit')amount*=lipContinuation?Math.max(faceSupport,.65):faceSupport;
       // A modest bank is already a committed bottom turn: blend fully into it
       // rather than leaving half the standing trim pose mixed in.
@@ -284,7 +305,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       if(!layers.has('Trim'))layers.set('Trim',{name:'Trim',time:0,weight:0});
       for(const [key,layer] of layers){
         layer.weight+=((weights.get(key)||0)-layer.weight)*response;
-        if(key==='Trim')layer.time=(layer.time+dt)%duration(key);
+        if(key==='Trim'||BARREL_STANCES.has(key))layer.time=(layer.time+dt)%duration(key);
         else if(key===flowExit?.name)layer.time=flowExit.time;
         // Driving out of a bottom turn that never got past its load: keep sinking
         // into the drive while the release fades it, rather than freezing on
@@ -440,7 +461,7 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
   const root = model.getObjectByName('root');
   if (!root) throw new Error('V4 animation requires the named root bone.');
   const powerScale=(clips.find(c=>c.name==='PowerCarve')?.duration??2.2)/2.2;
-  const exits:Record<string,number>={BottomTurn:2.05,BottomTurnHeel:2.05,TopTurnToe:1.45,PowerCarve:powerScale>1.5?1.3*powerScale:1.62,TopCarve:1.45};
+  const exits:Record<string,number>={BottomTurn:2.05,BottomTurnHeel:2.05,TopTurnToe:1.45,TopTurnToeHack:1.45,TopTurnToeCarve:1.45,TopTurnToeVert:1.45,PowerCarve:powerScale>1.5?1.3*powerScale:1.62,TopCarve:1.45};
   const playback=[...clips];
   for(const source of clips){
     const start=exits[source.name];if(start===undefined)continue;
