@@ -1,9 +1,9 @@
-"""Toe-rail top turn (the backside snap / hack) authored from key poses
-(docs/references/backside-1..4, 8): high on the face on the toe rail, the
-rider folds at the waist with the chest over the toe rail facing down the
-face, head down looking at the landing, front arm reaching forward and down
-the face, back arm out behind and up for balance, knees deep and the tail
-thrown. Same capture format as bottom_turn.py; timed to the game's TopTurnToe
+"""Toe-rail top turn (the backside top turn) authored from key poses
+(docs/references/backside-1..3): high on the face on the toe rail, knees deep
+with the hips centred over the feet, the shoulders unwind to lead the turn
+down the face, front arm reaching down the line, back arm following across,
+eyes over the front shoulder on the landing. (A pose folded out past the toe
+rail read as falling off the board in play.) Same capture format as bottom_turn.py; timed to the game's TopTurnToe
 contract (surf-v4-animation.ts: 2.0 s, loaded by 0.55, held to 1.08, exit
 from 1.45).   Usage: python top_turn_toe.py out.json"""
 import sys,json,math
@@ -14,7 +14,7 @@ ANKLE_X=.38
 RAIL=math.radians(40)  # toe rail engaged (the preview's ?rail=40)
 WATER_N=np.array([0,math.cos(RAIL),-math.sin(RAIL)])  # world up in the feet frame (toes down)
 WATER_H=-.04
-LOOK=np.array([-2.0,-1.6,1.6])  # eyes on the landing: down the face (toward the tail with the board vertical), toe side
+LOOK=np.array([2.0,-1.0,2.6])  # eyes over the front shoulder on the landing: ahead and down the face
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def ease(t):return t*t*(3-2*t)
 def window(t,a,b,c,d):return ease(min(1,max(0,(t-a)/(b-a))))*(1-ease(min(1,max(0,(t-c)/(d-c)))))
@@ -22,14 +22,16 @@ flat=lambda v:n(np.array(v,float)-WATER_N*np.dot(v,WATER_N))
 # time, pelvis, torso direction, chest facing, back hand, front hand
 KEYS=[
  (0.00,[-.04,.80,.02],[ .05,1,.18],[ .1,0,1],[-.55,.95,.15],[.62,.98,.20]),
- # load: sink and wind the shoulders back as the board climbs to the lip
- (0.30,[-.04,.58,.10],[ .15,.85,.45],[-.1,0,1],[-.50,.70,.30],[.50,.75,.35]),
- # snap (backside-4): folded hard over the toe rail, back near flat, head
- # dropping down the face (toward the tail on a vertical board), chest down
- (0.55,[ .02,.48,.10],[-.60,.18,.80],[-.1,-1,.15],[-.6,.9,0],[.8,.3,.5]),
- (1.08,[ .03,.48,.10],[-.61,.18,.80],[-.1,-1,.15],[-.6,.9,0],[.8,.3,.5]),
+ # load: sink as the board climbs to the lip, eyes up on the lip, shoulders
+ # wound back (front arm low across the body, back arm out behind)
+ (0.30,[-.04,.56,.04],[ .08,.92,.30],[-.25,0,1],[-.30,.30,.50],[.35,.55,.40]),
+ # backside top turn (references backside-1..3): hips stay centred over the
+ # feet, knees deep; the upper body leans into the toe rail only as far as the
+ # board does and the shoulders UNWIND to lead the turn down the face
+ (0.55,[ .00,.46,.08],[ .30,.76,.48],[ .45,-.15,1],[-.20,.55,.55],[.80,.40,.55]),
+ (1.08,[ .02,.46,.08],[ .31,.76,.48],[ .60,-.20,1],[-.05,.55,.60],[.85,.38,.50]),
  # release down the face: rise and unwind
- (1.45,[ .00,.62,.08],[ .20,.85,.40],[ .2,-.2,1],[-.55,.85,.10],[.65,.70,.35]),
+ (1.45,[ .00,.62,.08],[ .20,.85,.40],[ .2,-.2,1],[-.30,.30,.55],[.65,.70,.35]),
  (2.00,[-.03,.78,.04],[ .06,1,.2],[ .1,0,1],[-.55,1.00,.15],[.62,.95,.22]),
 ]
 def sample(t):
@@ -58,18 +60,16 @@ for f in range(T):
  lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.1,0,1]))
  rknee,rank=two_bone(rhip,rank,THIGH,SHIN,np.array([.7,0,1]))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
- lpole=WATER_N*.6+flat([-1,0,0])*.3+flat([0,0,-1])*.3  # one front-elbow direction throughout (no flip)
- rpole=-WATER_N*.7+flat([0,0,1])*.3  # one back-elbow direction throughout (no flip)
+ lpole=-WATER_N*.6+flat([-1,0,0])*.2+flat([0,0,-1])*.2  # one front-elbow direction throughout (no flip)
+ rpole=-WATER_N*.7+flat([-1,0,0])*.3  # one back-elbow direction throughout (no flip)
  k=window(t,.3,.55,1.1,1.45)
  if k>0:
-  # Reference backside-4 (zoomed and turned to our board; the top "hand" in
-  # the photo is the front foot): the back arm hangs long out past the head
-  # toward the tail and down the face; the front arm is bent, its hand on the
-  # toe rail mid-deck between the feet, under the hips.
-  wr=rsh+n(flat([-.6,0,.8])*.6-WATER_N*.7)*(UPPER+FORE)*.96
-  hb=np.array(hb)*(1-k)+wr*k
-  wr=np.array([.05,.08,0])+flat([0,0,1])*.26+WATER_N*.12
+  # Front arm leads the turn: long, reaching forward and down toward the
+  # bottom of the wave; back arm follows across in front of the chest.
+  wr=lsh+n(flat([.75,0,.65])-WATER_N*.45)*(UPPER+FORE)*.93
   hf=np.array(hf)*(1-k)+wr*k
+  wr=rsh+n(flat([.55,0,.85])-WATER_N*.15)*(UPPER+FORE)*.72
+  hb=np.array(hb)*(1-k)+wr*k
  surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
  hf,hb=surface(hf),surface(hb)
  lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
