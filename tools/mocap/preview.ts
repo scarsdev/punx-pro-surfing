@@ -11,6 +11,10 @@ const grid=new T.GridHelper(8,16,0x557,0x334);scene.add(grid);
 const camera=new T.PerspectiveCamera(35,innerWidth/innerHeight,.1,50);
 const view=q.get('view')??'front';
 if(view==='side')camera.position.set(6.5,1.2,0);else if(view==='ref'){camera.position.set(5.2,.9,3.6);}else camera.position.set(0,1.3,6.5);camera.lookAt(0,view==='ref'?.5:.9,0);
+// ?cam=x,y,z&look=x,y,z&fov=deg: a free camera, to match a reference photo's perspective.
+const vec=(k:string)=>q.get(k)?.split(',').map(Number) as [number,number,number]|undefined;
+const cam=vec('cam'),look=vec('look');if(q.get('fov'))camera.fov=Number(q.get('fov'));
+if(cam){camera.position.set(...cam);camera.lookAt(...(look??[0,.5,0]));camera.updateProjectionMatrix();}
 // ?rail=deg tilts both boards (and riders) onto the toe rail, as in a turn.
 const railTilt=Number(q.get('rail')??0)*Math.PI/180;
 // With a rail, a translucent water line (as tools/keypose WATER_H) shows what the rail and hands touch.

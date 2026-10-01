@@ -21,14 +21,15 @@ def window(t,a,b,c,d):return ease(min(1,max(0,(t-a)/(b-a))))*(1-ease(min(1,max(0
 KEYS=[
  (0.00,[-.04,.80,.02],[ .05,1,.18],[ .1,0,1],[-.55,.95,.15],[.62,.98,.20]),
  # load: sink onto the heels, shoulders start to open toward the nose
- (0.35,[-.05,.56,-.08],[ .22,.80,.45],[ .45,0,1],[-.45,.45,-.25],[.70,.80,.25]),
- # drive (three Cloudbreak heel-side references): hips sit very low between
+ (0.35,[-.05,.56,-.08],[ .22,.80,.45],[-.2,0,1],[-.45,.45,-.25],[.70,.80,.25]),
+ # drive (three Cloudbreak heel-side references; shoulders wound back toward
+ # the tail so the chest faces the toe-tail quarter, trailing arm square to it): hips sit very low between
  # the feet, thighs near level, chest leaning forward over the knees and open
  # to the toes,
  # knees forward, chest open to the nose,
  # front arm leading the line, back hand down to the water by the heel rail
- (0.80,[ .00,.35,-.02],[ .25,.48,.86],[ .3,-.1,1],[-.30,.10,-.50],[.90,.62,.22]),
- (1.80,[ .02,.34,-.02],[ .27,.48,.86],[ .3,-.1,1],[-.20,.10,-.52],[.92,.60,.22]),
+ (0.80,[ .00,.35,-.02],[ .08,.52,.86],[-.45,-.1,1],[-.30,.10,-.50],[.90,.62,.22]),
+ (1.80,[ .02,.34,-.02],[ .10,.52,.86],[-.45,-.1,1],[-.20,.10,-.52],[.92,.60,.22]),
  # rise up the face: legs extend, arms lift
  (2.10,[ .02,.55,-.08],[ .22,.80,.45],[ .6,0,1],[-.50,.55,-.30],[.80,.85,.20]),
  (2.35,[ .02,.68,.02],[ .10,1,.12],[ .3,0,1],[-.60,.90,-.10],[.70,.95,.20]),
@@ -53,7 +54,7 @@ for f in range(T):
  if np.dot(side,n([1,0,.6]))<0:side=-side
  hx=n(np.array([1,0,0])-up*up[0]*.5);lhip,rhip=pel+hx*.10,pel-hx*.10
  sp1,sp2,sp3=pel+up*.12,pel+up*.25,pel+up*.38;neck=pel+up*.52
- g=n(LIP-neck);th=max(-.3,min(.9,math.atan2(np.dot(g,up),np.dot(g,fc))))
+ g=n(LIP-neck);th=max(-.3,min(.35,math.atan2(np.dot(g,up),np.dot(g,fc))))
  head=neck+(up*math.cos(th)-fc*math.sin(th))*.10
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
@@ -65,14 +66,14 @@ for f in range(T):
  # Heel-side references (docs/references/heel-side-bottom-turn-*), compared
  # unmirrored. The front shoulder drops toward the water through the drive so
  # the front hand can scrape the surface right alongside the body.
- dropw=window(t,.35,.75,1.85,2.1);lsh=lsh-WATER_N*.16*dropw;lcol=lcol-WATER_N*.08*dropw;rsh=rsh+WATER_N*.04*dropw
+ dropw=window(t,.35,.75,1.85,2.1);lsh=lsh-WATER_N*.10*dropw;lcol=lcol-WATER_N*.05*dropw;rsh=rsh+WATER_N*.03*dropw
  along,toes=flat([1,0,0]),flat([0,0,1])
  # Front arm near straight down, palm scraping the water beside the front hip
  # on the open (toe) side, brushing the surface (the toe-side turn's strum).
  g=window(t,.45,.75,1.85,2.05)
  if g>0:
   # straight down from the shoulder, outside the front hip, to the surface
-  reach=lsh+n(-WATER_N+along*.38+toes*.12)*(UPPER+FORE)*.97
+  reach=lsh+n(-WATER_N+along*.20+toes*.12)*(UPPER+FORE)*.97
   base=reach+WATER_N*(WATER_H+.03-np.dot(reach,WATER_N))*(np.dot(reach,WATER_N)<WATER_H+.03)
   ph=2*math.pi*1.4*t
   wr=base+along*.05*math.sin(ph)+WATER_N*.012*(1-math.cos(2*ph))
