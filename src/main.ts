@@ -148,6 +148,7 @@ import {setEffectLight,breakLight} from './effect-light';
 import {AIR_PUNCH_DEGREES,airHaze,airPunch,createCameraLift} from './air-drama';
 import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 import {setRidePace} from './ride-pace';
+import {cameraShake} from './camera-shake';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
@@ -1348,7 +1349,7 @@ let shoulderHold=0,ridingSince=-Infinity;
 /** Face band (u) where a pad trick chord is a trick request, not stall/power. */
 const LIP_CHORD_U=[.17,.26] as const;
 /** Game speed during a snap or blast (the move plays at about half speed). */
-const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1;
+const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1,shakeTime=0;
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
 const OCEAN_SLOPE_LIGHT=3.5;
 // The set rolls on in real time after the ridden wave's clock stops.
@@ -2625,7 +2626,9 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);renderer.info.reset();
+ updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);
+ // Candid, non-perfect framing on every camera (off with reduced motion).
+ if(!reducedMotion.matches){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);}renderer.info.reset();
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
  heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing);
