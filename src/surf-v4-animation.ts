@@ -64,6 +64,10 @@ const TURNS: Record<string, { load: number; hold: number }> = {
   TopCarve: { load: .55, hold: 1.08 },
 };
 const finite = (value: number, fallback = 0) => Number.isFinite(value) ? value : fallback;
+/** Kelly's every-turn crouch: how committed a bottom turn is from the board's
+ * bank alone. Full by a modest 0.28 bank, so normal steering gets the deep
+ * drive, not only hard leans or held compression. */
+const BOTTOM_TURN_COMMIT=(bank:number)=>THREE.MathUtils.smoothstep(Math.abs(bank),.08,.28);
 const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
 
 /** Pure simulation-time state machine. No bone, board or rendering writes. */
@@ -251,6 +255,9 @@ export function createV4ClipController(durations: Readonly<Record<string, number
         :release?flowStrength*(1-THREE.MathUtils.clamp(flow.extension,0,1))
         :active==='Pump'?THREE.MathUtils.clamp((input.compression-.25)/.55,0,1):0;
       if(active==='PowerCarve'||active==='PowerCarveExit')amount*=lipContinuation?Math.max(faceSupport,.65):faceSupport;
+      // A modest bank is already a committed bottom turn: blend fully into it
+      // rather than leaving half the standing trim pose mixed in.
+      if(active==='BottomTurn'&&turnRequested)amount=Math.max(amount,BOTTOM_TURN_COMMIT(bank));
       const weights=new Map<string,number>([['Trim',1-amount]]);
       if(active!=='Trim')weights.set(active,amount);
       const response=1-Math.exp(-dt/(flowExit?.12:.075));
@@ -260,6 +267,10 @@ export function createV4ClipController(durations: Readonly<Record<string, number
         layer.weight+=((weights.get(key)||0)-layer.weight)*response;
         if(key==='Trim')layer.time=(layer.time+dt)%duration(key);
         else if(key===flowExit?.name)layer.time=flowExit.time;
+        // Driving out of a bottom turn that never got past its load: keep sinking
+        // into the drive while the release fades it, rather than freezing on
+        // the clip's tall opening frame at full weight.
+        else if(key===active&&release&&key==='BottomTurn'&&layer.time<turns[key].load)layer.time=Math.min(turns[key].load,layer.time+dt*1.3);
         else if(key===active&&!release){
           const turn=turns[key],effort=THREE.MathUtils.clamp((finite(input.compression)-.25)/.7,0,1);
           // Power must reach the authored shoulder sweep, not freeze in its
@@ -267,7 +278,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
           // A bottom turn goes deep whenever the rail is truly loaded (Kelly's
           // every-turn crouch), not only when compression is also held.
           const carveEffort=key==='PowerCarve'?Math.max(effort,THREE.MathUtils.clamp(input.power,0,1))
-            :key==='BottomTurn'?Math.max(effort,THREE.MathUtils.smoothstep(railWeight,.35,.85)):effort;
+            :key==='BottomTurn'?Math.max(effort,BOTTOM_TURN_COMMIT(bank)):effort;
           const target=turn?.18+(turn.hold-.18)*carveEffort:.65*effort;
           // Traverse the authored loading gesture before holding its pressure
           // pose. Previously a .065s filter skipped the wind-up in live play.
