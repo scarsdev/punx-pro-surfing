@@ -9,6 +9,8 @@ export function blastGesture(f:{phase:string;time:number}){
  const reentry=f.phase==='reentry'?Math.min(1,f.time/.5):0;
  return {weight:1,extension:f.phase==='pivot'?Math.min(1,.5+f.time/.2*.5):1-.6*reentry,recoil:reentry};
 }
+/** How far the hips move toward the engaged rail at the drive (m). */
+export const DRIVE_HIP_SHIFT=.22;
 export function powerCarveGesture(clip:string,time:number){
  const exit=clip==='PowerCarveExit';
  return {weight:exit?1-ramp(time,.32,.72):clip==='PowerCarve'?ramp(time,.08,.36):0,
@@ -63,7 +65,11 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   // Rearward pelvis extends the front leg while the rear knee stays loaded.
   // A low, centred seat returns only during recoil, not throughout the carve.
   // Low and loaded like the arcade carves: the seat sits deep, rising only a little on extension.
-  const seat=V(-.24-.16*extension+.20*recoil,.54+.05*extension-.08*recoil,-.08-.16*extension+.09*recoil);
+  // At the drive the legs extend and push the board out from under the body,
+  // and the hips drop toward the engaged (lower) rail: the body is the pivot,
+  // the board swings around it (Kelly Slater's Pro Surfer power turn).
+  const lowRail=-Math.sign(worldUp.z||1);
+  const seat=V(-.24-.16*extension+.20*recoil,.54+.22*extension-.08*recoil,-.08-.16*extension+.09*recoil+lowRail*DRIVE_HIP_SHIFT*extension);
   position(hips,point(hips).lerp(seat,weight));
   const hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
   const chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.38*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));

@@ -56,7 +56,7 @@ const RIDER_BALANCE=.55;
 /** Board roll at the peak of a driven turn (rad, ~110 deg: past vertical). */
 /** Between turns the rider keeps a crouched, arms-wide stance (Kelly's trim). */
 const RIDE_STANCE=.85;
-const DRIVE_ROLL=1.5; // 1.9 flipped the rider upside down on steep faces
+const DRIVE_ROLL=1.85; // top turns only: tail and feet come up above the hips
 let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
@@ -199,9 +199,12 @@ export function createSurferLab(nativeModelUrl?:string){
    // how hard the rider leans (rear arm trailing low, front arm leading).
    // One turn, one move: LOAD (deep crouch), DRIVE (thrown in, arms wide),
    // RELEASE (unwind), from the rider's actual lean (surf-turn-phase.ts).
-   const stages=turnPhase.update(bodyInput.lean,dt,!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive&&!blast);
+   // Stance, turn phases and arm styling are for riding only: never while
+   // paddling, popping up or taking off (it knelt the paddler up, arms out).
+   const riding=!!dynamic&&dynamic.aerial.phase==='grounded'&&(!dynamic.takeoff||dynamic.takeoff.phase==='riding')&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
+   const stages=turnPhase.update(bodyInput.lean,dt,riding&&!flairLive&&!blast);
    const staged=Math.max(stages.load,stages.drive,stages.release);
-   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,
+   powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&riding&&!flairLive,
     blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1});
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
@@ -536,7 +539,7 @@ export function createSurferLab(nativeModelUrl?:string){
    // in Kelly Slater's Pro Surfer): counter-roll the body about the board's
    // centreline so the torso stays near upright and the knees take the angle,
    // instead of lying flat with the board like cargo.
-   if(human&&visual==='authored'&&!wipeout.active&&(!air||!isAirborne(air))){
+   if(human&&visual==='authored'&&!wipeout.active&&(!air||!isAirborne(air))&&!waitingEntry&&(!dynamic?.takeoff||dynamic.takeoff.phase==='riding')){
     // Board hard on its rail, rider balanced above it (Kelly Slater's Pro Surfer):
     // lean the torso back toward upright from the hips; feet stay planted.
     const up=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion.clone().invert());
