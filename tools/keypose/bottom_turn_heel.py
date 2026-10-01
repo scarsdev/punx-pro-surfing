@@ -13,7 +13,7 @@ ANKLE_X=.38
 RAIL=math.radians(40)  # heel rail buried at the drive (the preview's ?rail=-40)
 WATER_N=np.array([0,math.cos(RAIL),math.sin(RAIL)])  # world up in the feet frame (heels down)
 WATER_H=-.04
-LIP=np.array([3.0,1.2,-1.0])  # the eyes: ahead along the line and up the face behind the heel side
+LIP=np.array([3.5,.6,.6])  # the eyes: along the line ahead (references look forward, head level)
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def ease(t):return t*t*(3-2*t)
 def window(t,a,b,c,d):return ease(min(1,max(0,(t-a)/(b-a))))*(1-ease(min(1,max(0,(t-c)/(d-c)))))
@@ -22,12 +22,13 @@ KEYS=[
  (0.00,[-.04,.80,.02],[ .05,1,.18],[ .1,0,1],[-.55,.95,.15],[.62,.98,.20]),
  # load: sink onto the heels, shoulders start to open toward the nose
  (0.35,[-.05,.56,-.08],[ .22,.80,.45],[ .45,0,1],[-.45,.45,-.25],[.70,.80,.25]),
- # drive: hips sit low over the heel rail while the chest stays forward over
- # the knees (torso near world-vertical with the board on its heel rail),
+ # drive (three Cloudbreak heel-side references): hips sit very low between
+ # the feet, thighs near level, chest leaning forward over the knees and open
+ # to the toes,
  # knees forward, chest open to the nose,
  # front arm leading the line, back hand down to the water by the heel rail
- (0.80,[-.02,.44,-.16],[ .32,.70,.62],[ .85,-.2,.55],[-.30,.10,-.50],[.90,.62,.22]),
- (1.80,[ .00,.43,-.16],[ .34,.69,.62],[ .85,-.2,.55],[-.20,.10,-.52],[.92,.60,.22]),
+ (0.80,[ .00,.35,-.02],[ .38,.40,.95],[ .7,-.45,1],[-.30,.10,-.50],[.90,.62,.22]),
+ (1.80,[ .02,.34,-.02],[ .40,.40,.95],[ .7,-.45,1],[-.20,.10,-.52],[.92,.60,.22]),
  # rise up the face: legs extend, arms lift
  (2.10,[ .02,.55,-.08],[ .22,.80,.45],[ .6,0,1],[-.50,.55,-.30],[.80,.85,.20]),
  (2.35,[ .02,.68,.02],[ .10,1,.12],[ .3,0,1],[-.60,.90,-.10],[.70,.95,.20]),
@@ -57,28 +58,36 @@ for f in range(T):
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
  # Knees driven forward over the toes and in toward each other, back knee more.
- lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([-.15,0,1]))
- rknee,rank=two_bone(rhip,rank,THIGH,SHIN,np.array([.6,0,1]))
+ lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
+ rknee,rank=two_bone(rhip,rank,THIGH,SHIN,np.array([.9,0,.7]))  # back knee drops in toward the front foot
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  lpole,rpole=-up*.7+side*.6-fc*.2,-up*.5-side*.8-fc*.2
- # Back palm trails on the water beside the heel rail, a little behind the
- # hips, brushing the surface (the same strum as the toe-side turn).
+ # The back shoulder drops toward the water through the drive (references: the
+ # shoulder line tilts so the straight back arm reaches the surface).
+ dropw=window(t,.35,.75,1.85,2.1);rsh=rsh-WATER_N*.16*dropw;rcol=rcol-WATER_N*.08*dropw;lsh=lsh+WATER_N*.04*dropw
+ # References (docs/references/heel-side-bottom-turn-*): back arm near straight
+ # down beside the back hip toward the tail, hand on the water by the back
+ # foot, brushing the surface (the same strum as the toe-side turn).
  g=window(t,.45,.75,1.85,2.05)
  if g>0:
   out,along=flat([-.3,0,-1]),flat([1,0,0])
-  base=rsh-WATER_N*(np.dot(rsh,WATER_N)-WATER_H-.03)+out*.30-along*.12
+  base=rsh-WATER_N*(np.dot(rsh,WATER_N)-WATER_H-.03)-along*.32+flat([0,0,1])*.14
   ph=2*math.pi*1.4*t
   wr=base+along*.05*math.sin(ph)+WATER_N*.012*(1-math.cos(2*ph))
-  hb=np.array(hb)*(1-g)+wr*g;rpole=rpole*(1-g)+(-along*.6-WATER_N*.4)*g
- fingers=n(flat([-.3,0,-1])*.5+flat([1,0,0])*.5)
+  hb=np.array(hb)*(1-g)+wr*g;rpole=rpole*(1-g)+(-along*.6+out*.4)*g
+ fingers=n(flat([-1,0,.2]))  # fingers trail toward the tail
  palms.append({'r':{'w':round(float(g),3),'dir':[round(float(c),4) for c in fingers],'normal':[round(float(-c),4) for c in WATER_N]}})
- # Front arm leads the line: elbow soft and down, hand out over the nose.
- lpole=lpole*(1-g)+(-WATER_N*.8-np.array([1,0,0])*.2)*g
+ # Front arm long and near straight at shoulder height, pointing the line:
+ # ahead along the board and out toward the toes.
+ k=window(t,.35,.7,1.9,2.2)
+ if k>0:
+  wr=lsh+n(flat([1,0,.55])+WATER_N*.05)*(UPPER+FORE)*.97
+  hf=np.array(hf)*(1-k)+wr*k;lpole=lpole*(1-k)+(-WATER_N*.7+flat([0,0,-1])*.3)*k
  surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
  hf,hb=surface(hf),surface(hb)
- lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.97)
+ lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
- frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(.4*g),3),round(float(g),3)])
+ frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(.6*k),3),round(float(g),3)])
 json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'palms':palms,'source':'key poses: heel-side bottom turn, Kelly Slater Pro Surfer backside'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
