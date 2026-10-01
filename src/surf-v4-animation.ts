@@ -61,6 +61,7 @@ const DURATIONS: Record<string, number> = {
 const TURNS: Record<string, { load: number; hold: number }> = {
   BottomTurn: { load: .9, hold: 1.8 },
   BottomTurnHeel: { load: .9, hold: 1.8 },
+  TopTurnToe: { load: .55, hold: 1.08 },
   PowerCarve: { load: 1.03, hold: 1.3 },
   TopCarve: { load: .55, hold: 1.08 },
 };
@@ -71,7 +72,11 @@ const finite = (value: number, fallback = 0) => Number.isFinite(value) ? value :
 /** Heel-side bottom turn (only when a BottomTurnHeel clip is loaded): a turn on
  * the heel rail that starts below this wave line (scoring's bottom is < 0.19). */
 const HEEL_BOTTOM_TURN_U=.21;
-const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel';
+/** Toe-side top turn (only when a TopTurnToe clip is loaded): a turn on the toe
+ * rail that starts at or above this wave line. */
+const TOE_TOP_TURN_U=.21;
+/** Key-pose turns: depth committed from the bank, played at about real speed. */
+const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel'||clip==='TopTurnToe';
 const BOTTOM_TURN_COMMIT=(bank:number)=>THREE.MathUtils.smoothstep(Math.abs(bank),.08,.28);
 const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
 
@@ -241,7 +246,11 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       // not the upright top carve. Latched for the whole turn.
       const heelBottom=rail<0&&durations.BottomTurnHeel>0&&input.power<=.35
         &&(flowWasTurning?flowTurn==='BottomTurnHeel':finite(input.u,1)<HEEL_BOTTOM_TURN_U);
-      const requested=available(rail>0?'BottomTurn':heelBottom?'BottomTurnHeel':input.power>.35
+      // A toe-rail turn started high on the face is the backside top turn /
+      // snap (folded over the toe rail), not the deep bottom-turn crouch.
+      const toeTop=rail>0&&durations.TopTurnToe>0&&input.power<=.35
+        &&(flowWasTurning?flowTurn==='TopTurnToe':finite(input.u,0)>=TOE_TOP_TURN_U);
+      const requested=available(rail>0?(toeTop?'TopTurnToe':'BottomTurn'):heelBottom?'BottomTurnHeel':input.power>.35
         ||(flowWasTurning&&flowTurn==='PowerCarve')?'PowerCarve':'TopCarve');
       // Square commits the authored power stroke even on a moderate stick arc.
       // Requiring extra compression here made wide carves mostly blend to Trim.
@@ -431,7 +440,7 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
   const root = model.getObjectByName('root');
   if (!root) throw new Error('V4 animation requires the named root bone.');
   const powerScale=(clips.find(c=>c.name==='PowerCarve')?.duration??2.2)/2.2;
-  const exits:Record<string,number>={BottomTurn:2.05,BottomTurnHeel:2.05,PowerCarve:powerScale>1.5?1.3*powerScale:1.62,TopCarve:1.45};
+  const exits:Record<string,number>={BottomTurn:2.05,BottomTurnHeel:2.05,TopTurnToe:1.45,PowerCarve:powerScale>1.5?1.3*powerScale:1.62,TopCarve:1.45};
   const playback=[...clips];
   for(const source of clips){
     const start=exits[source.name];if(start===undefined)continue;

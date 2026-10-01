@@ -272,3 +272,12 @@ test('a heel-rail turn low on the wave plays the crouched heel-side bottom turn,
  // Without the heel clip loaded (authored set), nothing changes.
  assert.equal(clock(createV4ClipController())(1,{...heel,u:.12}).clipName,'TopCarve');
 });
+
+test('a toe-rail turn started high on the face plays the backside top turn; started low it stays the bottom turn',()=>{
+ const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,TopTurnToe:2,TopTurnToeExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58};
+ const toe={lean:.5,flow:{bank:-.4,releasing:false,extension:0,push:0,recovery:'face' as const}};
+ const high=clock(createV4ClipController(durations))(1,{...toe,u:.24});
+ assert.equal(high.clipName,'TopTurnToe');assert(high.clipTime>.55,`committed from the bank (${high.clipTime.toFixed(2)} s)`);
+ assert.equal(clock(createV4ClipController(durations))(1,{...toe,u:.12}).clipName,'BottomTurn');
+ assert.equal(clock(createV4ClipController())(1,{...toe,u:.24}).clipName,'BottomTurn','authored set unchanged');
+});
