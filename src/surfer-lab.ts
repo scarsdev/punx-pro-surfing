@@ -37,6 +37,7 @@ import {createLipPierceEffect} from './surf-lip-pierce-effect';
 import {createSurfWake} from './surf-wake';
 import {createCarveSpray} from './surf-carve-spray';
 import {createSprayCurtain} from './surf-spray-curtain';
+import {createTurnPhase} from './surf-turn-phase';
 import {createSkinnedSurfer} from './surf-skin';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createHumanoidPopup} from './humanoid-popup';
@@ -72,7 +73,8 @@ export function createSurferLab(nativeModelUrl?:string){
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
  const wake=createSurfWake();root.add(wake.mesh);
  const carveSpray=createCarveSpray();root.add(carveSpray.mesh);
- const sprayCurtain=createSprayCurtain();root.add(sprayCurtain.mesh);let sprayAge=NaN;const aerialSplash=createAerialSplash();root.add(aerialSplash.mesh);const lipPierceEffect=createLipPierceEffect();root.add(lipPierceEffect.root);
+ const sprayCurtain=createSprayCurtain();root.add(sprayCurtain.mesh);
+ const turnPhase=createTurnPhase();let sprayAge=NaN;const aerialSplash=createAerialSplash();root.add(aerialSplash.mesh);const lipPierceEffect=createLipPierceEffect();root.add(lipPierceEffect.root);
  const superAirFlames=createSuperAirFlames();root.add(superAirFlames.mesh);
  const airSmoke=createAirSmoke();root.add(airSmoke.mesh);
  const superAirSlipstream=createSuperAirSlipstream();root.add(superAirSlipstream.mesh);
@@ -191,9 +193,12 @@ export function createSurferLab(nativeModelUrl?:string){
    // rotation and thrown arms, on the live carve clip and through a tail blast.
    // Bottom turns and ordinary carves get the same low, loaded stance scaled by
    // how hard the rider leans (rear arm trailing low, front arm leading).
-   const turnLoad=dynamic&&!['PowerCarve','PowerCarveExit'].includes(v4.clipName)?T.MathUtils.smoothstep(Math.abs(bodyInput.lean),.18,.6):0;
+   // One turn, one move: LOAD (deep crouch), DRIVE (thrown in, arms wide),
+   // RELEASE (unwind), from the rider's actual lean (surf-turn-phase.ts).
+   const stages=turnPhase.update(bodyInput.lean,dt,!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive&&!blast);
+   const staged=Math.max(stages.load,stages.drive,stages.release);
    powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,
-    blast?blastGesture(dynamic!.tailFlair):turnLoad>0?{weight:.85*turnLoad,extension:.35*turnLoad,recoil:0}:undefined);
+    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,staged*1.1),extension:stages.drive,recoil:stages.release}:undefined);
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
@@ -360,7 +365,7 @@ export function createSurferLab(nativeModelUrl?:string){
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
   },
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
-  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
+  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
   get boardOrientation(){return boardGroup.quaternion;},
   get finishActor(){return human?.root;},
   get aerialLaunchTilt(){return authoredTilt.toArray() as [number,number,number,number];},
@@ -525,14 +530,18 @@ export function createSurferLab(nativeModelUrl?:string){
     // Board hard on its rail, rider balanced above it (Kelly Slater's Pro Surfer):
     // lean the torso back toward upright from the hips; feet stay planted.
     const up=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion.clone().invert());
-    const roll=Math.atan2(up.z,up.y),balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE,-.7,.7);
+    const roll=Math.atan2(up.z,up.y),drive=turnPhase.weights.drive,release=turnPhase.weights.release;
+    // Counter-balance the rail, except at the drive, where the torso is thrown into the turn.
+    const balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-.75*drive)-(Math.abs(roll)>.1?Math.sign(roll)*.24*drive:0),-.7,.7);
+    const unwind=turnPhase.dir*.42*release;
     const spine=human.model.getObjectByName('spine_01');
-    if(spine&&spine.parent&&Math.abs(balance)>1e-4){
+    if(spine&&spine.parent&&(Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);
      const axis=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion).normalize();
      const parentQ=spine.parent.getWorldQuaternion(new T.Quaternion());
-     const delta=new T.Quaternion().setFromAxisAngle(axis,balance);
+     // Release: shoulders unwind toward the exit, about the board's up axis.
+     const delta=new T.Quaternion().setFromAxisAngle(axis,balance).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion).normalize(),unwind));
      spine.quaternion.copy(parentQ.clone().invert().multiply(delta).multiply(parentQ).multiply(spine.quaternion));
     }
    }
@@ -584,7 +593,9 @@ export function createSurferLab(nativeModelUrl?:string){
     if(grounded&&motion){
      const tangent=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);
      const point=new T.Vector3(BOARD.tail+.2,0,0).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
-     const emit={point,tangent,normal:c.normal,side:Math.abs(bank)>.035?Math.sign(bank):0,speed:motion.speed,load:Math.abs(bank)<.1&&!blastW?load*.35:load};
+     // The spray bursts with the drive, so effort and spray read as one action.
+     const burst=1+1.1*turnPhase.weights.drive;
+     const emit={point,tangent,normal:c.normal,side:Math.abs(bank)>.035?Math.sign(bank):0,speed:motion.speed,load:(Math.abs(bank)<.1&&!blastW?load*.35:load)*burst};
      carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}
    }
