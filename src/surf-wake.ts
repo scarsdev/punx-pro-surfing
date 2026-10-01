@@ -9,6 +9,8 @@ import {createSurfSprayMaterial,sizeSurfSpray} from './surf-spray-material';
 import {createRailSprayCurls} from './surf-rail-curls';
 const CAPACITY=128,DROPS=144,JETS=576;
 const WAKE_INTENSITY=.5;
+/** Seconds until a wake trail has faded to nothing. */
+export const WAKE_LIFE=3;
 export let LEGACY_SPRAY=false;
 /** Tests of the old analytic droplets can switch them back on. */
 export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
@@ -137,7 +139,7 @@ export function createSurfWake(){
    // board-length gap at speed before the wake became readable.
    const ends=T.MathUtils.smoothstep(h.age-path[0].age,0,.16)*T.MathUtils.smoothstep(age,0,.025);
    const lipFade=1-T.MathUtils.smoothstep(h.u,.245,.275); // the trail never wraps over the folding lip
-   const fade=Math.max(0,1-age/5.2)*lipFade,foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);alphas[i*2]=alphas[i*2+1]=foamStrength;
+   const fade=Math.max(0,1-age/WAKE_LIFE)*lipFade,foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);alphas[i*2]=alphas[i*2+1]=foamStrength;
    // The rail roots a compact, curled sheet; the crest rolls outward and
    // slightly back instead of stretching into a triangular billboard.
    const plumeLoad=T.MathUtils.smoothstep(load,.05,.6),plumeFade=Math.pow(Math.max(0,1-age/1.25),1.1);

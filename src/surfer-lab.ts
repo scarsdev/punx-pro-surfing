@@ -66,7 +66,7 @@ function carveTrackFrame(stage:string,time:number):TrackFrame|undefined{
 /** Board roll at the peak of a driven turn (rad, ~110 deg: past vertical). */
 /** Between turns the rider keeps a crouched, arms-wide stance (Kelly's trim). */
 const RIDE_STANCE=.85;
-const DRIVE_ROLL=1.85; // top turns only: tail and feet come up above the hips
+const DRIVE_ROLL=1.3; // top turns only: tail and feet come up above the hips
 let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
@@ -215,7 +215,7 @@ export function createSurferLab(nativeModelUrl?:string){
    const stages=turnPhase.update(bodyInput.lean,dt,riding&&!flairLive&&!blast);
    const staged=Math.max(stages.load,stages.drive,stages.release);
    powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&riding&&!flairLive,
-    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1},
+    blast&&dynamic!.tailFlair.mode==='snap'?{weight:RIDE_STANCE,extension:0,recoil:1}:blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1},
     !blast&&staged>.02?carveTrackFrame(turnPhase.stage,turnPhase.time):undefined);
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
@@ -557,16 +557,23 @@ export function createSurferLab(nativeModelUrl?:string){
     const roll=Math.atan2(up.z,up.y),drive=turnPhase.weights.drive,release=turnPhase.weights.release;
     // Counter-balance the rail, except at the drive, where the torso is thrown into the turn.
     // At the drive the rider hangs back with the board (no upright counter-balance).
-    const balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
+    // In a snap/blast the board whips across a near-vertical face: hold the
+    // rider fully upright over it (he was lying flat on the board).
+    const snapping=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='blast');
+    const balance=snapping?0
+     :T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
     const unwind=turnPhase.dir*.42*release;
     const spine=human.model.getObjectByName('spine_01');
-    if(spine&&spine.parent&&(Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
+    if(spine&&spine.parent&&(snapping||Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);
      const axis=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion).normalize();
      const parentQ=spine.parent.getWorldQuaternion(new T.Quaternion());
      // Release: shoulders unwind toward the exit, about the board's up axis.
-     const delta=new T.Quaternion().setFromAxisAngle(axis,balance).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion).normalize(),unwind));
+     // Snap: whatever way the board lies on the face (rolled or pitched nose-up),
+     // bend the torso 80% of the way back to world-up so he stands over it.
+     const boardUp=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion);
+     const delta=snapping?new T.Quaternion().slerp(new T.Quaternion().setFromUnitVectors(boardUp,new T.Vector3(0,1,0)),.8):new T.Quaternion().setFromAxisAngle(axis,balance).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion).normalize(),unwind));
      spine.quaternion.copy(parentQ.clone().invert().multiply(delta).multiply(parentQ).multiply(spine.quaternion));
     }
    }

@@ -80,15 +80,26 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   const front=chains.find(c=>c.side==='l')!,back=chains.find(c=>c.side==='r')!;
   const sx=front.ankle.clone().sub(back.ankle);sx.addScaledVector(worldUp,-sx.dot(worldUp)).normalize();
   const sz=new T.Vector3().crossVectors(sx,worldUp).normalize();if(sz.dot(toeRest)<0)sz.negate();
-  const stance=(v:number[])=>sx.clone().multiplyScalar(v[0]).addScaledVector(worldUp,v[1]).addScaledVector(sz,v[2]);
+  // The take leans toward the toes; on a heelside turn (engaged rail on the
+  // heel side) mirror it across the stance so the body leans into that rail.
+  const toward=Math.sign(sz.z||1)===lowRail?1:-1;
+  const stance=(v:number[])=>sx.clone().multiplyScalar(v[0]).addScaledVector(worldUp,v[1]).addScaledVector(sz,v[2]*toward);
   const legLength=front.hip.distanceTo(front.knee)+front.knee.distanceTo(front.ankle);
   const seat=track?front.ankle.clone().add(back.ankle).multiplyScalar(.5).addScaledVector(stance(track[0]),legLength):V(-.24-.16*extension+.20*recoil,.54+.22*extension-.08*recoil,-.08-.16*extension+.09*recoil+lowRail*DRIVE_HIP_SHIFT*extension);
+  // The body always stays on the deck side: hips at least half a leg above the
+  // deck (local +y), whatever the generated/gravity-referenced pose asks for.
+  {const mid=front.ankle.clone().add(back.ankle).multiplyScalar(.5),lift=seat.y-mid.y,min=.5*legLength;if(lift<min)seat.y=mid.y+min;
+   // ...and never further than ~0.4 leg lengths out over a rail.
+   const side=seat.z-mid.z,max=.4*legLength;if(Math.abs(side)>max)seat.z=mid.z+Math.sign(side)*max;}
   position(hips,point(hips).lerp(seat,weight));
   let hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
   let chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.38*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));
   if(track){
    // Torso: rotate the rest torso frame (chest up, shoulder line) onto the track's.
-   const ty=stance(track[1]).normalize(),tx=stance(track[2]);tx.addScaledVector(ty,-tx.dot(ty)).normalize();
+   const ty=stance(track[1]).normalize();
+   // Torso within 65 deg of the deck normal: never folded flat onto or under the board.
+   {const up=V(0,1,0),a=ty.angleTo(up),max=65*Math.PI/180;if(a>max){const axis=new T.Vector3().crossVectors(up,ty).normalize();if(axis.lengthSq()>1e-6)ty.copy(up).applyAxisAngle(axis,max);}}
+   const tx=stance(track[2]);tx.addScaledVector(ty,-tx.dot(ty)).normalize();
    const target=new T.Matrix4().makeBasis(tx,ty,new T.Vector3().crossVectors(tx,ty));
    chestQ=new T.Quaternion().setFromRotationMatrix(target.multiply(restTorso.clone().invert()));
    hipQ=new T.Quaternion().slerp(chestQ,.45);

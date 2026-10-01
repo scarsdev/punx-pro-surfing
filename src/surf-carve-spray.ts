@@ -51,7 +51,7 @@ export function createCarveSpray(){
   vel[i*3]=v.x;vel[i*3+1]=v.y;vel[i*3+2]=v.z;
   age[i]=(1-fraction)*dt;life[i]=(mist?.55:.5)+load*(mist?.25:.3)+r4*.25;
   // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
-  size[i]=mist?.09+.06*r1:.06+.07*r1;mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
+  size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clippingmistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,
