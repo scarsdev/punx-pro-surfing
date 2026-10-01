@@ -49,6 +49,9 @@ import {captureMotionRequested,loadCaptureClips,mergeCaptureClips} from './captu
 import {createV4DrivePose} from './surf-v4-drive-pose';
 import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
+/** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
+const RIDER_BALANCE=.55;
+let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
 import {createAirTrickPose,airTrickPoseAmount} from './surf-air-trick-pose';
@@ -139,6 +142,7 @@ export function createSurferLab(nativeModelUrl?:string){
  function animateBody(motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
   tailStallPose?.restore();lipPiercePose?.restore();
   if(!enabled)return;
+  if(spineBalance){spineBalance.bone.quaternion.copy(spineBalance.q);spineBalance=undefined;}
   flairPose?.restore();powerCarvePose?.restore();
   turnGaze?.restore();if(wipeout.active)turnGaze?.clear();
   armDragPose?.restore();
@@ -511,6 +515,25 @@ export function createSurferLab(nativeModelUrl?:string){
     position.lerp(flairFrame.position,flair.weight);
    }
    boardGroup.position.copy(position);
+   // The board goes hard onto its rail while the rider balances above it (as
+   // in Kelly Slater's Pro Surfer): counter-roll the body about the board's
+   // centreline so the torso stays near upright and the knees take the angle,
+   // instead of lying flat with the board like cargo.
+   if(human&&visual==='authored'&&!wipeout.active&&(!air||!isAirborne(air))){
+    // Board hard on its rail, rider balanced above it (Kelly Slater's Pro Surfer):
+    // lean the torso back toward upright from the hips; feet stay planted.
+    const up=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion.clone().invert());
+    const roll=Math.atan2(up.z,up.y),balance=T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE,-.7,.7);
+    const spine=human.model.getObjectByName('spine_01');
+    if(spine&&spine.parent&&Math.abs(balance)>1e-4){
+     spineBalance={bone:spine,q:spine.quaternion.clone()};
+     human.root.updateWorldMatrix(true,true);
+     const axis=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion).normalize();
+     const parentQ=spine.parent.getWorldQuaternion(new T.Quaternion());
+     const delta=new T.Quaternion().setFromAxisAngle(axis,balance);
+     spine.quaternion.copy(parentQ.clone().invert().multiply(delta).multiply(parentQ).multiply(spine.quaternion));
+    }
+   }
    boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
    if(air&&isAirborne(air)){
     position.fromArray(air.position);boardGroup.position.copy(position);boardGroup.quaternion.fromArray(air.orientation);
