@@ -5,15 +5,20 @@ import * as T from 'three';
  * procedural body overlays are skipped so the captured motion is what you see;
  * foot contact, grabs and air poses still apply. */
 export const CAPTURE_CLIPS_URL='/assets/surfer-capture/clips.json';
+/** ?motion=kimodo: clips generated with NVIDIA Kimodo and retargeted the same way (tools/kimodo). */
+export const KIMODO_CLIPS_URL='/assets/surfer-kimodo/clips.json';
 export function captureMotionRequested(search:string=typeof location!=='undefined'?location.search:''){
- return new URLSearchParams(search).get('motion')==='capture';
+ const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo';
+}
+export function captureClipsUrl(search:string=typeof location!=='undefined'?location.search:''){
+ return new URLSearchParams(search).get('motion')==='kimodo'?KIMODO_CLIPS_URL:CAPTURE_CLIPS_URL;
 }
 export function parseCaptureClips(data:unknown):T.AnimationClip[]{
  const clips=(data as {clips?:unknown[]})?.clips;
  if(!Array.isArray(clips))throw new Error('Capture clip file has no clips array');
  return clips.map(c=>T.AnimationClip.parse(c as Parameters<typeof T.AnimationClip.parse>[0]));
 }
-export async function loadCaptureClips(url=CAPTURE_CLIPS_URL){
+export async function loadCaptureClips(url=captureClipsUrl()){
  const response=await fetch(url);if(!response.ok)throw new Error(`Capture clips ${response.status} at ${url}`);
  return parseCaptureClips(await response.json());
 }

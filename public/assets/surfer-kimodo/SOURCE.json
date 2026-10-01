@@ -1,0 +1,4 @@
+{"source":"NVIDIA Kimodo (kimodo.cpp Metal build from the biblical project), take bt_s19, frames 36-84; tools/kimodo/to_capture.py then tools/mocap/bake.ts (levelFeet).",
+ "prompt":"A person stands sideways with feet wide apart and planted, like riding a surfboard, and never moves their feet. They sink into a very deep squat and lean their whole body far to one side, back arm swinging high behind them and front hand reaching down low to the ground, then push up and extend the legs while staying in place.",
+ "clips":[{"name":"BottomTurn","frames":49,"duration":1.6,"maxPerFrameRotationDeg":9.1}],
+ "use":"?motion=kimodo"}
