@@ -29,3 +29,19 @@ test('tight pace draws its turns no wider than classic, with no steering assist'
  }
  setRidePace('classic');assert.equal(RIDE_PACE.name,'classic');
 });
+
+test('projection: release the rail climbing out of a bottom turn and the board finishes turning up, then meets the lip near 12 o\'clock, never past it',()=>{
+ setRidePace('tight');
+ for(const releaseAt of [.8,1,1.2])for(const speed of [12,15]){
+  const m=startDynamicRide(t,s),h=-1.45;Object.assign(m,{u:.13,heading:h,course:h,speed,velocityAlong:speed*Math.cos(h),velocityAcross:speed*Math.sin(h)});
+  let held=true,atLip=NaN;
+  for(let i=0;i<360&&!m.reason&&Number.isNaN(atLip);i++){if(held&&m.heading>releaseAt)held=false;stepDynamicRide(m,held?1:0,1/120,t+m.age,s);if(m.u>=.24)atLip=m.heading;}
+  assert(atLip<Math.PI/2,`released at ${releaseAt} rad: met the lip at ${(atLip*180/Math.PI).toFixed(0)}deg (past vertical)`);
+  assert(atLip>1.2,`released at ${releaseAt} rad: met the lip at only ${(atLip*180/Math.PI).toFixed(0)}deg (an early release still climbs)`);
+ }
+ // Holding the rail still turns as far as the rider wants.
+ const m=startDynamicRide(t,s),h=-1.45;Object.assign(m,{u:.13,heading:h,course:h,speed:12,velocityAlong:12*Math.cos(h),velocityAcross:12*Math.sin(h)});
+ let maxH=-9;for(let i=0;i<240&&!m.reason;i++){stepDynamicRide(m,1,1/120,t+m.age,s);maxH=Math.max(maxH,m.heading);}
+ assert(maxH>2.5,`held rail turned to ${maxH.toFixed(2)} rad`);
+ setRidePace('classic');
+});

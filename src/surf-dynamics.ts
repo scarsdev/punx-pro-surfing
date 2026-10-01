@@ -29,7 +29,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;misalignmentTime:number;powerCarry:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -177,6 +177,10 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // sideways earns none. Let it persist through the opposite-rail bottom arc.
  const loadedCarve=m.power>.65&&Math.abs(m.bank)>.08&&vf>5&&Math.abs(vs)<vf*.3;
  m.powerCarry=clamp(m.powerCarry+dt*(loadedCarve?1.5:-.08),0,1);
+ // A loaded bottom turn (rail on, low on the face, planing) stores projection;
+ // it is spent over ~1 s once the rail is released.
+ const bottomLoad=grounded&&m.u<.2&&Math.abs(rail)>.4&&vf>5;
+ m.projection=clamp((m.projection??0)+dt*(bottomLoad?2.5:-.9),0,1);
  // Square carries a visibly committed bank while the water force follows the
  // finite-radius line; sustained pressure may therefore return barrelward.
  const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
@@ -204,6 +208,21 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // it sweeps round at a strong, readable pace rather than whipping. Only its
  // rate eases; how far round and where it goes stay the rider's.
  if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
+ // Projection: let go of the rail climbing out of a bottom turn and the board
+ // finishes turning up into the climb, then the fins hold it on its line near
+ // 12 o'clock instead of drifting on round past it toward the lip.
+ // Holding the rail still turns as far as the rider wants.
+ const climbing=grounded&&!m.barrel.inside&&m.tailFlair.phase==='idle'&&!m.lipCarve.active&&m.velocityAcross>0&&m.u<PROJECTION_U;
+ if(climbing&&(m.projection??0)>0){
+  // The fins track the board along its own line (heading follows the travel
+  // direction as gravity bends it), shedding the turn's leftover yaw.
+  // Only as the board nears straight up the face (12 o'clock) or swings past
+  // it: an early release still finishes turning up into the climb.
+  const toVertical=Math.atan2(Math.sin(m.heading-Math.PI/2),Math.cos(m.heading-Math.PI/2));
+  const near=m.yawRate*toVertical>0?1:clamp((PROJECTION_ZONE-Math.abs(toVertical))/(PROJECTION_ZONE-.1),0,1);
+  const w=(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*near;
+  m.yawRate+=(headingError*6-m.yawRate)*(1-Math.exp(-PROJECTION_TRACK*w*dt));
+ }
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
  const side=forces.across*board.rail*(1+.8*snap);
@@ -255,6 +274,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1);
   m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
  }
+ // Projection drive: the released bottom turn's stored load sends the board
+ // up the face with speed for the lip (any pace; only out of a real bottom turn).
+ if(grounded&&!m.barrel.inside&&m.tailFlair.phase==='idle'&&m.velocityAcross>0&&m.u<PROJECTION_U&&vf>5&&(m.projection??0)>0){
+  const push=PROJECTION_DRIVE*(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*clamp(m.velocityAcross/Math.max(1,m.speed)/.4,0,1)*clamp((RIDE_PACE.cruise+4-vf)/3,0,1);
+  m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
+ }
  const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);
  m.velocityAlong=braked.along;m.velocityAcross=braked.across;
  stepBarrelTrim(m,dt,time,s,rail,alongBefore,c.along.x,c.across.x,tx,faceScale,
@@ -303,6 +328,13 @@ export const POWER_CARVE_SWEEP=3.5;
 export const SNAP_U=.255;
 /** Up-face drive (m/s^2) from a committed bottom turn in the tight pace. */
 export const BOTTOM_PROJECTION=4;
+/** Projection out of a bottom turn: below this face height, climbing with the
+ * rail released, yaw decays at this rate (1/s) as the fins track straight. */
+export const PROJECTION_U=.26,PROJECTION_TRACK=24,
+ /** Within this angle (rad) of straight up the face, the released board stops turning. */
+ PROJECTION_ZONE=.45,
+ /** Drive (m/s^2) along the board while it projects up the face, up to cruise+4 m/s. */
+ PROJECTION_DRIVE=4;
 export const LIP_CARRY_TURN=3.2,LIP_CARRY_BLEED=.35;
 export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  m.recovery=m.u>.255?'lip':m.u<.12?'flats':'face';
