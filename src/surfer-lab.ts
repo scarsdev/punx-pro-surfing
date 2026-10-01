@@ -630,8 +630,9 @@ export function createSurferLab(nativeModelUrl?:string){
     if(grounded&&motion){
      const tangent=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);
      const point=new T.Vector3(BOARD.tail+.2,0,0).applyQuaternion(boardGroup.quaternion).add(boardGroup.position);
-     // The spray bursts with the drive, so effort and spray read as one action.
-     const burst=1+1.1*turnPhase.weights.drive;
+     // Spray carries the whole turn (load, drive, release) and peaks with the
+     // drive, so the rider's effort reads in the water right through the arc.
+     const tw=turnPhase.weights,burst=1+1.1*Math.max(tw.drive,.75*tw.load,.85*tw.release);
      const emit={point,tangent,normal:c.normal,side:Math.abs(bank)>.035?Math.sign(bank):0,speed:motion.speed,load:(Math.abs(bank)<.1&&!blastW?load*.35:load)*burst};
      carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}

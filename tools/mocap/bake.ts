@@ -32,8 +32,8 @@ for(const seg of segments){
    for(const [k,v] of dst){const s=src.get(k)!;v.p.lerp(s.p,w);v.q.slerp(s.q,w);}}
  }
  const c=posesToClip(seg.name,poses,capture.fps);out.push(c);
- let maxStep=0;for(let i=1;i<poses.length;i++)for(const [k,v] of poses[i])maxStep=Math.max(maxStep,v.q.angleTo(poses[i-1].get(k)!.q));
- report.push({name:seg.name,frames:poses.length,duration:+c.duration.toFixed(3),captureLegMetres:+leg.toFixed(3),maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),mirror:!!seg.mirror,levelFeet:!!seg.levelFeet});
+ let maxStep=0,worst='';for(let i=1;i<poses.length;i++)for(const [k,v] of poses[i]){const a=v.q.angleTo(poses[i-1].get(k)!.q);if(a>maxStep){maxStep=a;worst=`${k} @${i}`;}}
+ report.push({name:seg.name,frames:poses.length,duration:+c.duration.toFixed(3),captureLegMetres:+leg.toFixed(3),maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),worstStep:worst,mirror:!!seg.mirror,levelFeet:!!seg.levelFeet});
 }
 writeFileSync(outDir+'/clips.json',JSON.stringify({clips:out.map(c=>T.AnimationClip.toJSON(c))}));
 writeFileSync(outDir+'/report.json',JSON.stringify(report,null,2));

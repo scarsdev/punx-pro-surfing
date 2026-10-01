@@ -10,15 +10,17 @@ scene.add(new T.HemisphereLight(0xdfefff,0x334,2.2));const sun=new T.Directional
 const grid=new T.GridHelper(8,16,0x557,0x334);scene.add(grid);
 const camera=new T.PerspectiveCamera(35,innerWidth/innerHeight,.1,50);
 const view=q.get('view')??'front';
-if(view==='side')camera.position.set(6.5,1.2,0);else camera.position.set(0,1.3,6.5);camera.lookAt(0,.9,0);
+if(view==='side')camera.position.set(6.5,1.2,0);else if(view==='ref'){camera.position.set(5.2,.9,3.6);}else camera.position.set(0,1.3,6.5);camera.lookAt(0,view==='ref'?.5:.9,0);
+// ?rail=deg tilts both boards (and riders) onto the toe rail, as in a turn.
+const railTilt=Number(q.get('rail')??0)*Math.PI/180;
 const loader=new GLTFLoader();
 const gltf=await loader.loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.gltf');
 const authoredPack=await loader.loadAsync('/assets/surfer-v4/surfer-study.glb');
 const data=await (await fetch(q.get('clips')!)).json();
 const captured=data.clips.map((c:any)=>T.AnimationClip.parse(c));
-const make=(x:number)=>{const m=clone(gltf.scene);m.position.x=x;scene.add(m);return m;};
+const make=(x:number)=>{const g=new T.Group();g.position.x=x;g.rotation.x=railTilt;const m=clone(gltf.scene);g.add(m);scene.add(g);return m;};
 const left=make(-1.1),right=make(1.1);
-const board=(x:number)=>{const b=new T.Mesh(new T.BoxGeometry(1.9,.06,.5),new T.MeshStandardMaterial({color:0xe8e2d0}));b.position.set(x,.03,0);scene.add(b);};board(-1.1);board(1.1);
+const board=(x:number)=>{const b=new T.Mesh(new T.BoxGeometry(1.9,.06,.5),new T.MeshStandardMaterial({color:0xe8e2d0}));b.position.set(x,.03,0);b.rotation.x=railTilt;scene.add(b);};board(-1.1);board(1.1);
 const clipName=q.get('clip')??captured[0].name,authoredName=q.get('authored')??'Trim';
 const capClip=captured.find((c:T.AnimationClip)=>c.name===clipName)??captured[0];
 const autClip=authoredPack.animations.find(c=>c.name===authoredName)!;
