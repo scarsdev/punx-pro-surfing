@@ -54,7 +54,9 @@ import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
 const RIDER_BALANCE=.55;
 /** Board roll at the peak of a driven turn (rad, ~110 deg: past vertical). */
-const DRIVE_ROLL=1.9;
+/** Between turns the rider keeps a crouched, arms-wide stance (Kelly's trim). */
+const RIDE_STANCE=.85;
+const DRIVE_ROLL=1.5; // 1.9 flipped the rider upside down on steep faces
 let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
@@ -200,7 +202,7 @@ export function createSurferLab(nativeModelUrl?:string){
    const stages=turnPhase.update(bodyInput.lean,dt,!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive&&!blast);
    const staged=Math.max(stages.load,stages.drive,stages.release);
    powerCarvePose?.update(dt,v4.clipName,v4.poseTime,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&!flairLive,
-    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,staged*1.1),extension:stages.drive,recoil:stages.release}:undefined);
+    blast?blastGesture(dynamic!.tailFlair):staged>.02?{weight:Math.min(1,Math.max(staged*1.1,RIDE_STANCE)),extension:stages.drive,recoil:Math.max(stages.release,RIDE_STANCE*(1-stages.drive))}:{weight:RIDE_STANCE,extension:0,recoil:1});
    const flairFootAdvance=dynamic&&flairLive?.1524*dynamic.tailFlair.weight:0;
    // Fit the soles first: the backside pelvis/leg reach solve must preserve
    // the real deck targets, not the old wider source-clip ankle positions.
@@ -239,8 +241,10 @@ export function createSurferLab(nativeModelUrl?:string){
     // Drive: torque the board past vertical (~110 deg) the way the turn is going,
     // tail and back foot above the head, as in Kelly Slater's Pro Surfer.
     {const d=turnPhase.weights.drive*Math.max(T.MathUtils.smoothstep(Math.abs(bodyInput.lean),.3,.6),T.MathUtils.clamp(bodyInput.power??0,0,1));
-     if(d>.01&&!blast){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');const s=Math.sign(e.x||turnPhase.dir||1);e.x=T.MathUtils.lerp(e.x,s*DRIVE_ROLL,d);authoredTilt.setFromEuler(e);}}
-    if(blast&&dynamic!.tailFlair.mode==='blast')authoredTilt.slerp(new T.Quaternion(),.75*dynamic!.tailFlair.weight);}
+     // Past-vertical roll is a top-turn move; bottom turns stay around 50 deg.
+     const peak=T.MathUtils.lerp(.9,DRIVE_ROLL,T.MathUtils.smoothstep(motion?.u??0,.18,.24));
+     if(d>.01&&!blast){const e=new T.Euler().setFromQuaternion(authoredTilt,'YXZ');const s=Math.sign(e.x||turnPhase.dir||1);e.x=T.MathUtils.lerp(e.x,s*peak,d);authoredTilt.setFromEuler(e);}}
+    if(blast)authoredTilt.slerp(new T.Quaternion(),(dynamic!.tailFlair.mode==="blast"?.75:.7)*dynamic!.tailFlair.weight);}
    lipPiercePose?.update(dynamic?.aerial.pierceLip&&['flight','landing'].includes(dynamic.aerial.phase)?dynamic.aerial.pierceTime:null);
    // Reflect board inclination with the body's natural/goofy frame. Heading is
    // supplied by the ride solver; the animation's Y twist was removed upstream.

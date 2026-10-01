@@ -53,6 +53,9 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   }
   Object.assign(metrics,{weight,extension,recoil,maxFootError:0});if(weight===0)return metrics;
   root.updateWorldMatrix(true,true);inverse.copy(root.matrixWorld).invert();
+  // Gravity across the board only (its rail roll); ignoring nose/tail pitch keeps
+  // both displayed stances (a mirrored board) anatomically identical.
+  const worldUp=V(0,1,0).transformDirection(inverse);worldUp.x=0;if(worldUp.lengthSq()<1e-6)worldUp.set(0,1,0);worldUp.normalize();
   for(const b of bones)saved.set(b,{p:b.position.clone(),q:b.quaternion.clone()});
   const base=new Map(bones.map(b=>[b,orientation(b)]));
   const chains=limbs.map(l=>({...l,ankle:point(l.foot),knee:point(l.calf),hip:point(l.thigh),shoulder:point(l.upper),elbow:point(l.lower),wrist:point(l.hand)}));
@@ -63,7 +66,7 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
   const seat=V(-.24-.16*extension+.20*recoil,.54+.05*extension-.08*recoil,-.08-.16*extension+.09*recoil);
   position(hips,point(hips).lerp(seat,weight));
   const hipQ=new T.Quaternion().setFromEuler(new T.Euler(.08,.25+.12*extension,-.04,'YXZ'));
-  const chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.12*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));
+  const chestQ=new T.Quaternion().setFromEuler(new T.Euler(.08+.38*recoil,.58+.30*extension,.12*extension-.16*recoil,'YXZ'));
   const pose=(n:string,q:T.Quaternion)=>orient(get(n).bone,base.get(get(n).bone)!.clone().slerp(q.clone().multiply(get(n).q),weight));
   pose('pelvis',hipQ);
   ['spine_01','spine_02','spine_03'].forEach((n,i)=>pose(n,hipQ.clone().slerp(chestQ,(i+1)/3)));
@@ -94,8 +97,14 @@ export function createPowerCarvePose(rig:Pick<ReturnType<typeof createHumanoidPo
    // Kelly Slater's Pro Surfer drive: the back arm goes straight up above the
    // head, the front arm reaches out to the side and down toward the water.
    const shoulder=point(c.upper),offset=front?V(.28+.06*extension,.04-.30*extension,.14+.12*extension):V(-.20+.12*extension,-.20+.68*extension,-.22+.16*extension);
-   offset.lerp(front?V(.26,-.16,.24):V(-.22,-.12,.27),recoil);
-   const target=c.wrist.clone().lerp(shoulder.clone().add(offset.setLength(.48)),weight);
+   // Release/trim: Kelly's wide 'W' - hands out at about shoulder height, elbows bent.
+   offset.lerp(front?V(.30,-.04,.26):V(-.30,-.04,.26),recoil);
+   // These read in the real world (back arm to the sky, the W at shoulder
+   // height), so express them in a gravity frame, not the railed board's frame.
+   const gUp=worldUp,gNose=V(1,0,0).addScaledVector(gUp,-gUp.x);if(gNose.lengthSq()<1e-6)gNose.set(0,0,1);gNose.normalize();
+   const gSide=new T.Vector3().crossVectors(gNose,gUp).normalize();if(gSide.z<0)gSide.negate();
+   const gravityOffset=gNose.multiplyScalar(offset.x).addScaledVector(gUp,offset.y).addScaledVector(gSide,offset.z);
+   const target=c.wrist.clone().lerp(shoulder.clone().add(gravityOffset.setLength(.56-.06*recoil)),weight);
    const lengthA=c.shoulder.distanceTo(c.elbow),lengthB=c.elbow.distanceTo(c.wrist),reach=target.clone().sub(shoulder);
    if(reach.length()>(lengthA+lengthB)*.97)target.copy(shoulder).add(reach.setLength((lengthA+lengthB)*.97));
    const armPole=c.elbow.clone().sub(c.shoulder).normalize().lerp(front?V(.2,-.5,.6):V(-.25,-.5,.6),weight);
