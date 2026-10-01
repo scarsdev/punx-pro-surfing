@@ -8,6 +8,10 @@ import numpy as np
 FPS=30
 THIGH,SHIN,UPPER,FORE=.44,.43,.29,.27
 ANKLE_X=.38        # half the game's stance gap
+RAIL=math.radians(40)  # toe rail buried at the drive (the preview's ?rail=40)
+WATER_N=np.array([0,math.cos(RAIL),-math.sin(RAIL)])  # world up, seen in the feet frame
+WATER_H=-.04       # water height along WATER_N at the buried rail
+def window(t,a,b,c,d):return ease(min(1,max(0,(t-a)/(b-a))))*(1-ease(min(1,max(0,(t-c)/(d-c)))))
 LIP=np.array([1.6,2.6,3.2])  # where the eyes stay: the lip up the face ahead, toe side
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 # Key poses: time (s), pelvis, torso direction (hips->neck), facing (chest front), back hand, front hand (wrist targets).
@@ -20,8 +24,8 @@ KEYS=[
  # rail, chest to the toes, rear arm locked straight with the palm gliding along
  # the face (target past arm's reach so the elbow locks; it slides forward through
  # the turn), front arm tucked beside the body bent at the elbow
- (0.80,[ .02,.42,.18],[ .74,.56,.36],[ .55,.05,.85],[-.15,-.06,1.05],[.32,.52,.36]),
- (1.10,[ .04,.40,.20],[ .76,.54,.36],[ .55,.05,.85],[ .30,-.06,1.10],[.34,.52,.38]),
+ (0.80,[ .02,.38,.18],[ .74,.50,.40],[ .55,.05,.85],[-.15,-.06,1.05],[.32,.52,.36]),
+ (1.10,[ .04,.36,.20],[ .76,.48,.40],[ .55,.05,.85],[ .30,-.06,1.10],[.34,.52,.38]),
  # 1.40 rise and drive up the face: legs extend, back arm swings up (Kelly), front arm low forward
  (1.25,[ .03,.52,.22],[ .25,.70,.60],[ .35,0,1],[-.40,.40,.75],[.40,.56,.40]),
  (1.55,[ .02,.66,.14],[ .12,.92,.36],[ .2,0,1],[-.70,1.40,.10],[.42,.74,.36]),
@@ -39,7 +43,7 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  a=(l1*l1+dist*dist-l2*l2)/(2*l1*dist);a=max(-1,min(1,a))
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
-frames=[]
+frames=[];hands=[]
 T=int(KEYS[-1][0]*FPS)+1
 for f in range(T):
  pel,tor,face,hb,hf=sample(f/FPS);up=n(tor);fc=n(face-up*np.dot(face,up))
@@ -57,9 +61,28 @@ for f in range(T):
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hand targets are relative to the feet frame (hb back/right hand, hf front/left hand).
  # Elbow poles ride with the chest (down and out to each side) so they never swing through the arm.
- lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,-up*.7+side*.6-fc*.2,.985)
- rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,-up*.5-side*.8-fc*.2,.985)  # locked, with the bend the retargeter needs to read the elbow
+ t=f/FPS;lpole,rpole=-up*.7+side*.6-fc*.2,-up*.5-side*.8-fc*.2
+ # Front arm tucked softly beside the body: upper arm hanging by the ribs, elbow
+ # bent, forearm loose and level toward the nose, hand relaxed clear of the water.
+ k=window(t,.25,.6,1.35,1.75)
+ if k>0:
+  X=np.array([1,0,0]);el=lsh+n(-WATER_N*.6+side*.5-X*.3)*UPPER  # elbow soft, out by the ribs
+  wr=el+n(X*.8-WATER_N*.15+side*.15)*FORE                       # forearm loose toward the nose
+  wr=wr+WATER_N*max(0,WATER_H+.10-np.dot(wr,WATER_N))  # never dips in
+  hf=np.array(hf)*(1-k)+wr*k;lpole=lpole*(1-k)+(el-(lsh+wr)/2)*k*4
+ # Deep in the turn the trailing forearm lies on the water, elbow to open palm,
+ # gliding across the face: elbow on the surface below and behind the shoulder,
+ # forearm reaching out across the water toward the toes and a little forward
+ # (the reference's hand on the water out by the head).
+ g=window(t,.45,.75,1.12,1.3)
+ if g>0:
+  drop=np.dot(rsh,WATER_N)-WATER_H;flat=n(np.array([-.6,0,.3])-WATER_N*np.dot([-.6,0,.3],WATER_N))
+  d=min(drop,UPPER*.97);el=rsh-WATER_N*d+flat*math.sqrt(UPPER*UPPER-d*d)
+  along=n(np.array([.25,0,1])-WATER_N*np.dot([.25,0,1],WATER_N));wr=el+along*FORE
+  hb=np.array(hb)*(1-g)+wr*g;rpole=rpole*(1-g)+(el-(rsh+wr)/2)*g*4
+ lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
+ rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
- frames.append([[round(float(c),4) for c in j] for j in J])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'source':'key poses: docs/references bottom-turn image + Kelly Slater Pro Surfer'},open(sys.argv[1],'w'))
+ frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([round(float(.5*k),3),round(float(g),3)])  # front hand soft and half open; trailing palm opens flat on the water
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: docs/references bottom-turn image + Kelly Slater Pro Surfer'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

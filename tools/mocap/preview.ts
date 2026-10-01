@@ -13,6 +13,8 @@ const view=q.get('view')??'front';
 if(view==='side')camera.position.set(6.5,1.2,0);else if(view==='ref'){camera.position.set(5.2,.9,3.6);}else camera.position.set(0,1.3,6.5);camera.lookAt(0,view==='ref'?.5:.9,0);
 // ?rail=deg tilts both boards (and riders) onto the toe rail, as in a turn.
 const railTilt=Number(q.get('rail')??0)*Math.PI/180;
+// With a rail, a translucent water line (as tools/keypose WATER_H) shows what the rail and hands touch.
+if(railTilt){const w=new T.Mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x2a6f8a,transparent:true,opacity:.55}));w.position.y=-.04;scene.add(w);}
 const loader=new GLTFLoader();
 const gltf=await loader.loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.gltf');
 const authoredPack=await loader.loadAsync('/assets/surfer-v4/surfer-study.glb');

@@ -5,6 +5,9 @@
  * ("levelFeet":true removes board pitch — use for carves on a steep face)
  * (start/end are capture frame indices). Writes <out-dir>/clips.json (three.js
  * AnimationClip JSON) and <out-dir>/report.json.
+ * A capture may carry "openHands": [[left,right],...] per frame (0-1): the hand
+ * and fingers ease from the reference pose toward the rig's open bind pose
+ * (straight wrist, flat open palm), e.g. a palm laid on the water.
  */
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import * as T from 'three';
@@ -25,6 +28,12 @@ for(const seg of segments){
  let frames=(seg.levelFeet?levelFeet:gravityFeet).slice(seg.start,seg.end+1);if(seg.mirror)frames=mirrorFrames(frames);
  const leg=frames.map(captureLegLength).sort((a,b)=>a-b)[Math.floor(frames.length/2)];
  let poses:Pose[]=frames.map(j=>r.solve(j,leg));
+ const open:[number,number][]|undefined=capture.openHands?.slice(seg.start,seg.end+1);
+ if(open)poses.forEach((pose,i)=>{
+  const [l,rr]=seg.mirror?[open[i][1],open[i][0]]:open[i];
+  for(const [name,v] of pose){const m=/^(hand|index|middle|ring|pinky|thumb)(_\d\d)?(_leaf)?_(l|r)$/.exec(name);if(!m)continue;
+   const w=m[4]==='l'?l:rr;if(w>0)v.q.slerp(r.restLocal.get(name)!.q,w);}
+ });
  if(seg.loop&&poses.length>8){
   // Cross-fade the last 0.25 s into the first frame so the clip loops without a pop.
   const n=Math.min(Math.round(capture.fps*.25),Math.floor(poses.length/3));
