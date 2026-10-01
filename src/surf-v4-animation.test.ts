@@ -258,3 +258,17 @@ test('tail flair holds its crouched balance pose through the slide and uses an a
   const exit=c.update({...base,stanceSign,tailFlair:{phase:'reentry',time:.2,balance:.2}});assert.equal(exit.clipName,'TopCarveExit');
  }
 });
+
+test('a heel-rail turn low on the wave plays the crouched heel-side bottom turn, held deep; higher up it stays a top carve',()=>{
+ const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,BottomTurnHeel:2.6,BottomTurnHeelExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58};
+ const heel={lean:-.5,flow:{bank:.4,releasing:false,extension:0,push:0,recovery:'face' as const}};
+ const low=clock(createV4ClipController(durations));
+ let f=low(1,{...heel,u:.12});
+ assert.equal(f.clipName,'BottomTurnHeel');
+ assert(f.clipTime>.8,`drives deep from the bank alone, not only with compression (${f.clipTime.toFixed(2)} s)`);
+ // Rising up the face mid-turn keeps the same committed move.
+ assert.equal(low(.3,{...heel,u:.26}).clipName,'BottomTurnHeel');
+ assert.equal(clock(createV4ClipController(durations))(1,{...heel,u:.26}).clipName,'TopCarve');
+ // Without the heel clip loaded (authored set), nothing changes.
+ assert.equal(clock(createV4ClipController())(1,{...heel,u:.12}).clipName,'TopCarve');
+});

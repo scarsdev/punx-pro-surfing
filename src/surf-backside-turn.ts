@@ -25,7 +25,7 @@ const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const X=V(1),Y=V(0,1),Z=V(0,0,1);
 const unit=(v:number)=>Number.isFinite(v)?T.MathUtils.clamp(v,0,1):0;
 const ridingClips=new Set(['Trim','Pump','BottomTurn','TopCarve','PowerCarve',
- 'BottomTurnExit','TopCarveExit','PowerCarveExit']);
+ 'BottomTurnExit','TopCarveExit','PowerCarveExit','BottomTurnHeel','BottomTurnHeelExit']);
 
 /** Original procedural heelside gesture on the existing humanoid hierarchy.
  * Inputs are unreflected gameplay values; targets are in rig.root's metre frame:
