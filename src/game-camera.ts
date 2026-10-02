@@ -4,6 +4,7 @@ import type {SurfCameraInput} from './surf-camera';
 export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
  {value:'follow-medium',label:'Medium follow behind'},
+ {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
  {value:'paddle-out',label:'Paddling out'},
  {value:'shore-drone',label:'Shoreline drone'},
@@ -13,6 +14,8 @@ export const GAME_CAMERA_PRESETS=[
 ] as const;
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
+/** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
+export const KELLY_LIP_EYE=.55,KELLY_FOV=56;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
@@ -45,7 +48,8 @@ export class GameCameraRig {
   this.preset=preset;
   const airborne=!!input.airborne;
   const tube=!airborne?clamp(input.tube??0,0,1):0;
-  const follow=preset==='follow-close'||preset==='follow-medium';
+  const kelly=preset==='kelly-follow';
+  const follow=preset==='follow-close'||preset==='follow-medium'||kelly;
   // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
   const tripod=preset==='beach-follow'||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
@@ -96,12 +100,32 @@ export class GameCameraRig {
    // the air-framing pass below still widens the lens for airs.
    const halfFrame=Math.max(3.5,height*.8,3/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,.2,65);
+  }else if(kelly&&!airborne&&tube===0){
+   // Kelly Slater's Pro Surfer: low and close behind on the face side, so the
+   // face rises as a wall beside the rider, aimed past the rider at the
+   // critical section (the throwing lip just ahead) so the next turn or launch
+   // can be lined up. The rider sits low and to the trailing side of frame.
+   this.offset.set(-5.6*h,2.1,4.2);
+   const carve=clamp(input.carveFocus??0,0,1);
+   this.offset.y*=1-.2*carve;this.offset.x*=1-.12*carve;
+   const climbing=clamp(Math.sin(input.course)/.5,-1,1);
+   const lip=input.lip??crest;
+   // Where to look: low on the face, up at the lip; climbing, keep the lip at
+   // the top of frame; coming off the top, down the face toward the landing.
+   this.point.set(lip.x*h,lip.y,lip.z);
+   const eyeLip=climbing>=0?KELLY_LIP_EYE*(1-.35*climbing):KELLY_LIP_EYE*(1+climbing);
+   this.desiredTarget.lerp(this.point,clamp(eyeLip,0,1));
+   if(climbing<0)this.desiredTarget.y+=(rider.y-.6-this.desiredTarget.y)*-climbing*.6;
+   this.desiredTarget.x+=1.6*h;
+   this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
+   this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
+   lens=KELLY_FOV;
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
   }else{
-   if(preset==='follow-close')this.offset.set(-6.8*h,2.7,5.5);
+   if(preset==='follow-close'||kelly)this.offset.set(-6.8*h,2.7,5.5);
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);
    else if(preset==='drone-close')this.offset.set(-5*h,10+height*.35,7);
    else this.offset.set(-9*h,23+height*.7,13);
@@ -111,7 +135,7 @@ export class GameCameraRig {
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
-    this.offset.lerp(this.point.set(-(preset==='follow-close'?6:10)*h,.5,.7),tube);
+    this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
    if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
