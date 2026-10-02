@@ -2,7 +2,7 @@
  * A folded cross-section, not a heightfield or a fluid simulation.
  * The same evaluator drives geometry and any future surface queries.
  */
-import {breakPeelPosition,breakPeelTime,breakProgress,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
+import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
@@ -51,11 +51,14 @@ export function resolveSessionWaveSettings(s:WaveSettings):WaveSettings{
  const resolved={...conditionBaseShape(base,c,breakArchetype(s.profile?.id)),conditions:c,conditionRecipe:recipe,conditionKey:key};
  markResolvedSessionWave(resolved,c);sessionCache.set(s,{conditions:s.conditions,profile:s.profile,base:{...s},resolved});return resolved;
 }
-const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
+/** How far a fat section softens the wave (share removed at full weight). */
+export const FAT_SECTION={hollow:.55,steepness:.3,throw:.45};
+const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
 function localSection(s:WaveSettings,x:number){
  const profile=s.profile!;let c=localCache.get(s);
- if(!c||c.profile!==profile||shapeKeys.some(k=>c!.base[k]!==s[k])){
-  c={profile,base:{...s},values:new Map()};localCache.set(s,c);
+ const variant=breakVariant(profile);
+ if(!c||c.profile!==profile||c.variant!==variant||shapeKeys.some(k=>c!.base[k]!==s[k])){
+  c={profile,variant,base:{...s},values:new Map()};localCache.set(s,c);
  }
  const hit=c.values.get(x);if(hit)return hit;
  // The bonus wave stretches the selected break's real authored sections,
@@ -69,6 +72,11 @@ function localSection(s:WaveSettings,x:number){
   incomingSteepness:Math.max(s.incomingSteepness,Math.min(1,s.incomingSteepness+section.wall-.75)),
   throw:s.throw*Math.max(1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
   speed:s.speed*section.pace,hollow:Math.max(s.hollow,Math.min(1,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+ // A fat section (per-wave, break-profile.ts waveMoods) is the one place the
+ // wave may soften below its authored shape: less hollow, a less vertical
+ // face, and a thinner, tighter throw.
+ const fat=section.fat??0;
+ if(fat>0){const v=value.shape;v.hollow*=1-FAT_SECTION.hollow*fat;v.steepness*=1-FAT_SECTION.steepness*fat;v.incomingSteepness*=1-FAT_SECTION.steepness*.6*fat;v.throw*=1-FAT_SECTION.throw*fat;}
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */

@@ -137,7 +137,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,setBreakVariant,setWaveMoodOverride,parseWaveMoods,waveMoods,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -532,7 +532,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,barrelBounds,reef:waveReef}=createWater(lighting,clearwaterUniforms);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,reef:waveReef}=createWater(lighting,clearwaterUniforms);
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
 clearwater.setModel(openOcean.choice==='spectral'?'b':waterModelFromQuery(new URLSearchParams(location.search)));
 const styleControl=document.createElement('label');
@@ -1349,6 +1349,10 @@ let shoulderHold=0,ridingSince=-Infinity;
 /** Face band (u) where a pad trick chord is a trick request, not stall/power. */
 const LIP_CHORD_U=[.17,.26] as const;
 /** Game speed during a snap or blast (the move plays at about half speed). */
+if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get('sections')!));
+/** Racing-section cue: the lip starts to glisten when the peel is this far (m)
+ * before the section, and is at full glisten this far before it. */
+const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1,shakeTime=0;
 const CAMERA_SHAKE_STORAGE='breakwater.cameraShake';
 let cameraShakeOn=(()=>{try{return localStorage.getItem(CAMERA_SHAKE_STORAGE)!=='off';}catch{return true;}})();
@@ -1613,6 +1617,8 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  careerBeachEndRequested=false;careerDeepTube=0;careerHeavyRecovery=false;careerMoveTime=sessionTapeClock;careerMoveId=0;careerMovePoints=0;
  settings.conditions=normalizeSessionConditions({...sessionSetup.conditions,waveIndex:sessionDesk?.heat?Math.max(0,asyncWaveNumber-1):sessionWaveIndex++});settings.equipment=sessionSetup.board;settings.playstyle=sessionSetup.style;
  Object.assign(settings,resolveSessionWaveSettings(settings));
+ // Each wave rolls its own racing / fat sections (demo rides stay authored-only).
+ if(settings.profile)setBreakVariant(settings.profile,test?0:(settings.conditions?.waveIndex??0)+1+((settings.conditions?.seed??0)%997)*1000);
  surferLab.wipeout.setAutoSurface(!sessionSetup.breathing);const kit=CULTURE_KITS.find(k=>k.id===cultureCareer.wardrobe)!;surferLab.setKit(kit.color,kit.board);
 
  tubeRunId=crypto.randomUUID();if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test&&asyncWaveNumber<=10){const h=sessionDesk.heat;try{communityOutbox.beginAttempt({id:tubeRunId,kind:'heat',heatId:h.id,payload:{submissionId:tubeRunId,conditionsId:h.conditionsId,waveNumber:asyncWaveNumber,score:0,tubeSeconds:0}});}catch(e){sessionNotice(String(e));}}tubeExitHandled=0;tubePractice=!withEntry||test||checkpoint>0;tubeDisciplineHud.reset();
@@ -2297,6 +2303,12 @@ function updateWave(updateRider=true){
  profiler.record('Particles',performance.now()-updateStart);
  const state=waveLifecycle(time,settings);
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
+ {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
+  const peel=lipState.value.x,races=settings.profile&&!settings.secret?waveMoods(settings.profile).filter(m=>m.kind==='race'):[];
+  raceSections.value.forEach((v,i)=>{const m=races[i];if(!m||!settings.profile){v.set(0,0,0,0);return;}
+   const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
+   v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
+ }
  const pocket=peelPosition(state.peelTime,settings),local=localWaveSettings(settings,pocket);
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));

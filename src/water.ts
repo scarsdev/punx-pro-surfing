@@ -105,6 +105,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  const waveClarity={value:.8};
  const surfaceWind={value:new THREE.Vector2()}; // World-space metres/second; visual only.
  const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
+ // Racing sections ahead (wave-local x start, end, glisten 0-1, unused): the
+ // lip glistens there before the peel reaches it, so the rider can set a line.
+ const raceSections={value:[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()]};
  const barrelBounds={value:new THREE.Vector3(...barrelOpticsBounds(defaults))};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
@@ -113,10 +116,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.waveClarity=waveClarity;
   shader.uniforms.surfaceWind=surfaceWind;
   shader.uniforms.lipState=lipState;
+  shader.uniforms.raceSection=raceSections;
   shader.uniforms.barrelBounds=barrelBounds;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader='uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    celestialReflection=1.; // every sky lookup below is a reflection
    // Include height so foam has round cells on a vertical wall, not streaks.
@@ -306,6 +310,23 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
     opticalWater+=sunPath.rgb*sunPath.w*weatherSun*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
    }
+   {
+    // Racing section incoming: its still-unbroken lip glistens, a fast
+    // streaming sparkle along the crest, so the line can be redrawn early.
+    float glisten=0.;
+    for(int i=0;i<3;i++){
+     vec4 r=raceSection[i];
+     float inside=smoothstep(r.x-3.,r.x+3.,vFlow.x)*(1.-smoothstep(r.y-3.,r.y+3.,vFlow.x));
+     glisten=max(glisten,r.z*inside);
+    }
+    if(glisten>0.){
+     float unbroken=smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x);
+     float lipBand=smoothstep(.34,.42,vFlow.y)*(1.-smoothstep(.62,.74,vFlow.y));
+     float streak=noise(vec2(vFlow.x*1.7-waveTime*16.,vFlow.y*46.))*noise(vec2(vFlow.x*4.3-waveTime*23.,vFlow.y*90.+7.));
+     float spark=smoothstep(.3,.55,streak);
+     opticalWater+=vec3(1.,.96,.86)*glisten*unbroken*lipBand*(.1+spark*2.2)*(.35+.65*weatherSun);
+    }
+   }
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    outgoingLight=mix(opticalWater,whitewater,foam);
@@ -315,5 +336,5 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant)addOpenOcean(shader,distant);
  };
  material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v2':experiment?'water-clearwater-sediment-v6':'water-five-sediment-v3';
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,barrelBounds,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,reef};
 }

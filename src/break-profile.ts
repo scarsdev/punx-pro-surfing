@@ -7,7 +7,9 @@ export const TOUR_BREAK_IDS=['cloudbreak','jbay','snapper','hts','desert-point',
 export const BREAK_IDS=[...TOUR_BREAK_IDS,...INITIAL_BREAK_IDS] as const;
 export type BreakId=typeof BREAK_IDS[number];
 export interface BreakProfile {readonly id:BreakId;readonly seed:number;readonly length:number;readonly start:number}
-export interface BreakSection {pace:number;height:number;wall:number;steepness:number;projection:number;hollow:number;pitch:number;box:number;label:string}
+export interface BreakSection {pace:number;height:number;wall:number;steepness:number;projection:number;hollow:number;pitch:number;box:number;label:string;
+ /** 0-1: inside a fat section (less hollow, less vertical, tighter barrel). */fat?:number;
+ /** 0-1: inside a racing section (the peel runs away). */race?:number}
 export const BREAK_ORIGIN=20;
 export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
 export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
@@ -53,6 +55,66 @@ function blend(a:BreakSection,b:BreakSection,t:number){
 const pulse=(q:number,center:number,width:number)=>1-smooth(width*.35,width,Math.abs(q-center));
 interface SectionLayout {snapperTubes:number[];htsDoubleUp:number;desertTurns:number[];growerHeight:number}
 const sectionLayouts=new WeakMap<BreakProfile,SectionLayout>();
+
+/** Per-wave sections: real waves are not perfect the whole way. Each wave of a
+ * session (its variant) rolls its own racing and fat sections on top of the
+ * break's authored ones, then returns to the break's normal shape between them.
+ * Without a variant (tests, tools) the break is exactly as authored. */
+export type WaveMoodKind='race'|'fat';
+export interface WaveMood {kind:WaveMoodKind;start:number;end:number}
+/** Tuning shared by every break until location-specific tables replace it. */
+export const WAVE_MOODS={
+ /** Chance a wave has none (perfect the whole way), and the most per wave. */
+ perfectChance:.2,maxPerWave:3,
+ /** Section length (m) and the clean gap kept between sections (m). */
+ length:[40,55] as const,gap:30,
+ /** Ride window (break progress) the sections may fall in. */
+ window:[.12,.9] as const,
+ /** Share of racing sections (the rest are fat). */
+ raceShare:.5,
+ /** Racing: peel pace x (1+race); fat: shape scales (see wave.ts localSection). */
+ race:.5,fatPace:.15,
+};
+const variants=new WeakMap<BreakProfile,number>(),moodCache=new WeakMap<BreakProfile,{variant:number;moods:WaveMood[]}>();
+/** Choose this wave's sections (call when a new wave starts; 0 = authored only). */
+export function setBreakVariant(p:BreakProfile,variant:number){
+ if((variants.get(p)??0)===variant)return;variants.set(p,variant);travel.delete(p);
+}
+export const breakVariant=(p:BreakProfile)=>(variants.get(p)??0)+(moodOverride?1e6*overrideVersion:0);
+let moodOverride:WaveMood[]|undefined;
+/** Testing / review: force the sections on every wave (e.g. from ?sections=race:.2-.27). */
+export function setWaveMoodOverride(moods:WaveMood[]|undefined){moodOverride=moods;overrideVersion++;}
+let overrideVersion=0;const travelVersion=new WeakMap<BreakProfile,number>();
+export function parseWaveMoods(text:string):WaveMood[]{
+ return text.split(',').map(t=>/^(race|fat):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
+}
+export function waveMoods(p:BreakProfile):readonly WaveMood[]{
+ if(moodOverride)return moodOverride;
+ const variant=breakVariant(p);if(!variant)return [];
+ const hit=moodCache.get(p);if(hit&&hit.variant===variant)return hit.moods;
+ const rng=random((p.seed*7919+variant*104729)>>>0),moods:WaveMood[]=[];
+ if(rng()>=WAVE_MOODS.perfectChance){
+  const count=1+Math.floor(rng()*WAVE_MOODS.maxPerWave);
+  const [w0,w1]=WAVE_MOODS.window,gap=WAVE_MOODS.gap/p.length;
+  for(let tries=0;moods.length<count&&tries<40;tries++){
+   const len=(WAVE_MOODS.length[0]+rng()*(WAVE_MOODS.length[1]-WAVE_MOODS.length[0]))/p.length;
+   const start=w0+rng()*Math.max(0,w1-w0-len);
+   if(moods.some(m=>start<m.end+gap&&start+len>m.start-gap))continue;
+   moods.push({kind:rng()<WAVE_MOODS.raceShare?'race':'fat',start,end:start+len});
+  }
+  moods.sort((a,b)=>a.start-b.start);
+ }
+ moodCache.set(p,{variant,moods});return moods;
+}
+/** 0-1 weight of each section kind at a progress, eased over ~8 m at each end. */
+export function waveMoodAt(p:BreakProfile,q:number){
+ let race=0,fat=0;const edge=8/p.length;
+ for(const m of waveMoods(p)){
+  const w=smooth(m.start-edge,m.start+edge,q)*(1-smooth(m.end-edge,m.end+edge,q));
+  if(m.kind==='race')race=Math.max(race,w);else fat=Math.max(fat,w);
+ }
+ return {race,fat};
+}
 /** Authored section positions shared by the surface and its approach cues. */
 export function newBreakSections(p:BreakProfile){
  const hit=sectionLayouts.get(p);if(hit)return hit;
@@ -138,6 +200,9 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }else s=isInitialBreak(p.id)?sampleInitialBreak(p.id,q):sampleNewBreak(p,q);
  const flutter=1+.035*Math.sin(q*17+r.phase)+.018*Math.sin(q*39+r.phase*.6);
  s.pace*=r.pace*flutter;s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
+ const mood=waveMoodAt(p,q);
+ if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}
+ if(mood.fat>0){s.pace*=1-WAVE_MOODS.fatPace*mood.fat;s.fat=mood.fat;s.label=mood.fat>.5?'Fat section · softer face, tighter barrel':s.label;}
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
  s.height*=1-.72*smooth(1,1.1,q);
@@ -149,6 +214,7 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
 const N=640,MIN=-.6,MAX=1.6,STEP=(MAX-MIN)/N;
 const travel=new WeakMap<BreakProfile,{times:Float64Array;cache:Map<number,number>}>();
 function table(p:BreakProfile){
+ if(travelVersion.get(p)!==overrideVersion){travel.delete(p);travelVersion.set(p,overrideVersion);}
  let t=travel.get(p);if(t)return t;const times=new Float64Array(N+1);
  for(let i=1;i<=N;i++)times[i]=times[i-1]+STEP*(1/sampleBreak(p,MIN+(i-1)*STEP).pace+1/sampleBreak(p,MIN+i*STEP).pace)/2;
  t={times,cache:new Map()};travel.set(p,t);return t;
