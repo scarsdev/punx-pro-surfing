@@ -1,0 +1,23 @@
+{
+ "id": "teahupoo",
+ "x0": -6000,
+ "x1": 9000,
+ "z0": -400,
+ "z1": 14000,
+ "step": 20,
+ "nx": 751,
+ "nz": 721,
+ "min": -438.6842956542969,
+ "max": 1190.9324951171875,
+ "source": "AWS Terrain Tiles (Mapzen terrarium), open data",
+ "peak": [
+  -17.8705,
+  -149.256
+ ],
+ "shore": [
+  492.8,
+  0.494
+ ],
+ "xPeak": 40,
+ "downLineBearing": 311.54409941874695
+}

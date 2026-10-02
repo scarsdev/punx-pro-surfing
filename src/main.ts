@@ -628,12 +628,13 @@ const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStat
 breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
 breakEnvironment.bind(waveReef);breakEnvironment.bind(oceanWater.reef);
 const reefControls=document.createElement('details');
-reefControls.innerHTML='<summary>Reef & coastline</summary><label><input id="reef-visible" type="checkbox" checked> Show local seabed and scenery</label><p id="reef-description"></p><label for="coast-scenery">Coastal background</label><select id="coast-scenery"><option value="photo">Photographic</option><option value="3d">Original 3D</option></select><small id="coast-photo-status" aria-live="polite"></small><button id="reef-overview">Explore reef from above</button><button id="reef-underwater">Inspect underwater terrain</button><button id="coast-view">Face the coast from the lineup</button><small>Drag to orbit. Restore surf camera to return to riding.</small>';
+reefControls.innerHTML='<summary>Reef & coastline</summary><label><input id="reef-visible" type="checkbox" checked> Show local seabed and scenery</label><p id="reef-description"></p><label for="coast-scenery">Coastal background</label><select id="coast-scenery"><option value="real">Real terrain</option><option value="photo">Photographic</option><option value="3d">Original 3D</option></select><small id="coast-photo-status" aria-live="polite"></small><button id="reef-overview">Explore reef from above</button><button id="reef-underwater">Inspect underwater terrain</button><button id="coast-view">Face the coast from the lineup</button><small>Drag to orbit. Restore surf camera to return to riding.</small>';
 breakControls.after(reefControls);
 const coastSceneryControl=reefControls.querySelector<HTMLSelectElement>('#coast-scenery')!;
 function updatePhotoStatus(){
  const status=document.getElementById('coast-photo-status');if(!status)return;
  const source=breakEnvironment.photoSource;
+ const real=breakEnvironment.realStatus;if(breakEnvironment.scenery==='real'&&real!=='off'){status.textContent=real==='ready'?'Terrain: AWS Terrain Tiles (open data); textures: Poly Haven (CC0).':real==='failed'?'Terrain unavailable — original 3D scenery is active.':'Loading real terrain…';return;}
  status.textContent=breakEnvironment.scenery==='3d'?'Original 3D scenery restored.':breakEnvironment.photoStatus==='ready'?`${source?.label}.`:breakEnvironment.photoStatus==='failed'?'Photo unavailable — original 3D scenery is active.':'Loading location photograph…';
 }
 coastSceneryControl.value=readCoastScenery(new URLSearchParams(location.search),localStorage);
@@ -719,6 +720,7 @@ function applyLighting(name:LightingPreset){
  renderer.toneMappingExposure=p.exposure*conditions.exposure;
  weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
  if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset hazeweatherFog.density=conditions.haze;
+ breakEnvironment.setHaze(weatherFog.color);
  foamMaterial.color.setHex(p.key).multiply(breakLight.value);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
  crestSpray.mesh.material.uniforms.tint.value.setHex(p.key);
@@ -1358,6 +1360,9 @@ const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 let devTimeScale=1;
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
+ view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
+ geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2)}:null;},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;

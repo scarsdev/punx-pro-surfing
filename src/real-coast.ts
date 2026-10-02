@@ -1,0 +1,291 @@
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import type {BreakId} from './break-profile';
+import {palmGeometry} from './coastal-palms';
+
+/**
+ * Real coastline scenery: the land behind a break rebuilt from open elevation
+ * data (AWS Terrain Tiles, tools/terrain/build_coast.py) in the break frame,
+ * splat-textured with scanned CC0 sand, rock and vegetation (Poly Haven) by
+ * height and slope, planted with instanced trees and hazed by distance.
+ */
+export interface RealCoastLook {
+ /** Top of the beach (m): sand below, vegetation above. */
+ sandTop:number;
+ /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
+ rockSlope:number;
+ sand:string;rock:string;veg:string;ground:string;
+ /** Tints multiplied into each scan; vegTint is the canopy colour itself (the scan adds only its light and shade). */
+ sandTint:number;rockTint:number;vegTint:number;groundTint:number;
+ /** Share of the vegetated land under canopy (0..1) and the ground scan elsewhere. */
+ canopy:number;
+ /** Houses behind the beach: band = metres inland of the game shoreline, x = along it; towers: tall apartment blocks among them. */
+ town?:{count:number;height:[number,number];width:[number,number];colors:number[];band:[number,number];x:[number,number];towers?:number};
+ /** Tree-crown size (m) of the canopy texture far away. */
+ crown:number;
+ trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean};
+}
+export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
+ // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
+ teahupoo:{sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x4f7a32,canopy:.85,
+  town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
+  crown:7,trees:{count:14000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
+ // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
+ jbay:{sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+  sandTint:0xdcc69c,rockTint:0xb0a898,vegTint:0x5f6a40,groundTint:0x7a7d52,canopy:.45,
+  town:{count:500,height:[3.5,7],width:[9,16],colors:[0xf2efe8,0xe8e4da,0xd9d2c0,0xf5f5f0],band:[60,900],x:[-800,2600]},
+  crown:2.5,trees:{count:14000,palms:0,height:[1.2,2.6],width:2.4,colors:[0x5d6a3c,0x6f6f45,0x4f5e36,0x7a744c],shrub:true}},
+ // Snapper Rocks: golden sand, green headlands and hinterland ridges.
+ snapper:{sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+  sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
+  town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
+  crown:8,trees:{count:12000,palms:150,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
+};
+
+export interface RealCoastMeta {x0:number;x1:number;z0:number;z1:number;step:number;nx:number;nz:number;min:number;max:number;
+ /** Game shoreline z = shore[0] + shore[1]*x the data was laid along, and the x where the real coast point sits on it. */
+ shore:[number,number];xPeak:number}
+/**
+ * Rigid placement (local real-coast metres -> the break root's parent) for a
+ * ride fit that shears and stretches the break root: the real coast point lands
+ * on the stretched game shoreline and the coast turns to its stretched heading,
+ * but the land keeps its true size and shape.
+ */
+export function realCoastPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,fit:{shear:number;across:number;offset:number},rootMatrix:THREE.Matrix4){
+ const [a,b]=meta.shore,x=meta.xPeak,z=a+b*x;
+ const world=new THREE.Vector3(x,0,z).applyMatrix4(rootMatrix);
+ const d=Math.atan(fit.shear+fit.across*b)-Math.atan(b),c=Math.cos(d),s=Math.sin(d);
+ const rigid=new THREE.Matrix4().set(c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1);
+ rigid.premultiply(new THREE.Matrix4().makeTranslation(world.x,0,world.z)).multiply(new THREE.Matrix4().makeTranslation(-x,0,-z));
+ return rigid;
+}
+export interface RealCoastHeights {meta:RealCoastMeta;heights:Float32Array}
+
+/** Decode the builder's RGB height image (v = R*256+G). */
+export function decodeHeights(meta:RealCoastMeta,rgba:Uint8ClampedArray):RealCoastHeights{
+ const heights=new Float32Array(meta.nx*meta.nz),range=meta.max-meta.min;
+ for(let i=0;i<heights.length;i++)heights[i]=meta.min+(rgba[i*4]*256+rgba[i*4+1])/65535*range;
+ return {meta,heights};
+}
+/** Bilinear height at break-frame (x, z); outside the grid the edge continues. */
+export function sampleHeight({meta,heights}:RealCoastHeights,x:number,z:number){
+ const fx=THREE.MathUtils.clamp((x-meta.x0)/meta.step,0,meta.nx-1.001),fz=THREE.MathUtils.clamp((z-meta.z0)/meta.step,0,meta.nz-1.001);
+ const i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,a=j*meta.nx+i;
+ return heights[a]*(1-u)*(1-v)+heights[a+1]*u*(1-v)+heights[a+meta.nx]*(1-u)*v+heights[a+meta.nx+1]*u*v;
+}
+/** Grid lines: full DEM resolution near the ride, three times coarser out in the hills. */
+export function terrainAxis(a0:number,a1:number,near0:number,near1:number,fine:number){
+ const out:number[]=[];let v=a0;
+ while(v<a1){out.push(v);v+=v>=near0&&v<near1?fine:fine*3;}
+ out.push(a1);return out;
+}
+
+export function realCoastGeometry(data:RealCoastHeights){
+ const {meta}=data;
+ const xs=terrainAxis(meta.x0,meta.x1,-1600,2600,meta.step),zs=terrainAxis(meta.z0,meta.z1,meta.z0,Math.min(meta.z1,3400),meta.step);
+ const positions=new Float32Array(xs.length*zs.length*3),indices:number[]=[];
+ for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){const k=(j*xs.length+i)*3;positions[k]=xs[i];positions[k+1]=sampleHeight(data,xs[i],zs[j]);positions[k+2]=zs[j];}
+ for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
+  const a=j*xs.length+i,b=a+1,c=a+xs.length,d=c+1;
+  // Skip cells wholly under the sea: the game's own reef and water own them.
+  if(positions[a*3+1]<-3&&positions[b*3+1]<-3&&positions[c*3+1]<-3&&positions[d*3+1]<-3)continue;
+  indices.push(a,c,b,b,c,d);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+ // Flatness from the unsheared normals (the ride fit shears the parent later).
+ const n=g.attributes.normal,flat=new Float32Array(n.count);for(let i=0;i<n.count;i++)flat[i]=n.getY(i);
+ g.setAttribute('flatness',new THREE.BufferAttribute(flat,1));g.computeBoundingSphere();return g;
+}
+
+const HAZE_GLSL=`
+ float rcHaze=1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.));
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(rcHaze,0.,.94));
+`;
+/** Aerial perspective: distant land fades into the horizon haze (scene fog is off in play). */
+function addHaze(material:THREE.MeshStandardMaterial,uniforms:{hazeColor:{value:THREE.Color};hazeDensity:{value:number}},key:string,extra?:(shader:THREE.WebGLProgramParametersWithUniforms)=>void){
+ material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,uniforms);
+  shader.vertexShader='varying float rcDist,rcHeight;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nrcDist=length(mvPosition.xyz);rcHeight=(modelMatrix*vec4(transformed,1.)).y;');
+  shader.fragmentShader='uniform vec3 hazeColor;uniform float hazeDensity;varying float rcDist,rcHeight;\n'+shader.fragmentShader.replace('#include <fog_fragment>',HAZE_GLSL+'#include <fog_fragment>');
+  extra?.(shader);
+ };
+ material.customProgramCacheKey=()=>key;
+}
+
+function treeGeometry(shrub:boolean){
+ const trunk=new THREE.CylinderGeometry(.05,.08,shrub?.25:.55,5,1);trunk.translate(0,shrub?.12:.27,0);
+ // A clump of three lumpy blobs reads as a broadleaf crown (or a fynbos bush).
+ const blob=(r:number,x:number,y:number,z:number)=>{const g=new THREE.IcosahedronGeometry(r,0);g.scale(1,shrub?.7:.85,1);const p=g.attributes.position;for(let i=0;i<p.count;i++){const a=p.getX(i),b=p.getY(i),c=p.getZ(i),w=1+.18*Math.sin(a*11+c*7)*Math.cos(b*9);p.setXYZ(i,a*w+x,b*w+y,c*w+z);}return g;};
+ const crown=mergeGeometries([blob(.38,0,shrub?.45:.95,0),blob(.28,.22,shrub?.38:.8,.12),blob(.26,-.18,shrub?.36:.78,-.16)].map(g=>g.index?g.toNonIndexed():g))!;
+ const tint=(g:THREE.BufferGeometry,c:number)=>{const col=new THREE.Color(c),a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i+=3)col.toArray(a,i);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g.index?g.toNonIndexed():g;};
+ const merged=mergeGeometries([tint(trunk,0x4a3a2c),tint(crown,0xffffff)])!;merged.computeVertexNormals();return merged;
+}
+function mulberry(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+/** Smooth value noise for forest patches (matches no shader; CPU only). */
+function patch(x:number,z:number){return .5+.25*Math.sin(x*.0021+Math.sin(z*.0017)*2)*Math.cos(z*.0019-x*.0007)+.25*Math.sin(x*.0063+z*.0051)*Math.sin(z*.0071-x*.0029);}
+
+export interface RealCoastBuilding {x:number;y:number;z:number;w:number;d:number;h:number;rot:number;color:number}
+/** Houses and towers on the flat land just behind the beach. */
+export function buildRealTown(data:RealCoastHeights,look:RealCoastLook,seed=11):RealCoastBuilding[]{
+ const t=look.town;if(!t)return [];
+ const rng=mulberry(seed),{meta}=data,out:RealCoastBuilding[]=[];
+ const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ for(let tries=0;out.length<t.count&&tries<t.count*60;tries++){
+  const x=THREE.MathUtils.lerp(t.x[0],t.x[1],rng()),z=shore(x)+THREE.MathUtils.lerp(t.band[0],t.band[1],Math.pow(rng(),1.5));
+  const tower=out.length<(t.towers??0);
+  const w=THREE.MathUtils.lerp(t.width[0],t.width[1],rng())*(tower?1.3:1),d=w*(.6+rng()*.5),rot=Math.atan(meta.shore[1])+(rng()<.7?0:(rng()-.5)*.6);
+  // Level ground, above the beach, and clear of the other buildings.
+  const ys=[[-w/2,-d/2],[w/2,-d/2],[-w/2,d/2],[w/2,d/2]].map(([a,b])=>sampleHeight(data,x+a,z+b)),lo=Math.min(...ys),hi=Math.max(...ys);
+  if(lo<look.sandTop+1.2||hi-lo>w*.35||sampleHeight(data,x,z-40)<.5)continue;
+  if(out.some(o=>Math.hypot(o.x-x,o.z-z)<(o.w+w)*.6))continue;
+  const h=tower?THREE.MathUtils.lerp(25,70,Math.pow(rng(),1.5)):THREE.MathUtils.lerp(t.height[0],t.height[1],rng());
+  out.push({x,y:lo-.5,z,w,d,h:h+(hi-lo),rot,color:t.colors[Math.floor(rng()*t.colors.length)]});
+ }
+ return out;
+}
+
+export interface RealCoastPlant {x:number;y:number;z:number;scale:number;width:number;rot:number;color:number;palm:boolean}
+/** Scatter trees on the vegetated land (above the beach, off the cliffs, in forest patches). */
+export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):RealCoastPlant[]{
+ const rng=mulberry(seed),{meta}=data,out:RealCoastPlant[]=[];const t=look.trees;
+ const slope=(x:number,z:number)=>{const s=meta.step,dx=sampleHeight(data,x+s,z)-sampleHeight(data,x-s,z),dz=sampleHeight(data,x,z+s)-sampleHeight(data,x,z-s);return Math.hypot(dx,dz)/(2*s);};
+ // Trees: rejection sampling, denser near the coast where the camera sees them big.
+ let tries=0;
+ while(out.length<t.count&&tries<t.count*40){
+  // Mostly within ~2.5 km of the game shoreline, where trees are seen as trees.
+  tries++;const x=THREE.MathUtils.lerp(-3000,6000,Math.pow(rng(),1.3)),z=meta.shore[0]+meta.shore[1]*x-200+3000*Math.pow(rng(),2);
+  const y=sampleHeight(data,x,z);if(y<look.sandTop+1.5)continue;
+  if(slope(x,z)>look.rockSlope*1.1)continue;
+  if(patch(x,z)+(rng()-.5)*.35<1-look.canopy)continue;
+  const s=THREE.MathUtils.lerp(t.height[0],t.height[1],rng());
+  out.push({x,y:y-.3,z,scale:s,width:t.width*(.7+rng()*.6),rot:rng()*Math.PI*2,color:t.colors[Math.floor(rng()*t.colors.length)],palm:false});
+ }
+ // Palms line the back of the beach.
+ let palms=0;tries=0;
+ while(palms<t.palms&&tries<t.palms*200){
+  tries++;const x=THREE.MathUtils.lerp(-1500,3000,rng()),z=meta.z0+rng()*Math.min(4000,meta.z1-meta.z0);
+  const y=sampleHeight(data,x,z);if(y<look.sandTop-.3||y>look.sandTop+14)continue;
+  if(slope(x,z)>.3)continue;
+  palms++;out.push({x,y:y-.2,z,scale:.9+rng()*.5,width:1,rot:rng()*Math.PI*2,color:0x47763d,palm:true});
+ }
+ return out;
+}
+
+type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture};
+const browserLoader:Loader={
+ async heights(id){
+  const meta=await (await fetch(`/assets/terrain/${id}/meta.json`)).json() as RealCoastMeta;
+  const bitmap=await createImageBitmap(await (await fetch(`/assets/terrain/${id}/height.png`)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+  const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
+  return decodeHeights(meta,c.getImageData(0,0,canvas.width,canvas.height).data);
+ },
+ texture(name){const t=new THREE.TextureLoader().load(`/assets/terrain/textures/${name}.webp`);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;},
+};
+
+export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=browserLoader){
+ const look=REAL_COASTS[id];if(!look)throw new Error(`No real coast for ${id}`);
+ const root=new THREE.Group();root.name=`${id}: real coastline (open elevation data)`;root.visible=false;
+ let status:'loading'|'ready'|'failed'='loading',disposed=false;
+ const geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],textures:THREE.Texture[]=[];
+ const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:1/20000}};
+ const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
+ const ground=new THREE.MeshStandardMaterial({roughness:.94,metalness:0});materials.push(ground);
+ const splat={tSand:{value:tex(look.sand)},tRock:{value:tex(look.rock)},tVeg:{value:tex(look.veg)},tGround:{value:tex(look.ground)},
+  sandTint:{value:new THREE.Color(look.sandTint)},rockTint:{value:new THREE.Color(look.rockTint)},vegTint:{value:new THREE.Color(look.vegTint)},groundTint:{value:new THREE.Color(look.groundTint)},
+  look:{value:new THREE.Vector4(look.sandTop,look.rockSlope,look.canopy,look.crown)}};
+ addHaze(ground,haze,`real-coast-terrain-v1-${id}`,shader=>{
+  Object.assign(shader.uniforms,splat);
+  shader.vertexShader='attribute float flatness;varying vec3 rcP,rcN;varying float rcFlat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;');
+  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround;uniform vec3 sandTint,rockTint,vegTint,groundTint;uniform vec4 look;varying vec3 rcP,rcN;varying float rcFlat;
+float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
+// Two scales blended by a noise mask hide the scan's repeat.
+vec3 rcScan(sampler2D t,vec2 p,float s,float m){return mix(texture2D(t,p/s).rgb,texture2D(t,p/(s*4.3)+.37).rgb,.35+.3*m);}
+// Tree crowns: lit domes with dark gaps (Worley cells), so far forest reads as canopy, not felt.
+float rcCrowns(vec2 p){vec2 i=floor(p),f=fract(p);float d=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y),c=o+.2+.6*vec2(rcHash(i+o),rcHash(i+o+19.7))-f;d=min(d,dot(c,c));}return 1.-smoothstep(.05,.62,d);}
+vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;return texture2D(t,p.zy/s).rgb*w.x+texture2D(t,p.xz/s).rgb*w.y+texture2D(t,p.xy/s).rgb*w.z;}
+`+shader.fragmentShader.replace('#include <map_fragment>',`
+ if(rcP.y< -.6)discard; // the game's water and reef own everything under the sea
+ float m1=rcNoise(rcP.xz*.0035),m2=rcNoise(rcP.xz*.031),slope=1.-rcFlat;
+ vec3 sand=sandTint*(.6+.8*dot(rcScan(tSand,rcP.xz,7.,m2),vec3(.3,.5,.2)))*(.92+.16*m1)*mix(.62,1.,smoothstep(.3,1.4,rcP.y)); // wet sand at the waterline
+ vec3 rock=rcTri(tRock,rcP,normalize(rcN),16.)*rockTint;
+ float crowns=rcCrowns(rcP.xz/look.w)*.65+rcCrowns(rcP.xz/(look.w*.43)+3.1)*.35;
+ float leaf=dot(rcScan(tVeg,rcP.xz,18.,m2),vec3(.3,.5,.2));
+ vec3 veg=vegTint*(.55+.9*leaf)*(.8+.4*m1)*mix(.5,1.15,crowns)*mix(vec3(1.),vec3(1.12,1.,.8),m2*.6);
+ vec3 grdScan=rcScan(tGround,rcP.xz,40.,m1);
+ vec3 grd=mix(grdScan*1.6,vec3(dot(grdScan,vec3(.3,.5,.2))*2.2),.65)*groundTint*(.85+.3*m2);
+ float canopy=smoothstep(1.-look.z-.12,1.-look.z+.12,m1*.75+m2*.25)*(1.-smoothstep(.45,.7,slope));
+ vec3 land=mix(grd,veg,canopy);
+ float rockW=smoothstep(look.y-.1,look.y+.08,slope+(m2-.5)*.18);
+ float sandW=(1.-smoothstep(look.x-1.,look.x+1.2+m2*2.,rcP.y))*(1.-smoothstep(.22,.4,slope));
+ vec3 albedo=mix(mix(land,rock,rockW),sand,sandW);
+ diffuseColor.rgb*=albedo;
+`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.55,(1.-step(1.,rcP.y))*.8);');
+ });
+
+ let disposedNotice=false,meta:RealCoastMeta|undefined;
+ loader.heights(id).then(data=>{
+  if(disposed)return;meta=data.meta;place();
+  const g=realCoastGeometry(data);geometries.push(g);
+  const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
+  const town=buildRealTown(data,look),plants=plantRealCoast(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),trees=plants.filter(p=>!p.palm),palms=plants.filter(p=>p.palm);
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
+  if(trees.length){
+   const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
+   const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
+   trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   root.add(mesh);
+  }
+  if(palms.length){
+   const palm=palmGeometry();geometries.push(palm.trunk,palm.fronds,palm.coconuts);
+   const trunkMaterial=new THREE.MeshStandardMaterial({color:0x6d5a45,roughness:.9}),leafMaterial=new THREE.MeshStandardMaterial({color:0x47763d,roughness:.8,side:THREE.DoubleSide});materials.push(trunkMaterial,leafMaterial);
+   addHaze(trunkMaterial,haze,'real-coast-palm-trunk-v1');addHaze(leafMaterial,haze,'real-coast-palm-leaf-v1');
+   for(const [geometry,material] of [[palm.trunk,trunkMaterial],[palm.fronds,leafMaterial],[palm.coconuts,trunkMaterial]] as const){
+    const mesh=new THREE.InstancedMesh(geometry,material,palms.length);mesh.name='Real coastline palms';mesh.frustumCulled=false;
+    palms.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.scale,p.scale,p.scale));mesh.setMatrixAt(i,m);});
+    root.add(mesh);
+   }
+  }
+  if(town.length){
+   // Unit block (walls with window bands baked as vertex shade) under a low hip roof.
+   const walls=new THREE.BoxGeometry(1,1,1);walls.translate(0,.5,0);const roof=new THREE.ConeGeometry(.75,.22,4,1);roof.rotateY(Math.PI/4);roof.translate(0,1.1,0);
+   const shade=(g:THREE.BufferGeometry,f:(y:number)=>number)=>{const p=g.attributes.position,a=new Float32Array(p.count*3);for(let i=0;i<p.count;i++)a.fill(f(p.getY(i)),i*3,i*3+3);g.setAttribute('color',new THREE.BufferAttribute(a,3));return g.toNonIndexed();};
+   const house=mergeGeometries([shade(walls,y=>y<.02?.6:1),shade(roof,()=>.55)])!;house.computeVertexNormals();
+   const block=shade(walls.clone(),y=>y<.02?.6:1);block.computeVertexNormals();
+   for(const [geometry,list] of [[house,town.filter(b=>b.h<20)],[block,town.filter(b=>b.h>=20)]] as const){
+    geometries.push(geometry);if(!list.length)continue;
+    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8});materials.push(material);
+    // Windows by the floor (3 m) and bay (2.6 m) on the walls, measured in metres on each building.
+    addHaze(material,haze,'real-coast-town-v2',shader=>{
+     shader.vertexShader='varying vec3 rtP,rtN;varying float rtH;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrtP=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));rtN=normal;rtH=length(instanceMatrix[1].xyz);');
+     shader.fragmentShader='varying vec3 rtP,rtN;varying float rtH;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      if(abs(rtN.y)<.5&&rtP.y>.9){
+       float along=abs(rtN.x)>.5?rtP.z:rtP.x;
+       float tower=step(18.,rtH);vec2 cell=fract(vec2(along/mix(4.6,2.6,tower),(rtP.y-.9)/3.));
+       float win=step(mix(.35,.22,tower),cell.x)*step(cell.x,mix(.65,.78,tower))*step(.3,cell.y)*step(cell.y,mix(.75,.82,tower));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.2,.25),win*.85);
+       diffuseColor.rgb*=1.-.25*step(cell.y,.08); // floor slab line
+      }
+      if(rtN.y>.3&&vColor.r<.58)diffuseColor.rgb*=vec3(.75,.55,.5)/max(vColor.r,.01)*.55; // terracotta and grey roofs
+     `);
+    });
+    const mesh=new THREE.InstancedMesh(geometry,material,list.length);mesh.name='Real coastline town';mesh.frustumCulled=false;
+    list.forEach((b,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),-b.rot);m.compose(new THREE.Vector3(b.x,b.y,b.z),q,new THREE.Vector3(b.w,b.h,b.d));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(b.color));});
+    root.add(mesh);
+   }
+  }
+  status='ready';onChange();
+ }).catch(error=>{if(disposed||disposedNotice)return;disposedNotice=true;console.warn('Real coastline unavailable',error);status='failed';onChange();});
+
+ // The parent (break root) is sheared and stretched by the ride fit: undo it here.
+ root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4}|undefined;
+ function place(){if(!meta||!parentFit)return;root.matrix.copy(parentFit.matrix).invert().multiply(realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
+ return {root,get status(){return status;},
+  fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4){parentFit={fit:{...fit},matrix:matrix.clone()};place();},
+  setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
+  setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);},
+  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+}

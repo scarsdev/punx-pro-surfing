@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import * as THREE from 'three';
+import {REAL_COASTS,decodeHeights,sampleHeight,terrainAxis,realCoastPlacement,realCoastGeometry,plantRealCoast,buildRealTown,type RealCoastMeta} from './real-coast';
+
+const meta:RealCoastMeta={x0:0,x1:30,z0:0,z1:20,step:10,nx:4,nz:3,min:-10,max:90,shore:[5,.5],xPeak:10};
+function grid(f:(x:number,z:number)=>number){
+ const rgba=new Uint8ClampedArray(meta.nx*meta.nz*4);
+ for(let j=0;j<meta.nz;j++)for(let i=0;i<meta.nx;i++){const v=Math.round((f(i*10,j*10)-meta.min)/(meta.max-meta.min)*65535),k=(j*meta.nx+i)*4;rgba[k]=v>>8;rgba[k+1]=v&255;rgba[k+3]=255;}
+ return decodeHeights(meta,rgba);
+}
+test('real coast heights decode from the two-byte image and interpolate between cells',()=>{
+ const d=grid((x,z)=>x*2+z);
+ assert.ok(Math.abs(sampleHeight(d,10,10)-30)<.01);
+ assert.ok(Math.abs(sampleHeight(d,15,5)-35)<.01);
+ assert.ok(Math.abs(sampleHeight(d,-50,0)-0)<.01,'the edge continues outside the grid');
+});
+test('terrain grid is fine near the ride and coarse in the hills',()=>{
+ const a=terrainAxis(-1000,1000,-100,100,10);
+ assert.equal(a[0],-1000);assert.equal(a.at(-1),1000);
+ assert.ok(a.filter(v=>v>=-100&&v<100).length>=19);assert.ok(a.filter(v=>v<-100).length<35);
+});
+test('rigid placement puts the real coast on the stretched game shoreline without stretching the land',()=>{
+ const fit={shear:.1,across:2.5,offset:30},root=new THREE.Matrix4().set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);
+ const M=realCoastPlacement(meta,fit,root),p=new THREE.Vector3(10,0,10).applyMatrix4(M),onShore=new THREE.Vector3(10,0,10).applyMatrix4(root);
+ assert.ok(p.distanceTo(onShore)<1e-6,'the coast point lands where the game draws its shore');
+ const a=new THREE.Vector3(0,0,0).applyMatrix4(M),b=new THREE.Vector3(0,0,1000).applyMatrix4(M);
+ assert.ok(Math.abs(a.distanceTo(b)-1000)<1e-6,'a kilometre inland stays a kilometre');
+ const along=new THREE.Vector3(110,0,60).applyMatrix4(M).sub(p),shore=new THREE.Vector3(110,0,60).applyMatrix4(root).sub(onShore);
+ assert.ok(along.normalize().dot(shore.normalize())>.9999,'the coast follows the stretched shoreline heading');
+});
+test('the three real coasts ship with their terrain and open licences, and plant on land only',()=>{
+ assert.deepEqual(Object.keys(REAL_COASTS).sort(),['jbay','snapper','teahupoo']);
+ assert.match(readFileSync(new URL('../public/assets/terrain/textures/LICENSE.txt',import.meta.url),'utf8'),/CC0/);
+ for(const id of Object.keys(REAL_COASTS) as (keyof typeof REAL_COASTS)[]){
+  const m=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/meta.json`,import.meta.url),'utf8'));
+  assert.equal(m.source.includes('Terrain Tiles'),true);assert.equal(m.shore.length,2);
+  for(const t of [REAL_COASTS[id]!.sand,REAL_COASTS[id]!.rock,REAL_COASTS[id]!.veg,REAL_COASTS[id]!.ground])assert.ok(readFileSync(new URL(`../public/assets/terrain/textures/${t}.webp`,import.meta.url)).length>10000);
+ }
+ const land=grid((x,z)=>z*4-20),look={...REAL_COASTS.jbay!,trees:{...REAL_COASTS.jbay!.trees,count:50},town:undefined};
+ for(const p of plantRealCoast(land,look))assert.ok(sampleHeight(land,p.x,p.z)>look.sandTop);
+ assert.deepEqual(buildRealTown(land,look),[]);
+ const g=realCoastGeometry(land);assert.ok(g.index!.count>0);assert.ok(g.attributes.flatness.count===g.attributes.position.count);
+});

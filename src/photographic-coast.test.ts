@@ -18,14 +18,15 @@ test('all six locations use recorded source images with verified integrity',()=>
   for(let i=0;i<=100;i++){const u=p.crop[0]+(p.crop[1]-p.crop[0])*i/100;assert.ok(samplePhotoTrace(p.skyline,u)<samplePhotoTrace(p.shoreline,u));}
  }
 });
-test('photo and original-3D preference survives reload with URL override and unavailable storage',()=>{
+test('real-terrain, photo and original-3D preference survives reload with URL override and unavailable storage',()=>{
  const values=new Map<string,string>(),store={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
- assert.equal(readCoastScenery(new URLSearchParams(),store),'photo');
+ assert.equal(readCoastScenery(new URLSearchParams(),store),'real');
+ assert.equal(readCoastScenery(new URLSearchParams('scenery=real'),store),'real');
  saveCoastScenery('3d',store);assert.equal(values.get(COAST_SCENERY_STORAGE),'3d');
  assert.equal(readCoastScenery(new URLSearchParams(),store),'3d');
  assert.equal(readCoastScenery(new URLSearchParams('scenery=photo'),store),'photo');
  assert.equal(readCoastScenery(new URLSearchParams('scenery=bad'),store),'3d');
- assert.equal(readCoastScenery(new URLSearchParams(),{getItem(){throw new Error('storage unavailable');}}),'photo');
+ assert.equal(readCoastScenery(new URLSearchParams(),{getItem(){throw new Error('storage unavailable');}}),'real');
  assert.doesNotThrow(()=>saveCoastScenery('photo',{setItem(){throw new Error('quota');}}));
 });
 test('photo projections stay finite, local and within source pixels at short and long rides',()=>{
