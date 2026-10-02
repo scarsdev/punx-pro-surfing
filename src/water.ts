@@ -17,26 +17,30 @@ const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
  morning:{effect:[.9,.84,.76],sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
  midday:{effect:[1,1,1],sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
- afternoon:{effect:[.52,.36,.27],sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true,sunPath:[1,.5,.14,.9]},
+ afternoon:{effect:[.52,.36,.27],sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true,sunPath:[1,.5,.14,.9],seabedLift:[7,.32]},
  moonlight:{effect:[.16,.18,.25],sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
 };
 export type LightingPreset=keyof typeof lightingPresets;
 /** Broad glittering sun path on the water (rgb colour, strength); only presets that set it. */
+/** Clearwater (B) seabed in a low sun: extra warm fill on the bed, and how much
+ * of the sky reflection the surface keeps (1 = physical). */
+const seabedLiftOf=(name:LightingPreset)=>(lightingPresets[name] as {seabedLift?:number[]}).seabedLift??[0,1];
 const sunPathOf=(name:LightingPreset)=>(lightingPresets[name] as {sunPath?:number[]}).sunPath??[0,0,0,0];
 export function createLightingUniforms(){return {
  weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
- skySun:{value:new THREE.Vector3()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},foamTint:{value:new THREE.Color(0xffffff)},
+ skySun:{value:new THREE.Vector3()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
 };}
 export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1){
  const p=lightingPresets[name];uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;uniforms.skySun.value.normalize();
  uniforms.skyDisc.value.fromArray(p.disc);uniforms.skyDiscColor.value.fromArray(p.discColor);
  uniforms.foamTint.value.setHex(p.key);
- uniforms.skyTop.value.fromArray(p.top);uniforms.skyHorizon.value.fromArray(p.horizon);uniforms.skyCloud.value.fromArray(p.cloud);uniforms.skyWarmth.value=p.warmth;uniforms.sunPath.value.fromArray(sunPathOf(name));
+ uniforms.skyTop.value.fromArray(p.top);uniforms.skyHorizon.value.fromArray(p.horizon);uniforms.skyCloud.value.fromArray(p.cloud);uniforms.skyWarmth.value=p.warmth;uniforms.sunPath.value.fromArray(sunPathOf(name));uniforms.seabedLift.value.fromArray(seabedLiftOf(name));
 }
 const noise=`
 uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
 uniform float skyWarmth;
 uniform vec4 sunPath;
+uniform vec2 seabedLift;
 uniform vec4 skyDisc; // angular radius (rad), glow, moon, horizon band
 uniform vec3 skyDiscColor;
 ${weatherSkyGLSL}

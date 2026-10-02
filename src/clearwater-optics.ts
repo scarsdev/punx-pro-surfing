@@ -155,6 +155,8 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 Esun=sunPower*Ts*exp(-extinction*depth/sunCos)*caus*sunCos*ao;
  vec3 Esky=skyIrr*exp(-(absorption+.4*scatter)*depth*1.25)*ao;
  vec3 floorLight=albedo/CW_PI*(Esun+Esky);
+ // Low sun (sunset): a warm fill so the reef still reads through the water.
+ floorLight+=albedo/CW_PI*skyCloud*seabedLift.x*weatherSun*exp(-extinction*depth*.8)*(.55+.45*caus)*ao;
  vec3 Tv=exp(-extinction*travel);
  float cosScatter=dot(-ray,sunT),g=.8;
  float phase=(1.-g*g)/(4.*CW_PI*pow(max(.01,1.+g*g-2.*g*cosScatter),1.5));
@@ -169,6 +171,6 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
  // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
  vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,variance+1.6*skyDisc.x*skyDisc.x); // moonlight glitter stays gold, not white
- return mix(under,reflection,F)+spec;
+ return mix(under,reflection,F*seabedLift.y)+spec;
 }
 `;
