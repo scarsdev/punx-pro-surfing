@@ -32,7 +32,7 @@ def unpack(x):
  X['l_ankle']=np.array([ANK,0.,0.]);X['r_ankle']=np.array([-ANK,0.,0.])
  r=x[3*len(FREE):3*len(FREE)+3];s,tx,ty=x[3*len(FREE)+3:]
  return X,Rotation.from_rotvec(r).as_matrix(),s,np.array([tx,ty])
-def residuals(x,M,frontside,w,face=None):
+def residuals(x,M,frontside,w,face=None,cam_side=None):
  X,R,s,t=unpack(x);res=[]
  for k in NAMES:
   if k in M:
@@ -46,18 +46,22 @@ def residuals(x,M,frontside,w,face=None):
  res.append(max(0,(.1 if frontside else .1)-ch[2])/w['soft'])  # chest toward the toes
  res.append(max(0,-sh[0])/w['soft'])  # front shoulder toward the nose
  if face is not None:res.append(max(0,.3-np.dot(ch,R[2])*(1 if face else -1))/w['prior'])  # chest to/away from the camera, as confirmed
+ res.append(max(0,.05-R[2][1])/w['prior'])  # the camera is on shore, above the deck
+ if cam_side=='toes':res.append(max(0,.2-R[2][2])/w['prior'])
+ if cam_side=='heels':res.append(max(0,.2+R[2][2])/w['prior'])
  if face is not None:
   hf=n(np.cross(X['l_hip']-X['r_hip'],[0,1,0]));res.append(max(0,.2-np.dot(hf,R[2])*(1 if face else -1))/w['prior'])  # hips follow the same facing
  res.append(max(0,-np.dot(n(sp),[0,1,0])+.1)/w['prior'])  # torso not upside down
  for k in FREE:res.append(max(0,.04-X[k][1])/w['prior'])  # nothing below the deck
  # Spine twist: shoulders within ~50 degrees of the hips; hips within ~60 of the board.
- h=X['l_hip']-X['r_hip'];h=n(np.array([h[0],0,h[2]]));sh2=n(np.array([sh[0],0,sh[2]]))
- tw=math.atan2(np.cross(h,sh2)[1],np.dot(h,sh2));res.append(max(0,abs(tw)-math.radians(50))/w['twist'])
+ ax=n(sp);h0=X['l_hip']-X['r_hip'];hf=n(h0-ax*np.dot(h0,ax));sf=n(sh-ax*np.dot(sh,ax))
+ tw=math.atan2(np.dot(np.cross(hf,sf),ax),np.dot(hf,sf));res.append(max(0,abs(tw)-math.radians(45))/w['twist'])
+ h=n(np.array([h0[0],0,h0[2]]))
  res.append(max(0,math.acos(max(-1,min(1,h[0])))-math.radians(60))/w['twist'])
  res.append(max(0,X['neck'][1]-X['head'][1]+.05)/w['soft'])  # head above the neck
  return np.array(res)
-def solve(spec,fit):
- M=marks_for(spec,fit);J=np.array(fit['joints'])
+def solve(spec,fit,init=None):
+ M=marks_for(spec,fit);J=np.array((init or fit)['joints'])
  X0={k:J[J22[k]].copy() for k in NAMES}
  # move the fit into the game's stance: centre and scale so the ankles sit at +-ANK
  mid=(X0['l_ankle']+X0['r_ankle'])/2;sc=2*ANK/max(.3,np.linalg.norm(X0['l_ankle']-X0['r_ankle']))
@@ -67,13 +71,21 @@ def solve(spec,fit):
  s0=fit['scale'];ref=(M['l_ankle']+M['r_ankle'])/2
  x0=np.concatenate([np.concatenate([X0[k] for k in FREE]),rv,[s0],ref])
  w={'px':4.,'bone':.01,'prior':.02,'soft':.08,'twist':.02}
- sol=least_squares(residuals,x0,args=(M,True,w,spec.get('face')),max_nfev=4000)
+ # Try the camera from the fit and its turns about the vertical: keep the best that honours the facing.
+ best=None
+ for yaw in [0,90,180,270]:
+  Ry=Rotation.from_euler('y',yaw,degrees=True).as_matrix()
+  x1=x0.copy();x1[3*len(FREE):3*len(FREE)+3]=Rotation.from_matrix(R0@Ry.T).as_rotvec()
+  sol=least_squares(residuals,x1,args=(M,True,w,spec.get('face'),spec.get('cam_side')),max_nfev=4000)
+  if best is None or sol.cost<best.cost:best=sol
+ sol=best
  X,R,s,t=unpack(sol.x)
  err={k:round(float(np.linalg.norm(np.array([(R@X[k])[0],-(R@X[k])[1]])*s+t-M[k])),1) for k in NAMES if k in M}
  return X,R,s,err
 if __name__=='__main__':
  spec=json.load(open(sys.argv[1]));fit=json.load(open(sys.argv[2]))
- X,R,s,err=solve(spec,fit)
+ init=json.load(open(sys.argv[4])) if len(sys.argv)>4 else None
+ X,R,s,err=solve(spec,fit,init)
  F=X;sp=lambda a:F['pelvis']+(F['neck']-F['pelvis'])*a
  J=[F['pelvis'],F['l_hip'],F['r_hip'],sp(.23),F['l_knee'],F['r_knee'],sp(.48),F['l_ankle']+[0,.08,0],F['r_ankle']+[0,.08,0],sp(.73),
     F['l_ankle']+[0,.02,.13],F['r_ankle']+[0,.02,.13],F['neck'],F['neck']+(F['l_shoulder']-F['neck'])*.3,F['neck']+(F['r_shoulder']-F['neck'])*.3,

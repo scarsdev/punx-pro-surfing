@@ -34,6 +34,18 @@ def blend(a,b,k):
  for i in range(1,len(a)):
   p=PARENT[i];la,lb=np.linalg.norm(a[i]-a[p]),np.linalg.norm(b[i]-b[p])
   F[i]=F[p]+_slerp(a[i]-a[p],b[i]-b[p],k)*(la*(1-k)+lb*k)
+ # The upper body turns as one piece: neck, collars, shoulders and head ride a
+ # single rotation (quaternion slerp of the torso frame), so the shoulder line
+ # sweeps smoothly instead of each shoulder taking its own short path.
+ def frame(J):
+  up=_n(J[12]-J[0]);x=J[16]-J[17];x=_n(x-up*np.dot(x,up));return np.array([x,up,np.cross(x,up)]).T
+ from scipy.spatial.transform import Rotation,Slerp
+ Ra,Rb=frame(a),frame(b);rots=Rotation.from_matrix([Ra,Rb]);Rk=Slerp([0,1],rots)([k]).as_matrix()[0]
+ for i in (13,14,15,16,17):
+  la=Ra.T@(a[i]-a[12]);lb=Rb.T@(b[i]-b[12]);F[i]=F[12]+Rk@(la*(1-k)+lb*k)
+ for sh,el,wr in [(16,18,20),(17,19,21)]:
+  F[el]=F[sh]+_slerp(a[el]-a[sh],b[el]-b[sh],k)*(np.linalg.norm(a[el]-a[sh])*(1-k)+np.linalg.norm(b[el]-b[sh])*k)
+  F[wr]=F[el]+_slerp(a[wr]-a[el],b[wr]-b[el],k)*(np.linalg.norm(a[wr]-a[el])*(1-k)+np.linalg.norm(b[wr]-b[el])*k)
  # A dead-straight arm gives the retargeter no elbow direction and it flips:
  # keep at least 18 degrees of bend, folding the forearm toward the body's front.
  for sh,el,wr in [(16,18,20),(17,19,21)]:

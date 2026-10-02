@@ -82,7 +82,16 @@ export function createRetargeter(model:T.Object3D,reference:Pose){
  const P=(n:string)=>restP.get(n)!;
  const hips=(j:T.Vector3[])=>j[SMPL.lHip].clone().sub(j[SMPL.rHip]);
  const shoulders=(j:T.Vector3[])=>j[SMPL.lShoulder].clone().sub(j[SMPL.rShoulder]);
- const blendLR=(j:T.Vector3[],w:number)=>hips(j).normalize().multiplyScalar(1-w).addScaledVector(shoulders(j).normalize(),w);
+ // Spine twist between the hip and shoulder lines: blend the angle about the
+ // spine (not the raw vectors, which cancel and flip once the shoulders turn
+ // 90 degrees or more from the hips, as in a snap).
+ const blendLR=(j:T.Vector3[],w:number)=>{
+  const ax=j[SMPL.neck].clone().sub(j[SMPL.pelvis]).normalize();
+  const flat=(v:T.Vector3)=>v.clone().addScaledVector(ax,-v.dot(ax)).normalize();
+  const h=flat(hips(j)),s=flat(shoulders(j));
+  const angle=Math.atan2(new T.Vector3().crossVectors(h,s).dot(ax),h.dot(s));
+  return h.applyAxisAngle(ax,angle*w);
+ };
  const dir=(j:T.Vector3[],a:number,b:number)=>j[b].clone().sub(j[a]);
  const fwd=(j:T.Vector3[])=>new T.Vector3().crossVectors(hips(j),UP).normalize(); // facing: left(+x) × up = +z
  const restHips=()=>P('thigh_l').clone().sub(P('thigh_r'));
