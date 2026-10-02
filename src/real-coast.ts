@@ -23,7 +23,7 @@ export interface RealCoastLook {
  town?:{count:number;height:[number,number];width:[number,number];colors:number[];band:[number,number];x:[number,number];towers?:number};
  /** Tree-crown size (m) of the canopy texture far away. */
  crown:number;
- trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean};
+ trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
@@ -40,7 +40,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  snapper:{sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
-  crown:8,trees:{count:12000,palms:150,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
+  crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
 };
 
 export interface RealCoastMeta {x0:number;x1:number;z0:number;z1:number;step:number;nx:number;nz:number;min:number;max:number;
@@ -95,7 +95,12 @@ export function realCoastGeometry(data:RealCoastHeights){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
  // Flatness from the unsheared normals (the ride fit shears the parent later).
  const n=g.attributes.normal,flat=new Float32Array(n.count);for(let i=0;i<n.count;i++)flat[i]=n.getY(i);
- g.setAttribute('flatness',new THREE.BufferAttribute(flat,1));g.computeBoundingSphere();return g;
+ g.setAttribute('flatness',new THREE.BufferAttribute(flat,1));
+ // Ridges lit, gullies shaded: height against the surrounding ~80 m mean (the DEM's own relief).
+ const cav=new Float32Array(n.count),r=meta.step*4;
+ for(let i=0;i<n.count;i++){const x=positions[i*3],y=positions[i*3+1],z=positions[i*3+2];
+  const mean=(sampleHeight(data,x+r,z)+sampleHeight(data,x-r,z)+sampleHeight(data,x,z+r)+sampleHeight(data,x,z-r))/4;cav[i]=THREE.MathUtils.clamp((y-mean)/12,-1,1);}
+ g.setAttribute('cavity',new THREE.BufferAttribute(cav,1));g.computeBoundingSphere();return g;
 }
 
 const HAZE_GLSL=`
@@ -145,7 +150,7 @@ export function buildRealTown(data:RealCoastHeights,look:RealCoastLook,seed=11):
  return out;
 }
 
-export interface RealCoastPlant {x:number;y:number;z:number;scale:number;width:number;rot:number;color:number;palm:boolean}
+export interface RealCoastPlant {x:number;y:number;z:number;scale:number;width:number;rot:number;color:number;palm:boolean;pine?:boolean}
 /** Scatter trees on the vegetated land (above the beach, off the cliffs, in forest patches). */
 export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):RealCoastPlant[]{
  const rng=mulberry(seed),{meta}=data,out:RealCoastPlant[]=[];const t=look.trees;
@@ -160,6 +165,12 @@ export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):
   if(patch(x,z)+(rng()-.5)*.35<1-look.canopy)continue;
   const s=THREE.MathUtils.lerp(t.height[0],t.height[1],rng());
   out.push({x,y:y-.3,z,scale:s,width:t.width*(.7+rng()*.6),rot:rng()*Math.PI*2,color:t.colors[Math.floor(rng()*t.colors.length)],palm:false});
+ }
+ // Norfolk Island pines stand in rows along the beachfront and headlands.
+ for(let n=0,tries=0;n<(t.pines??0)&&tries<(t.pines??0)*200;tries++){
+  const x=THREE.MathUtils.lerp(-1500,4000,rng()),z=meta.shore[0]+meta.shore[1]*x-100+700*rng();
+  const y=sampleHeight(data,x,z);if(y<look.sandTop+.5||y>40||slope(x,z)>.35)continue;
+  n++;out.push({x,y:y-.2,z,scale:18+rng()*14,width:5+rng()*2,rot:rng()*Math.PI*2,color:0x2c4a2a,palm:false,pine:true});
  }
  // Palms line the back of the beach.
  let palms=0;tries=0;
@@ -197,8 +208,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
   look:{value:new THREE.Vector4(look.sandTop,look.rockSlope,look.canopy,look.crown)}};
  addHaze(ground,haze,`real-coast-terrain-v1-${id}`,shader=>{
   Object.assign(shader.uniforms,splat);
-  shader.vertexShader='attribute float flatness;varying vec3 rcP,rcN;varying float rcFlat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;');
-  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround;uniform vec3 sandTint,rockTint,vegTint,groundTint;uniform vec4 look;varying vec3 rcP,rcN;varying float rcFlat;
+  shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;');
+  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround;uniform vec3 sandTint,rockTint,vegTint,groundTint;uniform vec4 look;varying vec3 rcP,rcN;varying float rcFlat,rcCav;
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
 // Two scales blended by a noise mask hide the scan's repeat.
@@ -221,7 +232,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  float rockW=smoothstep(look.y-.1,look.y+.08,slope+(m2-.5)*.18);
  float sandW=(1.-smoothstep(look.x-1.,look.x+1.2+m2*2.,rcP.y))*(1.-smoothstep(.22,.4,slope));
  vec3 albedo=mix(mix(land,rock,rockW),sand,sandW);
- diffuseColor.rgb*=albedo;
+ diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55,.45,1.35); // ridge light, gully shade
 `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.55,(1.-step(1.,rcP.y))*.8);');
  });
 
@@ -230,13 +241,23 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(disposed)return;meta=data.meta;place();
   const g=realCoastGeometry(data);geometries.push(g);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
-  const town=buildRealTown(data,look),plants=plantRealCoast(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),trees=plants.filter(p=>!p.palm),palms=plants.filter(p=>p.palm);
+  const town=buildRealTown(data,look),allPlants=plantRealCoast(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   root.add(mesh);
+  }
+  if(pines.length){
+   // Tiered cone of drooping whorls on a bare trunk: the Norfolk pine silhouette.
+   const parts:THREE.BufferGeometry[]=[new THREE.CylinderGeometry(.012,.03,1,5).translate(0,.5,0)];
+   for(let k=0;k<7;k++){const y=.22+k*.11,r=.2*(1-k/8);parts.push(new THREE.ConeGeometry(r,.12,7,1,true).translate(0,y,0));}
+   const geometry=mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g))!;parts.forEach(g=>g.dispose());geometries.push(geometry);
+   const material=new THREE.MeshStandardMaterial({color:0x2c4a2a,roughness:.9,side:THREE.DoubleSide});materials.push(material);addHaze(material,haze,'real-coast-pines-v1');
+   const mesh=new THREE.InstancedMesh(geometry,material,pines.length);mesh.name='Real coastline Norfolk pines';mesh.frustumCulled=false;
+   pines.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.scale,p.scale,p.scale));mesh.setMatrixAt(i,m);});
    root.add(mesh);
   }
   if(palms.length){
