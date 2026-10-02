@@ -268,20 +268,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    float coastalBlue=(reefShape.x>.5&&reefBottom.x<1.5&&reefBottom.y<.5)?1.:0.;
    vec3 blueCoast=vec3(.008,.045,.18)+opticalWater*vec3(.12,.42,.78);
    opticalWater=mix(opticalWater,blueCoast,coastalBlue*.82);
-   if(sunPath.w>0.){
-    // Low-sun glitter path (Kelly Slater's Pro Surfer): a wide lobe so the
-    // gold streak spreads across the sea and climbs the wave face, broken
-    // into moving sparkles by the small chop.
-    float sunAlign=max(dot(reflect(-skySun,worldNormal),toEye),0.);
-    float pathWide=pow(sunAlign,22.),pathCore=pow(sunAlign,60.);
-    float chop=noise(waterWorld.xz*vec2(6.1,8.3)+vec2(waveTime*1.4,-waveTime*1.9))*noise(waterWorld.xz*vec2(13.7,10.9)-waveTime*1.6);
-    float sparkle=smoothstep(.34,.6,chop);
-    // Artistic, as in Kelly's: the glitter column under the sun continues on
-    // up the wave face toward the camera, whichever way the face is tilted.
-    vec2 viewXZ=normalize(-toEye.xz+vec2(1e-5,0.)),sunXZ=normalize(skySun.xz+vec2(1e-5,0.));
-    float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
-    opticalWater+=sunPath.rgb*sunPath.w*weatherSun*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
-   }
    #ifdef USE_TRANSMISSION
    // Refracted silhouettes through the upper wall in every art style, including
    // V1. The thick base, flat sea, grazing reflections and aerated water remain.
@@ -305,6 +291,20 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float sandGlint=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),130.);
     sedimentWater+=skyCloud*sandGlint*.28*weatherSun;
     opticalWater=mix(opticalWater,sedimentWater,reefSediment);
+   }
+   if(sunPath.w>0.){
+    // Low-sun glitter path (Kelly Slater's Pro Surfer): a wide lobe so the
+    // gold streak spreads across the sea and climbs the wave face, broken
+    // into moving sparkles by the small chop.
+    float sunAlign=max(dot(reflect(-skySun,worldNormal),toEye),0.);
+    float pathWide=pow(sunAlign,22.),pathCore=pow(sunAlign,60.);
+    float chop=noise(waterWorld.xz*vec2(6.1,8.3)+vec2(waveTime*1.4,-waveTime*1.9))*noise(waterWorld.xz*vec2(13.7,10.9)-waveTime*1.6);
+    float sparkle=smoothstep(.34,.6,chop);
+    // Artistic, as in Kelly's: the glitter column under the sun continues on
+    // up the wave face toward the camera, whichever way the face is tilted.
+    vec2 viewXZ=normalize(-toEye.xz+vec2(1e-5,0.)),sunXZ=normalize(skySun.xz+vec2(1e-5,0.));
+    float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
+    opticalWater+=sunPath.rgb*sunPath.w*weatherSun*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
    }
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
