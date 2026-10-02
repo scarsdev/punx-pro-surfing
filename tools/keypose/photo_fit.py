@@ -27,7 +27,14 @@ PARENT={'r_hip':('pelvis','hip'),'l_hip':('pelvis','hip'),'r_knee':('r_hip','thi
 ORDER=['r_hip','l_hip','r_knee','l_knee','r_ankle','l_ankle','neck','head','r_shoulder','l_shoulder','r_elbow','l_elbow','r_wrist','l_wrist']
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def fit(spec):
- s=spec['scale'];P={k:np.array([v[0],-v[1]],float)/s for k,v in spec['joints'].items()}  # metres, y up
+ s=spec['scale']
+ if spec.get('auto_scale'):
+  # Taylor (2000): the smallest scale at which no limb bone is longer on the
+  # photo than it is in life, so every bone gets a real depth.
+  M={k:np.array(v,float) for k,v in spec['joints'].items()}
+  s=max(np.linalg.norm(M[k]-M[PARENT[k][0]])/L[PARENT[k][1]] for k in PARENT if PARENT[k][1] in ('thigh','shin','upper','fore','torso'))*1.01
+  spec['scale']=s
+ P={k:np.array([v[0],-v[1]],float)/s for k,v in spec['joints'].items()}  # metres, y up
  X={'pelvis':np.array([*P['pelvis'],0.])};report={}
  for k in ORDER:
   par,bone=PARENT[k];d=P[k]-P[par];l=L[bone];r=np.linalg.norm(d)
@@ -70,9 +77,44 @@ def fit_stance(spec,width=.7):
   if spec.get('nose') and np.sign(cam[0])!=spec['nose']:continue
   if best is None or err<best[0]:best=(err,sp)
  return best[1]
+def anatomy(F):
+ # Surfing priors (feet frame, toes +z, nose +x): the photo fixes 2D, these
+ # pick depth: chest toward the toes, front shoulder toward the nose, knees
+ # bending forward over the toes, elbows bending down/back not up-and-over.
+ sp=F['neck']-F['pelvis'];sh=F['l_shoulder']-F['r_shoulder'];ch=n(np.cross(sh,sp))
+ pen=max(0,.2-ch[2])*3+max(0,-n(sh)[0])*2
+ for s in 'lr':
+  h,k,a=F[s+'_hip'],F[s+'_knee'],F[s+'_ankle'];ax=n(a-h);off=k-h-ax*np.dot(k-h,ax)
+  pen+=max(0,-off[2])*4
+ # The body stands on the deck: nothing but the feet below it, the hips well above.
+ pen+=sum(max(0,.05-F[k][1]) for k in F if not k.endswith('ankle'))*20+max(0,.35-F['pelvis'][1])*10
+ # Balance: the hips stay roughly over the feet (a rider can't hang 0.7 m off the rail).
+ pen+=max(0,abs(F['pelvis'][2])-.25)*10+max(0,.4-F['pelvis'][1])*10
+ return pen
+def fit_auto(spec,width=.7):
+ import itertools
+ keys=['neck','l_shoulder','r_shoulder','l_elbow','r_elbow','l_wrist','r_wrist','l_knee','l_ankle','r_knee','r_ankle']
+ best=None
+ def swapped(spec,parts):
+  sp=json.loads(json.dumps(spec));J=sp['joints']
+  for a in parts:J['l_'+a],J['r_'+a]=J['r_'+a],J['l_'+a]
+  return sp
+ bases=[spec,swapped(spec,['shoulder','elbow','wrist'])]
+ for base,signs in itertools.product(bases,itertools.product([1,-1],repeat=len(keys))):
+  sp=json.loads(json.dumps(base));sp['depth'].update(dict(zip(keys,signs)))
+  F,cam=fit(sp)[:2];w=np.linalg.norm(F['l_ankle']-F['r_ankle'])
+  if F['l_ankle'][1]!=F['l_ankle'][1]:continue
+  # 'face': true when the photo shows his face (chest toward the camera), false for his back.
+  if 'face' in spec:
+   ch=n(np.cross(F['l_shoulder']-F['r_shoulder'],F['neck']-F['pelvis']))
+   if (np.dot(ch,cam)>0)!=spec['face']:continue
+  score=anatomy(F)*3+abs(w-width)
+  if best is None or score<best[0]:best=(score,sp)
+ print('anatomy score',round(best[0],3));return best[1]
 if __name__=='__main__':
  spec=json.load(open(sys.argv[1]))
- if spec.get('stance'):spec=fit_stance(spec,spec['stance']);print('leg depths',{k:spec['depth'][k] for k in ['l_knee','l_ankle','r_knee','r_ankle']})
+ if spec.get('auto'):spec=fit_auto(spec,spec.get('stance',.7))
+ elif spec.get('stance'):spec=fit_stance(spec,spec['stance']);print('leg depths',{k:spec['depth'][k] for k in ['l_knee','l_ankle','r_knee','r_ankle']})
  F,cam,rep,camup=fit(spec)
  # Snap the ankles to the stance used by every clip (+-0.38 on the deck).
  J=joints22(F)

@@ -1,0 +1,93 @@
+{
+ "image": "tools/keypose/photo/jbay/k_17.0.png",
+ "mirror": false,
+ "front": "l",
+ "scale": 175,
+ "stance": 0.7,
+ "deck_normal": [
+  -0.3,
+  0.4,
+  1.0
+ ],
+ "joints": {
+  "pelvis": [
+   699,
+   566
+  ],
+  "l_hip": [
+   714,
+   566
+  ],
+  "r_hip": [
+   686,
+   571
+  ],
+  "l_knee": [
+   652,
+   596
+  ],
+  "l_ankle": [
+   611,
+   628
+  ],
+  "r_knee": [
+   625,
+   569
+  ],
+  "r_ankle": [
+   607,
+   606
+  ],
+  "neck": [
+   711,
+   491
+  ],
+  "head": [
+   702,
+   467
+  ],
+  "l_shoulder": [
+   745,
+   504
+  ],
+  "r_shoulder": [
+   669,
+   494
+  ],
+  "l_elbow": [
+   774,
+   537
+  ],
+  "l_wrist": [
+   817,
+   557
+  ],
+  "r_elbow": [
+   617,
+   497
+  ],
+  "r_wrist": [
+   584,
+   489
+  ]
+ },
+ "depth": {
+  "l_hip": 0,
+  "r_hip": 0,
+  "neck": -1,
+  "head": 0,
+  "l_shoulder": 1,
+  "r_shoulder": -1,
+  "l_elbow": 1,
+  "l_wrist": 1,
+  "r_elbow": -1,
+  "r_wrist": -1,
+  "l_knee": 1,
+  "l_ankle": -1,
+  "r_knee": -1,
+  "r_ankle": 1
+ },
+ "auto": true,
+ "face": true,
+ "auto_scale": true
+}
