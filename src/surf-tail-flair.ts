@@ -18,7 +18,7 @@ export interface TailFlairState {
  exposure:number;id:number;releaseRequired:boolean;
  /** 'blast': an over-committed Square carve breaking free at the lip. It keeps
   * rotating in the carve's direction (yawDir) with no balance game. */
- mode?:'flair'|'blast'|'snap';yawDir?:number;heading?:number;travel?:number;
+ mode?:'flair'|'blast'|'snap'|'carve360';yawDir?:number;heading?:number;travel?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 export function createTailFlair():TailFlairState{return {phase:'idle',time:0,slideTime:0,balance:0,balanceVelocity:0,difficulty:0,dangerTime:0,controlSum:0,entryHeading:0,entryU:0,entrySpeed:0,exitHeading:0,returnWeight:0,returnPitch:0,returnExposure:0,releaseBalance:0,weight:0,pitch:0,exposure:0,id:0,releaseRequired:false};}
@@ -99,32 +99,43 @@ export const TAIL_BLAST={pivot:.2,slide:.1,reentry:.3,exitAngle:.6};
  * the face angled back toward the pocket. Timed to be seen (~1 s, plus the
  * game's slow-motion accent), not blinked past. */
 export const SNAP={pivot:.24,slide:.1,reentry:.3,exitAngle:.45};
+/** Carving 360 (Kelly Slater): a blast or snap entered past vertical, the board
+ * already pointing back toward the barrel. Instead of grinding back through the
+ * pitching lip, the lip carries him round the rest of the circle while he
+ * keeps travelling with the wave, then he comes down with the foam and rides
+ * on down the line. Timed from the reference clip (~1.1 s in the lip). */
+export const CARVE_360={pivot:.35,slide:.3,reentry:.45,exitAngle:.3,carry:.75};
+/** Heading past vertical (rad) at which a lip hit becomes a carving 360. */
+export const CARVE_360_PAST=.15;
 /** The blast rides just below the crest: at the crest line itself (2/7) the
  * face is near vertical and the rider rendered lying flat. */
 export const TAIL_BLAST_U=.27;
 /** 0-1 through a whole tail blast / snap (pivot, slide and re-entry as one move). */
 export function tailBlastProgress(f:TailFlairState){
- const B=f.mode==='snap'?SNAP:TAIL_BLAST,T=B.pivot+B.slide+B.reentry;
+ const B=f.mode==='carve360'?CARVE_360:f.mode==='snap'?SNAP:TAIL_BLAST,T=B.pivot+B.slide+B.reentry;
  const t=f.phase==='pivot'?f.time:f.phase==='slide'?B.pivot+f.time:f.phase==='reentry'?B.pivot+B.slide+f.time:f.phase==='landed'?T:0;
  return clamp(t/T,0,1);
 }
 /** An over-committed Square carve at the lip: instead of stopping dead, the
  * tail breaks free and blasts out over the lip, the board keeps rotating round
  * in the carve's direction, then the rider re-enters down the face. */
-export function startTailBlast(m:DynamicRide,mode:'blast'|'snap'='blast'){
+export function startTailBlast(m:DynamicRide,requested:'blast'|'snap'='blast'){
  const f=m.tailFlair;
  if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
- const yawDir=Math.sign(m.yawRate||-m.pressure||1);
+ // The wave peels toward +x, the barrel behind: a board already pointing back
+ // (cos < 0) past vertical cannot blast back through the lip.
+ const mode=Math.cos(m.heading)<-Math.sin(CARVE_360_PAST)?'carve360':requested;
+ const yawDir=mode==='carve360'?Math.sign(Math.sin(m.heading)>=0?1:-1)*(Math.cos(m.heading)<0?1:-1)||1:Math.sign(m.yawRate||-m.pressure||1);
  // A snap re-enters down and back toward the pocket; a blast continues its arc.
- const exitHeading=mode==='snap'?angle(-Math.PI/2-(Math.cos(m.course)>=0?1:-1)*SNAP.exitAngle):angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
+ const exitHeading=mode==='carve360'?-CARVE_360.exitAngle:mode==='snap'?angle(-Math.PI/2-(Math.cos(m.course)>=0?1:-1)*SNAP.exitAngle):angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
  // Carry the board's exposure over the lip into the blast and ease it out.
  Object.assign(f,createTailFlair(),{phase:'pivot',mode,yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
-  travel:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
+ travel:mode==='carve360'?0:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
  m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
 function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
- const B=f.mode==='snap'?SNAP:TAIL_BLAST,dir=f.yawDir??1;
+ const B=f.mode==='carve360'?CARVE_360:f.mode==='snap'?SNAP:TAIL_BLAST,dir=f.yawDir??1,c360=f.mode==='carve360';
  // The whole rotation, always the carve's way round, from entry to the exit heading.
  let total=angle(f.exitHeading-f.entryHeading)*dir;if(total<0)total+=Math.PI*2;
  const at=(fraction:number)=>angle(f.entryHeading+dir*total*fraction);
@@ -145,12 +156,14 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  if(f.phase==='pivot')Object.assign(m.lipCarve,{active:true,contact:'partial',overrun:false,exposure:f.exposure,support:.55,ghostHeight:Math.min(.15,m.lipCarve.ghostHeight)});
  else if(m.lipCarve.active)resetLipCarve(m.lipCarve);
  // Travel runs along the crest while the tail slides, then realigns with the nose.
- const base=f.travel??0,travelAngle=f.phase==='landed'?f.exitHeading:angle(base+angle(f.exitHeading-base)*fall);
- const speedTarget=Math.max(7,f.entrySpeed*(f.mode==='snap'?.92-.06*f.weight:.9-.1*f.weight));
+ // A carving 360 is carried by the lip: it keeps travelling with the wave (+x)
+ // the whole way round, never back toward the barrel.
+ const base=f.travel??0,travelAngle=c360?(f.phase==='landed'?f.exitHeading:angle(f.exitHeading*fall)):f.phase==='landed'?f.exitHeading:angle(base+angle(f.exitHeading-base)*fall);
+ const speedTarget=Math.max(7,f.entrySpeed*(c360?CARVE_360.carry+.15*fall:f.mode==='snap'?.92-.06*f.weight:.9-.1*f.weight));
  m.speed+=(speedTarget-m.speed)*(1-Math.exp(-dt/.22));
  m.velocityAlong=m.speed*Math.cos(travelAngle);m.velocityAcross=m.speed*Math.sin(travelAngle);
  m.course=travelAngle;m.x+=c.along.x*m.velocityAlong*dt;
- m.bank=-.3*dir;m.lean=-.55*dir;m.compression=.9;m.rearLoad=.85;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
+ m.bank=(c360?-.5:-.3)*dir;m.lean=(c360?-.7:-.55)*dir;m.compression=.9;m.rearLoad=.85;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=0;m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';
  m.age+=dt;m.distance+=m.speed*dt;
  // Full spray the whole way through: the blast is a fan thrown off the tail.

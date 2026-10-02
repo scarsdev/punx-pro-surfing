@@ -56,6 +56,8 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 
 
 export function scoreTailFlair(f:TailFlairState):TrickScore{
+ if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
+   detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
    detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){
@@ -275,7 +277,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      return updateCombo(events,elapsed,true);
     }
     if(flair.phase==='landed'){
-     if(flair.mode==='blast'||flair.mode==='snap'||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
+     if(flair.mode==='blast'||flair.mode==='snap'||flair.mode==='carve360'||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){

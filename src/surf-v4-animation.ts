@@ -39,7 +39,7 @@ export interface V4AnimationInput {
   entry?: boolean;
   paddle?: {phase:"paddling"|"popup";time:number};
   aerial?: V4AerialInput;
-  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number};
+  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean};
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
@@ -216,6 +216,14 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       select('Trim', 0);
     }
 
+    if(input.tailFlair?.carve360&&durations.PowerCarve>0){
+      // Carving 360: a deep power carve held round the circle, easing out as
+      // he comes down with the foam (not the tail-slide pose).
+      const f=input.tailFlair,exiting=f.phase==='reentry'&&durations.PowerCarveExit>0;
+      const clip=exiting?'PowerCarveExit':'PowerCarve',sample=exiting?Math.min(duration(clip),f.time*1.2):Math.min(turns.PowerCarve.hold,turns.PowerCarve.load+(f.phase==='slide'?f.time+.35:f.time));
+      select(clip,sample);time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
+      status='Carving 360';blend(dt);return frame();
+    }
     if(input.tailFlair){
       const f=input.tailFlair;
       const exiting=f.phase==='reentry';
