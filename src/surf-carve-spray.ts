@@ -15,7 +15,14 @@ export interface CarveSprayEmit {
  side:number;speed:number;
  /** 0-1 how hard the rail is loaded; 1+ for a blast. */
  load:number;
+ /** 0-1: a lip slide's tail throw (a tall fan of spray up and back off the lip). */
+ fan?:number;
 }
+/** The lip slide's spray fan: how much higher and wider it throws than a carve,
+ * and how far back (against the travel) the sheet is flung. */
+export const LIP_FAN={lift:1.6,throw:.55,back:.55,density:3.2,life:.8,opacity:1.3,
+ /** Droplet speed (m/s) and the arc width (rad) of the fan. */speed:15,spread:1.9};
+const fanDir=new T.Vector3(),fanSide=new T.Vector3(),fanBack=new T.Vector3();
 export function createCarveSpray(){
  const N=CARVE_SPRAY_CAPACITY;
  const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
@@ -43,15 +50,24 @@ export function createCarveSpray(){
   // Mostly bright droplets that streak and fall; only a little fine mist.
   // (70% soft mist swelling 4x and hanging for 1.5 s read as diesel smoke.)
   const mist=r3<.25?1:0;
-  const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85);
+  const fan=Math.min(1,e.fan??0);
+  const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8)*(1+LIP_FAN.throw*fan),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85)*(1+LIP_FAN.lift*fan*(.6+.8*r2));
   const v=new T.Vector3().copy(e.tangent).multiplyScalar(e.speed*(.25+.45*r1))
    .addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.6).addScaledVector(up,lift*.5)
-   .addScaledVector(e.tangent,(r4-.5)*1.4);
+   .addScaledVector(e.tangent,(r4-.5)*1.4-LIP_FAN.back*fan*e.speed*(.3+.5*r1));
+  if(fan>0){
+   // The lip fan (photo reference): flung up and back over the lip, out to
+   // sea (wave-local -z), spread across a wide arc behind the tail.
+   const spread=(r1-.5)*LIP_FAN.spread,speed=LIP_FAN.speed*(.55+.6*r3);
+   fanDir.set(0,1,0).multiplyScalar(Math.cos(spread)).addScaledVector(fanSide.set(0,0,-1),.4*Math.cos(spread)).addScaledVector(fanBack.copy(e.tangent).setY(0).normalize().negate(),Math.sin(spread)+.25).normalize();
+   v.lerp(fanDir.multiplyScalar(speed),Math.min(1,fan*(mist?.7:1)));
+  }
   pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
   vel[i*3]=v.x;vel[i*3+1]=v.y;vel[i*3+2]=v.z;
-  age[i]=(1-fraction)*dt;life[i]=(mist?.55:.5)+load*(mist?.25:.3)+r4*.25;
+  age[i]=(1-fraction)*dt;life[i]=((mist?.55:.5)+load*(mist?.25:.3)+r4*.25)*(1+LIP_FAN.life*fan);
   // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
-  size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clippingmistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
+  size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clipping
+  mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,
@@ -61,7 +77,7 @@ export function createCarveSpray(){
    dt=Math.min(dt,.1);
    if(emit&&emit.load>.08&&emit.speed>2){
     const from=hasLast?lastPoint:emit.point;
-    carry+=dt*(250+1300*Math.min(1.8,emit.load)); // droplets accent the curtain (surf-spray-curtain.ts)
+    carry+=dt*(250+1300*Math.min(1.8,emit.load))*(1+LIP_FAN.density*Math.min(1,emit.fan??0)); // droplets accent the curtain (surf-spray-curtain.ts)
     const n=Math.floor(carry);carry-=n;
     for(let k=0;k<n;k++)emitOne(emit,from,(k+rand())/Math.max(1,n),dt);
     lastPoint.copy(emit.point);hasLast=true;

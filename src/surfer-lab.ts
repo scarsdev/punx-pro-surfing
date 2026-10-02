@@ -633,7 +633,12 @@ export function createSurferLab(nativeModelUrl?:string){
      // Spray carries the whole turn (load, drive, release) and peaks with the
      // drive, so the rider's effort reads in the water right through the arc.
      const tw=turnPhase.weights,burst=1+1.1*Math.max(tw.drive,.75*tw.load,.85*tw.release);
-     const emit={point,tangent,normal:c.normal,side:Math.abs(bank)>.035?Math.sign(bank):0,speed:motion.speed,load:(Math.abs(bank)<.1&&!blastW?load*.35:load)*burst};
+     // Lip slide / tail blast (too late for a face carve): the tail pivots off the lip and
+     // flings a tall fan of spray up and back, strongest at the pivot.
+     const tf=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
+     const fan=!tf?0:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
+     const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
+     const emit={point,tangent,normal:c.normal,side:sideOf,speed:Math.max(motion.speed,fan*8),load:Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),fan};
      carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}
    }

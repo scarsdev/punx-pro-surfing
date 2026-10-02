@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {effectLight} from './effect-light';
-import type {CarveSprayEmit} from './surf-carve-spray';
+import {LIP_FAN,type CarveSprayEmit} from './surf-carve-spray';
 
 /** The see-through curtain a carve throws (Kelly Slater's Pro Surfer style).
  * Each step a strip of water leaves the tail rail, root at the rail and tip
@@ -37,18 +37,19 @@ export function createSprayCurtain(){
    }`});
  material.allowOverride=false;
  const mesh=new T.Mesh(geometry,material);mesh.name='Carve spray curtain';mesh.frustumCulled=false;mesh.renderOrder=5;mesh.visible=false;
- let next=0,clock=0,carry=0,count=0,run=0;const side=new T.Vector3(),up=new T.Vector3(0,1,0),v=new T.Vector3();
+ let next=0,clock=0,carry=0,count=0,run=0;const side=new T.Vector3(),up=new T.Vector3(0,1,0),v=new T.Vector3(),seaward=new T.Vector3(0,0,-1);
  function emit(e:CarveSprayEmit){
   const i=next;next=(next+1)%C;
   const load=Math.min(1.8,e.load),s=e.side||1;
   side.crossVectors(e.tangent,e.normal).normalize().multiplyScalar(s);
   origin[i*3]=e.point.x+side.x*.12;origin[i*3+1]=e.point.y+side.y*.12+.03;origin[i*3+2]=e.point.z+side.z*.12;
   for(let k=0;k<K;k++){
-   const f=k/(K-1),throwOut=(1.2+load*6)*(.15+f),lift=(1+load*4.2)*(.2+f*1.1);
-   v.copy(e.tangent).multiplyScalar(e.speed*.35*(1-.4*f)).addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.55).addScaledVector(up,lift*.5);
+   const fan=Math.min(1,e.fan??0),f=k/(K-1),throwOut=(1.2+load*6)*(.15+f)*(1+LIP_FAN.throw*fan),lift=(1+load*4.2)*(.2+f*1.1)*(1+LIP_FAN.lift*fan);
+   v.copy(e.tangent).multiplyScalar(e.speed*(.35*(1-.4*f)-LIP_FAN.back*fan*f)).addScaledVector(up,LIP_FAN.speed*.7*fan*(.3+f)).addScaledVector(seaward,LIP_FAN.speed*.5*fan*(.2+f)).addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.55).addScaledVector(up,lift*.5);
    vel[(i*K+k)*3]=v.x;vel[(i*K+k)*3+1]=v.y;vel[(i*K+k)*3+2]=v.z;
   }
-  born[i]=clock;life[i]=.9+.5*Math.min(1,load);strength[i]=Math.min(.75,.25+.4*load);seq[i]=run;
+  const fan=Math.min(1,e.fan??0);
+  born[i]=clock;life[i]=(.9+.5*Math.min(1,load))*(1+LIP_FAN.life*fan);strength[i]=Math.min(.75+LIP_FAN.opacity*fan,.25+.4*load+LIP_FAN.opacity*fan);seq[i]=run;
  }
  function reset(){born.fill(-1e9);seq.fill(-9);run+=2;count=0;mesh.visible=false;geometry.setDrawRange(0,0);}
  return {mesh,material,reset,
