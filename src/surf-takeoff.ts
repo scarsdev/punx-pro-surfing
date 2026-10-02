@@ -247,14 +247,19 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // Keep the pop-up moving downhill on the open face. The body animation
   // plants its feet while momentum carries the board beside the moving apex.
   const target=Math.max(8,Math.min(20,peelSpeed+e.speed*.55));
-  const launchSpeed=target*(.92+.08*drop)+rush*3.5;
+  // Speed keeps building down the face (it used to fade with the rush and stall mid-face).
+  const launchSpeed=target*(.92+.08*drop)+3.5*smooth(.25,1.2,e.popupTime);
   m.speed+=(launchSpeed-m.speed)*(1-Math.exp(-dt/.14));
   const exitHeading=clamp(e.entryHeading*.45,-.55,.18);
-  const noseDown=smooth(.40,.85,e.popupTime)*(1-drop);
+  // Nose down the face and kept there (photo: the lean straight down the face);
+  // it no longer flattens back along the shoulder half way down.
+  const noseDown=smooth(.35,.85,e.popupTime);
   m.heading=m.course=exitHeading+(-.62-exitHeading)*noseDown+rail*.55*rush;
   m.x+=m.speed*Math.cos(m.heading)*dt;
   const targetU=.193+(1-e.quality)*.018;
-  m.u=TAKEOFF_CREST_U+(targetU-TAKEOFF_CREST_U)*drop;
+  // Accelerating descent: gravity takes over, no easing to a stop mid-face.
+  const fall=Math.pow(Math.max(0,Math.min(1,(e.popupTime-.12)/(TAKEOFF_DURATION-.12))),1.6);
+  m.u=TAKEOFF_CREST_U+(targetU-TAKEOFF_CREST_U)*fall;
   m.compression=.28+.18*rush;
   e.message=e.popupTime<.48?'WAVE CAUGHT · angle along the shoulder':drop<.85?'DROP IN! · stay beside the curling lip':'CARRY THAT SPEED · lean into the turn';
   // Never snap a bad line back to safety. An advancing curl or deliberate
@@ -272,7 +277,7 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   if(e.phase==='popup'&&e.popupTime>=TAKEOFF_DURATION){
    e.phase='riding';e.plantedAge=m.age+dt;
    e.blockAir=true;
-   m.heading=m.course=exitHeading;
+   // Hand over on the same line and speed: the physics carries the drop on.
    if(s.profile?.id==='teahupoo'||s.profile?.id==='desert-point')m.barrelLine.u=m.u;
   }
  }
