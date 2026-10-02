@@ -216,11 +216,15 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       select('Trim', 0);
     }
 
-    if(input.tailFlair?.carve360&&durations.PowerCarve>0){
-      // Carving 360: a deep power carve held round the circle, easing out as
-      // he comes down with the foam (not the tail-slide pose).
-      const f=input.tailFlair,exiting=f.phase==='reentry'&&durations.PowerCarveExit>0;
-      const clip=exiting?'PowerCarveExit':'PowerCarve',sample=exiting?Math.min(duration(clip),f.time*1.2):Math.min(turns.PowerCarve.hold,turns.PowerCarve.load+(f.phase==='slide'?f.time+.35:f.time));
+    if(input.tailFlair?.carve360){
+      // Carving 360: a deep carve held round the circle on the rail the board is
+      // actually on (the 360 keeps turning the way he climbed, so usually the
+      // bottom-turn rail, not the power carve's opposite lean), easing out as he
+      // comes down with the foam.
+      // Toe-side exertion the whole way round (frontside): the bottom-turn rail.
+      const f=input.tailFlair,key='BottomTurn',turn=turns[key];
+      const exiting=f.phase==='reentry'&&durations[key+'Exit']>0;
+      const clip=available(exiting?key+'Exit':key),sample=exiting?Math.min(duration(clip),f.time*1.2):Math.min(turn.hold,turn.load+(f.phase==='slide'?f.time+.35:f.time));
       select(clip,sample);time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
       status='Carving 360';blend(dt);return frame();
     }

@@ -166,7 +166,10 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  m.speed+=(speedTarget-m.speed)*(1-Math.exp(-dt/.22));
  m.velocityAlong=m.speed*Math.cos(travelAngle);m.velocityAcross=m.speed*Math.sin(travelAngle);
  m.course=travelAngle;m.x+=c.along.x*m.velocityAlong*dt;
- m.bank=(c360?-.5:-.3)*dir;m.lean=(c360?-.7:-.55)*dir;m.compression=.9;m.rearLoad=.85;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
+ // A carving 360 is toe-side the whole way round: the bottom-turn rail, which
+ // the animation reads as bank*stance < 0 (stance is applied to the visual
+ // bank there), so the physics bank is negative here.
+ if(c360){m.bank=-.5;m.lean=-.7;}else{m.bank=-.3*dir;m.lean=-.55*dir;}m.compression=.9;m.rearLoad=.85;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=0;m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';
  m.age+=dt;m.distance+=m.speed*dt;
  // Full spray the whole way through: the blast is a fan thrown off the tail.
