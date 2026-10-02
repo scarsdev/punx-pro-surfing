@@ -281,7 +281,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=flair.mode==='blast'||flair.mode==='snap'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=flair.mode==='blast'||flair.mode==='snap'||flair.mode==='carve360'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      return updateCombo(events,elapsed);
     }
    }

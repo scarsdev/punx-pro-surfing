@@ -104,7 +104,7 @@ export const SNAP={pivot:.24,slide:.1,reentry:.3,exitAngle:.45};
  * pitching lip, the lip carries him round the rest of the circle while he
  * keeps travelling with the wave, then he comes down with the foam and rides
  * on down the line. Timed from the reference clip (~1.1 s in the lip). */
-export const CARVE_360={pivot:.35,slide:.3,reentry:.45,exitAngle:.3,carry:.75};
+export const CARVE_360={pivot:.35,slide:.3,reentry:.45,exitAngle:.3,carry:.75,peakU:.255};
 /** Heading past vertical (rad) at which a lip hit becomes a carving 360. */
 export const CARVE_360_PAST=.15;
 /** The blast rides just below the crest: at the crest line itself (2/7) the
@@ -144,8 +144,11 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  // stops and restarts between the pivot, slide and re-entry (the old kinks).
  const g=tailBlastProgress(f),rise=smooth(clamp(g/.4,0,1)),fall=smooth(clamp((g-.45)/.55,0,1));
  m.heading=at(smooth(g));
- m.u=f.entryU+(TAIL_BLAST_U-f.entryU)*rise-(TAIL_BLAST_U-.224)*fall;
- f.weight=rise*(1-fall);f.pitch=(TAIL_FLAIR_SLIDE_PITCH+.42*Math.sin(Math.PI*clamp(g/.5,0,1)))*f.weight;f.exposure=f.returnExposure*(1-smooth(f.phase==='pivot'?clamp(f.time/B.pivot,0,1):1)); // the lip overhang eases out over the pivot only
+ // A carving 360 stays in the lip, just under the crest (not out over it).
+ const peakU=c360?CARVE_360.peakU:TAIL_BLAST_U;
+ m.u=f.entryU+(peakU-f.entryU)*rise-(peakU-.224)*fall;
+ f.weight=rise*(1-fall);f.pitch=c360?0:(TAIL_FLAIR_SLIDE_PITCH+.42*Math.sin(Math.PI*clamp(g/.5,0,1)))*f.weight; // a carve stays flat on its rail, no tail slide
+ f.exposure=f.returnExposure*(1-smooth(f.phase==='pivot'?clamp(f.time/B.pivot,0,1):1)); // the lip overhang eases out over the pivot only
  if(f.phase==='slide'){f.slideTime+=dt;f.controlSum+=dt;}
  if(f.phase==='pivot'&&f.time>=B.pivot){f.phase='slide';f.time=0;}
  else if(f.phase==='slide'&&f.time>=B.slide){f.phase='reentry';f.time=0;}

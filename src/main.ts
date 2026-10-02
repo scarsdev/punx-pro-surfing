@@ -26,7 +26,7 @@ import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clot
 import {createAirLens} from './air-lens';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
-import {tailFlairActive} from './surf-tail-flair';
+import {tailFlairActive,startTailBlast} from './surf-tail-flair';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
@@ -1354,6 +1354,14 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
 /** Racing-section cue: the lip starts to glisten when the peel is this far (m)
  * before the section, and is at full glisten this far before it. */
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
+// Dev review hooks (dev builds only): slow the whole game down and force a move.
+let devTimeScale=1;
+if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
+ timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
+ carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
+  Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
+};
 const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1,shakeTime=0;
 const CAMERA_SHAKE_STORAGE='breakwater.cameraShake';
 let cameraShakeOn=(()=>{try{return localStorage.getItem(CAMERA_SHAKE_STORAGE)!=='off';}catch{return true;}})();
@@ -2558,9 +2566,9 @@ function frame(now:number){
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
  // Snaps and blasts get a brief slow-motion accent so the move can be seen
  // and savoured, easing in fast and back out gently (off with reduced motion).
- const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&(surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='blast')&&!reducedMotion.matches;
+ const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&(surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='carve360')&&!reducedMotion.matches;
  snapTimeScale+=((showcase?SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:.22)));
- const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale;
+ const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
  lipExtensionEligible=turnTimeEligible&&turnHeld;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
