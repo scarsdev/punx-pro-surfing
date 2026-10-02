@@ -8,7 +8,7 @@ import {createAirWindupPose} from './surf-air-windup-pose';
 import {airWindupPoseAmount} from './surf-air-windup';
 import {loadSurferAsset} from './surfer-asset-load';
 import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-clothing';
-import {tailFlairActive} from './surf-tail-flair';
+import {tailFlairActive,tailBlastProgress} from './surf-tail-flair';
 import {tailFlairFrame} from './surf-tail-flair-frame';
 import {createTailFlairPose} from './surf-tail-flair-pose';
 import {CALM,type WindVector} from './wind';
@@ -53,8 +53,7 @@ import {createV4DrivePose} from './surf-v4-drive-pose';
 import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
-/** Strength of the lip slide's second spray kick (the re-entry), vs the first. */
-const SECOND_KICK=.9;
+const smoothstep01=(x:number)=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 const RIDER_BALANCE=.55;
 /** The layered turn-body experiment (Kelly Slater's Pro Surfer matching: carve
  * gesture, Kimodo track, roll amplification, torso balance) made the rider's
@@ -640,9 +639,10 @@ export function createSurferLab(nativeModelUrl?:string){
      // Lip slide / tail blast (too late for a face carve): the tail pivots off the lip and
      // flings a tall fan of spray up and back, strongest at the pivot.
      const tf=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
-     // Two kicks: the tail thrown off the lip (pivot / early slide), then the
-     // second kick as the board swings back down the face (re-entry).
-     const fan=!tf?0:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):tf.phase==='reentry'?SECOND_KICK*Math.max(0,1-tf.time/.4)*Math.min(1,tf.time/.05):0;
+     // One smooth fan for a tail blast / snap: bursts at the throw off the lip and
+     // eases out through the slide and re-entry with the move (no second kick).
+     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.25)/.75));})():undefined;
+     const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      const emit={point,tangent,normal:c.normal,side:sideOf,speed:Math.max(motion.speed,fan*8),load:Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),fan};
      carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
