@@ -46,7 +46,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
   f.phase='failed';f.weight=0;resetLipCarve(m.lipCarve);return false;
  }
  f.time+=dt;
- if(f.mode==='blast'||f.mode==='snap')return stepTailBlast(m,f,rail,dt,time,s);
+ if(f.mode==='blast'||f.mode==='snap'||f.mode==='carve360')return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
  if(f.phase==='pivot'){
@@ -104,7 +104,9 @@ export const SNAP={pivot:.24,slide:.1,reentry:.3,exitAngle:.45};
  * pitching lip, the lip carries him round the rest of the circle while he
  * keeps travelling with the wave, then he comes down with the foam and rides
  * on down the line. Timed from the reference clip (~1.1 s in the lip). */
-export const CARVE_360={pivot:.35,slide:.3,reentry:.45,exitAngle:.3,carry:.75,peakU:.255};
+export const CARVE_360={pivot:.35,slide:.3,reentry:.4,exitAngle:.3,carry:.78,
+ /** Highest point on the face: always under the lip (crest line 2/7 = .286). */peakU:.24,
+ /** The drop: where he lands on the face, and the lip's push down (x entry speed). */dropU:.19,push:.4};
 /** Heading past vertical (rad) at which a lip hit becomes a carving 360. */
 export const CARVE_360_PAST=.15;
 /** The blast rides just below the crest: at the crest line itself (2/7) the
@@ -146,7 +148,10 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  m.heading=at(smooth(g));
  // A carving 360 stays in the lip, just under the crest (not out over it).
  const peakU=c360?CARVE_360.peakU:TAIL_BLAST_U;
- m.u=f.entryU+(peakU-f.entryU)*rise-(peakU-.224)*fall;
+ // Once round, he centers over the front foot and drops with gravity, the lip
+ // pushing him back down the face (a quicker, deeper fall than a blast).
+ const fall360=c360?Math.pow(fall,1.5):fall;
+ m.u=c360?f.entryU+(peakU-f.entryU)*rise-(peakU-CARVE_360.dropU)*fall360:f.entryU+(peakU-f.entryU)*rise-(peakU-.224)*fall;
  f.weight=rise*(1-fall);f.pitch=c360?0:(TAIL_FLAIR_SLIDE_PITCH+.42*Math.sin(Math.PI*clamp(g/.5,0,1)))*f.weight; // a carve stays flat on its rail, no tail slide
  f.exposure=f.returnExposure*(1-smooth(f.phase==='pivot'?clamp(f.time/B.pivot,0,1):1)); // the lip overhang eases out over the pivot only
  if(f.phase==='slide'){f.slideTime+=dt;f.controlSum+=dt;}
@@ -162,7 +167,7 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  // A carving 360 is carried by the lip: it keeps travelling with the wave (+x)
  // the whole way round, never back toward the barrel.
  const base=f.travel??0,travelAngle=c360?(f.phase==='landed'?f.exitHeading:angle(f.exitHeading*fall)):f.phase==='landed'?f.exitHeading:angle(base+angle(f.exitHeading-base)*fall);
- const speedTarget=Math.max(7,f.entrySpeed*(c360?CARVE_360.carry+.15*fall:f.mode==='snap'?.92-.06*f.weight:.9-.1*f.weight));
+ const speedTarget=Math.max(7,f.entrySpeed*(c360?CARVE_360.carry+CARVE_360.push*fall:f.mode==='snap'?.92-.06*f.weight:.9-.1*f.weight));
  m.speed+=(speedTarget-m.speed)*(1-Math.exp(-dt/.22));
  m.velocityAlong=m.speed*Math.cos(travelAngle);m.velocityAcross=m.speed*Math.sin(travelAngle);
  m.course=travelAngle;m.x+=c.along.x*m.velocityAlong*dt;

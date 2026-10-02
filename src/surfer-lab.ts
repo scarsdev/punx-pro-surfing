@@ -88,6 +88,8 @@ import {applySurferLighting} from './surfer-lighting';
 export type SurferVisual='imported'|'procedural'|'authored';
 
 /** Kinematic contact laboratory, intentionally not a force or surfing solver. */
+/** Carving 360: how far (rad) the shoulders lead the board round the loop. */
+const SHOULDER_LEAD=.65;
 export function createSurferLab(nativeModelUrl?:string){
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
@@ -156,7 +158,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
  const actionKeys=['load','drive','follow','look','side'] as const;
- let balanceRoll=0,pigdogWeight=0;
+ let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
  const lastAction=actionKeys.map(()=>NaN);
@@ -178,7 +180,7 @@ export function createSurferLab(nativeModelUrl?:string){
   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
   // A tail blast is an over-committed power carve, not the balanced flair:
   // the body stays in the loaded carve instead of the perched flair pose.
-  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap');
+  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360');
   const flairLive=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&!blast;
   bodyInput=motion?{lean:motion.lean,compression:motion.compression,rearLoad:dynamic?.rearLoad??.5,power:dynamic?.power??0,grab:dynamic?.grab??0,yawRate:motion.yawRate,balanceRoll,gravityUp,action,grabRail,reference:action?.reference}:{...bodyPreview,balanceRoll};
   // Wall drag is an upper-body overlay, never the old whole-body squat solve.
@@ -229,6 +231,22 @@ export function createSurferLab(nativeModelUrl?:string){
    if((stanceSign===1||(motion?.pressure??0)>0)&&(!dynamic||dynamic.aerial.phase==='grounded')&&(bodyInput.grab??0)<.001)
     footContact?.update(v4.clipName,0,v4.poseTime,flairFootAdvance);
    if(!captureDriven)applyBackside(v4.clipName);
+   {// Carving 360: the shoulders lead the loop. The upper body twists ahead of
+    // the board in the direction it is actually turning on screen, most at the
+    // start of the circle, unwinding as he comes round and drops.
+    const tf=dynamic?.tailFlair,c360=!!tf&&tf.mode==='carve360'&&tailFlairActive(tf);
+    const fwd=new T.Vector3(1,0,0).applyQuaternion(boardGroup.getWorldQuaternion(new T.Quaternion())),up=new T.Vector3(0,1,0).applyQuaternion(boardGroup.getWorldQuaternion(new T.Quaternion()));
+    if(c360&&lastBoardFwd){
+     const turnSign=Math.sign(new T.Vector3().crossVectors(lastBoardFwd,fwd).dot(up))||shoulderLeadSign;shoulderLeadSign=turnSign;
+     const g=tailBlastProgress(tf!),lead=SHOULDER_LEAD*Math.sin(Math.PI*Math.min(1,g/.7))*turnSign;
+     for(const [name,share] of [['spine_02',.4],['spine_03',.6]] as const){
+      const b=human.model.getObjectByName(name);if(!b)continue;
+      const wq=b.getWorldQuaternion(new T.Quaternion()),pq=b.parent!.getWorldQuaternion(new T.Quaternion());
+      b.quaternion.copy(pq.invert().multiply(new T.Quaternion().setFromAxisAngle(up,lead*share).multiply(wq)));b.updateMatrixWorld(true);
+     }
+    }
+    lastBoardFwd=fwd;
+   }
    const phase=dynamic?.aerial.phase,windup=dynamic?airWindupPoseAmount(dynamic.aerial.windup,phase!,dynamic.aerial.flightTime):0;
    const secondaryAllowed=!captureDriven&&secondaryEnabled&&!!dynamic&&(bodyInput.grab??0)<.01&&!tailFlairActive(dynamic.tailFlair)&&!dynamic.pigdog
     &&!['Paddle','PaddleToStand','PopUp','Wipeout'].includes(v4.clipName)
@@ -527,7 +545,7 @@ export function createSurferLab(nativeModelUrl?:string){
    }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
    const dynamic=motion&&isDynamic(motion)?motion:undefined;
    const air=dynamic?.aerial;
-   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?dynamic.tailFlair:undefined;
+   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?dynamic.tailFlair:undefined;
    const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;
 
    // All grounded stances use a wet planing patch. Dry hull corners do not
@@ -567,7 +585,7 @@ export function createSurferLab(nativeModelUrl?:string){
     // At the drive the rider hangs back with the board (no upright counter-balance).
     // In a snap/blast the board whips across a near-vertical face: hold the
     // rider fully upright over it (he was lying flat on the board).
-    const snapping=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='blast');
+    const snapping=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='carve360');
     const balance=snapping?0
      :T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
     const unwind=turnPhase.dir*.42*release;
@@ -624,11 +642,11 @@ export function createSurferLab(nativeModelUrl?:string){
     turnGaze.update(dt,commitment,lip,eligible);
    }
    const history=motion?.path??[];
-   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    {// Continuous turn spray off the tail rail (surf-carve-spray.ts).
     const sprayDt=Number.isFinite(sprayAge)&&motion?Math.max(0,motion.age-sprayAge):0;sprayAge=motion?.age??NaN;
     const grounded=!!motion&&(!air||!isAirborne(air));
-    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap')?1:0;
+    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?1:0;
     const bank=motion?.bank??0,load=Math.max(Math.sqrt(Math.min(1,Math.abs(bank)/.6))*(.55+.45*(dynamic?.power??0)),blastW*1.6,(flair?.weight??0)*.9);
     if(grounded&&motion){
      const tangent=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);
@@ -641,7 +659,7 @@ export function createSurferLab(nativeModelUrl?:string){
      const tf=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
      // One fan for a fin blast / snap: the burst as the tail throws off the lip,
      // gone by the time the rider rocks back down the face.
-     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
+     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap'||tf.mode==='carve360')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      const emit={point,tangent,normal:c.normal,side:sideOf,speed:Math.max(motion.speed,fan*8),load:Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),fan};

@@ -49,7 +49,8 @@ test('a lip hit past vertical (pointing back at the barrel) becomes a carving 36
    for(const e of scoring.step(m,1/120,1))names.push(e.name);
   }
   assert.equal(m.reason,'');assert(back<.05,`${mode}: moved ${back.toFixed(2)} m back toward the barrel`);
-  assert(maxU<=.28+1e-9,'stays out of the folded roof');assert(turned>3.5,`${mode}: carried round ${(turned*57.3).toFixed(0)} deg`);
+  assert(maxU<=.28+1e-9,'stays out of the folded roof');
+  assert(m.u<.215,`${mode}: dropped back down the face (u ${m.u.toFixed(3)})`);assert(turned>3.5,`${mode}: carried round ${(turned*57.3).toFixed(0)} deg`);
   assert(Math.cos(m.heading)>.5,'rides on down the line');assert(names.includes('Carving 360'),JSON.stringify(names));
  }
  // A normal fin blast (still pointing along the line) is unchanged.

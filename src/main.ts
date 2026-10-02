@@ -1358,6 +1358,7 @@ const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 let devTimeScale=1;
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2)}:null;},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
@@ -2681,7 +2682,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!(surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='snap'); // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!(surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='carve360'); // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();

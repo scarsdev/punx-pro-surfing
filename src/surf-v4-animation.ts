@@ -223,8 +223,10 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       // comes down with the foam.
       // Toe-side exertion the whole way round (frontside): the bottom-turn rail.
       const f=input.tailFlair,key='BottomTurn',turn=turns[key];
-      const exiting=f.phase==='reentry'&&durations[key+'Exit']>0;
-      const clip=available(exiting?key+'Exit':key),sample=exiting?Math.min(duration(clip),f.time*1.2):Math.min(turn.hold,turn.load+(f.phase==='slide'?f.time+.35:f.time));
+      // Once round he centers over his front foot and drops (the takeoff's
+      // weight-forward drop pose) with the lip pushing him back down.
+      const dropping=f.phase==='reentry'&&durations.TakeOff>0;
+      const clip=available(dropping?'TakeOff':key),sample=dropping?.65+Math.min(.4,f.time):Math.min(turn.hold,turn.load+(f.phase==='slide'?f.time+.35:f.time));
       select(clip,sample);time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
       status='Carving 360';blend(dt);return frame();
     }

@@ -102,7 +102,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.reason||dt<=0)return;
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
- const blasting=(m.tailFlair.mode==='blast'||m.tailFlair.mode==='snap')&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
+ const blasting=(m.tailFlair.mode==='blast'||m.tailFlair.mode==='snap'||m.tailFlair.mode==='carve360')&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  const local=localWaveSettings(s,m.x);
