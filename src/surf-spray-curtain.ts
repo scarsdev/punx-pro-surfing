@@ -45,7 +45,7 @@ export function createSprayCurtain(){
   origin[i*3]=e.point.x+side.x*.12;origin[i*3+1]=e.point.y+side.y*.12+.03;origin[i*3+2]=e.point.z+side.z*.12;
   for(let k=0;k<K;k++){
    const fan=Math.min(1,e.fan??0),f=k/(K-1),throwOut=(1.2+load*6)*(.15+f)*(1+LIP_FAN.throw*fan),lift=(1+load*4.2)*(.2+f*1.1)*(1+LIP_FAN.lift*fan);
-   v.copy(e.tangent).multiplyScalar(e.speed*(.35*(1-.4*f)-LIP_FAN.back*fan*f)).addScaledVector(up,LIP_FAN.speed*.7*fan*(.3+f)).addScaledVector(seaward,LIP_FAN.speed*.5*fan*(.2+f)).addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.55).addScaledVector(up,lift*.5);
+   v.copy(e.tangent).multiplyScalar(e.speed*(.35*(1-.4*f)-LIP_FAN.back*fan*f)).addScaledVector(up,LIP_FAN.speed*.95*fan*(.3+f)).addScaledVector(seaward,LIP_FAN.speed*.03*fan*(.2+f)).addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.55).addScaledVector(up,lift*.5);
    vel[(i*K+k)*3]=v.x;vel[(i*K+k)*3+1]=v.y;vel[(i*K+k)*3+2]=v.z;
   }
   const fan=Math.min(1,e.fan??0);

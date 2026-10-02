@@ -21,8 +21,8 @@ export interface CarveSprayEmit {
 /** The lip slide's spray fan: how much higher and wider it throws than a carve,
  * and how far back (against the travel) the sheet is flung. */
 export const LIP_FAN={lift:1.6,throw:.55,back:.55,density:3.2,life:.8,opacity:1.3,
- /** Droplet speed (m/s) and the arc width (rad) of the fan. */speed:15,spread:1.9};
-const fanDir=new T.Vector3(),fanSide=new T.Vector3(),fanBack=new T.Vector3();
+ /** Droplet speed (m/s) and the arc width (rad) of the fan; droplet size gain. */speed:15,spread:1.5,size:2.2};
+const fanDir=new T.Vector3();
 export function createCarveSpray(){
  const N=CARVE_SPRAY_CAPACITY;
  const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
@@ -59,7 +59,9 @@ export function createCarveSpray(){
    // The lip fan (photo reference): flung up and back over the lip, out to
    // sea (wave-local -z), spread across a wide arc behind the tail.
    const spread=(r1-.5)*LIP_FAN.spread,speed=LIP_FAN.speed*(.55+.6*r3);
-   fanDir.set(0,1,0).multiplyScalar(Math.cos(spread)).addScaledVector(fanSide.set(0,0,-1),.4*Math.cos(spread)).addScaledVector(fanBack.copy(e.tangent).setY(0).normalize().negate(),Math.sin(spread)+.25).normalize();
+   // Centred on vertical, spread along the wave (wave-local x) like the photo's
+   // arc, with a slight lean out to sea; never along the near-vertical board.
+   fanDir.set(Math.sin(spread)*.8,Math.cos(spread)*1.3,.05).normalize();
    v.lerp(fanDir.multiplyScalar(speed),Math.min(1,fan*(mist?.7:1)));
   }
   pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
@@ -67,6 +69,7 @@ export function createCarveSpray(){
   age[i]=(1-fraction)*dt;life[i]=((mist?.55:.5)+load*(mist?.25:.3)+r4*.25)*(1+LIP_FAN.life*fan);
   // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
   size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clipping
+  size[i]*=1+LIP_FAN.size*fan; // the lip fan must read from the beach, metres away
   mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}

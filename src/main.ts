@@ -771,6 +771,7 @@ let inspectAirLens=false,inspectSuperLanding=false;
 let inspectSuperMotion:'rising'|'falling'|undefined;
 surferLab.enhancedLighting=enhancedLighting;
 for(const material of surferLab.sprayMaterials)softParticles.attach(material,.065);
+softParticles.exclude(...surferLab.sprayMeshes); // spray must not fade against its own depth
 const lookControl=document.createElement('label');
 lookControl.innerHTML='Surfer lighting comparison<select id="surfer-look"><option value="baseline">V3 look · baseline materials</option><option value="r186">r186 · wet skin + sun shadows</option></select><small>Both use Three.js r186. Changes lighting only; motion and wave art stay unchanged.</small>';
 lightingControl.after(lookControl);

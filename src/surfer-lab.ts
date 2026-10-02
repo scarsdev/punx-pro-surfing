@@ -368,6 +368,8 @@ export function createSurferLab(nativeModelUrl?:string){
   get superAirBodyFeedback(){return superAirBody?.metrics;},
   set waterSurface(value:Parameters<typeof planingBoardContact>[5]){waterSurface=value;},
   sprayMaterials:[carveSpray.material,wake.sprayMaterial,aerialSplash.mesh.material,lipPierceEffect.sprayMaterial],
+  /** Spray meshes kept out of the soft-particle depth pass (they must not fade against themselves). */
+  sprayMeshes:[carveSpray.mesh,sprayCurtain.mesh] as T.Object3D[],
   get wakeMetrics(){return wake.metrics;},
   get workingRailGap(){return workingRailGap;},
   // Called after all gameplay/finish overlays, before depth, shadow and colour passes.
