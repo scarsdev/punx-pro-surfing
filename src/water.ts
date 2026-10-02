@@ -26,8 +26,12 @@ export type LightingPreset=keyof typeof lightingPresets;
  * of the sky reflection the surface keeps (1 = physical). */
 const seabedLiftOf=(name:LightingPreset)=>(lightingPresets[name] as {seabedLift?:number[]}).seabedLift??[0,1];
 const sunPathOf=(name:LightingPreset)=>(lightingPresets[name] as {sunPath?:number[]}).sunPath??[0,0,0,0];
+// Until weather-clouds.ts marches its panorama: no cloud, full transmittance.
+let clearCloudPanorama:THREE.DataTexture|undefined;
+const noCloudPanorama=()=>{if(!clearCloudPanorama){clearCloudPanorama=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);clearCloudPanorama.needsUpdate=true;}return clearCloudPanorama;};
 export function createLightingUniforms(){return {
  weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
+ weatherCloudA:{value:noCloudPanorama() as THREE.Texture},weatherCloudB:{value:noCloudPanorama() as THREE.Texture},weatherCloudMix:{value:0},
  skySun:{value:new THREE.Vector3()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
 };}
 export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1){
