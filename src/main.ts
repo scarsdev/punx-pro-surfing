@@ -492,7 +492,7 @@ const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,0.1,2000);
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.maxDistance=180;orbit.minDistance=2;orbit.maxPolarAngle=Math.PI*0.51;
 const surfCamera=new SurfCameraRig();
 const gameCamera=new GameCameraRig(),barrelCamera=new BarrelCameraRig();
-const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3();
+const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraApex=new THREE.Vector3();
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -2156,11 +2156,13 @@ function updateSurfCamera(dt:number,snap=false){
   const shoreZ=profile?breakEnvironment.worldZ(shoreX,reefLine(profile.id,shoreX)+coastalShoreOffset(profile.id,shoreX,profile.length)+4):p.z+75;
   gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
+  // The apex: just ahead of the peel, where the lip starts to pitch into the barrel.
+  gameCameraApex.fromArray(sampleTravellingWave(peelPosition(waveLifecycle(time,rideWave).peelTime,rideWave)+2,3/7,time,rideWave));
   // Bottom turn toward the lip: low on the face with the rail loaded, or climbing.
   const lipFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'&&!surfMotion.barrel.inside
    ?(1-smooth(.19,.25,surfMotion.u))*Math.min(1,Math.max(Math.abs(surfMotion.bank)/.45,surfMotion.velocityAcross>1?1:0)):0;
   const carveFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'?Math.max(smooth(.15,.5,Math.abs(surfMotion.bank)),smooth(.35,.8,surfMotion.power)):0;
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,time,lipFocus,carveFocus}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,apex:gameCameraApex,time,lipFocus,carveFocus}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

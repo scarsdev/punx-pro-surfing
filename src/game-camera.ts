@@ -16,6 +16,9 @@ export const GAME_CAMERA_PRESETS=[
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
 export const KELLY_LIP_EYE=.55,KELLY_FOV=56;
+/** Kelly follow in a bottom turn: share of the aim moved to the apex/rider
+ * midpoint, where the camera swings to (wave-local, ahead/shoreward), widest lens. */
+export const KELLY_APEX_PAN=.75,KELLY_APEX_SWING_X=-1.5,KELLY_APEX_SWING_Z=7.5,KELLY_FOV_MAX=72,KELLY_APEX_REACH=8;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
@@ -24,6 +27,9 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
  /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
  lipFocus?:number;
+ /** Where the lip first pitches to form the barrel (wave-local): the pro's
+  * target for the hardest turn or the launch. */
+ apex?:Vector3;
  /** 0-1: how hard the rider is carving (camera pulls in during turns). */
  carveFocus?:number;
 }
@@ -117,9 +123,36 @@ export class GameCameraRig {
    this.desiredTarget.lerp(this.point,clamp(eyeLip,0,1));
    if(climbing<0)this.desiredTarget.y+=(rider.y-.6-this.desiredTarget.y)*-climbing*.6;
    this.desiredTarget.x+=1.6*h;
+   // Bottom turn: swing out onto the open face and pan back toward the pocket
+   // so the apex (where the lip starts to pitch into the barrel) and the
+   // rider share the frame, opening the lens as needed to fit both.
+   const open=clamp(Math.max(input.lipFocus??0,carve*.7),0,1)*(input.apex?1:0);
+   if(open>0){
+    // The face nearest the barrel: the apex itself when the rider is close to
+    // the pocket, otherwise the stretch of face toward it (at most
+    // KELLY_APEX_REACH back along the wave), so the rider never leaves frame.
+    const apex=input.apex!,back=clamp(apex.x-rider.x,-KELLY_APEX_REACH,KELLY_APEX_REACH),t=Math.abs(apex.x-rider.x)>1e-3?back/(apex.x-rider.x):1;
+    this.point.set((rider.x+back)*h,rider.y+(apex.y+.4-rider.y)*t,rider.z+(apex.z-rider.z)*t);
+    this.step.set(rider.x*h,rider.y+.9,rider.z).lerp(this.point,.55);
+    this.desiredTarget.lerp(this.step,open*KELLY_APEX_PAN);
+    this.offset.x+=(KELLY_APEX_SWING_X*h-this.offset.x)*open;
+    this.offset.z+=(KELLY_APEX_SWING_Z-this.offset.z)*open;
+    this.offset.y+=(2.6-this.offset.y)*open;
+   }
    this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
    this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
    lens=KELLY_FOV;
+   if(open>0){
+    // Lens wide enough that rider and apex both sit inside the frame.
+    this.step.subVectors(this.desiredTarget,this.desiredPosition).normalize();
+    let half=0;
+    for(const q of [this.point,this.delta.set(rider.x*h,rider.y+.9,rider.z)]){
+     const v=q.clone().sub(this.desiredPosition).normalize();half=Math.max(half,Math.acos(clamp(v.dot(this.step),-1,1)));
+    }
+    const aspect=Math.max(.45,input.aspect);
+    const need=2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.8)*180/Math.PI;
+    lens=Math.min(KELLY_FOV_MAX,Math.max(lens,lens+(need-lens)*open));
+   }
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
