@@ -92,11 +92,13 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
 
 /** Seconds of the tail blast's pivot, slide and re-entry, and the heading it
  * leaves on (down the face, angled the way the carve was turning). */
-export const TAIL_BLAST={pivot:.2,slide:.34,reentry:.5,exitAngle:.6};
+// A fin blast: the tail throws off the lip, then the rider rocks straight back
+// down the face (a short back end, not a lingering slide).
+export const TAIL_BLAST={pivot:.2,slide:.1,reentry:.3,exitAngle:.6};
 /** A vertical snap (J-Bay style): whips ~160 deg in ~0.4 s and re-enters down
  * the face angled back toward the pocket. Timed to be seen (~1 s, plus the
  * game's slow-motion accent), not blinked past. */
-export const SNAP={pivot:.24,slide:.3,reentry:.42,exitAngle:.45};
+export const SNAP={pivot:.24,slide:.1,reentry:.3,exitAngle:.45};
 /** The blast rides just below the crest: at the crest line itself (2/7) the
  * face is near vertical and the rider rendered lying flat. */
 export const TAIL_BLAST_U=.27;
@@ -129,7 +131,7 @@ function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time
  // One continuous move: a single eased progress over the whole blast drives the
  // rotation, the rise and drop on the face and the tail's weight, so it never
  // stops and restarts between the pivot, slide and re-entry (the old kinks).
- const g=tailBlastProgress(f),rise=smooth(clamp(g/.35,0,1)),fall=smooth(clamp((g-.55)/.45,0,1));
+ const g=tailBlastProgress(f),rise=smooth(clamp(g/.4,0,1)),fall=smooth(clamp((g-.45)/.55,0,1));
  m.heading=at(smooth(g));
  m.u=f.entryU+(TAIL_BLAST_U-f.entryU)*rise-(TAIL_BLAST_U-.224)*fall;
  f.weight=rise*(1-fall);f.pitch=(TAIL_FLAIR_SLIDE_PITCH+.42*Math.sin(Math.PI*clamp(g/.5,0,1)))*f.weight;f.exposure=f.returnExposure*(1-smooth(f.phase==='pivot'?clamp(f.time/B.pivot,0,1):1)); // the lip overhang eases out over the pivot only

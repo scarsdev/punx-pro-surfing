@@ -275,7 +275,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      return updateCombo(events,elapsed,true);
     }
     if(flair.phase==='landed'){
-     if(flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
+     if(flair.mode==='blast'||flair.mode==='snap'||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){

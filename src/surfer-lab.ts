@@ -639,9 +639,9 @@ export function createSurferLab(nativeModelUrl?:string){
      // Lip slide / tail blast (too late for a face carve): the tail pivots off the lip and
      // flings a tall fan of spray up and back, strongest at the pivot.
      const tf=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
-     // One smooth fan for a tail blast / snap: bursts at the throw off the lip and
-     // eases out through the slide and re-entry with the move (no second kick).
-     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.25)/.75));})():undefined;
+     // One fan for a fin blast / snap: the burst as the tail throws off the lip,
+     // gone by the time the rider rocks back down the face.
+     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      const emit={point,tangent,normal:c.normal,side:sideOf,speed:Math.max(motion.speed,fan*8),load:Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),fan};
