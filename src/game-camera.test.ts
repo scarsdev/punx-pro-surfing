@@ -153,3 +153,14 @@ test('pulled in for a carve, the lip glance never pushes the rider out of frame'
  const r=new GameCameraRig(),i={...input(),lip:new Vector3(43,5.5,46),lipFocus:1,carveFocus:1};r.update('follow-close',i,0);
  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,1.8,0))]);
 });
+
+test('Kelly follow eases into the apex view: no whip when the bottom-turn signal snaps on and off',()=>{
+ const rig=new GameCameraRig(),dt=1/60;let prev:Vector3|undefined,maxRate=0;
+ for(let i=0;i<300;i++){
+  const t=i*dt,turn=t>1&&t<2.6?1:0,rider=new Vector3(20+t*10,1,0);
+  rig.update('kelly-follow',{...input(1),rider,crest:new Vector3(rider.x+3,4,-2),lip:new Vector3(rider.x+3,3.5,-1.5),apex:new Vector3(rider.x-12,3.5,-1.5),course:turn?.6:0,lipFocus:turn,carveFocus:turn?.8:0,time:t} as never,dt);
+  const d=rig.target.clone().sub(rig.position).normalize();
+  if(prev)maxRate=Math.max(maxRate,Math.acos(Math.min(1,d.dot(prev)))/dt*180/Math.PI);prev=d;
+ }
+ assert(maxRate<60,`camera turned at ${maxRate.toFixed(0)} deg/s`);
+});

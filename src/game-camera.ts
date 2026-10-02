@@ -18,7 +18,9 @@ export const LIP_FOCUS=.45;
 export const KELLY_LIP_EYE=.55,KELLY_FOV=56;
 /** Kelly follow in a bottom turn: share of the aim moved to the apex/rider
  * midpoint, where the camera swings to (wave-local, ahead/shoreward), widest lens. */
-export const KELLY_APEX_PAN=.75,KELLY_APEX_SWING_X=-1.5,KELLY_APEX_SWING_Z=7.5,KELLY_FOV_MAX=72,KELLY_APEX_REACH=8;
+export const KELLY_APEX_PAN=.45,KELLY_APEX_SWING_X=-3.8,KELLY_APEX_SWING_Z=5.6,KELLY_FOV_MAX=64,KELLY_APEX_REACH=8;
+/** Kelly follow: seconds to ease into / out of the apex view, and its reframing rate (1/s). */
+export const KELLY_EASE_IN=.55,KELLY_EASE_OUT=.8,KELLY_REFRAME=3.2;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
@@ -44,6 +46,7 @@ export class GameCameraRig {
  readonly desiredPosition=new Vector3();readonly desiredTarget=new Vector3();
  fov=48;
  private preset?:GameCameraPreset;
+ private kellyOpen=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
@@ -126,7 +129,12 @@ export class GameCameraRig {
    // Bottom turn: swing out onto the open face and pan back toward the pocket
    // so the apex (where the lip starts to pitch into the barrel) and the
    // rider share the frame, opening the lens as needed to fit both.
-   const open=clamp(Math.max(input.lipFocus??0,carve*.7),0,1)*(input.apex?1:0);
+   // Eased with its own slow time constant: the turn signals jump on and off,
+   // and a camera that follows them directly whips around (motion sickness).
+   const openGoal=clamp(Math.max(input.lipFocus??0,carve*.7),0,1)*(input.apex?1:0);
+   const k=first||snap?1:1-Math.exp(-clamp(dt,0,.1)/(openGoal>this.kellyOpen?KELLY_EASE_IN:KELLY_EASE_OUT));
+   this.kellyOpen+=(openGoal-this.kellyOpen)*k;
+   const open=this.kellyOpen*this.kellyOpen*(3-2*this.kellyOpen);
    if(open>0){
     // The face nearest the barrel: the apex itself when the rider is close to
     // the pocket, otherwise the stretch of face toward it (at most
@@ -212,7 +220,7 @@ export class GameCameraRig {
    if(!tripod){
     this.delta.subVectors(this.anchor,this.previous);this.position.add(this.delta);this.target.add(this.delta);
    }
-   const blend=1-Math.exp(-clamp(dt,0,.1)*7);
+   const blend=1-Math.exp(-clamp(dt,0,.1)*(preset==='kelly-follow'?KELLY_REFRAME:7));
    this.position.lerp(this.desiredPosition,blend);this.target.lerp(this.desiredTarget,blend);
    this.fov+=(lens-this.fov)*blend;
   }
