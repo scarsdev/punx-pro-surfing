@@ -158,10 +158,17 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
   s.label=q>=.85?'The Grower · rising barrel / shallow finish':turn>.4?'Turn window · commit and reconnect':tube.label;
   return s;
  }
- let s=shape(1.12,1.08,1,1,1.82,1,1,.96,'Heavy slab barrel · hold the line');
- s=blend(shape(1.03,1.03,.98,1,1.64,1,1,.85,'Late-drop face · entry mechanics study'),s,smooth(.06,.2,q));
- s=blend(s,shape(.92,1.03,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(.83,.89,q));
- s.label=q<.18?'Late-drop face · entry mechanics study':q<TEAHUPOO_FINISH.start?'Heavy slab barrel · hold the line':'Final super air · or ride it in';
+ // Pacing (user brief): a super-fast slab barrel for the first half, a slower
+ // wall for turns (50-75%), then it opens into a second, ~20% bigger super-fast
+ // barrel for the last quarter, ending on the optional final-air ramp.
+ const fast=shape(1.36,1.08,1,1,1.82,1,1,.96,'Super-fast slab barrel · hold the line');
+ const turns=shape(.84,1.02,.62,.74,.66,.25,.32,.1,'Slower wall · set up your turns');
+ const second=shape(1.42,1.3,1,1,1.98,1,1,.98,'Second barrel · bigger and faster');
+ let s=blend(shape(1.03,1.03,.98,1,1.64,1,1,.85,'Late-drop face · entry mechanics study'),fast,smooth(.06,.2,q));
+ s=blend(s,turns,smooth(.5,.56,q)*(1-smooth(.72,.78,q)));
+ s=blend(s,second,smooth(.72,.78,q));
+ s=blend(s,shape(.92,1.24,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(TEAHUPOO_FINISH.start-.03,TEAHUPOO_FINISH.start+.03,q));
+ s.label=q<.18?'Late-drop face · entry mechanics study':q<.5?fast.label:q<.75?turns.label:q<TEAHUPOO_FINISH.start?second.label:'Final super air · or ride it in';
  return s;
 }
 /** Tunable gameplay approximations. Probabilities are first-pass tuning, not
@@ -188,7 +195,7 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   const deep=shape(1.1,1.03,.76,.8,.65,.35,.4,.03,'Deep runner · extra turn or floater');
   const turns=shape(.72,.98,.52,.64,.51,.2,.22,0,'Open wall · turns / roundhouse / floaters');
   const link=shape(1.04,1,.83,.88,.83,.66,.72,0,'Hollowing wall · link turns and tubes');
-  const fast=shape(1.25,.98,.94,.96,.68,.8,.96,-.25,'Fast almond section · keep pace');
+  const fast=shape(1.36,.98,.94,.96,.68,.8,.96,-.25,'Fast almond section · keep pace');
   s=blend(deep,turns,smooth(-.025,.025,q));s=blend(s,link,smooth(.32,.38,q));s=blend(s,fast,smooth(.67,.73,q));
   // Correlated broad openings within the long walls, not independent noise
   // for each frame or a personalised barrel spawned around the surfer.

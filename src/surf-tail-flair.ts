@@ -126,13 +126,17 @@ export function startTailBlast(m:DynamicRide,requested:'blast'|'snap'='blast'){
  if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
  // The wave peels toward +x, the barrel behind: a board already pointing back
  // (cos < 0) past vertical cannot blast back through the lip.
- const mode=Math.cos(m.heading)<-Math.sin(CARVE_360_PAST)?'carve360':requested;
- const yawDir=mode==='carve360'?Math.sign(Math.sin(m.heading)>=0?1:-1)*(Math.cos(m.heading)<0?1:-1)||1:Math.sign(m.yawRate||-m.pressure||1);
+ // Backside riders rarely carve a 360 off the lip: past vertical they blast it instead.
+ const past=Math.cos(m.heading)<-Math.sin(CARVE_360_PAST),backBlast=past&&!!m.backside;
+ const mode=past&&!m.backside?'carve360':requested;
+ // A backside blast from past vertical swings the board back toward the open face
+ // (forward, away from the barrel) rather than continuing round into the lip.
+ const yawDir=backBlast?(Math.sin(m.heading)>=0?-1:1):mode==='carve360'?Math.sign(Math.sin(m.heading)>=0?1:-1)*(Math.cos(m.heading)<0?1:-1)||1:Math.sign(m.yawRate||-m.pressure||1);
  // A snap re-enters down and back toward the pocket; a blast continues its arc.
  const exitHeading=mode==='carve360'?-CARVE_360.exitAngle:mode==='snap'?angle(-Math.PI/2-(Math.cos(m.course)>=0?1:-1)*SNAP.exitAngle):angle(-Math.PI/2-yawDir*TAIL_BLAST.exitAngle);
  // Carry the board's exposure over the lip into the blast and ease it out.
  Object.assign(f,createTailFlair(),{phase:'pivot',mode,yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
- travel:mode==='carve360'?0:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
+ travel:mode==='carve360'||backBlast?0:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
  m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }

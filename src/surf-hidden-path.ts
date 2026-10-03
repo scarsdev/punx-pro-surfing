@@ -1,5 +1,5 @@
 import {Matrix4,Quaternion,Vector3} from 'three';
-import {breakPosition,breakPeelTime} from './break-profile';
+import {breakPosition,breakPeelTime,sampleBreak} from './break-profile';
 import {sampleTravellingWave,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
 import {AIR_GRAVITY,createAerialState,wavePointVelocity} from './surf-aerial';
@@ -23,13 +23,16 @@ export function hiddenBackwashCut(x:number,u:number,focus:number,visibility:numb
 }
 export type HiddenPhase='dormant'|'forming'|'open'|'transfer'|'riding'|'returning'|'complete'|'missed'|'failed';
 export function hiddenEntrance(s:WaveSettings){return s.profile?breakPosition(s.profile,.22+(s.profile.seed%5)*.008):null;}
+/** Seconds of approach before the parent roof reaches the launch line; a faster
+ * peeling section (Teahupoo's super-fast opening barrel) arrives sooner. */
+const practiceLead=(s:WaveSettings)=>!s.profile?3:Math.max(1.8,Math.min(3,3-(sampleBreak(s.profile,.2).pace-1.12)*4.2));
 export function hiddenPracticeSetup(s:WaveSettings){
  const x=hiddenEntrance(s);if(x===null||!s.profile)return null;
  const heading=.10,speed=12;
  // Stage the scripted approach before the parent roof reaches the launch
  // line. The secondary lip still forms during the approach and transfer;
  // normal player-controlled entrances retain their own timing.
- return {time:40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-31,s.speed)+3,
+ return {time:40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-31,s.speed)+practiceLead(s),
   x:x-25,u:.185,heading,course:heading,speed,velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading)};
 }
 /** Separate, immutable branch settings preserve the main wave clock and ridden

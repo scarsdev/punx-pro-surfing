@@ -96,11 +96,17 @@ test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
   // description and is enforced by surf-teahupoo-finish.test.ts.
   assert.match(sampleBreak(p,.95).label,/Final super air/);
   assert.ok(sampleBreak(p,.95).hollow<.3);
+  // Pacing: super-fast barrel to 50%, a slower turning wall, then a ~20% bigger
+  // super-fast barrel before the final air ramp.
   for(let q=0;q<.83;q+=.01){
    const section=sampleBreak(p,q),cue=breakCueAt(p,breakPosition(p,q));
-   assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5);
+   if(q<.5||q>=.78)assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5,`barrel at ${q.toFixed(2)}`);
+   if(q>=.58&&q<=.7)assert.ok(section.hollow<.4&&section.pace<sampleBreak(p,.35).pace*.75,`turning wall at ${q.toFixed(2)}`);
    assert.notEqual(cue?.kind,'air');
   }
+  assert.ok(sampleBreak(p,.35).pace>1.3,'opening barrel is super fast');
+  assert.ok(sampleBreak(p,.8).height>=sampleBreak(p,.35).height*1.18,'second barrel is about 20% bigger');
+  assert.ok(sampleBreak(p,.8).pace>=sampleBreak(p,.35).pace,'and at least as fast');
   assert.ok(sampleBreak(p,.4).box>.9);
  }
 });

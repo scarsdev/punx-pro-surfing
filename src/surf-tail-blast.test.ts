@@ -56,3 +56,14 @@ test('a lip hit past vertical (pointing back at the barrel) becomes a carving 36
  // A normal fin blast (still pointing along the line) is unchanged.
  const n=startDynamicRide(t,s);Object.assign(n,{u:.25,heading:1.2,course:1.2,speed:13,yawRate:2});startTailBlast(n);assert.equal(n.tailFlair.mode,'blast');
 });
+
+test('backside past vertical blasts the lip instead of carving a 360, and rides away cleanly',async()=>{
+ const {startTailBlast}=await import('./surf-tail-flair');
+ const m=startDynamicRide(t,s),h=Math.PI/2+.5;
+ Object.assign(m,{u:.25,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),yawRate:2,backside:true});
+ assert(startTailBlast(m,'blast'));assert.equal(m.tailFlair.mode,'blast','backside riders do the lip blast');
+ const x0=m.x;for(let i=0;i<120*2.5&&!m.reason;i++)stepDynamicRide(m,0,1/120,t+m.age,s);
+ assert.equal(m.reason,'');assert.ok(m.velocityAlong>0&&m.x>x0,'re-enters riding forward, away from the barrel');
+ const front=startDynamicRide(t,s);Object.assign(front,{u:.25,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),yawRate:2,backside:false});
+ assert(startTailBlast(front,'blast'));assert.equal(front.tailFlair.mode,'carve360','frontside keeps the carving 360');
+});
