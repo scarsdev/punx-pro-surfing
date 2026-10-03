@@ -58,12 +58,14 @@ export function createBlowoutMist(){
 life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.5+.9*rnd())*MIST;grow[i]=(.8+1.4*rnd())*MIST;alpha[i]=0;along[i]=back;
    }
   },
-  /** 0..1 how deep the camera sits in the plume (for a white-out). */
+  /** 0..1 white-out: only when the camera itself is inside the barrel's cylinder. */
   density(camera:T.Vector3){
    if(cloudAge>3.5)return 0;
+   const rx=camera.x-axisO.x,ry=camera.y-axisO.y,rz=camera.z-axisO.z,al=rx*axisF.x+rz*axisF.z;
+   if(al>mouth)return 0;
+   const cr=Math.hypot(rx-axisF.x*al,ry,rz-axisF.z*al);if(cr>radius)return 0;
    const fade=Math.min(1,cloudAge/.3)*Math.max(0,1-Math.max(0,cloudAge-1.5)/1.8);
-   const ahead=centre.distanceTo(camera);
-   return cloud*fade*Math.max(0,1-Math.max(0,ahead-14)/60);
+   return cloud*fade*(1-cr/radius);
   },
   update(dt:number){
    if(!points.visible)return;cloudAge+=dt;
@@ -82,13 +84,14 @@ life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.5+.9*rnd())*MIST;grow[i]=(.8+1
       const vr=(vel[i*3]*cx+vel[i*3+1]*ry+vel[i*3+2]*cz)/cr;if(vr>0){vel[i*3]-=cx/cr*vr;vel[i*3+1]-=ry/cr*vr;vel[i*3+2]-=cz/cr*vr;}}
     }else{
      // Out of the mouth it stays a column: slight cone spread, gentle drag, no billowing lift.
-     const drag=Math.exp(-.7*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
+     const drag=Math.exp(-6*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
      const cx=rx-axisF.x*al,cz=rz-axisF.z*al,cr=Math.hypot(cx,ry,cz)||1,spread=3.4*dt;
      vel[i*3]+=cx/cr*spread;vel[i*3+1]+=ry/cr*spread-1.2*dt;vel[i*3+2]+=cz/cr*spread;
     }
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
     if(inside)size[i]=Math.min(size[i],radius*1.1);
-    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.95*Math.min(1,a/.05)*(1-t*t);
+    const past=al-mouth;
+    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.95*Math.min(1,a/.05)*(1-t*t)*(past>0?Math.max(0,1-past/3):1);if(past>3){age[i]=life[i]+1;alpha[i]=0;}
    }
    if(!any){points.visible=false;live=0;}
    for(const k of ['position','pSize','pAlpha'])geometry.attributes[k].needsUpdate=true;
