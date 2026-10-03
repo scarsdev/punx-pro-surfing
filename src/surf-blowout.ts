@@ -10,6 +10,8 @@ export const BLOWOUT={
  minTube:2,
  /** Chance per second once eligible (heavy reefs). */
  rate:.42,
+ /** Seconds of warning (the tube compresses, the alert SFX plays) before the blast. */
+ warning:.7,
  /** Seconds the blast pushes (rise, hold, fade). */
  duration:1.7,
  /** Peak acceleration up the face toward the lip, and forward out of the tube (m/s^2). */
@@ -26,20 +28,22 @@ export const createBlowout=(seed=1):Blowout=>({active:false,age:0,count:0,cooldo
 function next(b:Blowout){let t=(b.rng=(b.rng+0x6D2B79F5)>>>0);t=Math.imul(t^t>>>15,1|t);t^=t+Math.imul(t^t>>>7,61|t);return ((t^t>>>14)>>>0)/4294967296;}
 
 /** 0..1 push envelope: a fast blast, a short hold, then a long fade. */
+/** True during the wind-up before the blast. */
+export const blowoutWarning=(b:Blowout)=>b.active&&b.age<0;
 export function blowoutEnvelope(b:Blowout){
- if(!b.active)return 0;
+ if(!b.active||b.age<0)return 0;
  const a=b.age/BLOWOUT.duration,rise=Math.min(1,b.age/.14),fall=1-Math.max(0,Math.min(1,(a-.35)/.65));
  return b.strength*rise*fall*fall;
 }
 
-/** Advance; returns true on the step a new blowout starts. `heavy` scales the odds (heavy reefs). */
+/** Advance; returns true on the step a new blowout begins its warning. `heavy` scales the odds (heavy reefs). */
 export function stepBlowout(b:Blowout,dt:number,inside:boolean,tubeTime:number,heavy=1){
  if(!(dt>0))return false;
  b.cooldown=Math.max(0,b.cooldown-dt);
  if(b.active){b.age+=dt;if(b.age>=BLOWOUT.duration){b.active=false;b.age=0;b.cooldown=BLOWOUT.cooldown;}return false;}
  if(!inside||tubeTime<BLOWOUT.minTube||b.cooldown>0||heavy<=0)return false;
  if(next(b)<1-Math.exp(-BLOWOUT.rate*heavy*dt)){
-  b.active=true;b.age=0;b.count++;b.id++;b.strength=.8+.2*next(b);return true;
+  b.active=true;b.age=-BLOWOUT.warning;b.count++;b.id++;b.strength=.8+.2*next(b);return true;
  }
  return false;
 }

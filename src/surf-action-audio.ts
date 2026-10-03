@@ -195,6 +195,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   },
   useSuperAir(){if(!disposed)playAssigned('flowSpend','sfx:use-super-air');},
   flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},
+  /** A barrel blowout is winding up: warn the surfer before the blast. */
+  blowoutWarning(){if(!disposed)playAssigned('assigned','sfx:barrel-blowout');},
   orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
