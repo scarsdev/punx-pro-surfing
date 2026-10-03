@@ -1365,6 +1365,38 @@ const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 let devTimeScale=1,freezeTubeFor=0;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
+/** Dev (?place=1): move the paddler freely while the set rolls in and read off
+ * the exact takeoff spot. I/K: out to sea / toward shore, J/L: along the reef
+ * (hold Shift for fast), T: freeze/unfreeze the wave, C: copy the readout. */
+const placeMode=import.meta.env.DEV&&routeQuery.get('place')==='1';
+const placeKeys=new Set<string>();let placeReadout='';
+const placeHud=placeMode?document.body.appendChild(Object.assign(document.createElement('pre'),{id:'place-hud'})):undefined;
+if(placeHud)Object.assign(placeHud.style,{position:'fixed',top:'8px',left:'50%',transform:'translateX(-50%)',zIndex:'9999',margin:'0',padding:'8px 12px',background:'rgba(0,0,0,.72)',color:'#e8ffb0',font:'12px/1.45 ui-monospace,monospace',borderRadius:'6px',pointerEvents:'none',whiteSpace:'pre'});
+if(placeMode){
+ addEventListener('keydown',e=>{
+  if(['KeyI','KeyJ','KeyK','KeyL'].includes(e.code)){placeKeys.add(e.code);e.preventDefault();e.stopPropagation();}
+  if(e.code==='KeyT'){devTimeScale=devTimeScale<1?1:.02;}
+  if(e.code==='KeyC'&&placeReadout){navigator.clipboard?.writeText(placeReadout).catch(()=>{});console.info('[place]\n'+placeReadout);}
+ },true);
+ addEventListener('keyup',e=>placeKeys.delete(e.code),true);
+}
+function stepPlacement(realDt:number){
+ if(!placeHud)return;
+ const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,e=m?.takeoff,s=settings;
+ if(!m||!e||!s.profile){placeHud.textContent='PLACE MODE · start a ride (free surf)';return;}
+ const fast=rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')?3:1,v=10*fast*realDt;
+ if(e.phase==='paddling'){
+  if(placeKeys.has('KeyJ'))m.x-=v;if(placeKeys.has('KeyL'))m.x+=v;
+  if(e.worldZ!==undefined){if(placeKeys.has('KeyI'))e.worldZ-=v;if(placeKeys.has('KeyK'))e.worldZ+=v;}
+ }
+ const t=surfStartTime+m.age,w=waveLifecycle(t,s),peel=peelPosition(w.peelTime,s),peak=entryZone(s.profile,'peak');
+ placeReadout=[`break ${s.profile.id} seed ${s.profile.seed} · phase ${e.phase}${devTimeScale<1?' · FROZEN (T)':''}`,
+  `along reef: ${(m.x-peak.x).toFixed(1)} m from the peak zone (x ${m.x.toFixed(1)})`,
+  `ahead of peel: ${(m.x-peel).toFixed(1)} m${e.phase!=='paddling'?` · popped at ${e.entryGap.toFixed(1)} m`:''}`,
+  `out from wave: ${e.worldZ!==undefined?(e.worldZ-w.z).toFixed(1):'-'} m · breaking ${(w.breaking*100).toFixed(0)}%`,
+  'I/K out/in · J/L along · Shift fast · T freeze · C copy'].join('\n');
+ placeHud.textContent=placeReadout;
+}
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
@@ -2597,6 +2629,7 @@ function frame(now:number){
  const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&(surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='carve360')&&!reducedMotion.matches;
  snapTimeScale+=((showcase?SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:.22)));
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
+ if(placeMode)stepPlacement(dt);
  lipExtensionEligible=turnTimeEligible&&turnHeld;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
