@@ -424,7 +424,9 @@ export function waveLifecycle(time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);
  const metresPerSecond=s.waveSpeed/3.6;
  const z=-48+time*metresPerSecond;
- const build=smooth(-42,-8,z);
+ // Teahupoo's set stands up to full size early over the deep ledge, so the
+ // lineup outside the break already sees a 3-4 m wall (small far out to sea).
+ const build=s.profile?.id==='teahupoo'&&!s.secret?smooth(-80,-30,z):smooth(-42,-8,z);
  // A sustained initial heave, not a 7 m snap from peak to impact. Preserve
  // the existing landing position and travel speed, beginning the fold earlier.
  const breaking=smooth(-22,-5,z);
