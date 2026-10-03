@@ -534,7 +534,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,reef:waveReef}=createWater(lighting,clearwaterUniforms);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms);
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
 clearwater.setModel(openOcean.choice==='spectral'?'b':waterModelFromQuery(new URLSearchParams(location.search)));
 const styleControl=document.createElement('label');
@@ -2337,6 +2337,7 @@ function updateWave(updateRider=true){
  profiler.record('Particles',performance.now()-updateStart);
  const state=waveLifecycle(time,settings);
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
+ waveTubeView.value=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&camera.position.distanceTo(previousRider)<14?1:0;
  {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
   const peel=lipState.value.x,races=settings.profile&&!settings.secret?waveMoods(settings.profile).filter(m=>m.kind==='race'):[];
   raceSections.value.forEach((v,i)=>{const m=races[i];if(!m||!settings.profile){v.set(0,0,0,0);return;}

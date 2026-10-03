@@ -117,6 +117,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // lip glistens there before the peel reaches it, so the rider can set a line.
  const raceSections={value:[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()]};
  const barrelBounds={value:new THREE.Vector3(...barrelOpticsBounds(defaults))};
+ // 1 while the camera rides inside the tube: the curl's back faces are never
+ // seen from in there, but past the lip fold they drew a straight-edged slab.
+ const tubeView={value:0};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
@@ -125,11 +128,12 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.surfaceWind=surfaceWind;
   shader.uniforms.lipState=lipState;
   shader.uniforms.raceSection=raceSections;
-  shader.uniforms.barrelBounds=barrelBounds;
+  shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader='uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   if(tubeView>.5&&!gl_FrontFacing)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
@@ -344,5 +348,5 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant)addOpenOcean(shader,distant);
  };
  material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v2':experiment?'water-clearwater-sediment-v6':'water-five-sediment-v3';
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
 }
