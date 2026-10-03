@@ -1403,7 +1403,13 @@ function stepPlacement(realDt:number){
  if(e.phase==='paddling'){
   // A saved spot is where each new paddle-in starts (along the reef, out from the set).
   const saved=readPlaceSpot(s.profile.id);
-  if(saved&&Number.isFinite(saved.z)&&placeSpotApplied!==e&&e.worldZ!==undefined){placeSpotApplied=e;m.x=entryZone(s.profile,'peak').x+saved.along;e.worldZ=saved.z;}
+  if(saved&&Number.isFinite(saved.z)&&placeSpotApplied!==e&&e.worldZ!==undefined){
+   placeSpotApplied=e;m.x=entryZone(s.profile,'peak').x+saved.along;e.worldZ=saved.z;
+   // Wind the wave clock so the set starts 40 m out to sea from the spot (a
+   // spot further out than the default would otherwise already be passed).
+   const lead=40,w0=waveLifecycle(surfStartTime+m.age,s),shift=(w0.z-(saved.z-lead))/(s.waveSpeed/3.6);
+   if(Number.isFinite(shift)){time-=shift;surfStartTime-=shift;}
+  }
   if(placeKeys.has('KeyJ'))m.x-=v;if(placeKeys.has('KeyL'))m.x+=v;
   if(e.worldZ!==undefined){if(placeKeys.has('KeyI'))e.worldZ-=v;if(placeKeys.has('KeyK'))e.worldZ+=v;}
  }
@@ -1412,6 +1418,9 @@ function stepPlacement(realDt:number){
   `along reef: ${(m.x-peak.x).toFixed(1)} m from the peak zone (x ${m.x.toFixed(1)})`,
   `ahead of peel: ${(m.x-peel).toFixed(1)} m${e.phase!=='paddling'?` · popped at ${e.entryGap.toFixed(1)} m`:''}`,
   `lineup (fixed): z ${e.worldZ?.toFixed(1)??'-'} · out from wave now: ${e.worldZ!==undefined?(e.worldZ-w.z).toFixed(1):'-'} m · breaking ${(w.breaking*100).toFixed(0)}%`,
+  // The set pitches at a fixed distance offshore (waveLifecycle: z -22 to -5),
+  // so this is how broken it will be when it reaches this spot.
+  `at this spot the wave arrives ${e.worldZ!==undefined?(smooth(-22,-5,e.worldZ)*100).toFixed(0):'-'}% broken (I = further out, K = further in)`,
   'I/K out/in · J/L along · Shift fast · T freeze · Y save · U clear'].join('\n');
  placeHud.textContent=placeReadout+(placeSaved?'\n\n'+placeSaved:'');
 }
