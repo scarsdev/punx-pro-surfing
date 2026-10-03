@@ -1,3 +1,5 @@
+import {seabedKind} from './reef-topography';
+import {TAKEOFF_DURATION} from './surf-takeoff';
 import {travellingBoardForward} from './surf-travelling-line';
 import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
 import {createTailStallPose} from './surf-tail-stall-pose';
@@ -91,6 +93,14 @@ export type SurferVisual='imported'|'procedural'|'authored';
 /** Carving 360: how far (rad) the shoulders lead the board round the loop. */
 const SHOULDER_LEAD=.65;
 
+/** Weight of the backside late-drop rail grab: in through the pop-up's drop,
+ * held low through the backside bottom turn, released once the line is set (0..1). */
+export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge:number}|undefined,age:number){
+ if(!entry||(entry.phase!=='popup'&&entry.phase!=='riding'))return 0;
+ const time=entry.phase==='popup'?entry.popupTime:TAKEOFF_DURATION+Math.max(0,age-entry.plantedAge);
+ return T.MathUtils.smoothstep(time,.35,.75)*(1-T.MathUtils.smoothstep(time,3.6,4.6));
+}
+
 /** Largest board tilt from level while covered in a tube (radians). */
 const TUBE_MAX_TILT=Math.PI/3;
 /** Roll `up` about `forward` (in place) so its angle from world up is at most `max`. */
@@ -174,6 +184,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
  const actionKeys=['load','drive','follow','look','side'] as const;
+ let reefBreak=false;
  let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
@@ -274,10 +285,15 @@ export function createSurferLab(nativeModelUrl?:string){
    bottomTurnPose?.update({dt,enabled:!captureDriven&&!!dynamic&&!tailFlairActive(dynamic.tailFlair),grounded:phase==='grounded',stanceSign,
     commitment:motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(motion.u,.215,.25)):0,
     extension:dynamic?.drive.extension??0,grab:bodyInput.grab??0,clip:v4.clipName,bank:-new T.Euler().setFromQuaternion(v4.boardTilt,'ZXY').x});
-   takeoffPose?.update(dynamic?.takeoff,age,phase==='grounded'&&!wipeout.active);
+   // Backside at a reef: the late drop is taken folded over the board with the
+   // rear hand on the outside rail (the pigdog grab), not arms streaming behind.
+   const lateDrop=reefBreak&&stanceSign===1&&phase==='grounded'&&!wipeout.active?backsideDropGrab(dynamic?.takeoff,age):0;
+   takeoffPose?.update(dynamic?.takeoff,age,phase==='grounded'&&!wipeout.active&&lateDrop<.01);
    superAirBody?.update(dynamic?.aerial,age,stanceSign);
-   railGrab?.update(dynamic&&dynamic.aerial.phase!=='grounded'?0:bodyInput.grab??0,grabRail<0?-1:1,stanceSign,v4.clipName,v4.boardTilt,grabRail===1?pigdogWeight:0);
-   footContact?.update(v4.clipName,dynamic&&dynamic.aerial.phase!=='grounded'?0:bodyInput.grab??0,v4.poseTime,flairFootAdvance);
+   const handOnRail=dynamic&&dynamic.aerial.phase!=='grounded'?0:Math.max(bodyInput.grab??0,lateDrop);
+   const dropRail=lateDrop>(bodyInput.grab??0);
+   railGrab?.update(handOnRail,dropRail||grabRail>=0?1:-1,stanceSign,v4.clipName,v4.boardTilt,Math.max(grabRail===1?pigdogWeight:0,lateDrop));
+   footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
    airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
    airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
@@ -469,6 +485,7 @@ export function createSurferLab(nativeModelUrl?:string){
   get visual(){return visual;},
   get modelStatus(){if(nativeModelUrl&&nativeAppearance&&visual!=='procedural'){if(nativeLoad==='loading')return 'Loading original Tripo surfer…';if(nativeLoad==='failed')return 'Tripo model could not load · previous surfer remains available';if(nativeLoad==='ready')return 'KS preview · matched body poses · finger rig pending';}if(visual==='authored')return v4Load==='failed'||loadState==='failed'?'V4 animation load failed · legacy body remains available. Switch models to retry.':v4?'V4 · authored body and board tilt · v3 appearance':v4Load==='loading'?'Loading v4 animation pack…':'V4 · show surfer to load animations';return visual==='procedural'?'Procedural rider · current motion system':loadState==='ready'?'Imported humanoid · live lean, compression, weight shift and arm balance. Paddling / airs not connected.':loadState==='failed'?'Model could not load · showing procedural rider. Switch models to retry.':loadState==='loading'?'Loading imported humanoid…':'Imported humanoid ready to load · show the surfer to preview.';},
   update(time:number,s:WaveSettings,offset=6,u=.20,heading=0,showProbes=true,motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
+   reefBreak=!!s.profile&&seabedKind(s.profile.id)!==0;
    if(!enabled)return '';
    applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time});
    clothMotion=motion;clothTime=time;clothSpeed=motion?.speed??0;clothAir=motion&&isDynamic(motion)&&isAirborne(motion.aerial)?1:0;

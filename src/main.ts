@@ -1418,7 +1418,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    // Paddling: keep the same turn toward the new shoulder once mirrored (the pop-up sets its own heading).
    if(choice.switch){if(paddling)m.heading=m.course=-m.heading;switchShoulder();}
   }else shoulderHold=0;
-  stepPaddleEntry(m,dt,t,s,{effort,crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:requestedPop&&!denied});
+  // Dev (?autoPop=1): paddle hard and pop as soon as the wave allows, for headless takeoff review.
+  const autoPop=import.meta.env.DEV&&routeQuery.get('autoPop')==='1';
+  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop||requestedPop&&!denied});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
   if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
