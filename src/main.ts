@@ -1411,7 +1411,7 @@ function stepBlowoutVisuals(dt:number){
  if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength,Math.max(2,settings.height*.6),6,new THREE.Vector3(0,0,settings.waveSpeed/3.6));}
  blowoutMist.update(dt);
  blowoutWhiteout.style.opacity=String(Math.min(.92,blowoutMist.density(camera.position)*1.1));
- blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/1.2)*m.blowout.strength:0;
+ blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/2.2)*m.blowout.strength:0;
 }
 function stepPlacement(realDt:number){
  if(!placeHud)return;
