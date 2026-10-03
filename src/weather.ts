@@ -1,11 +1,11 @@
 import {windVector,TEN_KNOTS,type WindPreset,type WindVector} from './wind';
 export const WEATHER_PRESETS={
- bluebird:{label:'Bluebird',detail:'Clear sky · clean light',clouds:'clear',wind:'offshore',knots:3,rain:0,haze:.0003},
- windy:{label:'Windy',detail:'Fast clouds · windblown spray',clouds:'scattered',wind:'offshore',knots:22,rain:0,haze:.0015},
- overcast:{label:'Overcast',detail:'Soft light · grey skies',clouds:'overcast',wind:'onshore',knots:8,rain:0,haze:.0028},
- rain:{label:'Rain',detail:'Steady rain · low cloud',clouds:'overcast',wind:'onshore',knots:12,rain:.45,haze:.005},
- storm:{label:'Storm',detail:'Dark skies · driving rain',clouds:'storm',wind:'cross-left',knots:32,rain:.78,haze:.009},
- cyclonic:{label:'Cyclonic',detail:'Gale-driven rain · heavy haze',clouds:'storm',wind:'onshore',knots:55,rain:1,haze:.014},
+ bluebird:{label:'Bluebird',detail:'Clear sky · clean light',clouds:'clear',wind:'offshore',knots:3,rain:0,haze:.000075},
+ windy:{label:'Windy',detail:'Fast clouds · windblown spray',clouds:'scattered',wind:'offshore',knots:22,rain:0,haze:.00011},
+ overcast:{label:'Overcast',detail:'Soft light · grey skies',clouds:'overcast',wind:'onshore',knots:8,rain:0,haze:.0002},
+ rain:{label:'Rain',detail:'Steady rain · low cloud',clouds:'overcast',wind:'onshore',knots:12,rain:.45,haze:.00028},
+ storm:{label:'Storm',detail:'Dark skies · driving rain',clouds:'storm',wind:'cross-left',knots:32,rain:.78,haze:.00037},
+ cyclonic:{label:'Cyclonic',detail:'Gale-driven rain · heavy haze',clouds:'storm',wind:'onshore',knots:55,rain:1,haze:.00046},
 } as const;
 export type WeatherPreset=keyof typeof WEATHER_PRESETS;
 export type CloudStyle='clear'|'scattered'|'overcast'|'storm';

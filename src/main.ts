@@ -721,7 +721,8 @@ function applyLighting(name:LightingPreset){
  fill.groundColor.setHex(0x29777a).lerp(new THREE.Color(0x78807f),conditions.dark);
  renderer.toneMappingExposure=p.exposure*conditions.exposure;
  weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
- if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset hazeweatherFog.density=conditions.haze;
+ if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset haze
+ weatherFog.density=conditions.haze;
  breakEnvironment.setHaze(weatherFog.color);
  foamMaterial.color.setHex(p.key).multiply(breakLight.value);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
