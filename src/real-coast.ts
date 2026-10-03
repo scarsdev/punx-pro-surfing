@@ -24,6 +24,8 @@ export interface RealCoastLook {
  /** Dense palm forest on the coastal flat: band = metres inland of the game shoreline,
   * spacing near/far (m), palm height range (m), only below maxHeight (m). */
  palmForest?:{band:[number,number];x:[number,number];spacing:[number,number];height:[number,number];maxHeight:number};
+ /** Closed canopy over the hills: band inland of the shoreline (m), grid spacing, crown radius range, colours. */
+ jungle?:{band:[number,number];x:[number,number];spacing:number;radius:[number,number];colors:number[]};
  /** Tree-crown size (m) of the canopy texture far away. */
  crown:number;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -34,8 +36,10 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x1f3a18,canopy:1,
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
+  // The hills behind are closed rainforest canopy, not open slopes.
+  jungle:{band:[450,2200],x:[-2600,5200],spacing:15,radius:[7,11],colors:[0x1f3d1a,0x264a1f,0x2f5524,0x1b3517,0x345c26]},
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
-  crown:7,trees:{count:14000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
+  crown:7,trees:{count:3000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
  jbay:{sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xdcc69c,rockTint:0xb0a898,vegTint:0x5f6a40,groundTint:0x7a7d52,canopy:.45,
@@ -173,6 +177,20 @@ export function plantPalmForest(data:RealCoastHeights,look:RealCoastLook,seed=5)
  }
  return out;
 }
+/** Rainforest canopy: one large crown per jittered grid cell over the hills, sunk
+ * into the slope so the crowns close into a continuous lumpy canopy. */
+export function plantJungle(data:RealCoastHeights,look:RealCoastLook,seed=9){
+ const j=look.jungle;if(!j)return [];
+ const rng=mulberry(seed),{meta}=data,out:{x:number;y:number;z:number;r:number;rot:number;color:number}[]=[];
+ const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ for(let v=j.band[0];v<j.band[1];v+=j.spacing)for(let x=j.x[0];x<j.x[1];x+=j.spacing){
+  const px=x+(rng()-.5)*j.spacing,pz=shore(px)+v+(rng()-.5)*j.spacing,y=sampleHeight(data,px,pz);
+  if(y<(look.palmForest?.maxHeight??look.sandTop+3)*.7)continue; // the palm flat below owns the lowland
+  const r=THREE.MathUtils.lerp(j.radius[0],j.radius[1],rng());
+  out.push({x:px,y:y+r*.15,z:pz,r,rot:rng()*Math.PI*2,color:j.colors[Math.floor(rng()*j.colors.length)]});
+ }
+ return out;
+}
 /** Light coconut palm (unit height, ~60 triangles): leaning trunk, eight drooping fronds. */
 export function lightPalmGeometry(){
  const trunk=new THREE.CylinderGeometry(.012,.02,1,5,3,true);trunk.translate(0,.5,0);
@@ -293,6 +311,16 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   root.add(mesh);
+  }
+  const jungle=plantJungle(data,look);
+  if(jungle.length){
+   const crown=new THREE.IcosahedronGeometry(1,0);crown.scale(1,.62,1);const cp=crown.attributes.position;
+   for(let i=0;i<cp.count;i++){const x=cp.getX(i),z=cp.getZ(i),y=cp.getY(i),w=1+.18*Math.sin(x*5+z*3);cp.setXYZ(i,x*w,y,z*w);}
+   crown.computeVertexNormals();geometries.push(crown);
+   const material=new THREE.MeshStandardMaterial({roughness:.92,flatShading:true});materials.push(material);addHaze(material,haze,'real-coast-jungle-v1');
+   const mesh=new THREE.InstancedMesh(crown,material,jungle.length);mesh.name='Real coastline rainforest canopy';mesh.frustumCulled=false;
+   jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
    root.add(mesh);
   }
   const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
