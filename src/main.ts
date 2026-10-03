@@ -668,7 +668,7 @@ const mainWaveExterior=createExteriorImpact(impactWhitewater.mesh.material.unifo
 const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
-const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
+const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
 const blowoutWhiteout=document.body.appendChild(Object.assign(document.createElement('div'),{id:'blowout-whiteout'}));
 Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radial-gradient(ellipse at 50% 55%,rgba(250,253,255,.96),rgba(236,244,248,.88))',opacity:'0',pointerEvents:'none',zIndex:'5'});
 const arcadeCrest=createArcadeCrest();
@@ -1368,7 +1368,7 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
  * before the section, and is at full glisten this far before it. */
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devTimeScale=1,freezeTubeFor=0;
+let devFreeCam=false,devTimeScale=1,freezeTubeFor=0;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
@@ -1410,7 +1410,8 @@ function stepBlowoutVisuals(dt:number){
  }
  if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength,Math.max(1.6,settings.height*.45),6);}
  blowoutMist.update(dt);
- blowoutWhiteout.style.opacity=String(Math.min(.8,blowoutMist.density(camera.position)*.85));
+ blowoutWhiteout.style.opacity=String(Math.min(.92,blowoutMist.density(camera.position)*1.1));
+ blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/1.2)*m.blowout.strength:0;
 }
 function stepPlacement(realDt:number){
  if(!placeHud)return;
@@ -1444,7 +1445,7 @@ function stepPlacement(realDt:number){
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
- view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
+ view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  rider(){return previousRider.toArray();},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
@@ -2194,7 +2195,7 @@ function updateSurfCamera(dt:number,snap=false){
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'){
+ if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'&&!devFreeCam){
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
@@ -2767,7 +2768,9 @@ function frame(now:number){
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
  updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);
  // Candid, non-perfect framing on every camera (off with reduced motion).
- if(!reducedMotion.matches&&cameraShakeOn){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);}renderer.info.reset();
+ if(!reducedMotion.matches&&cameraShakeOn){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
+  // The blowout's blast rattles the lens.
+  if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
  heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing);

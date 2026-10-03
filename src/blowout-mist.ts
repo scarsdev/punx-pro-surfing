@@ -7,16 +7,28 @@ import * as T from 'three';
  * Teahupoo blowouts, where the whole curl disappears in white).
  */
 // Tuned to 3x the first pass (user: "amplify the mist factor by 3x").
-const COUNT=2400,LIFE=[3,5.2] as const,MIST=1.6;
+const COUNT=4200,LIFE=[3.2,5.6] as const,MIST=1.9;
 export function createBlowoutMist(){
  const geometry=new T.BufferGeometry();
+ const seedA=new Float32Array(COUNT);for(let i=0;i<COUNT;i++)seedA[i]=Math.random()*100;
  const pos=new Float32Array(COUNT*3),vel=new Float32Array(COUNT*3),age=new Float32Array(COUNT),life=new Float32Array(COUNT),size=new Float32Array(COUNT),alpha=new Float32Array(COUNT),grow=new Float32Array(COUNT);
  geometry.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('pSize',new T.BufferAttribute(size,1).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('pAlpha',new T.BufferAttribute(alpha,1).setUsage(T.DynamicDrawUsage));
+ geometry.setAttribute('pSeed',new T.BufferAttribute(seedA,1));
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{scale:{value:600},tint:{value:new T.Color(1,1,1)}},
-  vertexShader:`attribute float pSize,pAlpha;uniform float scale;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vA=pAlpha;gl_PointSize=clamp(pSize*scale/max(.5,-mv.z),1.,1600.);gl_Position=projectionMatrix*mv;}`,
-  fragmentShader:`uniform vec3 tint;varying float vA;void main(){vec2 d=gl_PointCoord-.5;float r=dot(d,d)*4.;if(r>1.)discard;float soft=(1.-r)*(1.-r);gl_FragColor=vec4(tint,vA*soft);
+  vertexShader:`attribute float pSize,pAlpha,pSeed;uniform float scale;varying float vA,vS;void main(){vS=pSeed;vec4 mv=modelViewMatrix*vec4(position,1.);vA=pAlpha;gl_PointSize=clamp(pSize*scale/max(.5,-mv.z),1.,1600.);gl_Position=projectionMatrix*mv;}`,
+  // Spray, not cotton: each billow is broken into streaky droplet clumps
+  // with a bright aerated core and ragged edges.
+  fragmentShader:`uniform vec3 tint;varying float vA,vS;
+   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+   void main(){vec2 d=gl_PointCoord-.5;float r=dot(d,d)*4.;if(r>1.)discard;
+    vec2 q=gl_PointCoord*4.+vS;float f=n(q)*.5+n(q*2.3+7.)*.3+n(q*5.1-3.)*.2;
+    float drops=smoothstep(.72,.9,n(gl_PointCoord*18.+vS*3.));
+    float body=smoothstep(.25+.55*r,.95,f+.15)+drops*.6*(1.-r);
+    float a=clamp(body,0.,1.)*(1.-r*r);if(a<.02)discard;
+    gl_FragColor=vec4(tint*(.82+.25*f),vA*a);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`});
@@ -38,9 +50,9 @@ export function createBlowoutMist(){
     const back=-1-30*Math.pow(rnd(),.8),ang=rnd()*Math.PI*2,rr=radius*.8*Math.sqrt(rnd());
     const ox=Math.cos(ang)*rr,oy=Math.sin(ang)*rr*.85;
     pos[i*3]=axisO.x+axisF.x*back+axisOut.x*ox;pos[i*3+1]=axisO.y+oy;pos[i*3+2]=axisO.z+axisF.z*back+axisOut.z*ox;
-    const sp=(22+24*rnd())*strength;
+    const sp=(34+30*rnd())*strength;
     vel[i*3]=axisF.x*sp+axisOut.x*(rnd()-.5)*2;vel[i*3+1]=(rnd()-.5)*2;vel[i*3+2]=axisF.z*sp+axisOut.z*(rnd()-.5)*2;
-    age[i]=-rnd()*.35;life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.7+1.2*rnd())*MIST;grow[i]=(3+5*rnd())*MIST;alpha[i]=0;along[i]=back;
+    age[i]=-rnd()*.35;life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.6+1.1*rnd())*MIST;grow[i]=(1.6+3*rnd())*MIST;alpha[i]=0;along[i]=back;
    }
   },
   /** 0..1 how deep the camera sits in the plume (for a white-out). */
@@ -48,7 +60,7 @@ export function createBlowoutMist(){
    if(cloudAge>5.5)return 0;
    const fade=Math.min(1,cloudAge/.6)*Math.max(0,1-Math.max(0,cloudAge-1.6)/3.9);
    const ahead=centre.distanceTo(camera);
-   return cloud*fade*Math.max(0,1-Math.max(0,ahead-10)/45);
+   return cloud*fade*Math.max(0,1-Math.max(0,ahead-14)/60);
   },
   update(dt:number){
    if(!points.visible)return;cloudAge+=dt;
@@ -67,12 +79,14 @@ export function createBlowoutMist(){
       const vr=(vel[i*3]*cx+vel[i*3+1]*ry+vel[i*3+2]*cz)/cr;if(vr>0){vel[i*3]-=cx/cr*vr;vel[i*3+1]-=ry/cr*vr;vel[i*3+2]-=cz/cr*vr;}}
     }else{
      // Out of the mouth: the jet slows and balloons, spreading and lifting.
-     const drag=Math.exp(-1.3*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
-     vel[i*3]+=axisOut.x*(rnd()-.3)*14*dt;vel[i*3+2]+=axisOut.z*(rnd()-.3)*14*dt;vel[i*3+1]=vel[i*3+1]*Math.exp(-.5*dt)+(2.2*rnd())*dt;
+     const drag=Math.exp(-.9*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
+     // The pressure release erupts: a violent radial burst seaward and up as it clears the mouth.
+     if(!(along[i]>=mouth)){along[i]=mouth;const kick=(10+16*rnd())*cloud;vel[i*3]+=axisOut.x*kick*(rnd()-.5)*.6;vel[i*3+2]+=axisOut.z*kick*(rnd()-.5)*.6;vel[i*3+1]+=kick*(.35+.7*rnd());}
+     vel[i*3]+=axisOut.x*(rnd()-.45)*6*dt;vel[i*3+2]+=axisOut.z*(rnd()-.45)*6*dt;vel[i*3+1]=vel[i*3+1]*Math.exp(-.7*dt)+(2.2*rnd())*dt;
     }
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
     if(inside)size[i]=Math.min(size[i],radius*1.1);
-    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.6*Math.min(1,a/.12)*(1-t)*(1-t*.5);
+    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.95*Math.min(1,a/.08)*(1-t*.85)*(1-t*.4);
    }
    if(!any){points.visible=false;live=0;}
    for(const k of ['position','pSize','pAlpha'])geometry.attributes[k].needsUpdate=true;

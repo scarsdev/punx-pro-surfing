@@ -15,7 +15,7 @@ export const BLOWOUT={
  /** Seconds the blast pushes (rise, hold, fade). */
  duration:1.7,
  /** Peak acceleration up the face toward the lip, and forward out of the tube (m/s^2). */
- across:6.5,along:5,
+ across:9.5,along:8,
  /** Seconds before the same tube can blow out again. */
  cooldown:4,
 } as const;
