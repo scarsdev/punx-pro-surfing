@@ -7,7 +7,9 @@ import * as T from 'three';
  * Teahupoo blowouts, where the whole curl disappears in white).
  */
 // Tuned to 3x the first pass (user: "amplify the mist factor by 3x").
-const COUNT=4200,LIFE=[3.2,5.6] as const,MIST=1.9;
+// Blowhole jet: a concentrated cylinder of spray forced out of the barrel's
+// mouth for ~1.5 s, then it falls apart quickly.
+const COUNT=5000,LIFE=[1.2,2] as const,MIST=2.3,EMIT=1.5;
 export function createBlowoutMist(){
  const geometry=new T.BufferGeometry();
  const seedA=new Float32Array(COUNT);for(let i=0;i<COUNT;i++)seedA[i]=Math.random()*100;
@@ -47,18 +49,19 @@ export function createBlowoutMist(){
    centre.copy(rider).addScaledVector(axisF,mouthAhead);cloudAge=0;cloud=strength;live=COUNT;points.visible=true;
    for(let i=0;i<COUNT;i++){
     // Born through the compressed tube behind (and around) the rider.
-    const back=-1-30*Math.pow(rnd(),.8),ang=rnd()*Math.PI*2,rr=radius*.8*Math.sqrt(rnd());
+    const back=-1-30*Math.pow(rnd(),.8),ang=rnd()*Math.PI*2,rr=radius*.95*Math.sqrt(rnd());
     const ox=Math.cos(ang)*rr,oy=Math.sin(ang)*rr*.85;
     pos[i*3]=axisO.x+axisF.x*back+axisOut.x*ox;pos[i*3+1]=axisO.y+oy;pos[i*3+2]=axisO.z+axisF.z*back+axisOut.z*ox;
-    const sp=(34+30*rnd())*strength;
-    vel[i*3]=axisF.x*sp+axisOut.x*(rnd()-.5)*2;vel[i*3+1]=(rnd()-.5)*2;vel[i*3+2]=axisF.z*sp+axisOut.z*(rnd()-.5)*2;
-    age[i]=-rnd()*.35;life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.6+1.1*rnd())*MIST;grow[i]=(1.6+3*rnd())*MIST;alpha[i]=0;along[i]=back;
+    const sp=(40+22*rnd())*strength;
+    vel[i*3]=axisF.x*sp;vel[i*3+1]=0;vel[i*3+2]=axisF.z*sp;
+    age[i]=-rnd()*EMIT; // fed continuously through the blast
+life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.5+.9*rnd())*MIST;grow[i]=(.8+1.4*rnd())*MIST;alpha[i]=0;along[i]=back;
    }
   },
   /** 0..1 how deep the camera sits in the plume (for a white-out). */
   density(camera:T.Vector3){
-   if(cloudAge>5.5)return 0;
-   const fade=Math.min(1,cloudAge/.6)*Math.max(0,1-Math.max(0,cloudAge-1.6)/3.9);
+   if(cloudAge>3.5)return 0;
+   const fade=Math.min(1,cloudAge/.3)*Math.max(0,1-Math.max(0,cloudAge-1.5)/1.8);
    const ahead=centre.distanceTo(camera);
    return cloud*fade*Math.max(0,1-Math.max(0,ahead-14)/60);
   },
@@ -78,15 +81,14 @@ export function createBlowoutMist(){
      if(cr>radius*.95){const k=radius*.95/cr;pos[i*3]=axisO.x+axisF.x*al+cx*k;pos[i*3+1]=axisO.y+ry*k;pos[i*3+2]=axisO.z+axisF.z*al+cz*k;
       const vr=(vel[i*3]*cx+vel[i*3+1]*ry+vel[i*3+2]*cz)/cr;if(vr>0){vel[i*3]-=cx/cr*vr;vel[i*3+1]-=ry/cr*vr;vel[i*3+2]-=cz/cr*vr;}}
     }else{
-     // Out of the mouth: the jet slows and balloons, spreading and lifting.
-     const drag=Math.exp(-.9*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
-     // The pressure release erupts: a violent radial burst seaward and up as it clears the mouth.
-     if(!(along[i]>=mouth)){along[i]=mouth;const kick=(10+16*rnd())*cloud;vel[i*3]+=axisOut.x*kick*(rnd()-.5)*.6;vel[i*3+2]+=axisOut.z*kick*(rnd()-.5)*.6;vel[i*3+1]+=kick*(.35+.7*rnd());}
-     vel[i*3]+=axisOut.x*(rnd()-.45)*6*dt;vel[i*3+2]+=axisOut.z*(rnd()-.45)*6*dt;vel[i*3+1]=vel[i*3+1]*Math.exp(-.7*dt)+(2.2*rnd())*dt;
+     // Out of the mouth it stays a column: slight cone spread, gentle drag, no billowing lift.
+     const drag=Math.exp(-.7*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
+     const cx=rx-axisF.x*al,cz=rz-axisF.z*al,cr=Math.hypot(cx,ry,cz)||1,spread=3.4*dt;
+     vel[i*3]+=cx/cr*spread;vel[i*3+1]+=ry/cr*spread-1.2*dt;vel[i*3+2]+=cz/cr*spread;
     }
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
     if(inside)size[i]=Math.min(size[i],radius*1.1);
-    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.95*Math.min(1,a/.08)*(1-t*.85)*(1-t*.4);
+    const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.95*Math.min(1,a/.05)*(1-t*t);
    }
    if(!any){points.visible=false;live=0;}
    for(const k of ['position','pSize','pAlpha'])geometry.attributes[k].needsUpdate=true;
