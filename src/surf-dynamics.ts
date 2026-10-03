@@ -3,10 +3,10 @@ import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
 import {createTailFlair,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
-import {createBarrelLine,stepBarrelLine,stepBarrelTrim} from './surf-barrel-line';
+import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
-import {sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
+import {smooth,sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
 import {startSurf,type SurfMotion} from './surf-motion';
 import {hullAndFins} from './surf-hydrodynamics';
 import {boostAcceleration} from './surf-boost';
@@ -153,7 +153,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Roll inertia: moving the body applies a loading torque, not an instant bank.
  // Square extends the line by holding a lower bank than a normal hard rail;
  // the finite radius can still complete into a barrelward return when held.
- const targetBank=m.lean*(power>.35?.50:.7);
+ // Covered, the rail only feathers: no room to lay the board over or wiggle
+ // up and down the wall for speed (a real tube punishes that with the lip).
+ // Deeper in the tube the tighter: full feathering limits once well behind the
+ // lip, normal rails at the opening (where a lip launch or exit still needs them).
+ const covered=m.barrel.inside&&m.aerial.phase==='grounded'?smooth(.25,.55,m.barrel.depth):0;
+ const targetBank=m.lean*(power>.35?.50:.7)*(1-.55*covered);
  const switching=targetBank*m.bank<0;
  // Landing snap: straight out of an air the bottom turn bites hard and tight
  // (a short, fading window), rather than a long lazy arc.
@@ -161,7 +166,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Critically damped loading/release: quick input onset, same settled rail angle.
  const roll=board.rollResponse*(1+snap);
  m.rollRate+=((unloading||switching?576:400)*roll*roll*(targetBank-m.bank)-(unloading||switching?48:40)*roll*m.rollRate)*dt;
- m.bank=clamp(m.bank+m.rollRate*dt,-.72,.72);
+ m.bank=clamp(m.bank+m.rollRate*dt,-.72+.34*covered,.72-.34*covered);
  const f=Math.cos(m.heading),h=Math.sin(m.heading);
  const vf=m.velocityAlong*f+m.velocityAcross*h;
  const vs=-m.velocityAlong*h+m.velocityAcross*f;
@@ -253,7 +258,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // world-space line teleport; the player retains rail control in either direction.
  m.velocityAcross+=9.81*c.across.y*Math.max((barrelControl?.stall??0)>.01?1:m.barrel.stall,m.barrel.drive,m.barrel.drag)*(1-Math.min(1,Math.abs(rail)))*dt;
  stepBarrelLine(m,dt,time,s,rail,power,aerial?.held??false,alongBefore,acrossBefore,c.along.x,c.across.x,tx,faceScale,
-  (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01);
+  (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||hasBarrelLine(s)&&(barrelControl?.drive??0)>.01);
  if(grounded&&m.barrel.inside){
   m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
    +(flow?0:barrelPumpAcceleration(m.barrel,m.velocityAlong,local.speed)))*(1-m.barrel.stall)*dt;
@@ -417,7 +422,8 @@ export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  }
  m.speed=Math.hypot(m.velocityAlong,m.velocityAcross);
  m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
- const intentionalStall=m.barrel.stall>.1||m.barrel.drag>.1||m.barrel.inside;
+ // Waiting on a tube break's line for the throwing lip is a choice, not a stall-out.
+ const intentionalStall=m.barrel.stall>.1||m.barrel.drag>.1||m.barrel.inside||m.barrelLine.strength>.5&&m.barrelLine.u!==null;
  m.stallTime=m.speed<1.3&&!intentionalStall?m.stallTime+dt:0;
  if(m.stallTime>4)m.reason='Stalled for four seconds — restart to catch another wave.';
  if(m.slipTime>3)m.reason='Sustained rail washout — restart to catch another wave.';

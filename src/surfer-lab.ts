@@ -90,6 +90,20 @@ export type SurferVisual='imported'|'procedural'|'authored';
 /** Kinematic contact laboratory, intentionally not a force or surfing solver. */
 /** Carving 360: how far (rad) the shoulders lead the board round the loop. */
 const SHOULDER_LEAD=.65;
+
+/** Largest board tilt from level while covered in a tube (radians). */
+const TUBE_MAX_TILT=Math.PI/3;
+/** Roll `up` about `forward` (in place) so its angle from world up is at most `max`. */
+export function capBoardTilt(up:T.Vector3,forward:T.Vector3,max:number){
+ if(up.y>=Math.cos(max))return up;
+ const level=new T.Vector3(0,1,0).addScaledVector(forward,-forward.y);const reach=level.length();
+ if(reach<1e-4)return up;level.divideScalar(reach);
+ const limit=Math.cos(max)/reach;if(limit>=1)return up;
+ const side=new T.Vector3().crossVectors(forward,level);
+ const angle=Math.atan2(up.dot(side),up.dot(level)),capped=Math.sign(angle)*Math.min(Math.abs(angle),Math.acos(limit));
+ return up.copy(level).multiplyScalar(Math.cos(capped)).addScaledVector(side,Math.sin(capped)).normalize();
+}
+
 export function createSurferLab(nativeModelUrl?:string){
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
@@ -522,6 +536,9 @@ export function createSurferLab(nativeModelUrl?:string){
    const forward=travellingBoardForward(c,heading,motion?.speed??0,x,u,time,s,trimWeight);
    const side=new T.Vector3().crossVectors(forward,c.normal).normalize();
    const boardUp=c.normal.clone().applyAxisAngle(forward,-(motion?.bank??0));
+   // In the tube the wall is already steep: never let wall + rail tip the
+   // board past ~60 deg, or the camera sees the whole base and fins (a wipeout).
+   if(motion&&isDynamic(motion)&&motion.barrel.inside)capBoardTilt(boardUp,forward,TUBE_MAX_TILT);
    const boardSide=new T.Vector3().crossVectors(forward,boardUp).normalize();
    // Keep the body partly gravity-referenced on a steep banked face. A rider
    // articulates above the board instead of inheriting its full roll like cargo.

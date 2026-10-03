@@ -83,7 +83,8 @@ export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,
 }
 export function takeoffWindow(s:WaveSettings){
  const deep=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point';
- return {early:deep?38:46,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+5,minSpeed:1.25};
+ // Teahupoo/Desert Point: stand up close to the throwing lip, not 38 m out on the shoulder.
+ return {early:deep?27:46,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+5,minSpeed:1.25};
 }
 export interface PaddleEntryInput {effort:number;rail:number;pop:boolean;/** +1 moves shoreward; -1 moves back offshore. */depth?:number;crossShore?:number}
 
@@ -254,7 +255,10 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // Nose down the face and kept there (photo: the lean straight down the face);
   // it no longer flattens back along the shoulder half way down.
   const noseDown=smooth(.35,.85,e.popupTime);
-  m.heading=m.course=exitHeading+(-.62-exitHeading)*noseDown+rail*.55*rush;
+  // Tube breaks drop steeper (the late, straight-down Teahupoo drop) so the pop-up
+  // doesn't run away from the curl along the line.
+  const nose=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point'?-.78:-.62;
+  m.heading=m.course=exitHeading+(nose-exitHeading)*noseDown+rail*.55*rush;
   m.x+=m.speed*Math.cos(m.heading)*dt;
   const targetU=.193+(1-e.quality)*.018;
   // Accelerating descent: gravity takes over, no easing to a stop mid-face.

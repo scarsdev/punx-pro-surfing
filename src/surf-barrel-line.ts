@@ -22,15 +22,19 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
  const line=m.barrelLine;
  const controlled=braking||driving;
  const skeleton=s.profile?.id==='skeleton-bay'&&!s.secret;
+ // Every dedicated tube break (Teahupoo, Desert Point, Skeleton) carries the
+ // real pop-up's line from the moment the rider stands.
+ const tube=hasBarrelLine(s),fresh=tube&&m.takeoff?.phase==='riding'&&m.barrel.completed===0;
  if(!hasBarrelLine(s)&&!controlled&&!m.barrel.inside){line.strength=0;line.u=null;return;}
  const local=localWaveSettings(s,m.x);
  const peel=peelPosition(waveLifecycle(time,s).peelTime,s),distance=peel-m.x;
  const eligible=m.aerial.phase==='grounded'&&(!airHeld||m.barrel.inside)&&power<.1
   &&local.hollow>.15&&waveLifecycle(time,s).breaking>.96
-  &&m.u>.155&&m.u<.25&&Math.abs(m.heading)<.85&&m.velocityAlong>(controlled||skeleton&&(m.barrel.inside||line.u!==null)?-.25:3)
+  // A fresh drop overshoots low; the line catches it there and carves back up (the bottom turn).
+  &&m.u>(fresh&&line.u!==null?.11:.155)&&m.u<.25&&Math.abs(m.heading)<(fresh?1:.85)&&m.velocityAlong>(controlled||(skeleton||fresh)&&(m.barrel.inside||line.u!==null)?(fresh&&!skeleton?-2.5:-.25):3)
   // A real pop-up lands ahead of the peeling lip. Support its chosen face line
   // immediately, before the old 24 m proximity gate lets it slide onto the flats.
-  &&(distance> -24||skeleton&&m.takeoff?.phase==='riding'&&m.barrel.completed===0)&&distance<barrelDimensions(s,m.x).closure+(m.barrel.inside?barrelDimensions(s,m.x).closureLength*.45:0);
+  &&(distance> -24||fresh)&&distance<barrelDimensions(s,m.x).closure+(m.barrel.inside?barrelDimensions(s,m.x).closureLength*.45:0);
  const input=1-smooth(.08,.35,Math.abs(rail));
  if(!eligible||input<=0){line.strength=0;line.u=null;return;}
  // Skeleton's round tube needs a low trim on the curved floor. Capturing
@@ -54,9 +58,14 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
   const tubeWeight=smooth(.4,.8,local.hollow)*smooth(.45,.8,localWavePitch(s,m.x));
   const peelNext=peelPosition(waveLifecycle(time+.04,s).peelTime,s);
   const rate=(peelNext-peel)/.04;
-  const targetX=rate+clamp((distance-5)*.65,-4,4);
+  // Teahupoo / Desert Point: a hands-off rider holds the line and the throwing
+  // lip comes to them (racing it takes Up / drive); Skeleton keeps its glide.
+  const wait=fresh&&!skeleton;
+  const targetX=rate+clamp((distance-5)*.65,wait?-rate:-4,4);
   const crossX=(acrossX-tx/faceScale)*m.velocityAcross;
-  const targetAlong=clamp((targetX-crossX)/Math.max(.4,alongX),4,24);
+  // Far out in front, the waiting rider slips back toward the curl (a stall
+  // into the pocket); within ten metres they settle and let the lip arrive.
+  const targetAlong=clamp((targetX-crossX)/Math.max(.4,alongX),wait?(distance< -10?-1.5:.5):4,24);
   const acceleration=clamp((targetAlong-alongBefore)*3,-6,braking?0:6);
   const supported=alongBefore+acceleration*dt;
   m.velocityAlong+=((braking?Math.min(m.velocityAlong,supported):supported)-m.velocityAlong)*weight*tubeWeight;

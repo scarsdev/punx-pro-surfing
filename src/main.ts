@@ -1203,6 +1203,7 @@ document.getElementById('aerial-catch-track')!.insertAdjacentHTML('beforebegin',
 function updateBoostFeedback(dt:number){
  const tube=surfMotion&&isDynamic(surfMotion)?surfMotion.barrel:undefined;
  const inTube=!!tube?.inside&&!surfMotion?.reason&&!surferLab.wipeout.active;
+ if(import.meta.env.DEV&&freezeTube&&inTube){freezeTubeFor+=dt;if(freezeTubeFor>1&&devTimeScale===1){devTimeScale=.01;console.info('[dev] froze in the tube');}}
  barrelSounds.forEach(s=>s.update(inTube,paused||document.hidden));
  const audio=barrelAudio.status,heartbeat=barrelHeartbeat.status,audioReady=audio.ready&&heartbeat.ready,audioError=audio.error||heartbeat.error;
  Object.assign(audioStatus.dataset,{playing:String(audio.playing),starts:String(audio.starts),ready:String(audioReady),duration:String(audio.duration),heartbeatPlaying:String(heartbeat.playing),heartbeatStarts:String(heartbeat.starts),heartbeatDuration:String(heartbeat.duration),error:audioError});
@@ -1361,12 +1362,19 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
  * before the section, and is at full glisten this far before it. */
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devTimeScale=1;
+let devTimeScale=1,freezeTubeFor=0;
+/** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
+const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  rider(){return previousRider.toArray();},
+ /** Wave surface experiments for the barrel-roof seam: transmission, faces drawn, wireframe. */
+ wave(o:{transmission?:number;side?:'front'|'back'|'double';wireframe?:boolean}){const m=water as THREE.MeshPhysicalMaterial;if(o.transmission!==undefined)m.transmission=o.transmission;if(o.side)m.side=o.side==='front'?THREE.FrontSide:o.side==='back'?THREE.BackSide:THREE.DoubleSide;if(o.wireframe!==undefined)m.wireframe=o.wireframe;m.needsUpdate=true;return {transmission:m.transmission,side:m.side,wireframe:m.wireframe};},
+ /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
+ meshes(){const out:[number,string,string][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type]);});return out;},
+ show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2)}:null;},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
@@ -1463,8 +1471,12 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
-  m.pigdog=wantsPigdog(m.pigdog,{requested:0,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
-  const selection=stepGrabRail(grabRail,m.grab,0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
+  // Backside and covered: the rider drops into a pigdog on the outside (toe)
+  // rail by themselves; Circle/E holds it through the exit. Ordinary turn grabs
+  // stay off (Circle is the lip extension).
+  const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
+  m.pigdog=wantsPigdog(m.pigdog,{requested:pigdogRequest,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
+  const selection=stepGrabRail(grabRail,m.grab,m.pigdog?pigdogRequest:0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
   grabRail=selection.rail;
   const stall=m.aerial.phase!=='grounded'||carvingTest||superAirDemo||lipTrickChord?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
   const barrelDrive=carvingTest||superAirDemo?0:padSteering?padInput.drive:(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))&&m.aerial.phase==='grounded'?1:0;
