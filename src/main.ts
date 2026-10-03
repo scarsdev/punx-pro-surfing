@@ -1367,16 +1367,28 @@ let devTimeScale=1,freezeTubeFor=0;
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
  * the exact takeoff spot. I/K: out to sea / toward shore, J/L: along the reef
- * (hold Shift for fast), T: freeze/unfreeze the wave, C: copy the readout. */
+ * (hold Shift for fast), T: freeze/unfreeze the wave, Y: save the spot (kept for
+ * later waves and copied). C is the replay camera-roll key, so never used here. */
 const placeMode=import.meta.env.DEV&&routeQuery.get('place')==='1';
-const placeKeys=new Set<string>();let placeReadout='';
+const placeKeys=new Set<string>();let placeReadout='',placeSaved='',placeSpotApplied:unknown=null;
+const PLACE_STORAGE='breakwater.devPlaceSpot.v1';
+const readPlaceSpot=(id:string):{along:number;out:number}|undefined=>{try{return JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}')[id];}catch{return undefined;}};
 const placeHud=placeMode?document.body.appendChild(Object.assign(document.createElement('pre'),{id:'place-hud'})):undefined;
 if(placeHud)Object.assign(placeHud.style,{position:'fixed',top:'8px',left:'50%',transform:'translateX(-50%)',zIndex:'9999',margin:'0',padding:'8px 12px',background:'rgba(0,0,0,.72)',color:'#e8ffb0',font:'12px/1.45 ui-monospace,monospace',borderRadius:'6px',pointerEvents:'none',whiteSpace:'pre'});
 if(placeMode){
  addEventListener('keydown',e=>{
   if(['KeyI','KeyJ','KeyK','KeyL'].includes(e.code)){placeKeys.add(e.code);e.preventDefault();e.stopPropagation();}
-  if(e.code==='KeyT'){devTimeScale=devTimeScale<1?1:.02;}
-  if(e.code==='KeyC'&&placeReadout){navigator.clipboard?.writeText(placeReadout).catch(()=>{});console.info('[place]\n'+placeReadout);}
+  if(e.code==='KeyT'){e.preventDefault();e.stopPropagation();devTimeScale=devTimeScale<1?1:.02;}
+  if(e.code==='KeyY'&&placeReadout){
+   e.preventDefault();e.stopPropagation();
+   const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
+   if(m?.takeoff&&settings.profile&&m.takeoff.worldZ!==undefined){
+    const w=waveLifecycle(surfStartTime+m.age,settings),spot={along:m.x-entryZone(settings.profile,'peak').x,out:m.takeoff.worldZ-w.z};
+    try{const all=JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}');all[settings.profile.id]=spot;localStorage.setItem(PLACE_STORAGE,JSON.stringify(all));}catch{}
+   }
+   placeSaved='SAVED '+new Date().toLocaleTimeString()+'\n'+placeReadout;
+   navigator.clipboard?.writeText(placeReadout).catch(()=>{});console.info('[place]\n'+placeReadout);
+  }
  },true);
  addEventListener('keyup',e=>placeKeys.delete(e.code),true);
 }
@@ -1386,6 +1398,9 @@ function stepPlacement(realDt:number){
  if(!m||!e||!s.profile){placeHud.textContent='PLACE MODE · start a ride (free surf)';return;}
  const fast=rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')?3:1,v=10*fast*realDt;
  if(e.phase==='paddling'){
+  // A saved spot is where each new paddle-in starts (along the reef, out from the set).
+  const saved=readPlaceSpot(s.profile.id);
+  if(saved&&placeSpotApplied!==e&&e.worldZ!==undefined){placeSpotApplied=e;const w0=waveLifecycle(surfStartTime+m.age,s);m.x=entryZone(s.profile,'peak').x+saved.along;e.worldZ=w0.z+saved.out;}
   if(placeKeys.has('KeyJ'))m.x-=v;if(placeKeys.has('KeyL'))m.x+=v;
   if(e.worldZ!==undefined){if(placeKeys.has('KeyI'))e.worldZ-=v;if(placeKeys.has('KeyK'))e.worldZ+=v;}
  }
@@ -1394,14 +1409,17 @@ function stepPlacement(realDt:number){
   `along reef: ${(m.x-peak.x).toFixed(1)} m from the peak zone (x ${m.x.toFixed(1)})`,
   `ahead of peel: ${(m.x-peel).toFixed(1)} m${e.phase!=='paddling'?` · popped at ${e.entryGap.toFixed(1)} m`:''}`,
   `out from wave: ${e.worldZ!==undefined?(e.worldZ-w.z).toFixed(1):'-'} m · breaking ${(w.breaking*100).toFixed(0)}%`,
-  'I/K out/in · J/L along · Shift fast · T freeze · C copy'].join('\n');
- placeHud.textContent=placeReadout;
+  'I/K out/in · J/L along · Shift fast · T freeze · Y save spot'].join('\n');
+ placeHud.textContent=placeReadout+(placeSaved?'\n\n'+placeSaved:'');
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  rider(){return previousRider.toArray();},
+ /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
+ place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
+ placeReadout(){return placeReadout;},
  /** Wave surface experiments for the barrel-roof seam: transmission, faces drawn, wireframe. */
  wave(o:{transmission?:number;side?:'front'|'back'|'double';wireframe?:boolean}){const m=water as THREE.MeshPhysicalMaterial;if(o.transmission!==undefined)m.transmission=o.transmission;if(o.side)m.side=o.side==='front'?THREE.FrontSide:o.side==='back'?THREE.BackSide:THREE.DoubleSide;if(o.wireframe!==undefined)m.wireframe=o.wireframe;m.needsUpdate=true;return {transmission:m.transmission,side:m.side,wireframe:m.wireframe};},
  /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
