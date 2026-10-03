@@ -2136,6 +2136,7 @@ function updateSurfer(){
  if(surfMotion&&(!surferLab.enabled||Math.abs(time-(surfStartTime+surfMotion.age))>.15&&!surfMotion.reason))stopRide();
  surfSettings=JSON.stringify(settings);
  surferLab.waterSurface=hiddenPath.settings(settings)===settings?renderedWaterContact:undefined;
+ surferLab.viewer=camera.position;
  const report=surferLab.update(time,hiddenPath.settings(settings),labValue('surfer-offset'),labValue('surfer-line'),labValue('surfer-heading')*Math.PI/180,(byId('surfer-probes') as HTMLInputElement).checked,surfMotion,bodyMotion,grabRail);
  Object.assign(barrelHud.dataset,{handGap:String(surferLab.handWaterGap),handContact:String(surfMotion?surferLab.handContact(surfMotion.age):0),curtainGap:String(surferLab.curtainWaterGap),curtainContact:String(surfMotion?surferLab.curtainContact(surfMotion.age):0),insideRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.dragRequest:0),curtainRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.curtainRequest:0),headClearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.headClearance:Infinity),clearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.clearance:Infinity)});
  if(surfMotion){

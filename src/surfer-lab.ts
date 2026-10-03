@@ -109,6 +109,15 @@ export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge
  return T.MathUtils.smoothstep(time,.6,1)*(1-T.MathUtils.smoothstep(time,1.75,2.25));
 }
 
+/** Roll `up` about `forward` (in place) so the deck faces `toViewer` (both in the
+ * same frame) by at least `min` (cosine), e.g. the camera low in a tube. */
+export function deckTowardViewer(up:T.Vector3,forward:T.Vector3,toViewer:T.Vector3,min=.25){
+ const f=forward.clone().normalize(),t=toViewer.clone().addScaledVector(f,-toViewer.dot(f));
+ if(t.lengthSq()<1e-6)return up;t.normalize();
+ const side=new T.Vector3().crossVectors(f,t),cur=Math.atan2(up.dot(side),up.dot(t)),lim=Math.acos(min);
+ if(Math.abs(cur)<=lim)return up;
+ const a=Math.sign(cur)*lim;return up.copy(t).multiplyScalar(Math.cos(a)).addScaledVector(side,Math.sin(a)).normalize();
+}
 /** Largest board tilt from level while covered in a tube (radians). */
 const TUBE_MAX_TILT=Math.PI/4; // on its rail, never showing the base unless it's a wipeout
 /** Roll `up` about `forward` (in place) so its angle from world up is at most `max`. */
@@ -192,6 +201,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
  const actionKeys=['load','drive','follow','look','side'] as const;
+ let viewer:T.Vector3|undefined;
  let reefBreak=false,lateDropGap=0,tubeShade=1,lastShadeTime=0;
  let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
@@ -459,6 +469,8 @@ export function createSurferLab(nativeModelUrl?:string){
   get boardOrientation(){return boardGroup.quaternion;},
   get finishActor(){return human?.root;},
   get aerialLaunchTilt(){return authoredTilt.toArray() as [number,number,number,number];},
+  /** World position of the camera, so a covered board never shows its base to it. */
+  set viewer(p:T.Vector3|undefined){viewer=p;},
   get pigdogWeight(){return pigdogWeight;},
   get grabContactError(){return railGrab?.palmError??null;},
   get airGrabContactError(){return airGrab?.palmError??null;},
@@ -570,7 +582,9 @@ export function createSurferLab(nativeModelUrl?:string){
    const boardUp=c.normal.clone().applyAxisAngle(forward,-(motion?.bank??0));
    // In the tube the wall is already steep: never let wall + rail tip the
    // board past ~60 deg, or the camera sees the whole base and fins (a wipeout).
-   if(motion&&isDynamic(motion)&&motion.barrel.inside)capBoardTilt(boardUp,forward,TUBE_MAX_TILT);
+   if(motion&&isDynamic(motion)&&motion.barrel.inside){capBoardTilt(boardUp,forward,TUBE_MAX_TILT);
+    // The lens sits low in the tube: roll the board just enough that its deck, not its base, faces the camera.
+    if(viewer)deckTowardViewer(boardUp,forward,root.worldToLocal(viewer.clone()).sub(c.position));}
    const boardSide=new T.Vector3().crossVectors(forward,boardUp).normalize();
    // Keep the body partly gravity-referenced on a steep banked face. A rider
    // articulates above the board instead of inheriting its full roll like cargo.

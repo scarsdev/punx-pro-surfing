@@ -25,3 +25,11 @@ test('backside heavy-reef late drop: only under the throwing lip, gripped throug
  assert.equal(popup(1.2,26),0,'a shoulder takeoff is an easy drop, no rail grab');
  assert.equal(backsideDropGrab(undefined,0),0);assert.equal(backsideDropGrab({phase:'paddling',popupTime:0,plantedAge:0},0),0);
 });
+import {deckTowardViewer} from './surfer-lab';
+test('a covered board rolls just enough that its deck faces a low camera',()=>{
+ const f=new T.Vector3(1,0,0);
+ const up=new T.Vector3(0,Math.cos(.7),Math.sin(.7)),cam=new T.Vector3(-6,-1,-4); // camera low and on the other side
+ deckTowardViewer(up,f,cam);
+ const t=cam.clone().setX(0).normalize();assert.ok(up.dot(t)>=.25-1e-9,'deck toward the lens');assert.ok(Math.abs(up.dot(f))<1e-9);
+ const ok=new T.Vector3(0,1,0),before=ok.clone();deckTowardViewer(ok,f,new T.Vector3(0,5,-3));assert.ok(ok.distanceTo(before)<1e-9,'already visible: untouched');
+});
