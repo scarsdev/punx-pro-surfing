@@ -43,3 +43,14 @@ test('the three real coasts ship with their terrain and open licences, and plant
  assert.deepEqual(buildRealTown(land,look),[]);
  const g=realCoastGeometry(land);assert.ok(g.index!.count>0);assert.ok(g.attributes.flatness.count===g.attributes.position.count);
 });
+test('Teahupoo palm forest covers the low coastal flat densely and stays off the beach and steep slopes',async()=>{
+ const {plantPalmForest,lightPalmGeometry}=await import('./real-coast');
+ const m2:RealCoastMeta={x0:-500,x1:500,z0:0,z1:800,step:10,nx:101,nz:81,min:-10,max:190,shore:[100,0],xPeak:0};
+ const rgba=new Uint8ClampedArray(m2.nx*m2.nz*4);
+ for(let j=0;j<m2.nz;j++)for(let i=0;i<m2.nx;i++){const z=j*10,h=z<100?-2:z<500?(z-100)*.05:20+(z-500)*1.2;const v=Math.round((h-m2.min)/(m2.max-m2.min)*65535),k=(j*m2.nx+i)*4;rgba[k]=v>>8;rgba[k+1]=v&255;}
+ const d=decodeHeights(m2,rgba),look={...REAL_COASTS.teahupoo!,palmForest:{band:[-80,620] as [number,number],x:[-400,400] as [number,number],spacing:[10,16] as [number,number],height:[13,22] as [number,number],maxHeight:60}};
+ const palms=plantPalmForest(d,look);
+ assert.ok(palms.length>1500,`dense: ${palms.length}`);
+ for(const p of palms){assert.ok(p.z>100,'not on the beach or in the sea');assert.ok(p.z<560,'not up the steep slope');}
+ assert.ok(lightPalmGeometry().index!.count/3<80,'light enough to plant thousands');
+});

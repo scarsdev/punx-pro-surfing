@@ -21,6 +21,9 @@ export interface RealCoastLook {
  canopy:number;
  /** Houses behind the beach: band = metres inland of the game shoreline, x = along it; towers: tall apartment blocks among them. */
  town?:{count:number;height:[number,number];width:[number,number];colors:number[];band:[number,number];x:[number,number];towers?:number};
+ /** Dense palm forest on the coastal flat: band = metres inland of the game shoreline,
+  * spacing near/far (m), palm height range (m), only below maxHeight (m). */
+ palmForest?:{band:[number,number];x:[number,number];spacing:[number,number];height:[number,number];maxHeight:number};
  /** Tree-crown size (m) of the canopy texture far away. */
  crown:number;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -28,7 +31,9 @@ export interface RealCoastLook {
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
  teahupoo:{sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x4f7a32,canopy:.85,
+  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x1f3a18,canopy:1,
+  // The coastal flat is solid coconut palm: no open ground shows between crowns.
+  palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
   crown:7,trees:{count:14000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
@@ -150,6 +155,46 @@ export function buildRealTown(data:RealCoastHeights,look:RealCoastLook,seed=11):
  return out;
 }
 
+/** Jittered grid of palms over the low coastal flat, denser near the beach. */
+export function plantPalmForest(data:RealCoastHeights,look:RealCoastLook,seed=5){
+ const f=look.palmForest;if(!f)return [];
+ const rng=mulberry(seed),{meta}=data,out:{x:number;y:number;z:number;h:number;rot:number;tint:number}[]=[];
+ const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ for(let v=f.band[0];v<f.band[1];){
+  const near=THREE.MathUtils.clamp((v-f.band[0])/(f.band[1]-f.band[0]),0,1),step=THREE.MathUtils.lerp(f.spacing[0],f.spacing[1],near*near);
+  for(let x=f.x[0];x<f.x[1];x+=step){
+   const px=x+(rng()-.5)*step*.9,pz=shore(px)+v+(rng()-.5)*step*.9,y=sampleHeight(data,px,pz);
+   if(y<look.sandTop+.8||y>f.maxHeight)continue;
+   const dx=sampleHeight(data,px+meta.step,pz)-sampleHeight(data,px-meta.step,pz),dz=sampleHeight(data,px,pz+meta.step)-sampleHeight(data,px,pz-meta.step);
+   if(Math.hypot(dx,dz)/(2*meta.step)>.45)continue;
+   out.push({x:px,y:y-.3,z:pz,h:THREE.MathUtils.lerp(f.height[0],f.height[1],rng()),rot:rng()*Math.PI*2,tint:.78+rng()*.38});
+  }
+  v+=step;
+ }
+ return out;
+}
+/** Light coconut palm (unit height, ~60 triangles): leaning trunk, eight drooping fronds. */
+export function lightPalmGeometry(){
+ const trunk=new THREE.CylinderGeometry(.012,.02,1,5,3,true);trunk.translate(0,.5,0);
+ const tp=trunk.attributes.position;for(let i=0;i<tp.count;i++){const y=tp.getY(i);tp.setX(i,tp.getX(i)+.06*y*y);}
+ const pos:number[]=[],col:number[]=[],trunkCol=[.42,.35,.27],leaf=[.19,.34,.13];
+ for(let i=0;i<tp.count;i++){pos.push(tp.getX(i),tp.getY(i),tp.getZ(i));}
+ const trunkIdx=trunk.index!.array;const tri:number[]=Array.from(trunkIdx);
+ for(let i=0;i<tp.count;i++)col.push(...trunkCol);
+ const top=new THREE.Vector3(.06,1,0);
+ for(let k=0;k<8;k++){
+  const a=k/8*Math.PI*2+(k%2)*.2,dir=new THREE.Vector3(Math.cos(a),0,Math.sin(a)),side=new THREE.Vector3(-dir.z,0,dir.x),L=.3*(.85+.3*((k*7)%3)/2);
+  const base=pos.length/3;
+  for(let j=0;j<=3;j++){
+   const t=j/3,c=top.clone().addScaledVector(dir,L*t).add(new THREE.Vector3(0,.08*Math.sin(t*Math.PI*.8)-.16*t*t,0)),w=.045*Math.sin((t*.85+.1)*Math.PI);
+   for(const sgn of [-1,1]){const q=c.clone().addScaledVector(side,sgn*w).add(new THREE.Vector3(0,-.02*Math.abs(sgn)*t,0));pos.push(q.x,q.y,q.z);col.push(...leaf.map(v=>v*(.85+.3*t)));}
+  }
+  for(let j=0;j<3;j++){const a0=base+j*2,a1=a0+1,b0=a0+2,b1=a0+3;tri.push(a0,b0,a1,a1,b0,b1);}
+ }
+ trunk.dispose();
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(tri);g.computeVertexNormals();return g;
+}
+
 export interface RealCoastPlant {x:number;y:number;z:number;scale:number;width:number;rot:number;color:number;palm:boolean;pine?:boolean}
 /** Scatter trees on the vegetated land (above the beach, off the cliffs, in forest patches). */
 export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):RealCoastPlant[]{
@@ -248,6 +293,14 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   root.add(mesh);
+  }
+  const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
+  if(forest.length){
+   const geometry=lightPalmGeometry();geometries.push(geometry);
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide});materials.push(material);addHaze(material,haze,'real-coast-palm-forest-v1');
+   const mesh=new THREE.InstancedMesh(geometry,material,forest.length);mesh.name='Real coastline palm forest';mesh.frustumCulled=false;
+   forest.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h,p.h,p.h));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setScalar(p.tint));});
    root.add(mesh);
   }
   if(pines.length){
