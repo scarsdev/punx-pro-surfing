@@ -1408,7 +1408,7 @@ function stepBlowoutVisuals(dt:number){
   if(m.blowout.active&&m.blowout.age<0)actionAudio.blowoutWarning();
   lastBlowoutState=m.blowout;lastBlowoutId=m.blowout.id;lastBlowoutFired=m.blowout.active&&m.blowout.age>=0?m.blowout.id:-1;
  }
- if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength,Math.max(1.6,settings.height*.45),6);}
+ if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength,Math.max(2,settings.height*.6),6,new THREE.Vector3(0,0,settings.waveSpeed/3.6));}
  blowoutMist.update(dt);
  blowoutWhiteout.style.opacity=String(Math.min(.92,blowoutMist.density(camera.position)*1.1));
  blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/1.2)*m.blowout.strength:0;
@@ -1449,6 +1449,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  rider(){return previousRider.toArray();},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
+ plume(){return blowoutMist.stats();},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
  /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
