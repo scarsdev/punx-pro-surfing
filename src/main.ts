@@ -1371,22 +1371,25 @@ const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
  * later waves and copied). C is the replay camera-roll key, so never used here. */
 const placeMode=import.meta.env.DEV&&routeQuery.get('place')==='1';
 const placeKeys=new Set<string>();let placeReadout='',placeSaved='',placeSpotApplied:unknown=null;
-const PLACE_STORAGE='breakwater.devPlaceSpot.v1';
-const readPlaceSpot=(id:string):{along:number;out:number}|undefined=>{try{return JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}')[id];}catch{return undefined;}};
+// v2: the spot is a fixed point on the reef (along x, cross-shore z), never
+// relative to the moving set (v1 put the paddler out by the incoming wave).
+const PLACE_STORAGE='breakwater.devPlaceSpot.v2';
+const readPlaceSpot=(id:string):{along:number;z:number}|undefined=>{try{return JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}')[id];}catch{return undefined;}};
 const placeHud=placeMode?document.body.appendChild(Object.assign(document.createElement('pre'),{id:'place-hud'})):undefined;
 if(placeHud)Object.assign(placeHud.style,{position:'fixed',top:'8px',left:'50%',transform:'translateX(-50%)',zIndex:'9999',margin:'0',padding:'8px 12px',background:'rgba(0,0,0,.72)',color:'#e8ffb0',font:'12px/1.45 ui-monospace,monospace',borderRadius:'6px',pointerEvents:'none',whiteSpace:'pre'});
 if(placeMode){
  addEventListener('keydown',e=>{
   if(['KeyI','KeyJ','KeyK','KeyL'].includes(e.code)){placeKeys.add(e.code);e.preventDefault();e.stopPropagation();}
   if(e.code==='KeyT'){e.preventDefault();e.stopPropagation();devTimeScale=devTimeScale<1?1:.02;}
+  if(e.code==='KeyU'){e.preventDefault();e.stopPropagation();try{const all=JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}');delete all[settings.profile?.id??''];localStorage.setItem(PLACE_STORAGE,JSON.stringify(all));}catch{}placeSaved='Saved spot cleared — next paddle-in uses the default start';}
   if(e.code==='KeyY'&&placeReadout){
    e.preventDefault();e.stopPropagation();
    const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
    if(m?.takeoff&&settings.profile&&m.takeoff.worldZ!==undefined){
-    const w=waveLifecycle(surfStartTime+m.age,settings),spot={along:m.x-entryZone(settings.profile,'peak').x,out:m.takeoff.worldZ-w.z};
+    const spot={along:m.x-entryZone(settings.profile,'peak').x,z:m.takeoff.worldZ};
     try{const all=JSON.parse(localStorage.getItem(PLACE_STORAGE)??'{}');all[settings.profile.id]=spot;localStorage.setItem(PLACE_STORAGE,JSON.stringify(all));}catch{}
    }
-   placeSaved='SAVED '+new Date().toLocaleTimeString()+'\n'+placeReadout;
+   placeSaved='SAVED (U clears) '+new Date().toLocaleTimeString()+'\n'+placeReadout;
    navigator.clipboard?.writeText(placeReadout).catch(()=>{});console.info('[place]\n'+placeReadout);
   }
  },true);
@@ -1400,7 +1403,7 @@ function stepPlacement(realDt:number){
  if(e.phase==='paddling'){
   // A saved spot is where each new paddle-in starts (along the reef, out from the set).
   const saved=readPlaceSpot(s.profile.id);
-  if(saved&&placeSpotApplied!==e&&e.worldZ!==undefined){placeSpotApplied=e;const w0=waveLifecycle(surfStartTime+m.age,s);m.x=entryZone(s.profile,'peak').x+saved.along;e.worldZ=w0.z+saved.out;}
+  if(saved&&Number.isFinite(saved.z)&&placeSpotApplied!==e&&e.worldZ!==undefined){placeSpotApplied=e;m.x=entryZone(s.profile,'peak').x+saved.along;e.worldZ=saved.z;}
   if(placeKeys.has('KeyJ'))m.x-=v;if(placeKeys.has('KeyL'))m.x+=v;
   if(e.worldZ!==undefined){if(placeKeys.has('KeyI'))e.worldZ-=v;if(placeKeys.has('KeyK'))e.worldZ+=v;}
  }
@@ -1408,8 +1411,8 @@ function stepPlacement(realDt:number){
  placeReadout=[`break ${s.profile.id} seed ${s.profile.seed} · phase ${e.phase}${devTimeScale<1?' · FROZEN (T)':''}`,
   `along reef: ${(m.x-peak.x).toFixed(1)} m from the peak zone (x ${m.x.toFixed(1)})`,
   `ahead of peel: ${(m.x-peel).toFixed(1)} m${e.phase!=='paddling'?` · popped at ${e.entryGap.toFixed(1)} m`:''}`,
-  `out from wave: ${e.worldZ!==undefined?(e.worldZ-w.z).toFixed(1):'-'} m · breaking ${(w.breaking*100).toFixed(0)}%`,
-  'I/K out/in · J/L along · Shift fast · T freeze · Y save spot'].join('\n');
+  `lineup (fixed): z ${e.worldZ?.toFixed(1)??'-'} · out from wave now: ${e.worldZ!==undefined?(e.worldZ-w.z).toFixed(1):'-'} m · breaking ${(w.breaking*100).toFixed(0)}%`,
+  'I/K out/in · J/L along · Shift fast · T freeze · Y save · U clear'].join('\n');
  placeHud.textContent=placeReadout+(placeSaved?'\n\n'+placeSaved:'');
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
