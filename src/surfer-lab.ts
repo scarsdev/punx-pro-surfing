@@ -1,4 +1,4 @@
-import {TAKEOFF_DURATION} from './surf-takeoff';
+import {TAKEOFF_DURATION,takeoffApexGap} from './surf-takeoff';
 import {travellingBoardForward} from './surf-travelling-line';
 import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
 import {createTailStallPose} from './surf-tail-stall-pose';
@@ -96,12 +96,17 @@ const SHOULDER_LEAD=.65;
  * late drop folded on the outside rail. Temae is the Moorea break. */
 export const CONSEQUENCE_REEFS=new Set<string>(['hts','macaronis','teahupoo','cloudbreak','desert-point','pipeline','sunset','skeleton-bay','temae','g-land']);
 
-/** Weight of the backside late-drop rail grab: in through the pop-up's drop,
- * held low through the backside bottom turn, released once the line is set (0..1). */
-export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge:number}|undefined,age:number){
+/** Metres ahead of the lip's throw (takeoffApexGap) still counted as a late
+ * drop under the pitching lip; further out on the shoulder it is an easy drop. */
+export const LATE_DROP_MARGIN=4;
+/** Weight of the backside late-drop rail grab (0..1): only for a pop-up taken
+ * under the throwing lip (entry gap <= lateGap); grips from the feet plant
+ * through the drop and lets go by the start of the bottom turn. */
+export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge:number;entryGap?:number}|undefined,age:number,lateGap=Infinity){
  if(!entry||(entry.phase!=='popup'&&entry.phase!=='riding'))return 0;
+ if(!((entry.entryGap??Infinity)<=lateGap))return 0;
  const time=entry.phase==='popup'?entry.popupTime:TAKEOFF_DURATION+Math.max(0,age-entry.plantedAge);
- return T.MathUtils.smoothstep(time,.6,1)*(1-T.MathUtils.smoothstep(time,3.6,4.6));
+ return T.MathUtils.smoothstep(time,.6,1)*(1-T.MathUtils.smoothstep(time,1.75,2.25));
 }
 
 /** Largest board tilt from level while covered in a tube (radians). */
@@ -187,7 +192,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
  const actionKeys=['load','drive','follow','look','side'] as const;
- let reefBreak=false;
+ let reefBreak=false,lateDropGap=0;
  let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
@@ -290,7 +295,7 @@ export function createSurferLab(nativeModelUrl?:string){
     extension:dynamic?.drive.extension??0,grab:bodyInput.grab??0,clip:v4.clipName,bank:-new T.Euler().setFromQuaternion(v4.boardTilt,'ZXY').x});
    // Backside at a heavy reef: the late drop is taken folded over the board with the
    // rear hand on the outside rail (the pigdog grab), not arms streaming behind.
-   const lateDrop=reefBreak&&stanceSign===1&&phase==='grounded'&&!wipeout.active?backsideDropGrab(dynamic?.takeoff,age):0;
+   const lateDrop=reefBreak&&stanceSign===1&&phase==='grounded'&&!wipeout.active?backsideDropGrab(dynamic?.takeoff,age,lateDropGap):0;
    takeoffPose?.update(dynamic?.takeoff,age,phase==='grounded'&&!wipeout.active&&lateDrop<.01);
    superAirBody?.update(dynamic?.aerial,age,stanceSign);
    const handOnRail=dynamic&&dynamic.aerial.phase!=='grounded'?0:Math.max(bodyInput.grab??0,lateDrop);
@@ -488,7 +493,7 @@ export function createSurferLab(nativeModelUrl?:string){
   get visual(){return visual;},
   get modelStatus(){if(nativeModelUrl&&nativeAppearance&&visual!=='procedural'){if(nativeLoad==='loading')return 'Loading original Tripo surfer…';if(nativeLoad==='failed')return 'Tripo model could not load · previous surfer remains available';if(nativeLoad==='ready')return 'KS preview · matched body poses · finger rig pending';}if(visual==='authored')return v4Load==='failed'||loadState==='failed'?'V4 animation load failed · legacy body remains available. Switch models to retry.':v4?'V4 · authored body and board tilt · v3 appearance':v4Load==='loading'?'Loading v4 animation pack…':'V4 · show surfer to load animations';return visual==='procedural'?'Procedural rider · current motion system':loadState==='ready'?'Imported humanoid · live lean, compression, weight shift and arm balance. Paddling / airs not connected.':loadState==='failed'?'Model could not load · showing procedural rider. Switch models to retry.':loadState==='loading'?'Loading imported humanoid…':'Imported humanoid ready to load · show the surfer to preview.';},
   update(time:number,s:WaveSettings,offset=6,u=.20,heading=0,showProbes=true,motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
-   reefBreak=!!s.profile&&CONSEQUENCE_REEFS.has(s.profile.id);
+   reefBreak=!!s.profile&&CONSEQUENCE_REEFS.has(s.profile.id);lateDropGap=takeoffApexGap(s)+LATE_DROP_MARGIN;
    if(!enabled)return '';
    applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time});
    clothMotion=motion;clothTime=time;clothSpeed=motion?.speed??0;clothAir=motion&&isDynamic(motion)&&isAirborne(motion.aerial)?1:0;

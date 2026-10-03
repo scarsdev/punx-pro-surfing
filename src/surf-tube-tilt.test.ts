@@ -17,11 +17,11 @@ test('a covered board never tips past the tube tilt cap, keeps its heading and l
 });
 
 import {backsideDropGrab} from './surfer-lab';
-test('backside reef drop: the rail grab builds through the pop-up, holds through the bottom turn, then releases',()=>{
- const popup=(t:number)=>backsideDropGrab({phase:'popup',popupTime:t,plantedAge:0},0);
- const riding=(after:number)=>backsideDropGrab({phase:'riding',popupTime:1.95,plantedAge:10},10+after);
- assert.equal(popup(.3),0);assert.ok(popup(1.05)>.99,"folded on the rail from the plant through the drop");
- assert.ok(riding(1)>.99,'still folded on the rail through the bottom turn');
- assert.equal(riding(3),0,'released once the line is set');
+test('backside heavy-reef late drop: only under the throwing lip, gripped through the drop, released by the bottom turn',()=>{
+ const late=21,popup=(t:number,gap=18)=>backsideDropGrab({phase:'popup',popupTime:t,plantedAge:0,entryGap:gap},0,late);
+ const riding=(after:number)=>backsideDropGrab({phase:'riding',popupTime:1.95,plantedAge:10,entryGap:18},10+after,late);
+ assert.equal(popup(.3),0);assert.ok(popup(1.2)>.99,'folded on the rail through the drop');
+ assert.ok(popup(2.3)<.01||riding(.35)<.01,'let go by the start of the bottom turn');assert.equal(riding(1),0);
+ assert.equal(popup(1.2,26),0,'a shoulder takeoff is an easy drop, no rail grab');
  assert.equal(backsideDropGrab(undefined,0),0);assert.equal(backsideDropGrab({phase:'paddling',popupTime:0,plantedAge:0},0),0);
 });
