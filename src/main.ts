@@ -30,6 +30,7 @@ import {tailFlairActive,startTailBlast} from './surf-tail-flair';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
+import {createBlowoutMist} from './blowout-mist';
 import {startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
@@ -665,6 +666,10 @@ const impactWhitewater=createWhitewater();scene.add(impactWhitewater.mesh);
 const mainWaveExterior=createExteriorImpact(impactWhitewater.mesh.material.uniforms.foamTint);
 const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
+// Blowout plume and the white-out when the camera is swallowed by it.
+const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let lastBlowoutId=0,lastBlowoutState:unknown;
+const blowoutWhiteout=document.body.appendChild(Object.assign(document.createElement('div'),{id:'blowout-whiteout'}));
+Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radial-gradient(ellipse at 50% 55%,rgba(250,253,255,.96),rgba(236,244,248,.88))',opacity:'0',pointerEvents:'none',zIndex:'5'});
 const arcadeCrest=createArcadeCrest();
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
 const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms);waveWorld.add(hiddenVisual.root);
@@ -1395,6 +1400,16 @@ if(placeMode){
  },true);
  addEventListener('keyup',e=>placeKeys.delete(e.code),true);
 }
+function stepBlowoutVisuals(dt:number){
+ const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
+ // New ride (fresh state) or a new blowout on this ride fires the plume.
+ if(m&&(m.blowout!==lastBlowoutState||m.blowout.id!==lastBlowoutId)){
+  if(m.blowout.active)blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength);
+  lastBlowoutState=m.blowout;lastBlowoutId=m.blowout.id;
+ }
+ blowoutMist.update(dt);
+ blowoutWhiteout.style.opacity=String(Math.min(.6,blowoutMist.density(camera.position)*.6));
+}
 function stepPlacement(realDt:number){
  if(!placeHud)return;
  const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,e=m?.takeoff,s=settings;
@@ -1429,6 +1444,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  rider(){return previousRider.toArray();},
+ /** Force a barrel blowout now (dev). */
+ blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:0,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
+ inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
  /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
  placeReadout(){return placeReadout;},
@@ -1756,7 +1774,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
   if(careerSession?.location==='local-beach')surfMotion.x+=CAREER_BEACH_SHOULDER_OFFSET;
  }
  else if(dynamic){time=surfStartTime=barrelEntryTime(time,settings);}
- if(isDynamic(surfMotion))surfMotion.barrel.seed=barrelRideSeed++;
+ if(isDynamic(surfMotion)){surfMotion.barrel.seed=barrelRideSeed++;surfMotion.blowout.rng=(Math.random()*4294967296)>>>0||1;} // blowouts come at random
  surferLab.enabled=true;
  for(let i=0;i<Math.round(checkpoint/SURF_STEP)&&!surfMotion.reason;i++){
   stepSurf(surfMotion,carvingTestRail(surfMotion.age),SURF_STEP,surfStartTime+surfMotion.age,settings);
@@ -2660,6 +2678,7 @@ function frame(now:number){
  snapTimeScale+=((showcase?SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:.22)));
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
  if(placeMode)stepPlacement(dt);
+ stepBlowoutVisuals(gameDt);
  lipExtensionEligible=turnTimeEligible&&turnHeld;
  slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);

@@ -41,3 +41,21 @@ test('heavy tube breaks: drive once covered makes the barrel; racing from the dr
   const race=ride('teahupoo',seed,'race');assert.equal(race.m.reason,'');assert.ok(race.covered<0,'racing the shoulder outruns the tube');
  }
 });
+test('a blowout shoves a covered rider up the face toward the lip',()=>{
+ const r=ride('teahupoo',1,'neutral');void r;
+ const s={...ridingDefaults,height:4,profile:createBreakProfile('teahupoo',1,undefined,0)};
+ const run=(blow:boolean)=>{
+  const peak=entryZone(s.profile,'peak'),zone={...peak,x:peak.x+takeoffSpotShift(s)};
+  const origin=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,zone.x-entryPeelLead(s),s.speed);
+  const m=startDynamicRide(origin,s),start=startPaddleEntry(m,origin,s,zone),dt=1/120;
+  while(m.age<12&&m.takeoff?.phase!=='riding')stepPaddleEntry(m,dt,start+m.age,s,{effort:1,crossShore:.45,rail:0,pop:true});
+  while(!m.barrel.inside&&!m.reason)stepDynamicRide(m,0,dt,start+m.age,s,0,0,0,0,0,{held:false},{stall:0,drive:0,armDrag:0});
+  m.blowout.cooldown=99;if(blow)Object.assign(m.blowout,{active:true,age:0,strength:1,cooldown:0});
+  const u0=m.u;let top=u0,forward=0;const x0=m.x;
+  for(let i=0;i<120*1.2&&!m.reason;i++){stepDynamicRide(m,0,dt,start+m.age,s,0,0,0,0,0,{held:false},{stall:0,drive:0,armDrag:0});top=Math.max(top,m.u);}
+  forward=m.x-x0;return {rise:top-u0,forward};
+ };
+ const calm=run(false),blast=run(true);
+ assert.ok(blast.rise>calm.rise+.005,`pushed up toward the lip: ${blast.rise.toFixed(3)} vs ${calm.rise.toFixed(3)}`);
+ assert.ok(blast.forward>calm.forward+1,'and spat forward');
+});

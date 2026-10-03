@@ -4,6 +4,7 @@ import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
 import {createTailFlair,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
+import {createBlowout,stepBlowout,blowoutEnvelope,BLOWOUT,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
 import {smooth,sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
@@ -29,14 +30,14 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
  s=resolveSessionWaveSettings(s);const m=startSurf(time,s),heading=-.28,speed=8.5;
  return {...m,barrelLine:createBarrelLine(),model:'dynamic',heading,course:heading,speed,u:.205,
   velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),
-  rollRate:0,rearLoad:.5,gripUsage:0,slipTime:0,phase:0,power:0,grab:0,pigdog:false,recovery:'face',stallTime:0,misalignmentTime:0,powerCarry:0,aerial:createAerialState(),drive:createSurfDrive(),barrel:{...createBarrelState(),distance:-6},lipCarve:createLipCarveState(),tailFlair:createTailFlair()};
+  rollRate:0,rearLoad:.5,gripUsage:0,slipTime:0,phase:0,power:0,grab:0,pigdog:false,blowout:createBlowout(),recovery:'face',stallTime:0,misalignmentTime:0,powerCarry:0,aerial:createAerialState(),drive:createSurfDrive(),barrel:{...createBarrelState(),distance:-6},lipCarve:createLipCarveState(),tailFlair:createTailFlair()};
 }
 
 /** Board-local forces per unit combined rider/board mass (m/s²).
@@ -259,6 +260,14 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.velocityAcross+=9.81*c.across.y*Math.max((barrelControl?.stall??0)>.01?1:m.barrel.stall,m.barrel.drive,m.barrel.drag)*(1-Math.min(1,Math.abs(rail)))*dt;
  stepBarrelLine(m,dt,time,s,rail,power,aerial?.held??false,alongBefore,acrossBefore,c.along.x,c.across.x,tx,faceScale,
   (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||hasBarrelLine(s)&&(barrelControl?.drive??0)>.01);
+ // Blowout: the compressed tube blasts spray out, shoving the rider up toward
+ // the lip and spitting them forward; the line hold lets go while it blows.
+ if(grounded){
+  stepBlowout(m.blowout,dt,m.barrel.inside,m.barrel.time,!s.secret&&BLOWOUT_BREAKS.has(s.profile?.id??'')?1:0);
+  const blast=blowoutEnvelope(m.blowout);
+  // The blast holds the board on the wall against gravity, then shoves it up.
+  if(blast>0){m.velocityAcross+=(9.81*c.across.y+BLOWOUT.across)*blast*dt;m.velocityAlong+=BLOWOUT.along*blast*dt;}
+ }
  if(grounded&&m.barrel.inside){
   m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
    +(flow?0:barrelPumpAcceleration(m.barrel,m.velocityAlong,local.speed)))*(1-m.barrel.stall)*dt;
