@@ -96,6 +96,8 @@ export function createSurferLab(nativeModelUrl?:string){
  const wake=createSurfWake();root.add(wake.mesh);
  const carveSpray=createCarveSpray();root.add(carveSpray.mesh);
  const sprayCurtain=createSprayCurtain();root.add(sprayCurtain.mesh);
+ // Dev check (?curtain=0): hide the carve curtain to tell it apart from the wave surface.
+ if(import.meta.env?.DEV&&typeof location!=='undefined'&&new URLSearchParams(location.search).get('curtain')==='0')sprayCurtain.mesh.layers.disableAll();
  const turnPhase=createTurnPhase();let sprayAge=NaN;const aerialSplash=createAerialSplash();root.add(aerialSplash.mesh);const lipPierceEffect=createLipPierceEffect();root.add(lipPierceEffect.root);
  const superAirFlames=createSuperAirFlames();root.add(superAirFlames.mesh);
  const airSmoke=createAirSmoke();root.add(airSmoke.mesh);

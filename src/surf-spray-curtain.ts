@@ -8,6 +8,8 @@ import {LIP_FAN,type CarveSprayEmit} from './surf-carve-spray';
  * Neighbouring strips join into one sheet, so the curtain is real thrown
  * water, never rebuilt from the path (which folded and tore before). */
 export const CURTAIN_COLUMNS=220,CURTAIN_ROWS=9,CURTAIN_STEP=1/50;
+/** Strips over which each end of a curtain fades in (0.1 s of carve at 50 strips/s). */
+const FEATHER=5;
 export function createSprayCurtain(){
  const C=CURTAIN_COLUMNS,K=CURTAIN_ROWS,V=C*K;
  const origin=new Float32Array(C*3),vel=new Float32Array(V*3),born=new Float32Array(C).fill(-1e9),life=new Float32Array(C),strength=new Float32Array(C),seq=new Int32Array(C).fill(-9);
@@ -18,7 +20,9 @@ export function createSprayCurtain(){
  geometry.setAttribute('aAlpha',new T.BufferAttribute(alpha,1).setUsage(T.DynamicDrawUsage));
  const index=new T.BufferAttribute(new Uint32Array((C-1)*(K-1)*6),1).setUsage(T.DynamicDrawUsage);geometry.setIndex(index);
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{effectLight},
-  vertexShader:`attribute float aAlpha;varying vec2 vUv;varying float vA;void main(){vUv=uv;vA=aAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  vertexShader:`attribute float aAlpha;varying vec2 vUv;varying float vA;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);
+   // Fade out right at the lens: a sheet wrapping the camera reads as a flat pane, not spray.
+   vA=aAlpha*smoothstep(1.2,4.5,-mv.z);gl_Position=projectionMatrix*mv;}`,
   fragmentShader:`uniform vec3 effectLight;varying vec2 vUv;varying float vA;
    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -68,6 +72,16 @@ export function createSprayCurtain(){
      uv[j*2]=f;uv[j*2+1]=(seq[i]*.37)%97;
      alpha[j]=strength[i]*Math.min(1,a*12)*Math.pow(1-u,1.4);live=true;
     }
+   }
+   // Feather both ends of every sheet over a few strips: a full-strength first or
+   // last strip left a hard straight edge (a flat panel across the barrel roof).
+   const alive=(i:number)=>clock-born[i]>=0&&clock-born[i]<life[i];
+   for(let i=0;i<C;i++){
+    if(!alive(i))continue;let before=0,after=0;
+    for(let s=1;s<=FEATHER;s++){const p=(i-s+C)%C;if(seq[p]!==seq[i]-s||!alive(p))break;before++;}
+    for(let s=1;s<=FEATHER;s++){const n=(i+s)%C;if(seq[n]!==seq[i]+s||!alive(n))break;after++;}
+    const edge=Math.min(1,(Math.min(before,after)+.5)/(FEATHER+.5));
+    for(let k=0;k<K;k++)alpha[i*K+k]*=edge*edge*(3-2*edge);
    }
    // Join only strips thrown on consecutive steps of one continuous carve.
    const idx=index.array as Uint32Array;
