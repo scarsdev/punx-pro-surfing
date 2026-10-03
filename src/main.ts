@@ -2190,7 +2190,9 @@ function updateSurfCamera(dt:number,snap=false){
  }
  if(rideFinish.active)return;
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
- if(inBarrel&&surferLab.enabled){
+ // The jetski view films from the channel (like real Teahupoo footage), so it
+ // keeps its own lens through the tube; every other view hands it to the barrel camera.
+ if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'){
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
