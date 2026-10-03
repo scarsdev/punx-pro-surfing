@@ -1408,7 +1408,7 @@ function stepBlowoutVisuals(dt:number){
   if(m.blowout.active&&m.blowout.age<0)actionAudio.blowoutWarning();
   lastBlowoutState=m.blowout;lastBlowoutId=m.blowout.id;lastBlowoutFired=m.blowout.active&&m.blowout.age>=0?m.blowout.id:-1;
  }
- if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength);}
+ if(m&&m.blowout.active&&m.blowout.age>=0&&lastBlowoutFired!==m.blowout.id){lastBlowoutFired=m.blowout.id;blowoutMist.burst(previousRider,new THREE.Vector3(handedness,0,0),new THREE.Vector3(0,0,-1),m.blowout.strength,Math.max(1.6,settings.height*.45),6);}
  blowoutMist.update(dt);
  blowoutWhiteout.style.opacity=String(Math.min(.8,blowoutMist.density(camera.position)*.85));
 }

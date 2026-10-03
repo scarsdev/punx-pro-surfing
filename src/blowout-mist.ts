@@ -22,20 +22,25 @@ export function createBlowoutMist(){
   }`});
  const points=new T.Points(geometry,material);points.name='Barrel blowout plume';points.frustumCulled=false;points.visible=false;points.renderOrder=6;
  let live=0,seed=1;const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
- const centre=new T.Vector3();let cloud=0,cloudAge=99;
+ const centre=new T.Vector3(),axisO=new T.Vector3(),axisF=new T.Vector3(),axisOut=new T.Vector3();let cloud=0,cloudAge=99,radius=2,mouth=6;
+ const along=new Float32Array(COUNT);
  return {points,
-  /** Fire a plume at the rider (world), mouth direction `forward` (world, unit), seaward `out` (world, unit). */
-  burst(rider:T.Vector3,forward:T.Vector3,out:T.Vector3,strength=1){
-   centre.copy(rider);cloudAge=0;cloud=strength;live=COUNT;points.visible=true;
+  /** Fire a plume inside the tube. The tube is a cylinder of `tubeRadius` along
+   * `forward` (world, unit, toward the mouth) centred `tubeRadius` above the
+   * rider; `out` points seaward. Mist is held inside that cylinder and only
+   * erupts and spreads once it passes the mouth, `mouthAhead` m past the rider. */
+  burst(rider:T.Vector3,forward:T.Vector3,out:T.Vector3,strength=1,tubeRadius=2,mouthAhead=6){
+   radius=tubeRadius;mouth=mouthAhead;axisF.copy(forward).normalize();axisOut.copy(out).normalize();
+   axisO.copy(rider).addScaledVector(T.Object3D.DEFAULT_UP,tubeRadius*.85);
+   centre.copy(rider).addScaledVector(axisF,mouthAhead);cloudAge=0;cloud=strength;live=COUNT;points.visible=true;
    for(let i=0;i<COUNT;i++){
-    // Born through the whole compressed tube behind the rider (reference:
-    // Teahupoo blowouts fill the curl and erupt out of the mouth, climbing to
-    // about twice the wave height and whiting out the frame for seconds).
-    const back=-1-34*Math.pow(rnd(),.8),side=(rnd()-.35)*7,up=.3+5*rnd();
-    pos[i*3]=rider.x+forward.x*back+out.x*side;pos[i*3+1]=rider.y+up;pos[i*3+2]=rider.z+forward.z*back+out.z*side;
-    const sp=(20+25*rnd())*strength,lift=(3+8*rnd())*strength,spread=(rnd()-.25)*12*strength;
-    vel[i*3]=forward.x*sp+out.x*spread;vel[i*3+1]=lift;vel[i*3+2]=forward.z*sp+out.z*spread;
-    age[i]=-rnd()*.35;life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(1.5+2.5*rnd())*MIST;grow[i]=(4+6*rnd())*MIST;alpha[i]=0;
+    // Born through the compressed tube behind (and around) the rider.
+    const back=-1-30*Math.pow(rnd(),.8),ang=rnd()*Math.PI*2,rr=radius*.8*Math.sqrt(rnd());
+    const ox=Math.cos(ang)*rr,oy=Math.sin(ang)*rr*.85;
+    pos[i*3]=axisO.x+axisF.x*back+axisOut.x*ox;pos[i*3+1]=axisO.y+oy;pos[i*3+2]=axisO.z+axisF.z*back+axisOut.z*ox;
+    const sp=(22+24*rnd())*strength;
+    vel[i*3]=axisF.x*sp+axisOut.x*(rnd()-.5)*2;vel[i*3+1]=(rnd()-.5)*2;vel[i*3+2]=axisF.z*sp+axisOut.z*(rnd()-.5)*2;
+    age[i]=-rnd()*.35;life[i]=LIFE[0]+(LIFE[1]-LIFE[0])*rnd();size[i]=(.7+1.2*rnd())*MIST;grow[i]=(3+5*rnd())*MIST;alpha[i]=0;along[i]=back;
    }
   },
   /** 0..1 how deep the camera sits in the plume (for a white-out). */
@@ -52,9 +57,21 @@ export function createBlowoutMist(){
     age[i]+=dt;const a=age[i];if(a<0){alpha[i]=0;any=true;continue;}
     if(a>life[i]){alpha[i]=0;continue;}any=true;
     // Drag slows the jet; the mist rises a little and spreads as it thins.
-    // Drag slows the jet as it balloons; the plume keeps climbing like an eruption.
-    const drag=Math.exp(-1.2*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;vel[i*3+1]=vel[i*3+1]*Math.exp(-.6*dt)+.4*dt;
+    // Position relative to the tube axis: how far along, and the offset across it.
+    const rx=pos[i*3]-axisO.x,ry=pos[i*3+1]-axisO.y,rz=pos[i*3+2]-axisO.z;
+    const al=rx*axisF.x+rz*axisF.z,inside=al<mouth;
+    if(inside){
+     // Inside the cylinder: driven along the axis, walls hold it in.
+     const cx=rx-axisF.x*al,cz=rz-axisF.z*al,cr=Math.hypot(cx,ry,cz);
+     if(cr>radius*.95){const k=radius*.95/cr;pos[i*3]=axisO.x+axisF.x*al+cx*k;pos[i*3+1]=axisO.y+ry*k;pos[i*3+2]=axisO.z+axisF.z*al+cz*k;
+      const vr=(vel[i*3]*cx+vel[i*3+1]*ry+vel[i*3+2]*cz)/cr;if(vr>0){vel[i*3]-=cx/cr*vr;vel[i*3+1]-=ry/cr*vr;vel[i*3+2]-=cz/cr*vr;}}
+    }else{
+     // Out of the mouth: the jet slows and balloons, spreading and lifting.
+     const drag=Math.exp(-1.3*dt);vel[i*3]*=drag;vel[i*3+2]*=drag;
+     vel[i*3]+=axisOut.x*(rnd()-.3)*14*dt;vel[i*3+2]+=axisOut.z*(rnd()-.3)*14*dt;vel[i*3+1]=vel[i*3+1]*Math.exp(-.5*dt)+(2.2*rnd())*dt;
+    }
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
+    if(inside)size[i]=Math.min(size[i],radius*1.1);
     const t=a/life[i];size[i]+=grow[i]*dt;alpha[i]=.6*Math.min(1,a/.12)*(1-t)*(1-t*.5);
    }
    if(!any){points.visible=false;live=0;}

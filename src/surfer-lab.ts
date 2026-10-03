@@ -110,7 +110,7 @@ export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge
 }
 
 /** Largest board tilt from level while covered in a tube (radians). */
-const TUBE_MAX_TILT=Math.PI/3;
+const TUBE_MAX_TILT=Math.PI/4; // on its rail, never showing the base unless it's a wipeout
 /** Roll `up` about `forward` (in place) so its angle from world up is at most `max`. */
 export function capBoardTilt(up:T.Vector3,forward:T.Vector3,max:number){
  if(up.y>=Math.cos(max))return up;
@@ -192,7 +192,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
  const actionKeys=['load','drive','follow','look','side'] as const;
- let reefBreak=false,lateDropGap=0;
+ let reefBreak=false,lateDropGap=0,tubeShade=1,lastShadeTime=0;
  let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
@@ -494,6 +494,13 @@ export function createSurferLab(nativeModelUrl?:string){
   get modelStatus(){if(nativeModelUrl&&nativeAppearance&&visual!=='procedural'){if(nativeLoad==='loading')return 'Loading original Tripo surfer…';if(nativeLoad==='failed')return 'Tripo model could not load · previous surfer remains available';if(nativeLoad==='ready')return 'KS preview · matched body poses · finger rig pending';}if(visual==='authored')return v4Load==='failed'||loadState==='failed'?'V4 animation load failed · legacy body remains available. Switch models to retry.':v4?'V4 · authored body and board tilt · v3 appearance':v4Load==='loading'?'Loading v4 animation pack…':'V4 · show surfer to load animations';return visual==='procedural'?'Procedural rider · current motion system':loadState==='ready'?'Imported humanoid · live lean, compression, weight shift and arm balance. Paddling / airs not connected.':loadState==='failed'?'Model could not load · showing procedural rider. Switch models to retry.':loadState==='loading'?'Loading imported humanoid…':'Imported humanoid ready to load · show the surfer to preview.';},
   update(time:number,s:WaveSettings,offset=6,u=.20,heading=0,showProbes=true,motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
    reefBreak=!!s.profile&&CONSEQUENCE_REEFS.has(s.profile.id);lateDropGap=takeoffApexGap(s)+LATE_DROP_MARGIN;
+   // Inside the barrel the surfer sits in the wave's shadow: ease him and the
+   // board down to ~58% brightness while covered (base colours re-read outside).
+   {const covered=!!motion&&isDynamic(motion)&&motion.barrel.inside;const target=covered?.58:1;
+    tubeShade+=(target-tubeShade)*(1-Math.exp(-Math.max(0,time-lastShadeTime)/(covered?.25:.4)));lastShadeTime=time;
+    root.traverse(o=>{const ms=(o as T.Mesh).material;if(!ms||!(o as T.Mesh).isMesh)return;for(const mm of Array.isArray(ms)?ms:[ms]){const m=mm as T.MeshStandardMaterial;if(!m.color||m.userData.noTubeShade)continue;
+     if(tubeShade>.995||!m.userData.tubeBase){m.userData.tubeBase=m.color.clone();if(tubeShade>.995)continue;}
+     m.color.copy(m.userData.tubeBase).multiplyScalar(tubeShade);}});}
    if(!enabled)return '';
    applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time});
    clothMotion=motion;clothTime=time;clothSpeed=motion?.speed??0;clothAir=motion&&isDynamic(motion)&&isAirborne(motion.aerial)?1:0;
@@ -706,7 +713,11 @@ export function createSurferLab(nativeModelUrl?:string){
      const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap'||tf.mode==='carve360')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
-     const emit={point,tangent,normal:c.normal,side:sideOf,speed:Math.max(motion.speed,fan*8),load:Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),fan};
+     // Covered: the rear half of the board churns foam all round as it fights to hold its line.
+     const tubeChurn=dynamic?.barrel.inside&&!fan?.42:0;
+     const turnLoad=Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
+     // Churn hugs the rail: low and slow, never a tower of spray.
+     const emit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
      carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}
    }
