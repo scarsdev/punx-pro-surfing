@@ -101,7 +101,7 @@ export const CONSEQUENCE_REEFS=new Set<string>(['hts','macaronis','teahupoo','cl
 export function backsideDropGrab(entry:{phase:string;popupTime:number;plantedAge:number}|undefined,age:number){
  if(!entry||(entry.phase!=='popup'&&entry.phase!=='riding'))return 0;
  const time=entry.phase==='popup'?entry.popupTime:TAKEOFF_DURATION+Math.max(0,age-entry.plantedAge);
- return T.MathUtils.smoothstep(time,.35,.75)*(1-T.MathUtils.smoothstep(time,3.6,4.6));
+ return T.MathUtils.smoothstep(time,.6,1)*(1-T.MathUtils.smoothstep(time,3.6,4.6));
 }
 
 /** Largest board tilt from level while covered in a tube (radians). */
@@ -295,7 +295,7 @@ export function createSurferLab(nativeModelUrl?:string){
    superAirBody?.update(dynamic?.aerial,age,stanceSign);
    const handOnRail=dynamic&&dynamic.aerial.phase!=='grounded'?0:Math.max(bodyInput.grab??0,lateDrop);
    const dropRail=lateDrop>(bodyInput.grab??0);
-   railGrab?.update(handOnRail,dropRail||grabRail>=0?1:-1,stanceSign,v4.clipName,v4.boardTilt,Math.max(grabRail===1?pigdogWeight:0,lateDrop));
+   railGrab?.update(handOnRail,dropRail||grabRail>=0?1:-1,stanceSign,v4.clipName,v4.boardTilt,Math.max(grabRail===1?pigdogWeight:0,lateDrop),dropRail);
    footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
    airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;

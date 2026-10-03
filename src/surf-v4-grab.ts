@@ -40,9 +40,10 @@ export function createV4RailGrab(rig:ReturnType<typeof createHumanoidPopup>,boar
   // binding cache can mistake our procedural edits for an unchanged held pose.
   restore(){if(saved)bones.forEach((b,i)=>{b.position.copy(base[i].p);b.quaternion.copy(base[i].q);b.scale.copy(base[i].s);});saved=false;},
   clear(){saved=false;palmError=null;grippingHand=null;},
-  update(amount:number,rail:1|-1,stance:1|-1,clip:string,tilt?:T.Quaternion,pigdog=0){
+  update(amount:number,rail:1|-1,stance:1|-1,clip:string,tilt?:T.Quaternion,pigdog=0,lateDrop=false){
    snapshot();saved=true;palmError=null;grippingHand=null;
-   if(amount<=.001||['Paddle','PopUp','PaddleToStand','TakeOff','Wipeout'].includes(clip))return;
+   // A backside reef late drop grabs the rail over the stand-up/drop clips once the feet are planted.
+   if(amount<=.001||(lateDrop?['Paddle','Wipeout']:['Paddle','PopUp','PaddleToStand','TakeOff','Wipeout']).includes(clip))return;
    refresh();const footOrientations=['l','r'].map(s=>qOf(bone(`foot_${s}`)));const side=rail*stance;
    // Left chain is the board-front arm in the authored rig. Stance reflection
    // changes anatomical chirality, not its front/back role. Frontside bottom

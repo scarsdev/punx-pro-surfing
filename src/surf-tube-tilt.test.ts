@@ -20,7 +20,7 @@ import {backsideDropGrab} from './surfer-lab';
 test('backside reef drop: the rail grab builds through the pop-up, holds through the bottom turn, then releases',()=>{
  const popup=(t:number)=>backsideDropGrab({phase:'popup',popupTime:t,plantedAge:0},0);
  const riding=(after:number)=>backsideDropGrab({phase:'riding',popupTime:1.95,plantedAge:10},10+after);
- assert.equal(popup(.1),0);assert.ok(popup(.9)>.99);
+ assert.equal(popup(.3),0);assert.ok(popup(1.05)>.99,"folded on the rail from the plant through the drop");
  assert.ok(riding(1)>.99,'still folded on the rail through the bottom turn');
  assert.equal(riding(3),0,'released once the line is set');
  assert.equal(backsideDropGrab(undefined,0),0);assert.equal(backsideDropGrab({phase:'paddling',popupTime:0,plantedAge:0},0),0);
