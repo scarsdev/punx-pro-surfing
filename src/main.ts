@@ -30,7 +30,7 @@ import {tailFlairActive,startTailBlast} from './surf-tail-flair';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
-import {startPaddleEntry,stepPaddleEntry,takeoffRush} from './surf-takeoff';
+import {startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -1676,10 +1676,11 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  Object.assign(boost,createBoostState());
  padSteering=false;
  time=settings.profile?40/(settings.waveSpeed/3.6)+29/settings.speed:Math.min(45,40/(settings.waveSpeed/3.6)+29/settings.speed);
- const entrySelection=withEntry&&settings.profile?entryZone(settings.profile,selectedEntryZoneId):undefined;
+ const pickedZone=withEntry&&settings.profile?entryZone(settings.profile,selectedEntryZoneId):undefined;
+ const entrySelection=pickedZone&&{...pickedZone,x:pickedZone.x+takeoffSpotShift(settings)};
  // Align the advancing peel with the intended takeoff section. The shared
  // paddle start places the rider upstream so the approach does not use it up.
- if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-16,settings.speed);
+ if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-entryPeelLead(settings),settings.speed);
  const dynamic=(document.getElementById('surfer-controller') as HTMLSelectElement).value==='dynamic';
  lineDemo=test&&dynamic&&surferLab.visual==='authored'?createSurfLineDemo(grabDemo?'grab':drawnOut?'extended':'power'):undefined;
  // Inspect the loaded apex, not the later rail release that hid the body bend.

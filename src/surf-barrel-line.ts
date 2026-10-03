@@ -31,7 +31,7 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
  const eligible=m.aerial.phase==='grounded'&&(!airHeld||m.barrel.inside)&&power<.1
   &&local.hollow>.15&&waveLifecycle(time,s).breaking>.96
   // A fresh drop overshoots low; the line catches it there and carves back up (the bottom turn).
-  &&m.u>(fresh&&line.u!==null?.11:.155)&&m.u<.25&&Math.abs(m.heading)<(fresh?1:.85)&&m.velocityAlong>(controlled||(skeleton||fresh)&&(m.barrel.inside||line.u!==null)?(fresh&&!skeleton?-2.5:-.25):3)
+  &&m.u>(fresh&&line.u!==null?.085:.155)&&m.u<.25&&Math.abs(m.heading)<(fresh?1.4:.85)&&m.velocityAlong>(controlled||(skeleton||fresh)&&(m.barrel.inside||line.u!==null)?(fresh&&!skeleton?-2.5:-.25):3)
   // A real pop-up lands ahead of the peeling lip. Support its chosen face line
   // immediately, before the old 24 m proximity gate lets it slide onto the flats.
   &&(distance> -24||fresh)&&distance<barrelDimensions(s,m.x).closure+(m.barrel.inside?barrelDimensions(s,m.x).closureLength*.45:0);

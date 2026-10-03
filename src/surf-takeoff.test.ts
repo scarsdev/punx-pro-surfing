@@ -110,10 +110,18 @@ test('taking off underneath the curling lip fails at every frame rate and break'
  }
 });
 test('an advancing lip cannot pass through a popup or rescue it with a position snap',()=>{
- const f=fixture('teahupoo');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
+ const f=fixture('cloudbreak');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
  f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+takeoffApexGap(f.s)-.5;const x=f.m.x;
  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:-1,pop:false});
  assert.match(f.m.reason,/Caught inside/);assert.equal(e.phase,'missed');assert.ok(f.m.x-x<.3);
+});
+test('Teahupoo: standing inside the throw survives, the lip landing on the board does not',()=>{
+ for(const [offset,caught] of [[takeoffApexGap(fixture('teahupoo').s)-.5,false],[-3.5,true]] as const){
+  const f=fixture('teahupoo');f.time+=PADDLE_ENTRY_LEAD_TIME;const e=f.m.takeoff!;e.phase='popup';e.popupTime=.6;e.speed=4;e.entryHeading=-1.2;
+  f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+offset;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:false});
+  if(caught)assert.match(f.m.reason,/Caught inside/);else assert.equal(f.m.reason,'','the pitching lip overhead is the Teahupoo takeoff');
+ }
 });
 test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.001);}});
 test('animation keeps paddling beyond old timer, commits only on popup input, then returns to riding',()=>{const c=createV4ClipController();c.reset();const input={dt:1/60,age:10,lean:0,compression:0,power:0,grab:0,u:.26,yawRate:0,stanceSign:1 as const};for(let i=0;i<300;i++)assert.equal(c.update({...input,paddle:{phase:'paddling',time:i/60}}).clipName,'Paddle');const popup=c.update({...input,paddle:{phase:'popup',time:.5}});assert.equal(popup.clipName,'PaddleToStand');assert.equal(popup.clipTime,2.9);assert.equal(c.update(input).clipName,'Trim');});

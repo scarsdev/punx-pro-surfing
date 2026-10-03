@@ -47,10 +47,23 @@ export const TAKEOFF_CREST_U=.255;
 /** sampleWave begins throwing its lip 16 m ahead of peelPosition. Include
  * half a board length: pop-ups belong on the shoulder side of that boundary. */
 export const TAKEOFF_APEX_CLEARANCE=1;
-export const takeoffApexGap=(s:WaveSettings)=>(s.secret?GIANT_LIP_LEAD:16)+TAKEOFF_APEX_CLEARANCE;
-export function takeoffBehindLip(x:number,time:number,s:WaveSettings){
+/** Teahupoo is taken off inside the throw: the lip is already pitching over the
+ * rider as they stand (the slab lip throws from 16 m ahead of the peel). */
+export const TEAHUPOO_TUBE_TAKEOFF=6;
+const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
+/** Where the peel sits (metres short of the chosen takeoff spot) when a paddle
+ * entry starts. Teahupoo's peel is 4 m past it, so the face arrives with the
+ * lip already throwing over the paddler. */
+/** Teahupoo's takeoff sits up the reef at the peak, where the wave first heaves:
+ * the paddler pops just as it starts to break and the lip pitches over them
+ * (10 m: further and the swell has not broken yet when they stand). */
+export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:0;
+export const entryPeelLead=(s:WaveSettings)=>tubeTakeoff(s)?-4:16;
+export const takeoffApexGap=(s:WaveSettings)=>(s.secret?GIANT_LIP_LEAD:tubeTakeoff(s)?TEAHUPOO_TUBE_TAKEOFF:16)+TAKEOFF_APEX_CLEARANCE;
+export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=false){
  const w=waveLifecycle(time,s);
- return w.breaking>.96&&x-peelPosition(w.peelTime,s)<takeoffApexGap(s);
+ // Once standing in Teahupoo's throw, only the lip landing on the board ends it.
+ return w.breaking>.96&&x-peelPosition(w.peelTime,s)<(standing&&tubeTakeoff(s)?-3:takeoffApexGap(s));
 }
 export const TAKEOFF_PLANT_SECONDS=.85;
 export const TAKEOFF_DURATION=1.95;
@@ -84,6 +97,7 @@ export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,
 export function takeoffWindow(s:WaveSettings){
  const deep=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point';
  // Teahupoo/Desert Point: stand up close to the throwing lip, not 38 m out on the shoulder.
+ if(tubeTakeoff(s))return {early:takeoffApexGap(s)+8,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+3,minSpeed:1.25};
  return {early:deep?27:46,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+5,minSpeed:1.25};
 }
 export interface PaddleEntryInput {effort:number;rail:number;pop:boolean;/** +1 moves shoreward; -1 moves back offshore. */depth?:number;crossShore?:number}
@@ -257,7 +271,8 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   const noseDown=smooth(.35,.85,e.popupTime);
   // Tube breaks drop steeper (the late, straight-down Teahupoo drop) so the pop-up
   // doesn't run away from the curl along the line.
-  const nose=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point'?-.78:-.62;
+  // Teahupoo is dropped straight down under the pitching lip.
+  const nose=tubeTakeoff(s)?-1.25:s.profile?.id==='teahupoo'||s.profile?.id==='desert-point'?-.78:-.62;
   m.heading=m.course=exitHeading+(nose-exitHeading)*noseDown+rail*.55*rush;
   m.x+=m.speed*Math.cos(m.heading)*dt;
   const targetU=.193+(1-e.quality)*.018;
@@ -268,7 +283,7 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   e.message=e.popupTime<.48?'WAVE CAUGHT · angle along the shoulder':drop<.85?'DROP IN! · stay beside the curling lip':'CARRY THAT SPEED · lean into the turn';
   // Never snap a bad line back to safety. An advancing curl or deliberate
   // turn underneath it ends the pop-up at the physical shoulder boundary.
-  if(takeoffBehindLip(m.x,time+dt,s)){
+  if(takeoffBehindLip(m.x,time+dt,s,true)){
    e.phase='missed';e.message='Caught inside — the lip overtook your takeoff';m.reason=e.message;
   }
   // Carry a dense rail wake through the drop using the existing water-bound
