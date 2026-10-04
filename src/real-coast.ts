@@ -5,6 +5,7 @@ import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSh
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
+import {tileInstances} from './coast-tiles';
 import {arcadeToonPatch,arcadeToon} from './arcade-toon';
 import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
 
@@ -553,12 +554,14 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     root.add(mesh);
    }
   }
+  // Every layer so far in strips with their own bounds, so the ones out of view are left out.
+  tileInstances(root);
   if(look.features&&loader.osm){
    const osm=await loader.osm(id);let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
    const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:realShore(data.meta),haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
-   splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
+   tileInstances(f.group);splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.

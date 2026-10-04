@@ -3,6 +3,7 @@ import {bakeImpostor,HEMI_OCT_GLSL,type ImpostorBake} from './vendor/kelingking-
 import {growPlant,grownLeafAtlas,type GrownSpecies} from './kelingking-plants';
 import type {FoliageLook} from './coast-light';
 import {addHaze,type HazeUniforms} from './real-coast';
+import {plantsSphere,strips} from './coast-tiles';
 
 /**
  * Plants far off drawn as impostors (Kelingking veg/impostors.js, MIT): each grown plant is
@@ -123,17 +124,23 @@ export function createImpostors(haze:HazeUniforms){
  const inv=new THREE.Matrix4(),v=new THREE.Vector3();
  return {
   kind,
-  /** One instanced card mesh for a kind's plants (positions in the mesh's parent space). */
+  /** Instanced cards for a kind's plants (positions in the parent's space), in strips along the
+   * shore with their own bounds, so the strips out of view are left out (coast-tiles.ts). */
   mesh(k:Kind,plants:ImpostorPlant[],name:string){
-   const g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);
-   const a=new Float32Array(plants.length*4),b=new Float32Array(plants.length*4);
-   plants.forEach((p,i)=>{a.set([p.x,p.y,p.z,p.h],i*4);b.set([p.rot,p.tint*2-1,0,0],i*4);});
-   g.setAttribute('iPosScale',new THREE.InstancedBufferAttribute(a,4));g.setAttribute('iYawTint',new THREE.InstancedBufferAttribute(b,4));g.instanceCount=plants.length;
-   const mesh=new THREE.Mesh(g,k.material);mesh.name=name;mesh.frustumCulled=false;
-   // The camera (and the sun) in the plants' own space, for choosing each card's view.
-   mesh.onBeforeRender=(_r,_s,camera)=>{inv.copy(mesh.matrixWorld).invert();k.u.impCamLocal.value.copy(camera.getWorldPosition(v)).applyMatrix4(inv);
-    const sun=haze.coastLight?.coastSunDir.value;if(sun)k.u.impSunLocal.value.copy(sun).transformDirection(inv);};
-   meshes.push(mesh);return mesh;
+   const group=new THREE.Group();group.name=name;
+   for(const ids of strips(plants.map(p=>p.x))){
+    const g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);
+    const a=new Float32Array(ids.length*4),b=new Float32Array(ids.length*4);
+    ids.forEach((id,i)=>{const p=plants[id];a.set([p.x,p.y,p.z,p.h],i*4);b.set([p.rot,p.tint*2-1,0,0],i*4);});
+    g.setAttribute('iPosScale',new THREE.InstancedBufferAttribute(a,4));g.setAttribute('iYawTint',new THREE.InstancedBufferAttribute(b,4));g.instanceCount=ids.length;
+    g.boundingSphere=plantsSphere(ids.map(id=>plants[id])); // (the quad's own bounds would cull every card)
+    const mesh=new THREE.Mesh(g,k.material);mesh.name=name;
+    // The camera (and the sun) in the plants' own space, for choosing each card's view.
+    mesh.onBeforeRender=(_r,_s,camera)=>{inv.copy(mesh.matrixWorld).invert();k.u.impCamLocal.value.copy(camera.getWorldPosition(v)).applyMatrix4(inv);
+     const sun=haze.coastLight?.coastSunDir.value;if(sun)k.u.impSunLocal.value.copy(sun).transformDirection(inv);};
+    meshes.push(mesh);group.add(mesh);
+   }
+   return group;
   },
   /** Bake what is waiting (needs the renderer: called from a render hook). */
   bakePending(renderer:THREE.WebGLRenderer){

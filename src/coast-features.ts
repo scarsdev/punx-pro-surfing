@@ -204,22 +204,43 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const kMats=new Map<GrownSpecies,THREE.MeshStandardMaterial>();
   const kmatFor=(s:GrownSpecies,m:GrownModel)=>{let k=kMats.get(s);if(!k){k=grownPlantMaterial(m.foliage);ctx.materials.push(k);addHaze(k,ctx.haze,'kelingking-'+s);kMats.set(s,k);}return k;};
   const kCache=new Map<string,GrownModel>();
+  const kModel=(s:GrownSpecies,v:number)=>{const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}return m;};
+  const kVariants=(sp:Species)=>sp==='mound'||sp==='palm'||sp==='pandanus'?3:2;
   const growNear=(s:GrownSpecies,list:Plant[],variants:number,wideOf=(p:Plant)=>.85+.3*((p.tint*5)%1))=>{
    if(!grown||!list.length)return;
    for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
-    const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}
+    const m=kModel(s,v);
     const mesh=new THREE.InstancedMesh(m.geometry,kmatFor(s,m),sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
     sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,plantTint(p.tint*2-1,col));if(s==='palm')mesh.instanceColor!.setXYZ(i,col.r*.82,col.g*.88,col.b*.74);});
     group.add(mesh);}
   };
-  // Near the beach, the species the growers draw (palms, naupaka, hala, broadleaf trees, dune grass).
-  for(const [sp,gs] of Object.entries(P.grown) as [Species,GrownSpecies][]){const all=plants.get(sp)??[];
-   // Strand plants are many and small: grown only along the ride's stretch of beach.
-   const small=sp==='mound'||sp==='grass',nearK=(p:Plant)=>small?p.x>-150&&p.x<450&&p.z-shoreZ(p.x)<110:near(p);
-   plants.set(sp,all.filter(p=>!nearK(p)));growNear(gs,all.filter(nearK),sp==='mound'||sp==='palm'||sp==='pandanus'?3:2,small?(p=>p.w*.55):undefined);}
+  // Near the beach, the species the growers draw (palms, naupaka, hala, broadleaf trees, dune grass),
+  // and past them the ez-tree models. The near field has a triangle budget: a tropical beach is
+  // planted densely and a grown palm is ~10k triangles, so the plants are grown in order of their
+  // distance from the ride's stretch of beach, and those past the budget join the impostors and
+  // cards further off.
+  const NEAR_TRIS=5.5e6,tris=(g:THREE.BufferGeometry)=>(g.index?g.index.count:g.attributes.position.count)/3;
+  const reach=(p:Plant)=>Math.hypot(Math.max(0,Math.abs(p.x-150)-300),Math.max(0,p.z-shoreZ(p.x))+120);
+  const cands:{p:Plant;sp:Species;ez:boolean;d:number}[]=[],gone=new Set<Plant>();
   for(const [sp,all] of plants){
-   const es=ezOf[sp];if(!es)continue;
-   const nearList=all.filter(near);plants.set(sp,all.filter(p=>!near(p)));
+   const gs=P.grown[sp],es=ezOf[sp];if(!gs&&!es)continue;
+   // Strand plants are many and small: grown only along the ride's stretch of beach (further along, ez-tree naupaka).
+   const small=sp==='mound'||sp==='grass',nearK=(p:Plant)=>!!gs&&(small?p.x>-150&&p.x<450&&p.z-shoreZ(p.x)<110:near(p));
+   for(const p of all){
+    if(nearK(p)){if(grown)cands.push({p,sp,ez:false,d:reach(p)});else gone.add(p);} // (no growers outside the browser)
+    else if(es&&near(p))cands.push({p,sp,ez:true,d:reach(p)});}
+  }
+  const costs=new Map<string,number>(),cost=(sp:Species,isEz:boolean)=>{const key=sp+isEz;let c=costs.get(key);if(c===undefined){c=0;
+   if(isEz)for(let v=0;v<2;v++){const m=ez(ezOf[sp]!,v);c+=(tris(m.branches)+tris(m.leaves))/2;}
+   else{const n=kVariants(sp);for(let v=0;v<n;v++)c+=tris(kModel(P.grown[sp]!,v).geometry)/n;}
+   costs.set(key,c);}return c;};
+  const taken=new Map<Plant,boolean>();let used=0; // (true: an ez-tree model)
+  for(const c of cands.sort((a,b)=>a.d-b.d)){used+=cost(c.sp,c.ez);if(used>NEAR_TRIS)break;taken.set(c.p,c.ez);}
+  for(const [sp,all] of plants){
+   const gs=P.grown[sp],es=ezOf[sp];if(!gs&&!es)continue;
+   if(gs)growNear(gs,all.filter(p=>taken.get(p)===false),kVariants(sp),sp==='mound'||sp==='grass'?(p=>p.w*.55):undefined);
+   const nearList=all.filter(p=>taken.get(p)===true);plants.set(sp,all.filter(p=>!taken.has(p)&&!gone.has(p)));
+   if(!es)continue;
    for(let v=0;v<2;v++){
     const sub=nearList.filter((_,i)=>i%2===v);if(!sub.length)continue;const model=ez(es,v);
     for(const [g,m,label] of [[model.branches,model.bark,'bark'],[model.leaves,model.leaf,'leaves']] as const){
