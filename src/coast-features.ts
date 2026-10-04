@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,type RealCoastHeights} from './real-coast';
+import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,type RealCoastHeights} from './real-coast';
+import {LANDMARKS,LANDMARK_FOOTPRINT} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
 import {FEATURE_PROFILES,type FeatureProfile,type Species} from './coast-profiles';
@@ -95,6 +96,18 @@ function coverMaps(ctx:FeatureCtx){
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
  const grid=kind.getImageData(0,0,W,H).data;
+ // A rocky shore (Waimea's point): weathered lava over the shore zone of an area, from the tide line up
+ // to R.top, wherever no beach is mapped (fading out over the top 1.5 m).
+ if(P.rockShore){const R=P.rockShore,X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
+  Z0=Math.max(0,Math.floor((R.area.z[0]-COVER.z0)/COVER.res)),Z1=Math.min(H,Math.ceil((R.area.z[1]-COVER.z0)/COVER.res));
+  if(X1>X0&&Z1>Z0){const img=paint.getImageData(X0,Z0,X1-X0,Z1-Z0),d=img.data,rc=[R.color>>16&255,R.color>>8&255,R.color&255];
+   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(k===KIND.beach||k===KIND.sand)continue;
+    const y=sampleHeight(ctx.data,COVER.x0+(i+.5)*COVER.res,COVER.z0+(j+.5)*COVER.res);if(y< -3||y>R.top)continue;
+    const f=Math.min(1,(R.top-y)/1.5)*R.alpha,o=((j-Z0)*(X1-X0)+(i-X0))*4,a=d[o+3]/255,na=f+a*(1-f);
+    // Blotched: rock faces, cracks and wet hollows (a flat fill read as mud).
+    const hsh=(u:number,v:number)=>{const t=Math.sin(u*127.1+v*311.7)*43758.5453;return t-Math.floor(t);},blot=.55+.75*hsh(i>>2,j>>2)*.6+.4*hsh(i,j);
+    for(let c=0;c<3;c++)d[o+c]=(Math.min(255,rc[c]*blot)*f+d[o+c]*a*(1-f))/Math.max(na,1e-3);d[o+3]=na*255;}
+   paint.putImageData(img,X0,Z0);}}
  const tex=new THREE.CanvasTexture(paintC);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.anisotropy=8;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
  ctx.textures.push(tex);
  const kindAt=(x:number,z:number):Kind=>{const X=Math.floor((x-COVER.x0)/COVER.res),Z=Math.floor((z-COVER.z0)/COVER.res);if(X<0||Z<0||X>=W||Z>=H)return 'none';return CODE_TO_KIND.get(grid[(Z*W+X)*4] as number)??'none';};
@@ -102,6 +115,17 @@ function coverMaps(ctx:FeatureCtx){
 }
 
 interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:number}
+
+/** The real waterline along x: the first rise above the sea from the sea side (from 450 m in front
+ * of the game's line), every 3 m, smoothed over ~30 m; the line where there is no open water in front. */
+function realWaterline(h:(x:number,z:number)=>number,line:(x:number)=>number){
+ const step=3,n=Math.ceil((COVER.x1-COVER.x0)/step)+1,raw=new Float32Array(n).fill(NaN),sm=new Float32Array(n);
+ for(let i=0;i<n;i++){const x=COVER.x0+i*step;let z=line(x)-450;if(h(x,z)>=0)continue;
+  for(let k=0;k<1000;k++){z+=1.2;if(h(x,z)>=0){raw[i]=z;break;}}}
+ for(let i=0;i<n;i++){let t=0,c=0;for(let k=-5;k<=5;k++){const v=raw[i+k];if(v===v&&v!==undefined){t+=v;c++;}}sm[i]=c?t/c:NaN;}
+ return (x:number)=>{const f=(x-COVER.x0)/step,i=Math.max(0,Math.min(n-2,Math.floor(f))),t=Math.min(Math.max(f-i,0),1),a=sm[i],b=sm[i+1];
+  const v=a!==a?b:b!==b?a:a+(b-a)*t;return v===v?v:line(x);};
+}
 
 export function buildCoastFeatures(ctx:FeatureCtx){
  const group=new THREE.Group();group.name=`Location features (${ctx.style})`;
@@ -111,29 +135,40 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const m=ctx.style==='toon'?arcadeToon({...(toonOpts as THREE.MeshToonMaterialParameters),gradientMap:toonMap},key):new THREE.MeshStandardMaterial({roughness:.88,...opts});
   ctx.materials.push(m);if(m instanceof THREE.MeshStandardMaterial)addHaze(m,ctx.haze,`coast-features-${key}`);return m;
  };
+ const h=(x:number,z:number)=>sampleHeight(ctx.data,x,z);
+ const P=FEATURE_PROFILES[ctx.profile];
+ // The shoreline the layout is placed by: the game's straight line, or the real waterline in the heights.
+ const line=(x:number)=>ctx.shore[0]+ctx.shore[1]*x,shoreZ=P.waterline?realWaterline(h,line):line;
  const {tex,kindAt,paint}=coverMaps(ctx);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
- const P=FEATURE_PROFILES[ctx.profile];
  const rng=mulberry(P.seed),q=new THREE.Quaternion(),mtx=new THREE.Matrix4(),col=new THREE.Color(),Y=new THREE.Vector3(0,1,0);
  // Near plants with a level of detail (growNear below), one per strip of a species' variant.
  const lods:{ps:Plant[];imp:ImpostorPlant[];mats:Float32Array;cols:Float32Array;near:Uint8Array;in2:Float32Array;out2:Float32Array;reach:number;bounds:THREE.Sphere;
   mesh:THREE.InstancedMesh;cards:{mesh:THREE.Mesh;set(list:readonly ImpostorPlant[]):void};any:boolean;fresh:boolean}[]=[];
- const h=(x:number,z:number)=>sampleHeight(ctx.data,x,z);
  const slopeAt=(x:number,z:number)=>Math.hypot(h(x+3,z)-h(x-3,z),h(x,z+3)-h(x,z-3))/6;
+ // Landmarks at their mapped place; the mapped buildings they stand on are left out.
+ const marks=(P.landmarks??[]).flatMap(l=>{const a=geoToFrame(ctx.data.meta,l.lat,l.lon),k=Math.PI/180,
+  b=geoToFrame(ctx.data.meta,l.lat+40*Math.cos(l.bearing*k)/111320,l.lon+40*Math.sin(l.bearing*k)/(111320*Math.cos(l.lat*k)));
+  return a&&b?[{kind:l.kind,x:a[0],z:a[1],angle:Math.atan2(b[1]-a[1],b[0]-a[0])}]:[];});
+ const onMark=(x:number,z:number)=>marks.some(m=>{const dx=x-m.x,dz=z-m.z,u=dx*Math.cos(m.angle)+dz*Math.sin(m.angle),v=-dx*Math.sin(m.angle)+dz*Math.cos(m.angle),f=LANDMARK_FOOTPRINT[m.kind];
+  return u>f.x[0]&&u<f.x[1]&&v>f.z[0]&&v<f.z[1];});
+ for(const m of marks){const g=LANDMARKS[m.kind](material,ctx.geometries);
+  let base=Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]])base=Math.min(base,h(m.x+a,m.z+c));
+  g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
  const pal=P.palette[ctx.style];
  const walls:{m:THREE.Matrix4;c:number}[]=[],roofs:{m:THREE.Matrix4;c:number}[]=[],flats:{m:THREE.Matrix4}[]=[],houses:HouseSpec[]=[];
  for(const [p,height] of ctx.osm.buildings){
-  const b=footprintBox(p);if(b.x<COVER.x0||b.x>COVER.x1||b.z<COVER.z0||b.z>COVER.z1)continue;
+  const b=footprintBox(p);if(b.x<COVER.x0||b.x>COVER.x1||b.z<COVER.z0||b.z>COVER.z1||onMark(b.x,b.z))continue;
   const corners=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>h(b.x+Math.cos(b.angle)*a*b.w/2-Math.sin(b.angle)*c*b.d/2,b.z+Math.sin(b.angle)*a*b.w/2+Math.cos(b.angle)*c*b.d/2));
   const base=Math.min(...corners),top=Math.max(...corners)-base;if(base<.5)continue;
   const big=b.w*b.d>500,wh=height+top;
   q.setFromAxisAngle(Y,-b.angle);
   shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
-  if(!toon&&b.w*b.d<P.houses.maxArea){const inland=b.z-(ctx.shore[0]+ctx.shore[1]*b.x),hh=P.houses.height(rng,inland,wh);
+  if(!toon&&b.w*b.d<P.houses.maxArea){const inland=b.z-shoreZ(b.x),hh=P.houses.height(rng,inland,wh);
    houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:hh,angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:P.houses.lanai(inland,hh)});continue;}
   walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
@@ -168,13 +203,15 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  const plants=new Map<Species,Plant[]>();
  // Near zone only (card trees are seen up close); the hills behind are the
  // terrain canopy and cheap crowns.
- const spacing=P.spacing,shoreZ=(x:number)=>ctx.shore[0]+ctx.shore[1]*x;
- for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=-1000;x<1800;x+=spacing){
+ const spacing=P.spacing;
+ const [gx0,gx1]=P.gridX??[-1000,1800];
+ for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=gx0;x<gx1;x+=spacing){
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-60||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
   const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
+  if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<26))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
-  const [sp,height,width]=rule;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
+  const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
  // The strand along the top of the sand (Pipeline's naupaka hedge, Teahupoo's hibiscus and
  // hala, J-Bay's dune fynbos, Snapper's spinifex): found by walking inland to the berm.
@@ -182,7 +219,8 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(let x=st.x[0];x<st.x[1];x+=st.step){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
    const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
    for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road')continue;
-    add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:sp.h,w:sp.w,rot:hr()*6.28,tint:hr()});}
+    const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
+    add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
   }}
  for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8)continue;const sp=P.mappedTree;(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=P.toon;
@@ -318,7 +356,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const rocks:{m:THREE.Matrix4;c:number}[]=[],rr=mulberry(77),top=ctx.sandTop+1.1;
   const tones=toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0]:[0x8a847a,0x6e6a66,0x9a948a,0xb0a898,0x7c7a76,0x5e5a56,0xa8a296,0x94806a,0xc4bcae];
   for(let x=-250;x<750;x+=.5)for(let k=0;k<3;k++){
-   const z=ctx.shore[0]+ctx.shore[1]*x-6+rr()*46,y=h(x,z);if(y< -.5||y>top||rr()<.45)continue;
+   const z=shoreZ(x)-6+rr()*46,y=h(x,z);if(y< -.5||y>top||rr()<.45)continue;
    const s=.1+Math.pow(rr(),2.2)*.32;q.setFromEuler(new THREE.Euler((rr()-.5)*.4,rr()*6.28,(rr()-.5)*.4));
    rocks.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+s*.08,z),q,new THREE.Vector3(s*(1.05+rr()*.35),s*(.5+rr()*.2),s*(.8+rr()*.3))),c:tones[rr()*tones.length|0]});
   }
@@ -329,7 +367,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   if(!toon){const mat=material({roughness:.48},'cobbles-real');for(let v=0;v<3;v++){const g=cobble(11+v*7);ctx.geometries.push(g);inst(g,mat,rocks.filter((_,i)=>i%3===v),'Cobbles');}
    const kelp=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2),kp=kelp.attributes.position,kr=mulberry(5);
    for(let i=1;i<kp.count;i++){const w=.6+kr()*.6;kp.setXYZ(i,kp.getX(i)*w,.05+kr()*.12,kp.getZ(i)*w);}kelp.computeVertexNormals();ctx.geometries.push(kelp);
-   const clumps:{m:THREE.Matrix4;c:number}[]=[];for(let i=0;i<400&&clumps.length<45;i++){const x=-150+rr()*800,z=ctx.shore[0]+ctx.shore[1]*x+rr()*20,y=h(x,z);if(y<.15||y>.9)continue;
+   const clumps:{m:THREE.Matrix4;c:number}[]=[];for(let i=0;i<400&&clumps.length<45;i++){const x=-150+rr()*800,z=shoreZ(x)+rr()*20,y=h(x,z);if(y<.15||y>.9)continue;
     const s=.25+rr()*.45;q.setFromAxisAngle(Y,rr()*6.28);clumps.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+.02,z),q,new THREE.Vector3(s*1.6,s*.9,s)),c:[0x3e3214,0x4a3c18,0x34290f][rr()*3|0]});}
    inst(kelp,material({roughness:.4,side:THREE.DoubleSide},'kelp'),clumps,'Kelp');
   }else{const rg=toonRock();ctx.geometries.push(rg);ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);}
@@ -339,20 +377,23 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  // The scan's texture times its baked vertex shading averages (.077,.048,.028) (linear, measured):
  // the instance colour scales that to the surface albedo wanted.
  if(!toon&&ctx.rocks&&P.boulders){const B=P.boulders,br=mulberry(P.seed+53),list:{m:THREE.Matrix4;c:number;a:[number,number,number]}[]=[];
-  for(let i=0;i<B.count*6&&list.length<B.count;i++){const x=B.x[0]+br()*(B.x[1]-B.x[0]),z=ctx.shore[0]+ctx.shore[1]*x+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);if(y< -1.2||y>ctx.sandTop)continue;
+  for(let i=0;i<B.count*(B.area?40:6)&&list.length<B.count;i++){
+   // Along the waterline in a band, or (area) anywhere in the shore zone of an area off the mapped beaches.
+   const A=B.area,x=A?A.x[0]+br()*(A.x[1]-A.x[0]):B.x[0]+br()*(B.x[1]-B.x[0]),z=A?A.z[0]+br()*(A.z[1]-A.z[0]):shoreZ(x)+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);
+   if(y< -1.2||y>(A?2.4:ctx.sandTop))continue;if(A&&['beach','sand','building','road'].includes(kindAt(x,z)))continue;
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
   if(bm)list.forEach((e,i)=>bm.setColorAt(i,col.setRGB(e.a[0]/.077,e.a[1]/.048,e.a[2]/.028)));}
  // Lifeguard tower on the beach in front of the peak.
- if(P.lifeguard){const L=P.lifeguard,tx=L.x;let tz=ctx.shore[0]+ctx.shore[1]*tx+L.inland;
+ if(P.lifeguard){const L=P.lifeguard,tx=L.x;let tz=shoreZ(tx)+L.inland;
   // Where the real beach sits further up than the game's shoreline, walk up to dry sand.
   let k=0;for(;k<200&&h(tx,tz)<.8;k++)tz+=2;const ty=h(tx,tz);if(k<200){
-  const t=lifeguardTower(L.color,ctx.geometries,ctx.materials);t.position.set(tx,ty,tz);t.rotation.y=-Math.atan(ctx.shore[1]);
+  const t=lifeguardTower(L.color,ctx.geometries,ctx.materials);t.position.set(tx,ty,tz);t.rotation.y=-Math.atan((shoreZ(tx+6)-shoreZ(tx-6))/12);
   if(!toon)t.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'tower-'+o.id);});group.add(t);shadowAt.push({x:tx,z:tz,r:3,a:.5});}} // (no dry sand within 400 m: no tower)
  // The cobble band along the waterline, painted (reads from the lineup).
  if(P.cobbles&&toon){const W2=paint.canvas.width,H2=paint.canvas.height,cr=mulberry(31);
-  for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=ctx.shore[0]+ctx.shore[1]*x-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;
+  for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=shoreZ(x)-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;
    const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;if(X<0||Z<0||X>W2||Z>H2)continue;const g=90+cr()*70|0;
    paint.fillStyle=toon?`rgba(${g+60},${g+40},${g+70},.55)`:`rgba(${g+8},${g},${g-10},.55)`;paint.beginPath();paint.ellipse(X,Z,.4+cr()*.6,.3+cr()*.4,cr()*3,0,6.3);paint.fill();}}
  // Paint the contact shadows (soft, offset away from the afternoon sun): the arcade style only;

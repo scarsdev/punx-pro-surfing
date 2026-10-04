@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {gableRoof} from './coast-buildings';
+
+/**
+ * Landmarks particular to a place, modelled rather than left to the house builder.
+ *
+ * Waimea: Saints Peter and Paul Mission on the bluff above Waimea Point. Its bell tower is the
+ * 1930 quarry's concrete rock silo, made a church in 1953: a ~100 ft (30 m) square white shaft
+ * with corner piers and ribs down each face, a ledge under the belfry, three arched openings a
+ * face and a low terracotta hip roof with a small cap; the long white church hall runs inland
+ * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
+ * over the point, behind the takeoff.
+ */
+export type LandmarkKind='waimea-church';
+type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
+
+const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>new THREE.BoxGeometry(w,h,d).translate(x,y+h/2,z);
+/** Unit hip roof: a square pyramid (base 1 x 1 at y=0, apex at y=1). */
+const hip=()=>new THREE.ConeGeometry(Math.SQRT1_2,1,4,1).rotateY(Math.PI/4).translate(0,.5,0);
+/** Arched opening: a slab with a round head, its face toward +z (w wide, h to the springing). */
+function arch(w:number,h:number,depth:number){
+ const r=w/2,shape=new THREE.Shape();shape.moveTo(-r,0);shape.lineTo(r,0);shape.lineTo(r,h);shape.absarc(0,h,r,0,Math.PI,false);shape.lineTo(-r,0);
+ return new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:8}).translate(0,0,-depth/2);
+}
+const merged=(parts:THREE.BufferGeometry[])=>{const g=mergeGeometries(parts.map(p=>{const n=p.index?p.toNonIndexed():p;n.deleteAttribute('uv');return n;}))!;parts.forEach(p=>p.dispose());g.computeVertexNormals();return g;};
+
+/** The church, its tower's foot at the origin, the hall running along +x. */
+export function waimeaChurch(material:MaterialFor,geometries:THREE.BufferGeometry[]){
+ const group=new THREE.Group();group.name='Landmark: Saints Peter and Paul Mission (Waimea)';
+ const S=7,H=26.4; // tower side, height to the eaves (~30 m with the roof)
+ const white:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[],tile:THREE.BufferGeometry[]=[],brown:THREE.BufferGeometry[]=[];
+ // Shaft: the silo's core with corner piers, and two ribs down each face (the vertical shadow lines).
+ white.push(box(S-.5,22.4,S-.5,0,-1.5,0));
+ for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])white.push(box(1,22.4,1,sx*(S/2-.5),-1.5,sz*(S/2-.5)));
+ for(const f of [0,1,2,3]){const a=f*Math.PI/2;for(const o of [-1.15,1.15]){const r=box(.42,21.2,.3,o,-.3,S/2-.25);r.rotateY(a);white.push(r);}}
+ // The ledge under the belfry (a slab over a thinner band) and the belfry's piers.
+ white.push(box(S+.25,.3,S+.25,0,20.6,0),box(S+.8,.45,S+.8,0,20.9,0));
+ white.push(box(S-.4,H-21.35,S-.4,0,21.35,0));
+ for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]])white.push(box(1.1,H-21.35,1.1,sx*(S/2-.55),21.35,sz*(S/2-.55)));
+ // Three arched openings a face, set into the wall (dark: the bell chamber).
+ for(const f of [0,1,2,3]){const a=f*Math.PI/2;for(const o of [-1.75,0,1.75]){const g=arch(.95,2.5,.3).translate(o,22.35,S/2-.2-.14);g.rotateY(a);dark.push(g);}}
+ // Eaves and the low hip roof, a small square cap on top.
+ white.push(box(S+1.5,.32,S+1.5,0,H,0));
+ tile.push(hip().scale(S+1.9,2.7,S+1.9).translate(0,H+.3,0));
+ white.push(box(1.1,.9,1.1,0,H+2.3,0));tile.push(hip().scale(1.5,.55,1.5).translate(0,H+3.2,0));
+ // The hall (38 x 13 m) running inland from the tower, tall windows down both sides, gable roof;
+ // the wing at the far end under a hip roof. Walls run 3 m into the ground for the slope.
+ const L=38,Wd=13,hx=S/2+L/2-1.5,wallH=6.6;
+ white.push(box(L,wallH+3,Wd,hx,-3,0));
+ for(let i=0;i<8;i++){const x=hx-L/2+3.2+i*(L-6.4)/7;for(const sz of [-1,1])dark.push(box(1.25,3.1,.2,x,1.6,sz*(Wd/2+.02)));}
+ brown.push(gableRoof().scale(L+.6,3.6,Wd+.4).translate(hx,wallH,0));
+ white.push(box(8.5,5+3,8.5,S/2+L-1.5+3.2,-3,0));brown.push(hip().scale(9.6,2.6,9.6).translate(S/2+L-1.5+3.2,5,0));
+ const parts:[THREE.BufferGeometry[],THREE.MeshStandardMaterialParameters,string][]=[
+  [white,{color:0xf1eee6,roughness:.88},'landmark-church-white'],
+  [dark,{color:0x161616,roughness:.95},'landmark-church-openings'],
+  [tile,{color:0xa2502e,roughness:.72},'landmark-church-tile'],
+  [brown,{color:0x5b4636,roughness:.8},'landmark-church-roof']];
+ for(const [list,opts,key] of parts){const g=merged(list);geometries.push(g);const m=new THREE.Mesh(g,material(opts,key));m.name=group.name+' · '+key.slice(16);group.add(m);}
+ return group;
+}
+
+/** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
+ * where the mapped buildings it replaces are left out. */
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]}};
+export const LANDMARKS:Record<LandmarkKind,typeof waimeaChurch>={'waimea-church':waimeaChurch};

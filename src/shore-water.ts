@@ -58,17 +58,19 @@ float shoreTau(vec2 p,float t,float period,out float idx){
 }`;
 
 interface Column {x:number;z:number;nx:number;nz:number;zA:number;zB:number}
-/** Waterline columns along the beach: where the bed rises through -0.2 m from the sea side. */
-export function waterlineColumns(data:RealCoastHeights,xs:number[],runup:number){
- // (From the real coast's shoreline: at a reef break it sits behind the game's.)
- const off0=data.meta.frame?data.meta.frame.zp-(data.meta.shore[0]+data.meta.shore[1]*data.meta.frame.xp):0,off=off0>50?off0:0;
+/** Waterline columns along the beach: where the bed rises through -0.2 m from the sea side.
+ * curving: the coast curves far from the game's line (Waimea's point and bay): search from 450 m
+ * out, the sea always seaward of the frame. */
+export function waterlineColumns(data:RealCoastHeights,xs:number[],runup:number,curving=false){
+ // (From the real coast's shoreline: at a reef break it sits behind the game's, at Waimea's point in front.)
+ const off0=data.meta.frame?data.meta.frame.zp-(data.meta.shore[0]+data.meta.shore[1]*data.meta.frame.xp):0,off=Math.abs(off0)>50?off0:0;
  const [a,b]=[data.meta.shore[0]+off,data.meta.shore[1]],top=runup*1.6+.4;
  const cols:(Column|undefined)[]=xs.map(x=>{
   const z0=a+b*x;
   // The sea side is the lower one.
-  const sea=sampleHeight(data,x,z0-120)<sampleHeight(data,x,z0+120)?-1:1;
-  let z=z0+sea*150,prev=sampleHeight(data,x,z),zw:number|undefined;
-  for(let s=0;s<600;s++){const zn=z-sea*.5,h=sampleHeight(data,x,zn);if(prev< -.2&&h>=-.2){zw=zn;break;}prev=h;z=zn;}
+  const sea=curving?-1:sampleHeight(data,x,z0-120)<sampleHeight(data,x,z0+120)?-1:1;
+  let z=z0+sea*(curving?450:150),prev=sampleHeight(data,x,z),zw:number|undefined;
+  for(let s=0;s<(curving?2400:600);s++){const zn=z-sea*.5,h=sampleHeight(data,x,zn);if(prev< -.2&&h>=-.2){zw=zn;break;}prev=h;z=zn;}
   if(zw===undefined||sampleHeight(data,x,zw+sea*12)> -.5)return undefined; // no open water in front (rock shelf, reef flat)
   let zB=zw;for(let s=0;s<200;s++){const h=sampleHeight(data,x,zB-sea*.5);if(h>top)break;zB-=sea*.5;}
   return {x,z:zw,nx:0,nz:-sea,zA:zw+sea*4,zB:zB-sea*1.5};

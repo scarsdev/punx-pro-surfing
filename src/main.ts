@@ -1452,6 +1452,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  rider(){return previousRider.toArray();},
+ /** The camera's world position and where it looks (dev). */
+ camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray()};},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
  plume(){return blowoutMist.stats();},

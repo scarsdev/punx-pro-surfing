@@ -2,6 +2,7 @@ import type {HouseStyle} from './coast-buildings';
 import type {EzSpecies} from './ez-forest';
 import type {GrownSpecies} from './kelingking-plants';
 import type {CoastStyle,Kind} from './coast-features';
+import type {LandmarkKind} from './coast-landmarks';
 
 /**
  * What each location's beach scene is made of (coast-features.ts builds it from
@@ -10,7 +11,7 @@ import type {CoastStyle,Kind} from './coast-features';
  * rocks at the waterline and anything particular to the place.
  */
 export type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus'|'pine'|'grass';
-export type FeatureProfile='pipeline'|'lowers'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
+export type FeatureProfile='pipeline'|'waimea'|'lowers'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
@@ -44,12 +45,27 @@ export interface CoastFeatureProfile {
  grown:Partial<Record<Species,GrownSpecies>>;
  impostor:Partial<Record<Species,[GrownSpecies,number]>>;
  /** Scanned boulders at the waterline: count, size (m), surface albedos (linear rgb), x range, band across the shoreline (m, + inland). */
- boulders?:{count:number;size:number;albedo:[number,number,number][];x:[number,number];band:[number,number]};
+ boulders?:{count:number;size:number;albedo:[number,number,number][];x:[number,number];band:[number,number];
+  /** Scattered over the shore zone of an area instead (a point's rocks all round it). */
+  area?:{x:[number,number];z:[number,number]}};
  cobbles?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
  train?:boolean;
  /** Paint mapped sand and beach only this far behind the game shoreline (m). */
  beachClip?:number;
+ /** Place by the real waterline found in the heights, not the game's straight shoreline (a coast
+  * that curves away from it: Waimea's point and bay). */
+ waterline?:boolean;
+ /** Modelled landmarks at their mapped place (latitude, longitude of the foot, compass bearing of the
+  * building's long axis); the mapped buildings they stand on are left out. */
+ landmarks?:{kind:LandmarkKind;lat:number;lon:number;bearing:number}[];
+ /** The x range of the planting grid (default -1000..1800 m). */
+ gridX?:[number,number];
+ /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
+ heightCap?:{area:{x:[number,number];z:[number,number]};max:number};
+ /** A rocky shore: weathered rock painted over the shore zone (from the tide line up to `top` m) in an
+  * area of the frame, wherever no beach is mapped; colour and cover. */
+ rockShore?:{area:{x:[number,number];z:[number,number]};top:number;color:number;alpha:number};
 }
 
 const PH={
@@ -95,6 +111,35 @@ const pipeline:CoastFeatureProfile={
  impostor:{palm:['palm',2],broadleaf:['tree',2],sycamore:['tree',2],mound:['scaevola',1],pandanus:['pandanus',1],shrub:['scaevola',1]},
  boulders:{count:70,size:6,albedo:[[.06,.058,.055],[.075,.07,.065],[.05,.048,.046]],x:[-500,1100],band:[-13,9]}, // weathered lava: dark grey, never black
  lifeguard:{color:0xf2c230,x:120,inland:28},
+};
+
+/** Waimea Bay: Pipeline's North Shore homes and planting on Waimea Point and the bluff, with the
+ * Saints Peter and Paul bell tower over the point (the 1930 quarry's rock silo, OSM footprint at
+ * 21.64364,-158.0636, the hall's axis on 107.5 deg), lava boulders along the point, and the bay's
+ * golden beach under the steep, wooded valley sides. Placed by the real waterline: the bay curves
+ * ~300 m behind the game's shoreline, the point stands ~200 m in front of it. */
+const waimea:CoastFeatureProfile={...pipeline,seed:1911,waterline:true,
+ // Deep greens: the lawns of the beach park and the fields up the valley in shade-dark tones.
+ palette:{...pipeline.palette,real:{...pipeline.palette.real,paint:{...pipeline.palette.real.paint,sand:[0xe0c49a,.9],beach:[0xe0c49a,.9],
+  grass:[0x44582f,.6],park:[0x46592f,.6],farm:[0x56653a,.55],residential:[0x4a5c34,.45]}}},
+ // The valley sides and the bluff behind the point: closed forest (java plum, koa haole, ironwood, a
+ // few palms); the point and the bay as Pipeline's.
+ plant(kind,y,slope,r,inland,sandTop){
+  if((kind==='none'||kind==='grass'||kind==='scrub'||kind==='wood')&&(slope>.28||y>14)){const v=r();
+   return v<.66?['broadleaf',8+r()*9,1.2+r()*.7]:v<.82?['ironwood',12+r()*9,1]:v<.9?['palm',10+r()*8,1]:null;}
+  return pipeline.plant(kind,y,slope,r,inland,sandTop);
+ },
+ strand:{...pipeline.strand!,x:[-120,900]},
+ // The point is lava to the water all round (its bay side too): weathered black rock over the shore
+ // zone, the boulders thick on it.
+ rockShore:{area:{x:[-800,70],z:[-300,330]},top:4.4,color:0x3a3836,alpha:1},
+ // Planted up the coast past the point too (its bluff faces the lineup).
+ gridX:[-1550,1900],
+ // The point's tip, between the lineup and the church: low trees, so the tower stands over them as it does.
+ heightCap:{area:{x:[-300,90],z:[60,300]},max:10},
+ boulders:{count:1200,size:3.4,albedo:pipeline.boulders!.albedo,x:[-800,70],band:[0,0],area:{x:[-800,70],z:[-300,330]}},
+ lifeguard:{color:0xf2c230,x:260,inland:26},
+ landmarks:[{kind:'waimea-church',lat:21.64364,lon:-158.0636,bearing:107.5}],
 };
 
 /** Lower Trestles: Camp Pendleton coastal sage scrub, sycamores in the creek, San
@@ -327,4 +372,4 @@ const skeletonBay:CoastFeatureProfile={
  houses:{styles:[{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:0,door}],pick:()=>0,height:()=>3.4,lanai:()=>false,maxArea:1500},
  cards:{broadleaf:'broadleaf',shrub:'scrub'},tints:{},toon:{},ez:{},grown:{},impostor:{},
 };
-export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,lowers,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};
+export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};

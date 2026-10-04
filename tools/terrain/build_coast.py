@@ -25,7 +25,11 @@ BREAKS={
  'snapper':dict(lat=-28.1638,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546),
  # North Shore neighbours of Pipeline (its DEM tiles), Duranbah beside Snapper (its tiles).
  'sunset':dict(lat=21.6800,lon=-158.0445,hand=-1,a=222.0,b=.527,x_peak=40,L=520),
- 'waimea':dict(lat=21.6445,lon=-158.0675,hand=-1,a=315.8,b=.578,x_peak=40,L=416),
+ # Waimea: the peak ~170 m off Waimea Point (OSM cape 21.64332,-158.06482) straight out along the swell,
+ # so the point and the church on it stand behind the takeoff; the coast at its true distance, and the
+ # steep valley sides and Pupukea bluff kept (relief).
+ 'waimea':dict(lat=21.64378,lon=-158.06639,hand=-1,a=315.8,b=.578,x_peak=40,L=416,shoreward=107.5,inland='real',relief=True,keep_peak=True,
+  sink=False),  # (placed by its peak in the game, alignPeak: the game's shoreline means nothing here)
  'duranbah':dict(lat=-28.1690,lon=153.5568,hand=-1,a=131.2,b=.560,x_peak=40,L=390),
  # Reef breaks: inland = how far behind the game's shoreline the real coast sits (Tavarua is ~1.5 km off Cloudbreak).
  'cloudbreak':dict(lat=-17.873,lon=177.186,hand=1,a=111.3,b=.512,x_peak=40,L=468,inland=1900,shoreward=40),
@@ -38,7 +42,7 @@ BREAKS={
  'skeleton-bay':dict(lat=-22.94,lon=14.42,hand=1,a=90.9,b=.361,x_peak=40,L=910),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-300,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})
@@ -102,7 +106,8 @@ def main(bid,dem_root,out,osm_path=None):
  # no bathymetry): snap a coordinate on the rocks or in a river to the nearest
  # sea cell at least two cells off the land, then re-centre there.
  E,N=np.meshgrid(np.arange(-4000,4001,20.),np.arange(-4000,4001,20.));h=height(E,N);ocean=sea_of(h)
- if not ocean[200,200]:
+ # (keep_peak: the elevation data reads the reef flats off a point as land; the mapped coastline decides.)
+ if not ocean[200,200] and not B.get('keep_peak'):
   k=np.argmin(np.where(erode(ocean,2),np.hypot(E,N),1e9));de,dn=E.flat[k],N.flat[k]
   lat0,lon0=geo(de,dn);print(f'{bid}: peak moved {math.hypot(de,dn):.0f} m to sea at {lat0:.5f},{lon0:.5f}')
   E,N=np.meshgrid(np.arange(-4000,4001,20.),np.arange(-4000,4001,20.));h=height(E,N);ocean=sea_of(h)
@@ -140,7 +145,9 @@ def main(bid,dem_root,out,osm_path=None):
  print(f'{bid}: break h {float(height(np.array(0.),np.array(0.))):.1f} m, coast {d[k]:.0f} m away, down-the-line bearing {math.degrees(math.atan2(c[0],c[1]))%360:.0f} deg, shoreward {math.degrees(math.atan2(s[0],s[1]))%360:.0f} deg')
  # Break-frame placement: the coast point p0 lands on the game shore at x_peak,
  # the coast direction along the game's shoreline slope b.
- th=math.atan(B['b']);xp=B['x_peak'];zp=B['a']+B['b']*xp+B.get('inland',0);wc=float(np.dot(p0,s))
+ th=math.atan(B['b']);xp=B['x_peak'];wc=float(np.dot(p0,s))
+ # inland 'real': the coast at its true distance from the wave (a point close to the peak).
+ zp=wc if B.get('inland')=='real' else B['a']+B['b']*xp+B.get('inland',0)
  X0,X1,Z0,Z1,step=EXTENT[bid];xs=np.arange(X0,X1+1,step,dtype=np.float64);zs=np.arange(Z0,Z1+1,step,dtype=np.float64)
  Xg,Zg=np.meshgrid(xs,zs)
  # Invert: x-xp = u cos - (w-wc) sin ; z-zp = u sin + (w-wc) cos
@@ -165,7 +172,7 @@ def main(bid,dem_root,out,osm_path=None):
   Hl=np.where(sea,Hl,np.clip(Hl,np.minimum(.4+sdg*.04,2.5),.4+sdg*.065+np.maximum(sdg-60,0)*.2))
   Hl=np.where(sea&(Hl>-.5),-.5-np.minimum(-sdg,40)*.06,Hl)
   # The mapped coast sits on a low coastal plain: no DEM cliffs within ~600 m of it.
-  Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
+  if not B.get('relief'):Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
   Hl=np.where(~inside&~sea,np.maximum(Hdem,.6),Hl) # beyond the map: the elevation data's own land
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
@@ -181,8 +188,11 @@ def main(bid,dem_root,out,osm_path=None):
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)
  # Smooth weight across the cut (a hard sw>0 test left a 12 m stair-step coast).
  # (Only the water around the ride: land far out behind the lineup, Viti Levu off Cloudbreak, stays.)
- ws=w*np.clip(sw/12,0,1)*np.clip((Zg+1500)/700,0,1)
+ ws=w*np.clip(sw/12,0,1)*np.clip((Zg+1500)/700,0,1)*(1 if B.get('sink',True) else 0)
  Hl=Hl*(1-ws)+np.minimum(Hl,-1.5-np.maximum(sw,0)*.05)*ws
+ # Land running off the grid's seaward edge (Waimea's coast north of the point) dips into the sea over
+ # the last 300 m: a cut there showed as a slab of land floating over the horizon.
+ edge=np.clip((Zg-Z0)/300,0,1);Hl=np.where(Hl>-3,Hl*edge-(1-edge)*6,Hl)
  # Final smoothing at the waterline, after the cut.
  # Only ever lowers: rounds off stair-stepped land, never lifts reef above the sea.
  Hs=blur(Hl,10);band=np.clip(1-(np.abs(Hl)-3)/6,0,1);Hl=np.minimum(Hl,Hl*(1-band)+Hs*band)

@@ -43,6 +43,7 @@ def main(bid,src,tdir):
   for geom in geoms:
    p=pts(geom)
    if not p:continue
+   if t.get('historic')=='ruins':continue # (a heiau's stone platform, a ruin: not a standing building)
    if 'building' in t:
     try:h=float(str(t.get('height','')).split()[0])
     except (ValueError,IndexError):h=0

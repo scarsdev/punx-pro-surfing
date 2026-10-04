@@ -8,6 +8,7 @@ import {palmGeometry} from './coastal-palms';
 import {tileInstances} from './coast-tiles';
 import {arcadeToonPatch,arcadeToon} from './arcade-toon';
 import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
+import {FEATURE_PROFILES} from './coast-profiles';
 
 /**
  * Real coastline scenery: the land behind a break rebuilt from open elevation
@@ -44,6 +45,8 @@ export interface RealCoastLook {
  haze?:number;
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
+ /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
+ alignPeak?:boolean;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
@@ -84,7 +87,9 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
 };
 // North Shore neighbours share Pipeline's look and layout rules; Duranbah, Snapper's (the next beach).
 REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
-REAL_COASTS.waimea={...REAL_COASTS.pipeline!,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4}};
+// Waimea: its own layout (the church on the point, placed by the curving waterline) and paler sand.
+REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
+ jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
 REAL_COASTS.duranbah={...REAL_COASTS.snapper!,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
@@ -118,9 +123,34 @@ export interface RealCoastMeta {x0:number;x1:number;z0:number;z1:number;step:num
  /** Game shoreline z = shore[0] + shore[1]*x the data was laid along, and the x where the real coast point sits on it. */
  shore:[number,number];xPeak:number;
  /** Where the real coast point was placed (frame.zp): behind the game's shoreline by the build's inland offset at a reef break. */
- frame?:{xp:number;zp:number}}
+ frame?:{xp:number;zp:number;
+  /** The build's projection (tools/terrain/build_coast.py): the peak, down the line and shoreward (east, north unit vectors), the coast point's distance, the shoreline's turn. */
+  lat0?:number;lon0?:number;c?:[number,number];s?:[number,number];wc?:number;th?:number}}
+/** A place (latitude, longitude) in the break frame, as the build projects the map (build_osm.py). */
+export function geoToFrame(meta:RealCoastMeta,lat:number,lon:number):[number,number]|undefined{
+ const f=meta.frame;if(!f||f.lat0===undefined||f.lon0===undefined||!f.c||!f.s||f.wc===undefined||f.th===undefined)return undefined;
+ const e=(lon-f.lon0)*111320*Math.cos(f.lat0*Math.PI/180),n=(lat-f.lat0)*111320,u=e*f.c[0]+n*f.c[1],w=e*f.s[0]+n*f.s[1]-f.wc;
+ return [f.xp+u*Math.cos(f.th)-w*Math.sin(f.th),f.zp+u*Math.sin(f.th)+w*Math.cos(f.th)];
+}
 /** The real coast's shoreline in the break frame: the game's shoreline moved back by the build's inland offset. */
-export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.shore,off=meta.frame?meta.frame.zp-(a+b*meta.frame.xp):0;return [a+(off>50?off:0),b];} // (a few metres, as Lowers' railway margin, stay on the game's line)
+export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.shore,off=meta.frame?meta.frame.zp-(a+b*meta.frame.xp):0;return [a+(Math.abs(off)>50?off:0),b];} // (a few metres, as Lowers' railway margin, stay on the game's line; a reef break's coast sits further back, Waimea's point closer in)
+/**
+ * Placement by the real peak (look.alignPeak): the real wave's peak (the build's peak) lands on the
+ * game's peak and the real wave's shoreward turns to the game's (the normal of its crest, toward its
+ * shore), in true metres, so the land stands at its real distance and bearing from the takeoff however
+ * the ride fit stretches the break (Waimea: the point and its church ~130 m behind the peak; the fit
+ * stretches the break ~2x, which put them ~570 m off).
+ */
+export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4){
+ const f=meta.frame,real=f&&f.lat0!==undefined&&f.lon0!==undefined?geoToFrame(meta,f.lat0,f.lon0):undefined;
+ if(!f||!real||f.th===undefined)return undefined;
+ const peak=new THREE.Vector3(meta.xPeak,0,0).applyMatrix4(rootMatrix);
+ const U=new THREE.Vector3(1,0,0).transformDirection(rootMatrix),V=new THREE.Vector3(0,0,1).transformDirection(rootMatrix);
+ let nx=-U.z,nz=U.x;if(nx*V.x+nz*V.z<0){nx=-nx;nz=-nz;}
+ // (Real shoreward in the coast's frame: the build lays the real crest along (cos th, sin th).)
+ const phi=Math.atan2(Math.cos(f.th),-Math.sin(f.th))-Math.atan2(nz,nx);
+ return new THREE.Matrix4().makeTranslation(peak.x,0,peak.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-real[0],0,-real[1]));
+}
 /**
  * Rigid placement (local real-coast metres -> the break root's parent) for a
  * ride fit that shears and stretches the break root: the real coast point lands
@@ -565,7 +595,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
-   const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
+   const fp=look.features?FEATURE_PROFILES[look.features]:undefined,rocky=fp?.rockShore?.area;
+   // (A rocky shore takes no swash sheet or shore break: the waves break on its boulders.)
+   const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup,!!fp?.waterline).map(c=>c&&rocky&&c.x>rocky.x[0]&&c.x<rocky.x[1]&&c.z>rocky.z[0]&&c.z<rocky.z[1]?undefined:c);
    const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false){shallowsMesh=buildShallows(data,cols,look.shallows);shallowsMesh.visible=shallowsOn;water.push(shallowsMesh);}
    if(shoreLook.breaker>0)water.push(buildShorebreak(cols,shore,shoreLook.breaker));
    root.add(...water);
@@ -598,7 +630,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  }
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
  root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4}|undefined;
- function place(){if(!meta||!parentFit)return;root.matrix.copy(parentFit.matrix).invert().multiply(realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
+ function place(){if(!meta||!parentFit)return;
+  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix):undefined;
+  root.matrix.copy(parentFit.matrix).invert().multiply(aligned??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4){parentFit={fit:{...fit},matrix:matrix.clone()};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
