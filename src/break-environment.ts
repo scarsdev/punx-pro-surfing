@@ -178,7 +178,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   photoReplaced.push(...root.children.slice(coastStart));
  }
  // 'real' (open elevation data) where a break has it, else the photograph.
- const view=()=>scenery==='real'&&!(id&&REAL_COASTS[id])?'photo':scenery;
+ // 'toon' is the stylized build of the same real-terrain location.
+ const view=()=>(scenery==='real'||scenery==='toon')&&!(id&&REAL_COASTS[id])?'photo':scenery==='toon'?'real':scenery;
+ const realStyle=()=>scenery==='toon'?'toon' as const:'real' as const;
  function syncPhoto(){
   const realActive=view()==='real'&&real?.status==='ready',photoActive=view()==='photo'&&photo?.status==='ready',active=realActive||photoActive;
   photoLandHidden.value=active?1:0;
@@ -189,7 +191,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  }
  function ensurePhoto(){
   if(!options.atlas&&id&&view()==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
-  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto);real.fitTo(fit,root.matrix);real.setLighting(photoDark);real.setHaze(haze);root.add(real.root);}
+  if(real&&real.style!==realStyle()){root.remove(real.root);real.dispose();real=undefined;}
+  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix);real.setLighting(photoDark);real.setHaze(haze);root.add(real.root);}
   syncPhoto();
  }
  function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
@@ -219,7 +222,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
   setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
-  update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
+  update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
    if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
   dispose(){clear();fallbackMap.dispose();}};
 }

@@ -81,5 +81,6 @@ export function createInitialBreakScenery(id:InitialBreakId,length:number){
   // Casuarina-like fine crowns use tall branching silhouettes rather than a palm-only shoreline.
   const crowns:Item[]=[];for(let i=0;i<32;i++){const p=ground(-110+i*(length+220)/31,c.beach+8),h=10+random()*7;stems.length=0;box('Coastal ironwood trunk',V(.26,h,.26),p.clone().add(V(0,h*.5,0)));crowns.push({position:p.add(V(0,h*.88,0)),scale:V(5,h*.3,4)});}instances('Temae coastal ironwood crowns',sphere,leaf,crowns);
  }
- return {root,setPhotographic(_active:boolean){},update(_seconds:number){},dispose(){root.removeFromParent();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
+ // A photograph or the real-terrain rebuild replaces this generic coast entirely.
+ return {root,setPhotographic(active:boolean){root.visible=!active;},update(_seconds:number){},dispose(){root.removeFromParent();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
 }

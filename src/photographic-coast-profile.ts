@@ -1,13 +1,13 @@
 import type {BreakId} from './break-profile';
 
 /** 'real': land rebuilt from open elevation data (src/real-coast.ts; breaks without it show the photograph). */
-export type CoastScenery='real'|'photo'|'3d';
+export type CoastScenery='real'|'toon'|'photo'|'3d';
 export const COAST_SCENERY_STORAGE='breakwater.coast-scenery.v2';
 export function readCoastScenery(query:URLSearchParams,store?:Pick<Storage,'getItem'>):CoastScenery{
  let saved:string|null=null;try{saved=store?.getItem(COAST_SCENERY_STORAGE)??null;}catch{}
  const requested=query.get('scenery');
- const v=requested==='real'||requested==='photo'||requested==='3d'?requested:saved;
- return v==='3d'||v==='photo'?v:'real';
+ const v=requested==='real'||requested==='toon'||requested==='photo'||requested==='3d'?requested:saved;
+ return v==='3d'||v==='photo'||v==='toon'?v:'real';
 }
 export function saveCoastScenery(value:CoastScenery,store?:Pick<Storage,'setItem'>){try{store?.setItem(COAST_SCENERY_STORAGE,value);}catch{}}
 export type PhotoTrace=readonly (readonly [number,number])[];

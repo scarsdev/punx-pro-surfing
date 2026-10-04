@@ -30,8 +30,8 @@ test('rigid placement puts the real coast on the stretched game shoreline withou
  const along=new THREE.Vector3(110,0,60).applyMatrix4(M).sub(p),shore=new THREE.Vector3(110,0,60).applyMatrix4(root).sub(onShore);
  assert.ok(along.normalize().dot(shore.normalize())>.9999,'the coast follows the stretched shoreline heading');
 });
-test('the three real coasts ship with their terrain and open licences, and plant on land only',()=>{
- assert.deepEqual(Object.keys(REAL_COASTS).sort(),['jbay','snapper','teahupoo']);
+test('the real coasts ship with their terrain and open licences, and plant on land only',()=>{
+ assert.deepEqual(Object.keys(REAL_COASTS).sort(),['jbay','lowers','pipeline','snapper','teahupoo']);
  assert.match(readFileSync(new URL('../public/assets/terrain/textures/LICENSE.txt',import.meta.url),'utf8'),/CC0/);
  for(const id of Object.keys(REAL_COASTS) as (keyof typeof REAL_COASTS)[]){
   const m=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/meta.json`,import.meta.url),'utf8'));
@@ -53,4 +53,11 @@ test('Teahupoo palm forest covers the low coastal flat densely and stays off the
  assert.ok(palms.length>1500,`dense: ${palms.length}`);
  for(const p of palms){assert.ok(p.z>100,'not on the beach or in the sea');assert.ok(p.z<560,'not up the steep slope');}
  assert.ok(lightPalmGeometry().index!.count/3<80,'light enough to plant thousands');
+});
+test('OSM-built coasts ship their projected features and the ODbL credit',async()=>{
+ const {footprintBox,coastalTrack}=await import('./coast-features');
+ for(const id of ['pipeline','lowers']){const o=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/osm.json`,import.meta.url),'utf8'));assert.ok(o.buildings.length>100);assert.match(o.source,/OpenStreetMap/);}
+ assert.match(readFileSync(new URL('../public/assets/terrain/OSM-LICENSE.txt',import.meta.url),'utf8'),/OpenStreetMap/);
+ const b=footprintBox([0,0,10,0,10,4,0,4]);assert.ok(Math.abs(b.w*b.d-40)<1e-6);assert.ok(Math.abs(b.x-5)<1e-9&&Math.abs(b.z-2)<1e-9);
+ const t=coastalTrack([[0,50,100,60,200,70]],[0,0],500,5,10);assert.ok(t.length>30);for(let i=1;i<t.length;i++)assert.ok(t[i][0]>t[i-1][0]);
 });

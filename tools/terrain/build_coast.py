@@ -19,10 +19,13 @@ from PIL import Image
 BREAKS={
  'teahupoo':dict(lat=-17.8705,lon=-149.2560,hand=1,a=492.8,b=.494,x_peak=40,L=312),
  'jbay':dict(lat=-34.0317,lon=24.9290,hand=-1,a=110.8,b=.571,x_peak=40,L=624),
+ 'pipeline':dict(lat=21.6650,lon=-158.0530,hand=1,a=106.8,b=.485,x_peak=40,L=286),
+ # Lowers: the railway runs ~30 m behind the waterline; keep it on land.
+ 'lowers':dict(lat=33.3828,lon=-117.5893,hand=-1,a=137.0,b=.538,x_peak=40,L=416,inland=18,margin=4),
  'snapper':dict(lat=-28.1638,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})
@@ -85,13 +88,14 @@ def main(bid,dem_root,out):
  print(f'{bid}: break h {float(height(np.array(0.),np.array(0.))):.1f} m, coast {d[k]:.0f} m away, down-the-line bearing {math.degrees(math.atan2(c[0],c[1]))%360:.0f} deg, shoreward {math.degrees(math.atan2(s[0],s[1]))%360:.0f} deg')
  # Break-frame placement: the coast point p0 lands on the game shore at x_peak,
  # the coast direction along the game's shoreline slope b.
- th=math.atan(B['b']);xp=B['x_peak'];zp=B['a']+B['b']*xp;wc=float(np.dot(p0,s))
+ th=math.atan(B['b']);xp=B['x_peak'];zp=B['a']+B['b']*xp+B.get('inland',0);wc=float(np.dot(p0,s))
  X0,X1,Z0,Z1,step=EXTENT[bid];xs=np.arange(X0,X1+1,step,dtype=np.float64);zs=np.arange(Z0,Z1+1,step,dtype=np.float64)
  Xg,Zg=np.meshgrid(xs,zs)
  # Invert: x-xp = u cos - (w-wc) sin ; z-zp = u sin + (w-wc) cos
  dx,dz=Xg-xp,Zg-zp;u=dx*math.cos(th)+dz*math.sin(th);w=-dx*math.sin(th)+dz*math.cos(th)+wc
  e=u*c[0]+w*s[0];n=u*c[1]+w*s[1]
  Hl=height(e,n).astype(np.float32)
+ Hl=np.maximum(Hl,-80) # void cells in some tiles read as -1400 m
  sea=sea_of(Hl);d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out
@@ -103,14 +107,14 @@ def main(bid,dem_root,out):
  Hs=blur(Hl,6);band=np.clip(1-(np.abs(Hl)-4)/8,0,1);Hl=Hl*(1-band)+Hs*band
  # The ride is the game's own reef and beach: real land that juts seaward of the
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
- L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+25
+ L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)
  Hl=np.where(sw>0,Hl*(1-w)+np.minimum(Hl,-1.5-sw*.05)*w,Hl)
  lo,hi=float(Hl.min()),float(Hl.max());q=np.round((Hl-lo)/(hi-lo)*65535).astype(np.uint16)
  os.makedirs(out,exist_ok=True)
  # 8-bit RGB (R high byte, G low byte): browsers decode 16-bit PNGs to 8 bits.
  Image.fromarray(np.stack([q>>8,q&255,np.zeros_like(q)],-1).astype(np.uint8)).save(f'{out}/height.png')
  json.dump({'id':bid,'x0':X0,'x1':X1,'z0':Z0,'z1':Z1,'step':step,'nx':len(xs),'nz':len(zs),'min':lo,'max':hi,
-  'source':'AWS Terrain Tiles (Mapzen terrarium), open data','peak':[lat0,lon0],'shore':[B['a'],B['b']],'xPeak':B['x_peak'],'downLineBearing':math.degrees(math.atan2(c[0],c[1]))%360},open(f'{out}/meta.json','w'),indent=1)
+  'source':'AWS Terrain Tiles (Mapzen terrarium), open data','peak':[lat0,lon0],'frame':{'lat0':lat0,'lon0':lon0,'c':[float(c[0]),float(c[1])],'s':[float(s[0]),float(s[1])],'wc':wc,'th':th,'xp':xp,'zp':zp},'shore':[B['a'],B['b']],'xPeak':B['x_peak'],'downLineBearing':math.degrees(math.atan2(c[0],c[1]))%360},open(f'{out}/meta.json','w'),indent=1)
  prev=np.clip((Hl-0)/max(1,hi),0,1);img=np.stack([prev*255,np.where(Hl>0,80+prev*175,30),np.where(Hl>0,0,120)],-1).astype(np.uint8)
  Image.fromarray(img[::-1]).resize((600,int(600*len(zs)/len(xs)))).save(os.environ.get('PREVIEW',f'/tmp/{bid}-terrain-preview.png'))
  print(f'  grid {len(xs)}x{len(zs)} heights {lo:.0f}..{hi:.0f} m')

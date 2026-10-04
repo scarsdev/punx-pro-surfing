@@ -632,13 +632,13 @@ const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStat
 breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
 breakEnvironment.bind(waveReef);breakEnvironment.bind(oceanWater.reef);
 const reefControls=document.createElement('details');
-reefControls.innerHTML='<summary>Reef & coastline</summary><label><input id="reef-visible" type="checkbox" checked> Show local seabed and scenery</label><p id="reef-description"></p><label for="coast-scenery">Coastal background</label><select id="coast-scenery"><option value="real">Real terrain</option><option value="photo">Photographic</option><option value="3d">Original 3D</option></select><small id="coast-photo-status" aria-live="polite"></small><button id="reef-overview">Explore reef from above</button><button id="reef-underwater">Inspect underwater terrain</button><button id="coast-view">Face the coast from the lineup</button><small>Drag to orbit. Restore surf camera to return to riding.</small>';
+reefControls.innerHTML='<summary>Reef & coastline</summary><label><input id="reef-visible" type="checkbox" checked> Show local seabed and scenery</label><p id="reef-description"></p><label for="coast-scenery">Coastal background</label><select id="coast-scenery"><option value="real">Real terrain</option><option value="toon">Stylized</option><option value="photo">Photographic</option><option value="3d">Original 3D</option></select><small id="coast-photo-status" aria-live="polite"></small><button id="reef-overview">Explore reef from above</button><button id="reef-underwater">Inspect underwater terrain</button><button id="coast-view">Face the coast from the lineup</button><small>Drag to orbit. Restore surf camera to return to riding.</small>';
 breakControls.after(reefControls);
 const coastSceneryControl=reefControls.querySelector<HTMLSelectElement>('#coast-scenery')!;
 function updatePhotoStatus(){
  const status=document.getElementById('coast-photo-status');if(!status)return;
  const source=breakEnvironment.photoSource;
- const real=breakEnvironment.realStatus;if(breakEnvironment.scenery==='real'&&real!=='off'){status.textContent=real==='ready'?'Terrain: AWS Terrain Tiles (open data); textures: Poly Haven (CC0).':real==='failed'?'Terrain unavailable — original 3D scenery is active.':'Loading real terrain…';return;}
+ const real=breakEnvironment.realStatus;if((breakEnvironment.scenery==='real'||breakEnvironment.scenery==='toon')&&real!=='off'){status.textContent=real==='ready'?'Terrain: AWS Terrain Tiles (open data); map features © OpenStreetMap contributors (ODbL); textures: Poly Haven (CC0).':real==='failed'?'Terrain unavailable — original 3D scenery is active.':'Loading real terrain…';return;}
  status.textContent=breakEnvironment.scenery==='3d'?'Original 3D scenery restored.':breakEnvironment.photoStatus==='ready'?`${source?.label}.`:breakEnvironment.photoStatus==='failed'?'Photo unavailable — original 3D scenery is active.':'Loading location photograph…';
 }
 coastSceneryControl.value=readCoastScenery(new URLSearchParams(location.search),localStorage);
@@ -1450,6 +1450,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
  plume(){return blowoutMist.stats();},
+ /** World point on the game shoreline at local x (m along the wave), `inland` metres shoreward, `up` metres high. */
+ shore(x:number,inland=0,up=0){const id=settings.profile?.id;if(!id)return null;const L=settings.profile!.length;const z=reefLine(id,x)+coastalShoreOffset(id,x,L)+inland;return [x*handedness,up,breakEnvironment.worldZ(x,z)];},
+ /** World positions of objects with this name (dev). */
+ find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
  /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
@@ -1457,7 +1461,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Wave surface experiments for the barrel-roof seam: transmission, faces drawn, wireframe. */
  wave(o:{transmission?:number;side?:'front'|'back'|'double';wireframe?:boolean}){const m=water as THREE.MeshPhysicalMaterial;if(o.transmission!==undefined)m.transmission=o.transmission;if(o.side)m.side=o.side==='front'?THREE.FrontSide:o.side==='back'?THREE.BackSide:THREE.DoubleSide;if(o.wireframe!==undefined)m.wireframe=o.wireframe;m.needsUpdate=true;return {transmission:m.transmission,side:m.side,wireframe:m.wireframe};},
  /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
- meshes(){const out:[number,string,string][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type]);});return out;},
+ meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2)}:null;},
