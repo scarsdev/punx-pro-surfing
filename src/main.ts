@@ -106,7 +106,7 @@ import {distantOceanFromQuery} from './open-ocean-spectrum';
 import {oceanTuningFromQuery,writeOceanTuning} from './open-ocean-settings';
 import {createOceanControls} from './open-ocean-controls';
 import {createClearwaterGlare} from './clearwater-glare';
-import {usesClearwater,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
+import {defaultWaterModel,usesClearwater,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,type GameCameraInput} from './game-camera';
@@ -538,7 +538,10 @@ shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(sha
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
 const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms);
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
-{const m=waterModelFromQuery(new URLSearchParams(location.search));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
+// Without a choice in the URL the water follows the coast scenery (C with the realistic coast, A
+// otherwise): resolved once the scenery is known (followCoastWater below).
+let waterChosen=waterModelChosen(new URLSearchParams(location.search));
+{const m=waterModelFromQuery(new URLSearchParams(location.search),defaultWaterModel(readCoastScenery(new URLSearchParams(location.search),localStorage)));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
 styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
@@ -549,12 +552,12 @@ const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
 styleControl.after(transmissionControl);
 const waterModelControl=document.createElement('label');
-waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option></select><small id="water-model-status" role="status">A is the default. Switch at any time to compare.</small>';
+waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option></select><small id="water-model-status" role="status">C is the default with the realistic coast, A with the others. Switch at any time to compare.</small>';
 transmissionControl.after(waterModelControl);
 const waterModelSelect=waterModelControl.querySelector('select')!;
 waterModelSelect.value=clearwater.model;
 function setWaterModel(value:WaterModel){
- clearwater.setModel(value);waterModelSelect.value=value;
+ waterChosen=true;clearwater.setModel(value);waterModelSelect.value=value;
  const url=new URL(location.href);url.searchParams.set('waterModel',value);history.replaceState(null,'',url);
 }
 waterModelSelect.addEventListener('change',()=>setWaterModel(waterModelSelect.value==='b'||waterModelSelect.value==='c'?waterModelSelect.value:'a'));
@@ -643,8 +646,10 @@ function updatePhotoStatus(){
 }
 coastSceneryControl.value=readCoastScenery(new URLSearchParams(location.search),localStorage);
 breakEnvironment.setScenery(coastSceneryControl.value as CoastScenery);
+/** Until the player picks a water model, the water follows the scenery (defaultWaterModel). */
+function followCoastWater(){if(waterChosen)return;const m=defaultWaterModel(coastSceneryControl.value);const v=openOcean.choice==='spectral'&&m==='a'?'b':m;if(clearwater.model!==v){clearwater.setModel(v);waterModelSelect.value=v;}}
 coastSceneryControl.addEventListener('change',()=>{
- const choice=coastSceneryControl.value as CoastScenery;breakEnvironment.setScenery(choice);saveCoastScenery(choice,localStorage);
+ const choice=coastSceneryControl.value as CoastScenery;breakEnvironment.setScenery(choice);saveCoastScenery(choice,localStorage);followCoastWater();
  const url=new URL(location.href);url.searchParams.set('scenery',choice);history.replaceState(null,'',url);updateWave();
 });
 window.addEventListener('beforeunload',()=>breakEnvironment.dispose());

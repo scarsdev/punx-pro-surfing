@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {clearwaterSpectrum,CLEARWATER_PATCH,waterModelFromQuery} from './clearwater-spectrum';
+import {clearwaterSpectrum,CLEARWATER_PATCH,defaultWaterModel,waterModelChosen,waterModelFromQuery} from './clearwater-spectrum';
 import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-detail';
 import {createReefUniforms} from './reef-optics';
 import {createWater,createSky,createLightingUniforms} from './water';
@@ -11,6 +11,10 @@ test('B is opt-in and independent of water art and graphics selection',()=>{
  for(const q of ['','water=5','graphics=4','waterModel=invalid','waterModel=a'])assert.equal(waterModelFromQuery(new URLSearchParams(q)),'a');
  assert.equal(waterModelFromQuery(new URLSearchParams('water=1&graphics=4&waterModel=b')),'b');
  assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=c')),'c');
+ // No choice in the URL: the caller's default (C with the realistic coast).
+ assert.equal(waterModelFromQuery(new URLSearchParams('water=5'),'c'),'c');assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=a'),'c'),'a');
+ assert.equal(waterModelChosen(new URLSearchParams('')),false);assert.equal(waterModelChosen(new URLSearchParams('waterModel=b')),true);
+ assert.equal(defaultWaterModel('real'),'c');for(const s of ['toon','photo','3d'])assert.equal(defaultWaterModel(s),'a');
 });
 test('spectrum is deterministic, conjugate paired, finite and has the intended slope energy',()=>{
  const n=32,a=clearwaterSpectrum(n);assert.deepEqual(a,clearwaterSpectrum(n));let energy=0;

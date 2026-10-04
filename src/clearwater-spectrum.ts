@@ -26,6 +26,10 @@ export function clearwaterSpectrum(size=CLEARWATER_SIZE){
 }
 /** a: current water. b: Clearwater trial. c: photographic (Clearwater's optics with real whitewater). */
 export type WaterModel='a'|'b'|'c';
-export function waterModelFromQuery(query:URLSearchParams):WaterModel{const m=query.get('waterModel');return m==='b'||m==='c'?m:'a';}
+export function waterModelFromQuery(query:URLSearchParams,fallback:WaterModel='a'):WaterModel{const m=query.get('waterModel');return m==='a'||m==='b'||m==='c'?m:fallback;}
+/** Whether the URL names a water model (a choice the player made), rather than leaving the default. */
+export function waterModelChosen(query:URLSearchParams){const m=query.get('waterModel');return m==='a'||m==='b'||m==='c';}
+/** The default water: C (photographic) with the realistic coast, A with the other scenery. */
+export const defaultWaterModel=(scenery:string):WaterModel=>scenery==='real'?'c':'a';
 /** Models that run Clearwater's optics (its surface and caustics on the GPU). */
 export const usesClearwater=(m:WaterModel)=>m!=='a';
