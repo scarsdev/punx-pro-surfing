@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
@@ -32,11 +33,13 @@ export interface RealCoastLook {
  features?:FeatureProfile;
  /** Tree-crown size (m) of the canopy texture far away. */
  crown:number;
+ /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
+ shore?:Partial<ShoreLook>;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
- teahupoo:{sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x1f3a18,canopy:1,
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
@@ -45,23 +48,23 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
   crown:7,trees:{count:3000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
- jbay:{sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ jbay:{shore:{runup:1,swashT:2.6,period:11,breaker:.8},sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xdcc69c,rockTint:0xb0a898,vegTint:0x5f6a40,groundTint:0x7a7d52,canopy:.45,
   town:{count:500,height:[3.5,7],width:[9,16],colors:[0xf2efe8,0xe8e4da,0xd9d2c0,0xf5f5f0],band:[60,900],x:[-800,2600]},
   crown:2.5,trees:{count:14000,palms:0,height:[1.2,2.6],width:2.4,colors:[0x5d6a3c,0x6f6f45,0x4f5e36,0x7a744c],shrub:true}},
  // Pipeline ('Ehukai): golden sand, lava rock, North Shore homes under palms,
  // ironwoods and monkeypods, the Pupukea ridge forest behind.
- pipeline:{sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ pipeline:{shore:{runup:1.5,swashT:3,period:12,breaker:1.9},sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xd8b886,rockTint:0x77716a,vegTint:0x2f5a24,groundTint:0x4f7a34,canopy:.75,features:'pipeline',
   jungle:{band:[700,4800],x:[-3600,5400],spacing:19,radius:[7,11],colors:[0x2a4d22,0x31572a,0x3a6230,0x284a20]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
  // Lower Trestles: cobble and sand, sandstone bluffs, coastal sage scrub, the railway.
  // Sand line low: the San Mateo Creek floodplain behind the beach sits at 2-4 m under scrub and willow.
- lowers:{sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ lowers:{shore:{runup:.8,swashT:2.3,period:11,breaker:.7},sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
- snapper:{sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -311,6 +314,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
   look:{value:new THREE.Vector4(look.sandTop,look.rockSlope,look.canopy,look.crown)},
   // Land-cover paint from OpenStreetMap (roads, beaches, lawns...); transparent until loaded.
   tCover:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)}};
+ const shoreLook:ShoreLook={...DEFAULT_SHORE,...look.shore},shore=shoreUniforms(shoreLook);
  if(ground instanceof THREE.MeshToonMaterial){
   // Toon terrain: flat painted colours by height and slope (vertex colours) under the cover paint.
   ground.onBeforeCompile=shader=>{Object.assign(shader.uniforms,splat,haze);
@@ -321,8 +325,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
     diffuseColor.rgb=mix(diffuseColor.rgb,cover.rgb,cover.a);`).replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.)),0.,.9));\n#include <fog_fragment>');};
   ground.customProgramCacheKey=()=>`real-coast-toon-terrain-${id}`;
   arcadeToonPatch(ground);
- } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v2-${id}`,shader=>{
-  Object.assign(shader.uniforms,splat);
+ } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v3-${id}`,shader=>{
+  Object.assign(shader.uniforms,splat,shore);
   shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;');
   shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover;uniform vec3 sandTint,rockTint,vegTint,groundTint;uniform vec4 look,coverRect;varying vec3 rcP,rcN;varying float rcFlat,rcCav;
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -331,6 +335,8 @@ float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(
 vec3 rcScan(sampler2D t,vec2 p,float s,float m){return mix(texture2D(t,p/s).rgb,texture2D(t,p/(s*4.3)+.37).rgb,.35+.3*m);}
 // Tree crowns: lit domes with dark gaps (Worley cells), so far forest reads as canopy, not felt.
 float rcCrowns(vec2 p){vec2 i=floor(p),f=fract(p);float d=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y),c=o+.2+.6*vec2(rcHash(i+o),rcHash(i+o+19.7))-f;d=min(d,dot(c,c));}return 1.-smoothstep(.05,.62,d);}
+${SHORE_SAND_GLSL}
+float rcWet,rcGloss;
 vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;return texture2D(t,p.zy/s).rgb*w.x+texture2D(t,p.xz/s).rgb*w.y+texture2D(t,p.xy/s).rgb*w.z;}
 `+shader.fragmentShader.replace('#include <map_fragment>',`
  if(rcP.y< -.6)discard; // the game's water and reef own everything under the sea
@@ -339,9 +345,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  // a darker glossy wet band at the waterline, wind ripples on the dry beach.
  vec3 sScan=texture2D(tSand,rcP.xz/2.4).rgb*.55+texture2D(tSand,rcP.xz/9.+.31).rgb*.45;
  float sLum=dot(sScan,vec3(.3,.5,.2));
- float wet=1.-smoothstep(.25,1.5,rcP.y+(m2-.5)*.4);
+ // Wet sand from the swash (shore-water.ts): dark where the water is or just left, glossy for a moment.
+ vec2 sw=shoreWet(rcP.xz,rcP.y+(m2-.5)*.06);float wet=sw.x;rcWet=wet;rcGloss=sw.y;
  float ripple=sin(dot(rcP.xz,vec2(.83,.55))*5.5+m2*6.)*.5+.5;
- vec3 sand=sandTint*mix(vec3(1.),sScan/max(sLum,.05),.3)*(.78+.44*sLum)*(.93+.14*m1)*mix(1.,.6,wet);
+ vec3 sand=sandTint*mix(vec3(1.),sScan/max(sLum,.05),.3)*(.78+.44*sLum)*(.93+.14*m1)*mix(vec3(1.),vec3(.62,.64,.68),wet);
  vec3 rock=rcTri(tRock,rcP,normalize(rcN),16.)*rockTint;
  float crowns=rcCrowns(rcP.xz/look.w)*.65+rcCrowns(rcP.xz/(look.w*.43)+3.1)*.35;
  float leaf=dot(rcScan(tVeg,rcP.xz,18.,m2),vec3(.3,.5,.2));
@@ -356,7 +363,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
  albedo=mix(albedo,cover.rgb*(.9+.2*m2),cover.a);
  diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55,.45,1.35); // ridge light, gully shade
-`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.3,(1.-smoothstep(.25,1.4,rcP.y))*.9); // wet sand shines')
+`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    // Wind ripples on dry sand (bump from a ridged height, screen-space derivatives).
    {float sw=(1.-smoothstep(look.x-.6,look.x+1.5,rcP.y))*smoothstep(.6,1.6,rcP.y);
@@ -455,6 +462,13 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop});
    splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }
+  if(style==='real'){
+   // The water at the edge of the beach: shorebreak, swash, wet sand.
+   const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
+   root.add(buildSwashSheet(data,cols,shore));
+   if(shoreLook.breaker>0)root.add(buildShorebreak(cols,shore,shoreLook.breaker));
+   for(const o of root.children.slice(-2))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);}
+  }
   status='ready';onChange();
  }).catch(error=>{if(disposed||disposedNotice)return;disposedNotice=true;console.warn('Real coastline unavailable',error);status='failed';onChange();});
 
@@ -465,7 +479,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4){parentFit={fit:{...fit},matrix:matrix.clone()};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
   setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);},
-  update(t:number){featureUpdate(t);},
+  update(t:number){shore.swTime.value=t;featureUpdate(t);},
   get style(){return style;},
   dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
 }

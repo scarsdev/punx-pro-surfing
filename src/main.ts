@@ -1455,6 +1455,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** World positions of objects with this name (dev). */
  find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  triangles(){return renderer.info.render.triangles;},
+ /** The first object with this name (for headless checks). */
+ object(name:string){let r:THREE.Object3D|undefined;scene.traverse(o=>{if(!r&&o.name===name)r=o;});return r;},
  named(re:string){const out:string[]=[];const rx=new RegExp(re,'i');scene.traverse(o=>{if(rx.test(o.name)&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(o.name+' @'+p.toArray().map(v=>v.toFixed(0)).join(','));}});return out.slice(0,30);},
  triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position.count)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
