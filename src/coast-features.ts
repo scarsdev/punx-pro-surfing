@@ -30,7 +30,7 @@ export const COVER={x0:-1600,x1:2600,z0:-300,z1:3300,res:2};
 interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number;}
 const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
-  real:{paint:{grass:[0x5e7e40,.55],park:[0x5a7c3e,.6],residential:[0x5e7444,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
+  real:{paint:{grass:[0x4c6834,.55],park:[0x4a6832,.6],residential:[0x4e6438,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
    // Painted siding (whites, pale greys and blues, sage, tan, butter) and some natural cedar; metal and shingle roofs.
    walls:[0xeeeae2,0xe4e0d6,0xd6d6ce,0xbccacc,0xc4ccb0,0xdccbaa,0xe6dcb6,0xb4a48a],roofs:[0x6e7472,0x575b5c,0x8a8a86,0x6e5c4c,0x6a8a62,0x7a7c7e,0x8a6a52],flatRoof:0x8a8880},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
@@ -243,7 +243,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const atlas=foliageAtlas();ctx.textures.push(atlas);
   const fmat=foliageMaterial(atlas) as THREE.MeshStandardMaterial;ctx.materials.push(fmat);addHaze(fmat,ctx.haze,'coast-features-foliage');
   const tints:Record<FeatureProfile,Record<Species,number[]>>={
-   pipeline:{palm:[0x9aac7c,0xa4b484,0x8ea074],ironwood:[0x98a488,0x8c9a7e],broadleaf:[0x7e9c66,0x6e8e5a,0x88a46e],shrub:[0x90a878],mound:[0xa0b888,0x94ac7e],sycamore:[0x90a878],pandanus:[0xa0b090]},
+   pipeline:{palm:[0x5e7046,0x66784c,0x58683f],ironwood:[0x707c66,0x66725c],broadleaf:[0x4e6a42,0x46623c,0x567248],shrub:[0x5e7650],mound:[0x6a8458,0x60784e],sycamore:[0x5e7650],pandanus:[0x6a7a58]},
    lowers:{palm:[0xf0f0e0],ironwood:[0xe0e4d8],broadleaf:[0xa8b490],shrub:[0xe8e8d0,0xd8dcc4,0xf0eedc,0xc8ccb4],mound:[0xe0e0c8],sycamore:[0x9caa84,0x8e9c78],pandanus:[0xf0f0e0]},
   };
   const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?(ctx.profile==='pipeline'?'monkeypod':'broadleaf'):sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':ctx.profile==='lowers'?'scrub':'shrub',3+v*5);
@@ -257,14 +257,15 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // Grown plants (Kelingking growers): palms, beach naupaka, pandanus and broadleaf trees,
   // leaf by leaf on a painted atlas. Variants are grown once and instanced.
   const grown=typeof document!=='undefined';
-  const kmat=grown?grownPlantMaterial():undefined;if(kmat){ctx.materials.push(kmat);addHaze(kmat,ctx.haze,'kelingking-plants');}
+  // Tropical foliage reads deep green, never lime (Pipeline references).
+  const kmat=grown?grownPlantMaterial(ctx.profile==='pipeline'?{lift:1.05,through:.5}:{}):undefined;if(kmat){ctx.materials.push(kmat);addHaze(kmat,ctx.haze,'kelingking-plants');}
   const kCache=new Map<string,GrownModel>();
   const growNear=(s:GrownSpecies,list:Plant[],variants:number,wideOf=(p:Plant)=>.85+.3*((p.tint*5)%1))=>{
    if(!kmat||!list.length)return;
    for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
     const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}
     const mesh=new THREE.InstancedMesh(m.geometry,kmat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
-    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));});
+    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));if(s==='palm'&&ctx.profile==='pipeline')mesh.setColorAt(i,col.multiply(new THREE.Color(.68,.8,.62)));});
     group.add(mesh);}
   };
   // Species the growers draw better than ez-tree, near the beach.

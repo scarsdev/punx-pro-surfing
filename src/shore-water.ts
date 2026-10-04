@@ -187,28 +187,59 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
 /** Column positions along the beach: dense near the break, sparser far along it. */
 export function shoreXs(from:number,to:number){const xs:number[]=[];for(let x=from;x<=to;)xs.push(x),x+=Math.abs(x)<700?1:2.5;return xs;}
 
-/** The shallows: flat water over sand reads turquoise and sandy near the beach, deepening to the sea's blue.
- * A thin tint just above still water; anything standing above it (the whitewater, the breaking waves) shows through untouched. */
-export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],width=90,rows=36){
+/** The shallows, on Kelingking's water optics (src/water/water-shader.js underLight, MIT): the sand bed
+ * seen through the water, dimmed per channel by its depth along the light's path in and out (red is gone
+ * within a few metres, blue carries), the water column's own reflectance (Gordon: F bb / (a + bb)) filling
+ * in with depth, suspended sand in the surf zone making it milky turquoise, and reef patches deeper out.
+ * It is the effective albedo of a lit standard material, so the scene's sun and sky light it; it fades
+ * into the game's sea where the water is too deep for the bed to show. */
+export interface ShallowsLook {sand:number;reef:number;slope:number;churn:number}
+const OPTICS={absorb:new THREE.Vector3(.30,.06,.04),backscatter:new THREE.Vector3(.004,.0045,.0085),gordonF:.3,sedAbsorb:new THREE.Vector3(.02,.04,.08),sedBack:.1};
+export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],look:ShallowsLook={sand:0xc8b088,reef:0x2a3a2c,slope:.045,churn:.5},width=110,rows=40){
  const n=cols.length,pos=new Float32Array(n*rows*3),depth=new Float32Array(n*rows),dist=new Float32Array(n*rows),idx:number[]=[];
  const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
- cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.6)*width-1.5;
-  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.06,z],k*3);dist[k]=t+(run[i]<25?(25-run[i])*3:0);depth[k]=Math.max(0,-sampleHeight(data,x,z))+(run[i]<25?(25-run[i])*.3:0);}});
- for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,a+1,b,a+1,b+1,b);}}
+ cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.5)*width-1.5;
+  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.05,z],k*3);depth[k]=Math.max(0,-sampleHeight(data,x,z));dist[k]=t+(run[i]<25?(25-run[i])*4:0);}});
+ for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,b,a+1,a+1,b,b+1);}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('depth',new THREE.BufferAttribute(depth,1));g.setAttribute('dist',new THREE.BufferAttribute(dist,1));g.setIndex(idx);g.computeBoundingSphere();
- // Screen blend (src*(1-dst)+dst): lifts the sea's blue toward turquoise and sand, leaves white foam white.
- const m=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,color:0xffffff,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneMinusDstColorFactor,blendDst:THREE.OneFactor,toneMapped:false,side:THREE.DoubleSide});
- m.onBeforeCompile=shader=>{
-  shader.vertexShader='attribute float depth,dist;varying float shD,shT;varying vec2 shP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nshD=depth;shT=dist;shP=position.xz;');
-  shader.fragmentShader='varying float shD,shT;varying vec2 shP;\nfloat shH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat shN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shH(i),shH(i+vec2(1,0)),f.x),mix(shH(i+vec2(0,1)),shH(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   // Sand seen through clear water: pale aqua at the edge, turquoise over a metre or two, then the sea.
-   // Over the sand bottom inside the break: sandy aqua at the edge, turquoise out to the reef, then the sea's blue.
-   float t=shT+(shN(shP*.03)-.5)*18.+(shN(shP*.11)-.5)*5.;
-   vec3 c=mix(vec3(.075,.06,.02),vec3(.0,.06,.03),smoothstep(2.,14.,t)); // linear: small
-   c*=1.-smoothstep(40.,85.,t);c*=.65+.6*shN(shP*.05+3.); // patchy: sand and reef
-   diffuseColor=vec4(c,1.);`);
+ // Screen blend (dst + src (1 - dst)): moves the sea toward the optical colour without ever darkening it,
+ // so foam stays white and the sea's own reflections and waves still show.
+ const m=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneMinusDstColorFactor,blendDst:THREE.OneFactor});
+ const u={shSand:{value:new THREE.Color(look.sand)},shReef:{value:new THREE.Color(look.reef)},shOpt:{value:new THREE.Vector4(look.slope,look.churn,OPTICS.gordonF,OPTICS.sedBack)},
+  shAbsorb:{value:OPTICS.absorb},shBack:{value:OPTICS.backscatter},shSedAbs:{value:OPTICS.sedAbsorb}};
+ m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,u);
+  shader.vertexShader='attribute float depth,dist;varying float shD,shT;varying vec2 shP;varying vec3 shW;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nshD=depth;shT=dist;shP=position.xz;shW=(modelMatrix*vec4(position,1.)).xyz;');
+  shader.fragmentShader=`varying float shD,shT;varying vec2 shP;varying vec3 shW;uniform vec3 shSand,shReef,shAbsorb,shBack,shSedAbs;uniform vec4 shOpt;
+float shH(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float shN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shH(i),shH(i+vec2(1,0)),f.x),mix(shH(i+vec2(0,1)),shH(i+vec2(1,1)),f.x),f.y);}
+float shF(vec2 p){return shN(p)*.5+shN(p*2.1+5.)*.3+shN(p*4.3+9.)*.2;}
+float shA;
+`+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   // Depth: the beach's own slope into the inside (a sand bottom, rippled into bars), never deeper than the data.
+   float bars=(shF(shP*vec2(.02,.035))-.5)*1.4;
+   float dep=max(.02,min(shD+.15,shOpt.x*shT*(1.+bars*.5)+.1));
+   // The refracted view ray down to the bed, and the sun's path down (Kelingking underLight).
+   vec3 V=normalize(cameraPosition-shW);vec3 R=refract(-V,vec3(0,1,0),1./1.333);float down=max(-R.y,.02);
+   float tRay=min(dep/down,60.),muS=.85;
+   // Sand stirred up inside the break (milky turquoise), in drifting clouds.
+   float churn=shOpt.y*smoothstep(70.,8.,shT)*(.4+.9*shF(shP*.025+vec2(0.,1.3)));
+   vec3 a=shAbsorb+churn*shSedAbs,bb=shBack+churn*shOpt.w,K=a+bb;
+   vec3 Td=exp(-K*dep/muS),Tv=exp(-K*tRay);
+   // Reef and weed patches on the bed further out.
+   float reef=smoothstep(.5,.66,shF(shP*.012+4.))*smoothstep(22.,40.,shT);
+   vec3 bed=mix(shSand,shReef,reef)*(.85+.3*shN(shP*.3));
+   vec3 column=shOpt.z*bb/K;                      // deep-water reflectance
+   vec3 alb=bed*Td*Tv+column*(1.-Tv*Td);
+   // Water-leaving light under the day's sun and sky, and the sky the surface reflects (Schlick).
+   float fr=.02+.98*pow(1.-max(V.y,0.),5.);
+   vec3 target=mix(alb,vec3(.42,.58,.78),fr);
+   // The game's open sea seen the same way: what the screen blend adds onto.
+   vec3 sea=mix(vec3(.02,.13,.32),vec3(.42,.58,.78),fr);
+   vec3 add=clamp((target-sea)/max(1.-sea,.05),0.,1.);
+   shA=(1.-smoothstep(.55,.95,1.-dot(Td*Tv,vec3(.1,.5,.4))))*smoothstep(-1.5,.5,shT)*(1.-smoothstep(80.,105.,shT));
+   diffuseColor=vec4(add*shA,1.);`);
  };
- m.customProgramCacheKey=()=>'shore-shallows-v2';
+ m.customProgramCacheKey=()=>'shore-shallows-optics-v2';
  const mesh=new THREE.Mesh(g,m);mesh.name='Shore shallows';mesh.frustumCulled=false;mesh.renderOrder=3;
  return mesh;
 }

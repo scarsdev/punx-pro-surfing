@@ -19,8 +19,8 @@ export function growPlant(species:GrownSpecies,seed:number,lod=1):GrownModel{
 }
 
 let atlas:THREE.Texture|undefined;
-/** A material for grown plants (the leaf atlas is shared and never disposed). */
-export function grownPlantMaterial(){
+/** A material for grown plants (the leaf atlas is shared and never disposed). lift: leaf brightness; through: light through the leaves. */
+export function grownPlantMaterial({lift=1.7,through=1}:{lift?:number;through?:number}={}){
  const m=new THREE.MeshStandardMaterial({map:atlas??=leafAtlas(),side:THREE.DoubleSide,roughness:.72});
  m.onBeforeCompile=shader=>{
   shader.vertexShader='attribute vec4 aColor;attribute vec4 aLeaf;varying vec4 kpColor;varying vec4 kpLeaf;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n kpColor=aColor;kpLeaf=aLeaf;');
@@ -29,9 +29,9 @@ export function grownPlantMaterial(){
    vec3 kpAlb=kpColor.rgb*kpColor.rgb;float kind=floor(kpLeaf.x*255.+.5),cell=floor(kpLeaf.z*255.+.5);
    if(kind==1.){vec4 t=texture2D(map,leafAtlasUv(vMapUv,cell));if(t.a<.45)discard;kpAlb*=t.rgb;}
    // Real leaves are dark (~0.1 albedo); lifted for this renderer's light.
-   diffuseColor.rgb*=kpAlb*(kind==0.?1.:1.7)*(.75+.5*kpLeaf.y);`)
-   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(floor(kpLeaf.x*255.+.5)>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.22,.26,.12)*kpColor.a; // light through the leaf');
+   diffuseColor.rgb*=kpAlb*(kind==0.?1.:${lift.toFixed(2)})*(.75+.5*kpLeaf.y);`)
+   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n if(floor(kpLeaf.x*255.+.5)>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.22,.26,.12)*${through.toFixed(2)}*kpColor.a; // light through the leaf`);
  };
- m.customProgramCacheKey=()=>'kelingking-plant-v1';
+ m.customProgramCacheKey=()=>`kelingking-plant-v2-${lift}-${through}`;
  return m;
 }

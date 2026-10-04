@@ -35,6 +35,8 @@ export interface RealCoastLook {
  crown:number;
  /** A cobble beach: a scanned pebble texture (colour + normal/height) over the sand up to `top` m, `scale` m per tile, tinted. */
  cobbles?:{tex:string;scale:number;top:number;tint:number};
+ /** The shallows' optics: sand and reef colour (linear albedo hex), bottom slope (m depth per m out), sand stirred up inside. */
+ shallows?:import('./shore-water').ShallowsLook;
  /** Aerial perspective density (1/m at sea level); humid tropical air is thick. */
  haze?:number;
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
@@ -59,7 +61,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Pipeline ('Ehukai): golden sand, lava rock, North Shore homes under palms,
  // ironwoods and monkeypods, the Pupukea ridge forest behind.
  pipeline:{shore:{runup:1.5,swashT:3,period:12,breaker:1.9},sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x557038,canopy:.8,features:'pipeline',haze:1/6500,
+  sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x4a6432,canopy:.8,features:'pipeline',haze:1/6500,shallows:{sand:0xe4dccb,reef:0x2a3428,slope:.05,churn:.6},
   // Pupukea ridge: dense forest, grey-green in the humid air.
   jungle:{band:[700,4800],x:[-3600,5400],spacing:24,radius:[14,20],colors:[0x22381e,0x263e20,0x2c4424,0x20341c,0x30482a]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
@@ -234,7 +236,7 @@ export function plantJungle(data:RealCoastHeights,look:RealCoastLook,seed=9){
 export function lightPalmGeometry(){
  const trunk=new THREE.CylinderGeometry(.012,.02,1,5,3,true);trunk.translate(0,.5,0);
  const tp=trunk.attributes.position;for(let i=0;i<tp.count;i++){const y=tp.getY(i);tp.setX(i,tp.getX(i)+.06*y*y);}
- const pos:number[]=[],col:number[]=[],trunkCol=[.42,.35,.27],leaf=[.19,.34,.13];
+ const pos:number[]=[],col:number[]=[],trunkCol=[.42,.35,.27],leaf=[.11,.22,.08];
  for(let i=0;i<tp.count;i++){pos.push(tp.getX(i),tp.getY(i),tp.getZ(i));}
  const trunkIdx=trunk.index!.array;const tri:number[]=Array.from(trunkIdx);
  for(let i=0;i<tp.count;i++)col.push(...trunkCol);
@@ -493,7 +495,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
-   root.add(buildShallows(data,cols),buildSwashSheet(data,cols,shore));
+   root.add(buildShallows(data,cols,look.shallows),buildSwashSheet(data,cols,shore));
    if(shoreLook.breaker>0)root.add(buildShorebreak(cols,shore,shoreLook.breaker));
    for(const o of root.children.slice(-3))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);}
   }
