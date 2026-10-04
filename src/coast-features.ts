@@ -209,7 +209,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-60||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
   const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
-  if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<26))continue; // (the landmark stands clear)
+  if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
@@ -218,11 +218,11 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  if(P.strand){const hr=mulberry(P.seed+404),st=P.strand,add=(sp:Species,p:Plant)=>(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(p);
   for(let x=st.x[0];x<st.x[1];x+=st.step){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
    const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
-   for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road')continue;
+   for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road'||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue;
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
     add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
   }}
- for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8)continue;const sp=P.mappedTree;(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
+ for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8||marks.some(m=>Math.hypot(x-m.x,z-m.z)<34))continue;const sp=P.mappedTree;(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=P.toon;
  if(ctx.style==='real'){
   // Realistic: card foliage (textured leaf clusters), three variants per species.

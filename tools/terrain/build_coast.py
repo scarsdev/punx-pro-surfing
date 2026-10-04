@@ -87,6 +87,23 @@ def osm_coast(path,lat0,lon0):
    pts=[((q['lon']-lon0)*mlon,(q['lat']-lat0)*mlat) for q in g]
    segs+=[(pts[i],pts[i+1]) for i in range(len(pts)-1)]
  return segs
+def beach_mask(path,lat0,lon0,e,n,grow=24.):
+ # Cells inside the mapped beaches and sand (natural=beach/sand), grown by `grow` m: where a real coast
+ # has a beach profile. Rasterised at 4 m in (E,N) and sampled at the grid's cells.
+ from PIL import ImageDraw
+ mlat=111320.;mlon=111320.*math.cos(math.radians(lat0));polys=[]
+ for el in json.load(open(path))['elements']:
+  if el.get('tags',{}).get('natural') not in ('beach','sand'):continue
+  geoms=[el['geometry']] if 'geometry' in el else [m['geometry'] for m in el.get('members',[]) if 'geometry' in m]
+  for g in geoms:polys.append([((q['lon']-lon0)*mlon,(q['lat']-lat0)*mlat) for q in g])
+ e0,e1,n0,n1=float(e.min())-50,float(e.max())+50,float(n.min())-50,float(n.max())+50;r=4.
+ W,H=int((e1-e0)/r)+1,int((n1-n0)/r)+1;img=Image.new('L',(W,H),0);dr=ImageDraw.Draw(img)
+ for poly in polys:
+  if len(poly)>=3:dr.polygon([((x-e0)/r,(y-n0)/r) for x,y in poly],fill=255)
+ m=np.array(img)>0
+ for _ in range(int(grow/r)):m=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1)
+ i=np.clip(((e-e0)/r).astype(int),0,W-1);j=np.clip(((n-n0)/r).astype(int),0,H-1)
+ return m[j,i]
 def coast_side(segs,E,N):
  # Signed distance to the OSM coastline: >0 on the land side (left of the way).
  best=np.full(E.shape,1e9);sign=np.ones(E.shape)
@@ -171,7 +188,12 @@ def main(bid,dem_root,out,osm_path=None):
   sdg=np.where(inside,sdg,np.where(sea,-1e6,1e6));Hdem=Hl
   # Land rises from the mapped waterline; the sea side drops away.
   # A real beach profile from the mapped waterline: ~1:16 to the berm, never a bluff.
-  Hl=np.where(sea,Hl,np.clip(Hl,np.minimum(.4+sdg*.04,2.5),.4+sdg*.065+np.maximum(sdg-60,0)*.2))
+  lo=np.minimum(.4+sdg*.04,2.5)
+  if B.get('relief'):
+   # A rocky coast (Point Danger's cliffs, Waimea's lava point) keeps its height to the water; the
+   # gentle beach profile only on the mapped beaches.
+   bm=beach_mask(osm_path,lat0,lon0,e,n);Hl=np.where(sea,Hl,np.where(bm,np.clip(Hl,lo,.4+sdg*.065+np.maximum(sdg-60,0)*.2),np.maximum(Hl,lo)))
+  else:Hl=np.where(sea,Hl,np.clip(Hl,lo,.4+sdg*.065+np.maximum(sdg-60,0)*.2))
   Hl=np.where(sea&(Hl>-.5),-.5-np.minimum(-sdg,40)*.06,Hl)
   # The mapped coast sits on a low coastal plain: no DEM cliffs within ~600 m of it.
   if not B.get('relief'):Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
