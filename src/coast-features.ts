@@ -217,9 +217,9 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // hip/gable roofs, upper balconies facing the surf, a few flat-roofed modern
   // ones. Lowers / San Clemente: stucco under clay tile.
   const sets:[HouseSpec[],HouseStyle][]=ctx.profile==='pipeline'?[
-   [houses.filter((_,i)=>i%4!==0),{wall:'distressed_painted_planks',roof:'grey_roof_01',roofScale:2.6,wallScale:2.4,pitch:.22,siding:true}],
-   [houses.filter((_,i)=>i%4===0),{wall:'painted_plaster_wall',roof:'grey_roof_01',roofScale:3,wallScale:3,pitch:0}]]
-   :[[houses,{wall:'painted_plaster_wall',roof:'clay_roof_tiles',roofScale:2,wallScale:3,pitch:.28}]];
+   [houses.filter((_,i)=>i%4!==0),{wall:'weathered_plank_siding',roof:'grey_roof_01',roofScale:2.6,wallScale:1.57,pitch:.22,door:'wooden_panels'}],
+   [houses.filter((_,i)=>i%4===0),{wall:'painted_plaster_wall',roof:'grey_roof_01',roofScale:3,wallScale:3,pitch:0,door:'wooden_panels'}]]
+   :[[houses,{wall:'painted_plaster_wall',roof:'clay_roof_tiles',roofScale:2,wallScale:3,pitch:.28,door:'wooden_panels'}]];
   for(const [list,style] of sets){const hg=buildHouses(list,ctx.tex,style,ctx.geometries,ctx.materials);hg.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'house-'+o.name);});group.add(hg);}
  }
  ink(inst(box,wallMat,walls,'Buildings (OSM footprints)'),.012);

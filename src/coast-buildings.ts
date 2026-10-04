@@ -11,8 +11,10 @@ import * as THREE from 'three';
  * Per-instance colour is the paint; the coast's light (coast-light.ts) adds the shadows.
  */
 export interface HouseSpec {x:number;z:number;base:number;w:number;d:number;h:number;angle:number;wall:number;roof:number;lanai:boolean}
-/** pitch 0 = modern flat roof (slab with deep eaves). siding: painted lap boards instead of the wall scan. */
-export interface HouseStyle {wall:string;roof:string;roofScale:number;wallScale:number;pitch:number;siding?:boolean}
+/** pitch 0 = modern flat roof (slab with deep eaves). */
+export interface HouseStyle {wall:string;roof:string;roofScale:number;wallScale:number;pitch:number;
+ /** A photographed door texture (panelled) for the front and garage doors. */
+ door?:string}
 
 /** Unit gable roof: ridge along x, spans z in [-.5,.5], eaves overhang, height 1 at the ridge. */
 export function gableRoof(){
@@ -45,69 +47,106 @@ const NORM=`#include <map_fragment>
    { vec3 avg=textureLod(map,vMapUv,12.).rgb;diffuseColor.rgb=diffuseColor.rgb/max(sampledDiffuseColor.rgb,1e-3)*mix(sampledDiffuseColor.rgb,sampledDiffuseColor.rgb/max(avg,.05)*.8,.85); }
    #endif`;
 
-/** Walls: lap siding or plaster, with windows, doors, trim, and shade under the eaves. */
+/** Walls: a photographed cladding (plank siding or plaster, Poly Haven CC0) in the house's paint, with
+ * windows that have depth (the reveal's shadow, the sky in the glass, louvred jalousies, curtains),
+ * photographed panel doors and garage doors on the street side, dirt runs under the sills, and shade
+ * under the eaves and at the ground. */
 export function wallMaterial(tex:Tex,style:HouseStyle){
- const siding=!!style.siding;
- const m=siding?new THREE.MeshStandardMaterial({roughness:.82,color:0xffffff}):new THREE.MeshStandardMaterial({map:tex(style.wall+'_diff'),normalMap:tex(style.wall+'_nor'),roughnessMap:tex(style.wall+'_rough'),roughness:1,color:0xffffff});
+ const m=new THREE.MeshStandardMaterial({map:tex(style.wall+'_diff'),normalMap:tex(style.wall+'_nor'),roughnessMap:tex(style.wall+'_rough'),roughness:1,color:0xffffff,normalScale:new THREE.Vector2(1.2,1.2)});
  m.userData.coastEnv=.55;
+ const door=style.door?tex(style.door+'_diff'):undefined;
  m.onBeforeCompile=shader=>{
+  if(door)shader.uniforms.tDoor={value:door};
   shader.vertexShader='varying vec3 hsP,hsN,hsS;varying float hsSeed;\n'+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
    ${SCALE_GLSL} hsP=position*hsScale;hsN=normal;hsS=hsScale;${SEED_GLSL}
-   #ifdef USE_MAP
    vec2 wuv=abs(normal.x)>.5?vec2(hsP.z,hsP.y):vec2(hsP.x,hsP.y);
-   vMapUv=wuv/${style.wallScale.toFixed(2)};vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;
-   #endif`);
+   // Each house's cladding starts at its own offset (no two walls repeat the same boards).
+   vMapUv=(wuv+hsSeed*vec2(7.3,3.1))/${style.wallScale.toFixed(2)};vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;`);
   shader.fragmentShader=`varying vec3 hsP,hsN,hsS;varying float hsSeed;
+${door?'uniform sampler2D tDoor;':''}
 float hsHash(float n){return fract(sin(n*91.7+hsSeed*317.)*43758.5453);}
-float hsWin,hsGlass,hsBoard;
+float hsN1(float x){float i=floor(x),f=fract(x);return mix(hsHash(i),hsHash(i+1.),f*f*(3.-2.*f));}
+float hsWin,hsGlass,hsDoor;
 `+shader.fragmentShader.replace('#include <map_fragment>',NORM).replace('#include <color_fragment>',`#include <color_fragment>
-   hsWin=0.;hsGlass=0.;hsBoard=1.;
+   hsWin=0.;hsGlass=0.;hsDoor=0.;
    if(abs(hsN.y)<.5){
     float along=abs(hsN.x)>.5?hsP.z:hsP.x;float span=abs(hsN.x)>.5?hsS.z:hsS.x;
     float px=max(fwidth(along),fwidth(hsP.y));
-    ${siding?`// Lap siding: 20 cm boards, the shadow line under each lap, faint board-to-board paint variation.
-    { float bh=.2,v=hsP.y/bh,f=fract(v);float sh=smoothstep(.0,.09+px/bh,f);
-      float far=smoothstep(.02,.08,px);
-      hsBoard=mix(mix(.6,1.,sh)*(.97+.03*f),.9,far);
-      diffuseColor.rgb*=hsBoard*(.97+.04*hsHash(floor(v)+floor((along+span)*.25)*13.)); }`:''}
+    // Paint ages unevenly: broad tonal drift across the wall.
+    diffuseColor.rgb*=.95+.08*hsN1(along*.35+hsSeed*20.)*hsN1(hsP.y*.5+3.);
+    // The wall's facing in view space, for the glass's Fresnel.
+    vec3 vN=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));float vFace=abs(dot(vN,normalize(vViewPosition)));
     // Windows: each house its own bay width and window height; the sea side has sliding doors below.
     float bay=mix(2.6,3.6,hsSeed),fl=3.05;
     float bi=floor((along+span*.5)/bay);vec2 cell=vec2(fract((along+span*.5)/bay),fract((hsP.y-.35)/fl));float storey=floor((hsP.y-.35)/fl);
     bool inWall=storey>=0.&&hsP.y<hsS.y-.45&&abs(along)<span*.5-.6;
-    bool sea=hsN.z< -.5;bool slider=sea&&storey<.5;
+    bool sea=hsN.z< -.5,street=hsN.z>.5;bool slider=sea&&storey<.5;
     float wx=slider?.08:mix(.18,.3,hsHash(bi+storey*7.));
     float y0=slider?.02:mix(.22,.3,hsSeed),y1=slider?.8:mix(.74,.82,hsSeed);
-    bool skip=!sea&&hsHash(bi*3.1+storey)<.25;
+    // Street side, ground floor: the front door and (on some houses) a garage door take the bays.
+    float doorX=span*.5-1.4-hsSeed*1.2,gW=2.6,gX=-span*.5+.9+gW*.5;bool garage=hsSeed>.45&&span>9.;
+    bool doorZone=street&&storey<.5&&(abs(along-doorX)<1.1||garage&&abs(along-gX)<gW*.5+.5);
+    bool skip=!sea&&hsHash(bi*3.1+storey)<.25||doorZone;
     float cpx=max(fwidth(along)/bay,fwidth(hsP.y)/fl);
     float fr=smoothstep(wx-cpx,wx+cpx,cell.x)*smoothstep(1.-wx+cpx,1.-wx-cpx,cell.x)*smoothstep(y0-cpx,y0+cpx,cell.y)*smoothstep(y1+cpx,y1-cpx,cell.y);
     float t=.03;
     float gl=smoothstep(wx+t-cpx,wx+t+cpx,cell.x)*smoothstep(1.-wx-t+cpx,1.-wx-t-cpx,cell.x)*smoothstep(y0+t-cpx,y0+t+cpx,cell.y)*smoothstep(y1-t+cpx,y1-t-cpx,cell.y);
-    // Mullions: one upright (sliders: two panes), and a transom on tall windows.
-    float mw=.012+cpx;gl*=smoothstep(mw*.5,mw,abs(cell.x-.5));
-    if(!slider)gl*=smoothstep(mw*.5,mw,abs(cell.y-mix(y0,y1,.62)));
-    // The sill: a narrow shadowed ledge under the window.
-    float sill=(1.-smoothstep(.0,.012+cpx,abs(cell.y-y0+.015)))*step(wx-.02,cell.x)*step(cell.x,1.-wx+.02);
+    float mw=.012+cpx;float glPane=gl*smoothstep(mw*.5,mw,abs(cell.x-.5));
+    if(!slider)glPane*=smoothstep(mw*.5,mw,abs(cell.y-mix(y0,y1,.62)));
+    float sill=(1.-smoothstep(.0,.014+cpx,abs(cell.y-y0+.016)))*step(wx-.025,cell.x)*step(cell.x,1.-wx+.025);
     if(inWall&&!skip){
-     vec3 frameC=vec3(.92,.92,.89);
+     vec3 frameC=vec3(.9,.9,.87);
+     // The window's own coordinates inside the frame (0..1) and its size in metres.
+     vec2 wq=vec2((cell.x-wx-t)/(1.-2.*(wx+t)),(cell.y-y0-t)/(y1-y0-2.*t));vec2 wm=vec2((1.-2.*(wx+t))*bay,(y1-y0-2.*t)*fl);
+     // Behind the glass: a dim room, or curtains (cream, white, faded blue) part drawn.
+     float room=hsHash(bi*5.3+storey*2.);
+     vec3 inside=mix(vec3(.03,.032,.035),vec3(.1,.09,.08),.3+.5*wq.y);
+     if(room<.4){float drawn=step(abs(wq.x-.5),mix(.15,.42,hsHash(bi+9.)));vec3 cloth=room<.13?vec3(.78,.76,.7):room<.27?vec3(.62,.66,.68):vec3(.7,.62,.5);inside=mix(cloth*(.7+.3*sin(wq.x*wm.x*22.)*.5+.15),inside,drawn);}
+     // Hawaiian jalousies on some houses: louvred glass slats, each catching the sky on its top edge.
+     bool jal=!slider&&fract(hsSeed*11.3)<.38;
+     float slat=jal?fract(wq.y*wm.y/.11):0.;
+     // The sky in the glass (Fresnel), brighter at the top; the reveal's shadow along the top and one side.
+     float fres=.04+.96*pow(1.-vFace,5.);
+     // What the glass mirrors: the sky above a dark band of trees and the houses opposite, the
+     // horizon wavering a little from pane to pane (old glass, slightly bowed).
+     float hz=.42+.08*sin(bi*2.3+storey)+.03*sin(wq.x*7.+bi);
+     vec3 refl=mix(vec3(.06,.08,.06),mix(vec3(.62,.72,.82),vec3(.36,.5,.66),smoothstep(hz,1.,wq.y)),smoothstep(hz-.03,hz+.03,wq.y));
+     vec3 glass=inside*(1.-fres)+refl*mix(.22,.9,fres)*(jal?mix(.6,1.4,smoothstep(.55,.95,slat)):1.);
+     float reveal=1.-.6*(smoothstep(.86,1.,wq.y)+smoothstep(.12,0.,wq.x)*.6)*(1.-smoothstep(.15,.4,cpx*8.));
+     if(jal)glass*=mix(.75,1.,smoothstep(.0,.2,slat));
      diffuseColor.rgb=mix(diffuseColor.rgb,frameC,fr);diffuseColor.rgb*=1.-.45*sill*(1.-fr);
-     // Glass: dark (the room behind), darker below a drawn blind on some, lit by the sky's reflection.
-     float blind=hsHash(bi*5.3+storey*2.)<.35?smoothstep(.62,.6,cell.y):0.;
-     vec3 room=mix(vec3(.035,.04,.045),vec3(.12,.11,.1),.35+.4*cell.y);room=mix(room,vec3(.7,.68,.6),blind*.6);
-     diffuseColor.rgb=mix(diffuseColor.rgb,room,gl);hsGlass=gl;hsWin=fr;
+     diffuseColor.rgb=mix(diffuseColor.rgb,glass*reveal,glPane);hsGlass=glPane;hsWin=fr;
     }
+    // Dirt run-off below each window, fading down the wall.
+    if(inWall&&!skip&&cell.x>wx&&cell.x<1.-wx){float below=y0-cell.y;diffuseColor.rgb*=1.-.12*smoothstep(0.,.02,below)*(1.-smoothstep(.02,.22,below))*(.6+.4*hsN1(along*9.));}
+    ${door?`// Doors: the photographed panel door, painted, in its frame.
+    // (Both door lookups for every wall pixel: a mip-mapped lookup inside a per-pixel branch has no
+    // defined derivatives.)
+    float dW=.95,dH=2.1;vec2 dq=vec2((along-doorX)/dW+.5,hsP.y/dH);
+    float dLum=dot(texture2D(tDoor,vec2(dq.x*.5+.25,dq.y)).rgb,vec3(.2126,.7152,.0722)),gLum=dot(texture2D(tDoor,vec2((along-gX)/gW+.5,hsP.y/2.15)).rgb,vec3(.2126,.7152,.0722));
+    if(street&&hsP.y<2.25){
+     float inDoor=step(0.,dq.x)*step(dq.x,1.)*step(dq.y,1.);
+     float inGar=garage?step(abs(along-gX),gW*.5)*step(hsP.y,2.15):0.;
+     vec3 paintC=hsSeed<.3?vec3(.86,.86,.82):hsSeed<.6?vec3(.3,.2,.13):vec3(.18,.26,.3);
+     // The photo's light and shade only (its mean luminance is .03): the colour is the paint's.
+     if(inDoor>.5){diffuseColor.rgb=paintC*clamp(dLum/.03,.25,1.8);hsDoor=1.;}
+     else if(inGar>.5){diffuseColor.rgb=vec3(.86,.86,.83)*clamp(gLum/.03,.25,1.6);hsDoor=1.;}
+     // Door and garage casings.
+     float cas=max(step(abs(along-doorX),dW*.5+.1)*step(dW*.5,abs(along-doorX))*step(hsP.y,dH+.1),step(dH,hsP.y)*step(hsP.y,dH+.1)*step(abs(along-doorX),dW*.5+.1));
+     if(garage)cas=max(cas,step(abs(along-gX),gW*.5+.12)*step(gW*.5,abs(along-gX))*step(hsP.y,2.27)+step(2.15,hsP.y)*step(abs(along-gX),gW*.5+.12));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.9,.87),clamp(cas,0.,1.));
+    }`:`float mid=abs(along)/max(span,1.);if(street&&mid<.05&&hsP.y<2.15&&hsP.y>.05)diffuseColor.rgb=mix(vec3(.28,.19,.12),vec3(.18,.24,.26),step(.5,hsSeed));`}
     // Corner boards and the fascia line.
-    {float trim=max(smoothstep(span*.5-.12-px,span*.5-.12+px,abs(along)),smoothstep(hsS.y-.2-px,hsS.y-.2+px,hsP.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.92,.89),trim*mix(1.,.5,smoothstep(.1,.4,px)));}
-    // Front door on the street side, ground floor.
-    float mid=abs(along)/max(span,1.);if(hsN.z>.5&&mid<.05&&hsP.y<2.15&&hsP.y>.05)diffuseColor.rgb=mix(vec3(.28,.19,.12),vec3(.18,.24,.26),step(.5,hsSeed));
-    // Shade: under the eaves (the overhang hides the sky), and the ground's contact.
+    {float trim=max(smoothstep(span*.5-.12-px,span*.5-.12+px,abs(along)),smoothstep(hsS.y-.2-px,hsS.y-.2+px,hsP.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.9,.87),trim*mix(1.,.5,smoothstep(.1,.4,px)));}
+    // Shade: under the eaves (the overhang hides the sky), and the ground's contact and splash.
     diffuseColor.rgb*=mix(.62,1.,smoothstep(.0,.45,hsP.y))*mix(1.,.72,smoothstep(hsS.y-1.1,hsS.y-.1,hsP.y));
    }`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   roughnessFactor=mix(roughnessFactor,.04,hsGlass);`)
+   roughnessFactor=mix(roughnessFactor,.05,hsGlass);roughnessFactor=mix(roughnessFactor,.55,hsDoor);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   ${siding?`// Each lap board tilts out at its foot: its face looks slightly down.
-   if(abs(hsN.y)<.5&&hsGlass<.5){vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);float f=fract(hsP.y/.2);normal=normalize(normal-up*.16*smoothstep(.1,.25,f)*(1.-smoothstep(.02,.08,max(fwidth(hsP.y),.0))));}`:''}`);
+   // Glass and the painted trim are smooth: the cladding's grain stops at the frame.
+   normal=normalize(mix(normal,nonPerturbedNormal,max(hsGlass,hsWin)));`);
  };
- m.customProgramCacheKey=()=>'house-walls-v4-'+style.wall+(siding?'-siding':'');
+ m.customProgramCacheKey=()=>'house-walls-v5-'+style.wall+(style.door??'');
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */

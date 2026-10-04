@@ -354,7 +354,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
   Object.assign(shader.uniforms,splat,shore);
   shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;rcVX=normalMatrix*vec3(1,0,0);rcVY=normalMatrix*vec3(0,1,0);rcVZ=normalMatrix*vec3(0,0,1);');
   shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tCob,tCobNH;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
-float rcCobW;vec2 rcCobUv;
+float rcCobW;vec2 rcCobUv;vec3 rcCobN;
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
 // Two scales blended by a noise mask hide the scan's repeat.
@@ -379,9 +379,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  rcCobW=0.;
  if(cobble.x>0.){
   rcCobW=(1.-smoothstep(cobble.z-.4,cobble.z+.5+m2*1.,rcP.y))*(1.-smoothstep(.3,.5,slope))*smoothstep(.1,.6,m1*.4+m2*.8+(cobble.z-rcP.y)*.6);
-  if(rcCobW>0.){rcCobUv=vec2(rcP.x,-rcP.z)/cobble.y;
-   vec3 c1=texture2D(tCob,rcCobUv).rgb,c2=texture2D(tCob,rcCobUv*.43+vec2(.31,.67)).rgb;
-   float ht=texture2D(tCobNH,rcCobUv).b;
+  // (Fetched for every pixel: a mip-mapped lookup inside a per-pixel branch has no defined derivatives.)
+  rcCobUv=vec2(rcP.x,-rcP.z)/cobble.y;
+  vec3 c1=texture2D(tCob,rcCobUv).rgb,c2=texture2D(tCob,rcCobUv*.43+vec2(.31,.67)).rgb;
+  vec4 rcNH=texture2D(tCobNH,rcCobUv);float ht=rcNH.b;rcCobN=rcNH.rgb;
+  if(rcCobW>0.){
    vec3 cob=mix(c1,c2,.3+.2*m2)*cobTint*1.5*mix(.45,1.1,smoothstep(.15,.6,ht)); // grit between the stones sits in shade
    float cwet=max(rcGloss,wet-.55); // only where the swash reaches are the stones wet
    cob=mix(cob,cob*cob*2.,cwet*.55)*mix(1.,.72,cwet); // wet stones: darker and richer
@@ -403,14 +405,17 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
 `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most\n roughnessFactor=mix(roughnessFactor,mix(.62,.18,max(rcGloss,rcWet-.55)),rcCobW);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    // Rounded stones from the scan's normals (tangent frame: x, -z, up).
-   if(rcCobW>0.){vec3 tn=texture2D(tCobNH,rcCobUv).rgb*2.-1.;tn.z=sqrt(max(1.-dot(tn.xy,tn.xy),0.));tn.xy*=1.6;
+   if(rcCobW>0.){vec3 tn=rcCobN*2.-1.;tn.z=sqrt(max(1.-dot(tn.xy,tn.xy),0.));tn.xy*=1.6;
     vec3 vn=normalize(rcVX*tn.x-rcVZ*tn.y+rcVY*tn.z);normal=normalize(mix(normal,vn,rcCobW));}
    // Wind ripples on dry sand (bump from a ridged height, screen-space derivatives).
    {float sw=(1.-smoothstep(look.x-.6,look.x+1.5,rcP.y))*smoothstep(.6,1.6,rcP.y);
     float ph=dot(rcP.xz,vec2(.83,.55))*15.7+rcNoise(rcP.xz*.11)*5.;sw*=1.-smoothstep(.4,1.2,fwidth(ph)); // fades out before it can alias
-    if(sw>0.){float hgt=pow(abs(sin(ph)),.6)*.012*sw;
-     vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
-     vec3 grad=sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2);normal=normalize(abs(det)*normal-grad);}}`);
+    // Derivatives in uniform control flow: taken inside a per-pixel branch they are undefined, and
+    // drew rows of dark dots along the line where neighbouring pixels split between the branches.
+    float hgt=pow(abs(sin(ph))+1e-4,.6)*.012*sw;
+    vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
+    vec3 grad=sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2),nb=abs(det)*normal-grad;
+    if(sw>0.&&dot(nb,nb)>1e-20)normal=normalize(nb);}`);
  });
 
  let disposedNotice=false,meta:RealCoastMeta|undefined;
