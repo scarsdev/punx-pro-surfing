@@ -47,8 +47,9 @@ export interface RealCoastLook {
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
- teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x1f3a18,canopy:1,
+ teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,features:'teahupoo',haze:1/7000,sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+  // (Forest floor under the palms: shaded olive grass and leaf litter, not open lawn.)
+  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x34421f,canopy:.55,
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
   // The hills behind are closed rainforest canopy, not open slopes.
@@ -56,7 +57,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
   crown:7,trees:{count:3000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
- jbay:{shore:{runup:1,swashT:2.6,period:11,breaker:.8},sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ jbay:{shore:{runup:1,swashT:2.6,period:11,breaker:.8},features:'jbay',sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xdcc69c,rockTint:0xb0a898,vegTint:0x5f6a40,groundTint:0x7a7d52,canopy:.45,
   town:{count:500,height:[3.5,7],width:[9,16],colors:[0xf2efe8,0xe8e4da,0xd9d2c0,0xf5f5f0],band:[60,900],x:[-800,2600]},
   crown:2.5,trees:{count:14000,palms:0,height:[1.2,2.6],width:2.4,colors:[0x5d6a3c,0x6f6f45,0x4f5e36,0x7a744c],shrub:true}},
@@ -75,7 +76,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xd2ccc4},
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -426,7 +427,12 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(style==='toon')toonTerrainColors(g,look);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
   if(haze.coastLight)mesh.onBeforeRender=(renderer,scene)=>lightFrame(renderer,scene);
-  const town=buildRealTown(data,look),allPlants=plantRealCoast(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
+  // Where the location's own layout is drawn (coast-features.ts: its buildings in the cover map, its
+  // planting in the window behind the ride), the generic town and vegetation step aside.
+  const shoreZ=(x:number)=>data.meta.shore[0]+data.meta.shore[1]*x;
+  const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-60&&z-shoreZ(x)<650;
+  const covered=(x:number,z:number)=>!!look.features&&x>COVER.x0&&x<COVER.x1&&z>COVER.z0&&z<COVER.z1;
+  const town=buildRealTown(data,look).filter(b=>!covered(b.x,b.z)),allPlants=plantRealCoast(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
@@ -452,7 +458,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,style==='toon'?c.setHex(p.color).offsetHSL(0,.35,.12):c.setHex(p.color));});
    root.add(mesh);
   }
-  const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
+  const forest=plantPalmForest(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
   if(forest.length&&impostors){
    // The coastal palm forest: impostors of the grown coconut palm.
    for(let v=0;v<2;v++)root.add(impostors.mesh(impostors.kind('palm',v,160),forest.filter((_,i)=>i%2===v).map((p,i)=>({x:p.x,y:p.y,z:p.z,h:p.h,rot:p.rot,tint:(i*.618034)%1})),'Real coastline palm forest (impostors)'));

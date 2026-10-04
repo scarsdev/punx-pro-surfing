@@ -78,7 +78,12 @@ function trunk(h:number,r0:number,r1:number,lean:number,color:number){
 const merge=(parts:THREE.BufferGeometry[])=>{const g=mergeGeometries(parts.map(p=>p.index?p.toNonIndexed():p))!;parts.forEach(p=>p.dispose());return g;};
 
 /** Unit-height card trees. Width ~ crown diameter / height. */
-export function cardTree(kind:'broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka',seed=1):THREE.BufferGeometry{
+export function cardTree(kind:'broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka'|'norfolk',seed=1):THREE.BufferGeometry{
+ // Norfolk Island pine: a straight trunk carrying flat, evenly spaced tiers of needles, widest
+ // a third of the way up, the top a narrow spire.
+ if(kind==='norfolk'){const parts:THREE.BufferGeometry[]=[trunk(.97,.018,.006,0,0x6a5444)];
+  for(let k=0;k<11;k++){const t=k/10,y=.2+t*.76,r=.03+.2*Math.sin(Math.min(1,(1-t)*1.35)*Math.PI*.5)*(1-t*.55);parts.push(crownCards('needle',0,y,0,r,.022+.01*(1-t),Math.round(10+40*r),.1+.12*r,seed+k*7,1));}
+  return merge(parts);}
  if(kind==='monkeypod')return merge([trunk(.45,.035,.02,.02,0x4a3c30),crownCards('broadleaf',0,.62,0,.85,.22,60,.55,seed),crownCards('broadleaf',.3,.55,.2,.45,.16,18,.45,seed+5)]);
  if(kind==='broadleaf')return merge([trunk(.5,.03,.018,.04,0x4e4032),crownCards('broadleaf',0,.66,0,.42,.32,50,.46,seed)]);
  if(kind==='sycamore')return merge([trunk(.55,.03,.015,.06,0xb8ad98),crownCards('broadleaf',.04,.66,0,.36,.34,44,.42,seed),crownCards('broadleaf',-.12,.52,.1,.22,.18,14,.34,seed+3)]);

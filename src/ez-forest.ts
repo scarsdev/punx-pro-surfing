@@ -11,7 +11,7 @@ import bush2 from './ez-presets/bush_2.json';
  * branching, textured bark and leaf billboards. Each species is a tuned
  * preset, grown once, normalised to unit height and shared by instancing.
  */
-export type EzSpecies='monkeypod'|'ironwood'|'sycamore'|'scrub'|'naupaka';
+export type EzSpecies='monkeypod'|'ironwood'|'sycamore'|'scrub'|'naupaka'|'norfolk';
 type Preset=typeof oakMedium;
 const clone=<T>(o:T):T=>JSON.parse(JSON.stringify(o));
 
@@ -31,6 +31,11 @@ function preset(s:EzSpecies,seed:number):Preset{
   // Casuarina: tall, nearly straight, dense drooping needle sprays.
   p.branch.gnarliness={0:0,1:.05,2:.05,3:0};p.branch.force.strength=-.008;p.branch.twist={0:0,1:0,2:0,3:0};
   Object.assign(p.leaves,{count:42,size:2.3,tint:0xd4dcc4});p.bark.tint=0x9a8a78;});
+ if(s==='norfolk')return tune(pineMedium,p=>{
+  // Norfolk Island pine: a dead-straight trunk, near-horizontal tiers of branches, needle tufts at their tips.
+  p.branch.gnarliness={0:0,1:.02,2:0,3:0};p.branch.twist={0:0,1:0,2:0,3:0};p.branch.force.strength=-.004;
+  Object.assign(p.branch,{angle:{1:97,2:30,3:60},children:{0:66,1:4,2:5},length:{0:52,1:13,2:5,3:1},start:{1:.18,2:.25,3:.3}});
+  Object.assign(p.leaves,{count:24,size:1.7,angle:28,tint:0xc4d0b4});p.bark.tint=0x9a8a7a;});
  if(s==='sycamore')return tune(ashMedium,p=>{p.branch.force.strength=-.02;Object.assign(p.leaves,{count:24,size:3.6,tint:0xd0e8b0});p.bark.tint=0xd8d0c0;});
  if(s==='naupaka')return tune(bush1,p=>{
   // Beach naupaka: low, wide, a dense mound of large leaves.

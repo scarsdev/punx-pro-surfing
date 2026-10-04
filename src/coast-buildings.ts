@@ -86,7 +86,7 @@ float hsWin,hsGlass,hsDoor;
     // Street side, ground floor: the front door and (on some houses) a garage door take the bays.
     float doorX=span*.5-1.4-hsSeed*1.2,gW=2.6,gX=-span*.5+.9+gW*.5;bool garage=hsSeed>.45&&span>9.;
     bool doorZone=street&&storey<.5&&(abs(along-doorX)<1.1||garage&&abs(along-gX)<gW*.5+.5);
-    bool skip=!sea&&hsHash(bi*3.1+storey)<.25||doorZone;
+    bool skip=!sea&&hsHash(bi*3.1+storey)<.25||doorZone||hsS.y>11.;
     float cpx=max(fwidth(along)/bay,fwidth(hsP.y)/fl);
     float fr=smoothstep(wx-cpx,wx+cpx,cell.x)*smoothstep(1.-wx+cpx,1.-wx-cpx,cell.x)*smoothstep(y0-cpx,y0+cpx,cell.y)*smoothstep(y1+cpx,y1-cpx,cell.y);
     float t=.03;
@@ -136,6 +136,21 @@ float hsWin,hsGlass,hsDoor;
      if(garage)cas=max(cas,step(abs(along-gX),gW*.5+.12)*step(gW*.5,abs(along-gX))*step(hsP.y,2.27)+step(2.15,hsP.y)*step(abs(along-gX),gW*.5+.12));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.9,.87),clamp(cas,0.,1.));
     }`:`float mid=abs(along)/max(span,1.);if(street&&mid<.05&&hsP.y<2.15&&hsP.y>.05)diffuseColor.rgb=mix(vec3(.28,.19,.12),vec3(.18,.24,.26),step(.5,hsSeed));`}
+    // Apartment towers (the tall upper volume): a balcony slab at every floor, its shadow under it,
+    // a glass balustrade and the glazing behind, slender piers between the units. The slabs are
+    // 3 m apart, so the tower reads as apartments at any distance.
+    if(hsS.y>11.){
+     // Gold Coast apartments: white concrete balcony slabs and piers, pale glass balustrades,
+     // glazing set back behind them reflecting the sky, the slab's shadow on the glass below it.
+     float tf=hsP.y/3.05,fy=fract(tf),tpx=fwidth(tf),uw=mix(4.2,6.,hsSeed),ux=fract((along+span*.5)/uw),upx=fwidth((along+span*.5)/uw);
+     float slab=1.-smoothstep(.15-tpx,.15+tpx,fy),rail=smoothstep(.15-tpx,.15+tpx,fy)*(1.-smoothstep(.45-tpx,.45+tpx,fy));
+     float pier=1.-smoothstep(.05-upx,.05+upx,min(ux,1.-ux)),shade=smoothstep(.84-tpx,.94+tpx,fy);
+     vec3 wallC=diffuseColor.rgb;
+     vec3 glazing=mix(vec3(.12,.16,.2),vec3(.44,.54,.64),.45+.35*fy);
+     vec3 tw=mix(glazing,vec3(.72,.8,.84),rail*.8);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.04,slab);tw*=1.-.35*shade*(1.-slab)*(1.-pier);
+     float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC*.9,vec3(.42,.52,.6),.32),tfar);
+     diffuseColor.rgb=mix(diffuseColor.rgb,tw,step(1.,hsP.y)*(1.-step(hsS.y-.4,hsP.y)));hsGlass=max(hsGlass,(1.-rail)*(1.-slab)*(1.-pier)*.5);
+    }
     // Corner boards and the fascia line.
     {float trim=max(smoothstep(span*.5-.12-px,span*.5-.12+px,abs(along)),smoothstep(hsS.y-.2-px,hsS.y-.2+px,hsP.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.9,.87),trim*mix(1.,.5,smoothstep(.1,.4,px)));}
     // Shade: under the eaves (the overhang hides the sky), and the ground's contact and splash.
@@ -146,7 +161,7 @@ float hsWin,hsGlass,hsDoor;
    // Glass and the painted trim are smooth: the cladding's grain stops at the frame.
    normal=normalize(mix(normal,nonPerturbedNormal,max(hsGlass,hsWin)));`);
  };
- m.customProgramCacheKey=()=>'house-walls-v5-'+style.wall+(style.door??'');
+ m.customProgramCacheKey=()=>'house-walls-v7-'+style.wall+(style.door??'');
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */
