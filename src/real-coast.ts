@@ -63,7 +63,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Pipeline ('Ehukai): golden sand, lava rock, North Shore homes under palms,
  // ironwoods and monkeypods, the Pupukea ridge forest behind.
  pipeline:{shore:{runup:1.5,swashT:3,period:12,breaker:1.9},sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x4a6432,canopy:.8,features:'pipeline',haze:1/6500,shallows:{sand:0xe4dccb,reef:0x2a3428,slope:.05,churn:.6},
+  sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x4a6432,canopy:.8,features:'pipeline',haze:1/6500,shallows:{sand:0xa4a89c,reef:0x2a3428,slope:.05,churn:.6},
   // Pupukea ridge: dense forest, grey-green in the humid air.
   jungle:{band:[600,3300],x:[-2600,4800],spacing:12,radius:[6,10],colors:[0x22381e,0x263e20,0x2c4424,0x20341c,0x30482a]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},

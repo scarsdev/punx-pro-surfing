@@ -33,6 +33,8 @@ export function createLightingUniforms(){return {
  weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
  weatherCloudA:{value:noCloudPanorama() as THREE.Texture},weatherCloudB:{value:noCloudPanorama() as THREE.Texture},weatherCloudMix:{value:0},
  skySun:{value:new THREE.Vector3()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
+ /** 1 with the realistic coast: photographic sea colour and whitewater (water.ts). */
+ realSea:{value:0},
 };}
 export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1){
  const p=lightingPresets[name];uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;uniforms.skySun.value.normalize();
@@ -131,7 +133,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader='uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
@@ -177,6 +179,21 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    float paleRim=1.-smoothstep(0.,.004,edgeDistance);
    float attached=lipActive*max(paleRim*.68,fringe*lace*.92);
    foam=max(foam,art*attached);
+   if(realSea>.5){
+    // Whitewater as broad sheets of bubbles (after Kelingking's swash foam): solid where it is
+    // thick and fresh, torn into patches with ragged edges as it thins. The pattern rides on the
+    // wave's own coordinates and averages out with the pixel's footprint, so far away it is a
+    // smooth white sheet, never speckle.
+    vec2 rsQ=(vFlow.z>.5?vec2(vFlow.x,vFlow.y*60.):waterWorld.xz)+vec2(waveTime*.06,-waveTime*.04);
+    float rsPx=length(fwidth(waterWorld));
+    float rsBig=fbm(rsQ*.12),rsMid=fbm(rsQ*.5+7.3),rsFine=noise(rsQ*2.4+3.1);
+    float rsBody=rsBig*.6+mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx))*.3+mix(.5,rsFine,1.-smoothstep(.05,.25,rsPx))*.1;
+    float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
+    float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
+    rsFoam=max(rsFoam,smoothstep(.8,.97,coverage)); // fully broken water: solid white
+    foam=max(rsFoam,art*attached);
+    cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
+   }
    if(surfaceStyle>2.5){
     foam*=1.-barrelZones.x*.92;
     foam=max(foam,barrelZones.y*(.92+.08*cells));
@@ -187,6 +204,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    vec2 q=mix(waterWorld.xz*.8+vec2(waveTime*.08,-waveTime*.11),flow*.65,foam);
    float rippleNoise=fbm(q);vec2 grad=vec2(fbm(q+vec2(.06,0.))-rippleNoise,fbm(q+vec2(0.,.06))-rippleNoise);
+   if(realSea>.5)grad*=mix(.45,1.,foam); // calmer mirror between the wavelets (no liquid-metal blobs)
    if(surfaceStyle>2.5){
     float windStrength=clamp(length(surfaceWind)/5.144,0.,1.5);
     vec2 windDir=length(surfaceWind)>.01?normalize(surfaceWind):vec2(.8,.6);
@@ -290,6 +308,36 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    float through=waveWindow*waveClarity*(1.-fresnel)*transmission;
    opticalWater=mix(opticalWater,transmitted.rgb,through);
    #endif
+   // (After the A/B body and its transmission: both water models share this realistic branch.)
+   if(realSea>.5){
+    // Open and inside water as in photographs (Kelingking's water optics): the bed seen through
+    // the water, dimmed per channel by the path down and back (red goes in a few metres, blue
+    // carries), the deep ocean's own reflectance (F bb/(a+bb): a dark navy) filling in with depth,
+    // the sky mirrored by Fresnel and the sun's glitter. The wave's rising face keeps its colour.
+    vec2 rsUV=reefUV(vec2(waterWorld.x*reefShape.z,waterWorld.z));
+    vec4 rsBedT=texture2D(reefMap,clamp(rsUV,0.,1.));
+    float rsIn=reefInside(rsUV)*reefShape.x;
+    float rsDepth=max(.2,waterWorld.y-mix(-40.,rsBedT.a*56.-40.,rsIn));
+    vec3 rsT=exp(-vec3(.304,.0645,.0485)*rsDepth*3.);
+    // Sand under water reads grey-cyan, not yellow (Kelingking's sand albedo #8f9894); reef from the map.
+    vec3 rsBedAlb=mix(vec3(.27,.31,.30),mix(vec3(.27,.31,.30),rsBedT.rgb,smoothstep(.35,.15,dot(rsBedT.rgb,vec3(.33)))),rsIn);
+    vec3 rsE=(skyCloud*2.7*max(skySun.y,0.)*weatherSun+mix(skyHorizon,skyTop,.5)*1.3)/3.14159;
+    vec3 rsBodyC=(rsBedAlb*rsT+vec3(.004,.021,.053)*(1.-rsT))*rsE;
+    // The wave's face: the deep navy at its foot, turning teal-turquoise up the face as the wall
+    // thins toward the lip and light comes through it (most with the sun behind it).
+    float rsUp=smoothstep(.6,6.,waterWorld.y)*vFlow.z;
+    float rsBack=.4+.6*max(dot(-toEye,skySun),0.);
+    float rsThin=smoothstep(.27,.34,vFlow.y)*(1.-smoothstep(.64,.73,vFlow.y));
+    vec3 rsFace=mix(vec3(.0045,.024,.06),vec3(.02,.15,.17)*rsBack,smoothstep(.15,1.,rsUp)*.8+rsThin*lipActive*.35)*rsE*3.;
+    vec3 rsBody=mix(rsBodyC,rsFace,smoothstep(0.,.25,rsUp));
+    vec3 rsR=reflect(-toEye,worldNormal);rsR.y=abs(rsR.y);
+    vec3 rsSea=mix(rsBody,skyRadiance(rsR),fresnel);
+    rsSea+=skyCloud*pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),180.)*.5*weatherSun;
+    opticalWater=rsSea;
+    #ifdef USE_TRANSMISSION
+    opticalWater=mix(opticalWater,transmitted.rgb,through);
+    #endif
+   }
    // Skeleton Bay: optically thick suspended sand. Apply after either water
    // model and its clear-lip transmission, before the separate white foam.
    // Keep sky reflections and small sun glints; only the water body is muddy.
@@ -341,12 +389,14 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    }
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
+   // Realistic: bubbles scatter the whole sky and sun, a soft white; thin foam lets the water through.
+   if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*weatherSun+.16*cells)*mix(vec3(1.),foamTint,.12);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);
   if(experiment)addClearwaterOptics(shader,experiment);
   if(experiment&&distant)addOpenOcean(shader,distant);
  };
- material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v2':experiment?'water-clearwater-sediment-v6':'water-five-sediment-v3';
+ material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v3':experiment?'water-clearwater-sediment-v7':'water-five-sediment-v4';
  return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
 }

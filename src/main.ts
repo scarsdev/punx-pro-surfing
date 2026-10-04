@@ -2847,6 +2847,7 @@ function frame(now:number){
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
+ lighting.realSea.value=breakEnvironment.scenery==='real'&&breakEnvironment.realStatus==='ready'?1:0; // photographic sea with the realistic coast
  const oceanDetailStart=performance.now();openOcean.prepare(time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
  const distantStatus=byId('distant-ocean-status'),distantDetail=openOcean.diagnostics;
  setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model!=='b'?'Spectral preview needs water model B':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));

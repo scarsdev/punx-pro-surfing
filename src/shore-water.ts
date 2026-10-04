@@ -195,7 +195,7 @@ export function shoreXs(from:number,to:number){const xs:number[]=[];for(let x=fr
  * into the game's sea where the water is too deep for the bed to show. */
 export interface ShallowsLook {sand:number;reef:number;slope:number;churn:number}
 const OPTICS={absorb:new THREE.Vector3(.30,.06,.04),backscatter:new THREE.Vector3(.004,.0045,.0085),gordonF:.3,sedAbsorb:new THREE.Vector3(.02,.04,.08),sedBack:.1};
-export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],look:ShallowsLook={sand:0xc8b088,reef:0x2a3a2c,slope:.045,churn:.5},width=110,rows=40){
+export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],look:ShallowsLook={sand:0x8f9894,reef:0x2a3a2c,slope:.045,churn:.5},width=110,rows=40){
  const n=cols.length,pos=new Float32Array(n*rows*3),depth=new Float32Array(n*rows),dist=new Float32Array(n*rows),idx:number[]=[];
  const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
  cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.5)*width-1.5;
@@ -233,9 +233,9 @@ float shA;
    vec3 alb=bed*Td*Tv+column*(1.-Tv*Td);
    // Water-leaving light under the day's sun and sky, and the sky the surface reflects (Schlick).
    float fr=.02+.98*pow(1.-max(V.y,0.),5.);
-   vec3 target=mix(alb,vec3(.42,.58,.78),fr);
-   // The game's open sea seen the same way: what the screen blend adds onto.
-   vec3 sea=mix(vec3(.02,.13,.32),vec3(.42,.58,.78),fr);
+   vec3 target=mix(alb*1.05,vec3(.42,.58,.78),fr);
+   // The sea under it (water.ts, realistic): the deep ocean's reflectance under the same light.
+   vec3 sea=mix(vec3(.0045,.023,.058),vec3(.42,.58,.78),fr);
    vec3 add=clamp((target-sea)/max(1.-sea,.05),0.,1.);
    shA=(1.-smoothstep(.55,.95,1.-dot(Td*Tv,vec3(.1,.5,.4))))*smoothstep(-1.5,.5,shT)*(1.-smoothstep(80.,105.,shT));
    diffuseColor=vec4(add*shA,1.);`);
