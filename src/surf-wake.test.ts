@@ -4,7 +4,7 @@ import {defaults} from './wave';
 import {faceContact} from './surf-contact';
 import {Vector3,Quaternion,Matrix4,Points,Mesh,type BufferGeometry,type InstancedBufferGeometry,type ShaderMaterial} from 'three';
 import {BOARD} from './surf-board';
-import {createSurfWake,setLegacySpray} from './surf-wake';
+import {createSurfWake,setLegacySpray,WAKE_RIBBON_ROWS} from './surf-wake';
 // These cover the path-derived droplets, now replaced in play by surf-carve-spray.ts.
 setLegacySpray(true);
 import {createAerialSplash} from './surf-aerial-effects';
@@ -25,7 +25,7 @@ test('wake is finite, pooled, repeatable on pause and cleared with ride mode',()
  const wake=createSurfWake(),m=startCarvingTest(26,defaults);
  for(let i=0;i<648;i++)stepSurf(m,carvingTestRail(m.age),SURF_STEP,26+m.age,defaults);
  wake.update(m,26+m.age,defaults);const data=Array.from(wake.mesh.geometry.attributes.position.array),spray=Array.from(drops(wake).geometry.attributes.position.array);
- assert.ok(data.every(Number.isFinite));assert.equal(wake.mesh.geometry.drawRange.count,(m.path.length-1)*6);
+ assert.ok(data.every(Number.isFinite));assert.equal(wake.mesh.geometry.drawRange.count,(m.path.length-1)*WAKE_RIBBON_ROWS*6);
  wake.update(m,26+m.age,defaults);assert.deepEqual(Array.from(wake.mesh.geometry.attributes.position.array),data);assert.deepEqual(Array.from(drops(wake).geometry.attributes.position.array),spray);
  const alpha=Array.from(wake.mesh.geometry.attributes.strength.array);assert.ok(alpha.some(a=>a>0));assert.ok(alpha.every(a=>a>=0&&a<=1));
  assert.equal(alpha[0],0,'History starts with a faded end cap');assert.equal(wake.mesh.material.allowOverride,false);assert.equal(drops(wake).material.allowOverride,false);
@@ -72,8 +72,9 @@ test('launch/landing water bursts use soft droplets, pause exactly and do not re
 test('landing starts a separate foam strip instead of spanning a flight',()=>{
  const wake=createSurfWake(),m=fixture();m.path[4].age+=1;m.path[5].age+=1;m.path[6].age+=1;m.age+=1;
  wake.update(m,27.45,defaults);const g=wake.mesh.geometry;
- assert.equal(g.drawRange.count,30);
- for(let i=0;i<g.drawRange.count;i+=3){const vertices=[0,1,2].map(j=>Math.floor(g.index!.getX(i+j)/2));assert(!(vertices.includes(3)&&vertices.includes(4)));}wake.dispose();
+ assert.equal(g.drawRange.count,5*WAKE_RIBBON_ROWS*6);
+ // (Rows: the curve through stations 0-3 ends on row 3*R; the landing's strip starts on the next.)
+ for(let i=0;i<g.drawRange.count;i+=3){const vertices=[0,1,2].map(j=>Math.floor(g.index!.getX(i+j)/2));assert(!(vertices.includes(3*WAKE_RIBBON_ROWS)&&vertices.includes(3*WAKE_RIBBON_ROWS+1)));}wake.dispose();
 });
 test('tail spray stays at the rear rail without a foam strip beneath the board',()=>{
  const wake=createSurfWake(),m=fixture();m.x=33;m.u=.22;
@@ -100,7 +101,7 @@ test('loaded face turns form a connected wake that expands with projection; trim
  for(let i=0;i<m.path.length;i++)if(alpha[i*bands]>.05){const root=new Vector3().fromBufferAttribute(g.attributes.position,i*bands);heights[i]=Math.max(...Array.from({length:bands-1},(_,band)=>new Vector3().fromBufferAttribute(g.attributes.position,i*bands+band+1).distanceTo(root)));assert(alpha[i*bands+bands-1]>.001,'the curling outer lip remains feathered but visible instead of vanishing at the shader boundary');}
  assert.equal(g.drawRange.count,(m.path.length-1)*(bands-1)*6,'the loaded rail uses a rounded multi-band cross section with connected triangles');
  assert.notEqual(sheet.material,wake.mesh.material,'the loaded sheet keeps a dense water body instead of reusing the perforated trail shader');
- const strip=wake.mesh.geometry,recent=(m.path.length-1)*2,aged=2,recentWidth=new Vector3().fromBufferAttribute(strip.attributes.position,recent).distanceTo(new Vector3().fromBufferAttribute(strip.attributes.position,recent+1)),agedWidth=new Vector3().fromBufferAttribute(strip.attributes.position,aged).distanceTo(new Vector3().fromBufferAttribute(strip.attributes.position,aged+1));
+ const strip=wake.mesh.geometry,recent=(m.path.length-1)*WAKE_RIBBON_ROWS*2,aged=WAKE_RIBBON_ROWS*2,recentWidth=new Vector3().fromBufferAttribute(strip.attributes.position,recent).distanceTo(new Vector3().fromBufferAttribute(strip.attributes.position,recent+1)),agedWidth=new Vector3().fromBufferAttribute(strip.attributes.position,aged).distanceTo(new Vector3().fromBufferAttribute(strip.attributes.position,aged+1));
  assert(heights.filter(height=>height>0).length>2,'sheet follows multiple carve samples');assert(agedWidth>recentWidth*2,'wake ribbon starts tight by the surfer and fans wider as it projects away');assert(heights[1]>heights.at(-1)!*2,'the lofted throw builds lift with distance instead of opening as a large sheet beside the board');
  assert(g.attributes.uv.getX(0)>.05&&g.attributes.uv.getX(bands-1)<.95,'foam profile stays in the shader visible region from wet root through feathered crest');
  m.age=2;wake.update(m,28,defaults);assert(alpha.every((_,i)=>i%bands!==0||g.attributes.strength.getX(i)===0),'the lofted face-turn sheet dissolves quickly instead of stretching into an oversized panel');
