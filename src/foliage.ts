@@ -97,7 +97,7 @@ export function cardPalm(seed=1){
  const r=rnd(seed),parts:THREE.BufferGeometry[]=[];
  const lean=.12+.12*r(),bend=(y:number)=>lean*y*y;
  const t=new THREE.CylinderGeometry(.016,.026,.92,7,10,true).translate(0,.46,0);const p=t.attributes.position,tc=new Float32Array(p.count*3);
- for(let i=0;i<p.count;i++){const y=p.getY(i);p.setX(i,p.getX(i)+bend(y));const ring=.82+.18*Math.round((Math.sin(y*160)+1)/2);tc.set([.55*ring,.47*ring,.38*ring],i*3);}
+ for(let i=0;i<p.count;i++){const y=p.getY(i);p.setX(i,p.getX(i)+bend(y));const ring=.8+.2*Math.round((Math.sin(y*160)+1)/2);tc.set([.5*ring,.45*ring,.38*ring],i*3);}
  t.setAttribute('color',new THREE.BufferAttribute(tc,3));t.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(p.count*2).fill(.488),2));t.computeVertexNormals();parts.push(t);
  const top=new THREE.Vector3(bend(.92),.92,0);
  const fronds=11+(r()*3|0);
@@ -128,4 +128,46 @@ export function foliageMaterial(atlas:THREE.Texture,toon=false):THREE.Material{
   if(diffuseColor.a<.02)discard;`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*.22; // light through the leaves');};
  m.customProgramCacheKey=()=>'card-foliage-v1'+(toon?'-toon':'');
  return m;
+}
+
+/**
+ * Realistic coconut palm (unit height): a gently curved, ringed grey trunk
+ * swelling at the base, and ~18 arching fronds, each a rachis carrying
+ * dozens of narrow drooping leaflets (green to yellow-green, older lower
+ * fronds browner), plus a coconut cluster. Vertex-coloured; two geometries
+ * so the trunk and fronds get their own materials.
+ */
+export function realPalm(seed=1){
+ const r=rnd(seed),lean=.1+.14*r(),bend=(y:number)=>lean*y*y+.03*Math.sin(y*4);
+ // Trunk: rings every ~3% of the height, wider at the base.
+ const N=48,S=10,tp:number[]=[],tc:number[]=[],ti:number[]=[];
+ for(let j=0;j<=N;j++){const y=.93*j/N,rad=.017+.012*Math.exp(-y*14),ring=.84+.16*(Math.sin(j*Math.PI*.5)>0?1:0)+.05*r();
+  for(let i=0;i<=S;i++){const a=i/S*Math.PI*2;tp.push(bend(y)+Math.cos(a)*rad,y,Math.sin(a)*rad);const g=.47*ring;tc.push(g*1.05,g,g*.9);}}
+ for(let j=0;j<N;j++)for(let i=0;i<S;i++){const a=j*(S+1)+i,b=a+S+1;ti.push(a,b,a+1,a+1,b,b+1);}
+ const trunk=new THREE.BufferGeometry();trunk.setAttribute('position',new THREE.Float32BufferAttribute(tp,3));trunk.setAttribute('color',new THREE.Float32BufferAttribute(tc,3));trunk.setIndex(ti);trunk.computeVertexNormals();
+ const top=new THREE.Vector3(bend(.93),.93,0),fp:number[]=[],fc:number[]=[];
+ const leafCol=(t:number,old:number)=>{const c=new THREE.Color().setHSL(.27-.08*old+.02*r(),.5-.15*old,.17+.08*t+.05*r());return c;};
+ const fronds=16+(r()*4|0);
+ for(let f=0;f<fronds;f++){
+  const tier=f%3,az=f/fronds*Math.PI*2+r()*.25,len=.32+.06*r()-.03*tier,rise=.28-.22*tier,old=tier===2?r()*.7:0;
+  const d=new THREE.Vector3(Math.cos(az),0,Math.sin(az)),side=new THREE.Vector3(-d.z,0,d.x);
+  const at=(s:number)=>top.clone().addScaledVector(d,len*s).add(new THREE.Vector3(0,len*(rise*s-(.9+.4*tier)*s*s),0));
+  const M=34;
+  for(let k=1;k<M;k++){const s=k/M,p=at(s),tan=at(Math.min(1,s+.02)).sub(p).normalize();
+   const L=.11*Math.sin(Math.min(1,s*1.1+.05)*Math.PI)*(.85+.3*r());
+   for(const sd of [-1,1]){
+    // A leaflet: a thin quad angled forward and drooping from the rachis.
+    const dir=side.clone().multiplyScalar(sd).addScaledVector(tan,.45).add(new THREE.Vector3(0,-.55-.3*s,0)).normalize();
+    const w=new THREE.Vector3().crossVectors(dir,tan).normalize().multiplyScalar(.0085);
+    const e=p.clone().addScaledVector(dir,L);
+    const c=leafCol(.5+.5*(1-s),old);
+    for(const v of [p.clone().add(w),p.clone().sub(w),e.clone().sub(w.clone().multiplyScalar(.3)),p.clone().add(w),e.clone().sub(w.clone().multiplyScalar(.3)),e.clone().add(w.clone().multiplyScalar(.3))]){fp.push(v.x,v.y,v.z);fc.push(c.r,c.g,c.b);}
+   }
+  }
+  // The rachis itself, a thin strip.
+  for(let k=0;k<M;k++){const a=at(k/M),b=at((k+1)/M),w=side.clone().multiplyScalar(.004);for(const v of [a.clone().add(w),a.clone().sub(w),b.clone().sub(w),a.clone().add(w),b.clone().sub(w),b.clone().add(w)]){fp.push(v.x,v.y,v.z);fc.push(.55,.52,.3);}}
+ }
+ for(let i=0;i<5;i++){const s=new THREE.IcosahedronGeometry(.016,1).translate(top.x+Math.cos(i*1.3)*.022,top.y-.03-.008*(i%2),top.z+Math.sin(i*1.3)*.022).toNonIndexed();const p=s.attributes.position;for(let k=0;k<p.count;k++){fp.push(p.getX(k),p.getY(k),p.getZ(k));fc.push(.42,.36,.14);}}
+ const fronds_=new THREE.BufferGeometry();fronds_.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));fronds_.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));fronds_.computeVertexNormals();
+ return {trunk,fronds:fronds_};
 }

@@ -14,6 +14,7 @@
     "test:community": "node --import tsx --test src/surf-community-client.test.ts scripts/surf-community-server.test.mjs scripts/surf-community-server.integration.test.ts"
   },
   "dependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
     "three": "0.186.0"
   },
   "devDependencies": {

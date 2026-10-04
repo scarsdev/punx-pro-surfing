@@ -56,7 +56,8 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   jungle:{band:[700,4800],x:[-3600,5400],spacing:19,radius:[7,11],colors:[0x2a4d22,0x31572a,0x3a6230,0x284a20]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
  // Lower Trestles: cobble and sand, sandstone bluffs, coastal sage scrub, the railway.
- lowers:{sandTop:2.4,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ // Sand line low: the San Mateo Creek floodplain behind the beach sits at 2-4 m under scrub and willow.
+ lowers:{sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
@@ -324,7 +325,13 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
 `+shader.fragmentShader.replace('#include <map_fragment>',`
  if(rcP.y< -.6)discard; // the game's water and reef own everything under the sea
  float m1=rcNoise(rcP.xz*.0035),m2=rcNoise(rcP.xz*.031),slope=1.-rcFlat;
- vec3 sand=sandTint*(.6+.8*dot(rcScan(tSand,rcP.xz,7.,m2),vec3(.3,.5,.2)))*(.92+.16*m1)*mix(.62,1.,smoothstep(.3,1.4,rcP.y)); // wet sand at the waterline
+ // Sand: scan colour at two scales (grain + drift), normalised to the tint,
+ // a darker glossy wet band at the waterline, wind ripples on the dry beach.
+ vec3 sScan=texture2D(tSand,rcP.xz/2.4).rgb*.55+texture2D(tSand,rcP.xz/9.+.31).rgb*.45;
+ float sLum=dot(sScan,vec3(.3,.5,.2));
+ float wet=1.-smoothstep(.25,1.5,rcP.y+(m2-.5)*.4);
+ float ripple=sin(dot(rcP.xz,vec2(.83,.55))*5.5+m2*6.)*.5+.5;
+ vec3 sand=sandTint*mix(vec3(1.),sScan/max(sLum,.05),.3)*(.78+.44*sLum)*(.93+.14*m1)*mix(1.,.6,wet);
  vec3 rock=rcTri(tRock,rcP,normalize(rcN),16.)*rockTint;
  float crowns=rcCrowns(rcP.xz/look.w)*.65+rcCrowns(rcP.xz/(look.w*.43)+3.1)*.35;
  float leaf=dot(rcScan(tVeg,rcP.xz,18.,m2),vec3(.3,.5,.2));
@@ -334,12 +341,19 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  float canopy=smoothstep(1.-look.z-.12,1.-look.z+.12,m1*.75+m2*.25)*(1.-smoothstep(.45,.7,slope));
  vec3 land=mix(grd,veg,canopy);
  float rockW=smoothstep(look.y-.1,look.y+.08,slope+(m2-.5)*.18);
- float sandW=(1.-smoothstep(look.x-1.,look.x+1.2+m2*2.,rcP.y))*(1.-smoothstep(.22,.4,slope));
+ float sandW=(1.-smoothstep(look.x-.4,look.x+.5+m2*1.2,rcP.y))*(1.-smoothstep(.22,.4,slope));
  vec3 albedo=mix(mix(land,rock,rockW),sand,sandW);
  vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
  albedo=mix(albedo,cover.rgb*(.9+.2*m2),cover.a);
  diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55,.45,1.35); // ridge light, gully shade
-`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.55,(1.-step(1.,rcP.y))*.8);');
+`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.3,(1.-smoothstep(.25,1.4,rcP.y))*.9); // wet sand shines')
+  .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   // Wind ripples on dry sand (bump from a ridged height, screen-space derivatives).
+   {float sw=(1.-smoothstep(look.x-.6,look.x+1.5,rcP.y))*smoothstep(.6,1.6,rcP.y);
+    float ph=dot(rcP.xz,vec2(.83,.55))*15.7+rcNoise(rcP.xz*.11)*5.;sw*=1.-smoothstep(.4,1.2,fwidth(ph)); // fades out before it can alias
+    if(sw>0.){float hgt=pow(abs(sin(ph)),.6)*.012*sw;
+     vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
+     vec3 grad=sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2);normal=normalize(abs(det)*normal-grad);}}`);
  });
 
  let disposedNotice=false,meta:RealCoastMeta|undefined;
@@ -425,7 +439,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    }
   }
   if(look.features&&loader.osm){
-   const osm=await loader.osm(id);if(disposed)return;
+   const osm=await loader.osm(id);if(style==='real')await (await import('./ez-forest')).loadEzTree();if(disposed)return;
    const f=buildCoastFeatures({data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop});
    splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }

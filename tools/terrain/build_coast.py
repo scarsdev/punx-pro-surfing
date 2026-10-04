@@ -104,11 +104,16 @@ def main(bid,dem_root,out):
  def blur(A,k=2):
   for _ in range(k):A=(A+np.roll(A,1,0)+np.roll(A,-1,0)+np.roll(A,1,1)+np.roll(A,-1,1))/5
   return A
- Hs=blur(Hl,6);band=np.clip(1-(np.abs(Hl)-4)/8,0,1);Hl=Hl*(1-band)+Hs*band
+ Hs=blur(Hl,18);band=np.clip(1-(np.abs(Hl)-4)/8,0,1);Hl=Hl*(1-band)+Hs*band
  # The ride is the game's own reef and beach: real land that juts seaward of the
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)
- Hl=np.where(sw>0,Hl*(1-w)+np.minimum(Hl,-1.5-sw*.05)*w,Hl)
+ # Smooth weight across the cut (a hard sw>0 test left a 12 m stair-step coast).
+ ws=w*np.clip(sw/12,0,1)
+ Hl=Hl*(1-ws)+np.minimum(Hl,-1.5-np.maximum(sw,0)*.05)*ws
+ # Final smoothing at the waterline, after the cut.
+ # Only ever lowers: rounds off stair-stepped land, never lifts reef above the sea.
+ Hs=blur(Hl,10);band=np.clip(1-(np.abs(Hl)-3)/6,0,1);Hl=np.minimum(Hl,Hl*(1-band)+Hs*band)
  lo,hi=float(Hl.min()),float(Hl.max());q=np.round((Hl-lo)/(hi-lo)*65535).astype(np.uint16)
  os.makedirs(out,exist_ok=True)
  # 8-bit RGB (R high byte, G low byte): browsers decode 16-bit PNGs to 8 bits.
