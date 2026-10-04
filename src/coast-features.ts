@@ -4,6 +4,7 @@ import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,type RealCo
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial,realPalm} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec,type HouseStyle} from './coast-buildings';
 import {growEzTree,type EzSpecies,type EzTreeModel} from './ez-forest';
+import {growPlant,grownPlantMaterial,type GrownSpecies,type GrownModel} from './kelingking-plants';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
 /**
@@ -107,7 +108,7 @@ function coverMaps(ctx:FeatureCtx){
  return {tex,kindAt,paint};
 }
 
-type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore';
+type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus';
 interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:number}
 
 /** Location planting rules: species and size for a candidate spot, or null. */
@@ -150,10 +151,10 @@ function speciesGeometry(s:Species):THREE.BufferGeometry{
  const g=treeGeometry(false);g.scale(s==='sycamore'?1.15:1.5,s==='sycamore'?1.35:1,s==='sycamore'?1.15:1.5);return g;
 }
 const SPECIES_COLORS:Record<FeatureProfile,Record<CoastStyle,Record<Species,number[]>>>={
- pipeline:{real:{palm:[0xd8e0c8],ironwood:[0x3d4a36,0x44513a,0x37432f],broadleaf:[0x3f6b2c,0x4a7a32,0x36602a],shrub:[0x4f7038],mound:[0x4f7a36,0x5a843c],sycamore:[0x557a3a]},
-  toon:{palm:[0xffffff,0xf0ffe8],ironwood:[0x1fa860,0x28b868],broadleaf:[0x2ec848,0x46d850,0x1fb040],shrub:[0x46d850],mound:[0x5ae060,0x46d850],sycamore:[0x5ae060]}},
- lowers:{real:{palm:[0xd8e0c8],ironwood:[0x44513a],broadleaf:[0x55703a,0x4a6634],shrub:[0x7a7d58,0x6f7350,0x84845e,0x6a6a48],mound:[0x7a7d58],sycamore:[0x6a8a48,0x5e7e40]},
-  toon:{palm:[0xffffff],ironwood:[0x28b868],broadleaf:[0x5ad048,0x48c040],shrub:[0x9ad048,0x84c040,0xb0dc58],mound:[0x9ad048],sycamore:[0x60d850]}},
+ pipeline:{real:{palm:[0xd8e0c8],ironwood:[0x3d4a36,0x44513a,0x37432f],broadleaf:[0x3f6b2c,0x4a7a32,0x36602a],shrub:[0x4f7038],mound:[0x4f7a36,0x5a843c],sycamore:[0x557a3a],pandanus:[0x55703a]},
+  toon:{palm:[0xffffff,0xf0ffe8],ironwood:[0x1fa860,0x28b868],broadleaf:[0x2ec848,0x46d850,0x1fb040],shrub:[0x46d850],mound:[0x5ae060,0x46d850],sycamore:[0x5ae060],pandanus:[0x46d850]}},
+ lowers:{real:{palm:[0xd8e0c8],ironwood:[0x44513a],broadleaf:[0x55703a,0x4a6634],shrub:[0x7a7d58,0x6f7350,0x84845e,0x6a6a48],mound:[0x7a7d58],sycamore:[0x6a8a48,0x5e7e40],pandanus:[0x55703a]},
+  toon:{palm:[0xffffff],ironwood:[0x28b868],broadleaf:[0x5ad048,0x48c040],shrub:[0x9ad048,0x84c040,0xb0dc58],mound:[0x9ad048],sycamore:[0x60d850],pandanus:[0x46d850]}},
 };
 
 export function buildCoastFeatures(ctx:FeatureCtx){
@@ -233,7 +234,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(let x=-700;x<1300;x+=1.9){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
    const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
    add('mound',{x:x+(hr()-.5)*1.2,y:y-.2,z:z+hr()*2,h:1.9+hr()*.7,w:1.5+hr()*.5,rot:hr()*6.28,tint:hr()});
-   const v=hr();if(v<.09)add('palm',{x,y:y-.2,z:z+2+hr()*6,h:14+hr()*9,w:1,rot:hr()*6.28,tint:hr()});else if(v<.13)add('ironwood',{x,y:y-.2,z:z+3+hr()*5,h:14+hr()*7,w:1,rot:hr()*6.28,tint:hr()});
+   const v=hr();if(v>.93)add('pandanus',{x,y:y-.2,z:z+1+hr()*4,h:4+hr()*3,w:1,rot:hr()*6.28,tint:hr()});else if(v<.09)add('palm',{x,y:y-.2,z:z+2+hr()*6,h:14+hr()*9,w:1,rot:hr()*6.28,tint:hr()});else if(v<.13)add('ironwood',{x,y:y-.2,z:z+3+hr()*5,h:14+hr()*7,w:1,rot:hr()*6.28,tint:hr()});
   }}
  for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8)continue;const sp:Species=ctx.profile==='lowers'?'sycamore':'broadleaf';(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=SPECIES_COLORS[ctx.profile][ctx.style];
@@ -242,10 +243,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const atlas=foliageAtlas();ctx.textures.push(atlas);
   const fmat=foliageMaterial(atlas) as THREE.MeshStandardMaterial;ctx.materials.push(fmat);addHaze(fmat,ctx.haze,'coast-features-foliage');
   const tints:Record<FeatureProfile,Record<Species,number[]>>={
-   pipeline:{palm:[0xb8c4a0,0xc4cca8,0xaab890],ironwood:[0xe8ece0,0xd8e0d0],broadleaf:[0xf4ffe8,0xe0f0d0,0xd0e4b8],shrub:[0xe8f0d8],mound:[0xf0ffe0,0xe0f4d0],sycamore:[0xf0f8e0]},
-   lowers:{palm:[0xf0f0e0],ironwood:[0xe0e4d8],broadleaf:[0xa8b490],shrub:[0xe8e8d0,0xd8dcc4,0xf0eedc,0xc8ccb4],mound:[0xe0e0c8],sycamore:[0x9caa84,0x8e9c78]},
+   pipeline:{palm:[0xb8c4a0,0xc4cca8,0xaab890],ironwood:[0xe8ece0,0xd8e0d0],broadleaf:[0xf4ffe8,0xe0f0d0,0xd0e4b8],shrub:[0xe8f0d8],mound:[0xf0ffe0,0xe0f4d0],sycamore:[0xf0f8e0],pandanus:[0xf0f8e0]},
+   lowers:{palm:[0xf0f0e0],ironwood:[0xe0e4d8],broadleaf:[0xa8b490],shrub:[0xe8e8d0,0xd8dcc4,0xf0eedc,0xc8ccb4],mound:[0xe0e0c8],sycamore:[0x9caa84,0x8e9c78],pandanus:[0xf0f0e0]},
   };
-  const geomFor=(sp:Species,v:number)=>sp==='palm'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?(ctx.profile==='pipeline'?'monkeypod':'broadleaf'):sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':ctx.profile==='lowers'?'scrub':'shrub',3+v*5);
+  const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?(ctx.profile==='pipeline'?'monkeypod':'broadleaf'):sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':ctx.profile==='lowers'?'scrub':'shrub',3+v*5);
   // Near the beach (where trees are seen up close) grow real ez-tree models;
   // further back the leaf-card trees carry the canopy.
   const ezOf:Partial<Record<Species,EzSpecies>>={broadleaf:ctx.profile==='pipeline'?'monkeypod':'sycamore',sycamore:'sycamore',ironwood:'ironwood',shrub:'scrub',mound:'naupaka'};
@@ -253,13 +254,35 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const ez=(s:EzSpecies,v:number)=>{const key=s+v;let m=ezCache.get(key);if(!m){m=growEzTree(s,1000+v*317+s.length*13);ezCache.set(key,m);ctx.geometries.push(m.branches,m.leaves);ctx.materials.push(m.bark,m.leaf);addHaze(m.bark,ctx.haze,'ez-bark-'+key);addHaze(m.leaf,ctx.haze,'ez-leaf-'+key);}return m;};
   // Near field (budgeted): the strip behind the ride where trees are seen big.
   const near=(p:Plant)=>{const inland=p.z-shoreZ(p.x);return p.x>-250&&p.x<700&&inland<(p.h<4?40:170);};
+  // Grown plants (Kelingking growers): palms, beach naupaka, pandanus and broadleaf trees,
+  // leaf by leaf on a painted atlas. Variants are grown once and instanced.
+  const grown=typeof document!=='undefined';
+  const kmat=grown?grownPlantMaterial():undefined;if(kmat){ctx.materials.push(kmat);addHaze(kmat,ctx.haze,'kelingking-plants');}
+  const kCache=new Map<string,GrownModel>();
+  const growNear=(s:GrownSpecies,list:Plant[],variants:number,wideOf=(p:Plant)=>.85+.3*((p.tint*5)%1))=>{
+   if(!kmat||!list.length)return;
+   for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
+    const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}
+    const mesh=new THREE.InstancedMesh(m.geometry,kmat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
+    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));});
+    group.add(mesh);}
+  };
+  // Species the growers draw better than ez-tree, near the beach.
+  const grownOf:Partial<Record<Species,GrownSpecies>>=grown?{mound:'scaevola',broadleaf:'tree',sycamore:'tree'}:{};
+  for(const [sp,gs] of Object.entries(grownOf) as [Species,GrownSpecies][]){const all=plants.get(sp)??[];
+   // The naupaka hedge is many small plants: grown only along the ride's stretch of beach.
+   const nearK=(p:Plant)=>sp==='mound'?p.x>-150&&p.x<450&&p.z-shoreZ(p.x)<110:near(p);
+   plants.set(sp,all.filter(p=>!nearK(p)));growNear(gs,all.filter(nearK),sp==='mound'?3:2,sp==='mound'?(p=>p.w*.55):undefined);}
   // Palms near the beach: the full leaflet coconut palm (two variants).
   {const all=plants.get('palm')??[],nearP=all.filter(near);plants.set('palm',all.filter(p=>!near(p)));
    const trunkMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92}),frondMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.7});
    ctx.materials.push(trunkMat,frondMat);addHaze(trunkMat,ctx.haze,'palm-trunk-real');addHaze(frondMat,ctx.haze,'palm-fronds-real');
-   for(let v=0;v<2;v++){const sub=nearP.filter((_,i)=>i%2===v);if(!sub.length)continue;const pm=realPalm(21+v*9);ctx.geometries.push(pm.trunk,pm.fronds);
+   if(!grown)for(let v=0;v<2;v++){const sub=nearP.filter((_,i)=>i%2===v);if(!sub.length)continue;const pm=realPalm(21+v*9);ctx.geometries.push(pm.trunk,pm.fronds);
     for(const [g,m] of [[pm.trunk,trunkMat],[pm.fronds,frondMat]] as const){const mesh=new THREE.InstancedMesh(g,m,sub.length);mesh.name='Palms (leaflet)';mesh.frustumCulled=false;
-     sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h,p.h,p.h));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));});group.add(mesh);}}}
+     sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h,p.h,p.h));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));});group.add(mesh);}}
+   else growNear('palm',nearP,3);}
+  // Pandanus (hala) only near: grown, else leaf cards with the far palms.
+  {const all=plants.get('pandanus')??[];plants.set('pandanus',all.filter(p=>!near(p)));growNear('pandanus',all.filter(near),3);}
   for(const [sp,all] of plants){
    const es=ezOf[sp];if(!es)continue;
    const nearList=all.filter(near);plants.set(sp,all.filter(p=>!near(p)));
@@ -285,7 +308,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  }else{
   // Arcade: chunky blob trees, fat palms, ink outlines.
   const shape:Record<Species,()=>THREE.BufferGeometry>={palm:toonPalm,ironwood:()=>toonTree('plume'),broadleaf:()=>toonTree(ctx.profile==='pipeline'?'umbrella':'round'),
-   sycamore:()=>toonTree('round'),shrub:()=>toonTree('bush'),mound:()=>toonTree('mound')};
+   sycamore:()=>toonTree('round'),shrub:()=>toonTree('bush'),mound:()=>toonTree('mound'),pandanus:()=>toonTree('plume')};
   for(const [sp,list] of plants){
    const g=shape[sp]();ctx.geometries.push(g);
    const mat=material({vertexColors:true},'toon-plants-'+sp);

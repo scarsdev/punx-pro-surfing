@@ -18,11 +18,10 @@ export function growPlant(species:GrownSpecies,seed:number,lod=1):GrownModel{
  return {geometry:g,height:p.height,radius:p.radius*s};
 }
 
-let shared:THREE.MeshStandardMaterial|undefined;
-/** One material for every grown plant (the atlas is shared). */
+let atlas:THREE.Texture|undefined;
+/** A material for grown plants (the leaf atlas is shared and never disposed). */
 export function grownPlantMaterial(){
- if(shared)return shared;
- const m=new THREE.MeshStandardMaterial({map:leafAtlas(),side:THREE.DoubleSide,roughness:.72});
+ const m=new THREE.MeshStandardMaterial({map:atlas??=leafAtlas(),side:THREE.DoubleSide,roughness:.72});
  m.onBeforeCompile=shader=>{
   shader.vertexShader='attribute vec4 aColor;attribute vec4 aLeaf;varying vec4 kpColor;varying vec4 kpLeaf;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n kpColor=aColor;kpLeaf=aLeaf;');
   shader.fragmentShader='varying vec4 kpColor;varying vec4 kpLeaf;\n'+ATLAS_GLSL+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -34,5 +33,5 @@ export function grownPlantMaterial(){
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(floor(kpLeaf.x*255.+.5)>.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.22,.26,.12)*kpColor.a; // light through the leaf');
  };
  m.customProgramCacheKey=()=>'kelingking-plant-v1';
- shared=m;return m;
+ return m;
 }

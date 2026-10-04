@@ -71,6 +71,9 @@ export function waterlineColumns(data:RealCoastHeights,xs:number[],runup:number)
   let zB=zw;for(let s=0;s<200;s++){const h=sampleHeight(data,x,zB-sea*.5);if(h>top)break;zB-=sea*.5;}
   return {x,z:zw,nx:0,nz:-sea,zA:zw+sea*4,zB:zB-sea*1.5};
  });
+ // The breaker follows a smoothed waterline: the height data steps a few metres from column to column.
+ const raw=cols.map(c=>c?.z);
+ cols.forEach((c,i)=>{if(!c)return;let sum=0,n=0;for(let k=-10;k<=10;k++){const z=raw[i+k];if(z!==undefined){sum+=z;n++;}}c.z=sum/n;});
  // Inland normal from the neighbours (the waterline curves).
  cols.forEach((c,i)=>{if(!c)return;const p=cols[i-1]??c,q=cols[i+1]??c;let tx=q.x-p.x,tz=q.z-p.z;const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;
   let nx=-tz,nz=tx;if(nx*0+nz*c.nz<0){nx=-nx;nz=-nz;}c.nx=nx;c.nz=nz;});
@@ -120,7 +123,9 @@ float shN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
 /** The shorebreak: a ribbon along the waterline bent each frame into the breaking wave's cross-section. */
 export function buildShorebreak(cols:(Column|undefined)[],uniforms:ShoreUniforms,height:number,samples=96){
  const n=cols.length,base=new Float32Array(n*samples*4),v=new Float32Array(n*samples),pos=new Float32Array(n*samples*3),idx:number[]=[];
- cols.forEach((c,i)=>{for(let s=0;s<samples;s++){const k=i*samples+s;if(c){base.set([c.x,c.z,c.nx,c.nz],k*4);pos.set([c.x,0,c.z],k*3);}v[k]=s/(samples-1);}});
+ // How far (in columns) each is from a gap in the beach: the wave tapers off there instead of ending in a wall.
+ const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
+ cols.forEach((c,i)=>{for(let s=0;s<samples;s++){const k=i*samples+s;if(c){base.set([c.x,c.z,c.nx,c.nz],k*4);pos.set([c.x,0,c.z],k*3);}v[k]=s/(samples-1)*.999+Math.min(run[i],40);}});
  for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let s=0;s+1<samples;s++){const a=i*samples+s,b=a+samples;idx.push(a,a+1,b,a+1,b+1,b);}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aBase',new THREE.BufferAttribute(base,4));g.setAttribute('aV',new THREE.BufferAttribute(v,1));g.setIndex(idx);
  const m=new THREE.MeshStandardMaterial({color:WATER_TINT,roughness:.08,metalness:0,transparent:true,side:THREE.DoubleSide});
@@ -133,6 +138,7 @@ ${WAVE_AT_GLSL}
 `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
    // This column's wave: its stage of breaking (0 standing up .. .76 the lip lands .. 1.14 collapsed
    // into the bore that runs up as swash at tau 0) and where its crest is.
+   float vv=fract(aV),taper=smoothstep(1.,30.,floor(aV));
    float idx;float tauS=shoreTau(aBase.xy,swTime,swPeriod,idx);
    float Tb=1.9,stage=1.14+tauS/Tb*1.14;
    float H=swBreaker*setSize(idx)*mix(.75,1.2,swNoise(aBase.xy*.05+idx*7.31));
@@ -140,14 +146,14 @@ ${WAVE_AT_GLSL}
    float dBreak=2.+2.2*H;
    float crest=stage>=0.?mix(dBreak,.2,min(stage/1.14,1.)):dBreak-stage*Tb/1.14*3.2;
    // It rises out of the swell, and goes as the bore becomes swash.
-   float show=smoothstep(-3.,-1.,stage)*(1.-smoothstep(1.,1.14,stage));
+   float show=smoothstep(-3.,-1.,stage)*(1.-smoothstep(1.,1.14,stage))*taper;
    float st=clamp(stage,0.,1.14);
-   vec4 pr=breakerProfile(aV,st,H*show,Lb,Lf,xMax),pa=breakerProfile(min(aV+.004,1.),st,H*show,Lb,Lf,xMax),pb=breakerProfile(max(aV-.004,0.),st,H*show,Lb,Lf,xMax);
+   vec4 pr=breakerProfile(vv,st,H*show,Lb,Lf,xMax),pa=breakerProfile(min(vv+.004,1.),st,H*show,Lb,Lf,xMax),pb=breakerProfile(max(vv-.004,0.),st,H*show,Lb,Lf,xMax);
    vec3 nIn=vec3(aBase.z,0.,aBase.w);
    vec2 dv=pa.xy-pb.xy;vec3 tang=normalize(nIn*dv.x+vec3(0.,dv.y,0.)+1e-5),along=vec3(-nIn.z,0.,nIn.x);
    vec3 objectNormal=normalize(cross(along,tang));
    vec3 sbPos=vec3(aBase.x,0.,aBase.y)+nIn*(pr.x-crest);sbPos.y=pr.y-.06*H*show-.02;
-   sbA=vec4(st,pr.z,aV,show);sbSteep=1.-abs(objectNormal.y);sbP=aBase.xy+nIn.xz*pr.x;
+   sbA=vec4(st,pr.z,vv,show);sbSteep=1.-abs(objectNormal.y);sbP=aBase.xy+nIn.xz*pr.x;
    #ifdef USE_TANGENT
    vec3 objectTangent=vec3(tangent.xyz);
    #endif`).replace('#include <begin_vertex>','vec3 transformed=sbPos;');
@@ -158,7 +164,7 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
    float st=sbA.x,thick=sbA.y,v=sbA.z;
    if(sbA.w<.01)discard;
    // Thin lip: light through it, turquoise; the standing face deep blue-green.
-   diffuseColor.rgb=mix(vec3(.1,.5,.5),vec3(.03,.2,.3),smoothstep(.05,.6,thick));
+   diffuseColor.rgb=mix(vec3(.14,.58,.6),vec3(.06,.34,.46),smoothstep(.05,.6,thick));
    // White water: feathering on the pitching lip, everything after it lands, the bore last.
    float lipZone=smoothstep(.22,.3,v)*(1.-smoothstep(.55,.62,v));
    vec2 fq=sbP+vec2(sbN(sbP*.7)*1.5,swTime*.7);
