@@ -27,9 +27,18 @@ BREAKS={
  'sunset':dict(lat=21.6800,lon=-158.0445,hand=-1,a=222.0,b=.527,x_peak=40,L=520),
  'waimea':dict(lat=21.6445,lon=-158.0675,hand=-1,a=315.8,b=.578,x_peak=40,L=416),
  'duranbah':dict(lat=-28.1690,lon=153.5568,hand=-1,a=131.2,b=.560,x_peak=40,L=390),
+ # Reef breaks: inland = how far behind the game's shoreline the real coast sits (Tavarua is ~1.5 km off Cloudbreak).
+ 'cloudbreak':dict(lat=-17.873,lon=177.186,hand=1,a=111.3,b=.512,x_peak=40,L=468,inland=1900,shoreward=40),
+ 'temae':dict(lat=-17.494,lon=-149.761,hand=-1,a=224.9,b=.476,x_peak=40,L=338,inland=250),
+ 'hts':dict(lat=-2.395,lon=99.858,hand=-1,a=179.0,b=.433,x_peak=40,L=312,inland=80),
+ 'macaronis':dict(lat=-2.788,lon=99.9915,hand=1,a=191.4,b=.448,x_peak=40,L=416),
+ 'g-land':dict(lat=-8.735,lon=114.353,hand=1,a=187.0,b=.442,x_peak=40,L=780,inland=120),
+ 'nias':dict(lat=.5715,lon=97.7285,hand=-1,a=193.8,b=.493,x_peak=40,L=364),
+ 'desert-point':dict(lat=-8.745,lon=115.826,hand=1,a=166.6,b=.236,x_peak=40,L=702),
+ 'skeleton-bay':dict(lat=-22.94,lon=14.42,hand=1,a=90.9,b=.361,x_peak=40,L=910),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-300,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-300,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})
@@ -114,8 +123,17 @@ def main(bid,dem_root,out,osm_path=None):
    if best is None or dd<best[0]:best=(dd,q)
   p0=best[1];d=np.array([best[0]]);k=0
  near=np.hypot(ce-p0[0],cn-p0[1])<1500;P=np.stack([ce[near],cn[near]],1)
+ if segs:
+  # The local direction of the mapped coast (within 600 m of the break): over 1.5 km of grid
+  # cells a curving coast's headlands, bays and islets skew it (Macaronis came out ~60 deg off).
+  Q=np.array([p for (a_,b_) in segs for p in (a_,b_) if math.hypot(p[0]-p0[0],p[1]-p0[1])<600])
+  if len(Q)>=4:P=Q
  P=P-P.mean(0);_,_,vt=np.linalg.svd(P,full_matrices=False);c=vt[0]
  s=p0/np.linalg.norm(p0);s=s-c*np.dot(s,c);s/=np.linalg.norm(s)  # shoreward, perpendicular to the coast
+ if 'shoreward' in B:
+  # An offshore reef doesn't run along the nearest island's coast: the wave travels the way the
+  # swell does. Shoreward is given (compass bearing) and down the line follows from it.
+  sb=math.radians(B['shoreward']);s=np.array([math.sin(sb),math.cos(sb)]);c=np.array([s[1],-s[0]])
  # Down the line: right of shoreward for a right-hander (hand -1), left for a left.
  right=np.array([s[1],-s[0]]);D=right if B['hand']==-1 else -right
  if np.dot(c,D)<0:c=-c
@@ -132,13 +150,23 @@ def main(bid,dem_root,out,osm_path=None):
  Hl=np.maximum(Hl,-80) # void cells in some tiles read as -1400 m
  sea=sea_of(Hl)
  if segs:
-  sdg=coast_side(segs,e,n);sea=sdg<=0
+  sdg=coast_side(segs,e,n)
+  # The mapped coastline only exists inside the OpenStreetMap download (+-0.035 deg lat,
+  # +-0.0385 deg lon around the break): beyond it the nearest mapped segment's side means
+  # nothing (it sank Viti Levu at Cloudbreak and drew a flat slab at HT's). Use it inside, a
+  # little in from the edge; the elevation data's own coast outside.
+  mlat0=111320.;mlon0=111320.*math.cos(math.radians(B['lat']))
+  ce0,cn0=(B['lon']-lon0)*mlon0,(B['lat']-lat0)*mlat0
+  inside=(np.abs(e-ce0)<.0385*mlon0-400)&(np.abs(n-cn0)<.035*mlat0-400)
+  sea=np.where(inside,sdg<=0,sea)
+  sdg=np.where(inside,sdg,np.where(sea,-1e6,1e6));Hdem=Hl
   # Land rises from the mapped waterline; the sea side drops away.
   # A real beach profile from the mapped waterline: ~1:16 to the berm, never a bluff.
   Hl=np.where(sea,Hl,np.clip(Hl,np.minimum(.4+sdg*.04,2.5),.4+sdg*.065+np.maximum(sdg-60,0)*.2))
   Hl=np.where(sea&(Hl>-.5),-.5-np.minimum(-sdg,40)*.06,Hl)
   # The mapped coast sits on a low coastal plain: no DEM cliffs within ~600 m of it.
   Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
+  Hl=np.where(~inside&~sea,np.maximum(Hdem,.6),Hl) # beyond the map: the elevation data's own land
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out
@@ -152,7 +180,8 @@ def main(bid,dem_root,out,osm_path=None):
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)
  # Smooth weight across the cut (a hard sw>0 test left a 12 m stair-step coast).
- ws=w*np.clip(sw/12,0,1)
+ # (Only the water around the ride: land far out behind the lineup, Viti Levu off Cloudbreak, stays.)
+ ws=w*np.clip(sw/12,0,1)*np.clip((Zg+1500)/700,0,1)
  Hl=Hl*(1-ws)+np.minimum(Hl,-1.5-np.maximum(sw,0)*.05)*ws
  # Final smoothing at the waterline, after the cut.
  # Only ever lowers: rounds off stair-stepped land, never lifts reef above the sea.

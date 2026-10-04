@@ -165,7 +165,7 @@ float hsWin,hsGlass,hsDoor;
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */
-export function roofMaterial(tex:Tex,style:HouseStyle,{panels=false}={}){
+export function roofMaterial(tex:Tex,style:HouseStyle,{panels=false,metal=true}={}){
  const m=new THREE.MeshStandardMaterial({map:tex(style.roof+'_diff'),normalMap:tex(style.roof+'_nor'),roughnessMap:tex(style.roof+'_rough'),roughness:1,side:THREE.DoubleSide,color:0xffffff});
  m.userData.coastEnv=.6;
  m.onBeforeCompile=shader=>{
@@ -175,7 +175,7 @@ export function roofMaterial(tex:Tex,style:HouseStyle,{panels=false}={}){
   shader.fragmentShader=`varying vec3 rfP,rfN;varying float hsSeed;float rfMetal,rfPanel;
 `+shader.fragmentShader.replace('#include <map_fragment>',NORM+`
    // Standing-seam metal on about half the houses: ribs every 45 cm running down the slope.
-   rfMetal=step(.5,fract(hsSeed*7.3));rfPanel=0.;
+   rfMetal=${metal?'step(.5,fract(hsSeed*7.3))':'0.'};rfPanel=0.;
    vec2 sl=abs(rfN.x)>abs(rfN.z)?vec2(rfP.z,rfP.y):vec2(rfP.x,rfP.y); // across the slope, up it
    if(rfMetal>.5&&rfN.y>.2){float px=fwidth(sl.x)/.45;float s=fract(sl.x/.45);float rib=1.-smoothstep(.0,.06+px,abs(s-.5)-.44);
     diffuseColor.rgb=diffuse*mix(1.,1.18,rib*(1.-smoothstep(.15,.5,px)));} // flat paint, no shingles
@@ -189,7 +189,7 @@ export function roofMaterial(tex:Tex,style:HouseStyle,{panels=false}={}){
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    if(rfMetal>.5)normal=normalize(mix(normal,nonPerturbedNormal,.85)); // smooth metal between the ribs`);
  };
- m.customProgramCacheKey=()=>'house-roof-v3-'+style.roof+(panels?'-pv':'');
+ m.customProgramCacheKey=()=>'house-roof-v4-'+style.roof+(panels?'-pv':'')+(metal?'-m':'');
  return m;
 }
 /** A balustrade: top rail, bottom rail and slender balusters (cut out), white. */
@@ -212,7 +212,9 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
  const group=new THREE.Group();group.name='Houses (OSM footprints)';
  if(!houses.length)return group;
  const box=new THREE.BoxGeometry(1,1,1).translate(0,.5,0),roofG=gableRoof(),post=new THREE.CylinderGeometry(.5,.5,1,6).translate(0,.5,0);geometries.push(box,roofG,post);
- const wallM=wallMaterial(tex,style),roofM=roofMaterial(tex,style,{panels:style.pitch>0}),deckM=new THREE.MeshStandardMaterial({color:0x8a7a66,roughness:.85}),trimM=new THREE.MeshStandardMaterial({color:0xece8de,roughness:.7}),railM=railMaterial();
+ // Standing-seam metal and solar panels on some shingle roofs; thatch and corrugated iron stay as they are.
+ const shingles=style.roof==='grey_roof_01';
+ const wallM=wallMaterial(tex,style),roofM=roofMaterial(tex,style,{panels:style.pitch>0&&shingles,metal:shingles}),deckM=new THREE.MeshStandardMaterial({color:0x8a7a66,roughness:.85}),trimM=new THREE.MeshStandardMaterial({color:0xece8de,roughness:.7}),railM=railMaterial();
  materials.push(wallM,roofM,deckM,trimM,railM,railM.userData.coastDepth as THREE.Material);
  const Y=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),m=new THREE.Matrix4(),c=new THREE.Color();
  // Two-storey homes step their upper floor back from the sea, over a sloped lower roof; roofs are hip or gable.

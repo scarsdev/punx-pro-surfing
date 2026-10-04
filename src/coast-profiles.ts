@@ -10,7 +10,7 @@ import type {CoastStyle,Kind} from './coast-features';
  * rocks at the waterline and anything particular to the place.
  */
 export type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus'|'pine'|'grass';
-export type FeatureProfile='pipeline'|'lowers'|'teahupoo'|'jbay'|'snapper';
+export type FeatureProfile='pipeline'|'lowers'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
@@ -103,7 +103,8 @@ const lowers:CoastFeatureProfile={
  seed:1909,spacing:5,
  palette:{
   real:{paint:{grass:[0x9a9660,.55],park:[0x88904e,.55],residential:[0x8c8662,.4],farm:[0xa09868,.5],scrub:[0x7b7b55,.45],wood:[0x5a6a3c,.35],sand:[0xcdbc95,.9],beach:[0xb3a78a,.9],paved:[0x9b988f,.85],road:[0x55534f,.92],rail:[0x6c6255,.9],water:[0x4a7a86,.8],wetland:[0x6a7a50,.6]},
-   walls:[0xffffff,0xfff8ec,0xfff0dc,0xfffaf0,0xf4ecdc,0xece4d8],roofs:[0xffffff,0xf0e0d8,0xffe8d0,0xe8e8e8],flatRoof:0x9a968c},
+   // San Clemente: white and cream stucco under terracotta clay tile (the house material takes the paint's colour).
+   walls:[0xffffff,0xfff8ec,0xfff0dc,0xfffaf0,0xf4ecdc,0xece4d8],roofs:[0xb5603a,0xa8552f,0xc06a42,0x9a4a2c,0xc87850],flatRoof:0x9a968c},
   toon:{paint:{grass:[0xd8e050,1],park:[0x9ae050,1],residential:[0xe8d878,.9],farm:[0xf0d060,.9],scrub:[0xa8c848,1],wood:[0x50b848,.9],sand:[0xffd88a,1],beach:[0xffd27a,1],paved:[0xe8e0d0,1],road:[0x4a4e66,1],rail:[0xa06a40,1],water:[0x2ad8f0,1],wetland:[0x50c8a0,1]},
    walls:[0xffffff,0xfff4d8,0xffe0b8,0xfffbe8,0xf0dcff],roofs:[0xff6a30,0xff8848,0xe84a28,0x5a8cff],flatRoof:0xf0e8d8},
  },
@@ -242,4 +243,88 @@ const snapper:CoastFeatureProfile={
  lifeguard:{color:0xd8a020,x:420,inland:30},
 };
 
-export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,lowers,teahupoo,jbay,snapper};
+/** Tropical reef islands (the Mentawais, Java, Nias, Fiji, Moorea): coral sand, a strand of beach
+ * hibiscus, naupaka and hala under leaning coconut palms, palm forest and broadleaf jungle behind,
+ * and the buildings each place has: surf camps and losmen of plank and thatch or iron. */
+function tropical(o:{seed:number;sand:number;walls:number[];roofs:number[];styles:HouseStyle[];pick?:(h:number,r:number)=>number;
+ height?:(r:()=>number)=>number;density?:number;palms?:number;boulders?:CoastFeatureProfile['boulders'];lanai?:number}):CoastFeatureProfile{
+ const density=o.density??1,palms=o.palms??.62;
+ return {
+  seed:o.seed,spacing:6.5,
+  palette:{
+   real:{paint:{grass:[0x45602e,.55],park:[0x42602e,.6],residential:[0x40562a,.45],farm:[0x56703a,.5],scrub:[0x3a542c,.45],wood:[0x2c4624,.35],sand:[o.sand,.9],beach:[o.sand,.9],paved:[0x7c786e,.85],road:[0x6e6656,.9],water:[0x2f5f6c,.8],wetland:[0x28381f,.5]},
+    walls:o.walls,roofs:o.roofs,flatRoof:0x8a8880},
+   toon:{paint:{grass:[0x3ccf5a,1],park:[0x3ccf5a,1],residential:[0x52d860,.9],farm:[0x88d850,.9],scrub:[0x30b84e,.9],wood:[0x1c9a48,.8],sand:[0xfff0c0,1],beach:[0xfff0c0,1],paved:[0xd8d2c6,1],road:[0xc8a878,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
+    walls:[0xffffff,0xfff0b0,0x9ff0d8,0xffc890],roofs:[0xe0a040,0xc8903a,0x2ea050,0xe0402a],flatRoof:0xe8e4d8},
+  },
+  plant(kind,y,slope,r){
+   if(slope>.7||y>30)return null; // the jungle impostors own the hills
+   // Forest, and the swamp forest mapped as wetland behind tropical beaches: closed canopy.
+   if(kind==='wood'||kind==='wetland')return r()<.85*density?(r()<palms*.8?['palm',12+r()*10,1]:r()<.75?['broadleaf',10+r()*10,1.2+r()*.5]:['pandanus',4+r()*4,1]):null;
+   if(kind==='residential'||kind==='grass'||kind==='park'||kind==='none'||kind==='scrub'||kind==='farm'){const v=r();
+    if(v>(kind==='none'||kind==='scrub'?.45:.3)*density)return null;const s=r();
+    return s<palms?['palm',11+r()*12,1]:s<palms+.2?['broadleaf',8+r()*9,1.2+r()*.6]:s<palms+.3?['mound',1.4+r()*.9,1.8+r()]:['pandanus',4+r()*3,1];}
+   return null;
+  },
+  strand:{step:2.6,x:[-1000,1600],plants:r=>{const out:StrandPlant[]=[{sp:'mound',h:1.5+r()*.9,w:1.6+r()*.6,back:r()*2.5}];const v=r();
+   if(v<.24)out.push({sp:'palm',h:12+r()*11,w:1,back:r()*7});else if(v<.34)out.push({sp:'pandanus',h:4+r()*3,w:1,back:1+r()*4});else if(v<.4)out.push({sp:'broadleaf',h:6+r()*5,w:1.4+r()*.4,back:3+r()*5});
+   return out;}},
+  mappedTree:'broadleaf',
+  houses:{styles:o.styles,pick:o.pick??((_h,r)=>r<.6?0:Math.min(o.styles.length-1,1)),height:o.height??(r=>r()<.8?3.4:6.2),lanai:inland=>inland<(o.lanai??260),maxArea:1500},
+  cards:{broadleaf:'monkeypod',shrub:'shrub'},
+  tints:{palm:[0x5a6c42,0x627446,0x546640],ironwood:[0x8e9a82],broadleaf:[0x3e5c34,0x46643a,0x3a5630],shrub:[0x4e6a40],mound:[0x5e7a4c,0x56724a],sycamore:[0x4e6a40],pandanus:[0x627452]},
+  toon:{palm:[0xffffff,0xf0ffe8],ironwood:[0x1fa860],broadleaf:[0x1fb040,0x2ec848],shrub:[0x46d850],mound:[0x5ae060],sycamore:[0x5ae060],pandanus:[0x46d850]},
+  ez:{broadleaf:'monkeypod',ironwood:'ironwood',shrub:'scrub',mound:'naupaka'},
+  grown:{mound:'scaevola',broadleaf:'tree',palm:'palm',pandanus:'pandanus'},
+  impostor:{palm:['palm',2],broadleaf:['tree',2],mound:['scaevola',1],pandanus:['pandanus',1]},
+  boulders:o.boulders,
+ };
+}
+const thatch=(o:Partial<HouseStyle>={}):HouseStyle=>({...PH.planks,roof:'thatch_roof_angled',roofScale:5.4,pitch:.42,door,...o});
+const iron=(o:Partial<HouseStyle>={}):HouseStyle=>({...PH.planks,roof:'corrugated_iron_02',roofScale:2.2,pitch:.3,door,...o});
+const reefRock:CoastFeatureProfile['boulders']={count:50,size:3,albedo:[[.08,.075,.068],[.1,.094,.085],[.065,.06,.056]],x:[-800,1400],band:[-8,4]};
+/** Surf camps and losmen: natural or painted plank walls; thatch, painted iron. */
+const campWalls=[0xb08a64,0x9a7656,0xc4a47c,0xe8e0d0,0x8fb4a8,0xd8c8a0],thatchRoofs=[0x9a8a6a,0x8a7a5c,0xa8987a,0x7c6e56],ironRoofs=[0x8a3a2a,0x3d5e78,0x5a6e4a,0x8a8a86,0x9a5a3a];
+/** HT's (Katiet, Sipora): the village and a couple of surf camps behind the reef, jungle. */
+const hts=tropical({seed:2401,sand:0xe6dcc4,walls:campWalls,roofs:[...thatchRoofs,...ironRoofs],styles:[thatch(),iron()],boulders:reefRock});
+/** Macaronis (Pagai Utara): a surf resort on a jungle point, palms to the water. */
+const macaronis=tropical({seed:2788,sand:0xe8dec6,walls:campWalls,roofs:thatchRoofs,styles:[thatch(),thatch({pitch:.5})],palms:.7,boulders:reefRock});
+/** G-Land (Plengkung, Alas Purwo): jungle to the sand, the surf camps' huts in the trees. */
+const gland=tropical({seed:873,sand:0xe2d6b8,walls:campWalls,roofs:thatchRoofs,styles:[thatch(),thatch({pitch:.48})],palms:.4,density:1.2,boulders:reefRock});
+/** Nias (Sorake, Lagundri Bay): the losmen strip along the road behind the point, iron roofs. */
+const nias=tropical({seed:572,sand:0xd8ccb0,walls:[0xe8e0d0,0xd8d0bc,0x8fb4a8,0xc8b48c,0xb08a64,0x9ac0c8],roofs:ironRoofs,styles:[iron(),iron({...PH.plaster,pitch:.26})],
+ height:r=>r()<.7?3.4:6.2,boulders:{count:80,size:3.5,albedo:[[.09,.085,.078],[.11,.1,.092],[.075,.07,.066]],x:[-900,900],band:[-10,4]}});
+/** Cloudbreak: Tavarua's bures among the palms on a white sand cay, Viti Levu's mountains behind. */
+const cloudbreak=tropical({seed:1787,sand:0xece2cc,walls:[0xe8dcc4,0xd8c8a8,0xc4a47c],roofs:thatchRoofs,styles:[thatch({pitch:.55})],palms:.75,lanai:400});
+/** Temae (Moorea): white sand under ironwoods and palms, fare and hotels, the island's peaks behind. */
+const temae=tropical({seed:1749,sand:0xece4d0,walls:[0xf0ece2,0xe6e2d4,0xbfd2cc,0xc9d8b4,0xe8c8b8],roofs:[0x8a3a2a,0x5a6e4a,0x3d5e78,0x9a9890,...thatchRoofs],
+ styles:[iron({...PH.plaster,pitch:.28}),thatch({pitch:.5})],pick:(_h,r)=>r<.7?0:1});
+/** Desert Point (Bangko-Bangko, Lombok): dry, rocky and hot: brown grass and thorn scrub, a few lontar
+ * palms, the warung huts on the point. */
+const desertPoint:CoastFeatureProfile={...tropical({seed:874,sand:0xd8c8a4,walls:[0xb08a64,0x9a7656,0xc4a47c,0x8a6a4c],roofs:[...thatchRoofs,0x8a8a86],styles:[thatch({pitch:.38}),iron({pitch:.22})],
+  boulders:{count:120,size:3.5,albedo:[[.1,.09,.078],[.12,.108,.094],[.085,.078,.07]],x:[-900,1300],band:[-12,10]}}),
+ palette:{real:{paint:{grass:[0x8a7c50,.6],park:[0x86784e,.6],residential:[0x86764e,.5],farm:[0x9a8a5a,.55],scrub:[0x7a6e48,.55],wood:[0x5a5a36,.45],sand:[0xd8c8a4,.9],beach:[0xd8c8a4,.9],paved:[0x8a8478,.85],road:[0x8a7a5e,.9],water:[0x3a6f86,.8],wetland:[0x5a6a44,.6]},
+   walls:[0xb08a64,0x9a7656,0xc4a47c,0x8a6a4c],roofs:[...thatchRoofs,0x8a8a86],flatRoof:0x8a8880},
+  toon:{paint:{grass:[0xd8c060,1],scrub:[0xb8b050,1],sand:[0xffe8a8,1],beach:[0xffe8a8,1],road:[0xc8a878,1]},walls:[0xffd8a0,0xe8b880],roofs:[0xe0a040,0xc8903a],flatRoof:0xe8e4d8}},
+ plant(kind,y,slope,r){
+  if(slope>.8)return null;
+  // Sparse: lontar (fan) palms and thorn scrub over dry grass, a few tamarind and kapok.
+  if(kind==='wood')return r()<.45?(r()<.4?['palm',9+r()*8,1]:['broadleaf',6+r()*6,1.3+r()*.5]):null;
+  const v=r();return v<.035?['palm',8+r()*9,1]:v<.06&&y>3?['broadleaf',5+r()*5,1.4+r()*.6]:v<.3?['shrub',.8+r()*1.2,1.3+r()*1.2]:null;
+ },
+ strand:{step:4,x:[-900,1500],plants:r=>r()<.35?[{sp:'shrub',h:.7+r()*.8,w:1.4+r()*.8,back:2+r()*6}]:r()<.12?[{sp:'palm',h:9+r()*8,w:1,back:4+r()*8}]:[]},
+ cards:{broadleaf:'broadleaf',shrub:'scrub'},
+ tints:{palm:[0x7a7c56,0x6e7250],broadleaf:[0x6a7448,0x5e6a42],shrub:[0x8a8458,0x7c7a52,0x969060],mound:[0x7c7a52],pandanus:[0x7a7c56],ironwood:[0x8a8a72],sycamore:[0x6a7448]},
+ ez:{broadleaf:'monkeypod',shrub:'scrub'},
+ grown:{broadleaf:'tree',palm:'palm'},
+ impostor:{broadleaf:['tree',2],palm:['palm',1]},
+};
+/** Skeleton Bay (Namib coast): bare sand, dune after dune; nothing grows and nobody lives there. */
+const skeletonBay:CoastFeatureProfile={
+ seed:2294,spacing:8,
+ palette:{real:{paint:{sand:[0xd8bc94,.0]},walls:[0xe8e0d0],roofs:[0x8a8a86],flatRoof:0x8a8880},toon:{paint:{},walls:[0xffffff],roofs:[0x8a8a86],flatRoof:0xe8e4d8}},
+ plant:()=>null,mappedTree:'shrub',
+ houses:{styles:[{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:0,door}],pick:()=>0,height:()=>3.4,lanai:()=>false,maxArea:1500},
+ cards:{broadleaf:'broadleaf',shrub:'scrub'},tints:{},toon:{},ez:{},grown:{},impostor:{},
+};
+export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,lowers,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};

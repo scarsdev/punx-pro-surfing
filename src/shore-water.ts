@@ -60,7 +60,9 @@ float shoreTau(vec2 p,float t,float period,out float idx){
 interface Column {x:number;z:number;nx:number;nz:number;zA:number;zB:number}
 /** Waterline columns along the beach: where the bed rises through -0.2 m from the sea side. */
 export function waterlineColumns(data:RealCoastHeights,xs:number[],runup:number){
- const [a,b]=data.meta.shore,top=runup*1.6+.4;
+ // (From the real coast's shoreline: at a reef break it sits behind the game's.)
+ const off0=data.meta.frame?data.meta.frame.zp-(data.meta.shore[0]+data.meta.shore[1]*data.meta.frame.xp):0,off=off0>50?off0:0;
+ const [a,b]=[data.meta.shore[0]+off,data.meta.shore[1]],top=runup*1.6+.4;
  const cols:(Column|undefined)[]=xs.map(x=>{
   const z0=a+b*x;
   // The sea side is the lower one.

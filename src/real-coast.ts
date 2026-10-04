@@ -85,10 +85,41 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
 REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4}};
 REAL_COASTS.duranbah={...REAL_COASTS.snapper!,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+// Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
+// (A reef break's shore water is a lagoon or a reef flat: no shore break.)
+const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
+ shore:{runup:.5,swashT:2.1,period:9,breaker:0},shallows:false as const,features:o.features,haze:o.haze??1/8000,sandTop:2,rockSlope:.62,
+ sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ sandTint:o.sand,rockTint:0x8a8a8a,vegTint:o.vegTint??0x2d5a22,groundTint:0x34421f,canopy:.55,
+ // (The low flats far behind the beach too: the villages stand among coconut palms, not on lawns.)
+ palmForest:{band:o.palmBand??[-80,2400] as [number,number],x:[-2400,4400] as [number,number],spacing:[11,20] as [number,number],height:[13,22] as [number,number],maxHeight:40},
+ jungle:{band:o.jungleBand??[350,3000] as [number,number],x:[-2600,4800] as [number,number],spacing:15,radius:[7,11] as [number,number],colors:[0x1f3d1a,0x264a1f,0x2f5524,0x1b3517,0x345c26]},
+ crown:7,trees:{count:2000,palms:400,height:[6,13] as [number,number],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}});
+REAL_COASTS.hts=reefIsland({features:'hts',sand:0xe6dcc4});
+REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
+REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
+REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
+REAL_COASTS.temae=reefIsland({features:'temae',sand:0xece4d0,haze:1/9000});
+// Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
+REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
+// Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
+REAL_COASTS['desert-point']={shore:{runup:.6,swashT:2.2,period:10,breaker:0},shallows:false,features:'desert-point',haze:1/14000,sandTop:2.2,rockSlope:.5,
+ sand:'coast_sand_01',rock:'dark_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ sandTint:0xd8c8a4,rockTint:0x8a7a68,vegTint:0x6a6a40,groundTint:0x8a7c50,canopy:.2,
+ crown:3,trees:{count:4000,palms:120,height:[2,6],width:3,colors:[0x6a6a40,0x7a7448,0x5e6038],shrub:true}};
+// Skeleton Bay (Namib): sand from the waterline to the horizon.
+REAL_COASTS['skeleton-bay']={shore:{runup:1.5,swashT:3,period:12,breaker:1.2},features:'skeleton-bay',haze:1/16000,sandTop:400,rockSlope:1.5,
+ sand:'coast_sand_01',rock:'dark_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ sandTint:0xdcb68a,rockTint:0xb08a64,vegTint:0xb89a74,groundTint:0xc8a47c,canopy:0,
+ crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0xb89a74]}};
 
 export interface RealCoastMeta {x0:number;x1:number;z0:number;z1:number;step:number;nx:number;nz:number;min:number;max:number;
  /** Game shoreline z = shore[0] + shore[1]*x the data was laid along, and the x where the real coast point sits on it. */
- shore:[number,number];xPeak:number}
+ shore:[number,number];xPeak:number;
+ /** Where the real coast point was placed (frame.zp): behind the game's shoreline by the build's inland offset at a reef break. */
+ frame?:{xp:number;zp:number}}
+/** The real coast's shoreline in the break frame: the game's shoreline moved back by the build's inland offset. */
+export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.shore,off=meta.frame?meta.frame.zp-(a+b*meta.frame.xp):0;return [a+(off>50?off:0),b];} // (a few metres, as Lowers' railway margin, stay on the game's line)
 /**
  * Rigid placement (local real-coast metres -> the break root's parent) for a
  * ride fit that shears and stretches the break root: the real coast point lands
@@ -433,7 +464,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(haze.coastLight)mesh.onBeforeRender=(renderer,scene)=>lightFrame(renderer,scene);
   // Where the location's own layout is drawn (coast-features.ts: its buildings in the cover map, its
   // planting in the window behind the ride), the generic town and vegetation step aside.
-  const shoreZ=(x:number)=>data.meta.shore[0]+data.meta.shore[1]*x;
+  const coastLine=realShore(data.meta),shoreZ=(x:number)=>coastLine[0]+coastLine[1]*x;
   const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-60&&z-shoreZ(x)<650;
   const covered=(x:number,z:number)=>!!look.features&&x>COVER.x0&&x<COVER.x1&&z>COVER.z0&&z<COVER.z1;
   const town=buildRealTown(data,look).filter(b=>!covered(b.x,b.z)),allPlants=plantRealCoast(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
@@ -526,7 +557,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const osm=await loader.osm(id);let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
-   const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
+   const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:realShore(data.meta),haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
    splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }
   if(style==='real'){
