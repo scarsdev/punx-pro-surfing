@@ -15,6 +15,8 @@ export type GrownSpecies='scaevola'|'palm'|'tree'|'pandanus'|'grass'|'faceScrub'
 export interface GrownModel {geometry:THREE.BufferGeometry;height:number;radius:number;foliage:FoliageLook}
 
 /** Grow one variant, normalised to unit height (instances scale it to metres). */
+/** The seed of a species' variant: the near 3D plants and their impostors are the same plants. */
+export const grownSeed=(species:GrownSpecies,variant:number)=>77+variant*131+species.length*7;
 export function growPlant(species:GrownSpecies,seed:number,lod=1):GrownModel{
  const p=GROWERS[species](seed,{lod}) as ReturnType<typeof GROWERS['tree']>&{density?:number;trans?:number;gloss?:number};
  const g=p.builder.geometry(),s=1/p.height;g.scale(s,s,s);g.computeBoundingSphere();

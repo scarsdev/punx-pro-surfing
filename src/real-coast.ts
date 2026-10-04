@@ -456,7 +456,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  });
 
  let disposedNotice=false,meta:RealCoastMeta|undefined;
- let featureUpdate=(_t:number)=>{};
+ let featureUpdate=(_t:number)=>{},featureLod=(_camera:THREE.Vector3)=>{};const lodAt=new THREE.Vector3();
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
   const g=realCoastGeometry(data);geometries.push(g);
@@ -561,7 +561,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
    const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:realShore(data.meta),haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
-   tileInstances(f.group);splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
+   tileInstances(f.group);splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;featureLod=f.lod;
   }
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
@@ -606,6 +606,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
   setShallows(on:boolean){shallowsOn=on;if(shallowsMesh)shallowsMesh.visible=on;},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
+  /** Each frame before the render, paused or not: the near plants' level of detail follows the camera. */
+  followCamera(camera:THREE.Camera){featureLod(root.worldToLocal(camera.getWorldPosition(lodAt)));},
   get style(){return style;},
   dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();baker?.dispose();}};
 }

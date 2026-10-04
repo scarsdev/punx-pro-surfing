@@ -200,7 +200,11 @@ export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:20
  return {
   bake(renderer:THREE.WebGLRenderer,root:THREE.Object3D,u:CoastLightUniforms,sun:THREE.Vector3,center:THREE.Vector3){
    const swaps:[THREE.Mesh,THREE.Material|THREE.Material[]][]=[],hidden:THREE.Object3D[]=[];
-   root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh||!m.visible)return;
+   // (shadowOnly: drawn only here, the full 3D form of plants drawn as a level of detail.)
+   const shown:THREE.Object3D[]=[];
+   root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;
+    if(m.userData.shadowOnly&&!m.visible){m.visible=true;shown.push(m);}
+    if(!m.visible)return;
     if(m.userData.noCoastShadow){m.visible=false;hidden.push(m);return;}
     swaps.push([m,m.material]);m.material=Array.isArray(m.material)?m.material.map(depthFor):depthFor(m.material);});
    const prev={target:renderer.getRenderTarget(),clear:renderer.getClearColor(new THREE.Color()),alpha:renderer.getClearAlpha(),auto:renderer.autoClear,shadow:renderer.shadowMap.autoUpdate};
@@ -216,7 +220,7 @@ export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:20
     renderer.render(root,cam);
     (k?u.coastShadowM1:u.coastShadowM0).value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
    });
-   for(const [m,mat] of swaps)m.material=mat;for(const o of hidden)o.visible=true;
+   for(const [m,mat] of swaps)m.material=mat;for(const o of hidden)o.visible=true;for(const o of shown)o.visible=false;
    renderer.setRenderTarget(prev.target);renderer.setClearColor(prev.clear,prev.alpha);renderer.autoClear=prev.auto;renderer.shadowMap.autoUpdate=prev.shadow;
    u.coastShadow0.value=targets[0]!.depthTexture;u.coastShadow1.value=targets[1]!.depthTexture;
    u.coastShadowTexel.value.set(1/cascades[0].size,1/cascades[1].size);

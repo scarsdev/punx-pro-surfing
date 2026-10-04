@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {bakeImpostor,HEMI_OCT_GLSL,type ImpostorBake} from './vendor/kelingking-veg/index.js';
-import {growPlant,grownLeafAtlas,type GrownSpecies} from './kelingking-plants';
+import {growPlant,grownLeafAtlas,grownSeed,type GrownSpecies} from './kelingking-plants';
 import type {FoliageLook} from './coast-light';
 import {addHaze,type HazeUniforms} from './real-coast';
 import {plantsSphere,strips} from './coast-tiles';
@@ -14,27 +14,30 @@ import {plantsSphere,strips} from './coast-tiles';
  * the crown from the baked depth, the sky seen from inside it, and the sheen of many leaves.
  * So a tree in the hills is the same tree as the one by the beach, never a painted card.
  */
-export interface ImpostorPlant {x:number;y:number;z:number;h:number;rot:number;tint:number}
+/** A plant: foot, height, turn, tint (-1..1 as 0..1), and how far it is stretched across (w, 1 as grown). */
+export interface ImpostorPlant {x:number;y:number;z:number;h:number;rot:number;tint:number;w?:number}
 
 const blank=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);blank.needsUpdate=true;
 
 const VERT_PARS=`attribute vec4 iPosScale;attribute vec4 iYawTint;
 uniform vec3 impCenter,impCamLocal;uniform float impRadius,impGrid;
-varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot;varying float impYaw,impScale,impTint;
+varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot;varying float impYaw,impScale,impTint,impW;
 ${HEMI_OCT_GLSL}
 vec3 impRotY(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
 `;
 // The card: the plant's bounding sphere, faced toward the camera from the nearest baked view.
+// A plant stretched across (a low, wide mound: iYawTint.z) has its view chosen and its card built
+// in the plant's own unstretched space, then stretched with it: the same picture as the 3D plant's.
 const CARD=`
- float impS=iPosScale.w,impYawV=iYawTint.x;
- vec3 impCL=iPosScale.xyz+impRotY(impCenter*impS,impYawV);
+ float impS=iPosScale.w,impYawV=iYawTint.x;vec3 impA=vec3(iYawTint.z>0.?iYawTint.z:1.);impA.y=1.;
+ vec3 impCL=iPosScale.xyz+impRotY(impCenter*impA*impS,impYawV);
  vec3 impViewW=normalize(impCamLocal-impCL);
- vec2 impCell=floor(hemiOctEncode(impRotY(impViewW,-impYawV))*(impGrid-1.)+.5);
+ vec2 impCell=floor(hemiOctEncode(normalize(impRotY(impViewW,-impYawV)/impA))*(impGrid-1.)+.5);
  vec3 impD=hemiOctDecode(impCell/(impGrid-1.));
  vec3 impUp=abs(impD.y)>.999?vec3(0.,0.,-1.):vec3(0.,1.,0.);
  vec3 impXL=normalize(cross(impUp,impD)),impYL=cross(impD,impXL);
- vec3 impPos=impCL+(impRotY(impXL,impYawV)*position.x+impRotY(impYL,impYawV)*position.y)*impRadius*impS;
- impCard=impPos;impFrameDir=impRotY(impD,impYawV);impFoot=iPosScale.xyz;impYaw=impYawV;impScale=impS;impTint=iYawTint.y;
+ vec3 impPos=impCL+impRotY(impA*(impXL*position.x+impYL*position.y),impYawV)*impRadius*impS;
+ impCard=impPos;impFrameDir=impRotY(impA*impD,impYawV);impFoot=iPosScale.xyz;impYaw=impYawV;impScale=impS;impTint=iYawTint.y;impW=impA.x;
  impUv=(impCell+position.xy*.5+.5)/impGrid;
 `;
 
@@ -53,7 +56,7 @@ function impostorMaterial(u:Record<string,THREE.IUniform>,foliage:FoliageLook){
    // Nudged toward the viewer, so a slope does not cut through the card's foot.
    .replace('#include <begin_vertex>','vec3 transformed=impPos+impViewW*impRadius*impS*.45;');
   shader.fragmentShader=`uniform sampler2D impColor,impData;uniform float impRadius;uniform vec3 impSunLocal,impCrownC,impCrownR;
-varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint;
+varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint,impW;
 float impSelf=1.,impAO=1.;
 #define FOL_SELF impSelf
 #define FOL_AO impAO
@@ -83,15 +86,15 @@ vec3 impOct(vec2 e){e=e*2.-1.;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);if(n.y<0
  impAO=mix(.25,1.,idt.a);
  { // light through the crown to this point, from the baked depth (as the 3D plant does per vertex)
   vec3 P=impCard+impFrameDir*(idt.b*2.-1.)*impRadius*impScale;
-  vec3 q=(impRotY(P-impFoot,-impYaw)/impScale-impCrownC)/impCrownR,dd=impRotY(impSunLocal,-impYaw)/impCrownR;
+  vec3 iA=vec3(impW,1.,impW),q=(impRotY(P-impFoot,-impYaw)/(impScale*iA)-impCrownC)/impCrownR,dd=impRotY(impSunLocal,-impYaw)/iA/impCrownR;
   float a=dot(dd,dd),b=dot(q,dd),c=dot(q,q)-1.,disc=b*b-a*c;
   float t=disc>0.?max((-b+sqrt(disc))/a,0.):0.;
   impSelf=exp(-folLook.x*t);
  }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
- { vec3 iN=impRotY(impOct(idt.rg),impYaw);vec3 nv=normalize(impVX*iN.x+impVY*iN.y+impVZ*iN.z);
+ { vec3 iN=impRotY(normalize(impOct(idt.rg)/vec3(impW,1.,impW)),impYaw);vec3 nv=normalize(impVX*iN.x+impVY*iN.y+impVZ*iN.z);
    normal=dot(nv,vViewPosition)<0.?-nv:nv; }`).replace('#include <dithering_fragment>','#include <dithering_fragment>\n #ifdef IMP_DEBUG\n gl_FragColor=IMP_DEBUG>1?impDbg:vec4(1.,0.,0.,1.);\n #endif');
  };
- m.customProgramCacheKey=()=>'coast-impostor-v1';
+ m.customProgramCacheKey=()=>'coast-impostor-v2';
  return m;
 }
 function impostorDepth(u:Record<string,THREE.IUniform>){
@@ -103,7 +106,7 @@ function impostorDepth(u:Record<string,THREE.IUniform>){
   shader.vertexShader=VERT_PARS+shader.vertexShader.replace('#include <begin_vertex>',CARD+'vec3 transformed=impPos+impViewW*impRadius*impS*.45;');
   shader.fragmentShader='uniform sampler2D impColor;varying vec2 impUv;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n if(textureLod(impColor,impUv,2.).a<.5)discard;');
  };
- m.customProgramCacheKey=()=>'coast-impostor-depth-v1';
+ m.customProgramCacheKey=()=>'coast-impostor-depth-v2';
  return m;
 }
 
@@ -113,7 +116,9 @@ export function createImpostors(haze:HazeUniforms){
  const kinds=new Map<string,Kind>(),pending:Kind[]=[],meshes:THREE.Mesh[]=[];
  const kind=(species:GrownSpecies,variant:number,frame=128)=>{
   const key=species+':'+variant;let k=kinds.get(key);if(k)return k;
-  const model=growPlant(species,900+variant*53,0);
+  // The same plant as the grown variant (coast-features: seed and shape match, lod 0 for the bake),
+  // so a plant passing between its 3D form and its card keeps its shape.
+  const model=growPlant(species,grownSeed(species,variant),0);
   const u:Record<string,THREE.IUniform>={impColor:{value:blank},impData:{value:blank},impCenter:{value:new THREE.Vector3()},impRadius:{value:1},impGrid:{value:8},
    impCamLocal:{value:new THREE.Vector3()},impSunLocal:{value:new THREE.Vector3(0,1,0)},impCrownC:{value:model.foliage.crownC},impCrownR:{value:model.foliage.crownR}};
   const material=impostorMaterial(u,model.foliage);addHaze(material,haze,'impostor-'+key);
@@ -122,6 +127,13 @@ export function createImpostors(haze:HazeUniforms){
  };
  const quad=new THREE.PlaneGeometry(2,2);
  const inv=new THREE.Matrix4(),v=new THREE.Vector3();
+ const card=(k:Kind,g:THREE.InstancedBufferGeometry,name:string)=>{
+  const mesh=new THREE.Mesh(g,k.material);mesh.name=name;
+  // The camera (and the sun) in the plants' own space, for choosing each card's view.
+  mesh.onBeforeRender=(_r,_s,camera)=>{inv.copy(mesh.matrixWorld).invert();k.u.impCamLocal.value.copy(camera.getWorldPosition(v)).applyMatrix4(inv);
+   const sun=haze.coastLight?.coastSunDir.value;if(sun)k.u.impSunLocal.value.copy(sun).transformDirection(inv);};
+  meshes.push(mesh);return mesh;
+ };
  return {
   kind,
   /** Instanced cards for a kind's plants (positions in the parent's space), in strips along the
@@ -131,16 +143,23 @@ export function createImpostors(haze:HazeUniforms){
    for(const ids of strips(plants.map(p=>p.x))){
     const g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);
     const a=new Float32Array(ids.length*4),b=new Float32Array(ids.length*4);
-    ids.forEach((id,i)=>{const p=plants[id];a.set([p.x,p.y,p.z,p.h],i*4);b.set([p.rot,p.tint*2-1,0,0],i*4);});
+    ids.forEach((id,i)=>{const p=plants[id];a.set([p.x,p.y,p.z,p.h],i*4);b.set([p.rot,p.tint*2-1,p.w??1,0],i*4);});
     g.setAttribute('iPosScale',new THREE.InstancedBufferAttribute(a,4));g.setAttribute('iYawTint',new THREE.InstancedBufferAttribute(b,4));g.instanceCount=ids.length;
     g.boundingSphere=plantsSphere(ids.map(id=>plants[id])); // (the quad's own bounds would cull every card)
-    const mesh=new THREE.Mesh(g,k.material);mesh.name=name;
-    // The camera (and the sun) in the plants' own space, for choosing each card's view.
-    mesh.onBeforeRender=(_r,_s,camera)=>{inv.copy(mesh.matrixWorld).invert();k.u.impCamLocal.value.copy(camera.getWorldPosition(v)).applyMatrix4(inv);
-     const sun=haze.coastLight?.coastSunDir.value;if(sun)k.u.impSunLocal.value.copy(sun).transformDirection(inv);};
-    meshes.push(mesh);group.add(mesh);
+    group.add(card(k,g,name));
    }
    return group;
+  },
+  /** Cards for a changing set of plants (at most capacity, within bounds): the far side of a
+   * plant's level of detail (coast-features.ts). */
+  dynamic(k:Kind,capacity:number,name:string,bounds:THREE.Sphere){
+   const g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);
+   const a=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage),b=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
+   g.setAttribute('iPosScale',a);g.setAttribute('iYawTint',b);g.instanceCount=0;g.boundingSphere=bounds;
+   const mesh=card(k,g,name);mesh.visible=false;
+   return {mesh,set(list:readonly ImpostorPlant[]){
+    list.forEach((p,i)=>{a.array[i*4]=p.x;a.array[i*4+1]=p.y;a.array[i*4+2]=p.z;a.array[i*4+3]=p.h;b.array[i*4]=p.rot;b.array[i*4+1]=p.tint*2-1;b.array[i*4+2]=p.w??1;});
+    g.instanceCount=list.length;a.clearUpdateRanges();b.clearUpdateRanges();a.addUpdateRange(0,list.length*4);b.addUpdateRange(0,list.length*4);a.needsUpdate=b.needsUpdate=true;mesh.visible=list.length>0;}};
   },
   /** Bake what is waiting (needs the renderer: called from a render hook). */
   bakePending(renderer:THREE.WebGLRenderer){

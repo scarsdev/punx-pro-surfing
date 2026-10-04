@@ -5,9 +5,10 @@ import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
 import {FEATURE_PROFILES,type FeatureProfile,type Species} from './coast-profiles';
 import {growEzTree,type EzSpecies,type EzTreeModel} from './ez-forest';
-import {growPlant,grownPlantMaterial,plantTint,type GrownSpecies,type GrownModel} from './kelingking-plants';
+import {growPlant,grownPlantMaterial,grownSeed,plantTint,type GrownSpecies,type GrownModel} from './kelingking-plants';
+import {plantsSphere,strips} from './coast-tiles';
 import {foliageFromBounds} from './coast-light';
-import type {Impostors} from './coast-impostors';
+import type {Impostors,ImpostorPlant} from './coast-impostors';
 import type {HazeUniforms} from './real-coast';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
@@ -116,6 +117,9 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
  const P=FEATURE_PROFILES[ctx.profile];
  const rng=mulberry(P.seed),q=new THREE.Quaternion(),mtx=new THREE.Matrix4(),col=new THREE.Color(),Y=new THREE.Vector3(0,1,0);
+ // Near plants with a level of detail (growNear below), one per strip of a species' variant.
+ const lods:{ps:Plant[];imp:ImpostorPlant[];mats:Float32Array;cols:Float32Array;near:Uint8Array;in2:Float32Array;out2:Float32Array;reach:number;bounds:THREE.Sphere;
+  mesh:THREE.InstancedMesh;cards:{mesh:THREE.Mesh;set(list:readonly ImpostorPlant[]):void};any:boolean;fresh:boolean}[]=[];
  const h=(x:number,z:number)=>sampleHeight(ctx.data,x,z);
  const slopeAt=(x:number,z:number)=>Math.hypot(h(x+3,z)-h(x-3,z),h(x,z+3)-h(x,z-3))/6;
 
@@ -204,15 +208,39 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const kMats=new Map<GrownSpecies,THREE.MeshStandardMaterial>();
   const kmatFor=(s:GrownSpecies,m:GrownModel)=>{let k=kMats.get(s);if(!k){k=grownPlantMaterial(m.foliage);ctx.materials.push(k);addHaze(k,ctx.haze,'kelingking-'+s);kMats.set(s,k);}return k;};
   const kCache=new Map<string,GrownModel>();
-  const kModel=(s:GrownSpecies,v:number)=>{const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}return m;};
+  const kModel=(s:GrownSpecies,v:number)=>{const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,grownSeed(s,v),1);kCache.set(key,m);ctx.geometries.push(m.geometry);}return m;};
   const kVariants=(sp:Species)=>sp==='mound'||sp==='palm'||sp==='pandanus'?3:2;
+  // Level of detail: within reach of the camera a near plant is its grown 3D model, beyond it the
+  // impostor of the same plant (same seed and shape: coast-impostors.ts). The reach is where the
+  // card's texels still match the screen's pixels (about ten plant heights), and a plant comes in
+  // closer than it goes out, so one at the edge doesn't flicker. The full 3D set still casts the
+  // baked shadows (shadowOnly). Dune grass, small and only by the ride, stays 3D.
   const growNear=(s:GrownSpecies,list:Plant[],variants:number,wideOf=(p:Plant)=>.85+.3*((p.tint*5)%1))=>{
    if(!grown||!list.length)return;
    for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
-    const m=kModel(s,v);
-    const mesh=new THREE.InstancedMesh(m.geometry,kmatFor(s,m),sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
-    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,plantTint(p.tint*2-1,col));if(s==='palm')mesh.instanceColor!.setXYZ(i,col.r*.82,col.g*.88,col.b*.74);});
-    group.add(mesh);}
+    const m=kModel(s,v),mat=kmatFor(s,m),cards=s!=='grass'?ctx.impostors:undefined;
+    const mats=new Float32Array(sub.length*16),cols=new Float32Array(sub.length*3);
+    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w)).toArray(mats,i*16);
+     plantTint(p.tint*2-1,col);if(s==='palm')col.setRGB(col.r*.82,col.g*.88,col.b*.74);col.toArray(cols,i*3);});
+    const mesh=new THREE.InstancedMesh(m.geometry,mat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
+    mesh.instanceMatrix.array.set(mats);mesh.instanceColor=new THREE.InstancedBufferAttribute(cols.slice(),3);group.add(mesh);
+    if(!cards)continue;
+    mesh.name=`Plants (grown ${s}, shadow caster)`;mesh.visible=false;mesh.userData.shadowOnly=true;
+    const k=cards.kind(s,v,s==='palm'?160:128);
+    for(const ids of strips(sub.map(p=>p.x))){
+     const n=ids.length,ps=ids.map(i=>sub[i]),imp=ps.map(p=>({x:p.x,y:p.y,z:p.z,h:p.h,w:wideOf(p),rot:p.rot,tint:p.tint}));
+     const bounds=plantsSphere(imp.map(p=>({...p,h:p.h*Math.max(1,p.w)})));
+     const near=new THREE.InstancedMesh(m.geometry,mat,n);near.name=`Plants (grown ${s})`;near.count=0;near.visible=false;near.boundingSphere=bounds;
+     near.userData.untiled=true;near.userData.noCoastShadow=true;near.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+     near.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage);
+     const far=cards.dynamic(k,n,`Plants (impostor ${s} ${v})`,bounds);far.mesh.userData.noCoastShadow=true;far.set(imp);
+     // (A palm's fronds are fine lines a card loses soonest, so palms stay 3D further off.)
+     const out=imp.map(p=>s==='palm'?THREE.MathUtils.clamp(14*p.h,60,260):THREE.MathUtils.clamp(10*p.h*Math.max(1,p.w),30,180));
+     lods.push({ps,imp,mats:Float32Array.from(ids.flatMap(i=>Array.from(mats.subarray(i*16,i*16+16)))),cols:Float32Array.from(ids.flatMap(i=>Array.from(cols.subarray(i*3,i*3+3)))),
+      near:new Uint8Array(n),in2:Float32Array.from(out,r=>(r*.85)**2),out2:Float32Array.from(out,r=>r*r),reach:Math.max(...out),bounds,mesh:near,cards:far,any:false,fresh:true});
+     group.add(near,far.mesh);
+    }
+   }
   };
   // Near the beach, the species the growers draw (palms, naupaka, hala, broadleaf trees, dune grass),
   // and past them the ez-tree models. The near field has a triangle budget: a tropical beach is
@@ -258,7 +286,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(const [sp,[gs,n]] of Object.entries(impOf) as [Species,[GrownSpecies,number]][]){const list=plants.get(sp);if(!list?.length)continue;plants.delete(sp);
    for(let v=0;v<n;v++){const sub=list.filter((_,i)=>i%n===v);if(!sub.length)continue;
     const k=ctx.impostors!.kind(gs,v,gs==='palm'?160:128);
-    group.add(ctx.impostors!.mesh(k,sub.map(p=>({x:p.x,y:p.y,z:p.z,h:p.h*(sp==='mound'||sp==='shrub'?Math.max(1,p.w*.55):1),rot:p.rot,tint:p.tint})),`Plants (impostor ${gs} ${v})`));}}
+    group.add(ctx.impostors!.mesh(k,sub.map(p=>({x:p.x,y:p.y,z:p.z,h:p.h,w:sp==='mound'||sp==='shrub'?p.w*.55:1,rot:p.rot,tint:p.tint})),`Plants (impostor ${gs} ${v})`));}}
   for(const [sp,list] of plants)for(let v=0;v<3;v++){
    if(sp==='grass')break; // dune grass is only grown near; far off it is the terrain's paint
    const sub=list.filter((_,i)=>i%3===v);if(!sub.length)continue;
@@ -386,5 +414,18 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   };
  }
  update(0);
- return {group,coverTexture:tex,update};
+ /** Each frame, with the camera in the features' space: which near plants are 3D, which cards. */
+ const lod=(c:THREE.Vector3)=>{
+  for(const L of lods){
+   if(!L.fresh&&!L.any&&L.bounds.distanceToPoint(c)>L.reach)continue; // all out of reach, all cards already
+   let changed=L.fresh;L.fresh=false;
+   for(let i=0;i<L.ps.length;i++){const p=L.ps[i],dx=p.x-c.x,dy=p.y+p.h*.5-c.y,dz=p.z-c.z,d2=dx*dx+dy*dy+dz*dz;
+    const n=L.near[i]?d2<L.out2[i]:d2<L.in2[i];if(n!==(L.near[i]===1)){L.near[i]=n?1:0;changed=true;}}
+   if(!changed)continue;
+   const im=L.mesh.instanceMatrix.array as Float32Array,ic=L.mesh.instanceColor!.array as Float32Array,far:ImpostorPlant[]=[];let k=0;
+   for(let i=0;i<L.ps.length;i++){if(L.near[i]){im.set(L.mats.subarray(i*16,i*16+16),k*16);ic.set(L.cols.subarray(i*3,i*3+3),k*3);k++;}else far.push(L.imp[i]);}
+   L.mesh.count=k;L.mesh.visible=k>0;L.any=k>0;L.mesh.instanceMatrix.needsUpdate=true;L.mesh.instanceColor!.needsUpdate=true;L.cards.set(far);
+  }
+ };
+ return {group,coverTexture:tex,update,lod};
 }
