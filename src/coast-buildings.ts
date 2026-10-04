@@ -143,12 +143,16 @@ float hsWin,hsGlass,hsDoor;
      // Gold Coast apartments: white concrete balcony slabs and piers, pale glass balustrades,
      // glazing set back behind them reflecting the sky, the slab's shadow on the glass below it.
      float tf=hsP.y/3.05,fy=fract(tf),tpx=fwidth(tf),uw=mix(4.2,6.,hsSeed),ux=fract((along+span*.5)/uw),upx=fwidth((along+span*.5)/uw);
-     float slab=1.-smoothstep(.15-tpx,.15+tpx,fy),rail=smoothstep(.15-tpx,.15+tpx,fy)*(1.-smoothstep(.45-tpx,.45+tpx,fy));
-     float pier=1.-smoothstep(.05-upx,.05+upx,min(ux,1.-ux)),shade=smoothstep(.84-tpx,.94+tpx,fy);
-     vec3 wallC=diffuseColor.rgb;
-     vec3 glazing=mix(vec3(.12,.16,.2),vec3(.44,.54,.64),.45+.35*fy);
-     vec3 tw=mix(glazing,vec3(.72,.8,.84),rail*.8);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.04,slab);tw*=1.-.35*shade*(1.-slab)*(1.-pier);
-     float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC*.9,vec3(.42,.52,.6),.32),tfar);
+     // (Deep balconies: from the water the slab edges and the pale glass balustrades carry the tower,
+     // white with fine dark bands; the glazing shows only in the strip set back under each slab.)
+     float slab=1.-smoothstep(.28-tpx,.28+tpx,fy),rail=smoothstep(.28-tpx,.28+tpx,fy)*(1.-smoothstep(.62-tpx,.62+tpx,fy));
+     float pier=1.-smoothstep(.06-upx,.06+upx,min(ux,1.-ux)),shade=smoothstep(.8-tpx,.95+tpx,fy);
+     // White and cream concrete (a tall block takes the palette's paler paints).
+     vec3 wallC=max(diffuseColor.rgb,vec3(.86,.85,.82));
+     // (The glass carries the sky it faces: a shaded facade under a bright sky reads pale, not dark.)
+     vec3 glazing=mix(vec3(.26,.32,.39),vec3(.56,.64,.72),.3+.45*fy);
+     vec3 tw=mix(glazing,mix(vec3(.84,.9,.92),wallC,.3),rail*.92);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.06,slab);tw*=1.-.3*shade*(1.-slab)*(1.-pier);
+     float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC,vec3(.7,.76,.8),.3),tfar);
      diffuseColor.rgb=mix(diffuseColor.rgb,tw,step(1.,hsP.y)*(1.-step(hsS.y-.4,hsP.y)));hsGlass=max(hsGlass,(1.-rail)*(1.-slab)*(1.-pier)*.5);
     }
     // Corner boards and the fascia line.
@@ -161,7 +165,7 @@ float hsWin,hsGlass,hsDoor;
    // Glass and the painted trim are smooth: the cladding's grain stops at the frame.
    normal=normalize(mix(normal,nonPerturbedNormal,max(hsGlass,hsWin)));`);
  };
- m.customProgramCacheKey=()=>'house-walls-v7-'+style.wall+(style.door??'');
+ m.customProgramCacheKey=()=>'house-walls-v10-'+style.wall+(style.door??'');
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */
@@ -224,6 +228,7 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
  const walls=new THREE.InstancedMesh(box,wallM,houses.length),uppers=new THREE.InstancedMesh(box,wallM,Math.max(1,twoStorey.length)),skirts=new THREE.InstancedMesh(style.pitch>0?skirtG:box,roofM,Math.max(1,twoStorey.length));
  const roofs=new THREE.InstancedMesh(style.pitch>0?roofG:box,roofM,Math.max(1,gable.length)),hips=new THREE.InstancedMesh(hipG,roofM,Math.max(1,hip.length)),fascia=new THREE.InstancedMesh(box,trimM,houses.length);
  let ui=0,gi=0,hi=0;
+ const towerSlabs:THREE.Matrix4[]=[],towerGlass:THREE.Matrix4[]=[];
  // Balconies one above the other on the taller homes (a deck and rail per tier).
  const tiers=(h:HouseSpec)=>h.h>8?[3.05,6.15]:h.h>5?[3.05]:[.05];
  const lanai=houses.filter(h=>h.lanai),nTier=lanai.reduce((n,h)=>n+tiers(h).length,0),rail=new THREE.InstancedMesh(box,railM,Math.max(1,nTier)),deck=new THREE.InstancedMesh(box,deckM,Math.max(1,nTier)),lroof=new THREE.InstancedMesh(box,roofM,Math.max(1,lanai.length)),posts=new THREE.InstancedMesh(post,trimM,Math.max(1,lanai.length*3));
@@ -252,7 +257,19 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
    else m.compose(new THREE.Vector3(cx,h.base+h.h-.05,cz),rot,new THREE.Vector3(RW+1.2,.35,RD+1.2)); // flat slab, deep eaves
    roofs.setMatrixAt(gi,m);roofs.setColorAt(gi++,c.setHex(h.roof));}
   m.compose(new THREE.Vector3(cx,h.base+h.h-.28,cz),rot,new THREE.Vector3(RW+.25,.3,RD+.25));fascia.setMatrixAt(i,m);
+  // Apartment towers: a balcony slab right round every floor (3.05 m, on the facade's bands) and its
+  // glass balustrade, so the tower has the stacked white balconies of the Gold Coast blocks, with
+  // real shadow on the glass under each slab.
+  if(h.h>11)for(let y=lowH+3.05;y<h.h-1.4;y+=3.05){const at=new THREE.Vector3(cx,h.base+y-.24,cz);
+   towerSlabs.push(m.compose(at,rot,new THREE.Vector3(RW+3.2,.24,RD+3.2)).clone());
+   const fwd=new THREE.Vector3(0,0,1).applyQuaternion(rot),side=new THREE.Vector3(1,0,0).applyQuaternion(rot);
+   for(const sg of [-1,1]){towerGlass.push(m.compose(at.clone().addScaledVector(fwd,sg*(RD/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(RW+3.1,1.05,.05)).clone());
+    towerGlass.push(m.compose(at.clone().addScaledVector(side,sg*(RW/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(.05,1.05,RD+3.1)).clone());}}
  });
+ if(towerSlabs.length){
+  const slabs=new THREE.InstancedMesh(box,trimM,towerSlabs.length),glassM=new THREE.MeshStandardMaterial({color:0xd4e4ea,roughness:.08,transparent:true,opacity:.42,depthWrite:false});materials.push(glassM);
+  const glass=new THREE.InstancedMesh(box,glassM,towerGlass.length);towerSlabs.forEach((t,k)=>slabs.setMatrixAt(k,t));towerGlass.forEach((t,k)=>glass.setMatrixAt(k,t));
+  slabs.name='Houses: tower balconies';glass.name='Houses: tower balustrades';slabs.frustumCulled=glass.frustumCulled=false;glass.userData.noCoastShadow=true;group.add(slabs,glass);}
  let ti=0;
  lanai.forEach((h,i)=>{
   const long=h.w>=h.d,W=long?h.w:h.d,D=long?h.d:h.w,ang=-h.angle+(long?0:Math.PI/2);q.setFromAxisAngle(Y,ang);

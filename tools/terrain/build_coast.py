@@ -22,7 +22,9 @@ BREAKS={
  'pipeline':dict(lat=21.6650,lon=-158.0530,hand=1,a=106.8,b=.485,x_peak=40,L=286),
  # Lowers: the railway runs ~30 m behind the waterline; keep it on land.
  'lowers':dict(lat=33.3828,lon=-117.5893,hand=-1,a=137.0,b=.538,x_peak=40,L=416,inland=18,margin=4),
- 'snapper':dict(lat=-28.1638,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546),
+ # Snapper: the peak ~45 m off Snapper Rocks (OSM bare_rock -28.16222,153.54991), the wave running
+ # west along Rainbow Bay; Point Danger's 30 m headland kept (relief), placed by its peak in the game.
+ 'snapper':dict(lat=-28.1618,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546,shoreward=197,inland='real',relief=True,keep_peak=True,sink=False),
  # North Shore neighbours of Pipeline (its DEM tiles), Duranbah beside Snapper (its tiles).
  'sunset':dict(lat=21.6800,lon=-158.0445,hand=-1,a=222.0,b=.527,x_peak=40,L=520),
  # Waimea: the peak ~170 m off Waimea Point (OSM cape 21.64332,-158.06482) straight out along the swell,

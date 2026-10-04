@@ -15,7 +15,7 @@ ROAD_W={'motorway':24,'trunk':16,'primary':12,'secondary':10,'tertiary':8,'resid
 AREA={('natural','sand'):'sand',('natural','beach'):'beach',('natural','scrub'):'scrub',('natural','wood'):'wood',('landuse','forest'):'wood',
  ('natural','grassland'):'grass',('landuse','grass'):'grass',('landuse','meadow'):'grass',('landuse','residential'):'residential',
  ('leisure','park'):'park',('natural','water'):'water',('natural','wetland'):'wetland',('landuse','farmland'):'farm',('landuse','retail'):'paved',
- ('landuse','commercial'):'paved',('leisure','pitch'):'grass',('amenity','parking'):'paved',('landuse','industrial'):'paved'}
+ ('landuse','commercial'):'paved',('natural','bare_rock'):'rock',('natural','rock'):'rock',('leisure','pitch'):'grass',('amenity','parking'):'paved',('landuse','industrial'):'paved'}
 
 def main(bid,src,tdir):
  meta=json.load(open(f'{tdir}/meta.json'));F=meta['frame']

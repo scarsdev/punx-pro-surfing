@@ -12,7 +12,7 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church';
+export type LandmarkKind='waimea-church'|'point-danger-light';
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
 
 const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>new THREE.BoxGeometry(w,h,d).translate(x,y+h/2,z);
@@ -60,7 +60,31 @@ export function waimeaChurch(material:MaterialFor,geometries:THREE.BufferGeometr
  return group;
 }
 
+/** Point Danger: the Captain Cook Memorial lighthouse (1971) on the headland's top: four slender
+ * white concrete pillars ~20 m tall, set on the cardinal points, joined at the top by an abstract
+ * bronze sculpture over the light room. */
+export function pointDangerLight(material:MaterialFor,geometries:THREE.BufferGeometry[]){
+ const group=new THREE.Group();group.name='Landmark: Captain Cook Memorial Lighthouse (Point Danger)';
+ const white:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[],bronze:THREE.BufferGeometry[]=[];
+ white.push(box(10,.7,10,0,-1,0),box(7.4,.35,7.4,0,-.3,0)); // the plinth
+ // Pillars: broad faces across the radius, on the cardinal points, leaning in a little toward the top.
+ for(let k=0;k<4;k++){const g=box(2.5,20.4,.95,0,0,0);const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const t=p.getY(i)/20.4;p.setX(i,p.getX(i)*(1-.25*t));p.setZ(i,p.getZ(i)+3.2-1.1*t);}
+  g.computeVertexNormals();g.rotateY(k*Math.PI/2);white.push(g);}
+ // The light room between their heads (dark glass under a white ring) and the bronze crown over it.
+ dark.push(new THREE.CylinderGeometry(1.25,1.25,2,12).translate(0,18.6,0));
+ white.push(new THREE.CylinderGeometry(1.9,1.9,.45,16).translate(0,19.8,0));
+ const crown=new THREE.IcosahedronGeometry(1.7,1);crown.scale(1.25,.8,1.25).translate(0,21.2,0);bronze.push(crown);
+ bronze.push(new THREE.ConeGeometry(.9,2.8,7).rotateY(.4).translate(.3,23.2,-.2),new THREE.ConeGeometry(.55,2,5).rotateZ(.35).translate(-.9,22.6,.6));
+ const parts:[THREE.BufferGeometry[],THREE.MeshStandardMaterialParameters,string][]=[
+  [white,{color:0xf2f1ec,roughness:.82},'landmark-light-white'],
+  [dark,{color:0x1a2228,roughness:.2},'landmark-light-glass'],
+  [bronze,{color:0x6a4a2c,roughness:.45,metalness:.6},'landmark-light-bronze']];
+ for(const [list,opts,key] of parts){const g=merged(list);geometries.push(g);const m=new THREE.Mesh(g,material(opts,key));m.name=group.name+' · '+key.slice(15);group.add(m);}
+ return group;
+}
+
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]}};
-export const LANDMARKS:Record<LandmarkKind,typeof waimeaChurch>={'waimea-church':waimeaChurch};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]}};
+export const LANDMARKS:Record<LandmarkKind,typeof waimeaChurch>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight};

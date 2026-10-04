@@ -27,7 +27,7 @@ export interface CoastOsm {buildings:[number[],number,string][];roads:[number[],
 export type {FeatureProfile} from './coast-profiles';
 
 /** Land-cover kinds rasterised into the cover map (R channel codes). */
-export const KIND={none:0,grass:10,park:20,residential:30,scrub:40,wood:50,wetland:60,water:70,sand:80,beach:90,paved:100,road:110,rail:120,building:130,farm:140} as const;
+export const KIND={none:0,grass:10,park:20,residential:30,scrub:40,wood:50,wetland:60,water:70,sand:80,beach:90,paved:100,road:110,rail:120,building:130,farm:140,rock:150} as const;
 export type Kind=keyof typeof KIND;
 const CODE_TO_KIND=new Map<number,Kind>(Object.entries(KIND).map(([k,v])=>[v,k as Kind]));
 /** The cover map's extent in the break frame (metres) and resolution. */
@@ -77,7 +77,7 @@ function coverMaps(ctx:FeatureCtx){
  const P=FEATURE_PROFILES[ctx.profile],pal=P.palette[ctx.style].paint;
  const path=(g:CanvasRenderingContext2D,p:number[],close:boolean)=>{g.beginPath();for(let i=0;i<p.length;i+=2){const X=(p[i]-COVER.x0)/COVER.res,Z=(p[i+1]-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);}if(close)g.closePath();};
  const css=(hex:number,a:number)=>`rgba(${hex>>16&255},${hex>>8&255},${hex&255},${a})`;
- const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','paved'];
+ const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved'];
  const areas=[...ctx.osm.areas].sort((a,b)=>order.indexOf(a[1] as Kind)-order.indexOf(b[1] as Kind));
  const shoreAt=(x:number)=>ctx.shore[0]+ctx.shore[1]*x;
  // Mapped sand/beach can spread over a floodplain (Lowers' creek): paint it only in
@@ -208,7 +208,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=gx0;x<gx1;x+=spacing){
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-60||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
-  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
+  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<26))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
@@ -380,7 +380,8 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(let i=0;i<B.count*(B.area?40:6)&&list.length<B.count;i++){
    // Along the waterline in a band, or (area) anywhere in the shore zone of an area off the mapped beaches.
    const A=B.area,x=A?A.x[0]+br()*(A.x[1]-A.x[0]):B.x[0]+br()*(B.x[1]-B.x[0]),z=A?A.z[0]+br()*(A.z[1]-A.z[0]):shoreZ(x)+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);
-   if(y< -1.2||y>(A?2.4:ctx.sandTop))continue;if(A&&['beach','sand','building','road'].includes(kindAt(x,z)))continue;
+   if(y< -1.2||y>(A?(B.kinds?6:2.4):ctx.sandTop))continue;if(A&&['beach','sand','building','road'].includes(kindAt(x,z)))continue;
+   if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');

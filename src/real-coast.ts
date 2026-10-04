@@ -80,7 +80,8 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xd2ccc4},
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -90,7 +91,7 @@ REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:
 // Waimea: its own layout (the church on the point, placed by the curving waterline) and paler sand.
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
-REAL_COASTS.duranbah={...REAL_COASTS.snapper!,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,alignPeak:false,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
@@ -141,10 +142,15 @@ export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.s
  * the ride fit stretches the break (Waimea: the point and its church ~130 m behind the peak; the fit
  * stretches the break ~2x, which put them ~570 m off).
  */
+/** Where the wave breaks across the shore (world z, m): the set pitches from about -8 and the ride runs to ~40. */
+export const TAKEOFF_Z=10;
 export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4){
  const f=meta.frame,real=f&&f.lat0!==undefined&&f.lon0!==undefined?geoToFrame(meta,f.lat0,f.lon0):undefined;
  if(!f||!real||f.th===undefined)return undefined;
- const peak=new THREE.Vector3(meta.xPeak,0,0).applyMatrix4(rootMatrix);
+ // The game's peak: the build's x of the peak, on the line the wave breaks along in the parent (world)
+ // space, where the ride fit's offset does not reach (the break's z=0 sat 45 m inshore of it at Waimea,
+ // 190 m at Snapper).
+ const peak=new THREE.Vector3(meta.xPeak,0,0).applyMatrix4(rootMatrix);peak.z=TAKEOFF_Z;
  const U=new THREE.Vector3(1,0,0).transformDirection(rootMatrix),V=new THREE.Vector3(0,0,1).transformDirection(rootMatrix);
  let nx=-U.z,nz=U.x;if(nx*V.x+nz*V.z<0){nx=-nx;nz=-nz;}
  // (Real shoreward in the coast's frame: the build lays the real crest along (cos th, sin th).)

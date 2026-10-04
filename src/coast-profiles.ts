@@ -46,8 +46,8 @@ export interface CoastFeatureProfile {
  impostor:Partial<Record<Species,[GrownSpecies,number]>>;
  /** Scanned boulders at the waterline: count, size (m), surface albedos (linear rgb), x range, band across the shoreline (m, + inland). */
  boulders?:{count:number;size:number;albedo:[number,number,number][];x:[number,number];band:[number,number];
-  /** Scattered over the shore zone of an area instead (a point's rocks all round it). */
-  area?:{x:[number,number];z:[number,number]}};
+  /** Scattered over the shore zone of an area instead (a point's rocks all round it), on these land-cover kinds only. */
+  area?:{x:[number,number];z:[number,number]};kinds?:Kind[]};
  cobbles?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
  train?:boolean;
@@ -254,7 +254,7 @@ const jbay:CoastFeatureProfile={
 const snapper:CoastFeatureProfile={
  seed:2816,spacing:6,
  palette:{
-  real:{paint:{grass:[0x5a6c40,.55],park:[0x566a3e,.6],residential:[0x5e6a46,.4],farm:[0x7a8a4a,.5],scrub:[0x52683a,.45],wood:[0x3e5a30,.4],sand:[0xe3cc9e,.9],beach:[0xe3cc9e,.9],paved:[0x9a978e,.85],road:[0x46464a,.92],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
+  real:{paint:{grass:[0x5a6c40,.55],park:[0x566a3e,.6],residential:[0x5e6a46,.4],farm:[0x7a8a4a,.5],scrub:[0x52683a,.45],wood:[0x3e5a30,.4],sand:[0xe3cc9e,.9],beach:[0xe3cc9e,.9],paved:[0x9a978e,.85],road:[0x46464a,.92],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6],rock:[0x3a3530,1]},
    walls:[0xf2f0ea,0xe8e4da,0xd8d4c8,0xc8bca8,0xb8a48c,0xe0d8c4,0xd0d8dc],roofs:[0x6a6c6e,0x8a8c8c,0x7a4a3a,0x5a5c60,0xa09890],flatRoof:0xc8c4bc},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
    walls:[0xffffff,0xfff0d8,0xe0f0ff,0xffd8c0],roofs:[0x2e6cff,0xe84a28,0x5a6a8a,0xffb000],flatRoof:0xf0f0f0},
@@ -284,8 +284,11 @@ const snapper:CoastFeatureProfile={
  ez:{broadleaf:'monkeypod',ironwood:'ironwood',shrub:'scrub',pine:'norfolk'},
  grown:{broadleaf:'tree',palm:'palm',pandanus:'pandanus',grass:'grass'},
  impostor:{broadleaf:['tree',2],palm:['palm',1],pandanus:['pandanus',1]},
- boulders:{count:70,size:4.5,albedo:[[.07,.064,.058],[.085,.078,.07],[.06,.056,.052]],x:[-900,200],band:[-12,8]},
+ // Basalt boulders thick on the mapped rock shelves: Snapper Rocks, Point Danger's foot, Greenmount, Kirra.
+ boulders:{count:900,size:3.2,albedo:[[.07,.064,.058],[.085,.078,.07],[.06,.056,.052]],x:[-900,200],band:[-12,8],area:{x:[-520,900],z:[-40,1400]},kinds:['rock']},
  lifeguard:{color:0xd8a020,x:420,inland:30},
+ // The Captain Cook Memorial lighthouse on Point Danger's top.
+ landmarks:[{kind:'point-danger-light',lat:-28.165,lon:153.55076,bearing:0}],
 };
 
 /** Tropical reef islands (the Mentawais, Java, Nias, Fiji, Moorea): coral sand, a strand of beach
