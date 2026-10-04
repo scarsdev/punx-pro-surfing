@@ -33,6 +33,8 @@ export interface RealCoastLook {
  features?:FeatureProfile;
  /** Tree-crown size (m) of the canopy texture far away. */
  crown:number;
+ /** A cobble beach: a scanned pebble texture (colour + normal/height) over the sand up to `top` m, `scale` m per tile, tinted. */
+ cobbles?:{tex:string;scale:number;top:number;tint:number};
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -62,6 +64,8 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Sand line low: the San Mateo Creek floodplain behind the beach sits at 2-4 m under scrub and willow.
  lowers:{shore:{runup:.8,swashT:2.3,period:11,breaker:.7},sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
+  // Trestles is a cobble beach: rounded stones in browns, ochres and greys from the waterline up.
+  cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xc8b49a},
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
@@ -307,12 +311,15 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  // Stylized air is clearer: far hills keep their colour.
  const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:1/20000}};
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
+ const linear=(t:THREE.Texture)=>{t.colorSpace=THREE.NoColorSpace;return t;};
  const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
  const ground:THREE.MeshStandardMaterial|THREE.MeshToonMaterial=style==='toon'?new THREE.MeshToonMaterial({vertexColors:true}):new THREE.MeshStandardMaterial({roughness:.94,metalness:0});materials.push(ground);
  const splat={tSand:{value:tex(look.sand)},tRock:{value:tex(look.rock)},tVeg:{value:tex(look.veg)},tGround:{value:tex(look.ground)},
   sandTint:{value:new THREE.Color(look.sandTint)},rockTint:{value:new THREE.Color(look.rockTint)},vegTint:{value:new THREE.Color(look.vegTint)},groundTint:{value:new THREE.Color(look.groundTint)},
   look:{value:new THREE.Vector4(look.sandTop,look.rockSlope,look.canopy,look.crown)},
   // Land-cover paint from OpenStreetMap (roads, beaches, lawns...); transparent until loaded.
+  tCob:{value:look.cobbles&&style==='real'?tex(look.cobbles.tex):blankCover as THREE.Texture},tCobNH:{value:look.cobbles&&style==='real'?linear(tex(look.cobbles.tex+'_nh')):blankCover as THREE.Texture},
+  cobble:{value:new THREE.Vector4(look.cobbles&&style==='real'?1:0,look.cobbles?.scale??1,look.cobbles?.top??0,0)},cobTint:{value:new THREE.Color(look.cobbles?.tint??0xffffff)},
   tCover:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)}};
  const shoreLook:ShoreLook={...DEFAULT_SHORE,...look.shore},shore=shoreUniforms(shoreLook);
  if(ground instanceof THREE.MeshToonMaterial){
@@ -325,10 +332,11 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
     diffuseColor.rgb=mix(diffuseColor.rgb,cover.rgb,cover.a);`).replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.)),0.,.9));\n#include <fog_fragment>');};
   ground.customProgramCacheKey=()=>`real-coast-toon-terrain-${id}`;
   arcadeToonPatch(ground);
- } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v3-${id}`,shader=>{
+ } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v4-${id}`,shader=>{
   Object.assign(shader.uniforms,splat,shore);
-  shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;');
-  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover;uniform vec3 sandTint,rockTint,vegTint,groundTint;uniform vec4 look,coverRect;varying vec3 rcP,rcN;varying float rcFlat,rcCav;
+  shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;rcVX=normalMatrix*vec3(1,0,0);rcVY=normalMatrix*vec3(0,1,0);rcVZ=normalMatrix*vec3(0,0,1);');
+  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tCob,tCobNH;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
+float rcCobW;vec2 rcCobUv;
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
 // Two scales blended by a noise mask hide the scan's repeat.
@@ -349,6 +357,17 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  vec2 sw=shoreWet(rcP.xz,rcP.y+(m2-.5)*.06);float wet=sw.x;rcWet=wet;rcGloss=sw.y;
  float ripple=sin(dot(rcP.xz,vec2(.83,.55))*5.5+m2*6.)*.5+.5;
  vec3 sand=sandTint*mix(vec3(1.),sScan/max(sLum,.05),.3)*(.78+.44*sLum)*(.93+.14*m1)*mix(vec3(1.),vec3(.62,.64,.68),wet);
+ // Cobbles: the scanned pebble bed at cobble size, two offset scales so the repeat does not show.
+ rcCobW=0.;
+ if(cobble.x>0.){
+  rcCobW=(1.-smoothstep(cobble.z-.4,cobble.z+.5+m2*1.,rcP.y))*(1.-smoothstep(.3,.5,slope))*smoothstep(.1,.6,m1*.4+m2*.8+(cobble.z-rcP.y)*.6);
+  if(rcCobW>0.){rcCobUv=vec2(rcP.x,-rcP.z)/cobble.y;
+   vec3 c1=texture2D(tCob,rcCobUv).rgb,c2=texture2D(tCob,rcCobUv*.43+vec2(.31,.67)).rgb;
+   float ht=texture2D(tCobNH,rcCobUv).b;
+   vec3 cob=mix(c1,c2,.3+.2*m2)*cobTint*1.5*mix(.45,1.1,smoothstep(.15,.6,ht)); // grit between the stones sits in shade
+   float cwet=max(rcGloss,wet-.55); // only where the swash reaches are the stones wet
+   cob=mix(cob,cob*cob*2.,cwet*.55)*mix(1.,.72,cwet); // wet stones: darker and richer
+   sand=mix(sand,cob,rcCobW);}}
  vec3 rock=rcTri(tRock,rcP,normalize(rcN),16.)*rockTint;
  float crowns=rcCrowns(rcP.xz/look.w)*.65+rcCrowns(rcP.xz/(look.w*.43)+3.1)*.35;
  float leaf=dot(rcScan(tVeg,rcP.xz,18.,m2),vec3(.3,.5,.2));
@@ -363,8 +382,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
  albedo=mix(albedo,cover.rgb*(.9+.2*m2),cover.a);
  diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55,.45,1.35); // ridge light, gully shade
-`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most')
+`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most\n roughnessFactor=mix(roughnessFactor,mix(.62,.18,max(rcGloss,rcWet-.55)),rcCobW);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   // Rounded stones from the scan's normals (tangent frame: x, -z, up).
+   if(rcCobW>0.){vec3 tn=texture2D(tCobNH,rcCobUv).rgb*2.-1.;tn.z=sqrt(max(1.-dot(tn.xy,tn.xy),0.));tn.xy*=1.6;
+    vec3 vn=normalize(rcVX*tn.x-rcVZ*tn.y+rcVY*tn.z);normal=normalize(mix(normal,vn,rcCobW));}
    // Wind ripples on dry sand (bump from a ridged height, screen-space derivatives).
    {float sw=(1.-smoothstep(look.x-.6,look.x+1.5,rcP.y))*smoothstep(.6,1.6,rcP.y);
     float ph=dot(rcP.xz,vec2(.83,.55))*15.7+rcNoise(rcP.xz*.11)*5.;sw*=1.-smoothstep(.4,1.2,fwidth(ph)); // fades out before it can alias

@@ -31,8 +31,8 @@ interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];ro
 const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
   real:{paint:{grass:[0x5c8a3c,.6],park:[0x5a8c3a,.65],residential:[0x667a46,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xe8d6aa,.9],beach:[0xe8d6aa,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
-   // Stained timber: browns, slate grey, faded teal, with some pale painted ones.
-   walls:[0x8a6a50,0x6e5a4a,0x9a8a7a,0x7a8a8a,0x6a7a78,0xe8e4dc,0xb8a890],roofs:[0x8a8a88,0x6a6c6c,0x7a706a,0x9a9a96,0x5e6466],flatRoof:0x8a8880},
+   // Painted siding (whites, pale greys and blues, sage, tan, butter) and some natural cedar; metal and shingle roofs.
+   walls:[0xeeeae2,0xd6d6ce,0xbccacc,0xb8c0a4,0xdccbaa,0xe6dcb6,0xa8bcc4,0x9a7656,0x8a6a4e],roofs:[0x6e7a72,0x575b5c,0x8a8a86,0x6e5c4c,0x55705a,0x7a7c7e],flatRoof:0x8a8880},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
    walls:[0xffffff,0xfff0b0,0x9ff0d8,0x8fd8ff,0xffc890,0xffa0b8,0xd8b0ff],roofs:[0x00a0a0,0xff5a36,0x2e6cff,0x9a4ae0,0xffb000,0xe0306a],flatRoof:0xe8e4d8},
  },
@@ -320,23 +320,31 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   }
  }
 
- // Lowers: cobblestones along the waterline of the point.
+ // Lowers: rounded cobbles along the point (the terrain carries the dense bed; these give it relief),
+ // and a few washed-up kelp clumps at the waterline.
  if(ctx.profile==='lowers'){
-  const rocks:{m:THREE.Matrix4;c:number}[]=[],rr=mulberry(77);
-  for(let x=-400;x<1100;x+=.7)for(let k=0;k<4;k++){
-   const z=ctx.shore[0]+ctx.shore[1]*x-4+rr()*30,y=h(x,z);if(y< -.6||y>ctx.sandTop+1.4||rr()<.15)continue;
-   const s=.18+Math.pow(rr(),2.6)*.9;q.setFromEuler(new THREE.Euler(rr()*.5,rr()*6.28,rr()*.5));
-   rocks.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+s*.12,z),q,new THREE.Vector3(s*(1+rr()*.4),s,s*(.8+rr()*.4))),c:toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0][rr()*3|0]:[0x8a8378,0x7a746c,0x9a9186,0x6e6a64][rr()*4|0]});
+  const rocks:{m:THREE.Matrix4;c:number}[]=[],rr=mulberry(77),top=ctx.sandTop+1.1;
+  const tones=toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0]:[0x8a7a66,0x6e655a,0x9a8a72,0xb09a7c,0x7c7a74,0x5e5650,0xa89c8a,0x94785a];
+  for(let x=-250;x<750;x+=.5)for(let k=0;k<3;k++){
+   const z=ctx.shore[0]+ctx.shore[1]*x-6+rr()*46,y=h(x,z);if(y< -.5||y>top||rr()<.45)continue;
+   const s=.1+Math.pow(rr(),2.2)*.32;q.setFromEuler(new THREE.Euler((rr()-.5)*.4,rr()*6.28,(rr()-.5)*.4));
+   rocks.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+s*.08,z),q,new THREE.Vector3(s*(1.05+rr()*.35),s*(.5+rr()*.2),s*(.8+rr()*.3))),c:tones[rr()*tones.length|0]});
   }
-  if(!toon&&ctx.rocks){
-   // Scanned cobbles: five stone shapes, instanced, tinted grey-brown.
-   ctx.rocks.stones.forEach((g,k)=>{const sub=rocks.filter((_,i)=>i%ctx.rocks!.stones.length===k).map(r=>({m:r.m.clone().multiply(new THREE.Matrix4().makeScale(9,9,9)),c:r.c}));inst(g,ctx.rocks!.stoneMat,sub,'Cobblestones (scanned)');});
-  }else{const rg=toonRock();ctx.geometries.push(rg);
-  ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);}
+  // Water-worn stone: a sphere with a little low-frequency wobble, smooth normals.
+  const cobble=(seed:number)=>{const g=new THREE.IcosahedronGeometry(1,toon?1:2),p=g.attributes.position,r=mulberry(seed),a=r()*6,b=r()*6;
+   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),w=1+.09*Math.sin(x*2.1+a)*Math.cos(z*1.7+b)+.05*Math.sin(y*3.1+a+b);p.setXYZ(i,x*w,Math.max(y*w,-.35),z*w);}
+   g.computeVertexNormals();return g;};
+  if(!toon){const mat=material({roughness:.48},'cobbles-real');for(let v=0;v<3;v++){const g=cobble(11+v*7);ctx.geometries.push(g);inst(g,mat,rocks.filter((_,i)=>i%3===v),'Cobbles');}
+   const kelp=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2),kp=kelp.attributes.position,kr=mulberry(5);
+   for(let i=1;i<kp.count;i++){const w=.6+kr()*.6;kp.setXYZ(i,kp.getX(i)*w,.05+kr()*.12,kp.getZ(i)*w);}kelp.computeVertexNormals();ctx.geometries.push(kelp);
+   const clumps:{m:THREE.Matrix4;c:number}[]=[];for(let i=0;i<400&&clumps.length<45;i++){const x=-150+rr()*800,z=ctx.shore[0]+ctx.shore[1]*x+rr()*20,y=h(x,z);if(y<.15||y>.9)continue;
+    const s=.5+rr()*.9;q.setFromAxisAngle(Y,rr()*6.28);clumps.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+.04,z),q,new THREE.Vector3(s*1.4,s*1.2,s)),c:[0x7a5a1c,0x8a6a26,0x6a4c18][rr()*3|0]});}
+   inst(kelp,material({roughness:.4,side:THREE.DoubleSide},'kelp'),clumps,'Kelp');
+  }else{const rg=toonRock();ctx.geometries.push(rg);ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);}
  }
 
  // Scanned boulders: Pipeline's black lava rock at the waterline, Lowers' sandstone boulders.
- if(!toon&&ctx.rocks){const br=mulberry(53),list:{m:THREE.Matrix4;c:number}[]=[];
+ if(!toon&&ctx.rocks&&ctx.profile==='pipeline'){const br=mulberry(53),list:{m:THREE.Matrix4;c:number}[]=[];
   const n=ctx.profile==='pipeline'?70:40;
   for(let i=0;i<n*6&&list.length<n;i++){const x=-500+br()*1600,z=ctx.shore[0]+ctx.shore[1]*x+(br()-.6)*22,y=h(x,z);if(y< -1.2||y>ctx.sandTop)continue;
    const s=(ctx.profile==='pipeline'?6:5)*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
@@ -347,7 +355,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const t=lifeguardTower(ctx.profile==='pipeline'?0xf2c230:0x2e6fb0,ctx.geometries,ctx.materials);t.position.set(tx,ty,tz);t.rotation.y=-Math.atan(ctx.shore[1]);
   if(!toon)t.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'tower-'+o.id);});group.add(t);shadowAt.push({x:tx,z:tz,r:3,a:.5});}
  // Lowers: the cobble band along the waterline, painted (reads from the lineup).
- if(ctx.profile==='lowers'){const W2=paint.canvas.width,H2=paint.canvas.height,cr=mulberry(31);
+ if(ctx.profile==='lowers'&&toon){const W2=paint.canvas.width,H2=paint.canvas.height,cr=mulberry(31);
   for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=ctx.shore[0]+ctx.shore[1]*x-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;
    const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;if(X<0||Z<0||X>W2||Z>H2)continue;const g=90+cr()*70|0;
    paint.fillStyle=toon?`rgba(${g+60},${g+40},${g+70},.55)`:`rgba(${g+8},${g},${g-10},.55)`;paint.beginPath();paint.ellipse(X,Z,.4+cr()*.6,.3+cr()*.4,cr()*3,0,6.3);paint.fill();}}

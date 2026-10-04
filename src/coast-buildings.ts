@@ -38,25 +38,36 @@ export function wallMaterial(tex:Tex,style:HouseStyle){
    // Texture in metres on each wall (planks run horizontally).
    vec2 wuv=abs(normal.x)>.5?vec2(hsP.z,hsP.y):vec2(hsP.x,hsP.y);
    vMapUv=wuv/${style.wallScale.toFixed(2)};vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;`);
-  shader.fragmentShader='varying vec3 hsP,hsN,hsS;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.vertexShader='varying float hsSeed;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n hsSeed=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);');
+  shader.fragmentShader='varying vec3 hsP,hsN,hsS;varying float hsSeed;\nfloat hsHash(float n){return fract(sin(n*91.7+hsSeed*317.)*43758.5453);}\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   #ifdef USE_MAP
+   // Keep the scan's detail but not its own colour: the instance colour is the paint.
+   { vec3 avg=textureLod(map,vMapUv,12.).rgb;diffuseColor.rgb=diffuseColor.rgb/max(sampledDiffuseColor.rgb,1e-3)*mix(sampledDiffuseColor.rgb,sampledDiffuseColor.rgb/max(avg,.05)*.8,.85); }
+   #endif`).replace('#include <color_fragment>',`#include <color_fragment>
    if(abs(hsN.y)<.5){
     float along=abs(hsN.x)>.5?hsP.z:hsP.x;float span=abs(hsN.x)>.5?hsS.z:hsS.x;
-    // Windows: one per ~3.4 m bay per storey, white frame, dark reflective glass.
-    vec2 cell=vec2(fract((along+span*.5)/3.4),fract((hsP.y-.9)/3.1));float storey=floor((hsP.y-.9)/3.1);
-    bool upper=storey>=0.&&hsP.y<hsS.y-.6;
-    float frame=step(.3,cell.x)*step(cell.x,.7)*step(.28,cell.y)*step(cell.y,.74);
-    float glass=step(.34,cell.x)*step(cell.x,.66)*step(.32,cell.y)*step(cell.y,.7);
-    float mull=1.-step(.488,cell.x)*step(cell.x,.512);
-    if(upper&&frame>.5){diffuseColor.rgb=glass>.5&&mull>.5?vec3(.1,.14,.18)+vec3(.12,.16,.2)*cell.y:vec3(.92,.92,.88);}
+    // Windows: each house its own bay width; some bays blank; white frames, dark glass.
+    float bay=mix(2.5,4.3,hsSeed),fl=3.05;
+    float bi=floor((along+span*.5)/bay);vec2 cell=vec2(fract((along+span*.5)/bay),fract((hsP.y-.35)/fl));float storey=floor((hsP.y-.35)/fl);
+    bool inWall=storey>=0.&&hsP.y<hsS.y-.5&&abs(along)<span*.5-.7;
+    bool sea=hsN.z< -.5; // the ocean side (the lanai side)
+    float wide=sea&&storey<.5?.12:mix(.26,.34,hsHash(bi+storey*7.));
+    float frame=step(wide,cell.x)*step(cell.x,1.-wide)*step(sea&&storey<.5?.04:.3,cell.y)*step(cell.y,sea&&storey<.5?.78:.76);
+    float glass=step(wide+.035,cell.x)*step(cell.x,1.-wide-.035)*step(sea&&storey<.5?.07:.34,cell.y)*step(cell.y,sea&&storey<.5?.75:.72);
+    float mull=1.-step(.49,cell.x)*step(cell.x,.51);
+    bool skip=!sea&&hsHash(bi*3.1+storey)<.28;
+    if(inWall&&!skip&&frame>.5){diffuseColor.rgb=glass>.5&&mull>.5?vec3(.07,.1,.13)+vec3(.2,.26,.32)*pow(cell.y,2.):vec3(.93,.93,.9);}
+    // Corner boards and a fascia line under the eave.
+    if(abs(along)>span*.5-.14||hsP.y>hsS.y-.22)diffuseColor.rgb=vec3(.93,.93,.9);
     // Door near the middle of the long face, ground floor.
-    float mid=abs(along)/max(span,1.);if(abs(hsN.z)>.5&&mid<.06&&hsP.y<2.2&&hsP.y>.05)diffuseColor.rgb=vec3(.32,.22,.15);
+    float mid=abs(along)/max(span,1.);if(hsN.z>.5&&mid<.06&&hsP.y<2.2&&hsP.y>.05)diffuseColor.rgb=vec3(.32,.22,.15);
     // Base course and a soft ground contact.
     diffuseColor.rgb*=mix(.62,1.,smoothstep(.0,.55,hsP.y));
    }`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*.16; // sky fill on shaded walls').replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   if(abs(hsN.y)<.5){float along=abs(hsN.x)>.5?hsP.z:hsP.x;float span=abs(hsN.x)>.5?hsS.z:hsS.x;vec2 cell=vec2(fract((along+span*.5)/3.4),fract((hsP.y-.9)/3.1));
-    if(hsP.y>.9&&hsP.y<hsS.y-.6&&step(.29,cell.x)*step(cell.x,.71)*step(.27,cell.y)*step(cell.y,.75)>.5)roughnessFactor=.08;}`);
+   if(abs(hsN.y)<.5&&diffuseColor.r<.3&&diffuseColor.b>diffuseColor.r)roughnessFactor=.08; // glass
+`);
  };
- m.customProgramCacheKey=()=>'house-walls-'+style.wall;
+ m.customProgramCacheKey=()=>'house-walls-v2-'+style.wall;
  return m;
 }
 /** Roof cladding (corrugated iron or clay tiles) mapped down the slope in metres. */
@@ -66,8 +77,13 @@ export function roofMaterial(tex:Tex,style:HouseStyle){
   shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
    ${SCALE_GLSL} vec3 rp=position*hsScale;
    vMapUv=vec2(rp.x,length(rp.yz))/${style.roofScale.toFixed(2)};vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;`);
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   #ifdef USE_MAP
+   // Keep the scan's detail but not its own colour: the instance colour is the paint.
+   { vec3 avg=textureLod(map,vMapUv,12.).rgb;diffuseColor.rgb=diffuseColor.rgb/max(sampledDiffuseColor.rgb,1e-3)*mix(sampledDiffuseColor.rgb,sampledDiffuseColor.rgb/max(avg,.05)*.8,.85); }
+   #endif`);
  };
- m.customProgramCacheKey=()=>'house-roof-'+style.roof;
+ m.customProgramCacheKey=()=>'house-roof-v2-'+style.roof;
  return m;
 }
 
@@ -78,18 +94,32 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
  const wallM=wallMaterial(tex,style),roofM=roofMaterial(tex,style),deckM=new THREE.MeshStandardMaterial({color:0x8a7a66,roughness:.85}),trimM=new THREE.MeshStandardMaterial({color:0xece8de,roughness:.7});
  materials.push(wallM,roofM,deckM,trimM);
  const Y=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),m=new THREE.Matrix4(),c=new THREE.Color();
- const walls=new THREE.InstancedMesh(box,wallM,houses.length),roofs=new THREE.InstancedMesh(style.pitch>0?roofG:box,roofM,houses.length),fascia=new THREE.InstancedMesh(box,trimM,houses.length);
+ // Two-storey homes step their upper floor back from the sea, over a skirt roof; roofs are hip or gable.
+ const hipG=new THREE.ConeGeometry(Math.SQRT1_2,1,4,1).rotateY(Math.PI/4);hipG.translate(0,.5,0);geometries.push(hipG);
+ const isHip=(h:HouseSpec)=>style.pitch>0&&(Math.sin(h.x*12.9898+h.z*78.233)*43758.5453%1+1)%1<.5;
+ const twoStorey=houses.filter(h=>h.h>5),hip=houses.filter(isHip),gable=houses.filter(h=>!isHip(h));
+ const walls=new THREE.InstancedMesh(box,wallM,houses.length),uppers=new THREE.InstancedMesh(box,wallM,Math.max(1,twoStorey.length)),skirts=new THREE.InstancedMesh(box,roofM,Math.max(1,twoStorey.length));
+ const roofs=new THREE.InstancedMesh(style.pitch>0?roofG:box,roofM,Math.max(1,gable.length)),hips=new THREE.InstancedMesh(hipG,roofM,Math.max(1,hip.length)),fascia=new THREE.InstancedMesh(box,trimM,houses.length);
+ let ui=0,gi=0,hi=0;
  const lanai=houses.filter(h=>h.lanai),rail=new THREE.InstancedMesh(box,trimM,Math.max(1,lanai.length)),deck=new THREE.InstancedMesh(box,deckM,Math.max(1,lanai.length)),lroof=new THREE.InstancedMesh(box,roofM,Math.max(1,lanai.length)),posts=new THREE.InstancedMesh(post,trimM,Math.max(1,lanai.length*3));
  houses.forEach((h,i)=>{
   q.setFromAxisAngle(Y,-h.angle);
   // Long side along local x: the gable ridge follows it.
   const long=h.w>=h.d,rot=long?q.clone():q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Y,Math.PI/2)),W=long?h.w:h.d,D=long?h.d:h.w;
-  m.compose(new THREE.Vector3(h.x,h.base-.5,h.z),rot,new THREE.Vector3(W,h.h+.5,D));walls.setMatrixAt(i,m);walls.setColorAt(i,c.setHex(h.wall));
-  const rise=D*style.pitch;
-  if(style.pitch>0)m.compose(new THREE.Vector3(h.x,h.base+h.h,h.z),rot,new THREE.Vector3(W,rise,D));
-  else m.compose(new THREE.Vector3(h.x,h.base+h.h-.05,h.z),rot,new THREE.Vector3(W+1.2,.35,D+1.2)); // flat slab, deep eaves
-  roofs.setMatrixAt(i,m);roofs.setColorAt(i,c.setHex(h.roof));
-  m.compose(new THREE.Vector3(h.x,h.base+h.h-.28,h.z),rot,new THREE.Vector3(W+.25,.3,D+.25));fascia.setMatrixAt(i,m);
+  const two=h.h>5,lowH=two?3.25:h.h;
+  m.compose(new THREE.Vector3(h.x,h.base-.5,h.z),rot,new THREE.Vector3(W,lowH+.5,D));walls.setMatrixAt(i,m);walls.setColorAt(i,c.setHex(h.wall));
+  // The roofed volume: the whole house, or its stepped-back upper floor.
+  let cx=h.x,cz=h.z,RW=W,RD=D;
+  if(two){const fwd=new THREE.Vector3(0,0,1).applyQuaternion(rot),side=new THREE.Vector3(1,0,0).applyQuaternion(rot),k=Math.sin(h.x*3.7+h.z*1.3);
+   RW=W*(.62+.14*Math.abs(k));RD=D*.74;const o=new THREE.Vector3(h.x,0,h.z).addScaledVector(fwd,D*.13).addScaledVector(side,(W-RW)*.5*k);cx=o.x;cz=o.z;
+   m.compose(new THREE.Vector3(cx,h.base+lowH,cz),rot,new THREE.Vector3(RW,h.h-lowH,RD));uppers.setMatrixAt(ui,m);uppers.setColorAt(ui,c.setHex(h.wall));
+   m.compose(new THREE.Vector3(h.x,h.base+lowH-.04,h.z),rot,new THREE.Vector3(W+.9,.22,D+.9));skirts.setMatrixAt(ui,m);skirts.setColorAt(ui,c.setHex(h.roof));ui++;}
+  const rise=Math.min(RW,RD)*style.pitch*(isHip(h)?1.5:1);
+  if(isHip(h)){m.compose(new THREE.Vector3(cx,h.base+h.h-.06,cz),rot,new THREE.Vector3(RW+1.1,rise,RD+1.1));hips.setMatrixAt(hi,m);hips.setColorAt(hi++,c.setHex(h.roof));}
+  else{if(style.pitch>0)m.compose(new THREE.Vector3(cx,h.base+h.h,cz),rot,new THREE.Vector3(RW,rise,RD));
+   else m.compose(new THREE.Vector3(cx,h.base+h.h-.05,cz),rot,new THREE.Vector3(RW+1.2,.35,RD+1.2)); // flat slab, deep eaves
+   roofs.setMatrixAt(gi,m);roofs.setColorAt(gi++,c.setHex(h.roof));}
+  m.compose(new THREE.Vector3(cx,h.base+h.h-.28,cz),rot,new THREE.Vector3(RW+.25,.3,RD+.25));fascia.setMatrixAt(i,m);
  });
  lanai.forEach((h,i)=>{
   const long=h.w>=h.d,W=long?h.w:h.d,D=long?h.d:h.w,ang=-h.angle+(long?0:Math.PI/2);q.setFromAxisAngle(Y,ang);
@@ -101,8 +131,8 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
   m.compose(ctr.clone().setY(h.base+(h.h>5?h.h-.3:2.7)),q,new THREE.Vector3(W*.75,.14,depth+.4));lroof.setMatrixAt(i,m);lroof.setColorAt(i,c.setHex(h.roof));
   for(let k=0;k<3;k++){const p=ctr.clone().addScaledVector(fwd,depth/2-.15).addScaledVector(side,(k-1)*W*.33);m.compose(p.setY(h.base),q,new THREE.Vector3(.16,h.h>5?h.h-.3:2.7,.16));posts.setMatrixAt(i*3+k,m);}
  });
- for(const [mesh,name] of [[walls,'walls'],[roofs,'roofs'],[fascia,'fascia'],[deck,'lanai decks'],[rail,'balcony rails'],[lroof,'lanai roofs'],[posts,'lanai posts']] as const){
-  if((mesh===deck||mesh===lroof||mesh===posts||mesh===rail)&&!lanai.length)continue;mesh.name='Houses: '+name;mesh.frustumCulled=false;group.add(mesh);}
+ for(const [mesh,name] of [[walls,'walls'],[uppers,'upper floors'],[skirts,'skirt roofs'],[hips,'hip roofs'],[roofs,'roofs'],[fascia,'fascia'],[deck,'lanai decks'],[rail,'balcony rails'],[lroof,'lanai roofs'],[posts,'lanai posts']] as const){
+  if((mesh===deck||mesh===lroof||mesh===posts||mesh===rail)&&!lanai.length||(mesh===uppers||mesh===skirts)&&!twoStorey.length||mesh===hips&&!hip.length||mesh===roofs&&!gable.length)continue;mesh.name='Houses: '+name;mesh.frustumCulled=false;group.add(mesh);}
  return group;
 }
 
