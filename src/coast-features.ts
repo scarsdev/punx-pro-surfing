@@ -4,7 +4,10 @@ import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,type RealCo
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial,realPalm} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec,type HouseStyle} from './coast-buildings';
 import {growEzTree,type EzSpecies,type EzTreeModel} from './ez-forest';
-import {growPlant,grownPlantMaterial,type GrownSpecies,type GrownModel} from './kelingking-plants';
+import {growPlant,grownPlantMaterial,plantTint,type GrownSpecies,type GrownModel} from './kelingking-plants';
+import {foliageFromBounds} from './coast-light';
+import type {Impostors} from './coast-impostors';
+import type {HazeUniforms} from './real-coast';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
 /**
@@ -76,7 +79,9 @@ function toonGradient(){const d=new Uint8Array([90,160,255]);const t=new THREE.D
 /** Scanned rock meshes (Poly Haven, CC0), loaded by the caller. */
 export interface RockAssets {stones:THREE.BufferGeometry[];boulder:THREE.BufferGeometry;stoneMat:THREE.Material;boulderMat:THREE.Material}
 interface FeatureCtx {rocks?:RockAssets;tex?:(name:string)=>THREE.Texture;data:RealCoastHeights;osm:CoastOsm;profile:FeatureProfile;style:CoastStyle;shore:[number,number];
- haze:{hazeColor:{value:THREE.Color};hazeDensity:{value:number}};geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[];sandTop:number}
+ haze:HazeUniforms;geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[];sandTop:number;
+ /** Distant plants as impostors of the grown ones (real style, in the browser). */
+ impostors?:Impostors}
 
 /** Rasterise areas, roads, rail and buildings: a paint texture for the terrain and a kind grid for planting. */
 function coverMaps(ctx:FeatureCtx){
@@ -209,7 +214,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // hip/gable roofs, upper balconies facing the surf, a few flat-roofed modern
   // ones. Lowers / San Clemente: stucco under clay tile.
   const sets:[HouseSpec[],HouseStyle][]=ctx.profile==='pipeline'?[
-   [houses.filter((_,i)=>i%4!==0),{wall:'distressed_painted_planks',roof:'grey_roof_01',roofScale:2.6,wallScale:2.4,pitch:.2}],
+   [houses.filter((_,i)=>i%4!==0),{wall:'distressed_painted_planks',roof:'grey_roof_01',roofScale:2.6,wallScale:2.4,pitch:.22,siding:true}],
    [houses.filter((_,i)=>i%4===0),{wall:'painted_plaster_wall',roof:'grey_roof_01',roofScale:3,wallScale:3,pitch:0}]]
    :[[houses,{wall:'painted_plaster_wall',roof:'clay_roof_tiles',roofScale:2,wallScale:3,pitch:.28}]];
   for(const [list,style] of sets){const hg=buildHouses(list,ctx.tex,style,ctx.geometries,ctx.materials);hg.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'house-'+o.name);});group.add(hg);}
@@ -241,9 +246,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  if(ctx.style==='real'){
   // Realistic: card foliage (textured leaf clusters), three variants per species.
   const atlas=foliageAtlas();ctx.textures.push(atlas);
-  const fmat=foliageMaterial(atlas) as THREE.MeshStandardMaterial;ctx.materials.push(fmat);addHaze(fmat,ctx.haze,'coast-features-foliage');
+  const fmats=new Map<Species,THREE.MeshStandardMaterial>();
+  const fmatFor=(sp:Species,g:THREE.BufferGeometry)=>{let m=fmats.get(sp);if(!m){m=foliageMaterial(atlas) as THREE.MeshStandardMaterial;m.userData.foliage=foliageFromBounds(g,{density:sp==='palm'?2.:sp==='ironwood'?1.6:2.6,trans:.3,gloss:.45,crownBottom:sp==='palm'?.7:.3});ctx.materials.push(m);addHaze(m,ctx.haze,'coast-features-foliage-'+sp);fmats.set(sp,m);}return m;};
   const tints:Record<FeatureProfile,Record<Species,number[]>>={
-   pipeline:{palm:[0x5e7046,0x66784c,0x58683f],ironwood:[0x707c66,0x66725c],broadleaf:[0x4e6a42,0x46623c,0x567248],shrub:[0x5e7650],mound:[0x6a8458,0x60784e],sycamore:[0x5e7650],pandanus:[0x6a7a58]},
+   pipeline:{palm:[0x5e7046,0x66784c,0x58683f],ironwood:[0x8e9a82,0x84907a],broadleaf:[0x4e6a42,0x46623c,0x567248],shrub:[0x5e7650],mound:[0x6a8458,0x60784e],sycamore:[0x5e7650],pandanus:[0x6a7a58]},
    lowers:{palm:[0xf0f0e0],ironwood:[0xe0e4d8],broadleaf:[0xa8b490],shrub:[0xe8e8d0,0xd8dcc4,0xf0eedc,0xc8ccb4],mound:[0xe0e0c8],sycamore:[0x9caa84,0x8e9c78],pandanus:[0xf0f0e0]},
   };
   const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?(ctx.profile==='pipeline'?'monkeypod':'broadleaf'):sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':ctx.profile==='lowers'?'scrub':'shrub',3+v*5);
@@ -251,21 +257,23 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // further back the leaf-card trees carry the canopy.
   const ezOf:Partial<Record<Species,EzSpecies>>={broadleaf:ctx.profile==='pipeline'?'monkeypod':'sycamore',sycamore:'sycamore',ironwood:'ironwood',shrub:'scrub',mound:'naupaka'};
   const ezCache=new Map<string,EzTreeModel>();
-  const ez=(s:EzSpecies,v:number)=>{const key=s+v;let m=ezCache.get(key);if(!m){m=growEzTree(s,1000+v*317+s.length*13);ezCache.set(key,m);ctx.geometries.push(m.branches,m.leaves);ctx.materials.push(m.bark,m.leaf);addHaze(m.bark,ctx.haze,'ez-bark-'+key);addHaze(m.leaf,ctx.haze,'ez-leaf-'+key);}return m;};
+  const ez=(s:EzSpecies,v:number)=>{const key=s+v;let m=ezCache.get(key);if(!m){m=growEzTree(s,1000+v*317+s.length*13);ezCache.set(key,m);ctx.geometries.push(m.branches,m.leaves);ctx.materials.push(m.bark,m.leaf);
+   const fol=foliageFromBounds(m.leaves,{density:s==='ironwood'?1.6:2.4,trans:.3,gloss:.35,crownBottom:.2});m.leaf.userData.foliage=fol;m.bark.userData.foliage={...fol,trans:0};
+   addHaze(m.bark,ctx.haze,'ez-bark-'+key);addHaze(m.leaf,ctx.haze,'ez-leaf-'+key);}return m;};
   // Near field (budgeted): the strip behind the ride where trees are seen big.
   const near=(p:Plant)=>{const inland=p.z-shoreZ(p.x);return p.x>-250&&p.x<700&&inland<(p.h<4?40:170);};
   // Grown plants (Kelingking growers): palms, beach naupaka, pandanus and broadleaf trees,
   // leaf by leaf on a painted atlas. Variants are grown once and instanced.
   const grown=typeof document!=='undefined';
-  // Tropical foliage reads deep green, never lime (Pipeline references).
-  const kmat=grown?grownPlantMaterial(ctx.profile==='pipeline'?{lift:1.05,through:.5}:{}):undefined;if(kmat){ctx.materials.push(kmat);addHaze(kmat,ctx.haze,'kelingking-plants');}
+  const kMats=new Map<GrownSpecies,THREE.MeshStandardMaterial>();
+  const kmatFor=(s:GrownSpecies,m:GrownModel)=>{let k=kMats.get(s);if(!k){k=grownPlantMaterial(m.foliage);ctx.materials.push(k);addHaze(k,ctx.haze,'kelingking-'+s);kMats.set(s,k);}return k;};
   const kCache=new Map<string,GrownModel>();
   const growNear=(s:GrownSpecies,list:Plant[],variants:number,wideOf=(p:Plant)=>.85+.3*((p.tint*5)%1))=>{
-   if(!kmat||!list.length)return;
+   if(!grown||!list.length)return;
    for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
     const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}
-    const mesh=new THREE.InstancedMesh(m.geometry,kmat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
-    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setScalar(.9+.2*((p.tint*7)%1)));if(s==='palm'&&ctx.profile==='pipeline')mesh.setColorAt(i,col.multiply(new THREE.Color(.68,.8,.62)));});
+    const mesh=new THREE.InstancedMesh(m.geometry,kmatFor(s,m),sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
+    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,plantTint(p.tint*2-1,col));});
     group.add(mesh);}
   };
   // Species the growers draw better than ez-tree, near the beach.
@@ -292,15 +300,23 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
     for(const [g,m,label] of [[model.branches,model.bark,'bark'],[model.leaves,model.leaf,'leaves']] as const){
      const mesh=new THREE.InstancedMesh(g,m,sub.length);mesh.name=`Trees (ez-tree ${es} ${label})`;mesh.frustumCulled=false;
      sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=.85+.3*((p.tint*5)%1);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*wide,p.h,p.h*wide));mesh.setMatrixAt(i,mtx);
-      if(label==='leaves')mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.9+.2*((p.tint*7)%1)));});
+      // The scan's own leaf colour, shifted per tree as Kelingking's plants are (the card tints are for the pale card atlas).
+      if(label==='leaves')mesh.setColorAt(i,plantTint(p.tint*2-1,col).multiplyScalar(es==='ironwood'?.92:.95));});
      group.add(mesh);
     }
    }
   }
+  // Further off: impostors of the grown plants (coast-impostors.ts); leaf cards only for the
+  // species without a grown form (ironwood, the Lowers sage scrub).
+  const impOf:Partial<Record<Species,[GrownSpecies,number]>>=ctx.impostors?{palm:['palm',2],broadleaf:['tree',2],sycamore:['tree',2],mound:['scaevola',1],pandanus:['pandanus',1],...(ctx.profile==='pipeline'?{shrub:['scaevola',1] as [GrownSpecies,number]}:{})}:{};
+  for(const [sp,[gs,n]] of Object.entries(impOf) as [Species,[GrownSpecies,number]][]){const list=plants.get(sp);if(!list?.length)continue;plants.delete(sp);
+   for(let v=0;v<n;v++){const sub=list.filter((_,i)=>i%n===v);if(!sub.length)continue;
+    const k=ctx.impostors!.kind(gs,v,gs==='palm'?160:128);
+    group.add(ctx.impostors!.mesh(k,sub.map(p=>({x:p.x,y:p.y,z:p.z,h:p.h*(sp==='mound'||sp==='shrub'?Math.max(1,p.w*.55):1),rot:p.rot,tint:p.tint})),`Plants (impostor ${gs} ${v})`));}}
   for(const [sp,list] of plants)for(let v=0;v<3;v++){
    const sub=list.filter((_,i)=>i%3===v);if(!sub.length)continue;
    const g=geomFor(sp,v);ctx.geometries.push(g);
-   const mesh=new THREE.InstancedMesh(g,fmat,sub.length);mesh.name=`Plants: ${sp} ${v}`;mesh.frustumCulled=false;const cols=tints[ctx.profile][sp];
+   const mesh=new THREE.InstancedMesh(g,fmatFor(sp,g),sub.length);mesh.name=`Plants: ${sp} ${v}`;mesh.frustumCulled=false;const cols=tints[ctx.profile][sp];
    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=sp==='palm'||sp==='ironwood'?1:sp==='shrub'||sp==='mound'?p.w*.6:p.w*.75;
     mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*wide,p.h,p.h*wide));mesh.setMatrixAt(i,mtx);
     mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.88+.24*((p.tint*7)%1)));});
@@ -360,9 +376,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=ctx.shore[0]+ctx.shore[1]*x-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;
    const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;if(X<0||Z<0||X>W2||Z>H2)continue;const g=90+cr()*70|0;
    paint.fillStyle=toon?`rgba(${g+60},${g+40},${g+70},.55)`:`rgba(${g+8},${g},${g-10},.55)`;paint.beginPath();paint.ellipse(X,Z,.4+cr()*.6,.3+cr()*.4,cr()*3,0,6.3);paint.fill();}}
- // Paint the contact shadows (soft, offset away from the afternoon sun).
+ // Paint the contact shadows (soft, offset away from the afternoon sun): the arcade style only;
+ // the real style has the sun's own shadows (coast-light.ts).
  {const sx=-.35,sz=.45,W=paint.canvas.width,H=paint.canvas.height;paint.save();
-  for(const sh of shadowAt){const X=(sh.x+sx*sh.r-COVER.x0)/COVER.res,Z=(sh.z+sz*sh.r-COVER.z0)/COVER.res,R=sh.r*1.15/COVER.res;if(X<-R||Z<-R||X>W+R||Z>H+R)continue;
+  if(toon)for(const sh of shadowAt){const X=(sh.x+sx*sh.r-COVER.x0)/COVER.res,Z=(sh.z+sz*sh.r-COVER.z0)/COVER.res,R=sh.r*1.15/COVER.res;if(X<-R||Z<-R||X>W+R||Z>H+R)continue;
    const g=paint.createRadialGradient(X,Z,0,X,Z,R);const c=toon?'40,30,110':'12,18,8';g.addColorStop(0,`rgba(${c},${sh.a*(toon?.5:.75)})`);g.addColorStop(1,`rgba(${c},0)`);paint.fillStyle=g;paint.fillRect(X-R,Z-R,R*2,R*2);}
   paint.restore();tex.needsUpdate=true;}
 

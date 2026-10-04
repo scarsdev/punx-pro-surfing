@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
+import {createImpostors} from './coast-impostors';
 import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
@@ -63,7 +65,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  pipeline:{shore:{runup:1.5,swashT:3,period:12,breaker:1.9},sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x4a6432,canopy:.8,features:'pipeline',haze:1/6500,shallows:{sand:0xe4dccb,reef:0x2a3428,slope:.05,churn:.6},
   // Pupukea ridge: dense forest, grey-green in the humid air.
-  jungle:{band:[700,4800],x:[-3600,5400],spacing:24,radius:[14,20],colors:[0x22381e,0x263e20,0x2c4424,0x20341c,0x30482a]},
+  jungle:{band:[600,3300],x:[-2600,4800],spacing:12,radius:[6,10],colors:[0x22381e,0x263e20,0x2c4424,0x20341c,0x30482a]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
  // Lower Trestles: cobble and sand, sandstone bluffs, coastal sage scrub, the railway.
  // Sand line low: the San Mateo Creek floodplain behind the beach sits at 2-4 m under scrub and willow.
@@ -153,19 +155,26 @@ const HAZE_GLSL=`
  gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(rcHaze,0.,.94));
 `;
 /** Aerial perspective: distant land fades into the horizon haze (scene fog is off in play). */
-export function addHaze(material:THREE.MeshStandardMaterial,uniforms:{hazeColor:{value:THREE.Color};hazeDensity:{value:number}},key:string,extra?:(shader:THREE.WebGLProgramParametersWithUniforms)=>void){
+export interface HazeUniforms {hazeColor:{value:THREE.Color};hazeDensity:{value:number};
+ /** The coast's light (coast-light.ts): baked sun shadows, light balance, foliage. */
+ coastLight?:CoastLightUniforms}
+export function addHaze(material:THREE.MeshStandardMaterial,uniforms:HazeUniforms,key:string,extra?:(shader:THREE.WebGLProgramParametersWithUniforms)=>void){
  if(material.userData.hazed)return; // shared materials: patch once
  material.userData.hazed=true;
  // Chain any patch already on the material (e.g. card-foliage alpha).
  const prev=material.onBeforeCompile,prevKey=material.customProgramCacheKey();
+ const light=uniforms.coastLight,foliage=material.userData.foliage as FoliageLook|undefined;
+ // Less of the flat sky panorama's light: the sun has to win for there to be shade.
+ if(light)material.envMapIntensity=material.userData.coastEnv??(foliage?.35:.5);
  material.onBeforeCompile=(shader,renderer)=>{
   prev.call(material,shader,renderer);
-  Object.assign(shader.uniforms,uniforms);
+  Object.assign(shader.uniforms,{hazeColor:uniforms.hazeColor,hazeDensity:uniforms.hazeDensity});
+  if(light)applyCoastLight(shader,light,foliage);
   shader.vertexShader='varying float rcDist,rcHeight;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nrcDist=length(mvPosition.xyz);rcHeight=(modelMatrix*vec4(transformed,1.)).y;');
   shader.fragmentShader='uniform vec3 hazeColor;uniform float hazeDensity;varying float rcDist,rcHeight;\n'+shader.fragmentShader.replace('#include <fog_fragment>',HAZE_GLSL+'#include <fog_fragment>');
   extra?.(shader);
  };
- material.customProgramCacheKey=()=>prevKey+'|'+key;
+ material.customProgramCacheKey=()=>prevKey+'|'+key+(light?(foliage?'|cl-fol'+(foliage.impostor?'i':'')+(foliage.shadeAttr?'s':''):'|cl'):'');
 }
 
 export function treeGeometry(shrub:boolean){
@@ -314,7 +323,11 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  let status:'loading'|'ready'|'failed'='loading',disposed=false;
  const geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],textures:THREE.Texture[]=[];
  // Stylized air is clearer: far hills keep their colour.
- const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:look.haze??1/20000}};
+ const haze:HazeUniforms={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:look.haze??1/20000},...(style==='real'?{coastLight:coastLightUniforms()}:{})};
+ // Real style in the browser: distant plants as impostors of the grown ones, and baked sun shadows.
+ const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze):undefined;
+ const baker=haze.coastLight?createCoastShadowBaker():undefined;
+ root.userData.coastLight=haze.coastLight;root.userData.impostors=impostors; // (for the dev tools)
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
  const linear=(t:THREE.Texture)=>{t.colorSpace=THREE.NoColorSpace;return t;};
  const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
@@ -407,17 +420,22 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
+  if(haze.coastLight)mesh.onBeforeRender=(renderer,scene)=>lightFrame(renderer,scene);
   const town=buildRealTown(data,look),allPlants=plantRealCoast(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
-   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});material.userData.foliage=foliageFromBounds(geometry,{density:2.4});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
    root.add(mesh);
   }
   const jungle=plantJungle(data,look);
-  if(jungle.length){
+  if(jungle.length&&impostors){
+   // The forest on the hills: the grown broadleaf tree as impostors (one card each, lit like the near ones).
+   const trees=jungle.map((p,i)=>({x:p.x,y:p.y-p.r*.15,z:p.z,h:p.r/.58,rot:p.rot,tint:(i*.618034)%1}));
+   for(let v=0;v<2;v++)root.add(impostors.mesh(impostors.kind('tree',v,128),trees.filter((_,i)=>i%2===v),'Real coastline forest (impostors)'));
+  }else if(jungle.length){
    const big=(look.jungle?.radius[0]??0)>10,crown=new THREE.IcosahedronGeometry(1,big?1:0);crown.scale(1,big?.4:.62,1);const cp=crown.attributes.position;
    for(let i=0;i<cp.count;i++){const x=cp.getX(i),z=cp.getZ(i),y=cp.getY(i),w=1+.18*Math.sin(x*5+z*3);cp.setXYZ(i,x*w,y,z*w);}
    crown.computeVertexNormals();
@@ -432,7 +450,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
   if(forest.length){
    const geometry=lightPalmGeometry();geometries.push(geometry);
-   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide});materials.push(material);addHaze(material,haze,'real-coast-palm-forest-v1');
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,side:THREE.DoubleSide});material.userData.foliage=foliageFromBounds(geometry,{density:2,trans:.45,crownBottom:.75});materials.push(material);addHaze(material,haze,'real-coast-palm-forest-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,forest.length);mesh.name='Real coastline palm forest';mesh.frustumCulled=false;
    forest.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h,p.h,p.h));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setScalar(p.tint));});
    root.add(mesh);
@@ -450,6 +468,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(palms.length){
    const palm=palmGeometry();geometries.push(palm.trunk,palm.fronds,palm.coconuts);
    const trunkMaterial=new THREE.MeshStandardMaterial({color:0x6d5a45,roughness:.9}),leafMaterial=new THREE.MeshStandardMaterial({color:0x47763d,roughness:.8,side:THREE.DoubleSide});materials.push(trunkMaterial,leafMaterial);
+   leafMaterial.userData.foliage=foliageFromBounds(palm.fronds,{density:2,trans:.45,crownBottom:.6});
    addHaze(trunkMaterial,haze,'real-coast-palm-trunk-v1');addHaze(leafMaterial,haze,'real-coast-palm-leaf-v1');
    for(const [geometry,material] of [[palm.trunk,trunkMaterial],[palm.fronds,leafMaterial],[palm.coconuts,trunkMaterial]] as const){
     const mesh=new THREE.InstancedMesh(geometry,material,palms.length);mesh.name='Real coastline palms';mesh.frustumCulled=false;
@@ -489,7 +508,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const osm=await loader.osm(id);let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
-   const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop});
+   const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
    splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }
   if(style==='real'){
@@ -497,11 +516,31 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
    root.add(buildShallows(data,cols,look.shallows),buildSwashSheet(data,cols,shore));
    if(shoreLook.breaker>0)root.add(buildShorebreak(cols,shore,shoreLook.breaker));
-   for(const o of root.children.slice(-3))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);}
+   for(const o of root.children.slice(-3))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);o.userData.noCoastShadow=true;} // water casts no shadow
   }
   status='ready';onChange();
  }).catch(error=>{if(disposed||disposedNotice)return;disposedNotice=true;console.warn('Real coastline unavailable',error);status='failed';onChange();});
 
+ // Each frame (from the terrain's render): follow the scene's sun and sky, bake the impostors once,
+ // and bake the sun shadows when everything is in, and again when the sun moves.
+ let lights:ReturnType<typeof findSun>|undefined,lightsAge=0,baking=false,shadowDirty=true;
+ const sunW=new THREE.Vector3(),bakedSun=new THREE.Vector3(),tmp=new THREE.Vector3();
+ function lightFrame(renderer:THREE.WebGLRenderer,scene:THREE.Object3D){
+  const cl=haze.coastLight;if(!cl||baking)return;
+  if(!lights?.light||++lightsAge>240){const found=findSun(scene);if(found.light)lights=found;lightsAge=0;}
+  const l=lights?.light as (THREE.Light&{target?:THREE.Object3D})|undefined;
+  if(l){l.updateMatrixWorld();sunW.setFromMatrixPosition(l.matrixWorld);if(l.target){l.target.updateMatrixWorld();sunW.sub(tmp.setFromMatrixPosition(l.target.matrixWorld));}sunW.normalize();cl.coastSunDir.value.copy(sunW);}
+  const h=lights?.hemi;if(h)cl.coastSkyIrr.value.copy(h.color).multiplyScalar(h.intensity);
+  if(status!=='ready'||!meta||!l)return;
+  baking=true;
+  try{
+   if(impostors?.pending&&impostors.bakePending(renderer))shadowDirty=true;
+   if(baker&&(shadowDirty||bakedSun.dot(sunW)<.9995)){
+    const x=150,center=root.localToWorld(new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x+150));
+    baker.bake(renderer,root,cl,sunW,center);bakedSun.copy(sunW);shadowDirty=false;
+   }
+  }finally{baking=false;}
+ }
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
  root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4}|undefined;
  function place(){if(!meta||!parentFit)return;root.matrix.copy(parentFit.matrix).invert().multiply(realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
@@ -511,5 +550,5 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
   get style(){return style;},
-  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());}};
+  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();baker?.dispose();}};
 }
