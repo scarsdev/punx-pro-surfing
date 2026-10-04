@@ -31,7 +31,7 @@ test('rigid placement puts the real coast on the stretched game shoreline withou
  assert.ok(along.normalize().dot(shore.normalize())>.9999,'the coast follows the stretched shoreline heading');
 });
 test('the real coasts ship with their terrain and open licences, and plant on land only',()=>{
- assert.deepEqual(Object.keys(REAL_COASTS).sort(),['jbay','lowers','pipeline','snapper','teahupoo']);
+ assert.deepEqual(Object.keys(REAL_COASTS).sort(),['duranbah','jbay','lowers','pipeline','snapper','sunset','teahupoo','waimea']);
  assert.match(readFileSync(new URL('../public/assets/terrain/textures/LICENSE.txt',import.meta.url),'utf8'),/CC0/);
  for(const id of Object.keys(REAL_COASTS) as (keyof typeof REAL_COASTS)[]){
   const m=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/meta.json`,import.meta.url),'utf8'));

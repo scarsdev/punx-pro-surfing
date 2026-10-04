@@ -23,9 +23,13 @@ BREAKS={
  # Lowers: the railway runs ~30 m behind the waterline; keep it on land.
  'lowers':dict(lat=33.3828,lon=-117.5893,hand=-1,a=137.0,b=.538,x_peak=40,L=416,inland=18,margin=4),
  'snapper':dict(lat=-28.1638,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546),
+ # North Shore neighbours of Pipeline (its DEM tiles), Duranbah beside Snapper (its tiles).
+ 'sunset':dict(lat=21.6800,lon=-158.0445,hand=-1,a=222.0,b=.527,x_peak=40,L=520),
+ 'waimea':dict(lat=21.6445,lon=-158.0675,hand=-1,a=315.8,b=.578,x_peak=40,L=416),
+ 'duranbah':dict(lat=-28.1690,lon=153.5568,hand=-1,a=131.2,b=.560,x_peak=40,L=390),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-300,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})

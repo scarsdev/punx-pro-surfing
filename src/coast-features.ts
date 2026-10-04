@@ -287,15 +287,20 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  }
 
  // Scanned boulders at the waterline (Pipeline's lava, Teahupoo's and Snapper's basalt, J-Bay's sandstone).
- if(!toon&&ctx.rocks&&P.boulders){const B=P.boulders,br=mulberry(P.seed+53),list:{m:THREE.Matrix4;c:number}[]=[];
+ // The scan's texture times its baked vertex shading averages (.077,.048,.028) (linear, measured):
+ // the instance colour scales that to the surface albedo wanted.
+ if(!toon&&ctx.rocks&&P.boulders){const B=P.boulders,br=mulberry(P.seed+53),list:{m:THREE.Matrix4;c:number;a:[number,number,number]}[]=[];
   for(let i=0;i<B.count*6&&list.length<B.count;i++){const x=B.x[0]+br()*(B.x[1]-B.x[0]),z=ctx.shore[0]+ctx.shore[1]*x+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);if(y< -1.2||y>ctx.sandTop)continue;
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
-   list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:B.tones[br()*B.tones.length|0]});}
-  inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');}
+   list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
+  const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
+  if(bm)list.forEach((e,i)=>bm.setColorAt(i,col.setRGB(e.a[0]/.077,e.a[1]/.048,e.a[2]/.028)));}
  // Lifeguard tower on the beach in front of the peak.
- if(P.lifeguard){const L=P.lifeguard,tx=L.x,tz=ctx.shore[0]+ctx.shore[1]*tx+L.inland,ty=h(tx,tz);
+ if(P.lifeguard){const L=P.lifeguard,tx=L.x;let tz=ctx.shore[0]+ctx.shore[1]*tx+L.inland;
+  // Where the real beach sits further up than the game's shoreline, walk up to dry sand.
+  let k=0;for(;k<200&&h(tx,tz)<.8;k++)tz+=2;const ty=h(tx,tz);if(k<200){
   const t=lifeguardTower(L.color,ctx.geometries,ctx.materials);t.position.set(tx,ty,tz);t.rotation.y=-Math.atan(ctx.shore[1]);
-  if(!toon)t.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'tower-'+o.id);});group.add(t);shadowAt.push({x:tx,z:tz,r:3,a:.5});}
+  if(!toon)t.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'tower-'+o.id);});group.add(t);shadowAt.push({x:tx,z:tz,r:3,a:.5});}} // (no dry sand within 400 m: no tower)
  // The cobble band along the waterline, painted (reads from the lineup).
  if(P.cobbles&&toon){const W2=paint.canvas.width,H2=paint.canvas.height,cr=mulberry(31);
   for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=ctx.shore[0]+ctx.shore[1]*x-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;

@@ -81,6 +81,10 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
 };
+// North Shore neighbours share Pipeline's look and layout rules; Duranbah, Snapper's (the next beach).
+REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
+REAL_COASTS.waimea={...REAL_COASTS.pipeline!,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4}};
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 
 export interface RealCoastMeta {x0:number;x1:number;z0:number;z1:number;step:number;nx:number;nz:number;min:number;max:number;
  /** Game shoreline z = shore[0] + shore[1]*x the data was laid along, and the x where the real coast point sits on it. */

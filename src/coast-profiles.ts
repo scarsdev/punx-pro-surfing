@@ -43,8 +43,8 @@ export interface CoastFeatureProfile {
  ez:Partial<Record<Species,EzSpecies>>;
  grown:Partial<Record<Species,GrownSpecies>>;
  impostor:Partial<Record<Species,[GrownSpecies,number]>>;
- /** Scanned boulders at the waterline: count, size (m), tones, x range, band across the shoreline (m, + inland). */
- boulders?:{count:number;size:number;tones:number[];x:[number,number];band:[number,number]};
+ /** Scanned boulders at the waterline: count, size (m), surface albedos (linear rgb), x range, band across the shoreline (m, + inland). */
+ boulders?:{count:number;size:number;albedo:[number,number,number][];x:[number,number];band:[number,number]};
  cobbles?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
  train?:boolean;
@@ -93,7 +93,7 @@ const pipeline:CoastFeatureProfile={
  ez:{broadleaf:'monkeypod',sycamore:'sycamore',ironwood:'ironwood',shrub:'scrub',mound:'naupaka'},
  grown:{mound:'scaevola',broadleaf:'tree',sycamore:'tree',palm:'palm',pandanus:'pandanus'},
  impostor:{palm:['palm',2],broadleaf:['tree',2],sycamore:['tree',2],mound:['scaevola',1],pandanus:['pandanus',1],shrub:['scaevola',1]},
- boulders:{count:70,size:6,tones:[0x3a3634,0x2e2b2a,0x45403c],x:[-500,1100],band:[-13,9]},
+ boulders:{count:70,size:6,albedo:[[.06,.058,.055],[.075,.07,.065],[.05,.048,.046]],x:[-500,1100],band:[-13,9]}, // weathered lava: dark grey, never black
  lifeguard:{color:0xf2c230,x:120,inland:28},
 };
 
@@ -163,7 +163,7 @@ const teahupoo:CoastFeatureProfile={
  ez:{broadleaf:'monkeypod',ironwood:'ironwood',shrub:'scrub',mound:'naupaka'},
  grown:{mound:'scaevola',broadleaf:'tree',palm:'palm',pandanus:'pandanus'},
  impostor:{palm:['palm',2],broadleaf:['tree',2],mound:['scaevola',1],pandanus:['pandanus',1]},
- boulders:{count:60,size:4,tones:[0x2a2826,0x33302d,0x24221f],x:[-700,1300],band:[-6,10]},
+ boulders:{count:60,size:4,albedo:[[.055,.053,.05],[.065,.062,.058],[.048,.046,.044]],x:[-700,1300],band:[-6,10]},
 };
 
 /** Jeffreys Bay (Supertubes): the town's white and cream plaster houses under charcoal
@@ -199,7 +199,7 @@ const jbay:CoastFeatureProfile={
  ez:{broadleaf:'monkeypod',shrub:'scrub',mound:'naupaka'},
  grown:{broadleaf:'tree',palm:'palm'},
  impostor:{broadleaf:['tree',2],palm:['palm',1]},
- boulders:{count:90,size:3.5,tones:[0x8a7e6e,0x7a705f,0x9a8e7c,0x6a6256],x:[-600,1400],band:[-10,6]},
+ boulders:{count:90,size:3.5,albedo:[[.32,.27,.2],[.28,.24,.18],[.36,.31,.24],[.24,.21,.17]],x:[-600,1400],band:[-10,6]},
 };
 
 /** Snapper Rocks (Rainbow Bay, Coolangatta): apartment towers and older brick and
@@ -238,7 +238,7 @@ const snapper:CoastFeatureProfile={
  ez:{broadleaf:'monkeypod',ironwood:'ironwood',shrub:'scrub',pine:'norfolk'},
  grown:{broadleaf:'tree',palm:'palm',pandanus:'pandanus',grass:'grass'},
  impostor:{broadleaf:['tree',2],palm:['palm',1],pandanus:['pandanus',1]},
- boulders:{count:70,size:4.5,tones:[0x3a3836,0x2e2c2b,0x4a4642],x:[-900,200],band:[-12,8]},
+ boulders:{count:70,size:4.5,albedo:[[.07,.064,.058],[.085,.078,.07],[.06,.056,.052]],x:[-900,200],band:[-12,8]},
  lifeguard:{color:0xd8a020,x:420,inland:30},
 };
 
