@@ -55,7 +55,8 @@ function crownCards(cell:FoliageCell,cx:number,cy:number,cz:number,rx:number,ry:
   // Card orientation: random, tilted so cards are not edge-on to everything.
   const a=r()*Math.PI,b=(r()-.5)*1.2,s=size*(.7+.6*r());
   const ax=new THREE.Vector3(Math.cos(a),b,Math.sin(a)).normalize(),ay=new THREE.Vector3(0,1,0).cross(ax).normalize().add(new THREE.Vector3(0,.6,0)).normalize();
-  const base=pos.length/3,shade=.75+.35*Math.max(0,n.y);
+  // Volume: outer, upward-facing leaves catch light; the crown's core and underside sit in shade.
+  const base=pos.length/3,shade=(.5+.42*k*k)*(.72+.4*Math.max(0,n.y));
   for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
    pos.push(px+ax.x*sx*s/2+ay.x*sy*s/2,py+ax.y*sx*s/2+ay.y*sy*s/2-(droop*(sy<0?s*.3:0)),pz+ax.z*sx*s/2+ay.z*sy*s/2);
    nor.push(n.x,n.y,n.z);uv.push((cu+(sx+1)/2)*.5,(cv+(1-sy)/2)*.5);col.push(shade,shade,shade);

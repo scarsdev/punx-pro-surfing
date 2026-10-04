@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,type RealCoastHeights} from './real-coast';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
+import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
 /**
  * Location features rebuilt from OpenStreetMap (© OpenStreetMap contributors,
@@ -28,14 +29,14 @@ const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
   real:{paint:{grass:[0x5c8a3c,.6],park:[0x5a8c3a,.65],residential:[0x667a46,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xe8d6aa,.9],beach:[0xe8d6aa,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
    walls:[0xf2efe6,0xe9e2cf,0xc9d7c4,0xb9cdd6,0xe8d9b5,0x9c7b5c,0xd8c0a0],roofs:[0x4c5a52,0x5d4a3e,0x6b7072,0x3d4b5c,0x7a5a46],flatRoof:0x8a8880},
-  toon:{paint:{grass:[0x6fc24a,.9],park:[0x6fc24a,.9],residential:[0x84c25a,.8],farm:[0x9ccc5a,.8],scrub:[0x6aa848,.8],wood:[0x3f9a3c,.6],sand:[0xffe7a8,1],beach:[0xffe7a8,1],paved:[0xb8b4ac,1],road:[0x5a5a66,1],rail:[0x8a7a6a,1],water:[0x3ec8e0,1],wetland:[0x5fb090,.9]},
-   walls:[0xffffff,0xfff1c9,0xbfeeda,0xa8e0ff,0xffd6a8,0xffb8b8],roofs:[0x2f8f7a,0xd8573a,0x3a6fd8,0x8a5ac8,0x6a7a8a],flatRoof:0xd0ccc0},
+  toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
+   walls:[0xffffff,0xfff0b0,0x9ff0d8,0x8fd8ff,0xffc890,0xffa0b8,0xd8b0ff],roofs:[0x00a0a0,0xff5a36,0x2e6cff,0x9a4ae0,0xffb000,0xe0306a],flatRoof:0xe8e4d8},
  },
  lowers:{
   real:{paint:{grass:[0x9a9660,.55],park:[0x88904e,.55],residential:[0x8c8662,.4],farm:[0xa09868,.5],scrub:[0x7b7b55,.45],wood:[0x5a6a3c,.35],sand:[0xcdbc95,.9],beach:[0xb3a78a,.9],paved:[0x9b988f,.85],road:[0x55534f,.92],rail:[0x6c6255,.9],water:[0x4a7a86,.8],wetland:[0x6a7a50,.6]},
    walls:[0xf3eee2,0xeae0c8,0xe6d6b8,0xf2e9d8,0xd9cbb0,0xc8c0b0],roofs:[0xa8553a,0xb46a46,0x8e4a34,0x6a6a6a,0x9a7860],flatRoof:0x9a968c},
-  toon:{paint:{grass:[0xc8d070,.9],park:[0xa8d060,.9],residential:[0xd8d088,.8],farm:[0xd8c878,.8],scrub:[0x98b060,.85],wood:[0x5aa048,.8],sand:[0xffe0a0,1],beach:[0xf0d090,1],paved:[0xd0ccc0,1],road:[0x5a5a66,1],rail:[0x9a8070,1],water:[0x3ec8e0,1],wetland:[0x70b090,.9]},
-   walls:[0xffffff,0xfff0d0,0xffe2c0,0xfff8e8,0xf0e0ff],roofs:[0xe0603a,0xf07848,0xc04a30,0x7a8aa0],flatRoof:0xe0dcd0},
+  toon:{paint:{grass:[0xd8e050,1],park:[0x9ae050,1],residential:[0xe8d878,.9],farm:[0xf0d060,.9],scrub:[0xa8c848,1],wood:[0x50b848,.9],sand:[0xffd88a,1],beach:[0xffd27a,1],paved:[0xe8e0d0,1],road:[0x4a4e66,1],rail:[0xa06a40,1],water:[0x2ad8f0,1],wetland:[0x50c8a0,1]},
+   walls:[0xffffff,0xfff4d8,0xffe0b8,0xfffbe8,0xf0dcff],roofs:[0xff6a30,0xff8848,0xe84a28,0x5a8cff],flatRoof:0xf0e8d8},
  },
 };
 
@@ -91,7 +92,7 @@ function coverMaps(ctx:FeatureCtx){
  const tex=new THREE.CanvasTexture(paintC);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.anisotropy=8;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
  ctx.textures.push(tex);
  const kindAt=(x:number,z:number):Kind=>{const X=Math.floor((x-COVER.x0)/COVER.res),Z=Math.floor((z-COVER.z0)/COVER.res);if(X<0||Z<0||X>=W||Z>=H)return 'none';return CODE_TO_KIND.get(grid[(Z*W+X)*4] as number)??'none';};
- return {tex,kindAt};
+ return {tex,kindAt,paint};
 }
 
 type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore';
@@ -138,19 +139,23 @@ function speciesGeometry(s:Species):THREE.BufferGeometry{
 }
 const SPECIES_COLORS:Record<FeatureProfile,Record<CoastStyle,Record<Species,number[]>>>={
  pipeline:{real:{palm:[0xd8e0c8],ironwood:[0x3d4a36,0x44513a,0x37432f],broadleaf:[0x3f6b2c,0x4a7a32,0x36602a],shrub:[0x4f7038],mound:[0x4f7a36,0x5a843c],sycamore:[0x557a3a]},
-  toon:{palm:[0xffffff],ironwood:[0x2f7a4a,0x3a8a50],broadleaf:[0x4fb848,0x5cc850,0x3fa040],shrub:[0x5cc850],mound:[0x6ad058,0x5cc850],sycamore:[0x6ad058]}},
+  toon:{palm:[0xffffff,0xf0ffe8],ironwood:[0x1fa860,0x28b868],broadleaf:[0x2ec848,0x46d850,0x1fb040],shrub:[0x46d850],mound:[0x5ae060,0x46d850],sycamore:[0x5ae060]}},
  lowers:{real:{palm:[0xd8e0c8],ironwood:[0x44513a],broadleaf:[0x55703a,0x4a6634],shrub:[0x7a7d58,0x6f7350,0x84845e,0x6a6a48],mound:[0x7a7d58],sycamore:[0x6a8a48,0x5e7e40]},
-  toon:{palm:[0xffffff],ironwood:[0x3a8a50],broadleaf:[0x6ac050,0x5ab048],shrub:[0x9ab860,0x88a858,0xa8c070],mound:[0x9ab860],sycamore:[0x7acc58]}},
+  toon:{palm:[0xffffff],ironwood:[0x28b868],broadleaf:[0x5ad048,0x48c040],shrub:[0x9ad048,0x84c040,0xb0dc58],mound:[0x9ad048],sycamore:[0x60d850]}},
 };
 
 export function buildCoastFeatures(ctx:FeatureCtx){
  const group=new THREE.Group();group.name=`Location features (${ctx.style})`;
  const toonMap=ctx.style==='toon'?toonGradient():undefined;if(toonMap)ctx.textures.push(toonMap);
  const material=(opts:THREE.MeshStandardMaterialParameters,key:string)=>{
-  const m=ctx.style==='toon'?new THREE.MeshToonMaterial({...(opts as THREE.MeshToonMaterialParameters),gradientMap:toonMap}):new THREE.MeshStandardMaterial({roughness:.88,...opts});
+  const {roughness:_r,metalness:_m,...toonOpts}=opts;void _r;void _m;
+  const m=ctx.style==='toon'?arcadeToon({...(toonOpts as THREE.MeshToonMaterialParameters),gradientMap:toonMap},key):new THREE.MeshStandardMaterial({roughness:.88,...opts});
   ctx.materials.push(m);if(m instanceof THREE.MeshStandardMaterial)addHaze(m,ctx.haze,`coast-features-${key}`);return m;
  };
- const {tex,kindAt}=coverMaps(ctx);
+ const {tex,kindAt,paint}=coverMaps(ctx);
+ const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
+ // Contact shadows painted into the land-cover map under trees and buildings.
+ const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
  const rng=mulberry(ctx.profile==='pipeline'?1906:1909),q=new THREE.Quaternion(),mtx=new THREE.Matrix4(),col=new THREE.Color(),Y=new THREE.Vector3(0,1,0);
  const h=(x:number,z:number)=>sampleHeight(ctx.data,x,z);
  const slopeAt=(x:number,z:number)=>Math.hypot(h(x+3,z)-h(x-3,z),h(x,z+3)-h(x,z-3))/6;
@@ -164,15 +169,16 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const base=Math.min(...corners),top=Math.max(...corners)-base;if(base<.5)continue;
   const big=b.w*b.d>500,wh=height+top;
   q.setFromAxisAngle(Y,-b.angle);
+  shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
   walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
   else roofs.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.12,Math.min(b.w,b.d)*.32,b.d*1.12)),c:pal.roofs[Math.floor(rng()*pal.roofs.length)]});
  }
  const box=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);ctx.geometries.push(box);
  const roofG=new THREE.ConeGeometry(Math.SQRT1_2,1,4,1).rotateY(Math.PI/4).translate(0,.5,0);ctx.geometries.push(roofG);
- const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:number}[],name:string)=>{
-  if(!list.length)return;const mesh=new THREE.InstancedMesh(g,m,list.length);mesh.name=name;mesh.frustumCulled=false;
-  list.forEach((e,i)=>{mesh.setMatrixAt(i,e.m);if(e.c!==undefined)mesh.setColorAt(i,col.setHex(e.c));});group.add(mesh);
+const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:number}[],name:string)=>{
+  if(!list.length)return undefined;const mesh=new THREE.InstancedMesh(g,m,list.length);mesh.name=name;mesh.frustumCulled=false;
+  list.forEach((e,i)=>{mesh.setMatrixAt(i,e.m);if(e.c!==undefined)mesh.setColorAt(i,col.setHex(e.c));});group.add(mesh);return mesh;
  };
  const wallMat=material({color:0xffffff},'walls'+ctx.profile);
  if(wallMat instanceof THREE.MeshStandardMaterial){
@@ -184,9 +190,9 @@ export function buildCoastFeatures(ctx:FeatureCtx){
      float win=step(.3,cell.x)*step(cell.x,.7)*step(.28,cell.y)*step(cell.y,.78);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.2),win*.8);}
     diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,1.2,cfP.y));`);};
  }
- inst(box,wallMat,walls,'Buildings (OSM footprints)');
- inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs');
- inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs');
+ ink(inst(box,wallMat,walls,'Buildings (OSM footprints)'),.012);
+ ink(inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs'),.03);
+ ink(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs'),.02);
 
  // Planting on a jittered grid over the cover map.
  const plants=new Map<Species,Plant[]>();
@@ -196,7 +202,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=-1000;x<1800;x+=spacing){
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-60||inland>650)continue;const y=h(px,pz);
   const rule=plantRule(ctx.profile,kindAt(px,pz),y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
-  const [sp,height,width]=rule;(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
+  const [sp,height,width]=rule;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
  for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8)continue;const sp:Species=ctx.profile==='lowers'?'sycamore':'broadleaf';(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=SPECIES_COLORS[ctx.profile][ctx.style];
@@ -218,19 +224,41 @@ export function buildCoastFeatures(ctx:FeatureCtx){
     mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.88+.24*((p.tint*7)%1)));});
    group.add(mesh);
   }
- }else for(const [sp,list] of plants){
-  const g=speciesGeometry(sp);ctx.geometries.push(g);
-  const mat=material({vertexColors:true,side:sp==='palm'||sp==='ironwood'?THREE.DoubleSide:THREE.FrontSide,flatShading:true},'plants-'+sp);
-  const mesh=new THREE.InstancedMesh(g,mat,list.length);mesh.name=`Plants: ${sp}`;mesh.frustumCulled=false;
-  const cols=palette[sp];
-  list.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const unitH=sp==='shrub'||sp==='mound'?.7:sp==='broadleaf'?1.3:sp==='sycamore'?1.6:1;
-   mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*p.w/unitH*(sp==='palm'||sp==='ironwood'?1:.55),p.h/unitH,p.h*p.w/unitH*(sp==='palm'||sp==='ironwood'?1:.55)));
-   mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.85+.3*((p.tint*7)%1)));});
-  group.add(mesh);
+ }else{
+  // Arcade: chunky blob trees, fat palms, ink outlines.
+  const shape:Record<Species,()=>THREE.BufferGeometry>={palm:toonPalm,ironwood:()=>toonTree('plume'),broadleaf:()=>toonTree(ctx.profile==='pipeline'?'umbrella':'round'),
+   sycamore:()=>toonTree('round'),shrub:()=>toonTree('bush'),mound:()=>toonTree('mound')};
+  for(const [sp,list] of plants){
+   const g=shape[sp]();ctx.geometries.push(g);
+   const mat=material({vertexColors:true},'toon-plants-'+sp);
+   const mesh=new THREE.InstancedMesh(g,mat,list.length);mesh.name=`Plants: ${sp}`;mesh.frustumCulled=false;const cols=palette[sp];
+   list.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=sp==='palm'||sp==='ironwood'?1:sp==='shrub'||sp==='mound'?p.w*.7:p.w*.8,hh=sp==='shrub'||sp==='mound'?p.h*1.2:p.h;
+    mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(hh*wide,hh,hh*wide));mesh.setMatrixAt(i,mtx);
+    mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.92+.16*((p.tint*7)%1)));});
+   group.add(mesh);ink(mesh,sp==='palm'?.006:.012);
+  }
  }
 
+ // Lowers: cobblestones along the waterline of the point.
+ if(ctx.profile==='lowers'){
+  const rocks:{m:THREE.Matrix4;c:number}[]=[],rr=mulberry(77);
+  for(let x=-400;x<1100;x+=1.1)for(let k=0;k<3;k++){
+   const z=ctx.shore[0]+ctx.shore[1]*x+(rr()-.35)*26,y=h(x,z);if(y< -.6||y>ctx.sandTop+.4||rr()<.35)continue;
+   const s=.25+Math.pow(rr(),2.2)*1.1;q.setFromEuler(new THREE.Euler(rr()*.5,rr()*6.28,rr()*.5));
+   rocks.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+s*.12,z),q,new THREE.Vector3(s*(1+rr()*.4),s,s*(.8+rr()*.4))),c:toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0][rr()*3|0]:[0x8a8378,0x7a746c,0x9a9186,0x6e6a64][rr()*4|0]});
+  }
+  const rg=toonRock();ctx.geometries.push(rg);
+  ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);
+ }
+
+ // Paint the contact shadows (soft, offset away from the afternoon sun).
+ {const sx=-.35,sz=.45,W=paint.canvas.width,H=paint.canvas.height;paint.save();
+  for(const sh of shadowAt){const X=(sh.x+sx*sh.r-COVER.x0)/COVER.res,Z=(sh.z+sz*sh.r-COVER.z0)/COVER.res,R=sh.r*1.15/COVER.res;if(X<-R||Z<-R||X>W+R||Z>H+R)continue;
+   const g=paint.createRadialGradient(X,Z,0,X,Z,R);const c=toon?'40,30,110':'12,18,8';g.addColorStop(0,`rgba(${c},${sh.a*(toon?.5:.75)})`);g.addColorStop(1,`rgba(${c},0)`);paint.fillStyle=g;paint.fillRect(X-R,Z-R,R*2,R*2);}
+  paint.restore();tex.needsUpdate=true;}
+
  // Lowers: the coastal line, rails on ballast and a bi-level commuter train running it.
- let update=(_t:number)=>{};
+ let update=(_t:number)=>{};let trainHulls:THREE.Mesh[]=[];
  // Keep the run of track that sits on land behind the game's beach (the real
  // line crosses ground the ride zone had to lower into the sea).
  const raw=ctx.profile==='lowers'?coastalTrack(ctx.osm.rail,ctx.shore,500,5,14):[];
@@ -269,6 +297,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const locoG=car(true),carG=car(false);ctx.geometries.push(locoG,carG);
   const trainMat=material({vertexColors:true,metalness:.25,roughness:.5},'train');
   const consist=[new THREE.Mesh(locoG,trainMat),...Array.from({length:5},()=>new THREE.Mesh(carG,trainMat))];consist.forEach((c,i)=>{c.name=i?'Train car':'Train locomotive';c.frustumCulled=false;group.add(c);});
+  if(toon){const hulls=consist.map(c=>addInk(c,.12,ctx.geometries,ctx.materials));const base=update;void base;trainHulls=hulls;}
   const lens=[0];for(let i=1;i<railPts.length;i++)lens.push(lens[i-1]+railPts[i].distanceTo(railPts[i-1]));const total=lens.at(-1)!;
   const at=(s:number)=>{let lo=0,hi=lens.length-1;while(hi-lo>1){const mid=(lo+hi)>>1;lens[mid]<=s?lo=mid:hi=mid;}const t=(s-lens[lo])/Math.max(1e-6,lens[hi]-lens[lo]);return {p:railPts[lo].clone().lerp(railPts[hi],t),d:railPts[hi].clone().sub(railPts[lo])};};
   const speed=27,period=total/speed+12;
@@ -276,6 +305,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
    const run=((t%period)+period)%period,head=run*speed,dir=Math.floor(t/period)%2===0?1:-1;
    consist.forEach((c,i)=>{const s=head-(i===0?0:9+i*26.5);const ss=dir>0?s:total-s;const vis=ss>0&&ss<total;c.visible=vis;if(!vis)return;
     const {p,d}=at(ss);c.position.copy(p);c.rotation.set(0,-Math.atan2(d.z,d.x)+(dir>0?0:Math.PI),0);});
+   trainHulls.forEach((h,i)=>{h.visible=consist[i].visible;h.position.copy(consist[i].position);h.rotation.copy(consist[i].rotation);});
   };
  }
  return {group,coverTexture:tex,update};

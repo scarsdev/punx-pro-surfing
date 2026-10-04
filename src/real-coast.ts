@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
+import {arcadeToonPatch,arcadeToon} from './arcade-toon';
 import {buildCoastFeatures,COVER,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
 
 /**
@@ -106,7 +107,7 @@ export function terrainAxis(a0:number,a1:number,near0:number,near1:number,fine:n
 /** Toon terrain: flat painted colours by height and slope, banded for a cel look. */
 export function toonTerrainColors(g:THREE.BufferGeometry,look:RealCoastLook){
  const p=g.attributes.position,f=g.attributes.flatness,c=new Float32Array(p.count*3),col=new THREE.Color();
- const sand=new THREE.Color(0xffe2a0),grass=new THREE.Color(look.features==='lowers'?0xb8c868:0x5cc04a),hill=new THREE.Color(look.features==='lowers'?0x98b058:0x3e9a40),rock=new THREE.Color(look.features==='lowers'?0xe0b080:0x8a8090);
+ const sand=new THREE.Color(0xffdc8a),grass=new THREE.Color(look.features==='lowers'?0xc8dc50:0x48d455),hill=new THREE.Color(look.features==='lowers'?0x88c048:0x1fa64a),rock=new THREE.Color(look.features==='lowers'?0xf0a868:0x8a6ab0);
  for(let i=0;i<p.count;i++){const y=p.getY(i),slope=1-f.getX(i);
   if(y<look.sandTop)col.copy(sand);else if(slope>look.rockSlope)col.copy(rock);else col.copy(grass).lerp(hill,Math.min(1,Math.floor(y/40)/4));
   col.toArray(c,i*3);}
@@ -289,7 +290,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  const root=new THREE.Group();root.name=`${id}: real coastline (open elevation data)`;root.visible=false;
  let status:'loading'|'ready'|'failed'='loading',disposed=false;
  const geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],textures:THREE.Texture[]=[];
- const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:1/20000}};
+ // Stylized air is clearer: far hills keep their colour.
+ const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:1/20000}};
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
  const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
  const ground:THREE.MeshStandardMaterial|THREE.MeshToonMaterial=style==='toon'?new THREE.MeshToonMaterial({vertexColors:true}):new THREE.MeshStandardMaterial({roughness:.94,metalness:0});materials.push(ground);
@@ -307,6 +309,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
     vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
     diffuseColor.rgb=mix(diffuseColor.rgb,cover.rgb,cover.a);`).replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.)),0.,.9));\n#include <fog_fragment>');};
   ground.customProgramCacheKey=()=>`real-coast-toon-terrain-${id}`;
+  arcadeToonPatch(ground);
  } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v2-${id}`,shader=>{
   Object.assign(shader.uniforms,splat);
   shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;');
@@ -360,9 +363,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const crown=new THREE.IcosahedronGeometry(1,0);crown.scale(1,.62,1);const cp=crown.attributes.position;
    for(let i=0;i<cp.count;i++){const x=cp.getX(i),z=cp.getZ(i),y=cp.getY(i),w=1+.18*Math.sin(x*5+z*3);cp.setXYZ(i,x*w,y,z*w);}
    crown.computeVertexNormals();geometries.push(crown);
-   const material=new THREE.MeshStandardMaterial({roughness:.92,flatShading:true});materials.push(material);addHaze(material,haze,'real-coast-jungle-v1');
+   const material=style==='toon'?arcadeToon({},'jungle'):new THREE.MeshStandardMaterial({roughness:.92,flatShading:true});materials.push(material);if(material instanceof THREE.MeshStandardMaterial)addHaze(material,haze,'real-coast-jungle-v1');
    const mesh=new THREE.InstancedMesh(crown,material,jungle.length);mesh.name='Real coastline rainforest canopy';mesh.frustumCulled=false;
-   jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,style==='toon'?c.setHex(p.color).offsetHSL(0,.35,.12):c.setHex(p.color));});
    root.add(mesh);
   }
   const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
