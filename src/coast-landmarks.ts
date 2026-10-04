@@ -87,4 +87,6 @@ export function pointDangerLight(material:MaterialFor,geometries:THREE.BufferGeo
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
 export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]}};
+/** Height of a landmark's top above its foot (m). */
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23};
 export const LANDMARKS:Record<LandmarkKind,typeof waimeaChurch>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight};

@@ -167,7 +167,26 @@ def main(bid,dem_root,out,osm_path=None):
  th=math.atan(B['b']);xp=B['x_peak'];wc=float(np.dot(p0,s))
  # inland 'real': the coast at its true distance from the wave (a point close to the peak).
  zp=wc if B.get('inland')=='real' else B['a']+B['b']*xp+B.get('inland',0)
- X0,X1,Z0,Z1,step=EXTENT[bid];xs=np.arange(X0,X1+1,step,dtype=np.float64);zs=np.arange(Z0,Z1+1,step,dtype=np.float64)
+ # Keep a built location where it is (its houses, planting and shore were laid out on it): reuse the
+ # existing build's frame, so a rebuild changes only the grid; REFIT=1 fits the coast afresh.
+ OLD=json.load(open(f'{out}/meta.json')) if os.path.exists(f'{out}/meta.json') and not os.environ.get('REFIT') else None
+ if OLD:
+  F=OLD.get('frame')
+  if F:
+   lat0,lon0=F['lat0'],F['lon0'];c=np.array(F['c']);s=np.array(F['s']);wc=F['wc'];th=F['th'];xp=F['xp'];zp=F['zp']
+   segs=osm_coast(osm_path,lat0,lon0) if osm_path else [] # (the mapped coast about the kept peak)
+   print(f'{bid}: kept the existing frame (REFIT=1 to fit afresh)')
+ X0,X1,Z0,Z1,step=EXTENT[bid]
+ # The real coast runs across the grid along the game's shoreline (slope b): far up the line it lies
+ # well seaward of a fixed z0, and the grid's edge cut through the land there (Sunset: the hills toward
+ # Waimea stood in the sky as a cut cross-section). Reach 600 m out past the coast at the grid's end.
+ # (In whole steps from the existing grid's edge, so its rows carry over exactly.)
+ target=zp+B['b']*(X0-xp)-600;Z0=OLD['z0'] if OLD and OLD.get('step')==step else Z0
+ open_sea=False # (an existing grid whose seaward edge is already open sea needs no more)
+ if OLD and os.path.exists(f'{out}/height.png'):
+  _e=np.array(Image.open(f'{out}/height.png').convert('RGB'))[0].astype(np.float64);_e=(_e[:,0]*256+_e[:,1])/65535*(OLD['max']-OLD['min'])+OLD['min'];open_sea=not (_e>1).any()
+ if not os.environ.get('NOEXTEND') and not open_sea and target<Z0:Z0=Z0-step*math.ceil((Z0-target)/step)
+ xs=np.arange(X0,X1+1,step,dtype=np.float64);zs=np.arange(Z0,Z1+1,step,dtype=np.float64)
  Xg,Zg=np.meshgrid(xs,zs)
  # Invert: x-xp = u cos - (w-wc) sin ; z-zp = u sin + (w-wc) cos
  dx,dz=Xg-xp,Zg-zp;u=dx*math.cos(th)+dz*math.sin(th);w=-dx*math.sin(th)+dz*math.cos(th)+wc
@@ -198,6 +217,13 @@ def main(bid,dem_root,out,osm_path=None):
   # The mapped coast sits on a low coastal plain: no DEM cliffs within ~600 m of it.
   if not B.get('relief'):Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
   Hl=np.where(~inside&~sea,np.maximum(Hdem,.6),Hl) # beyond the map: the elevation data's own land
+  if B.get('relief'):
+   # (Kept relief keeps the elevation data's single-cell spikes too, a building or a tree in the radar:
+   # a 20 m pyramid stood on Waimea Point. Low ground takes its 3x3 median where it stands above it.)
+   from numpy.lib.stride_tricks import sliding_window_view
+   win=sliding_window_view(np.pad(Hl,1,mode='edge'),(3,3)).reshape(Hl.shape+(9,));ring=np.delete(win,4,axis=-1)
+   # (Only a cell above all eight of its neighbours: a cliff's edge has its plateau beside it and stays.)
+   med=np.median(ring,axis=-1);Hl=np.where((Hl-ring.max(-1)>4)&(med<40),med,Hl)
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out
@@ -216,10 +242,21 @@ def main(bid,dem_root,out,osm_path=None):
  Hl=Hl*(1-ws)+np.minimum(Hl,-1.5-np.maximum(sw,0)*.05)*ws
  # Land running off the grid's seaward edge (Waimea's coast north of the point) dips into the sea over
  # the last 300 m: a cut there showed as a slab of land floating over the horizon.
- edge=np.clip((Zg-Z0)/300,0,1);Hl=np.where(Hl>-3,Hl*edge-(1-edge)*6,Hl)
+ if not os.environ.get('NOTAPER'):edge=np.clip((Zg-Z0)/300,0,1);Hl=np.where(Hl>-3,Hl*edge-(1-edge)*6,Hl)
  # Final smoothing at the waterline, after the cut.
  # Only ever lowers: rounds off stair-stepped land, never lifts reef above the sea.
  Hs=blur(Hl,10);band=np.clip(1-(np.abs(Hl)-3)/6,0,1);Hl=np.minimum(Hl,Hl*(1-band)+Hs*band)
+ # A rebuild keeps the existing terrain as it was (its layout was fitted and approved on it; the script
+ # has changed since several were built): only the new area beyond its edge comes from this build,
+ # blended in over 200 m inside the old edge.
+  # (FRESH=1 builds the whole terrain anew, keeping only the frame.)
+ if OLD and not os.environ.get('FRESH') and OLD.get('frame') and OLD.get('step')==step and OLD.get('x0')==X0 and OLD.get('nx')==len(xs) and os.path.exists(f'{out}/height.png'):
+  oim=np.array(Image.open(f'{out}/height.png').convert('RGB')).astype(np.float64)
+  ov=(oim[...,0]*256+oim[...,1])/65535*(OLD['max']-OLD['min'])+OLD['min']
+  k=int(round((OLD['z0']-Z0)/step))
+  if k>=0 and k+ov.shape[0]==Hl.shape[0]:
+   wgt=np.clip(np.arange(ov.shape[0])/(200/step),0,1)[:,None];Hl[k:]=Hl[k:]*(1-wgt)+ov*wgt
+   print(f'{bid}: kept the existing terrain; {k} new rows seaward')
  lo,hi=float(Hl.min()),float(Hl.max());q=np.round((Hl-lo)/(hi-lo)*65535).astype(np.uint16)
  os.makedirs(out,exist_ok=True)
  # 8-bit RGB (R high byte, G low byte): browsers decode 16-bit PNGs to 8 bits.

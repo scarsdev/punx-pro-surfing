@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,type RealCoastHeights} from './real-coast';
-import {LANDMARKS,LANDMARK_FOOTPRINT} from './coast-landmarks';
+import {LANDMARKS,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
 import {FEATURE_PROFILES,type FeatureProfile,type Species} from './coast-profiles';
@@ -151,12 +151,12 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  // Landmarks at their mapped place; the mapped buildings they stand on are left out.
  const marks=(P.landmarks??[]).flatMap(l=>{const a=geoToFrame(ctx.data.meta,l.lat,l.lon),k=Math.PI/180,
   b=geoToFrame(ctx.data.meta,l.lat+40*Math.cos(l.bearing*k)/111320,l.lon+40*Math.sin(l.bearing*k)/(111320*Math.cos(l.lat*k)));
-  return a&&b?[{kind:l.kind,x:a[0],z:a[1],angle:Math.atan2(b[1]-a[1],b[0]-a[0])}]:[];});
+  return a&&b?[{kind:l.kind,x:a[0],z:a[1],angle:Math.atan2(b[1]-a[1],b[0]-a[0]),frame:!!l.frame}]:[];});
  const onMark=(x:number,z:number)=>marks.some(m=>{const dx=x-m.x,dz=z-m.z,u=dx*Math.cos(m.angle)+dz*Math.sin(m.angle),v=-dx*Math.sin(m.angle)+dz*Math.cos(m.angle),f=LANDMARK_FOOTPRINT[m.kind];
   return u>f.x[0]&&u<f.x[1]&&v>f.z[0]&&v<f.z[1];});
  for(const m of marks){const g=LANDMARKS[m.kind](material,ctx.geometries);
   let base=Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]])base=Math.min(base,h(m.x+a,m.z+c));
-  g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
+  g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;g.userData.frame=m.frame;g.userData.top=LANDMARK_TOP[m.kind];group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
  const pal=P.palette[ctx.style];
@@ -222,7 +222,9 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
     add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
   }}
- for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8||marks.some(m=>Math.hypot(x-m.x,z-m.z)<34))continue;const sp=P.mappedTree;(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
+ for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8||marks.some(m=>Math.hypot(x-m.x,z-m.z)<34))continue;const sp=P.mappedTree,C=P.heightCap;
+  const th=9+rng()*6,capped=C&&x>C.area.x[0]&&x<C.area.x[1]&&z>C.area.z[0]&&z<C.area.z[1]?Math.min(th,C.max):th;
+  (plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:capped,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=P.toon;
  if(ctx.style==='real'){
   // Realistic: card foliage (textured leaf clusters), three variants per species.

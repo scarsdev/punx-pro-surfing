@@ -58,7 +58,9 @@ export interface CoastFeatureProfile {
  waterline?:boolean;
  /** Modelled landmarks at their mapped place (latitude, longitude of the foot, compass bearing of the
   * building's long axis); the mapped buildings they stand on are left out. */
- landmarks?:{kind:LandmarkKind;lat:number;lon:number;bearing:number}[];
+ landmarks?:{kind:LandmarkKind;lat:number;lon:number;bearing:number;
+  /** The jetski camera frames it behind the barrel. */
+  frame?:boolean}[];
  /** The x range of the planting grid (default -1000..1800 m). */
  gridX?:[number,number];
  /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
@@ -135,11 +137,12 @@ const waimea:CoastFeatureProfile={...pipeline,seed:1911,waterline:true,
  rockShore:{area:{x:[-800,70],z:[-300,330]},top:4.4,color:0x3a3836,alpha:1},
  // Planted up the coast past the point too (its bluff faces the lineup).
  gridX:[-1550,1900],
- // The point's tip, between the lineup and the church: low trees, so the tower stands over them as it does.
- heightCap:{area:{x:[-300,90],z:[60,300]},max:10},
+ // The point, between the water and the church (from the lineup and the channel): low trees, so the
+ // tower stands over them as it does.
+ heightCap:{area:{x:[-280,160],z:[30,250]},max:10}, // (not the hill behind it: bare, it stood up as a green cone)
  boulders:{count:1200,size:3.4,albedo:pipeline.boulders!.albedo,x:[-800,70],band:[0,0],area:{x:[-800,70],z:[-300,330]}},
  lifeguard:{color:0xf2c230,x:260,inland:26},
- landmarks:[{kind:'waimea-church',lat:21.64364,lon:-158.0636,bearing:107.5}],
+ landmarks:[{kind:'waimea-church',lat:21.64364,lon:-158.0636,bearing:107.5,frame:true}],
 };
 
 /** Lower Trestles: Camp Pendleton coastal sage scrub, sycamores in the creek, San

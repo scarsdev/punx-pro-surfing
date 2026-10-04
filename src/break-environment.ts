@@ -224,6 +224,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},setShallows(on:boolean){shallowsOn=on;real?.setShallows(on);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
   /** Each frame before the render: the coast's level of detail follows the camera. */
   followCamera(camera:THREE.Camera){real?.followCamera(camera);},
+  /** A landmark's top (world) for the cameras to frame, at a location that has one. */
+  frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
    if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
   dispose(){clear();fallbackMap.dispose();}};

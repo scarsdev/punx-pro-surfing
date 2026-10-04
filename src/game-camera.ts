@@ -29,6 +29,8 @@ export interface GameCameraInput extends SurfCameraInput {
  shore:Vector3;shoulder:Vector3;time:number;
  /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
  lipFocus?:number;
+ /** A landmark the jetski frames behind the barrel (Waimea's church), before mirroring. */
+ landmark?:Vector3;
  /** Where the lip first pitches to form the barrel (wave-local): the pro's
   * target for the hardest turn or the launch. */
  apex?:Vector3;
@@ -50,7 +52,29 @@ export class GameCameraRig {
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
+ private mark=new Vector3();
  reset(){this.initialized=false;}
+ /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
+  * of the barrel): it backs off down the line and a little out to sea (a quarter as far again), the
+  * channel shot, to the nearest spot where the barrel and the landmark fit side by side (at most
+  * 160 m), rising as it goes so the land shows over the swell; it aims between the two and widens the
+  * lens to hold both. Returns the lens. */
+ private frameLandmark(landmark:Vector3,h:number,aspect:number,lens:number,down:number){
+  const R=this.desiredTarget,L=this.mark.set(landmark.x*h,landmark.y,landmark.z),water=this.desiredPosition.y-1.7;
+  if(Math.hypot(L.x-R.x,L.z-R.z)>900)return lens; // (out of sight: the usual jetski)
+  const at=(d:number,out:Vector3)=>out.set(R.x+down*d,0,R.z-.25*d);
+  const spread=(C:Vector3)=>{let a=Math.abs(Math.atan2(R.z-C.z,R.x-C.x)-Math.atan2(L.z-C.z,L.x-C.x));return a>Math.PI?2*Math.PI-a:a;};
+  // (Binary search: the spread narrows steadily as the jetski backs off, so the distance moves smoothly.)
+  const FIT=46*Math.PI/180;let lo=35,hi=160;
+  if(spread(at(lo,this.point))<=FIT)hi=lo;else for(let k=0;k<14;k++){const m=(lo+hi)/2;if(spread(at(m,this.point))>FIT)lo=m;else hi=m;}
+  const C=at(hi,this.desiredPosition);C.y=water+1.7+hi*.05;
+  const yawR=Math.atan2(R.z-C.z,R.x-C.x),dR=Math.hypot(R.x-C.x,R.z-C.z),dL=Math.hypot(L.x-C.x,L.z-C.z);
+  let dy=Math.atan2(L.z-C.z,L.x-C.x)-yawR;if(dy>Math.PI)dy-=2*Math.PI;if(dy<-Math.PI)dy+=2*Math.PI;
+  const pitchR=Math.atan2(R.y-C.y,dR),pitchL=Math.atan2(L.y-C.y,dL),yaw=yawR+dy*.5,pitch=(pitchR+pitchL)*.5;
+  this.desiredTarget.set(C.x+Math.cos(yaw)*Math.cos(pitch)*dR,C.y+Math.sin(pitch)*dR,C.z+Math.sin(yaw)*Math.cos(pitch)*dR);
+  const hHalf=Math.abs(dy)*.5+.13,vHalf=Math.abs(pitchL-pitchR)*.5+.1;
+  return clamp(Math.max(lens,2*vHalf*180/Math.PI,2*Math.atan(Math.tan(hHalf)/Math.max(.45,aspect))*180/Math.PI),20,72);
+ }
  update(preset:GameCameraPreset,input:GameCameraInput,dt:number,snap=false){
   const {rider,crest,height,handedness:h}=input;
   const first=!this.initialized||this.preset!==preset;
@@ -165,6 +189,7 @@ export class GameCameraRig {
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
+   if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
   }else{
    if(preset==='follow-close'||kelly)this.offset.set(-6.8*h,2.7,5.5);
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);

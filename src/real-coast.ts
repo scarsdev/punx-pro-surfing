@@ -203,7 +203,8 @@ export function toonTerrainColors(g:THREE.BufferGeometry,look:RealCoastLook){
 }
 export function realCoastGeometry(data:RealCoastHeights){
  const {meta}=data;
- const xs=terrainAxis(meta.x0,meta.x1,-1600,2600,meta.step),zs=terrainAxis(meta.z0,meta.z1,meta.z0,Math.min(meta.z1,3400),meta.step);
+ // (Fine cells over the coast near the break; coarse far up and down the line, out to sea and far inland.)
+ const xs=terrainAxis(meta.x0,meta.x1,-1600,2600,meta.step),zs=terrainAxis(meta.z0,meta.z1,Math.max(meta.z0,-400),Math.min(meta.z1,3400),meta.step);
  const positions=new Float32Array(xs.length*zs.length*3),indices:number[]=[];
  for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){const k=(j*xs.length+i)*3;positions[k]=xs[i];positions[k+1]=sampleHeight(data,xs[i],zs[j]);positions[k+2]=zs[j];}
  for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
@@ -493,6 +494,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
 
  let disposedNotice=false,meta:RealCoastMeta|undefined;
  let featureUpdate=(_t:number)=>{},featureLod=(_camera:THREE.Vector3)=>{};const lodAt=new THREE.Vector3();
+ let framed:THREE.Object3D|undefined; // (the landmark the cameras frame, once the layout is in)
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
   const g=realCoastGeometry(data);geometries.push(g);
@@ -646,6 +648,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
   setShallows(on:boolean){shallowsOn=on;if(shallowsMesh)shallowsMesh.visible=on;},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
+  /** The world position of the top of a landmark the cameras frame (Waimea's church), if any. */
+  frameLandmark(out:THREE.Vector3){if(!framed)root.traverse(o=>{if(!framed&&o.userData.frame&&o.name.startsWith('Landmark'))framed=o;});
+   return framed?framed.localToWorld(out.set(0,framed.userData.top??20,0)):undefined;},
   /** Each frame before the render, paused or not: the near plants' level of detail follows the camera. */
   followCamera(camera:THREE.Camera){featureLod(root.worldToLocal(camera.getWorldPosition(lodAt)));},
   get style(){return style;},
