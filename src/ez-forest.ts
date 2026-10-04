@@ -51,7 +51,8 @@ export function growEzTree(s:EzSpecies,seed=1):EzTreeModel{
  const bg=t.branchesMesh.geometry.clone(),lg=t.leavesMesh.geometry.clone();
  const box=new THREE.Box3().setFromBufferAttribute(bg.attributes.position as THREE.BufferAttribute).union(new THREE.Box3().setFromBufferAttribute(lg.attributes.position as THREE.BufferAttribute));
  const h=Math.max(.001,box.max.y-box.min.y),k=1/h;
- for(const g of [bg,lg]){g.translate(0,-box.min.y,0);g.scale(k,k,k);for(const name of Object.keys(g.attributes))if(!['position','normal','uv'].includes(name))g.deleteAttribute(name);g.computeBoundingSphere();}
+ for(const g of [bg,lg]){{const n=g.attributes.normal;if(n)for(let i=0;i<n.count;i++)if(!(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))>.5))n.setXYZ(i,0,1,0);}
+g.translate(0,-box.min.y,0);g.scale(k,k,k);for(const name of Object.keys(g.attributes))if(!['position','normal','uv'].includes(name))g.deleteAttribute(name);g.computeBoundingSphere();}
  const bm=t.branchesMesh.material as THREE.MeshPhongMaterial,lm=t.leavesMesh.material as THREE.MeshPhongMaterial;
  const bark=new THREE.MeshStandardMaterial({map:bm.map,normalMap:bm.normalMap,color:bm.color,roughness:.95});
  const leaf=new THREE.MeshStandardMaterial({map:lm.map,color:lm.color,alphaTest:.5,side:THREE.DoubleSide,roughness:.75});

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,type RealCoastHeights} from './real-coast';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial,realPalm} from './foliage';
+import {buildHouses,lifeguardTower,type HouseSpec,type HouseStyle} from './coast-buildings';
 import {growEzTree,type EzSpecies,type EzTreeModel} from './ez-forest';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
@@ -29,13 +30,14 @@ interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];ro
 const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
   real:{paint:{grass:[0x5c8a3c,.6],park:[0x5a8c3a,.65],residential:[0x667a46,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xe8d6aa,.9],beach:[0xe8d6aa,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
-   walls:[0xf2efe6,0xe9e2cf,0xc9d7c4,0xb9cdd6,0xe8d9b5,0x9c7b5c,0xd8c0a0],roofs:[0x4c5a52,0x5d4a3e,0x6b7072,0x3d4b5c,0x7a5a46],flatRoof:0x8a8880},
+   // Stained timber: browns, slate grey, faded teal, with some pale painted ones.
+   walls:[0x8a6a50,0x6e5a4a,0x9a8a7a,0x7a8a8a,0x6a7a78,0xe8e4dc,0xb8a890],roofs:[0x8a8a88,0x6a6c6c,0x7a706a,0x9a9a96,0x5e6466],flatRoof:0x8a8880},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
    walls:[0xffffff,0xfff0b0,0x9ff0d8,0x8fd8ff,0xffc890,0xffa0b8,0xd8b0ff],roofs:[0x00a0a0,0xff5a36,0x2e6cff,0x9a4ae0,0xffb000,0xe0306a],flatRoof:0xe8e4d8},
  },
  lowers:{
   real:{paint:{grass:[0x9a9660,.55],park:[0x88904e,.55],residential:[0x8c8662,.4],farm:[0xa09868,.5],scrub:[0x7b7b55,.45],wood:[0x5a6a3c,.35],sand:[0xcdbc95,.9],beach:[0xb3a78a,.9],paved:[0x9b988f,.85],road:[0x55534f,.92],rail:[0x6c6255,.9],water:[0x4a7a86,.8],wetland:[0x6a7a50,.6]},
-   walls:[0xf3eee2,0xeae0c8,0xe6d6b8,0xf2e9d8,0xd9cbb0,0xc8c0b0],roofs:[0xa8553a,0xb46a46,0x8e4a34,0x6a6a6a,0x9a7860],flatRoof:0x9a968c},
+   walls:[0xffffff,0xfff8ec,0xfff0dc,0xfffaf0,0xf4ecdc,0xece4d8],roofs:[0xffffff,0xf0e0d8,0xffe8d0,0xe8e8e8],flatRoof:0x9a968c},
   toon:{paint:{grass:[0xd8e050,1],park:[0x9ae050,1],residential:[0xe8d878,.9],farm:[0xf0d060,.9],scrub:[0xa8c848,1],wood:[0x50b848,.9],sand:[0xffd88a,1],beach:[0xffd27a,1],paved:[0xe8e0d0,1],road:[0x4a4e66,1],rail:[0xa06a40,1],water:[0x2ad8f0,1],wetland:[0x50c8a0,1]},
    walls:[0xffffff,0xfff4d8,0xffe0b8,0xfffbe8,0xf0dcff],roofs:[0xff6a30,0xff8848,0xe84a28,0x5a8cff],flatRoof:0xf0e8d8},
  },
@@ -70,7 +72,9 @@ export function coastalTrack(rail:number[][],shore:[number,number],maxInland=500
 
 function toonGradient(){const d=new Uint8Array([90,160,255]);const t=new THREE.DataTexture(d,3,1,THREE.RedFormat);t.minFilter=t.magFilter=THREE.NearestFilter;t.needsUpdate=true;return t;}
 
-interface FeatureCtx {data:RealCoastHeights;osm:CoastOsm;profile:FeatureProfile;style:CoastStyle;shore:[number,number];
+/** Scanned rock meshes (Poly Haven, CC0), loaded by the caller. */
+export interface RockAssets {stones:THREE.BufferGeometry[];boulder:THREE.BufferGeometry;stoneMat:THREE.Material;boulderMat:THREE.Material}
+interface FeatureCtx {rocks?:RockAssets;tex?:(name:string)=>THREE.Texture;data:RealCoastHeights;osm:CoastOsm;profile:FeatureProfile;style:CoastStyle;shore:[number,number];
  haze:{hazeColor:{value:THREE.Color};hazeDensity:{value:number}};geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[];sandTop:number}
 
 /** Rasterise areas, roads, rail and buildings: a paint texture for the terrain and a kind grid for planting. */
@@ -110,7 +114,7 @@ interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:nu
 function plantRule(profile:FeatureProfile,kind:Kind,y:number,slope:number,r:()=>number,inland=999,sandTop=2.5):[Species,number,number]|null{
  if(['beach','sand','road','rail','paved','building','water'].includes(kind)||y<.8)return null;
  // Open beach stays open: only beach-strand mounds at its back edge.
- if(y<sandTop+.5)return profile==='pipeline'&&y>sandTop-.3&&r()<.35?['mound',1+r()*.6,2+r()]:null;
+ if(y<sandTop+.5)return null; // the hedge line is planted separately
  if(profile==='pipeline'){
   if(kind==='wood')return r()<.85?(r()<.86?['broadleaf',9+r()*8,1.1+r()*.5]:['ironwood',14+r()*8,1]):null;
   // Beach strand: naupaka mounds, a few palms and ironwoods; the houses show through.
@@ -170,7 +174,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
  const pal=PALETTES[ctx.profile][ctx.style];
- const walls:{m:THREE.Matrix4;c:number}[]=[],roofs:{m:THREE.Matrix4;c:number}[]=[],flats:{m:THREE.Matrix4}[]=[];
+ const walls:{m:THREE.Matrix4;c:number}[]=[],roofs:{m:THREE.Matrix4;c:number}[]=[],flats:{m:THREE.Matrix4}[]=[],houses:HouseSpec[]=[];
  for(const [p,height] of ctx.osm.buildings){
   const b=footprintBox(p);if(b.x<COVER.x0||b.x>COVER.x1||b.z<COVER.z0||b.z>COVER.z1)continue;
   const corners=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>h(b.x+Math.cos(b.angle)*a*b.w/2-Math.sin(b.angle)*c*b.d/2,b.z+Math.sin(b.angle)*a*b.w/2+Math.cos(b.angle)*c*b.d/2));
@@ -178,6 +182,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const big=b.w*b.d>500,wh=height+top;
   q.setFromAxisAngle(Y,-b.angle);
   shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
+  if(!toon&&!big){houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:ctx.profile==='pipeline'?(rng()<.75?6.2:3.4):Math.min(wh,7.5),angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:ctx.profile==='pipeline'&&b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<160});continue;}
   walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
   else roofs.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.12,Math.min(b.w,b.d)*.32,b.d*1.12)),c:pal.roofs[Math.floor(rng()*pal.roofs.length)]});
@@ -198,6 +203,16 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
      float win=step(.3,cell.x)*step(cell.x,.7)*step(.28,cell.y)*step(cell.y,.78);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.2),win*.8);}
     diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,1.2,cfP.y));`);};
  }
+ if(houses.length&&ctx.tex){
+  // Pipeline (street-level reference): 2-storey stained-timber homes, low
+  // hip/gable roofs, upper balconies facing the surf, a few flat-roofed modern
+  // ones. Lowers / San Clemente: stucco under clay tile.
+  const sets:[HouseSpec[],HouseStyle][]=ctx.profile==='pipeline'?[
+   [houses.filter((_,i)=>i%4!==0),{wall:'distressed_painted_planks',roof:'grey_roof_01',roofScale:2.6,wallScale:2.4,pitch:.2}],
+   [houses.filter((_,i)=>i%4===0),{wall:'painted_plaster_wall',roof:'grey_roof_01',roofScale:3,wallScale:3,pitch:0}]]
+   :[[houses,{wall:'painted_plaster_wall',roof:'clay_roof_tiles',roofScale:2,wallScale:3,pitch:.28}]];
+  for(const [list,style] of sets){const hg=buildHouses(list,ctx.tex,style,ctx.geometries,ctx.materials);hg.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'house-'+o.name);});group.add(hg);}
+ }
  ink(inst(box,wallMat,walls,'Buildings (OSM footprints)'),.012);
  ink(inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs'),.03);
  ink(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs'),.02);
@@ -212,6 +227,14 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const rule=plantRule(ctx.profile,kindAt(px,pz),y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,height,width]=rule;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
+ // Pipeline: a continuous ~2 m naupaka hedge along the top of the sand, with
+ // coconut palms and ironwood clumps leaning out over it (street-view reference).
+ if(ctx.profile==='pipeline'){const hr=mulberry(404),add=(sp:Species,p:Plant)=>(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(p);
+  for(let x=-700;x<1300;x+=1.9){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
+   const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
+   add('mound',{x:x+(hr()-.5)*1.2,y:y-.2,z:z+hr()*2,h:1.9+hr()*.7,w:1.5+hr()*.5,rot:hr()*6.28,tint:hr()});
+   const v=hr();if(v<.09)add('palm',{x,y:y-.2,z:z+2+hr()*6,h:14+hr()*9,w:1,rot:hr()*6.28,tint:hr()});else if(v<.13)add('ironwood',{x,y:y-.2,z:z+3+hr()*5,h:14+hr()*7,w:1,rot:hr()*6.28,tint:hr()});
+  }}
  for(let i=0;i<ctx.osm.trees.length;i+=2){const x=ctx.osm.trees[i],z=ctx.osm.trees[i+1],y=h(x,z);if(y<.8)continue;const sp:Species=ctx.profile==='lowers'?'sycamore':'broadleaf';(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x,y:y-.3,z,h:9+rng()*6,w:1.3,rot:rng()*6.28,tint:rng()});}
  const palette=SPECIES_COLORS[ctx.profile][ctx.style];
  if(ctx.style==='real'){
@@ -282,10 +305,24 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    const s=.18+Math.pow(rr(),2.6)*.9;q.setFromEuler(new THREE.Euler(rr()*.5,rr()*6.28,rr()*.5));
    rocks.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+s*.12,z),q,new THREE.Vector3(s*(1+rr()*.4),s,s*(.8+rr()*.4))),c:toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0][rr()*3|0]:[0x8a8378,0x7a746c,0x9a9186,0x6e6a64][rr()*4|0]});
   }
-  const rg=toonRock();ctx.geometries.push(rg);
-  ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);
+  if(!toon&&ctx.rocks){
+   // Scanned cobbles: five stone shapes, instanced, tinted grey-brown.
+   ctx.rocks.stones.forEach((g,k)=>{const sub=rocks.filter((_,i)=>i%ctx.rocks!.stones.length===k).map(r=>({m:r.m.clone().multiply(new THREE.Matrix4().makeScale(9,9,9)),c:r.c}));inst(g,ctx.rocks!.stoneMat,sub,'Cobblestones (scanned)');});
+  }else{const rg=toonRock();ctx.geometries.push(rg);
+  ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);}
  }
 
+ // Scanned boulders: Pipeline's black lava rock at the waterline, Lowers' sandstone boulders.
+ if(!toon&&ctx.rocks){const br=mulberry(53),list:{m:THREE.Matrix4;c:number}[]=[];
+  const n=ctx.profile==='pipeline'?70:40;
+  for(let i=0;i<n*6&&list.length<n;i++){const x=-500+br()*1600,z=ctx.shore[0]+ctx.shore[1]*x+(br()-.6)*22,y=h(x,z);if(y< -1.2||y>ctx.sandTop)continue;
+   const s=(ctx.profile==='pipeline'?6:5)*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
+   list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:ctx.profile==='pipeline'?[0x3a3634,0x2e2b2a,0x45403c][br()*3|0]:[0xc8b49a,0xb8a488,0xa89880][br()*3|0]});}
+  inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');}
+ // Lifeguard tower on the beach in front of the peak.
+ {const tx=ctx.profile==='pipeline'?120:180,tz=ctx.shore[0]+ctx.shore[1]*tx+(ctx.profile==='pipeline'?28:22),ty=h(tx,tz);
+  const t=lifeguardTower(ctx.profile==='pipeline'?0xf2c230:0x2e6fb0,ctx.geometries,ctx.materials);t.position.set(tx,ty,tz);t.rotation.y=-Math.atan(ctx.shore[1]);
+  if(!toon)t.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'tower-'+o.id);});group.add(t);shadowAt.push({x:tx,z:tz,r:3,a:.5});}
  // Lowers: the cobble band along the waterline, painted (reads from the lineup).
  if(ctx.profile==='lowers'){const W2=paint.canvas.width,H2=paint.canvas.height,cr=mulberry(31);
   for(let x=COVER.x0;x<COVER.x1;x+=1.2)for(let k=0;k<6;k++){const z=ctx.shore[0]+ctx.shore[1]*x-4+cr()*30,y=h(x,z);if(y< -.4||y>ctx.sandTop+1.4)continue;

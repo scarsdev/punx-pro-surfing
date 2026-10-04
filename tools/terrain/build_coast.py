@@ -58,7 +58,25 @@ def sea_of(h):
 def erode(m,k):
  for _ in range(k):m=m&np.roll(m,1,0)&np.roll(m,-1,0)&np.roll(m,1,1)&np.roll(m,-1,1)
  return m
-def main(bid,dem_root,out):
+def osm_coast(path,lat0,lon0):
+ # OpenStreetMap natural=coastline ways (land on the left of the way) as local (E,N) segments.
+ mlat=111320.;mlon=111320.*math.cos(math.radians(lat0));segs=[]
+ for el in json.load(open(path))['elements']:
+  geoms=[el['geometry']] if 'geometry' in el else [m['geometry'] for m in el.get('members',[]) if 'geometry' in m]
+  if el.get('tags',{}).get('natural')!='coastline':continue
+  for g in geoms:
+   pts=[((q['lon']-lon0)*mlon,(q['lat']-lat0)*mlat) for q in g]
+   segs+=[(pts[i],pts[i+1]) for i in range(len(pts)-1)]
+ return segs
+def coast_side(segs,E,N):
+ # Signed distance to the OSM coastline: >0 on the land side (left of the way).
+ best=np.full(E.shape,1e9);sign=np.ones(E.shape)
+ for (ax,ay),(bx,by) in segs:
+  dx,dy=bx-ax,by-ay;L2=dx*dx+dy*dy or 1e-9
+  t=np.clip(((E-ax)*dx+(N-ay)*dy)/L2,0,1);px,py=ax+t*dx,ay+t*dy;d=np.hypot(E-px,N-py)
+  cr=dx*(N-ay)-dy*(E-ax);m=d<best;best=np.where(m,d,best);sign=np.where(m,np.where(cr>0,1,-1),sign)
+ return best*sign
+def main(bid,dem_root,out,osm_path=None):
  B=BREAKS[bid];H,x0,y0,z=mosaic(f'{dem_root}/{bid}',13);H11,x011,y011,z11=mosaic(f'{dem_root}/{bid}',11)
  lat0,lon0=B['lat'],B['lon'];mlat=111320.;mlon=111320.*math.cos(math.radians(lat0))
  def geo(e,n):return lat0+n/mlat,lon0+e/mlon
@@ -77,8 +95,20 @@ def main(bid,dem_root,out):
   E,N=np.meshgrid(np.arange(-4000,4001,20.),np.arange(-4000,4001,20.));h=height(E,N);ocean=sea_of(h)
  # Coastline near the break: land cells within 4 km.
  sea=ocean;land=~sea
+ segs=osm_coast(osm_path,lat0,lon0) if osm_path else []
+ if segs:
+  # The DEM's coastline can sit hundreds of metres off (reef flats read as land):
+  # use the mapped coastline instead.
+  sd=coast_side(segs,E,N);land=sd>0;sea=~land;print(f'{bid}: coastline from OpenStreetMap ({len(segs)} segments)')
  coast=land&(np.roll(sea,1,0)|np.roll(sea,-1,0)|np.roll(sea,1,1)|np.roll(sea,-1,1))
  ce,cn=E[coast],N[coast];d=np.hypot(ce,cn);k=np.argmin(d);p0=np.array([ce[k],cn[k]])
+ if segs:
+  # Exact nearest point on the mapped coastline (not the 20 m grid cell).
+  best=None
+  for (ax,ay),(bx,by) in segs:
+   dx,dy=bx-ax,by-ay;t=max(0,min(1,(-ax*dx-ay*dy)/(dx*dx+dy*dy or 1e-9)));q=np.array([ax+t*dx,ay+t*dy]);dd=float(np.hypot(*q))
+   if best is None or dd<best[0]:best=(dd,q)
+  p0=best[1];d=np.array([best[0]]);k=0
  near=np.hypot(ce-p0[0],cn-p0[1])<1500;P=np.stack([ce[near],cn[near]],1)
  P=P-P.mean(0);_,_,vt=np.linalg.svd(P,full_matrices=False);c=vt[0]
  s=p0/np.linalg.norm(p0);s=s-c*np.dot(s,c);s/=np.linalg.norm(s)  # shoreward, perpendicular to the coast
@@ -96,7 +126,16 @@ def main(bid,dem_root,out):
  e=u*c[0]+w*s[0];n=u*c[1]+w*s[1]
  Hl=height(e,n).astype(np.float32)
  Hl=np.maximum(Hl,-80) # void cells in some tiles read as -1400 m
- sea=sea_of(Hl);d=np.zeros_like(Hl);m=~sea
+ sea=sea_of(Hl)
+ if segs:
+  sdg=coast_side(segs,e,n);sea=sdg<=0
+  # Land rises from the mapped waterline; the sea side drops away.
+  # A real beach profile from the mapped waterline: ~1:16 to the berm, never a bluff.
+  Hl=np.where(sea,Hl,np.clip(Hl,np.minimum(.4+sdg*.04,2.5),.4+sdg*.065+np.maximum(sdg-60,0)*.2))
+  Hl=np.where(sea&(Hl>-.5),-.5-np.minimum(-sdg,40)*.06,Hl)
+  # The mapped coast sits on a low coastal plain: no DEM cliffs within ~600 m of it.
+  Hl=np.where(~sea&(sdg<700),np.minimum(Hl,3+np.maximum(sdg-50,0)*.06+np.maximum(sdg-600,0)*1.5),Hl)
+ d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out
  # Soften the stair-stepped coast (DEM cells and the land/sea clamp) into a
@@ -124,4 +163,4 @@ def main(bid,dem_root,out):
  Image.fromarray(img[::-1]).resize((600,int(600*len(zs)/len(xs)))).save(os.environ.get('PREVIEW',f'/tmp/{bid}-terrain-preview.png'))
  print(f'  grid {len(xs)}x{len(zs)} heights {lo:.0f}..{hi:.0f} m')
 
-if __name__=='__main__':main(*sys.argv[1:4])
+if __name__=='__main__':main(*sys.argv[1:5])

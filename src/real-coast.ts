@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
 import {arcadeToonPatch,arcadeToon} from './arcade-toon';
-import {buildCoastFeatures,COVER,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
+import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
 
 /**
  * Real coastline scenery: the land behind a break rebuilt from open elevation
@@ -51,8 +51,8 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:2.5,trees:{count:14000,palms:0,height:[1.2,2.6],width:2.4,colors:[0x5d6a3c,0x6f6f45,0x4f5e36,0x7a744c],shrub:true}},
  // Pipeline ('Ehukai): golden sand, lava rock, North Shore homes under palms,
  // ironwoods and monkeypods, the Pupukea ridge forest behind.
- pipeline:{sandTop:2.6,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0xe0cc9c,rockTint:0x77716a,vegTint:0x2f5a24,groundTint:0x4f7a34,canopy:.75,features:'pipeline',
+ pipeline:{sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+  sandTint:0xd8b886,rockTint:0x77716a,vegTint:0x2f5a24,groundTint:0x4f7a34,canopy:.75,features:'pipeline',
   jungle:{band:[700,4800],x:[-3600,5400],spacing:19,radius:[7,11],colors:[0x2a4d22,0x31572a,0x3a6230,0x284a20]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
  // Lower Trestles: cobble and sand, sandstone bluffs, coastal sage scrub, the railway.
@@ -142,6 +142,8 @@ const HAZE_GLSL=`
 `;
 /** Aerial perspective: distant land fades into the horizon haze (scene fog is off in play). */
 export function addHaze(material:THREE.MeshStandardMaterial,uniforms:{hazeColor:{value:THREE.Color};hazeDensity:{value:number}},key:string,extra?:(shader:THREE.WebGLProgramParametersWithUniforms)=>void){
+ if(material.userData.hazed)return; // shared materials: patch once
+ material.userData.hazed=true;
  // Chain any patch already on the material (e.g. card-foliage alpha).
  const prev=material.onBeforeCompile,prevKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
@@ -273,7 +275,7 @@ export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):
  return out;
 }
 
-type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>};
+type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>;rocks?():Promise<RockAssets>};
 const browserLoader:Loader={
  async heights(id){
   const meta=await (await fetch(`/assets/terrain/${id}/meta.json`)).json() as RealCoastMeta;
@@ -281,6 +283,14 @@ const browserLoader:Loader={
   const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
   const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
   return decodeHeights(meta,c.getImageData(0,0,canvas.width,canvas.height).data);
+ },
+ async rocks(){
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');const l=new GLTFLoader();
+  const load=async(n:string)=>{const g=await l.loadAsync(`/assets/terrain/rocks/${n}.glb`);const meshes:THREE.Mesh[]=[];g.scene.traverse(o=>{if(o instanceof THREE.Mesh)meshes.push(o);});return meshes;};
+  // Normalise each stone to unit size, resting on y=0.
+  const unit=(m:THREE.Mesh)=>{const g=m.geometry.clone();g.computeBoundingBox();const b=g.boundingBox!,s=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);g.scale(s,s,s);return g;};
+  const [stones,rock]=await Promise.all([load('namaqualand_stones_01'),load('rock_07')]);
+  return {stones:stones.map(m=>{const g=unit(m);g.scale(1/9,1/9,1/9);return g;}),boulder:unit(rock[0]),stoneMat:stones[0].material as THREE.Material,boulderMat:rock[0].material as THREE.Material};
  },
  async osm(id){return await (await fetch(`/assets/terrain/${id}/osm.json`)).json() as CoastOsm;},
  texture(name){const t=new THREE.TextureLoader().load(`/assets/terrain/textures/${name}.webp`);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;},
@@ -439,8 +449,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    }
   }
   if(look.features&&loader.osm){
-   const osm=await loader.osm(id);if(style==='real')await (await import('./ez-forest')).loadEzTree();if(disposed)return;
-   const f=buildCoastFeatures({data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop});
+   const osm=await loader.osm(id);let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
+   // Building textures: colour maps sRGB, normal/roughness linear.
+   const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
+   const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:data.meta.shore,haze,geometries,materials,textures,sandTop:look.sandTop});
    splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;
   }
   status='ready';onChange();

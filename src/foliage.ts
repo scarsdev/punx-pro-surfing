@@ -169,5 +169,7 @@ export function realPalm(seed=1){
  }
  for(let i=0;i<5;i++){const s=new THREE.IcosahedronGeometry(.016,1).translate(top.x+Math.cos(i*1.3)*.022,top.y-.03-.008*(i%2),top.z+Math.sin(i*1.3)*.022).toNonIndexed();const p=s.attributes.position;for(let k=0;k<p.count;k++){fp.push(p.getX(k),p.getY(k),p.getZ(k));fc.push(.42,.36,.14);}}
  const fronds_=new THREE.BufferGeometry();fronds_.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));fronds_.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));fronds_.computeVertexNormals();
+ // Degenerate slivers give zero normals, which shade as NaN and poison the wave's refraction blur.
+ {const n=fronds_.attributes.normal;for(let i=0;i<n.count;i++)if(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))<.5)n.setXYZ(i,0,1,0);}
  return {trunk,fronds:fronds_};
 }
