@@ -150,6 +150,15 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 absorption=mix(vec3(.30,.070,.050),vec3(.40,.074,.088),step(1.5,reefBottom.x));
  vec3 scatter=mix(vec3(.025,.047,.055),vec3(.028,.052,.068),step(1.5,reefBottom.x));
  if(reefBottom.y>.5){absorption=vec3(.22,.050,.036);scatter*=.45;}
+ // Water model C (photographic): open-ocean water's own optics (Kelingking's per-metre absorption
+ // and backscatter, close to pure sea water: very clear, so the bed shows through the shallows and
+ // the deep fills in navy), with sand stirred up in the shallows by the surf: milky turquoise.
+ float cwChurn=0.;
+ if(realSea>.5&&reefBottom.y<.5){
+  cwChurn=smoothstep(3.2,.5,depth)*(.45+.55*fbm(hit.xz*.035+vec2(weatherTime*.01,0.)))*.4;
+  absorption=vec3(.30,.064,.045)+cwChurn*vec3(.02,.04,.08);
+  scatter=vec3(.004,.0045,.0085)+cwChurn*.1;
+ }
  vec3 extinction=absorption+scatter;
  vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);
  vec3 Esun=sunPower*Ts*exp(-extinction*depth/sunCos)*caus*sunCos*ao;
@@ -166,6 +175,13 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  // term once neither the sun nor the camera can see the bottom.
  scatterLight+=vec3(.003,.030,.055)*(1.-exp(-extinction*travel))*(1.-exp(-depth*.12));
  vec3 under=floorLight*Tv+scatterLight;
+ if(realSea>.5&&reefBottom.y<.5){
+  // The water column's own light (Gordon: reflectance F bb/(a+bb)) fills in as the bed fades
+  // (Kelingking underLight), in place of the trial's brighter single-scatter estimate.
+  vec3 E=sunPower*Ts*sunCos+skyIrr*.45;
+  vec3 column=.3*scatter/extinction*E/CW_PI;
+  under=floorLight*Tv+column*(1.-Tv*exp(-extinction*depth/sunCos));
+ }
  float F=cwFresnel(max(0.,dot(N,V)));
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;

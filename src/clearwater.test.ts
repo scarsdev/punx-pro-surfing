@@ -10,6 +10,7 @@ import {createClearwaterGlare,clearwaterGlareVisibility} from './clearwater-glar
 test('B is opt-in and independent of water art and graphics selection',()=>{
  for(const q of ['','water=5','graphics=4','waterModel=invalid','waterModel=a'])assert.equal(waterModelFromQuery(new URLSearchParams(q)),'a');
  assert.equal(waterModelFromQuery(new URLSearchParams('water=1&graphics=4&waterModel=b')),'b');
+ assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=c')),'c');
 });
 test('spectrum is deterministic, conjugate paired, finite and has the intended slope energy',()=>{
  const n=32,a=clearwaterSpectrum(n);assert.deepEqual(a,clearwaterSpectrum(n));let energy=0;

@@ -522,7 +522,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
-   const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false)water.push(buildShallows(data,cols,look.shallows));
+   const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false){shallowsMesh=buildShallows(data,cols,look.shallows);shallowsMesh.visible=shallowsOn;water.push(shallowsMesh);}
    if(shoreLook.breaker>0)water.push(buildShorebreak(cols,shore,shoreLook.breaker));
    root.add(...water);
    for(const o of water)if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);o.userData.noCoastShadow=true;} // water casts no shadow
@@ -532,6 +532,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
 
  // Each frame (from the terrain's render): follow the scene's sun and sky, bake the impostors once,
  // and bake the sun shadows when everything is in, and again when the sun moves.
+ // The shallows tint stands in for Clearwater's seabed where water model C falls back without it.
+ let shallowsMesh:THREE.Mesh|undefined,shallowsOn=false;
  let lights:ReturnType<typeof findSun>|undefined,lightsAge=0,baking=false,shadowDirty=true;
  const sunW=new THREE.Vector3(),bakedSun=new THREE.Vector3(),tmp=new THREE.Vector3();
  function lightFrame(renderer:THREE.WebGLRenderer,scene:THREE.Object3D){
@@ -557,6 +559,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4){parentFit={fit:{...fit},matrix:matrix.clone()};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
   setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);},
+  /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
+  setShallows(on:boolean){shallowsOn=on;if(shallowsMesh)shallowsMesh.visible=on;},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
   get style(){return style;},
   dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();baker?.dispose();}};

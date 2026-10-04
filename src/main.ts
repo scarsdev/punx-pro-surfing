@@ -106,7 +106,7 @@ import {distantOceanFromQuery} from './open-ocean-spectrum';
 import {oceanTuningFromQuery,writeOceanTuning} from './open-ocean-settings';
 import {createOceanControls} from './open-ocean-controls';
 import {createClearwaterGlare} from './clearwater-glare';
-import {waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
+import {usesClearwater,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,type GameCameraInput} from './game-camera';
@@ -538,7 +538,7 @@ shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(sha
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
 const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms);
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
-clearwater.setModel(openOcean.choice==='spectral'?'b':waterModelFromQuery(new URLSearchParams(location.search)));
+{const m=waterModelFromQuery(new URLSearchParams(location.search));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
 styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
@@ -549,7 +549,7 @@ const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
 styleControl.after(transmissionControl);
 const waterModelControl=document.createElement('label');
-waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option></select><small id="water-model-status" role="status">A is the default. Switch at any time to compare.</small>';
+waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option></select><small id="water-model-status" role="status">A is the default. Switch at any time to compare.</small>';
 transmissionControl.after(waterModelControl);
 const waterModelSelect=waterModelControl.querySelector('select')!;
 waterModelSelect.value=clearwater.model;
@@ -557,19 +557,19 @@ function setWaterModel(value:WaterModel){
  clearwater.setModel(value);waterModelSelect.value=value;
  const url=new URL(location.href);url.searchParams.set('waterModel',value);history.replaceState(null,'',url);
 }
-waterModelSelect.addEventListener('change',()=>setWaterModel(waterModelSelect.value==='b'?'b':'a'));
+waterModelSelect.addEventListener('change',()=>setWaterModel(waterModelSelect.value==='b'||waterModelSelect.value==='c'?waterModelSelect.value:'a'));
 const distantOceanControl=document.createElement('label');
 distantOceanControl.innerHTML='Distant ocean<select id="distant-ocean" aria-label="Distant ocean"><option value="current">Current water</option><option value="spectral">Spectral ocean · preview</option></select><small>Preview with water model B. Larger swell and wind patches offshore; reef and surf zone retain their current detail.</small><small id="distant-ocean-status" role="status"></small><button type="button" id="distant-ocean-view">Inspect open ocean</button>';
 waterModelControl.after(distantOceanControl);
 const distantOceanSelect=distantOceanControl.querySelector('select')!;distantOceanSelect.value=openOcean.choice;
 distantOceanSelect.addEventListener('change',()=>{
  const choice=distantOceanSelect.value==='spectral'?'spectral':'current';openOcean.setChoice(choice);
- if(choice==='spectral')setWaterModel('b');
+ if(choice==='spectral'&&!usesClearwater(clearwater.model))setWaterModel('b');
  const url=new URL(location.href);url.searchParams.set('ocean',choice);history.replaceState(null,'',url);
 });
 document.getElementById('distant-ocean-view')!.addEventListener('click',()=>selectGameCamera('open-ocean'));
 const oceanTuningControl=createOceanControls(openOcean.tuning,value=>{
- openOcean.setTuning(value);openOcean.setChoice('spectral');distantOceanSelect.value='spectral';setWaterModel('b');
+ openOcean.setTuning(value);openOcean.setChoice('spectral');distantOceanSelect.value='spectral';if(!usesClearwater(clearwater.model))setWaterModel('b');
  const url=new URL(location.href);url.searchParams.set('ocean','spectral');writeOceanTuning(url.searchParams,value);history.replaceState(null,'',url);
 });
 distantOceanControl.after(oceanTuningControl);
@@ -2847,13 +2847,15 @@ function frame(now:number){
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
- lighting.realSea.value=breakEnvironment.scenery==='real'&&breakEnvironment.realStatus==='ready'?1:0; // photographic sea with the realistic coast
+ lighting.realSea.value=clearwater.model==='c'?1:0; // water model C: photographic whitewater and sea
+ // The shallows tint stands in for Clearwater's seabed only where C has to fall back without it.
+ breakEnvironment.setShallows(clearwater.model==='c'&&!!clearwater.diagnostics.error);
  const oceanDetailStart=performance.now();openOcean.prepare(time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
  const distantStatus=byId('distant-ocean-status'),distantDetail=openOcean.diagnostics;
- setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model!=='b'?'Spectral preview needs water model B':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));
+ setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model==='a'?'Spectral preview needs water model B or C':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));
  Object.assign(distantStatus.dataset,{state:distantDetail.state,frames:String(distantDetail.frames),passes:String(distantDetail.passes),targets:String(distantDetail.targets),textureMiB:String(distantDetail.textureMiB)});
  const waterDetail=clearwater.diagnostics,waterStatus=byId('water-model-status');
- setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':`B · Clearwater trial · ${waterDetail.state}`));
+ setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:`C · Photographic · ${waterDetail.state}`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);

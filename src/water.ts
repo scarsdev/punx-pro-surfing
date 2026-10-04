@@ -133,7 +133,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
@@ -308,8 +308,10 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    float through=waveWindow*waveClarity*(1.-fresnel)*transmission;
    opticalWater=mix(opticalWater,transmitted.rgb,through);
    #endif
-   // (After the A/B body and its transmission: both water models share this realistic branch.)
-   if(realSea>.5){
+   // Water model C keeps Clearwater's light transport (the seabed, caustics and clear water seen
+   // through the surface: model B's). Only without it (no float render targets) does C fall back
+   // to this simpler optics, which still lets the bed show through the shallows.
+   if(realSea>.5&&cwEnabled<.5){
     // Open and inside water as in photographs (Kelingking's water optics): the bed seen through
     // the water, dimmed per channel by the path down and back (red goes in a few metres, blue
     // carries), the deep ocean's own reflectance (F bb/(a+bb): a dark navy) filling in with depth,
@@ -333,7 +335,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     vec3 rsR=reflect(-toEye,worldNormal);rsR.y=abs(rsR.y);
     vec3 rsSea=mix(rsBody,skyRadiance(rsR),fresnel);
     rsSea+=skyCloud*pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),180.)*.5*weatherSun;
-    opticalWater=rsSea;
+    // Where the bed still shows (the shallows), keep the bed the base model draws; deep water goes navy.
+    float rsSee=dot(rsT,vec3(.15,.55,.3))*(1.-smoothstep(.0,.25,rsUp));
+    opticalWater=mix(rsSea,opticalWater,rsSee*.85);
     #ifdef USE_TRANSMISSION
     opticalWater=mix(opticalWater,transmitted.rgb,through);
     #endif

@@ -164,7 +164,8 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
    float st=sbA.x,thick=sbA.y,v=sbA.z;
    if(sbA.w<.01)discard;
    // Thin lip: light through it, turquoise; the standing face deep blue-green.
-   diffuseColor.rgb=mix(vec3(.2,.66,.64),vec3(.08,.42,.5),smoothstep(.05,.6,thick));
+   // Over a sand bottom in clear water the standing face is a light, sand-lit turquoise, not a dark wall.
+   diffuseColor.rgb=mix(vec3(.34,.76,.72),vec3(.17,.56,.58),smoothstep(.05,.6,thick));
    // White water: feathering on the pitching lip, everything after it lands, the bore last.
    float lipZone=smoothstep(.22,.3,v)*(1.-smoothstep(.55,.62,v));
    vec2 fq=sbP+vec2(sbN(sbP*.7)*1.5,swTime*.7);
@@ -176,7 +177,7 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,.96)*(.78+.3*n),foam);
    // Only the standing face and the white water show: the flat back and the trough are the sea's own.
    float face=smoothstep(.3,.65,sbSteep);
-   diffuseColor.a=smoothstep(0.,.12,v)*(1.-smoothstep(.85,.95,v))*smoothstep(0.,.3,sbA.w)*max(face*.9*smoothstep(.15,.6,sbH0),fa);`)
+   diffuseColor.a=smoothstep(0.,.12,v)*(1.-smoothstep(.85,.95,v))*smoothstep(0.,.3,sbA.w)*max(face*.55*smoothstep(.3,1.,sbH0),fa);`)
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.75,foam);');
  };
  m.customProgramCacheKey=()=>'shorebreak-v1';

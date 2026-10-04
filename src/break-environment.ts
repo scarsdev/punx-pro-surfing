@@ -23,7 +23,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
  let counts={triangles:0,instances:0,drawCalls:0};
- let scenery:CoastScenery='3d',photo:ReturnType<typeof createPhotographicCoast>|undefined,photoDark=0;
+ let scenery:CoastScenery='3d',photo:ReturnType<typeof createPhotographicCoast>|undefined,photoDark=0,shallowsOn=false;
  let real:ReturnType<typeof createRealCoast>|undefined,haze=new THREE.Color(.62,.72,.8);
  const photoReplaced:THREE.Object3D[]=[];
  let coastalScenery:ReturnType<typeof createNewBreakScenery>|undefined;
@@ -192,7 +192,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  function ensurePhoto(){
   if(!options.atlas&&id&&view()==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
   if(real&&real.style!==realStyle()){root.remove(real.root);real.dispose();real=undefined;}
-  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix);real.setLighting(photoDark);real.setHaze(haze);root.add(real.root);}
+  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
   syncPhoto();
  }
  function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
@@ -221,7 +221,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
-  setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
+  setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},setShallows(on:boolean){shallowsOn=on;real?.setShallows(on);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
    if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
   dispose(){clear();fallbackMap.dispose();}};

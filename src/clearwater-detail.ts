@@ -119,7 +119,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
   get model(){return model;},
   setModel(value:WaterModel){if(disposed||value===model)return;model=value;error='';if(model==='a')release();},
   prepare(time:number,camera:T.Camera,visible=true){
-   if(disposed||model!=='b'||error||!visible){u.cwEnabled.value=0;return;}
+   if(disposed||model==='a'||error||!visible){u.cwEnabled.value=0;return;}
    if(renderer.getContext().isContextLost()){u.cwEnabled.value=0;return;}
    if(!renderer.extensions.has('EXT_color_buffer_float')){error='This device cannot render B water; A remains active.';return;}
    camera.getWorldPosition(position);camera.getWorldDirection(direction);

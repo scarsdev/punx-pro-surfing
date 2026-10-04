@@ -24,5 +24,8 @@ export function clearwaterSpectrum(size=CLEARWATER_SIZE){
  }
  return data;
 }
-export type WaterModel='a'|'b';
-export function waterModelFromQuery(query:URLSearchParams):WaterModel{return query.get('waterModel')==='b'?'b':'a';}
+/** a: current water. b: Clearwater trial. c: photographic (Clearwater's optics with real whitewater). */
+export type WaterModel='a'|'b'|'c';
+export function waterModelFromQuery(query:URLSearchParams):WaterModel{const m=query.get('waterModel');return m==='b'||m==='c'?m:'a';}
+/** Models that run Clearwater's optics (its surface and caustics on the GPU). */
+export const usesClearwater=(m:WaterModel)=>m!=='a';
