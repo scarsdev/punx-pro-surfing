@@ -18,11 +18,15 @@ test('water refraction covers the upper face in every style while preserving sol
  const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
  water.material.onBeforeCompile(shader as never,undefined as never);
  assert.ok(!/[^\n\r\t ]#(?:define|include|ifdef)/.test(shader.fragmentShader));
- assert.ok(shader.fragmentShader.includes('through=waveWindow*waveClarity*(1.-fresnel)*transmission'));
+ assert.ok(shader.fragmentShader.includes('through=waveWindow*mix(waveClarity,1.,lipCurtain)*(1.-fresnel*mix(1.,.6,lipCurtain))*transmission'));
  assert.ok(shader.fragmentShader.includes('waveWindow*=smoothstep(.2,1.4,waterWorld.y)*(1.-foam)'));
  assert.ok(shader.fragmentShader.includes('vFlow.z;'));
  assert.ok(shader.fragmentShader.includes('beachView=smoothstep(-.18,.18,normalize(cameraPosition-waterWorld).z)'));
- assert.ok(shader.fragmentShader.includes('waveWindow*=mix(1.,.15,beachView)'),'beach-facing clarity is 15% of the unchanged offshore view');
+ assert.ok(shader.fragmentShader.includes('waveWindow*=mix(1.,.15,beachView*(1.-lipCurtain))'),'beach-facing clarity is 15% of the unchanged offshore view, except through a barrel\'s falling curtain');
+ // The rider shows through the barrel's clear falling sheet (warped by its curve) before the tube view.
+ assert.ok(shader.fragmentShader.includes('lipCurtain=clamp(barrelZones.x,0.,1.)*(1.-foam)'));
+ assert.ok(shader.fragmentShader.includes('material.thickness = thickness*(1.+lipCurtain*3.5)'));
+ assert.ok(shader.fragmentShader.includes('refractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) )'),'refraction off the frame mirrors back instead of smearing');
  assert.equal(water.material.transparent,false,'refraction retains opaque depth instead of alpha sorting');
  assert.equal(water.material.depthWrite,true);
  assert.ok(shader.fragmentShader.includes('material.diffuseContribution=mix'));

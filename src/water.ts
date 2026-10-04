@@ -134,6 +134,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader=(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
+  // a strongly curved, see-through lip.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
@@ -239,12 +242,17 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // offshore view through the back; restore 85% of face definition from shore.
    // Use view direction, not gl_FrontFacing: the curling lip reverses normals.
    float beachView=smoothstep(-.18,.18,normalize(cameraPosition-waterWorld).z);
-   waveWindow*=mix(1.,.15,beachView);
+   // A barrel's falling curtain (the clear sheet between the pitch and its landing) stays see-through
+   // from the shore side too: the rider inside shows through it, about half, bent by its curve and
+   // tinted by the water, until the camera moves into the tube.
+   float lipCurtain=clamp(barrelZones.x,0.,1.)*(1.-foam);
+   waveWindow*=mix(1.,.15,beachView*(1.-lipCurtain));
+   waveWindow=mix(waveWindow,min(waveWindow,.78),lipCurtain);
    material.diffuseContribution=mix(material.diffuseContribution,vec3(.76,.94,.96),waveWindow);
    roughnessFactor=mix(roughnessFactor,.045,waveWindow);
-   material.roughness=mix(material.roughness,.045,waveWindow);
+   material.roughness=mix(material.roughness,mix(.045,.07,lipCurtain),waveWindow);
    #endif
-   #include <transmission_fragment>
+   ${THREE.ShaderChunk.transmission_fragment.replace('material.thickness = thickness;','material.thickness = thickness*(1.+lipCurtain*3.5); // (a curved sheet a metre or two through bends what is behind it)').replace('material.attenuationDistance = attenuationDistance;','material.attenuationDistance = attenuationDistance*(1.+lipCurtain*1.6); // (and the rider stays readable through it)')}
   `)
   .replace('#include <opaque_fragment>',`
    vec3 worldNormal=transformNormalByInverseViewMatrix(normal,viewMatrix);
@@ -305,7 +313,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    #ifdef USE_TRANSMISSION
    // Refracted silhouettes through the upper wall in every art style, including
    // V1. The thick base, flat sea, grazing reflections and aerated water remain.
-   float through=waveWindow*waveClarity*(1.-fresnel)*transmission;
+   float through=waveWindow*mix(waveClarity,1.,lipCurtain)*(1.-fresnel*mix(1.,.6,lipCurtain))*transmission;
    opticalWater=mix(opticalWater,transmitted.rgb,through);
    #endif
    // Water model C keeps Clearwater's light transport (the seabed, caustics and clear water seen
