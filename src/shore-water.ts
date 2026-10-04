@@ -80,7 +80,7 @@ export function waterlineColumns(data:RealCoastHeights,xs:number[],runup:number)
  return cols;
 }
 
-const WATER_TINT=new THREE.Color(.05,.3,.36);
+const WATER_TINT=new THREE.Color(.16,.46,.46);
 
 /** The swash sheet over the wet sand. */
 export function buildSwashSheet(data:RealCoastHeights,cols:(Column|undefined)[],uniforms:ShoreUniforms,rows=72){
@@ -112,7 +112,7 @@ float shN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
    float foam=smoothstep(1.-body-.08,1.-body+.08,lace);
    float edge=smoothstep(0.,.012,swA.x);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.95,.95),foam);
-   diffuseColor.a=edge*max(mix(.18,.62,smoothstep(.0,.12,film)),foam*.95);`)
+   diffuseColor.a=edge*max(mix(.06,.38,smoothstep(.0,.15,film)),foam*.95);`)
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.7,foam);');
  };
  m.customProgramCacheKey=()=>'shore-swash-v1';
@@ -128,10 +128,10 @@ export function buildShorebreak(cols:(Column|undefined)[],uniforms:ShoreUniforms
  cols.forEach((c,i)=>{for(let s=0;s<samples;s++){const k=i*samples+s;if(c){base.set([c.x,c.z,c.nx,c.nz],k*4);pos.set([c.x,0,c.z],k*3);}v[k]=s/(samples-1)*.999+Math.min(run[i],40);}});
  for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let s=0;s+1<samples;s++){const a=i*samples+s,b=a+samples;idx.push(a,a+1,b,a+1,b+1,b);}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aBase',new THREE.BufferAttribute(base,4));g.setAttribute('aV',new THREE.BufferAttribute(v,1));g.setIndex(idx);
- const m=new THREE.MeshStandardMaterial({color:WATER_TINT,roughness:.08,metalness:0,transparent:true,side:THREE.DoubleSide});
+ const m=new THREE.MeshStandardMaterial({color:WATER_TINT,roughness:.08,metalness:0,transparent:true,depthWrite:false,side:THREE.DoubleSide});
  const shared={...uniforms,swBreaker:{value:height}};
  m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,shared);
-  shader.vertexShader=`attribute vec4 aBase;attribute float aV;uniform float swTime,swPeriod,swBreaker;varying vec4 sbA;varying vec2 sbP;varying float sbSteep;
+  shader.vertexShader=`attribute vec4 aBase;attribute float aV;uniform float swTime,swPeriod,swBreaker;varying vec4 sbA;varying vec2 sbP;varying float sbSteep,sbH0;
 ${SWASH_GLSL}
 ${PROFILE}
 ${WAVE_AT_GLSL}
@@ -153,18 +153,18 @@ ${WAVE_AT_GLSL}
    vec2 dv=pa.xy-pb.xy;vec3 tang=normalize(nIn*dv.x+vec3(0.,dv.y,0.)+1e-5),along=vec3(-nIn.z,0.,nIn.x);
    vec3 objectNormal=normalize(cross(along,tang));
    vec3 sbPos=vec3(aBase.x,0.,aBase.y)+nIn*(pr.x-crest);sbPos.y=pr.y-.06*H*show-.02;
-   sbA=vec4(st,pr.z,vv,show);sbSteep=1.-abs(objectNormal.y);sbP=aBase.xy+nIn.xz*pr.x;
+   sbA=vec4(st,pr.z,vv,show);sbSteep=1.-abs(objectNormal.y);sbH0=H*show;sbP=aBase.xy+nIn.xz*pr.x;
    #ifdef USE_TANGENT
    vec3 objectTangent=vec3(tangent.xyz);
    #endif`).replace('#include <begin_vertex>','vec3 transformed=sbPos;');
-  shader.fragmentShader=`uniform float swTime;varying vec4 sbA;varying vec2 sbP;varying float sbSteep;
+  shader.fragmentShader=`uniform float swTime;varying vec4 sbA;varying vec2 sbP;varying float sbSteep,sbH0;
 float sbH(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix(sbH(i),sbH(i+vec2(1,0)),u.x),mix(sbH(i+vec2(0,1)),sbH(i+vec2(1,1)),u.x),u.y);}
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float st=sbA.x,thick=sbA.y,v=sbA.z;
    if(sbA.w<.01)discard;
    // Thin lip: light through it, turquoise; the standing face deep blue-green.
-   diffuseColor.rgb=mix(vec3(.14,.58,.6),vec3(.06,.34,.46),smoothstep(.05,.6,thick));
+   diffuseColor.rgb=mix(vec3(.2,.66,.64),vec3(.08,.42,.5),smoothstep(.05,.6,thick));
    // White water: feathering on the pitching lip, everything after it lands, the bore last.
    float lipZone=smoothstep(.22,.3,v)*(1.-smoothstep(.55,.62,v));
    vec2 fq=sbP+vec2(sbN(sbP*.7)*1.5,swTime*.7);
@@ -175,8 +175,8 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
    float fa=foam*mix(.55,.95,smoothstep(.45,.75,n));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,.96)*(.78+.3*n),foam);
    // Only the standing face and the white water show: the flat back and the trough are the sea's own.
-   float face=smoothstep(.12,.45,sbSteep);
-   diffuseColor.a=smoothstep(0.,.12,v)*(1.-smoothstep(.85,.95,v))*smoothstep(0.,.3,sbA.w)*max(face*.9,fa);`)
+   float face=smoothstep(.3,.65,sbSteep);
+   diffuseColor.a=smoothstep(0.,.12,v)*(1.-smoothstep(.85,.95,v))*smoothstep(0.,.3,sbA.w)*max(face*.9*smoothstep(.15,.6,sbH0),fa);`)
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.75,foam);');
  };
  m.customProgramCacheKey=()=>'shorebreak-v1';
@@ -186,3 +186,29 @@ float sbN(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix
 
 /** Column positions along the beach: dense near the break, sparser far along it. */
 export function shoreXs(from:number,to:number){const xs:number[]=[];for(let x=from;x<=to;)xs.push(x),x+=Math.abs(x)<700?1:2.5;return xs;}
+
+/** The shallows: flat water over sand reads turquoise and sandy near the beach, deepening to the sea's blue.
+ * A thin tint just above still water; anything standing above it (the whitewater, the breaking waves) shows through untouched. */
+export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],width=90,rows=36){
+ const n=cols.length,pos=new Float32Array(n*rows*3),depth=new Float32Array(n*rows),dist=new Float32Array(n*rows),idx:number[]=[];
+ const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
+ cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.6)*width-1.5;
+  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.06,z],k*3);dist[k]=t+(run[i]<25?(25-run[i])*3:0);depth[k]=Math.max(0,-sampleHeight(data,x,z))+(run[i]<25?(25-run[i])*.3:0);}});
+ for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,a+1,b,a+1,b+1,b);}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('depth',new THREE.BufferAttribute(depth,1));g.setAttribute('dist',new THREE.BufferAttribute(dist,1));g.setIndex(idx);g.computeBoundingSphere();
+ // Screen blend (src*(1-dst)+dst): lifts the sea's blue toward turquoise and sand, leaves white foam white.
+ const m=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,color:0xffffff,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneMinusDstColorFactor,blendDst:THREE.OneFactor,toneMapped:false,side:THREE.DoubleSide});
+ m.onBeforeCompile=shader=>{
+  shader.vertexShader='attribute float depth,dist;varying float shD,shT;varying vec2 shP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nshD=depth;shT=dist;shP=position.xz;');
+  shader.fragmentShader='varying float shD,shT;varying vec2 shP;\nfloat shH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat shN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(shH(i),shH(i+vec2(1,0)),f.x),mix(shH(i+vec2(0,1)),shH(i+vec2(1,1)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   // Sand seen through clear water: pale aqua at the edge, turquoise over a metre or two, then the sea.
+   // Over the sand bottom inside the break: sandy aqua at the edge, turquoise out to the reef, then the sea's blue.
+   float t=shT+(shN(shP*.03)-.5)*18.+(shN(shP*.11)-.5)*5.;
+   vec3 c=mix(vec3(.075,.06,.02),vec3(.0,.06,.03),smoothstep(2.,14.,t)); // linear: small
+   c*=1.-smoothstep(40.,85.,t);c*=.65+.6*shN(shP*.05+3.); // patchy: sand and reef
+   diffuseColor=vec4(c,1.);`);
+ };
+ m.customProgramCacheKey=()=>'shore-shallows-v2';
+ const mesh=new THREE.Mesh(g,m);mesh.name='Shore shallows';mesh.frustumCulled=false;mesh.renderOrder=3;
+ return mesh;
+}

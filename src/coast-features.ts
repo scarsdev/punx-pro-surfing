@@ -30,9 +30,9 @@ export const COVER={x0:-1600,x1:2600,z0:-300,z1:3300,res:2};
 interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number;}
 const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
-  real:{paint:{grass:[0x5c8a3c,.6],park:[0x5a8c3a,.65],residential:[0x667a46,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xe8d6aa,.9],beach:[0xe8d6aa,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
+  real:{paint:{grass:[0x5e7e40,.55],park:[0x5a7c3e,.6],residential:[0x5e7444,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
    // Painted siding (whites, pale greys and blues, sage, tan, butter) and some natural cedar; metal and shingle roofs.
-   walls:[0xeeeae2,0xd6d6ce,0xbccacc,0xb8c0a4,0xdccbaa,0xe6dcb6,0xa8bcc4,0x9a7656,0x8a6a4e],roofs:[0x6e7a72,0x575b5c,0x8a8a86,0x6e5c4c,0x55705a,0x7a7c7e],flatRoof:0x8a8880},
+   walls:[0xeeeae2,0xe4e0d6,0xd6d6ce,0xbccacc,0xc4ccb0,0xdccbaa,0xe6dcb6,0xb4a48a],roofs:[0x6e7472,0x575b5c,0x8a8a86,0x6e5c4c,0x6a8a62,0x7a7c7e,0x8a6a52],flatRoof:0x8a8880},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
    walls:[0xffffff,0xfff0b0,0x9ff0d8,0x8fd8ff,0xffc890,0xffa0b8,0xd8b0ff],roofs:[0x00a0a0,0xff5a36,0x2e6cff,0x9a4ae0,0xffb000,0xe0306a],flatRoof:0xe8e4d8},
  },
@@ -120,9 +120,9 @@ function plantRule(profile:FeatureProfile,kind:Kind,y:number,slope:number,r:()=>
   if(kind==='wood')return r()<.85?(r()<.86?['broadleaf',9+r()*8,1.1+r()*.5]:['ironwood',14+r()*8,1]):null;
   // Beach strand: naupaka mounds, a few palms and ironwoods; the houses show through.
   // First ~120 m behind the sand: palms, ironwoods and naupaka only (the houses show).
-  if(inland<120&&kind==='residential'){const v=r();return v<.08?['palm',10+r()*8,1]:v<.09?['ironwood',12+r()*6,1]:null;}
+  if(inland<120&&kind==='residential'){const v=r();return v<.1?['palm',10+r()*8,1]:v<.13?['ironwood',12+r()*6,1]:v<.17?['broadleaf',8+r()*5,1.3+r()*.5]:null;}
   if(y<6&&(kind==='none'||kind==='park'||kind==='grass')){const v=r();return v<.04?['ironwood',12+r()*8,1]:v<.24?['palm',11+r()*8,1]:v<.62?['mound',1.2+r()*.8,2+r()*1.5]:null;}
-  if(kind==='residential'||kind==='park'||kind==='grass'||kind==='none'){const v=r();if(v>(kind==='none'?.3:.11))return null;const s=r();return s<.42?['palm',9+r()*9,1]:s<.78?['broadleaf',7+r()*6,1.3+r()*.6]:['ironwood',12+r()*6,1];}
+  if(kind==='residential'||kind==='park'||kind==='grass'||kind==='none'){const v=r();if(v>(kind==='none'?.3:.2))return null;const s=r();return s<.42?['palm',9+r()*9,1]:s<.78?['broadleaf',7+r()*6,1.3+r()*.6]:['ironwood',12+r()*6,1];}
   return kind==='scrub'&&r()<.6?['shrub',2+r()*2,1.4+r()]:null;
  }
  // Lowers: Camp Pendleton coastal sage scrub, sycamores in the creek, ornamental trees in San Clemente.
@@ -183,7 +183,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const big=b.w*b.d>500,wh=height+top;
   q.setFromAxisAngle(Y,-b.angle);
   shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
-  if(!toon&&!big){houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:ctx.profile==='pipeline'?(rng()<.75?6.2:3.4):Math.min(wh,7.5),angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:ctx.profile==='pipeline'&&b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<160});continue;}
+  if(!toon&&b.w*b.d<2500){houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:ctx.profile==='pipeline'?(rng()<.75?6.2:3.4):Math.min(wh,7.5),angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:ctx.profile==='pipeline'&&b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<160});continue;}
   walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
   else roofs.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.12,Math.min(b.w,b.d)*.32,b.d*1.12)),c:pal.roofs[Math.floor(rng()*pal.roofs.length)]});
@@ -243,7 +243,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const atlas=foliageAtlas();ctx.textures.push(atlas);
   const fmat=foliageMaterial(atlas) as THREE.MeshStandardMaterial;ctx.materials.push(fmat);addHaze(fmat,ctx.haze,'coast-features-foliage');
   const tints:Record<FeatureProfile,Record<Species,number[]>>={
-   pipeline:{palm:[0xb8c4a0,0xc4cca8,0xaab890],ironwood:[0xe8ece0,0xd8e0d0],broadleaf:[0xf4ffe8,0xe0f0d0,0xd0e4b8],shrub:[0xe8f0d8],mound:[0xf0ffe0,0xe0f4d0],sycamore:[0xf0f8e0],pandanus:[0xf0f8e0]},
+   pipeline:{palm:[0x9aac7c,0xa4b484,0x8ea074],ironwood:[0x98a488,0x8c9a7e],broadleaf:[0x7e9c66,0x6e8e5a,0x88a46e],shrub:[0x90a878],mound:[0xa0b888,0x94ac7e],sycamore:[0x90a878],pandanus:[0xa0b090]},
    lowers:{palm:[0xf0f0e0],ironwood:[0xe0e4d8],broadleaf:[0xa8b490],shrub:[0xe8e8d0,0xd8dcc4,0xf0eedc,0xc8ccb4],mound:[0xe0e0c8],sycamore:[0x9caa84,0x8e9c78],pandanus:[0xf0f0e0]},
   };
   const geomFor=(sp:Species,v:number)=>sp==='palm'||sp==='pandanus'?cardPalm(11+v*7):cardTree(sp==='broadleaf'?(ctx.profile==='pipeline'?'monkeypod':'broadleaf'):sp==='sycamore'?'sycamore':sp==='ironwood'?'ironwood':sp==='mound'?'naupaka':ctx.profile==='lowers'?'scrub':'shrub',3+v*5);
@@ -324,7 +324,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  // and a few washed-up kelp clumps at the waterline.
  if(ctx.profile==='lowers'){
   const rocks:{m:THREE.Matrix4;c:number}[]=[],rr=mulberry(77),top=ctx.sandTop+1.1;
-  const tones=toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0]:[0x8a7a66,0x6e655a,0x9a8a72,0xb09a7c,0x7c7a74,0x5e5650,0xa89c8a,0x94785a];
+  const tones=toon?[0xc8b8a8,0xb0a8c0,0xd8c8b0]:[0x8a847a,0x6e6a66,0x9a948a,0xb0a898,0x7c7a76,0x5e5a56,0xa8a296,0x94806a,0xc4bcae];
   for(let x=-250;x<750;x+=.5)for(let k=0;k<3;k++){
    const z=ctx.shore[0]+ctx.shore[1]*x-6+rr()*46,y=h(x,z);if(y< -.5||y>top||rr()<.45)continue;
    const s=.1+Math.pow(rr(),2.2)*.32;q.setFromEuler(new THREE.Euler((rr()-.5)*.4,rr()*6.28,(rr()-.5)*.4));

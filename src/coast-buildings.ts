@@ -56,9 +56,17 @@ export function wallMaterial(tex:Tex,style:HouseStyle){
     float glass=step(wide+.035,cell.x)*step(cell.x,1.-wide-.035)*step(sea&&storey<.5?.07:.34,cell.y)*step(cell.y,sea&&storey<.5?.75:.72);
     float mull=1.-step(.49,cell.x)*step(cell.x,.51);
     bool skip=!sea&&hsHash(bi*3.1+storey)<.28;
-    if(inWall&&!skip&&frame>.5){diffuseColor.rgb=glass>.5&&mull>.5?vec3(.07,.1,.13)+vec3(.2,.26,.32)*pow(cell.y,2.):vec3(.93,.93,.9);}
+    // Anti-aliased: edges soften by the pixel footprint, and small windows fade to their average tone.
+    float px=max(fwidth(along)/bay,fwidth(hsP.y)/fl);
+    float bx0=sea&&storey<.5?.04:.3,bx1=sea&&storey<.5?.78:.76;
+    float fr=smoothstep(wide-px,wide+px,cell.x)*smoothstep(1.-wide+px,1.-wide-px,cell.x)*smoothstep(bx0-px,bx0+px,cell.y)*smoothstep(bx1+px,bx1-px,cell.y);
+    float gl=smoothstep(wide+.035-px,wide+.035+px,cell.x)*smoothstep(1.-wide-.035+px,1.-wide-.035-px,cell.x)*smoothstep(bx0+.03-px,bx0+.03+px,cell.y)*smoothstep(bx1-.03+px,bx1-.03-px,cell.y);
+    gl*=mix(1.,smoothstep(.0,.02+px,abs(cell.x-.5)),1.-smoothstep(.05,.15,px));
+    vec3 glassC=vec3(.07,.1,.13)+vec3(.2,.26,.32)*pow(cell.y,2.),win=mix(vec3(.93,.93,.9),glassC,gl);
+    float far=smoothstep(.12,.4,px);win=mix(win,mix(vec3(.93,.93,.9),glassC,.6),far);
+    if(inWall&&!skip)diffuseColor.rgb=mix(diffuseColor.rgb,win,fr*mix(1.,.7,far));
     // Corner boards and a fascia line under the eave.
-    if(abs(along)>span*.5-.14||hsP.y>hsS.y-.22)diffuseColor.rgb=vec3(.93,.93,.9);
+    {float tp=fwidth(along)+fwidth(hsP.y);float trim=max(smoothstep(span*.5-.14-tp,span*.5-.14+tp,abs(along)),smoothstep(hsS.y-.22-tp,hsS.y-.22+tp,hsP.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.93,.9),trim*mix(1.,.5,smoothstep(.1,.4,tp)));}
     // Door near the middle of the long face, ground floor.
     float mid=abs(along)/max(span,1.);if(hsN.z>.5&&mid<.06&&hsP.y<2.2&&hsP.y>.05)diffuseColor.rgb=vec3(.32,.22,.15);
     // Base course and a soft ground contact.
@@ -67,7 +75,7 @@ export function wallMaterial(tex:Tex,style:HouseStyle){
    if(abs(hsN.y)<.5&&diffuseColor.r<.3&&diffuseColor.b>diffuseColor.r)roughnessFactor=.08; // glass
 `);
  };
- m.customProgramCacheKey=()=>'house-walls-v2-'+style.wall;
+ m.customProgramCacheKey=()=>'house-walls-v3-'+style.wall;
  return m;
 }
 /** Roof cladding (corrugated iron or clay tiles) mapped down the slope in metres. */

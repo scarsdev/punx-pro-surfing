@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
+import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
@@ -35,6 +35,8 @@ export interface RealCoastLook {
  crown:number;
  /** A cobble beach: a scanned pebble texture (colour + normal/height) over the sand up to `top` m, `scale` m per tile, tinted. */
  cobbles?:{tex:string;scale:number;top:number;tint:number};
+ /** Aerial perspective density (1/m at sea level); humid tropical air is thick. */
+ haze?:number;
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -57,15 +59,16 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Pipeline ('Ehukai): golden sand, lava rock, North Shore homes under palms,
  // ironwoods and monkeypods, the Pupukea ridge forest behind.
  pipeline:{shore:{runup:1.5,swashT:3,period:12,breaker:1.9},sandTop:3.3,rockSlope:.6,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
-  sandTint:0xd8b886,rockTint:0x77716a,vegTint:0x2f5a24,groundTint:0x4f7a34,canopy:.75,features:'pipeline',
-  jungle:{band:[700,4800],x:[-3600,5400],spacing:19,radius:[7,11],colors:[0x2a4d22,0x31572a,0x3a6230,0x284a20]},
+  sandTint:0xe2b884,rockTint:0x8a5a44,vegTint:0x3a5a2e,groundTint:0x557038,canopy:.8,features:'pipeline',haze:1/6500,
+  // Pupukea ridge: dense forest, grey-green in the humid air.
+  jungle:{band:[700,4800],x:[-3600,5400],spacing:24,radius:[14,20],colors:[0x22381e,0x263e20,0x2c4424,0x20341c,0x30482a]},
   crown:7,trees:{count:0,palms:0,height:[6,12],width:6,colors:[0x2f5a2a]}},
  // Lower Trestles: cobble and sand, sandstone bluffs, coastal sage scrub, the railway.
  // Sand line low: the San Mateo Creek floodplain behind the beach sits at 2-4 m under scrub and willow.
  lowers:{shore:{runup:.8,swashT:2.3,period:11,breaker:.7},sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
   // Trestles is a cobble beach: rounded stones in browns, ochres and greys from the waterline up.
-  cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xc8b49a},
+  cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xb0aca6},
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
@@ -309,7 +312,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  let status:'loading'|'ready'|'failed'='loading',disposed=false;
  const geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],textures:THREE.Texture[]=[];
  // Stylized air is clearer: far hills keep their colour.
- const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:1/20000}};
+ const haze={hazeColor:{value:new THREE.Color(.62,.72,.8)},hazeDensity:{value:style==='toon'?1/70000:look.haze??1/20000}};
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
  const linear=(t:THREE.Texture)=>{t.colorSpace=THREE.NoColorSpace;return t;};
  const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
@@ -413,10 +416,13 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }
   const jungle=plantJungle(data,look);
   if(jungle.length){
-   const crown=new THREE.IcosahedronGeometry(1,0);crown.scale(1,.62,1);const cp=crown.attributes.position;
+   const big=(look.jungle?.radius[0]??0)>10,crown=new THREE.IcosahedronGeometry(1,big?1:0);crown.scale(1,big?.4:.62,1);const cp=crown.attributes.position;
    for(let i=0;i<cp.count;i++){const x=cp.getX(i),z=cp.getZ(i),y=cp.getY(i),w=1+.18*Math.sin(x*5+z*3);cp.setXYZ(i,x*w,y,z*w);}
-   crown.computeVertexNormals();geometries.push(crown);
-   const material=style==='toon'?arcadeToon({},'jungle'):new THREE.MeshStandardMaterial({roughness:.92,flatShading:true});materials.push(material);if(material instanceof THREE.MeshStandardMaterial)addHaze(material,haze,'real-coast-jungle-v1');
+   crown.computeVertexNormals();
+   // Soft, dome-like shading (a crown is a cloud of leaves, not a faceted solid).
+   {const n=crown.attributes.normal;for(let i=0;i<n.count;i++){const v=new THREE.Vector3(cp.getX(i),cp.getY(i)+1.4,cp.getZ(i)).normalize();n.setXYZ(i,v.x,v.y,v.z);}}
+   geometries.push(crown);
+   const material=style==='toon'?arcadeToon({},'jungle'):new THREE.MeshStandardMaterial({roughness:.95});materials.push(material);if(material instanceof THREE.MeshStandardMaterial)addHaze(material,haze,'real-coast-jungle-v1');
    const mesh=new THREE.InstancedMesh(crown,material,jungle.length);mesh.name='Real coastline rainforest canopy';mesh.frustumCulled=false;
    jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,style==='toon'?c.setHex(p.color).offsetHSL(0,.35,.12):c.setHex(p.color));});
    root.add(mesh);
@@ -487,9 +493,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
-   root.add(buildSwashSheet(data,cols,shore));
+   root.add(buildShallows(data,cols),buildSwashSheet(data,cols,shore));
    if(shoreLook.breaker>0)root.add(buildShorebreak(cols,shore,shoreLook.breaker));
-   for(const o of root.children.slice(-2))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);}
+   for(const o of root.children.slice(-3))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);}
   }
   status='ready';onChange();
  }).catch(error=>{if(disposed||disposedNotice)return;disposedNotice=true;console.warn('Real coastline unavailable',error);status='failed';onChange();});
