@@ -199,8 +199,9 @@ export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],lo
  const n=cols.length,pos=new Float32Array(n*rows*3),depth=new Float32Array(n*rows),dist=new Float32Array(n*rows),idx:number[]=[];
  const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
  cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.5)*width-1.5;
-  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.05,z],k*3);depth[k]=Math.max(0,-sampleHeight(data,x,z));dist[k]=t+(run[i]<25?(25-run[i])*4:0);}});
- for(let i=0;i+1<n;i++){if(!cols[i]||!cols[i+1])continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,b,a+1,a+1,b,b+1);}}
+  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.05,z],k*3);depth[k]=Math.max(0,-sampleHeight(data,x,z));dist[k]=t+(run[i]<70?Math.pow((70-run[i])/70,1.5)*110:0);}});
+ // (No quads across a jump in the waterline: a reef pass or a river mouth between two columns.)
+ for(let i=0;i+1<n;i++){const c0=cols[i],c1=cols[i+1];if(!c0||!c1||Math.hypot(c0.x-c1.x,c0.z-c1.z)>8)continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,b,a+1,a+1,b,b+1);}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('depth',new THREE.BufferAttribute(depth,1));g.setAttribute('dist',new THREE.BufferAttribute(dist,1));g.setIndex(idx);g.computeBoundingSphere();
  // Screen blend (dst + src (1 - dst)): moves the sea toward the optical colour without ever darkening it,
  // so foam stays white and the sea's own reflections and waves still show.

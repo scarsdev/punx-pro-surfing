@@ -168,7 +168,9 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
  const walls=new THREE.InstancedMesh(box,wallM,houses.length),uppers=new THREE.InstancedMesh(box,wallM,Math.max(1,twoStorey.length)),skirts=new THREE.InstancedMesh(style.pitch>0?skirtG:box,roofM,Math.max(1,twoStorey.length));
  const roofs=new THREE.InstancedMesh(style.pitch>0?roofG:box,roofM,Math.max(1,gable.length)),hips=new THREE.InstancedMesh(hipG,roofM,Math.max(1,hip.length)),fascia=new THREE.InstancedMesh(box,trimM,houses.length);
  let ui=0,gi=0,hi=0;
- const lanai=houses.filter(h=>h.lanai),rail=new THREE.InstancedMesh(box,railM,Math.max(1,lanai.length)),deck=new THREE.InstancedMesh(box,deckM,Math.max(1,lanai.length)),lroof=new THREE.InstancedMesh(box,roofM,Math.max(1,lanai.length)),posts=new THREE.InstancedMesh(post,trimM,Math.max(1,lanai.length*3));
+ // Balconies one above the other on the taller homes (a deck and rail per tier).
+ const tiers=(h:HouseSpec)=>h.h>8?[3.05,6.15]:h.h>5?[3.05]:[.05];
+ const lanai=houses.filter(h=>h.lanai),nTier=lanai.reduce((n,h)=>n+tiers(h).length,0),rail=new THREE.InstancedMesh(box,railM,Math.max(1,nTier)),deck=new THREE.InstancedMesh(box,deckM,Math.max(1,nTier)),lroof=new THREE.InstancedMesh(box,roofM,Math.max(1,lanai.length)),posts=new THREE.InstancedMesh(post,trimM,Math.max(1,lanai.length*3));
  houses.forEach((h,i)=>{
   q.setFromAxisAngle(Y,-h.angle);
   // Long side along local x: the gable ridge follows it.
@@ -178,10 +180,14 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
   // The roofed volume: the whole house, or its stepped-back upper floor.
   let cx=h.x,cz=h.z,RW=W,RD=D;
   if(two){const fwd=new THREE.Vector3(0,0,1).applyQuaternion(rot),side=new THREE.Vector3(1,0,0).applyQuaternion(rot),k=Math.sin(h.x*3.7+h.z*1.3);
-   RW=W*(.62+.14*Math.abs(k));RD=D*.74;const o=new THREE.Vector3(h.x,0,h.z).addScaledVector(fwd,D*.13).addScaledVector(side,(W-RW)*.5*k);cx=o.x;cz=o.z;
+   // Two-storey homes step the upper floor back; the three-storey beachfront ones rise straight
+   // behind their stacked balconies.
+   const tall=h.h>8;
+   if(!tall){RW=W*(.62+.14*Math.abs(k));RD=D*.74;const o=new THREE.Vector3(h.x,0,h.z).addScaledVector(fwd,D*.13).addScaledVector(side,(W-RW)*.5*k);cx=o.x;cz=o.z;}
    m.compose(new THREE.Vector3(cx,h.base+lowH,cz),rot,new THREE.Vector3(RW,h.h-lowH,RD));uppers.setMatrixAt(ui,m);uppers.setColorAt(ui,c.setHex(h.wall));
    // The lower roof slopes up from deep eaves to the upper floor's walls.
-   if(style.pitch>0)m.compose(new THREE.Vector3(h.x,h.base+lowH-.12,h.z),rot,new THREE.Vector3(W+1.,Math.min(1.1,Math.min(W,D)*.12),D+1.));
+   if(tall)m.makeScale(0,0,0);
+   else if(style.pitch>0)m.compose(new THREE.Vector3(h.x,h.base+lowH-.12,h.z),rot,new THREE.Vector3(W+1.,Math.min(1.1,Math.min(W,D)*.12),D+1.));
    else m.compose(new THREE.Vector3(h.x,h.base+lowH-.04,h.z),rot,new THREE.Vector3(W+.9,.22,D+.9));
    skirts.setMatrixAt(ui,m);skirts.setColorAt(ui,c.setHex(h.roof));ui++;}
   const rise=Math.min(RW,RD)*style.pitch*(isHip(h)?1.5:1);
@@ -191,13 +197,14 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
    roofs.setMatrixAt(gi,m);roofs.setColorAt(gi++,c.setHex(h.roof));}
   m.compose(new THREE.Vector3(cx,h.base+h.h-.28,cz),rot,new THREE.Vector3(RW+.25,.3,RD+.25));fascia.setMatrixAt(i,m);
  });
+ let ti=0;
  lanai.forEach((h,i)=>{
   const long=h.w>=h.d,W=long?h.w:h.d,D=long?h.d:h.w,ang=-h.angle+(long?0:Math.PI/2);q.setFromAxisAngle(Y,ang);
-  // Lanai on the seaward side (local -z after the ridge rotation).
+  // Lanai on the seaward side (local -z after the ridge rotation); taller homes stack balconies.
   const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q),side=new THREE.Vector3(1,0,0).applyQuaternion(q),depth=2.6,ctr=new THREE.Vector3(h.x,0,h.z).addScaledVector(fwd,D/2+depth/2);
-  const up=h.h>5?3.05:.05; // 2-storey homes: an upper balcony
-  m.compose(ctr.clone().setY(h.base+up),q,new THREE.Vector3(W*.7,.25,depth));deck.setMatrixAt(i,m);
-  m.compose(ctr.clone().addScaledVector(fwd,depth/2-.05).setY(h.base+up+.25),q,new THREE.Vector3(W*.7,1,.06));rail.setMatrixAt(i,m);
+  for(const up of tiers(h)){
+   m.compose(ctr.clone().setY(h.base+up),q,new THREE.Vector3(W*.7,.25,depth));deck.setMatrixAt(ti,m);
+   m.compose(ctr.clone().addScaledVector(fwd,depth/2-.05).setY(h.base+up+.25),q,new THREE.Vector3(W*.7,1,.06));rail.setMatrixAt(ti++,m);}
   m.compose(ctr.clone().setY(h.base+(h.h>5?h.h-.3:2.7)),q,new THREE.Vector3(W*.75,.14,depth+.4));lroof.setMatrixAt(i,m);lroof.setColorAt(i,c.setHex(h.roof));
   for(let k=0;k<3;k++){const p=ctr.clone().addScaledVector(fwd,depth/2-.15).addScaledVector(side,(k-1)*W*.33);m.compose(p.setY(h.base),q,new THREE.Vector3(.16,h.h>5?h.h-.3:2.7,.16));posts.setMatrixAt(i*3+k,m);}
  });

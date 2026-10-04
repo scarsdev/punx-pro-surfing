@@ -33,7 +33,7 @@ export const COVER={x0:-1600,x1:2600,z0:-300,z1:3300,res:2};
 interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number;}
 const PALETTES:Record<FeatureProfile,Record<CoastStyle,Palette>>={
  pipeline:{
-  real:{paint:{grass:[0x4c6834,.55],park:[0x4a6832,.6],residential:[0x4e6438,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
+  real:{paint:{grass:[0x56693e,.55],park:[0x52673c,.6],residential:[0x55663f,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
    // Painted siding (whites, pale greys and blues, sage, tan, butter) and some natural cedar; metal and shingle roofs.
    walls:[0xeeeae2,0xe4e0d6,0xd6d6ce,0xbccacc,0xc4ccb0,0xdccbaa,0xe6dcb6,0xb4a48a],roofs:[0x6e7472,0x575b5c,0x8a8a86,0x6e5c4c,0x6a8a62,0x7a7c7e,0x8a6a52],flatRoof:0x8a8880},
   toon:{paint:{grass:[0x52d85a,1],park:[0x52d85a,1],residential:[0x6ee070,.9],farm:[0xa8e060,.9],scrub:[0x46c04e,.9],wood:[0x22a050,.8],sand:[0xffe49a,1],beach:[0xffe49a,1],paved:[0xd8d2c6,1],road:[0x4a4e66,1],rail:[0x9a6a4a,1],water:[0x2ad8f0,1],wetland:[0x40c0a0,1]},
@@ -103,7 +103,10 @@ function coverMaps(ctx:FeatureCtx){
   }finally{if(clip){kind.restore();paint.restore();}}}
  paint.lineCap=kind.lineCap='round';paint.lineJoin=kind.lineJoin='round';
  const stroke=(p:number[],w:number,k:Kind)=>{const c=pal[k];path(kind,p,false);kind.lineWidth=w/COVER.res;kind.strokeStyle=`rgb(${KIND[k]},0,0)`;kind.stroke();if(c){path(paint,p,false);paint.lineWidth=w/COVER.res;paint.strokeStyle=css(c[0],c[1]);paint.stroke();}};
- for(const [p,w,t] of ctx.osm.roads)stroke(p,t==='path'||t==='footway'||t==='track'?w*.8:w,'road');
+ // Trails, footpaths and tracks steer the planting but are not painted: thinner than a texel,
+ // their overlapping round caps showed as rows of dots across the sand.
+ for(const [p,w,t] of ctx.osm.roads){const trail=t==='path'||t==='footway'||t==='track'||t==='steps';
+  if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}else stroke(p,w,'road');}
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
  const grid=kind.getImageData(0,0,W,H).data;
@@ -188,7 +191,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
   const big=b.w*b.d>500,wh=height+top;
   q.setFromAxisAngle(Y,-b.angle);
   shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
-  if(!toon&&b.w*b.d<2500){houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:ctx.profile==='pipeline'?(rng()<.75?6.2:3.4):Math.min(wh,7.5),angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:ctx.profile==='pipeline'&&b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<160});continue;}
+  if(!toon&&b.w*b.d<2500){houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:ctx.profile==='pipeline'?(b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<80&&rng()<.28?9.3:rng()<.75?6.2:3.4):Math.min(wh,7.5),angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:ctx.profile==='pipeline'&&b.z-(ctx.shore[0]+ctx.shore[1]*b.x)<160});continue;}
   walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
   else roofs.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.12,Math.min(b.w,b.d)*.32,b.d*1.12)),c:pal.roofs[Math.floor(rng()*pal.roofs.length)]});
@@ -273,7 +276,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    for(let v=0;v<variants;v++){const sub=list.filter((_,i)=>i%variants===v);if(!sub.length)continue;
     const key=s+v;let m=kCache.get(key);if(!m){m=growPlant(s,77+v*131+s.length*7,1);kCache.set(key,m);ctx.geometries.push(m.geometry);}
     const mesh=new THREE.InstancedMesh(m.geometry,kmatFor(s,m),sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
-    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,plantTint(p.tint*2-1,col));});
+    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w));mesh.setMatrixAt(i,mtx);mesh.setColorAt(i,plantTint(p.tint*2-1,col));if(s==='palm')mesh.instanceColor!.setXYZ(i,col.r*.82,col.g*.88,col.b*.74);});
     group.add(mesh);}
   };
   // Species the growers draw better than ez-tree, near the beach.
@@ -355,7 +358,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    const kelp=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2),kp=kelp.attributes.position,kr=mulberry(5);
    for(let i=1;i<kp.count;i++){const w=.6+kr()*.6;kp.setXYZ(i,kp.getX(i)*w,.05+kr()*.12,kp.getZ(i)*w);}kelp.computeVertexNormals();ctx.geometries.push(kelp);
    const clumps:{m:THREE.Matrix4;c:number}[]=[];for(let i=0;i<400&&clumps.length<45;i++){const x=-150+rr()*800,z=ctx.shore[0]+ctx.shore[1]*x+rr()*20,y=h(x,z);if(y<.15||y>.9)continue;
-    const s=.5+rr()*.9;q.setFromAxisAngle(Y,rr()*6.28);clumps.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+.04,z),q,new THREE.Vector3(s*1.4,s*1.2,s)),c:[0x7a5a1c,0x8a6a26,0x6a4c18][rr()*3|0]});}
+    const s=.25+rr()*.45;q.setFromAxisAngle(Y,rr()*6.28);clumps.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y+.02,z),q,new THREE.Vector3(s*1.6,s*.9,s)),c:[0x3e3214,0x4a3c18,0x34290f][rr()*3|0]});}
    inst(kelp,material({roughness:.4,side:THREE.DoubleSide},'kelp'),clumps,'Kelp');
   }else{const rg=toonRock();ctx.geometries.push(rg);ink(inst(rg,material({color:0xffffff,roughness:.75},'cobbles'),rocks,'Cobblestones'),.03);}
  }

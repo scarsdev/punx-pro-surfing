@@ -38,7 +38,7 @@ export interface RealCoastLook {
  /** A cobble beach: a scanned pebble texture (colour + normal/height) over the sand up to `top` m, `scale` m per tile, tinted. */
  cobbles?:{tex:string;scale:number;top:number;tint:number};
  /** The shallows' optics: sand and reef colour (linear albedo hex), bottom slope (m depth per m out), sand stirred up inside. */
- shallows?:import('./shore-water').ShallowsLook;
+ shallows?:import('./shore-water').ShallowsLook|false;
  /** Aerial perspective density (1/m at sea level); humid tropical air is thick. */
  haze?:number;
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
@@ -47,7 +47,7 @@ export interface RealCoastLook {
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
- teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x1f3a18,canopy:1,
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
@@ -72,7 +72,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  lowers:{shore:{runup:.8,swashT:2.3,period:11,breaker:.7},sandTop:1.5,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
   // Trestles is a cobble beach: rounded stones in browns, ochres and greys from the waterline up.
-  cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xb0aca6},
+  cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xd2ccc4},
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
@@ -395,11 +395,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  float canopy=smoothstep(1.-look.z-.12,1.-look.z+.12,m1*.75+m2*.25)*(1.-smoothstep(.45,.7,slope));
  vec3 land=mix(grd,veg,canopy);
  float rockW=smoothstep(look.y-.1,look.y+.08,slope+(m2-.5)*.18);
- float sandW=(1.-smoothstep(look.x-.4,look.x+.5+m2*1.2,rcP.y))*(1.-smoothstep(.22,.4,slope));
+ float sandW=(1.-smoothstep(look.x-.15,look.x+.3+m2*.6,rcP.y))*(1.-smoothstep(.22,.4,slope)); // a crisp vegetation line
  vec3 albedo=mix(mix(land,rock,rockW),sand,sandW);
  vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
  albedo=mix(albedo,cover.rgb*(.9+.2*m2),cover.a);
- diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55,.45,1.35); // ridge light, gully shade
+ diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55*(1.-.9*sandW),.45,1.35); // ridge light, gully shade (sand is smooth: the beach profile's creases would show as dots)
 `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most\n roughnessFactor=mix(roughnessFactor,mix(.62,.18,max(rcGloss,rcWet-.55)),rcCobW);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    // Rounded stones from the scan's normals (tangent frame: x, -z, up).
@@ -448,7 +448,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    root.add(mesh);
   }
   const forest=plantPalmForest(data,look).filter(p=>!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
-  if(forest.length){
+  if(forest.length&&impostors){
+   // The coastal palm forest: impostors of the grown coconut palm.
+   for(let v=0;v<2;v++)root.add(impostors.mesh(impostors.kind('palm',v,160),forest.filter((_,i)=>i%2===v).map((p,i)=>({x:p.x,y:p.y,z:p.z,h:p.h,rot:p.rot,tint:(i*.618034)%1})),'Real coastline palm forest (impostors)'));
+  }else if(forest.length){
    const geometry=lightPalmGeometry();geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,side:THREE.DoubleSide});material.userData.foliage=foliageFromBounds(geometry,{density:2,trans:.45,crownBottom:.75});materials.push(material);addHaze(material,haze,'real-coast-palm-forest-v1');
    const mesh=new THREE.InstancedMesh(geometry,material,forest.length);mesh.name='Real coastline palm forest';mesh.frustumCulled=false;
@@ -514,9 +517,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup);
-   root.add(buildShallows(data,cols,look.shallows),buildSwashSheet(data,cols,shore));
-   if(shoreLook.breaker>0)root.add(buildShorebreak(cols,shore,shoreLook.breaker));
-   for(const o of root.children.slice(-3))if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);o.userData.noCoastShadow=true;} // water casts no shadow
+   const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false)water.push(buildShallows(data,cols,look.shallows));
+   if(shoreLook.breaker>0)water.push(buildShorebreak(cols,shore,shoreLook.breaker));
+   root.add(...water);
+   for(const o of water)if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);o.userData.noCoastShadow=true;} // water casts no shadow
   }
   status='ready';onChange();
  }).catch(error=>{if(disposed||disposedNotice)return;disposedNotice=true;console.warn('Real coastline unavailable',error);status='failed';onChange();});
