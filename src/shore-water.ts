@@ -198,8 +198,11 @@ const OPTICS={absorb:new THREE.Vector3(.30,.06,.04),backscatter:new THREE.Vector
 export function buildShallows(data:RealCoastHeights,cols:(Column|undefined)[],look:ShallowsLook={sand:0x8f9894,reef:0x2a3a2c,slope:.045,churn:.5},width=110,rows=40){
  const n=cols.length,pos=new Float32Array(n*rows*3),depth=new Float32Array(n*rows),dist=new Float32Array(n*rows),idx:number[]=[];
  const run=new Float32Array(n);{let d=0;for(let i=0;i<n;i++){d=cols[i]?d+1:0;run[i]=d;}d=0;for(let i=n-1;i>=0;i--){d=cols[i]?d+1:0;run[i]=Math.min(run[i],d);}}
+ // The strip runs 110 m out: its direction comes from a long stretch of waterline, so neighbouring
+ // columns never cross out there (overlapping triangles drew bright lines through the blend).
+ const dir=cols.map((c,i)=>{if(!c)return [0,0];let x=0,z=0;for(let k=-45;k<=45;k++){const o=cols[i+k];if(o){x+=o.nx;z+=o.nz;}}const l=Math.hypot(x,z)||1;return [x/l,z/l];});
  cols.forEach((c,i)=>{for(let r=0;r<rows;r++){const k=i*rows+r;if(!c){depth[k]=99;continue;}const t=Math.pow(r/(rows-1),1.5)*width-1.5;
-  const x=c.x-c.nx*t,z=c.z-c.nz*t;pos.set([x,.05,z],k*3);depth[k]=Math.max(0,-sampleHeight(data,x,z));dist[k]=t+(run[i]<70?Math.pow((70-run[i])/70,1.5)*110:0);}});
+  const x=c.x-dir[i][0]*t,z=c.z-dir[i][1]*t;pos.set([x,.05,z],k*3);depth[k]=Math.max(0,-sampleHeight(data,x,z));dist[k]=t+(run[i]<70?Math.pow((70-run[i])/70,1.5)*110:0);}});
  // (No quads across a jump in the waterline: a reef pass or a river mouth between two columns.)
  for(let i=0;i+1<n;i++){const c0=cols[i],c1=cols[i+1];if(!c0||!c1||Math.hypot(c0.x-c1.x,c0.z-c1.z)>8)continue;for(let r=0;r+1<rows;r++){const a=i*rows+r,b=a+rows;idx.push(a,b,a+1,a+1,b,b+1);}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('depth',new THREE.BufferAttribute(depth,1));g.setAttribute('dist',new THREE.BufferAttribute(dist,1));g.setIndex(idx);g.computeBoundingSphere();
