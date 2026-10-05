@@ -84,10 +84,11 @@ TOWER_DISTRICTS=[(-28.1672,153.5440,-28.1628,153.5505),(-28.1700,153.5360,-28.16
 # Towers in photographs of Rainbow Bay and Point Danger that OSM has no storeys for: a point (latitude,
 # longitude) inside the footprint, storeys counted in the photographs (with a camera solved from the
 # lighthouse, the surf club and the towers OSM gives levels for) and checked against the satellite's
-# roof lean and shadows. Coolangatta's and Kirra's towers have their levels in OSM. (Rainbow Bay's gold
-# tower and the cream one with the yellow crown are painted in coast-profiles.ts, storeys and all.)
+# roof lean and shadows; a fifth value is the tower's own area (m2) where the outline takes in more (it is
+# drawn shrunk to it about its centre). Coolangatta's and Kirra's towers have their levels in OSM.
+# (Rainbow Bay's gold tower and the cream one with the yellow crown are painted in coast-profiles.ts.)
 PHOTO_TOWERS=[(-28.165247,153.548515,15,'Rainbow Commodore, 255 Boundary Street (listed 15 storeys)'),
- (-28.164606,153.548501,10,'the curved white tower west of the lighthouse (its mapped outline takes in the podium)'),
+ (-28.164606,153.548501,10,'the curved white tower west of the lighthouse: a slender tower (its mapped outline takes in the podium)',330),
  (-28.165559,153.545448,13,'the curved white tower on Greenmount Hill'),
  (-28.166369,153.548468,9,'the broad cream block on Boundary Street'),
  (-28.163919,153.549287,5,'above the Snapper Rocks car park'),
@@ -100,11 +101,17 @@ def photo_towers(res,to_frame):
    if (zi>pz)!=(zj>pz) and px<(xj-xi)*(pz-zi)/(zj-zi+1e-12)+xi:c=not c
    j=i
   return c
- for lat,lon,storeys,_ in PHOTO_TOWERS:
+ for lat,lon,storeys,_,*own in PHOTO_TOWERS:
   x,z=to_frame(lat,lon)
   for b in res['buildings']:
    p=b[0]
-   if abs(p[0]-x)<120 and abs(p[1]-z)<120 and inside(x,z,p):b[1]=round(storeys*3.1+1.5,1);b[2]='apartments';break
+   if abs(p[0]-x)<120 and abs(p[1]-z)<120 and inside(x,z,p):
+    b[1]=round(storeys*3.1+1.5,1);b[2]='apartments'
+    n=len(p)//2;a=abs(sum(p[2*i]*p[2*((i+1)%n)+1]-p[2*((i+1)%n)]*p[2*i+1] for i in range(n)))/2
+    if own and a>own[0]:
+     cx,cz=sum(p[0::2])/n,sum(p[1::2])/n;k=(own[0]/a)**.5
+     b[0]=[round(cx+(p[i]-cx)*k,1) if i%2==0 else round(cz+(p[i]-cz)*k,1) for i in range(len(p))]
+    break
 def add_overture(path,res,to_frame,X0,X1,Z0,Z1):
  # Overture Maps buildings (OSM + Microsoft ML footprints, CDLA Permissive 2.0): the footprints OSM lacks.
  # Microsoft's height estimates are flat (800 m2 blocks at 5-7 m), so in the districts a compact

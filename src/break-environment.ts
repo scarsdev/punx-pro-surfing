@@ -13,13 +13,14 @@ import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
+import {entryZone} from './surf-entry-zones';
 import type {WaveSettings} from './wave';
 
 type WaterReef=ReturnType<typeof createReefUniforms>;
 const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()=>void}={}){
  const root=new THREE.Group();root.name='Reference reef and coastline';root.matrixAutoUpdate=false;
- let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY};
+ let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY},peakX:number|undefined;
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
  // The reef map as built from the game's reef (its own straight beach and land past the surf zone), and the
@@ -220,7 +221,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  function ensurePhoto(){
   if(!options.atlas&&id&&view()==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
   if(real&&real.style!==realStyle()){root.remove(real.root);real.dispose();real=undefined;}
-  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
+  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix,peakX);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
   syncPhoto();
  }
  function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
@@ -229,8 +230,10 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   const nextFitKey=active?`${next}:${rideLength}:${active.profile!.seed}:${active.profile!.start}:${active.speed}:${active.waveSpeed}:${active.height}:${active.throw}:${active.steepness}:${active.incomingSteepness}:${active.hollow}:${active.thickness}:${active.barrelRoundness}:${active.wallVariance}`:'';
   if(nextFitKey!==fitKey){
    fitKey=nextFitKey;fit=active?fitRideGeography(active):{...REFERENCE_GEOGRAPHY};
+   // (Where the ride's wave first breaks: a real coast placed by its peak puts the real peak there.)
+   peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;
    root.matrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);root.matrixWorldNeedsUpdate=true;
-   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,root.matrix);patchReefFromCoast();
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,root.matrix,peakX);patchReefFromCoast();
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);

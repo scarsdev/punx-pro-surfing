@@ -150,13 +150,14 @@ export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.s
  */
 /** Where the wave breaks across the shore (world z, m): the set pitches from about -8 and the ride runs to ~40. */
 export const TAKEOFF_Z=10;
-export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4){
+export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4,peakX=meta.xPeak){
  const f=meta.frame,real=f&&f.lat0!==undefined&&f.lon0!==undefined?geoToFrame(meta,f.lat0,f.lon0):undefined;
  if(!f||!real||f.th===undefined)return undefined;
- // The game's peak: the build's x of the peak, on the line the wave breaks along in the parent (world)
- // space, where the ride fit's offset does not reach (the break's z=0 sat 45 m inshore of it at Waimea,
- // 190 m at Snapper).
- const peak=new THREE.Vector3(meta.xPeak,0,0).applyMatrix4(rootMatrix);peak.z=TAKEOFF_Z;
+ // The game's peak: the ride's peak entry zone along the break (where the wave first breaks and the
+ // surfer takes off; the build's x_peak of 40 is 20 m down the line of it, and put the takeoff behind
+ // Snapper's point, in its rock), on the line the wave breaks along in the parent (world) space, where
+ // the ride fit's offset does not reach (the break's z=0 sat 45 m inshore of it at Waimea, 190 m at Snapper).
+ const peak=new THREE.Vector3(peakX,0,0).applyMatrix4(rootMatrix);peak.z=TAKEOFF_Z;
  const U=new THREE.Vector3(1,0,0).transformDirection(rootMatrix),V=new THREE.Vector3(0,0,1).transformDirection(rootMatrix);
  let nx=-U.z,nz=U.x;if(nx*V.x+nz*V.z<0){nx=-nx;nz=-nz;}
  // (Real shoreward in the coast's frame: the build lays the real crest along (cos th, sin th).)
@@ -754,12 +755,13 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }finally{baking=false;}
  }
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
- root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4}|undefined;
+ root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number}|undefined;
  function place(){if(!meta||!parentFit)return;
-  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix):undefined;
+  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,parentFit.peakX):undefined;
   root.matrix.copy(parentFit.matrix).invert().multiply(aligned??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
-  fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4){parentFit={fit:{...fit},matrix:matrix.clone()};place();},
+  /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
+  fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4,peakX?:number){parentFit={fit:{...fit},matrix:matrix.clone(),peakX};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
   setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);},
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
@@ -768,7 +770,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Placed by its real peak (look.alignPeak): the game's own shoreline means nothing here. */
   get alignPeak(){return !!look?.alignPeak;},
   /** The takeoff (the real peak, placed on the game's peak) in the root's parent space (x, z), once loaded. */
-  get takeoff(){if(!meta||!look?.alignPeak)return undefined;const p=new THREE.Vector3(meta.xPeak,0,0);if(parentFit)p.applyMatrix4(parentFit.matrix);return [p.x,TAKEOFF_Z] as [number,number];},
+  get takeoff(){if(!meta||!look?.alignPeak)return undefined;const p=new THREE.Vector3(parentFit?.peakX??meta.xPeak,0,0);if(parentFit)p.applyMatrix4(parentFit.matrix);return [p.x,TAKEOFF_Z] as [number,number];},
   /** How much sand the wave draws up its face around the takeoff (look.sandyFace). */
   get sandyFace(){return look?.sandyFace??0;},
   /** The real coast's ground height at a point in its own frame, once loaded (undefined off its grid). */

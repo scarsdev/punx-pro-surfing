@@ -271,12 +271,15 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    return (hash(i,j)*(1-a)+hash(i+1,j)*a)*(1-b)+(hash(i,j+1)*(1-a)+hash(i+1,j+1)*a)*b-.5;};
   const ss=THREE.MathUtils.smoothstep,S=.55;
   // The takeoff (the real peak, where the game's peak is placed) sits a couple of metres off the rocks, as
-  // surfers take off there, and the ride down the line from it is clear: no rock in the water within 3 m of
-  // the peak, nor anywhere on its down-line side from the takeoff zone in to the shore (the outline of
-  // Snapper Rocks takes in the shelf the wave breaks over).
+  // surfers take off there, and the way to it and the ride from it are clear (the outline of Snapper Rocks
+  // takes in the shelf the wave breaks over). The surfer paddles in on a straight line from 32 m up the line
+  // and 27 m out (the peak entry's start) to the peak: no rock in the water on that line's seaward,
+  // down-line side, nor down the line of the peak from the takeoff zone in to the shore. The point's rock
+  // runs up to the peak on the line's other side, 3 m off it (the paddle bows a metre or so off the line).
   const F=ctx.data.meta.frame,pk=F?.lat0!==undefined&&F.lon0!==undefined?geoToFrame(ctx.data.meta,F.lat0,F.lon0):undefined,ct=Math.cos(F?.th??0),st=Math.sin(F?.th??0);
   const clearAt=(x:number,z:number,g:number)=>{if(!pk)return 0;const rx=x-pk[0],rz=z-pk[1],du=rx*ct+rz*st,dw=-rx*st+rz*ct;
-   return Math.max(1-ss(Math.hypot(rx,rz),2,4),ss(du,-4,-1.5)*ss(dw,-45,-30)*(1-ss(g,.4,.9)));};
+   const wet=1-ss(g,.4,.9),side=(du+32)*-.667+(dw+26.7)*.745; // (+: the line's inshore, up-line side, in m)
+   return Math.max(ss(du,-48,-40)*(1-ss(side,2,3.5))*wet,ss(du,-.5,1.5)*ss(dw,-45,-30)*wet);};
   let pointBuilt=false;
   for(const q of polys){const a=q.elong?q.ang:strike,dx=Math.cos(a),dz=Math.sin(a),n=q.p.length/2,U:number[]=[],V:number[]=[];
    let ulo=1e9,uhi=-1e9,vlo=1e9,vhi=-1e9;
@@ -315,7 +318,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
      if(kb>k){k=kb;f=fb;notch=nb;tn=B.tone;}}
     // The point itself: a mass of rock right behind the takeoff, the wave breaking along its edge.
     if(point){const rx=x-pk[0],rz=z-pk[1],du=rx*ct+rz*st,dw=-rx*st+rz*ct,n1=2.5*noise(dw*.12,7.7),n2=4*noise(du*.11,3.9),
-      a=ss(-du,2+n1,4+n1)*(1-ss(-du,14+n2,20+n2))*ss(dw,-14-n2,-9-n2)*(1-ss(dw,10+n1*2,16+n1*2));
+      a=ss(-du,0,1.5)*(1-ss(-du,14+n2,20+n2))*ss(dw,-14-n2,-9-n2)*(1-ss(dw,10+n1*2,16+n1*2));
      if(a>0){const kp=a*(2.1+.7*noise(du*.3+5,dw*.3)+.4*noise(du*.9,dw*.9+2))*(1-ss(g,1.2,2));if(kp>k){k=kp;f=a;notch=1;tn=tones[3];}}}
     if(k>0)k*=1-clearAt(x,z,g);
     rock[j*nu+i]=k;
