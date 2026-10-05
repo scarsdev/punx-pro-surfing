@@ -21,6 +21,9 @@ type WaterReef=ReturnType<typeof createReefUniforms>;
 const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()=>void}={}){
  const root=new THREE.Group();root.name='Reference reef and coastline';root.matrixAutoUpdate=false;
+ // The ride fit's placement; root.matrix adds the false-travel offset (setParallax) on top.
+ const baseMatrix=new THREE.Matrix4(),parallax=new THREE.Vector2();
+ function applyParallax(){root.matrix.copy(baseMatrix);root.matrix.elements[12]+=parallax.x;root.matrix.elements[14]+=parallax.y;root.matrixWorldNeedsUpdate=true;uniforms.reefParallax.value.copy(parallax);}
  let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY},peakX:number|undefined;
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
@@ -229,7 +232,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  function ensurePhoto(){
   if(!options.atlas&&id&&view()==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
   if(real&&real.style!==realStyle()){root.remove(real.root);real.dispose();real=undefined;}
-  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,root.matrix,peakX);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
+  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,baseMatrix,peakX);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
   syncPhoto();
  }
  function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
@@ -240,8 +243,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    fitKey=nextFitKey;fit=active?fitRideGeography(active):{...REFERENCE_GEOGRAPHY};
    // (Where the ride's wave first breaks: a real coast placed by its peak puts the real peak there.)
    peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;
-   root.matrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);root.matrixWorldNeedsUpdate=true;
-   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,root.matrix,peakX);patchReefFromCoast();
+   baseMatrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);applyParallax();
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX);patchReefFromCoast();
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);
@@ -258,13 +261,15 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
   setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},setShallows(on:boolean){shallowsOn=on;real?.setShallows(on);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
   /** Each frame before the render: the coast's level of detail follows the camera. */
   followCamera(camera:THREE.Camera){real?.followCamera(camera);},
+  /** False travel distance (coast-parallax.ts): shift the coast and its seabed, wave-local metres. */
+  setParallax(dx:number,dz:number){if(parallax.x===dx&&parallax.y===dz)return;parallax.set(dx,dz);applyParallax();},
   /** A landmark's top (world) for the cameras to frame, at a location that has one. */
   frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;

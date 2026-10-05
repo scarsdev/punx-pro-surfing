@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /** RGB: linear seabed reflectance. A: height encoded over [-40,16] metres. */
 export function createReefUniforms(){
  const empty=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);empty.needsUpdate=true;
- return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
+ return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefParallax:{value:new THREE.Vector2()},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
 }
 export const reefOpticsDeclarations=seabedGLSL+`
 uniform sampler2D reefMap;
@@ -16,7 +16,8 @@ uniform mat4 reefPoolInverse;
 uniform vec4 reefBounds; // minimum x,v; inverse width,height
 uniform vec4 reefShape; // enabled, coast slope, handedness, Cloudbreak=1
 uniform vec3 reefDrift; // static ride-fit shear, offset and cross-reef extension
-vec2 reefUV(vec2 p){return (vec2(p.x,(p.y-reefDrift.y-(p.x-20.)*reefDrift.x)/reefDrift.z-6.-(p.x-20.)*reefShape.y)-reefBounds.xy)*reefBounds.zw;}
+uniform vec2 reefParallax; // false travel (coast-parallax.ts): the coast and its seabed shifted with the ride, wave-local x and z
+vec2 reefUV(vec2 p){p-=reefParallax;return (vec2(p.x,(p.y-reefDrift.y-(p.x-20.)*reefDrift.x)/reefDrift.z-6.-(p.x-20.)*reefShape.y)-reefBounds.xy)*reefBounds.zw;}
 float reefInside(vec2 uv){return step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);}
 `;
 export const reefOpticsFragment=`

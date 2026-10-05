@@ -162,6 +162,7 @@ import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
 import {createBarrelMist} from './barrel-mist';
+import {COAST_PARALLAX,coastParallax} from './coast-parallax';
 import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,povEyeLine} from './pov-camera';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
@@ -1494,6 +1495,20 @@ function updateNature(dt:number,realDt:number){
  const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
  barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&cameraControl.value!=='jetski'?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
+// False travel distance (coast-parallax.ts): at Duranbah the coast recedes with
+// the ride, so the beach and Point Danger's hill draw closer by only part of the
+// way. Each ride starts from the real coast; the offset builds once riding.
+let parallaxRide:unknown,parallaxOn=false,parallaxX0=0,parallaxZ0=0;
+/** ?parallax=0 shows the true distance, to compare. */
+const parallaxOff=routeQuery.get('parallax')==='0';
+function updateCoastParallax(){
+ const m=surfMotion,id=settings.profile?.id;
+ if(!m||!id||!COAST_PARALLAX[id]||parallaxOff){parallaxRide=undefined;parallaxOn=false;breakEnvironment.setParallax(0,0);return;}
+ if(m!==parallaxRide){parallaxRide=m;parallaxOn=false;breakEnvironment.setParallax(0,0);}
+ const z=waveLifecycle(time,hiddenPath.settings(settings)).z;
+ if(!parallaxOn){if(m.takeoff&&m.takeoff.phase!=='riding')return;parallaxOn=true;parallaxX0=m.x;parallaxZ0=z;}
+ const [dx,dz]=coastParallax(id,parallaxX0,parallaxZ0,m.x,z);breakEnvironment.setParallax(dx,dz);
+}
 function stepPlacement(realDt:number){
  if(!placeHud)return;
  const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,e=m?.takeoff,s=settings;
@@ -1535,6 +1550,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  plume(){return blowoutMist.stats();},
  /** Nature mode diagnostics (dev): soundscape, gulls and barrel mist. */
  nature(){return {mode:natureMode,sound:natureSound.status,gulls:natureGulls.status,mist:barrelMist.status,pov:povActive,cpu:profiler.summary('Nature mode')};},
+ /** The coast's false-travel offset (dev): wave-local metres along the line and shoreward. */
+ coastParallax(){return breakEnvironment.uniforms.reefParallax.value.toArray();},
  /** Send a gull flyover now (dev). */
  flyover(){natureGulls.flyover(camera);return natureGulls.status;},
  /** World point on the game shoreline at local x (m along the wave), `inland` metres shoreward, `up` metres high. */
@@ -2922,6 +2939,7 @@ function frame(now:number){
   // The reo's lip impact: a short hard jolt as the tail rips through.
   if(reoShake>0){const k=reoShake*.016;camera.rotateX(Math.sin(shakeTime*71)*k);camera.rotateY(Math.sin(shakeTime*53+1)*k*.7);camera.rotateZ(Math.sin(shakeTime*59+2)*k*.5);}
   if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
+ updateCoastParallax();
  const natureStart=performance.now();updateNature(gameDt,impactDt); // visuals on game time (slow motion), sound on wall time
  profiler.record('Nature mode',performance.now()-natureStart);
  updateSoundtrack();beachAmbience.update();
