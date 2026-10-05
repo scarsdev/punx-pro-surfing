@@ -14,4 +14,5 @@ an inventory, not legal advice.
 | Location photographs (Cloudbreak "Colombo" credit, Teahupoʻo water-level photo) | `public/assets/coast-photos/` (`sources.json`) | User-supplied third-party photos | Get the photographer's licence or replace with the generated/own panoramas |
 | AI-generated panoramas | `public/assets/coast-photos/*-panorama.png` | Generated in-session | Check the image tool's terms for commercial use |
 | Quaternius Universal Base Characters (free tier) | `public/assets/surfer-prototype/`, `surfer-v4/`, `tavarua-cc/` | Licence files included | Keep the licence files with builds |
+| Coral reef seabed texture (derived from a user-supplied underwater reef photo and a porous-rock photo, colour-corrected and tiled) | `public/assets/water/coral-reef-bed.jpg` | User-supplied third-party photos | Confirm the photos' licences or replace with a CC0/own texture |
 | ocean-simulation (MIT), ShoreBreak, Clearwater code | `src/vendor/`, see `THIRD_PARTY_NOTICES/` | Notices present | Ship the notices |

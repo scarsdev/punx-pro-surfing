@@ -96,6 +96,23 @@ vec3 cwPebbles(vec2 p,float scale,out float height){
  height=dot(stone,vec3(.3,.55,.15));
  return stone;
 }
+/** Coral reefs: cwBedMap is the living-reef bed (about 4.5 m of reef per
+ * tile). Two scales, each re-offset over a few metres by noise, so colonies,
+ * rubble and sand pockets never line up into a visible grid. */
+vec3 cwCoralLayer(vec2 q,float scale){
+ vec2 uv=q/scale,dx=dFdx(uv),dy=dFdy(uv);
+ float l=noise(q*1.3/scale)*6.,ia=floor(l),f=fract(l);
+ vec3 a=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*ia),dx,dy).rgb;
+ vec3 b=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*(ia+1.)),dx,dy).rgb;
+ return mix(a,b,smoothstep(.25,.75,f));
+}
+vec3 cwCoralBed(vec2 p,out float height){
+ vec3 near=cwCoralLayer(p,4.6),far=cwCoralLayer(p.yx*vec2(-1.,1.)+17.,11.3);
+ float w=smoothstep(.40,.66,fbm(p*.06+21.));
+ vec3 c=mix(near,far,w);
+ height=dot(c,vec3(.3,.55,.15))*2.4;
+ return c;
+}
 vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  const float CW_PI=3.14159265;
  // Filter unresolved slopes into the specular lobe, not isolated fireflies.
@@ -124,12 +141,11 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   float grout=smoothstep(.46,.495,max(tile.x,tile.y));
   albedo=mix(vec3(.55,.66,.63),vec3(.24,.31,.30),grout);
  }else if(reefBottom.x>1.5){
-  // Porous reef rubble under coral colonies; keep the location's broad bottom
-  // variation instead of turning every break into the reference's pebble beach.
-  float colony=smoothstep(.32,.70,fbm(hit.xz*.63));
-  vec3 rubble=stone*vec3(.80,.86,.63);
-  vec3 coral=mix(vec3(.11,.13,.065),vec3(.25,.21,.13),broad)*(.55+1.6*h);
-  albedo=mix(rubble,coral,colony*.72);
+  // Living coral reef (cwCoralBed) with pale sand pockets between the colonies;
+  // keep the location's broad bottom variation from the reef map.
+  float relief;vec3 reef=cwCoralBed(hit.xz,relief);h=relief;
+  float pocket=smoothstep(.70,.82,fbm(hit.xz*.11+3.))*(1.-smoothstep(.45,.6,relief));
+  albedo=mix(reef*(.88+.24*broad),sand*1.05,pocket*.75);
   albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
  }else if(reefBottom.x>.5&&reefBottom.x<.85){
   float relief;albedo=seabedBoulders(hit.xz,sand,relief);h=mix(h,relief,.8);
