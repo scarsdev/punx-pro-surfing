@@ -543,6 +543,7 @@ openOcean.setChoice(distantOceanFromQuery(new URLSearchParams(location.search)))
 openOcean.setTuning(oceanTuningFromQuery(new URLSearchParams(location.search)));
 // Water model D: NAGI's open ocean on the sea around the waves (its own sea state; replaces the distant-ocean trial).
 const nagiOceanUniforms=createNagiOceanUniforms(),nagiOcean=createNagiOcean(renderer,nagiOceanUniforms),nagiWater={uniforms:nagiOceanUniforms,programs:createNagiPrograms()};
+let nagiFailed=false; // D's water could not run here (prepareOpenWater)
 const sky=createSky(lighting,clearwaterUniforms);scene.add(sky);
 const weatherClouds=createWeatherClouds(lighting); // volumetric cloud panorama, one strip per frame
 const weatherRain=createWeatherRain();scene.add(weatherRain.mesh);
@@ -577,7 +578,7 @@ transmissionControl.after(waterModelControl);
 const waterModelSelect=waterModelControl.querySelector('select')!;
 waterModelSelect.value=clearwater.model;
 function setWaterModel(value:WaterModel){
- waterChosen=true;clearwater.setModel(value);waterModelSelect.value=value;
+ waterChosen=true;nagiFailed=false;clearwater.setModel(value);waterModelSelect.value=value;
  const url=new URL(location.href);url.searchParams.set('waterModel',value);history.replaceState(null,'',url);
 }
 waterModelSelect.addEventListener('change',()=>setWaterModel(isWaterModel(waterModelSelect.value)?waterModelSelect.value:'a'));
@@ -599,10 +600,18 @@ distantOceanControl.after(oceanTuningControl);
 const disposeWaterTrial=(event:PageTransitionEvent)=>{if(!event.persisted){clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();}};
 window.addEventListener('pagehide',disposeWaterTrial);
 if(import.meta.hot)import.meta.hot.dispose(()=>{clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();window.removeEventListener('pagehide',disposeWaterTrial);});
+/** Water model D compiled into a water program that cannot run (past the GPU's
+ * texture units, say) would draw no water at all, only the bare seabed: drop
+ * back to C's programs and say so. Choosing a water model again retries. */
+function nagiProgramsRunnable(){
+ for(const m of [water,oceanWater.material]){const program=(renderer.properties.get(m) as {currentProgram?:{diagnostics?:{runnable:boolean}}}).currentProgram;if(program?.diagnostics?.runnable===false)return false;}
+ return true;
+}
 /** The open water's simulations for this frame: the distant-ocean trial, or
  * water model D's NAGI ocean, which takes its place. */
 function prepareOpenWater(at:number,visible:boolean){
- const nagi=usesNagiOcean(clearwater.model);nagiOcean.setActive(nagi);nagiWater.programs.set(nagi);
+ if(!nagiFailed&&nagiWater.programs.on&&!nagiProgramsRunnable()){nagiFailed=true;console.warn('D ocean water could not run on this device and setting; showing C water.');}
+ const nagi=usesNagiOcean(clearwater.model)&&!nagiFailed;nagiOcean.setActive(nagi);nagiWater.programs.set(nagi);
  openOcean.prepare(at,openOceanWind,visible&&!nagi);
  nagiOcean.prepare(at,openOceanWind,camera,visible);
 }
@@ -3076,7 +3085,7 @@ function frame(now:number){
  Object.assign(distantStatus.dataset,{state:distantDetail.state,frames:String(distantDetail.frames),passes:String(distantDetail.passes),targets:String(distantDetail.targets),textureMiB:String(distantDetail.textureMiB)});
  const waterDetail=clearwater.diagnostics,waterStatus=byId('water-model-status');
  const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined;
- setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
+ setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);

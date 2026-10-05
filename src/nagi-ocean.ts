@@ -7,11 +7,15 @@ import {NAGI_CHOP,NAGI_DOMAINS,NAGI_SIZE as N,nagiParametersForWind,nagiSpectra,
  * and Jacobian (wave-folding) fields, plus NAGI's whitecap history: foam
  * raised where crests fold, carried for a second or two, over a 400 m window
  * in front of the camera. Shares the game's renderer, clock, wind and camera;
- * NAGI's own scene, sky, controls and whale are not included. */
+ * NAGI's own scene, sky, controls and whale are not included.
+ * The water reads one array texture (one texture unit, against the 16 the
+ * water shaders may use): layers 0-2 the long, middle and short cascades'
+ * normal and folding, layer 3 the long cascade's displacement. */
+export const NAGI_LAYER_SWELL=3;
 export function createNagiOceanUniforms(){
  const neutral=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);neutral.needsUpdate=true;
- return {noEnabled:{value:0},noFieldL:{value:neutral as T.Texture},noFieldM:{value:neutral as T.Texture},noFieldS:{value:neutral as T.Texture},
-  noNormalL:{value:neutral as T.Texture},noNormalM:{value:neutral as T.Texture},noNormalS:{value:neutral as T.Texture},
+ const neutralLayers=new T.DataArrayTexture(new Uint8Array([127,255,127,255,127,255,127,255,127,255,127,255,0,0,0,0]),1,1,4);neutralLayers.needsUpdate=true;
+ return {noEnabled:{value:0},noCascades:{value:neutralLayers as T.Texture},
   noFoam:{value:neutral as T.Texture},noFoamAnchor:{value:new T.Vector2()},noFoamReady:{value:0},
   /** Wind-sea heading (unit, world xz): whitecaps form on the downwind faces. */
   noWind:{value:new T.Vector2(0,1)},noWindSpeed:{value:7},
@@ -24,7 +28,9 @@ export type NagiOceanUniforms=ReturnType<typeof createNagiOceanUniforms>;
 
 const QUAD_VERTEX='precision highp float;in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 // Evolve, FFT and blend passes as in NAGI's spectral-ocean.js. The blend's
-// whitecap heading follows the game's wind instead of NAGI's fixed one.
+// whitecap heading follows the game's wind instead of NAGI's fixed one, and
+// it writes one of its two outputs per pass (uOutput: 0 normal and folding,
+// 1 displacement), each into its layer of the array.
 const EVOLVE_FRAGMENT=`precision highp float;precision highp int;
 uniform sampler2D uInitial,uFrequency;uniform float uTime;uniform int uSize,uLogSize;out vec4 result;
 int reverseIndex(int v){int r=0;for(int i=0;i<9;i++){if(i>=uLogSize)break;r=(r<<1)|(v&1);v>>=1;}return r;}
@@ -57,22 +63,22 @@ void main(){
  if(uFinalize)result*=((p.x+p.y)&1)==0?1.:-1.;
 }`;
 const BLEND_FRAGMENT=`precision highp float;precision highp int;
-uniform sampler2D uField0,uField1;uniform float uAlpha,uChop,uDomain;uniform int uSize;uniform vec2 uWind;
-layout(location=0) out vec4 field;layout(location=1) out vec4 normalFoam;
+uniform sampler2D uField0,uField1;uniform float uAlpha,uChop,uDomain;uniform int uSize,uOutput;uniform vec2 uWind;
+out vec4 result;
 vec3 displacement(ivec2 p){p=(p+ivec2(uSize))%uSize;vec4 f=mix(texelFetch(uField0,p,0),texelFetch(uField1,p,0),uAlpha);return vec3(f.y*uChop,-f.x,f.z*uChop);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy);float cell=uDomain/float(uSize);vec3 d=displacement(p),dx=(displacement(p+ivec2(1,0))-displacement(p-ivec2(1,0)))/(2.*cell),dz=(displacement(p+ivec2(0,1))-displacement(p-ivec2(0,1)))/(2.*cell);
  vec3 tx=vec3(1,0,0)+dx,tz=vec3(0,0,1)+dz,n=normalize(cross(tz,tx));
  float eigen=.5*(tx.x+tz.z-sqrt(max((tx.x-tz.z)*(tx.x-tz.z)+4.*tx.z*tz.x,0.)));
  float compression=clamp(1.-eigen,0.,1.)*smoothstep(0.,.2,dot(n.xz,uWind));
- field=vec4(d.y,d.x,d.z,0.);normalFoam=vec4(n*.5+.5,1.-compression);
+ result=uOutput==1?vec4(d.y,d.x,d.z,0.):vec4(n*.5+.5,1.-compression);
 }`;
 // NAGI's foam history: whitecaps raised where the sea folds or faces downwind,
 // fading with a 1.48 s time constant, in a window that follows the camera.
-const FOAM_FRAGMENT=`precision highp float;
-uniform sampler2D uNormalL,uNormalM,uNormalS,uPrevious;uniform vec2 uAnchor,uDelta,uWind;uniform float uDt;
+const FOAM_FRAGMENT=`precision highp float;precision highp sampler2DArray;
+uniform sampler2DArray uCascades;uniform sampler2D uPrevious;uniform vec2 uAnchor,uDelta,uWind;uniform float uDt;
 in vec2 vUv;out vec4 result;
 void main(){vec2 world=(vUv-.5)*400.+uAnchor;
- vec4 a=textureLod(uNormalL,world/1024.+.5,0.),b=textureLod(uNormalM,world/96.+.5,0.),c=textureLod(uNormalS,world/9.+.5,4.5);
+ vec4 a=textureLod(uCascades,vec3(world/1024.+.5,0.),0.),b=textureLod(uCascades,vec3(world/96.+.5,1.),0.),c=textureLod(uCascades,vec3(world/9.+.5,2.),4.5);
  vec2 slope=(a.xz+b.xz+c.xz)*2.-3.;vec3 n=normalize(vec3(slope.x,1.,slope.y));float compression=max(3.-a.a-b.a-c.a,0.);
  float source=.99*smoothstep(.15,.5,compression)+1.10*sqrt(max(dot(n.xz,uWind),0.));
  vec2 previousUV=vUv+uDelta/400.;float inside=step(0.,previousUV.x)*step(previousUV.x,1.)*step(0.,previousUV.y)*step(previousUV.y,1.);
@@ -89,12 +95,12 @@ const RATE=30;
 const LOG=Math.log2(N);
 
 export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
- const neutral=u.noFieldL.value;
+ const neutral=u.noFoam.value,neutralLayers=u.noCascades.value;
  let active=false,gpu:ReturnType<typeof allocate>|undefined,disposed=false,error='',lastTime=NaN,windX=NaN,windZ=NaN,frames=0,passes=0,transforms=0;
  const viewport=new T.Vector4(),scissor=new T.Vector4(),color=new T.Color(),clearFoam=new T.Color(),look=new T.Vector3(),eye=new T.Vector3();
  function release(){
   u.noEnabled.value=0;u.noFoamReady.value=0;
-  u.noFieldL.value=u.noFieldM.value=u.noFieldS.value=u.noNormalL.value=u.noNormalM.value=u.noNormalS.value=u.noFoam.value=neutral;
+  u.noCascades.value=neutralLayers;u.noFoam.value=neutral;
   gpu?.dispose();gpu=undefined;lastTime=NaN;windX=windZ=NaN;passes=0;
  }
  function allocate(){
@@ -109,19 +115,19 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
    const cascades=NAGI_DOMAINS.map(domain=>{
     const initial=own(new T.DataTexture(new Float32Array(N*N*4),N,N,T.RGBAFormat,T.FloatType));
     const frequency=own(new T.DataTexture(new Float32Array(N*N),N,N,T.RedFormat,T.FloatType));
-    const output=own(new T.WebGLRenderTarget(N,N,{type:T.HalfFloatType,count:2,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,generateMipmaps:true,depthBuffer:false,stencilBuffer:false,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())}));
-    return {domain,initial,frequency,original:new Float32Array(N*N*4),snapshots:[target(),target()],output};
+    return {domain,initial,frequency,original:new Float32Array(N*N*4),snapshots:[target(),target()]};
    });
+   const layers=own(new T.WebGLArrayRenderTarget(N,N,NAGI_LAYER_SWELL+1,{type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,generateMipmaps:false,depthBuffer:false,stencilBuffer:false,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())}));
    const foam=[0,1].map(()=>own(new T.WebGLRenderTarget(FOAM_SIZE,FOAM_SIZE,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false})));
    const scene=new T.Scene(),camera=new T.Camera(),quad=new T.Mesh(own(new T.PlaneGeometry(2,2)));
    quad.frustumCulled=false;scene.add(quad);
    const material=(fragmentShader:string,uniforms:Record<string,T.IUniform>)=>own(new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QUAD_VERTEX,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
    const evolve=material(EVOLVE_FRAGMENT,{uInitial:{value:null},uFrequency:{value:null},uTime:{value:0},uSize:{value:N},uLogSize:{value:LOG}});
    const fft=material(FFT_FRAGMENT,{uInput:{value:null},uStage:{value:1},uHorizontal:{value:true},uFinalize:{value:false},uPair:{value:true},uReorderY:{value:false},uLogSize:{value:LOG}});
-   const blend=material(BLEND_FRAGMENT,{uField0:{value:null},uField1:{value:null},uAlpha:{value:0},uChop:{value:NAGI_CHOP},uDomain:{value:0},uSize:{value:N},uWind:{value:u.noWind.value}});
-   const foamPass=material(FOAM_FRAGMENT,{uNormalL:{value:cascades[0].output.textures[1]},uNormalM:{value:cascades[1].output.textures[1]},uNormalS:{value:cascades[2].output.textures[1]},uPrevious:{value:foam[0].texture},uAnchor:{value:u.noFoamAnchor.value},uDelta:{value:new T.Vector2()},uWind:{value:u.noWind.value},uDt:{value:0}});
-   const draw=(mat:T.Material,rt:T.WebGLRenderTarget)=>{
-    quad.material=mat;renderer.setRenderTarget(rt);
+   const blend=material(BLEND_FRAGMENT,{uField0:{value:null},uField1:{value:null},uAlpha:{value:0},uChop:{value:NAGI_CHOP},uDomain:{value:0},uSize:{value:N},uOutput:{value:0},uWind:{value:u.noWind.value}});
+   const foamPass=material(FOAM_FRAGMENT,{uCascades:{value:layers.texture},uPrevious:{value:foam[0].texture},uAnchor:{value:u.noFoamAnchor.value},uDelta:{value:new T.Vector2()},uWind:{value:u.noWind.value},uDt:{value:0}});
+   const draw=(mat:T.Material,rt:T.WebGLRenderTarget,layer=0)=>{
+    quad.material=mat;renderer.setRenderTarget(rt,layer);
     if(!checked.has(rt)){if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('D ocean render target incomplete; C water remains.');checked.add(rt);}
     renderer.render(scene,camera);passes++;
    };
@@ -163,7 +169,13 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
      if(!(time>=firstTime)||time-nextTime>.25){firstTime=time;nextTime=time+step;current=0;transform(firstTime,0);transform(nextTime,1);}
      else if(time>nextTime){firstTime=nextTime;current=1-current;nextTime=Math.max(firstTime+step,time+step*.5);transform(nextTime,1-current);}
      blend.uniforms.uAlpha.value=Math.max(0,Math.min(1,(time-firstTime)/(nextTime-firstTime)));
-     for(const c of cascades){blend.uniforms.uField0.value=c.snapshots[current].texture;blend.uniforms.uField1.value=c.snapshots[1-current].texture;blend.uniforms.uDomain.value=c.domain;draw(blend,c.output);}
+     // Three rebuilds the array's mipmaps after a pass into it: only after the last one.
+     for(let pass=0;pass<=NAGI_LAYER_SWELL;pass++){
+      const c=cascades[pass===NAGI_LAYER_SWELL?0:pass];
+      blend.uniforms.uField0.value=c.snapshots[current].texture;blend.uniforms.uField1.value=c.snapshots[1-current].texture;blend.uniforms.uDomain.value=c.domain;
+      blend.uniforms.uOutput.value=pass===NAGI_LAYER_SWELL?1:0;layers.texture.generateMipmaps=pass===NAGI_LAYER_SWELL;
+      draw(blend,layers,pass);
+     }
     },
     /** One step of the whitecap history, its window `ax`,`az` (snapped to the foam grid). */
     foam(time:number,ax:number,az:number){
@@ -178,7 +190,7 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
      foamPass.uniforms.uPrevious.value=foam[foamRead].texture;(foamPass.uniforms.uDelta.value as T.Vector2).set(dx,dz);foamPass.uniforms.uDt.value=dt;
      draw(foamPass,foam[write]);foamRead=write;return foam[foamRead].texture;
     },
-    cascades,
+    layers,
     dispose(){owned.forEach(v=>v.dispose());},
    };
   }catch(reason){owned.forEach(v=>v.dispose());throw reason;}
@@ -207,15 +219,13 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
     passes=0;gpu??=allocate();
     if(reseed){gpu.seed(qx,qz);windX=qx;windZ=qz;}
     gpu.update(time);
-    const c=gpu.cascades;
-    u.noFieldL.value=c[0].output.textures[0];u.noFieldM.value=c[1].output.textures[0];u.noFieldS.value=c[2].output.textures[0];
-    u.noNormalL.value=c[0].output.textures[1];u.noNormalM.value=c[1].output.textures[1];u.noNormalS.value=c[2].output.textures[1];
+    u.noCascades.value=gpu.layers.texture;
     u.noFoam.value=gpu.foam(time,ax,az);u.noFoamReady.value=1;
     u.noEnabled.value=1;lastTime=time;frames++;
    }catch(reason){release();error=String(reason);console.warn('D ocean unavailable:',reason);}
    finally{renderer.debug.onShaderError=onError;renderer.xr.enabled=xr;renderer.toneMapping=tone;renderer.autoClear=auto;renderer.setRenderTarget(savedTarget,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(color,alpha);}
   },
-  get diagnostics(){return {active,state:error?'fallback':!active?'off':gpu?'ready':'pending',error,frames,passes:gpu?passes:0,transforms,targets:gpu?13:0,textureMiB:gpu?19.8:0};},
-  dispose(){if(disposed)return;disposed=true;release();neutral.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restored);}
+  get diagnostics(){return {active,state:error?'fallback':!active?'off':gpu?'ready':'pending',error,frames,passes:gpu?passes:0,transforms,targets:gpu?11:0,textureMiB:gpu?18.4:0};},
+  dispose(){if(disposed)return;disposed=true;release();neutral.dispose();neutralLayers.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restored);}
  };
 }

@@ -27,12 +27,15 @@ or add `waterModel=d` to the URL.
 
 ## Limits
 
-- C's sea already samples 14 of the 16 fragment texture units, so D's code is compiled only
-  while D is chosen (switching recompiles the water once). It samples four textures on a wave
-  sheet and five on the sea. NAGI's moving of its shortest cascade with the middle one is
-  left out for that reason.
+- Texture units: the water shaders already sample up to 13 of the GPU's 16 (14 with the sun's
+  shadow map, `look=r186`). D's code is compiled only while D is chosen (switching recompiles
+  the water once). It adds one array texture holding every cascade and, on the sea only, the
+  whitecap history, which leaves two units spare with shadows. A first version that used five
+  failed with shadows on and drew no water, only Skeleton Bay's bare sand. If D's water ever
+  cannot run, the game drops back to C's water and the water model status says so.
+  NAGI's moving of its shortest cascade with the middle one is left out for budget.
 - The whitecap history restarts at its average after a camera cut.
 - Not included: NAGI's sky and radiance data, atmosphere, refraction pass, radial grid,
   controls and the whale of the yugo-ibuki/ocean fork.
-- Cost: 3 small passes a frame, 27 at 30 Hz and one 512² foam pass, about 20 MiB of
+- Cost: 4 small passes a frame, 27 at 30 Hz and one 512² foam pass, about 18 MiB of
   textures. Headless timings were too noisy to measure the frame-time difference.

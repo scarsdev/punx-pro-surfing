@@ -77,16 +77,17 @@ test('D simulates only while chosen, snapshots at 30 Hz, reuses paused frames an
  camera.position.set(0,2,0);camera.lookAt(0,0,-30);camera.updateMatrixWorld();
  o.prepare(5,wind,camera);assert.equal(m.state.draws,0);assert.equal(o.diagnostics.targets,0);assert.equal(u.noEnabled.value,0);
  o.setActive(true);o.prepare(5,wind,camera);
- // Two snapshots (3 cascades × evolve + 8 FFT stages) and three blends; the foam history starts cleared.
- assert.equal(m.state.draws,2*3*9+3);assert.equal(u.noEnabled.value,1);assert.ok(m.restored());
- assert.notEqual(u.noFieldL.value,u.noNormalL.value);assert.equal(u.noFoamReady.value,1);
+ // Two snapshots (3 cascades × evolve + 8 FFT stages) and four blends (three normal layers and the swell's
+ // displacement); the foam history starts at its average.
+ assert.equal(m.state.draws,2*3*9+4);assert.equal(u.noEnabled.value,1);assert.ok(m.restored());
+ assert.ok((u.noCascades.value as T.DataArrayTexture).isRenderTargetTexture,'the water reads the simulated layers');assert.equal(u.noFoamReady.value,1);
  assert.ok(Math.abs(u.noWind.value.y-1)<.01,'the light offshore wind leaves the shoreward background sea');
  const paused=m.state.draws;o.prepare(5,wind,camera);assert.equal(m.state.draws,paused);
- o.prepare(5+1/60,wind,camera);assert.equal(m.state.draws,paused+3+1,'between snapshots: blends and one foam step');
- o.prepare(5+1/60+.03,wind,camera);assert.equal(m.state.draws,paused+4+27+3+1);
+ o.prepare(5+1/60,wind,camera);assert.equal(m.state.draws,paused+4+1,'between snapshots: blends and one foam step');
+ o.prepare(5+1/60+.03,wind,camera);assert.equal(m.state.draws,paused+5+27+4+1);
  o.prepare(6,wind,camera,false);assert.equal(u.noEnabled.value,0);
  m.lost=true;const before=m.state.draws;o.prepare(6,wind,camera);assert.equal(m.state.draws,before);m.lost=false;
- o.setActive(false);assert.equal(o.diagnostics.targets,0);assert.equal(m.state.disposed,13);assert.equal(u.noEnabled.value,0);
+ o.setActive(false);assert.equal(o.diagnostics.targets,0);assert.equal(m.state.disposed,11);assert.equal(u.noEnabled.value,0);assert.ok(!(u.noCascades.value as T.DataArrayTexture).isRenderTargetTexture);
  o.setActive(true);m.fail=true;o.prepare(7,wind,camera);assert.equal(o.diagnostics.state,'fallback');assert.equal(u.noEnabled.value,0);assert.ok(m.restored());
  o.dispose();o.dispose();assert.equal(m.state.removed,1);
 });
@@ -113,11 +114,12 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  assert.ok(a.fragmentShader.includes('noSurface(noRest')&&b.fragmentShader.includes('noSurface(noRest'));
  assert.ok(!a.vertexShader.includes('transformed+=d'),'a wave sheet is never displaced by the open sea');
  assert.ok(b.vertexShader.includes('transformed+=d')&&b.vertexShader.includes('noBoundary-p.y'));
- // Texture units: C's sea fragment already samples 14 of 16 (the trial's three among them), a sheet 12.
+ // Texture units: the water already samples up to 14 of 16 (a wave sheet with the sun's shadow map, 13;
+ // the sea 12 without the trial). At 16, a shadow map stopped the water compiling (Skeleton Bay showed bare sand).
  // Samplers the code reads (directly or passed to a helper), not counting their declarations.
- const sampled=(source:string)=>{const body=source.replace(/uniform sampler2D [^;]*;/g,'');return new Set(['noFieldL','noFieldM','noFieldS','noNormalL','noNormalM','noNormalS','noFoam','ooLong','ooMid','ooShort'].filter(n=>new RegExp(`\\b${n}\\b`).test(body)));};
- assert.deepEqual([...sampled(a.fragmentShader)].sort(),['noFoam','noNormalL','noNormalM','noNormalS']);
- assert.deepEqual([...sampled(b.fragmentShader)].sort(),['noFieldL','noFoam','noNormalL','noNormalM','noNormalS'],'the sea drops the trial while D runs');
+ const sampled=(source:string)=>{const body=source.replace(/uniform (highp )?sampler2D(Array)? [^;]*;/g,'');return new Set(['noCascades','noFoam','ooLong','ooMid','ooShort'].filter(n=>new RegExp(`\\b${n}\\b`).test(body)));};
+ assert.deepEqual([...sampled(a.fragmentShader)],['noCascades'],'a wave sheet adds one texture unit');
+ assert.deepEqual([...sampled(b.fragmentShader)].sort(),['noCascades','noFoam'],'the sea adds two, and drops the trial while D runs');
  for(const s of [a,b]){
   assert.ok(!s.fragmentShader.includes('const float PI='),'avoid Three shader macro collisions');
   assert.ok(s.fragmentShader.indexOf('vec2 noMask(')>s.fragmentShader.indexOf('vec2 reefUV('),'reef helpers precede the mask');
@@ -128,5 +130,5 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  programs.set(true);assert.equal(ocean.material.version,versions[1]+1);
  ocean.material.dispose();programs.set(false);assert.equal(ocean.material.version,versions[1]+1,'disposed materials leave the set');
  for(const w of [plain,wave,ocean]){w.material.dispose();w.reef.reefMap.value.dispose();}
- cw.cwSurface.value.dispose();oo.ooLong.value.dispose();no.noFieldL.value.dispose();
+ cw.cwSurface.value.dispose();oo.ooLong.value.dispose();no.noFoam.value.dispose();no.noCascades.value.dispose();
 });
