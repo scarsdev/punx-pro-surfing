@@ -96,22 +96,31 @@ function coverMaps(ctx:FeatureCtx){
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
  const grid=kind.getImageData(0,0,W,H).data;
+ // Where the ground is rock (mapped bare rock, a rocky shore): its own mask, so the terrain gives it the
+ // rock scan's grain (an alpha marker in the paint failed where overlapping strokes add up).
+ const rockC=document.createElement('canvas');rockC.width=W;rockC.height=H;const rockG=rockC.getContext('2d',{willReadFrequently:true})!;
+ rockG.fillStyle='#000';rockG.fillRect(0,0,W,H);
+ for(const [p,k] of areas)if(k==='rock'){path(rockG,p,true);rockG.fillStyle='#fff';rockG.fill();}
+ const rockImg=rockG.getImageData(0,0,W,H),rm=rockImg.data;
  // A rocky shore (Waimea's point): weathered lava over the shore zone of an area, from the tide line up
  // to R.top, wherever no beach is mapped (fading out over the top 1.5 m).
  if(P.rockShore){const R=P.rockShore,X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
   Z0=Math.max(0,Math.floor((R.area.z[0]-COVER.z0)/COVER.res)),Z1=Math.min(H,Math.ceil((R.area.z[1]-COVER.z0)/COVER.res));
   if(X1>X0&&Z1>Z0){const img=paint.getImageData(X0,Z0,X1-X0,Z1-Z0),d=img.data,rc=[R.color>>16&255,R.color>>8&255,R.color&255];
-   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(k===KIND.beach||k===KIND.sand)continue;
+   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand))continue;
     const y=sampleHeight(ctx.data,COVER.x0+(i+.5)*COVER.res,COVER.z0+(j+.5)*COVER.res);if(y< -3||y>R.top)continue;
     const f=Math.min(1,(R.top-y)/1.5)*R.alpha,o=((j-Z0)*(X1-X0)+(i-X0))*4,a=d[o+3]/255,na=f+a*(1-f);
     // Blotched: rock faces, cracks and wet hollows (a flat fill read as mud).
     const hsh=(u:number,v:number)=>{const t=Math.sin(u*127.1+v*311.7)*43758.5453;return t-Math.floor(t);},blot=.55+.75*hsh(i>>2,j>>2)*.6+.4*hsh(i,j);
-    for(let c=0;c<3;c++)d[o+c]=(Math.min(255,rc[c]*blot)*f+d[o+c]*a*(1-f))/Math.max(na,1e-3);d[o+3]=na*255;}
+    for(let c=0;c<3;c++)d[o+c]=(Math.min(255,rc[c]*blot)*f+d[o+c]*a*(1-f))/Math.max(na,1e-3);d[o+3]=na*255;
+    const q=(j*W+i)*4;rm[q]=Math.max(rm[q],Math.round(f*255));}
    paint.putImageData(img,X0,Z0);}}
+ rockG.putImageData(rockImg,0,0);
+ const rockTex=new THREE.CanvasTexture(rockC);rockTex.flipY=false;rockTex.generateMipmaps=true;rockTex.minFilter=THREE.LinearMipmapLinearFilter;ctx.textures.push(rockTex);
  const tex=new THREE.CanvasTexture(paintC);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.anisotropy=8;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
  ctx.textures.push(tex);
  const kindAt=(x:number,z:number):Kind=>{const X=Math.floor((x-COVER.x0)/COVER.res),Z=Math.floor((z-COVER.z0)/COVER.res);if(X<0||Z<0||X>=W||Z>=H)return 'none';return CODE_TO_KIND.get(grid[(Z*W+X)*4] as number)??'none';};
- return {tex,kindAt,paint};
+ return {tex,kindAt,paint,rockTex};
 }
 
 interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:number}
@@ -139,7 +148,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const P=FEATURE_PROFILES[ctx.profile];
  // The shoreline the layout is placed by: the game's straight line, or the real waterline in the heights.
  const line=(x:number)=>ctx.shore[0]+ctx.shore[1]*x,shoreZ=P.waterline?realWaterline(h,line):line;
- const {tex,kindAt,paint}=coverMaps(ctx);
+ const {tex,kindAt,paint,rockTex}=coverMaps(ctx);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -382,10 +391,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(let i=0;i<B.count*(B.area?40:6)&&list.length<B.count;i++){
    // Along the waterline in a band, or (area) anywhere in the shore zone of an area off the mapped beaches.
    const A=B.area,x=A?A.x[0]+br()*(A.x[1]-A.x[0]):B.x[0]+br()*(B.x[1]-B.x[0]),z=A?A.z[0]+br()*(A.z[1]-A.z[0]):shoreZ(x)+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);
-   if(y< -1.2||y>(A?(B.kinds?6:2.4):ctx.sandTop))continue;if(A&&['beach','sand','building','road'].includes(kindAt(x,z)))continue;
+   if(y< -1.2||y>(A?(B.top??(B.kinds?6:2.4)):ctx.sandTop))continue;if(A&&(B.onBeach?['building','road']:['beach','sand','building','road']).includes(kindAt(x,z)))continue;
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
-   list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
+   list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
   if(bm)list.forEach((e,i)=>bm.setColorAt(i,col.setRGB(e.a[0]/.077,e.a[1]/.048,e.a[2]/.028)));}
  // Lifeguard tower on the beach in front of the peak.
@@ -471,5 +480,5 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    L.mesh.count=k;L.mesh.visible=k>0;L.any=k>0;L.mesh.instanceMatrix.needsUpdate=true;L.mesh.instanceColor!.needsUpdate=true;L.cards.set(far);
   }
  };
- return {group,coverTexture:tex,update,lod};
+ return {group,coverTexture:tex,rockTexture:rockTex,update,lod};
 }

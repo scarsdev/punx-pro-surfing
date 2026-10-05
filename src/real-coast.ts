@@ -412,7 +412,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
   // Land-cover paint from OpenStreetMap (roads, beaches, lawns...); transparent until loaded.
   tCob:{value:look.cobbles&&style==='real'?tex(look.cobbles.tex):blankCover as THREE.Texture},tCobNH:{value:look.cobbles&&style==='real'?linear(tex(look.cobbles.tex+'_nh')):blankCover as THREE.Texture},
   cobble:{value:new THREE.Vector4(look.cobbles&&style==='real'?1:0,look.cobbles?.scale??1,look.cobbles?.top??0,0)},cobTint:{value:new THREE.Color(look.cobbles?.tint??0xffffff)},
-  tCover:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)}};
+  tCover:{value:blankCover as THREE.Texture},tRockMask:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)}};
  const shoreLook:ShoreLook={...DEFAULT_SHORE,...look.shore},shore=shoreUniforms(shoreLook);
  if(ground instanceof THREE.MeshToonMaterial){
   // Toon terrain: flat painted colours by height and slope (vertex colours) under the cover paint.
@@ -424,10 +424,10 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
     diffuseColor.rgb=mix(diffuseColor.rgb,cover.rgb,cover.a);`).replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.)),0.,.9));\n#include <fog_fragment>');};
   ground.customProgramCacheKey=()=>`real-coast-toon-terrain-${id}`;
   arcadeToonPatch(ground);
- } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v4-${id}`,shader=>{
+ } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v8-${id}`,shader=>{
   Object.assign(shader.uniforms,splat,shore);
   shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;rcVX=normalMatrix*vec3(1,0,0);rcVY=normalMatrix*vec3(0,1,0);rcVZ=normalMatrix*vec3(0,0,1);');
-  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tCob,tCobNH;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
+  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tRockMask,tCob,tCobNH;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
 float rcCobW;vec2 rcCobUv;vec3 rcCobN;
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
@@ -474,7 +474,15 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  float sandW=(1.-smoothstep(look.x-.15,look.x+.3+m2*.6,rcP.y))*(1.-smoothstep(.22,.4,slope)); // a crisp vegetation line
  vec3 albedo=mix(mix(land,rock,rockW),sand,sandW);
  vec2 cuv=(rcP.xz-coverRect.xy)/coverRect.zw;vec4 cover=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tCover,cuv):vec4(0.);
- albedo=mix(albedo,cover.rgb*(.9+.2*m2),cover.a);
+ vec3 coverC=cover.rgb*(.9+.2*m2);
+ // Painted rock (a rock shore, mapped bare rock: the rock mask) takes the rock scan's grain over its colour.
+ float rockPaint=all(greaterThan(cuv,vec2(0.)))&&all(lessThan(cuv,vec2(1.)))?texture2D(tRockMask,cuv).r:0.;
+ { // The scan's light and shade at two scales, against its own average (its tint divides out), strongly:
+   // ledges, cracks and pools in a reef shelf, not a smear of colour.
+   vec3 rA=texture2D(tRock,rcP.xz/5.).rgb,rB=texture2D(tRock,rcP.xz/1.7+.37).rgb,rM=textureLod(tRock,rcP.xz/5.,9.).rgb;
+   float g=dot(rA*.6+rB*.4,vec3(.333))/max(dot(rM,vec3(.333)),.02);
+   coverC=mix(coverC,cover.rgb*clamp(.25+.85*g*g,.2,2.),rockPaint);}
+ albedo=mix(albedo,coverC,cover.a);
  diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55*(1.-.9*sandW),.45,1.35); // ridge light, gully shade (sand is smooth: the beach profile's creases would show as dots)
 `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most\n roughnessFactor=mix(roughnessFactor,mix(.62,.18,max(rcGloss,rcWet-.55)),rcCobW);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -599,11 +607,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
    const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:realShore(data.meta),haze,geometries,materials,textures,sandTop:look.sandTop,impostors});
-   tileInstances(f.group);splat.tCover.value=f.coverTexture;root.add(f.group);featureUpdate=f.update;featureLod=f.lod;
+   tileInstances(f.group);splat.tCover.value=f.coverTexture;splat.tRockMask.value=f.rockTexture;root.add(f.group);featureUpdate=f.update;featureLod=f.lod;
   }
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
-   const fp=look.features?FEATURE_PROFILES[look.features]:undefined,rocky=fp?.rockShore?.area;
+   const fp=look.features?FEATURE_PROFILES[look.features]:undefined,rocky=fp?.rockShore?.keepWater?undefined:fp?.rockShore?.area;
    // (A rocky shore takes no swash sheet or shore break: the waves break on its boulders.)
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup,!!fp?.waterline).map(c=>c&&rocky&&c.x>rocky.x[0]&&c.x<rocky.x[1]&&c.z>rocky.z[0]&&c.z<rocky.z[1]?undefined:c);
    const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false){shallowsMesh=buildShallows(data,cols,look.shallows);shallowsMesh.visible=shallowsOn;water.push(shallowsMesh);}
