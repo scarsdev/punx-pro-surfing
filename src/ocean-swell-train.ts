@@ -20,7 +20,10 @@ export function swellPeriod(s:WaveSettings){
  * wave (they have not shoaled yet), but clearly more than a lake. */
 export const swellHeight=(s:WaveSettings)=>Math.min(2,Math.max(.35,s.height*.3));
 
-export interface SwellTrainFrame {crestZ:number;spacing:number;height:number;edge:number;riderX:number;riderZ:number}
+export interface SwellTrainFrame {crestZ:number;spacing:number;height:number;edge:number;riderX:number;riderZ:number;
+ /** Where a line is drawn as a breaking wave instead (lineup-waves.ts): centre z, half-width, weight (0..1)
+  * triples. The line makes way there as the wave stands up out of it. */
+ quiet?:readonly number[]}
 /** Per-frame constants. `crestZ`: where the set's lead crest is (the ridden
  * wave while it runs; see createSwellClock). `edge`: the wave mesh's seaward z. */
 export function swellTrainFrame(crestZ:number,s:WaveSettings,edge:number,rider?:{x:number;z:number}):SwellTrainFrame{
@@ -51,6 +54,7 @@ export function swellTrain(x:number,z:number,f:SwellTrainFrame){
  // fade out before the stretched horizon rows.
  let envelope=smooth(6,56,behind)*(1-smooth(520,700,behind));
  if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(10,28,d);}
+ if(f.quiet)for(let i=0;i+2<f.quiet.length;i+=3)envelope*=1-f.quiet[i+2]*(1-smooth(f.quiet[i+1],f.quiet[i+1]+30,Math.abs(z-f.quiet[i])));
  if(envelope<=0)return 0;
  // Line k sits k spacings behind the ridden crest. Each line bends and swells
  // along its length a little differently, so the set is not a ruled pattern.

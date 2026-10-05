@@ -48,6 +48,7 @@ import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile} from './
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
+import {createLineupWaves} from './lineup-waves';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -700,6 +701,8 @@ const arcadeCrest=createArcadeCrest();
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
 const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms);waveWorld.add(hiddenVisual.root);
 breakEnvironment.bind(hiddenVisual.water.reef);
+// A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
+const lineupWaves=createLineupWaves(lighting,clearwaterUniforms);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.trail]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
@@ -2626,6 +2629,9 @@ function updateWave(updateRider=true){
  setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
+ {const lineupStart=performance.now();
+  lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:water.transmission,thickness:settings.thickness,show:!rideFinish.active&&!studioWorld});
+  profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
  const hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
@@ -2761,6 +2767,7 @@ function updateSeaSurface(advancing:boolean){
  const oceanStart=performance.now();
  const swellDt=advancing?Math.min(.1,Math.max(0,(oceanStart-swellStamp)/1000)):0;swellStamp=oceanStart;
  const swellFrame=lastSwellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
+ swellFrame.quiet=lineupWaves.quiet; // (the lines make way where the set's waves stand up)
  {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);
   // A heavy reef drains its trough below the sea sheet's level: sink the sea under it.
   if(!rideFinish.active)lowerSeaUnderReefDraw(a,OCEAN_GRID,OCEAN_GRID,ocean.position.y,time,settings,crestX(0),crestX(nx));}

@@ -62,3 +62,13 @@ test('only a blown takeoff earns the next wave of the set, not a finished ride',
  assert(!takeoffStuffed('riding','Wipeout',TAKEOFF_GRACE_SECONDS+5),'a real ride that ended');
  assert(!takeoffStuffed('paddling','',0),'still paddling, nothing failed');
 });
+test('a line makes way where a wave of the set stands up out of it, and only there',()=>{
+ const f=swellTrainFrame(waveLifecycle(30,s).z,s,-100),line=f.crestZ-2*f.spacing,peak=(q:typeof f)=>{let hi=-Infinity;for(let z=line-20;z<=line+20;z+=.5)hi=Math.max(hi,swellTrain(0,z,q));return hi;};
+ const other=(q:typeof f)=>{let hi=-Infinity;for(let z=line-f.spacing-20;z<=line-f.spacing+20;z+=.5)hi=Math.max(hi,swellTrain(0,z,q));return hi;};
+ assert(peak(f)>.4,String(peak(f)));
+ const gone={...f,quiet:[line,40,1]},half={...f,quiet:[line,40,.5]};
+ assert(Math.abs(peak(gone))<1e-9,String(peak(gone)));
+ assert(Math.abs(peak(half)-peak(f)/2)<.02,`${peak(half)} vs ${peak(f)}`);
+ // The next line out is untouched.
+ assert(Math.abs(other(gone)-other(f))<1e-9);
+});
