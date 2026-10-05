@@ -30,6 +30,7 @@ he lay flat along it, arms out like wings.
 
   python frontside_snap_release.py out.json          the move (1.05 s)
   python frontside_snap_release.py out.json slide    the drop pose (held; unused by the game now)
+  python frontside_snap_release.py out.json reo      the frontside re-entry (0.88 s)
 """
 import sys,json,math
 import numpy as np
@@ -62,7 +63,18 @@ SNAP=[
 ]
 # The drop's pose, held (the old released-tail hold clip; kept so the asset stays complete).
 SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
-KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else SNAP
+# The frontside re-entry (no Triangle): the same climb, hit and hang (to 0.33
+# s), then no tail release: the board comes round only to straight down the
+# face as he drops hard (folded deep to absorb it, arms coming down and
+# forward, weight over the front foot), then rising out of it ready for the
+# next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
+REO=SNAP[:6]+[
+ (0.48,[-.70, .58, .42],[ .02,.36,.15],[18,18], 25,[ .25, .05, .10],[-.25,-.40, .20],.6),
+ (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
+ (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
+]
+mode=sys.argv[2] if len(sys.argv)>2 else ''
+KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else SNAP
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:

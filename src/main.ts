@@ -989,7 +989,7 @@ entryZonePicker.addEventListener('keydown',event=>{
 const centreRail=document.createElement('button');centreRail.textContent='Release rail';centreRail.id='surfer-release';
 document.getElementById('surfer-rail')!.parentElement!.after(centreRail);
 centreRail.addEventListener('click',()=>{carvingTest=false;(document.getElementById('surfer-rail') as HTMLInputElement).value='0';rideKeys.clear();(document.activeElement as HTMLElement)?.blur();});
-const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power · Circle/E: tail flair · turn at the lip, balance with stick left/right or A/D, release to re-enter · Cross/Shift: compress.';centreRail.after(rideHint);
+const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power · Circle/E: cutback on the face; at the lip, tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: frontside snap to tail release (just turning into the lip: re-entry) · Cross/Shift: compress.';centreRail.after(rideHint);
 const contactControls=document.createElement('details');contactControls.innerHTML='<summary>Static contact inspection</summary>';
 while(rideControls.nextSibling)contactControls.append(rideControls.nextSibling);
 // Keep model selection visible, outside the advanced contact controls.
@@ -1377,7 +1377,7 @@ function updateBoostFeedback(dt:number){
 const previousRider=new THREE.Vector3();let followReady=false;
 const gamepad=createSurfGamepad();let padInput=gamepad.read([]),padSteering=false;
 const padPanel=document.createElement('div');
-padPanel.innerHTML='<small>PS5 / DualSense: stick ←/→ rails; ↑/↓ front/back foot. □ power turn · × compress (R2 also works) · ○ tail flair · △ signature · Options pause. R1 / keyboard B: hold boost in V3. Keyboard: Q power, E tail flair, Shift compress. V4 aerials: hold Cross / Shift up the face; release at the lip for extra pop, or keep holding for a basic air; use L1/R1 to spin in air; release to align. Air grabs: hold Circle + left stick / D-pad (keyboard E + arrows). Circle alone: Indy. Release steering for the magnetic lip catch.</small><pre id="surfer-pad-status">Press a controller button with this page focused.</pre>';
+padPanel.innerHTML='<small>PS5 / DualSense: stick ←/→ rails; ↑/↓ front/back foot. □ power turn · × compress (R2 also works) · ○ cutback on the face (tail flair at the lip) · △ frontside snap to tail release at the lip (signature in the air) · Options pause. R1 / keyboard B: hold boost in V3. Keyboard: Q power, E cutback / tail flair, T snap to tail release, Shift compress. V4 aerials: hold Cross / Shift up the face; release at the lip for extra pop, or keep holding for a basic air; use L1/R1 to spin in air; release to align. Air grabs: hold Circle + left stick / D-pad (keyboard E + arrows). Circle alone: Indy. Release steering for the magnetic lip catch.</small><pre id="surfer-pad-status">Press a controller button with this page focused.</pre>';
 padPanel.querySelector('small')!.textContent=padPanel.querySelector('small')!.textContent!.replace('↑/↓ front/back foot','↑ trim / ↓ tail stall').replace('R1 / keyboard B','L3 (left-stick click) / keyboard B')+' Hold D-pad Down or pull the left stick back to press the tail down and stall immediately, even while crouching or grabbing. Push Up / forward inside the barrel to drive toward the exit. Release Down to recover speed. L1 / F: left wall. R1 / G: right wall. Hold both to open both arms; only wet fingers brake. Left/right follows travel, regardless of stance. Barrel controls require Momentum mode. L2 + R2 together: catch next wave (release both to rearm). Keyboard R: next wave.';
 rideControls.prepend(padPanel);
 const classicPadGuide=padPanel.querySelector('small')!.textContent!,classicRideHint=rideHint.textContent!;
@@ -1588,14 +1588,25 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
  /** Send the rider up the face near 12 o'clock and flick into the top turn at
   * the lip: a backside reo on a backside wave, a frontside snap to tail release
-  * on a frontside one; push = seconds to hold the push (0: just the flick). */
- reo(push=0){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+  * on a frontside one (with `triangle` held, the snap to tail release); push =
+  * seconds to hold the push (0: just the flick). */
+ /** Out on the face going along the line, press Circle: a cutback (dev). */
+ cutback(fromFoam?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=.25,v=Math.max(11,m.speed);
+  // Optionally this far (m) down the line from the breaking part, so the rebound has foam to hit.
+  if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
-  Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false};return true;},
+  Object.assign(m,{u:.222,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devCutback=true;return true;},
+ /** Ride natural or goofy (dev): frontside or backside on this wave. */
+ setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
+ reo(push=0,triangle=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+  Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
+  Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false,triangle};return true;},
 };
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean}|undefined;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean}|undefined,devCutback=false;
+/** Seconds a Circle press stays good for a cutback. */
+const MOVE_BUTTON_BUFFER=.3;let circleWasHeld=false;
 /** The snap to tail release's hit: a freeze-frame the instant the snap is
  * thrown (real seconds, and the time scale held through it), then straight back
  * to full speed. A long slow-motion made the move float, like a weak slide. */
@@ -1657,6 +1668,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  // The tail flair's balance slide steers unhanded; the reo's tailslide is an ordinary push.
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
+ if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle')devCutback=false;}
  if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
   // Flicked about where the player does (their recorded snaps start ~u .23, the clip's at ~.78 of the face).
   if(!devReo.started){rail=m.u>=.233?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
@@ -1700,6 +1712,14 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // rail by themselves; Circle/E holds it through the exit. Ordinary turn grabs
   // stay off (Circle is the lip extension).
   m.backside=surferStanceSign(stance,handedness)===1;
+  // Move buttons: Triangle at the lip is the snap to tail release (not while
+  // Cross loads an air: Triangle + direction is a signature air there); a
+  // Circle press on the face is a cutback, held good a moment so a press just
+  // before the face qualifies still counts.
+  const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
+  const circleNow=!scripted&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
+  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
   m.pigdog=wantsPigdog(m.pigdog,{requested:pigdogRequest,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
   const selection=stepGrabRail(grabRail,m.grab,m.pigdog?pigdogRequest:0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
@@ -2856,7 +2876,8 @@ function frame(now:number){
  // and savoured, easing in fast and back out gently (off with reduced motion).
  // The reo's and snap to tail release's accent is only the impact: the drop
  // or the tail release runs at full speed.
- const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):undefined:undefined;
+ // A cutback is a carve: no impact accent (slow motion or jolt).
+ const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='cutback'?0:undefined:undefined;
  const releaseMove=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='release'&&tailFlairActive(surfMotion.tailFlair);
  const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
  snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));

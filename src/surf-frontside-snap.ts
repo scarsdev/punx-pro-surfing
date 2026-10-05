@@ -58,6 +58,12 @@ export const SNAP_RELEASE={
  push:.5,
  /** The fins grab: seconds to drive off, holding the line the board points (back at the pocket). */
  regrab:.35,
+ /** Without Triangle, the frontside re-entry: the same climb, hit and hang,
+  * then no tail release: the board comes round only to straight down the
+  * face (this far toward the line, rad) in `drop` s, the spin dying as it goes
+  * (no more rotation once off the lip: the backside reo's rule), falling hard
+  * (m/s), then `regrab` s driving off down the face, ready for the next move. */
+ reo:{drop:.3,exitLine:.3,regrab:.25,fallSpeed:8},
  /** Speeds (m/s): along the line hung at the crest; falling from the crest
   * (the clip: ~6, a fifth of the face in .13 s); at least exitSpeed riding out. */
  hangSpeed:.3,fallSpeed:6,exitSpeed:11,
@@ -104,15 +110,19 @@ export const snapReleaseU=(x:number,time:number,s:WaveSettings,from:number)=>reo
 export const SNAP_RELEASE_PIVOT=SNAP_RELEASE.snap+SNAP_RELEASE.hang;
 /** The drop's length with this much push held (0-1). */
 const dropTime=(push:number)=>SNAP_RELEASE.drop+SNAP_RELEASE.holdMax*clamp(push,0,1);
+/** The drop's length for this move: the re-entry's own, or the release's with its push. */
+const dropTimeOf=(f:TailFlairState)=>f.release===false?SNAP_RELEASE.reo.drop:dropTime(f.pushMax??0);
+/** The drive off's length for this move. */
+const regrabOf=(f:TailFlairState)=>f.release===false?SNAP_RELEASE.reo.regrab:SNAP_RELEASE.regrab;
 
 /** Start it (the caller has checked the approach: frontside, steep, steering into the top turn). */
-export function startSnapRelease(m:DynamicRide,fresh:TailFlairState){
+export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true){
  // The swing to along the crest (heading 0), at least a little.
  const sweep=Math.max(.3,angle(m.heading));
  // The step may have carried the climb past the crest line this frame.
  m.u=Math.min(m.u,.28);
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,
-  exitHeading:-Math.PI/2-SNAP_RELEASE.extraFlick,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
+  release,exitHeading:release?-Math.PI/2-SNAP_RELEASE.extraFlick:-Math.PI/2+SNAP_RELEASE.reo.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -121,18 +131,20 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState){
  * and the hang at the crest, the drop as the board comes on round, then the
  * fins grabbing and driving off. A held push stretches the drop. */
 export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
+/** The FrontsideReo clip timeline (s): the same hit and hang, the drop back down the face, the drive off. */
+export const FRONTSIDE_REO_CLIP={pivot:.33,drop:.3,regrab:.25};
 export function snapReleaseClip(f:TailFlairState){
- const C=SNAP_RELEASE_CLIP;
+ const C=f.release===false?FRONTSIDE_REO_CLIP:SNAP_RELEASE_CLIP;
  if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/SNAP_RELEASE_PIVOT,0,1),slide:0};
- if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTime(f.pushMax??0),0,1),slide:0};
- const r=f.phase==='reentry'?clamp(f.time/SNAP_RELEASE.regrab,0,1):1;
+ if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTimeOf(f),0,1),slide:0};
+ const r=f.phase==='reentry'?clamp(f.time/regrabOf(f),0,1):1;
  return {time:C.pivot+C.drop+C.regrab*r,slide:0};
 }
 /** Seconds since the hit (the snap thrown round to along the crest), or -1 before it. */
 export function snapReleaseSinceHit(f:TailFlairState){
  if(f.phase==='pivot')return f.time>=SNAP_RELEASE.snap?f.time-SNAP_RELEASE.snap:-1;
  if(f.phase==='slide')return SNAP_RELEASE.hang+f.slideTime;
- if(f.phase==='reentry')return SNAP_RELEASE.hang+dropTime(f.pushMax??0)+f.time;
+ if(f.phase==='reentry')return SNAP_RELEASE.hang+dropTimeOf(f)+f.time;
  return -1;
 }
 /** 0-1 impact (camera jolt): a hard kick the instant the snap is thrown, gone in a quarter second. */
@@ -163,8 +175,9 @@ export function snapReleaseFan(f:TailFlairState){
  if(t<0)return f.phase==='pivot'?q*1.1*smooth((f.time/SNAP_RELEASE.snap-.05)/.4):0;
  const burst=1+P.burst*Math.exp(-t/P.burstTime);
  if(f.phase==='pivot')return q*burst;
- if(f.phase==='slide')return q*burst*(1-.3*smooth(f.slideTime/dropTime(f.pushMax??0)));
- if(f.phase==='reentry')return q*.7*(1-smooth(f.time/SNAP_RELEASE.regrab/.5));
+ // The re-entry's tail never lets go: the throw dies as it drops.
+ if(f.phase==='slide')return q*burst*(1-(f.release===false?.7:.3)*smooth(f.slideTime/dropTimeOf(f)));
+ if(f.phase==='reentry')return q*(f.release===false?.35:.7)*(1-smooth(f.time/regrabOf(f)/.5));
  return 0;
 }
 /** Heel-rail roll (rad; the top-turn rail): loaded and buried through the
@@ -179,7 +192,7 @@ export function snapReleaseRail(f:TailFlairState){
   return S.railLoad+(S.railHang-S.railLoad)*smooth((f.time-S.snap)/S.hang);
  }
  if(f.phase==='slide')return S.railLoose+(S.railHang-S.railLoose)*(1-smooth(f.slideTime/.08));
- return S.railLoose*(1-smooth(f.time/S.regrab/.4));
+ return S.railLoose*(1-smooth(f.time/regrabOf(f)/.4));
 }
 /** 0-1 how far the deck turns from the face toward world up (lipMoveFrame's
  * `stand`): in as the snap comes round to the crest, held hung there, out as
@@ -187,7 +200,7 @@ export function snapReleaseRail(f:TailFlairState){
 export function snapReleaseStand(f:TailFlairState){
  const S=SNAP_RELEASE;
  if(f.phase==='pivot')return S.stand*smooth(f.time/S.snap/.8);
- if(f.phase==='slide')return S.stand*(1-smooth(f.slideTime/dropTime(f.pushMax??0)/.55));
+ if(f.phase==='slide')return S.stand*(1-smooth(f.slideTime/dropTimeOf(f)/.55));
  return 0;
 }
 /** 0-1 how far the board lies over at the lip itself through the snap. */
@@ -200,7 +213,7 @@ export function snapReleaseTop(f:TailFlairState){
 export function snapReleaseFrameWeight(f:TailFlairState){
  if(f.phase==='pivot')return smooth(f.time/.06);
  if(f.phase==='slide')return 1;
- if(f.phase==='reentry')return 1-smooth((f.time/SNAP_RELEASE.regrab-.6)/.4);
+ if(f.phase==='reentry')return 1-smooth((f.time/regrabOf(f)-.6)/.4);
  return 0;
 }
 
@@ -242,6 +255,18 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    // How far round the loose tail goes: further with the push held.
    f.spin=S.extraFlick+(S.extraMax-S.extraFlick)*clamp(f.pushMax??0,0,1);
   }
+ }else if(f.phase==='slide'&&f.release===false){
+  f.slideTime+=dt;f.controlSum+=dt;
+  // The frontside re-entry: no tail release. Off the crest the board comes
+  // round only to straight down the face, the spin dying as it goes, and he
+  // drops hard back down it.
+  const R=S.reo,p=clamp(f.slideTime/R.drop,0,1),end=-Math.PI/2+R.exitLine,span=end+S.hangTurn;
+  const raw=-S.hangTurn+span*hermite(p,clamp(hangRate*R.drop/Math.abs(span),0,3),0);
+  m.heading=angle(raw);f.extra=0;
+  m.u=hungU+(dropU-hungU)*Math.pow(p,1.3);
+  const v=1+(R.fallSpeed-1)*smooth(p);along=v*Math.cos(raw);across=v*Math.sin(raw);
+  f.weight=1;
+  if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='slide'){
   f.slideTime+=dt;f.controlSum+=dt;
   // The tail lets go and spins on round fast (the clip's quickest rotation),
@@ -261,11 +286,11 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  }else if(f.phase==='reentry'){
   // The fins bite and he rides out the way the board points, back across the
   // face toward the pocket, picking up his speed.
-  const r=clamp(f.time/S.regrab,0,1);
+  const r=clamp(f.time/regrabOf(f),0,1);
   m.heading=angle(f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);
   const v=f.entrySpeed+(Math.max(S.exitSpeed,(f.startSpeed??0)*.85)-f.entrySpeed)*Math.pow(r,1.1);
-  along=v*Math.cos(m.heading)+S.skid*.1*(1-smooth(r/.3));across=v*Math.sin(m.heading);
+  along=v*Math.cos(m.heading)+(f.release===false?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(m.heading);
   f.weight=f.returnWeight*(1-smooth(r/.5));
   if(r>=1){f.phase='landed';f.weight=0;m.heading=angle(f.exitHeading);}
  }
@@ -273,7 +298,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  if(m.lipCarve.active)resetLipCarve(m.lipCarve);
  m.velocityAlong=along;m.velocityAcross=across;m.speed=Math.hypot(along,across);m.course=Math.atan2(across,along);
  const c=faceContact(m.x,m.u,time,s);m.x+=c.along.x*m.velocityAlong*dt;
- const set=f.phase==='reentry'?smooth(clamp(f.time/S.regrab,0,1)):f.phase==='landed'?1:0;
+ const set=f.phase==='reentry'?smooth(clamp(f.time/regrabOf(f),0,1)):f.phase==='landed'?1:0;
  // The heel rail (the top-turn rail, negative bank) loaded through the snap,
  // let go as the tail breaks free, then rolled level as the fins grab.
  m.bank=f.phase==='pivot'?-.6:f.phase==='slide'?-.12:-.12*(1-set)+.05*set;
@@ -282,7 +307,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  m.compression=f.phase==='pivot'?.75+.2*smooth(f.time/SNAP_RELEASE_PIVOT):f.phase==='slide'?.95:.95-.2*set;
  // The back foot throws the snap; through the drop and the drive off the
  // weight goes onto the front foot.
- m.rearLoad=f.phase==='pivot'?.85-.15*smooth((f.time-S.snap)/S.hang):f.phase==='slide'?.7-.4*smooth(f.slideTime/dropTime(f.pushMax??0)):.3+.2*set;
+ m.rearLoad=f.phase==='pivot'?.85-.15*smooth((f.time-S.snap)/S.hang):f.phase==='slide'?.7-.4*smooth(f.slideTime/dropTimeOf(f)):.3+.2*set;
  m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=f.phase==='landed'?0:angle(m.heading-before)/dt;
  m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';

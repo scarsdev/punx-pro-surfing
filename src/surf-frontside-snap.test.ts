@@ -10,14 +10,15 @@ import {createSurfScoring} from './surf-scoring';
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** Climb steeply toward the lip, frontside, and steer by `steer(m)` (rail, + into the face). */
-function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean}={}){
+/** With `triangle` held it is the snap to tail release; without it, the frontside re-entry. */
+function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean}={}){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
   Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});
   const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
-   stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
+   m.triangle=o.triangle??true;stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
    if(f.mode==='release'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
     r.peak=f.peakU??NaN;
@@ -38,6 +39,10 @@ test('frontside, near vertical just under the lip, a flick into the top turn is 
  assert.ok(r.headings[0].u<.262,'just under the lip, not up in it');
  const back=ride(flick,{backside:true});
  assert.notEqual(back.m.tailFlair.mode,'release','backside it is the reo');
+ // Triangle at the lip is the trigger on its own: no steer needed.
+ const pressed=ride(()=>0,{triangle:true});
+ assert.ok(!Number.isNaN(pressed.start)&&pressed.m.tailFlair.release===true,'Triangle alone at the lip throws the snap to tail release');
+ assert.ok(Number.isNaN(ride(()=>0,{triangle:false}).start),'no button and no steer: no lip move');
 });
 
 // The board's path tracked off the player's clip (surf-frontside-snap.ts SNAP_RELEASE).
@@ -81,6 +86,22 @@ test('the fall follows the clip in shares of the face height, whatever the wave'
   assert.ok(faceContact(x,top,t,s).normal.y>=SNAP_RELEASE.overhang-1e-9,'the top is not on the curling lip');
   path.forEach((u,i)=>assert.ok(Math.abs(h(top)-h(u)-SNAP_RELEASE.fall[i])<.04,`x ${x}: ${SNAP_RELEASE.fall[i]} of the face below the top (${(h(top)-h(u)).toFixed(2)})`));
  }
+});
+
+test('without Triangle the same lip hit is the frontside re-entry: straight back down the face, ready to link',()=>{
+ const r=ride(flick,{triangle:false}),hs=r.headings.filter(h=>h.phase!=='landed');
+ assert.ok(!Number.isNaN(r.start),'it starts');assert.equal(r.landed?.reason,'');
+ const hit=hs.find(h=>h.age>=SNAP_RELEASE.snap)!;
+ assert.ok(Math.abs(hit.u-r.peak)<.004&&Math.abs(hit.heading)<.12,'the same hit: up at the top of the face, along the crest');
+ const raw=unwrap(r.headings);for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'the top-turn way only');
+ const lowest=Math.min(...raw);
+ assert.ok(lowest>=-Math.PI/2+SNAP_RELEASE.reo.exitLine-.02,`no tail release past straight down (${lowest.toFixed(2)})`);
+ const drop=r.headings.filter(h=>h.phase==='reentry');
+ assert.ok(drop.every(h=>Math.abs(wrap(h.heading-drop[0].heading))<.02),'no more rotation once off the lip');
+ assert.ok(r.landed!.across<0&&r.landed!.along>0,`drives off down the face toward the line (${r.landed!.heading.toFixed(2)})`);
+ assert.ok(r.landed!.speed>10,`with speed to link the next move (${r.landed!.speed.toFixed(1)} m/s)`);
+ assert.ok(r.names.includes('Frontside re-entry'));
+ assert.ok(!r.names.includes('Frontside snap to tail release'));
 });
 
 test('the trick feed names the release',()=>{
