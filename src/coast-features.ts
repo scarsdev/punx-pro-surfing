@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,type RealCoastHeights} from './real-coast';
+import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,polylineDistance,type RealCoastHeights} from './real-coast';
 import {LANDMARKS,LANDMARK_CLEAR,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
@@ -180,6 +180,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
  // (The mapped rock built as strata, which the scanned boulders keep off.)
  const strataPolys=P.strata?.length?ctx.osm.areas.filter(([p,k])=>k==='rock'&&strataOutcrop(ctx,p)).map(([p])=>p):[];
+ const seawalls=breakwalls.filter(l=>l.landSide);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -278,8 +279,9 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // runs up to the peak on the line's other side, 3 m off it (the paddle bows a metre or so off the line).
   const F=ctx.data.meta.frame,pk=F?.lat0!==undefined&&F.lon0!==undefined?geoToFrame(ctx.data.meta,F.lat0,F.lon0):undefined,ct=Math.cos(F?.th??0),st=Math.sin(F?.th??0);
   const clearAt=(x:number,z:number,g:number)=>{if(!pk)return 0;const rx=x-pk[0],rz=z-pk[1],du=rx*ct+rz*st,dw=-rx*st+rz*ct;
-   const wet=1-ss(g,.4,.9),side=(du+32)*-.667+(dw+26.7)*.745; // (+: the line's inshore, up-line side, in m)
-   return Math.max(ss(du,-48,-40)*(1-ss(side,2,3.5))*wet,ss(du,-.5,1.5)*ss(dw,-45,-30)*wet);};
+   // (Down the line of the peak the clear water runs on up the beach: a ride carried straight in lands on sand.)
+   const wet=1-ss(g,.4,.9),beach=1-ss(g,2.6,3.4),side=(du+32)*-.667+(dw+26.7)*.745; // (+: the line's inshore, up-line side, in m)
+   return Math.max(ss(du,-48,-40)*(1-ss(side,2,3.5))*wet,ss(du,-.5,1.5)*ss(dw,-45,-30)*beach);};
   let pointBuilt=false;
   for(const q of polys){const a=q.elong?q.ang:strike,dx=Math.cos(a),dz=Math.sin(a),n=q.p.length/2,U:number[]=[],V:number[]=[];
    let ulo=1e9,uhi=-1e9,vlo=1e9,vhi=-1e9;
@@ -529,6 +531,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(y< -1.2||y>(A?(B.top??(B.kinds?6:2.4)):ctx.sandTop))continue;if(A&&(B.onBeach?['building','road']:['beach','sand','building','road']).includes(kindAt(x,z)))continue;
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    if(strataPolys.some(p=>holds(p,x,z)))continue; // (the strata are their own rock)
+   if(seawalls.some(l=>polylineDistance(l.pts,x,z)<l.w.top/2+12))continue; // (a seawall's armour is its rubble)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');

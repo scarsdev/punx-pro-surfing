@@ -50,6 +50,10 @@ export interface RealCoastLook {
  /** With alignPeak, the wave breaks this far outside the real peak (m): room off the point's rock at the
   * takeoff (Snapper). */
  takeoffOut?:number;
+ /** With alignPeak, the real peak this far up the line of the game's takeoff (m): the wave can be caught
+  * from about 12 m up the line of its peak, and from there straight in (stalling for the barrel, or carried
+  * in by the whitewater) to the beach is clear water. */
+ takeoffAlong?:number;
  /** Sand drawn up the wave's face around the takeoff (Snapper's Superbank): how much (0..1). */
  sandyFace?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
@@ -89,7 +93,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:8,sandyFace:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:8,takeoffAlong:20,sandyFace:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -100,7 +104,7 @@ REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
 // (Placed by its peak off D'Bah beach: Point Danger's hill at the north end, the Tweed wall at the south.)
-REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,takeoffOut:0,sandyFace:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,takeoffOut:0,takeoffAlong:0,sandyFace:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
@@ -761,7 +765,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
  root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number}|undefined;
  function place(){if(!meta||!parentFit)return;
-  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,parentFit.peakX,look.takeoffOut??0):undefined;
+  // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
+  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0):undefined;
   root.matrix.copy(parentFit.matrix).invert().multiply(aligned??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
