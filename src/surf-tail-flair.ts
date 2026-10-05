@@ -31,8 +31,11 @@ export interface TailFlairState {
  /** Reo: the climb's sideways speed (m/s along the lip) carried into the hit;
   * the spin (rad/s) carried into the hang; the hung pose's weight at release. */
  carry?:number;spin?:number;hangPose?:number;
- /** Snap to tail release: the hardest push into the top turn held through the snap (0-1). */
- pushMax?:number;
+ /** Snap to tail release: the hardest push into the top turn held through the
+  * snap (0-1); the crest height it is thrown at (u); the climb's speed into it (m/s). */
+ pushMax?:number;peakU?:number;startSpeed?:number;
+ /** Snap to tail release: the face heights (u) it falls to, hung, dropping and riding out. */
+ pathU?:[number,number,number];
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,

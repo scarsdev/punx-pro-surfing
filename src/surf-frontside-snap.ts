@@ -10,127 +10,186 @@ const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
 const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 
 /** Frontside snap to tail release, from the player's clip and notes (Oct
- * 2026). Up the face facing the wave, then in the top of the face, the lip
- * still above him, a snap of commanding power: the heel rail loads and buries,
- * him folded deep and driving into it, the nose swinging 12 ->
- * 9 -> 6 o'clock and a wall of spray coming off the rail. The load is too much
- * for the fins: the tail lets go for a moment and kicks on round past 180 deg
- * (to ~270 in the clip, the nose back at the pocket), hung there with his
- * projection all but halted, the loose tail just skidding him a metre or two
- * sideways toward the shoulder. Then the fins grab again: he
- * drops, still pointing back for an instant, and they swing the board round to
- * the line as he drives off, picking up his speed.
+ * 2026). The board's path was tracked off the clip frame by frame (15 and 30
+ * fps; the camera pans with him but never tilts, so heights on the face read
+ * true): its height up the face (crest 1, bottom 0) and its angle on the face.
+ *
+ *   s from hit  height  heading     the clip
+ *   -.27        .62     1.45        climbing near vertical from the bottom turn
+ *   -.13        .89     1.0
+ *    0          1.0     0           the hit: on the crest line itself, along it
+ *    .13        .80     -.4         hung: projection along the line all but gone,
+ *                                   but already falling from the crest
+ *    .27        .69     -1.8        the tail lets go and spins fast (~10 rad/s)
+ *    .33        .66     -2.4
+ *    .47        .66     -3.1        nose back at the pocket, stopped falling
+ *    .53-.8     .62-.56 -3.4        on round past it (~280 deg in all), riding
+ *                                   across the face back into the curl, no nose drop
  *
  * Unlike the backside reo the board never leaves the face, so the fins
- * re-grabbing and swinging it round is part of the move.
+ * re-grabbing is part of the move.
  * Wave-local heading: 0 down the line, +pi/2 straight up the face; the snap
  * always turns the top-turn way (heading decreasing). */
 export const SNAP_RELEASE={
- /** Seconds for the snap, 12 o'clock to straight down the face (the clip: ~.42 s). */
- snap:.4,
- /** Swing rate as the rail loads (slow: the power is going in) and as the nose
-  * comes down (still hard round: the load is what breaks the tail free), as
-  * multiples of the snap's mean rate. */
- load:.6,carrySpin:1.1,
- /** It snaps in the top of the face, the lip still well above his head (u below
-  * the lip), never higher than the climb takes it... */
- below:.025,rise:.01,
- /** Never above this (u), just under the crest line (2/7). */
- maxU:.27,
- /** The release: the tail kicks round extraFlick rad past 180 deg (extraMax
-  * with the push held) in releaseTime s; a held push keeps it out up to
-  * holdMax s longer. */
- extraFlick:1.05,extraMax:Math.PI/2,releaseTime:.18,holdMax:.15,
+ /** Seconds for the snap itself, up the face to along the crest (the clip: ~.2 s). */
+ snap:.2,
+ /** The snap's swing rate leaving the climb, as a multiple of its mean rate:
+  * slow as the rail loads, then whipped round. */
+ load:.45,
+ /** Hung at the crest (s) after the snap, the nose easing on round this far
+  * (rad) past along the line. */
+ hang:.13,hangTurn:.4,
+ /** It is triggered a little under the lip line (u)... */
+ below:.025,
+ /** ...and the snap carries the board right up to the top of the standing
+  * face (the clip: the crest line itself): the highest u at most topMax where
+  * the face is not yet curling over (normal y at least `overhang`: the
+  * throwing lip is not something to ride). */
+ topMax:.283,overhang:-.1,
+ /** The drop: seconds from the hang to the fins grabbing (a held push keeps
+  * the tail out up to holdMax s longer), the tail going extraFlick rad past
+  * straight down the face (extraMax with the push held), leaving the hang
+  * spinning `spin` times the drop's mean rate. */
+ drop:.34,holdMax:.12,extraFlick:1.6,extraMax:1.9,spin:1.2,
+ /** How far it falls from the top, in shares of the face's height (the
+  * clip's, whatever this wave's shape): hung, through the drop, riding out. */
+ fall:[.2,.34,.44] as const,
  /** Stick past which the push drives the tail on round. */
  push:.5,
- /** The fins grab again: seconds to drive off; the share of that he drops
-  * still pointing back before they swing it round; the aim they leave it on
-  * (rad from straight down toward the line); where it hands back (u); and how
-  * much of the nose's sideways aim the drop follows before the fins bite. */
- regrab:.45,holdBack:.3,exitLine:.3,dropU:.2,dropFollow:.45,
- /** Speed (m/s) hung in the snap and release, and at least exitSpeed driving off. */
- hangSpeed:.6,exitSpeed:11,
+ /** The fins grab: seconds to drive off, holding the line the board points (back at the pocket). */
+ regrab:.35,
+ /** Speeds (m/s): along the line hung at the crest; falling from the crest
+  * (the clip: ~6, a fifth of the face in .13 s); at least exitSpeed riding out. */
+ hangSpeed:.3,fallSpeed:6,exitSpeed:11,
  /** The loose tail skids him sideways toward the shoulder (down the line) at
-  * this speed (m/s): a metre or two before the fins grab. */
- skid:5,
- /** Heel-rail roll (rad): set hard through the snap (more laid him flat on top
-  * of the wave; the clip's board is near edge-on there), near flat loose. */
- railLoad:.55,railLoose:.12,
+  * up to this speed (m/s), dying out over the drop: about a metre. */
+ skid:6.5,
+ /** Heel-rail roll (rad): set hard through the snap, easing hung at the
+  * crest, near flat once the tail lets go. */
+ railLoad:.55,railHang:.42,railLoose:.12,
+ /** How far the deck turns from the face toward world up through the snap and
+  * hang (0-1): at the crest the water turns over, and on the wall itself the
+  * heel rail faced the deck down at the water, him hanging off it sideways. */
+ stand:.5,
  /** How far the board lies over flat at the lip itself mid-snap: not at all;
   * in the clip it stays on the face (its deck and bottom in view throughout),
   * and laid flat on top he read as standing on top of the wave. */
  top:0,
 };
-/** Share of the snap's swing done at progress g (0-1): a cubic leaving at
- * SNAP_RELEASE.load times the mean rate and ending at carrySpin times it. */
-export function snapReleaseSwing(g:number){g=clamp(g,0,1);const s=SNAP_RELEASE.load,e=SNAP_RELEASE.carrySpin;return s*g+(3-2*s-e)*g*g+(s+e-2)*g*g*g;}
-/** Share of the release's kick done at progress p (0-1), leaving at the snap's
- * own spin (start slope `s0`) and stopping dead. */
-const kick=(p:number,s0:number)=>{p=clamp(p,0,1);return s0*p+(3-2*s0)*p*p+(s0-2)*p*p*p;};
+/** The top of the standing face (u) at x: the highest point at most topMax
+ * where the face has not yet curled over. Never below `from` less a little (a
+ * snap thrown from up in the lip already stays there). */
+/** The face heights (u) the snap falls to from `top`: SNAP_RELEASE.fall in
+ * shares of the face's height, found on this wave's own face. */
+export function snapReleasePathU(x:number,time:number,s:WaveSettings,top:number):[number,number,number]{
+ const y=(u:number)=>faceContact(x,u,time,s).position.y,base=y(1/7),height=Math.max(.1,y(2/7)-base),peak=(y(top)-base)/height,F=SNAP_RELEASE.fall;
+ // One pass down the face (once per snap), noting where each share is passed.
+ const out:[number,number,number]=[1/7,1/7,1/7];let i=0;
+ for(let k=top;k>=1/7&&i<3;k-=.002){const h=(y(k)-base)/height;while(i<3&&h<=peak-F[i])out[i++]=k;}
+ return out;
+}
+export function snapReleaseTopU(x:number,time:number,s:WaveSettings,from:number){
+ const S=SNAP_RELEASE;let u=.2;
+ for(let k=.2;k<=S.topMax+1e-9;k+=.003){if(faceContact(x,k,time,s).normal.y<S.overhang)break;u=k;}
+ return clamp(Math.max(u,from-.02),.2,S.topMax);
+}
+/** Cubic Hermite 0 -> 1 over p (0-1), leaving at slope s0 and arriving at s1. */
+const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2*p;return (p3-2*p2+p)*s0+(3*p2-2*p3)+(p3-p2)*s1;};
+/** Share of the snap's swing done at progress g (0-1): leaving at
+ * SNAP_RELEASE.load times the mean rate, arriving at `end` times it (the hang's rate). */
+export function snapReleaseSwing(g:number,end=.5){return hermite(g,SNAP_RELEASE.load,end);}
 /** Frontside riders snap a little under the lip line. */
 export const snapReleaseU=(x:number,time:number,s:WaveSettings,from:number)=>reoLipU(x,time,s,from)-SNAP_RELEASE.below;
+/** Seconds the whole pivot phase lasts: the snap, then hung at the crest. */
+export const SNAP_RELEASE_PIVOT=SNAP_RELEASE.snap+SNAP_RELEASE.hang;
+/** The drop's length with this much push held (0-1). */
+const dropTime=(push:number)=>SNAP_RELEASE.drop+SNAP_RELEASE.holdMax*clamp(push,0,1);
 
 /** Start it (the caller has checked the approach: frontside, steep, steering into the top turn). */
 export function startSnapRelease(m:DynamicRide,fresh:TailFlairState){
- let sweep=angle(m.heading+Math.PI/2);if(sweep<=0)sweep+=Math.PI*2;
+ // The swing to along the crest (heading 0), at least a little.
+ const sweep=Math.max(.3,angle(m.heading));
  // The step may have carried the climb past the crest line this frame.
  m.u=Math.min(m.u,.28);
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,
-  exitHeading:-Math.PI/2+SNAP_RELEASE.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong),spin:0});
+  exitHeading:-Math.PI/2-SNAP_RELEASE.extraFlick,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
 
-/** The FrontsideSnapRelease clip timeline (s): the snap (authored over .42 s),
- * then the fins grabbing and driving off. Through the release the snap's last
- * pose holds while the loose-tail pose blends in, more the further it kicks. */
-export const SNAP_RELEASE_CLIP={snap:.42,recover:.45};
-const releasePose=(f:TailFlairState)=>smooth(f.slideTime/.06)*(.6+.4*clamp((f.extra??0)/SNAP_RELEASE.extraMax,0,1));
+/** The FrontsideSnapRelease clip timeline (s), one authored pass: the snap
+ * and the hang at the crest, the drop as the board comes on round, then the
+ * fins grabbing and driving off. A held push stretches the drop. */
+export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
 export function snapReleaseClip(f:TailFlairState){
- if(f.phase==='pivot')return {time:SNAP_RELEASE_CLIP.snap*clamp(f.time/SNAP_RELEASE.snap,0,1),slide:0};
- if(f.phase==='slide')return {time:SNAP_RELEASE_CLIP.snap,slide:releasePose(f)};
+ const C=SNAP_RELEASE_CLIP;
+ if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/SNAP_RELEASE_PIVOT,0,1),slide:0};
+ if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTime(f.pushMax??0),0,1),slide:0};
  const r=f.phase==='reentry'?clamp(f.time/SNAP_RELEASE.regrab,0,1):1;
- return {time:SNAP_RELEASE_CLIP.snap+SNAP_RELEASE_CLIP.recover*r,slide:(f.hangPose??0)*(1-smooth(r/.5))};
+ return {time:C.pivot+C.drop+C.regrab*r,slide:0};
 }
-/** 0-1 impact (slow-motion accent, camera jolt): building as the rail loads,
- * peaking as the tail lets go. */
+/** Seconds since the hit (the snap thrown round to along the crest), or -1 before it. */
+export function snapReleaseSinceHit(f:TailFlairState){
+ if(f.phase==='pivot')return f.time>=SNAP_RELEASE.snap?f.time-SNAP_RELEASE.snap:-1;
+ if(f.phase==='slide')return SNAP_RELEASE.hang+f.slideTime;
+ if(f.phase==='reentry')return SNAP_RELEASE.hang+dropTime(f.pushMax??0)+f.time;
+ return -1;
+}
+/** 0-1 impact (camera jolt): a hard kick the instant the snap is thrown, gone in a quarter second. */
 export function snapReleaseImpact(f:TailFlairState){
- const q=.6+.4*(f.quality??1);
- if(f.phase==='pivot')return q*smooth((f.time/SNAP_RELEASE.snap-.15)/.35);
- if(f.phase==='slide')return q*(1-smooth(f.slideTime/.14));
- return 0;
+ const q=.6+.4*(f.quality??1),t=snapReleaseSinceHit(f);
+ if(t<0)return f.phase==='pivot'?.25*q*smooth((f.time/SNAP_RELEASE.snap-.5)/.5):0;
+ return q*Math.exp(-t/.11);
 }
-/** The spray: a wall off the buried rail right through the snap, the burst as
- * the tail lets go, dying as the fins grab. Same meaning as REO_SPRAY. */
-export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.35,sheetFan:.25,throwSpeed:13,mist:.08,density:.9,
- /** Droplets small and crisp: a fine texture over the wall, not clumps. */dropletSize:.5,
- /** The continuous white wall (surf-spray-wall.ts) carries the mass: separate
-  * droplets, however many, read as clumps. They only accent it now. */wall:1,
- /** Thick and white like the clip: droplets drawn toward the mist's white and
-  * soft edge (still flying as droplets), hanging in the air ~1.5x longer. */whiten:.45,linger:1.5,
- /** The wall spreads across the face toward the pocket more than up (the
-  * clip's stills): this much back along the face per up. It is droplets: a
-  * strong sheet read as a flat pane of glass across the face. */aimBack:2.6};
+/** The spray: building as the rail loads, exploding as the snap is thrown
+ * (a burst past full strength: faster, more), still pouring off the loose tail
+ * through the drop, dying as the fins grab. Same meaning as REO_SPRAY. */
+export const SNAP_RELEASE_SPRAY={load:.6,dropletFan:.08,sheetLoad:.1,sheetFan:.08,throwSpeed:13,mist:.08,density:.9,
+ /** Droplets barely: through a long lens they read as cotton balls on the face. */dropletSize:.2,
+ /** The billowing cloud off the tail (surf-spray-cloud.ts) carries it all; the
+  * continuous sheet (surf-spray-wall.ts) read as a fan of hair, and every
+  * flat form as a blowhole going straight up. */cloud:1,wall:0,
+ /** The tail's arm (m) from the pivot under the front foot: its sweep speed is this times the spin. */tailArm:.85,
+ whiten:.45,linger:1.5,
+ /** The droplets' aim back along the face per up. */aimBack:2.6,
+ /** The burst as the snap is thrown: this much over full strength, fading over `burstTime` s. */burst:.45,burstTime:.2};
 export function snapReleaseFan(f:TailFlairState){
- const q=.7+.3*(f.quality??1);
- if(f.phase==='pivot')return q*smooth(f.time/SNAP_RELEASE.snap/.15);
- if(f.phase==='slide')return q;
- if(f.phase==='reentry')return q*.7*(1-smooth(f.time/SNAP_RELEASE.regrab/.3));
+ const q=.7+.3*(f.quality??1),t=snapReleaseSinceHit(f),P=SNAP_RELEASE_SPRAY;
+ // The rail biting through the whip already throws it (the clip: from ~.07 s before the hit).
+ if(t<0)return f.phase==='pivot'?q*1.1*smooth((f.time/SNAP_RELEASE.snap-.05)/.4):0;
+ const burst=1+P.burst*Math.exp(-t/P.burstTime);
+ if(f.phase==='pivot')return q*burst;
+ if(f.phase==='slide')return q*burst*(1-.3*smooth(f.slideTime/dropTime(f.pushMax??0)));
+ if(f.phase==='reentry')return q*.7*(1-smooth(f.time/SNAP_RELEASE.regrab/.5));
  return 0;
 }
 /** Heel-rail roll (rad; the top-turn rail): loaded and buried through the
- * snap, easing as the nose comes down, gone the moment the tail lets go,
- * flattening out as the fins grab. */
+ * snap, easing hung at the crest, near flat once the tail lets go, flattening
+ * out as the fins grab. */
 export function snapReleaseRail(f:TailFlairState){
  const S=SNAP_RELEASE;
- if(f.phase==='pivot'){const g=f.time/S.snap;return S.railLoad*smooth(g/.35)*(1-.5*smooth((g-.7)/.3));}
- if(f.phase==='slide')return S.railLoose+(S.railLoad*.5-S.railLoose)*(1-smooth(f.slideTime/.05));
+ if(f.phase==='pivot'){
+  // Loading as the nose comes round off the vertical: set while it still
+  // pointed up the wall, it faced the deck down at the water.
+  if(f.time<S.snap)return S.railLoad*smooth((f.time/S.snap-.2)/.7);
+  return S.railLoad+(S.railHang-S.railLoad)*smooth((f.time-S.snap)/S.hang);
+ }
+ if(f.phase==='slide')return S.railLoose+(S.railHang-S.railLoose)*(1-smooth(f.slideTime/.08));
  return S.railLoose*(1-smooth(f.time/S.regrab/.4));
+}
+/** 0-1 how far the deck turns from the face toward world up (lipMoveFrame's
+ * `stand`): in as the snap comes round to the crest, held hung there, out as
+ * he drops (the face below the crest is the board's again). */
+export function snapReleaseStand(f:TailFlairState){
+ const S=SNAP_RELEASE;
+ if(f.phase==='pivot')return S.stand*smooth(f.time/S.snap/.8);
+ if(f.phase==='slide')return S.stand*(1-smooth(f.slideTime/dropTime(f.pushMax??0)/.55));
+ return 0;
 }
 /** 0-1 how far the board lies over at the lip itself through the snap. */
 export function snapReleaseTop(f:TailFlairState){
  if(f.phase!=='pivot')return 0;
- const g=f.time/SNAP_RELEASE.snap,along=Math.max(0,Math.cos(f.heading??0));
+ const g=f.time/SNAP_RELEASE_PIVOT,along=Math.max(0,Math.cos(f.heading??0));
  return SNAP_RELEASE.top*Math.min(1,along*1.4)*smooth(g/.2)*(1-smooth((g-.72)/.28));
 }
 /** 0-1 how fully the lip-move board frame owns the board. */
@@ -142,52 +201,69 @@ export function snapReleaseFrameWeight(f:TailFlairState){
 }
 
 /** One step. Kinematic like the other lip moves: heading and face height
- * follow the move. Hung there through the snap and release (projection all
- * but halted), then dropping and driving off as the fins grab. */
+ * follow the path tracked off the clip (SNAP_RELEASE). Thrown round up to the
+ * top of the face and hung there (projection along the line all but halted)
+ * while already falling, the tail spinning loose on round as he drops, then
+ * riding out the way the board points as the fins grab. */
 export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
  const before=m.heading,down=-Math.PI/2,S=SNAP_RELEASE;
  const push=smooth((-rail-.3)/.4);
- // Push held through the snap or into the release takes the tail all the way round.
- if(f.phase!=='reentry')f.pushMax=Math.max(f.pushMax??0,push);
- // The fins grab (unwrapped heading, so the swing round turns the short way).
- const grab=()=>{f.phase='reentry';f.time=0;f.entryHeading=down-(f.extra??0);f.entryU=m.u;f.returnWeight=f.weight;f.hangPose=releasePose(f);};
+ // Push held through the snap takes the tail all the way round (set once the tail lets go).
+ if(f.phase==='pivot')f.pushMax=Math.max(f.pushMax??0,push);
+ const hangRate=S.hangTurn/S.hang,sweep=f.sweep??Math.PI/2;
+ if(!Number.isFinite(f.peakU)){f.peakU=snapReleaseTopU(m.x,time,s,f.entryU);f.pathU=snapReleasePathU(m.x,time,s,f.peakU);}
+ const peak=f.peakU??m.u,[hungU,dropU,settleU]=f.pathU??[peak-.02,peak-.035,peak-.045];
  let along=0,across=0;
  if(f.phase==='pivot'){
-  const g=clamp(f.time/S.snap,0,1),swing=snapReleaseSwing(g);
-  m.heading=angle(f.entryHeading-(f.sweep??Math.PI)*swing);
-  // Carried a touch higher by the climb, never past just under the lip; hit
-  // from up in the lip already (a Square carve into it) it settles to the cap.
-  const lip=snapReleaseU(m.x,time,s,f.entryU-.01),peak=Math.min(S.maxU,f.entryU+S.rise,Math.max(f.entryU-.02,lip));
-  m.u=f.entryU+(peak-f.entryU)*smooth(g/.35);
-  // Projection down the line all but stops as the rail loads and he comes round.
-  along=(f.carry??0)*(1-smooth(g/.4));across=f.entrySpeed*Math.sin(f.travel??Math.PI/2)*(1-smooth(g/.35));
-  // The rail holds until the load breaks the tail free at the end of the snap.
-  f.weight=smooth((g-.8)/.2);
-  if(f.time>=S.snap){f.phase='slide';f.time=0;f.entryU=m.u;f.entryHeading=down;m.heading=down;f.spin=S.carrySpin*(f.sweep??Math.PI)/S.snap;}
+  if(f.time<S.snap){
+   // Thrown round to along the crest, arriving at the hang's rate, carried
+   // up to the top of the standing face as the climb dies.
+   const g=f.time/S.snap;
+   m.heading=angle(f.entryHeading-sweep*snapReleaseSwing(g,clamp(hangRate*S.snap/sweep,0,3)));
+   // Up to the top as the nose comes round (the clip: there by ~2/3 of the
+   // snap); straight up there with the nose still pointing up the wall, it
+   // speared the curling lip.
+   m.u=f.entryU+(peak-f.entryU)*smooth(g/.7);
+   along=(f.carry??0)*(1-smooth(g/.8));across=f.entrySpeed*Math.max(0,Math.sin(f.travel??Math.PI/2))*(1-g)*(1-g);
+   f.weight=.6*smooth((g-.5)/.5);
+  }else{
+   // Hung: the nose easing on round, projection along the line all but
+   // halted, but already falling from the crest (a fifth of the face in .13 s).
+   const q=clamp((f.time-S.snap)/S.hang,0,1);
+   m.heading=angle(-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
+   along=S.hangSpeed;across=-S.fallSpeed*Math.min(1,q/.3);f.weight=.6+.4*smooth(q);
+  }
+  if(f.time>=SNAP_RELEASE_PIVOT){
+   f.phase='slide';f.time=0;f.slideTime=0;
+   // How far round the loose tail goes: further with the push held.
+   f.spin=S.extraFlick+(S.extraMax-S.extraFlick)*clamp(f.pushMax??0,0,1);
+  }
  }else if(f.phase==='slide'){
   f.slideTime+=dt;f.controlSum+=dt;
-  // The tail lets go and kicks on round with the snap's own spin, stopping
-  // dead (further with the push held), held out a moment longer while pushed.
-  const target=S.extraFlick+(S.extraMax-S.extraFlick)*clamp(f.pushMax??0,0,1);
-  const extra=target*kick(f.slideTime/S.releaseTime,clamp((f.spin??0)*S.releaseTime/target,0,3));
-  f.extra=extra;f.entryHeading=down-extra;m.heading=angle(f.entryHeading);
-  m.u=f.entryU-.004*smooth(f.slideTime/S.releaseTime);
-  // Traction gone, the board skids sideways toward the shoulder.
-  along=S.skid*smooth(f.slideTime/.06);across=-S.hangSpeed;
+  // The tail lets go and spins on round fast (the clip's quickest rotation),
+  // past straight down to the pocket, slowing as the fins catch; the fall
+  // stops as the nose comes round, the loose tail skidding him toward the
+  // shoulder, then the board starts to run the way it points.
+  const T=dropTime(f.pushMax??0),p=clamp(f.slideTime/T,0,1),end=-(Math.PI/2+(f.spin??S.extraFlick)),span=-S.hangTurn-end;
+  const raw=-S.hangTurn-span*hermite(p,S.spin,.25);
+  m.heading=angle(raw);f.extra=Math.max(0,down-raw);
+  m.u=hungU+(dropU-hungU)*smooth(p/.6);
+  along=S.skid*(1-smooth(p/.8))+3*Math.cos(raw)*smooth((p-.6)/.4);across=-S.fallSpeed*(1-smooth(p/.6));
   f.weight=1;
-  if(f.slideTime>=S.releaseTime+(push>.05?S.holdMax:0))grab();
+  if(p>=1){
+   f.phase='reentry';f.time=0;f.entryHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=Math.max(3,Math.hypot(along,across));
+   f.exitHeading=end;
+  }
  }else if(f.phase==='reentry'){
-  const r=clamp(f.time/S.regrab,0,1),k=smooth((r-S.holdBack)/(1-S.holdBack));
-  // Dropping, still pointing back an instant, then the fins swing it round to
-  // the line as he drives off.
-  m.heading=angle(f.entryHeading+(f.exitHeading-f.entryHeading)*k);
-  m.u=f.entryU+(S.dropU-f.entryU)*Math.pow(r,1.4);
-  const v=S.hangSpeed+(Math.max(S.exitSpeed,f.entrySpeed*.9)-S.hangSpeed)*Math.pow(r,1.1);
-  const follow=S.dropFollow+(1-S.dropFollow)*k,sideways=follow*Math.cos(m.heading);
-  // The skid toward the shoulder dies out as the fins grab.
-  along=v*sideways+S.skid*(1-smooth(r/S.holdBack));across=-v*Math.sqrt(Math.max(0,1-sideways*sideways));
+  // The fins bite and he rides out the way the board points, back across the
+  // face toward the pocket, picking up his speed.
+  const r=clamp(f.time/S.regrab,0,1);
+  m.heading=angle(f.exitHeading);
+  m.u=f.entryU+(settleU-f.entryU)*smooth(r);
+  const v=f.entrySpeed+(Math.max(S.exitSpeed,(f.startSpeed??0)*.85)-f.entrySpeed)*Math.pow(r,1.1);
+  along=v*Math.cos(m.heading)+S.skid*.1*(1-smooth(r/.3));across=v*Math.sin(m.heading);
   f.weight=f.returnWeight*(1-smooth(r/.5));
-  if(r>=1){f.phase='landed';f.weight=0;m.heading=f.exitHeading;}
+  if(r>=1){f.phase='landed';f.weight=0;m.heading=angle(f.exitHeading);}
  }
  f.pitch=0;f.heading=m.heading;f.exposure=0;
  if(m.lipCarve.active)resetLipCarve(m.lipCarve);
@@ -198,10 +274,11 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  // let go as the tail breaks free, then rolled level as the fins grab.
  m.bank=f.phase==='pivot'?-.6:f.phase==='slide'?-.12:-.12*(1-set)+.05*set;
  m.lean=m.bank*1.45;
- // Compressing as the power goes in, deepest as it lets go, then driving off.
- m.compression=f.phase==='pivot'?.7+.25*smooth(f.time/S.snap):f.phase==='slide'?.95:.95-.2*set;
- // Through the control phase the weight goes onto the front foot.
- m.rearLoad=f.phase==='slide'?.9:f.phase==='pivot'?.85:.85-.45*set;
+ // Compressing as the power goes in, deepest through the drop, driving off.
+ m.compression=f.phase==='pivot'?.75+.2*smooth(f.time/SNAP_RELEASE_PIVOT):f.phase==='slide'?.95:.95-.2*set;
+ // The back foot throws the snap; through the drop and the drive off the
+ // weight goes onto the front foot.
+ m.rearLoad=f.phase==='pivot'?.85-.15*smooth((f.time-S.snap)/S.hang):f.phase==='slide'?.7-.4*smooth(f.slideTime/dropTime(f.pushMax??0)):.3+.2*set;
  m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=f.phase==='landed'?0:angle(m.heading-before)/dt;
  m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';

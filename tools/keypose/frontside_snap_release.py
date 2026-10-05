@@ -1,59 +1,67 @@
-"""Frontside snap to tail release, authored from key poses matched to the
-player's clip (Oct 2026, ~/Downloads/frontside tailslide gouge.mp4). Timed to the
-game's FrontsideSnapRelease contract (surf-frontside-snap.ts SNAP_RELEASE_CLIP):
-the snap 0-0.42 s (12 o'clock round to straight down the face on the heel rail),
-then the fins biting and riding away 0.42-0.87 s. Authored in the feet frame
-facing the toes; the game mirrors the rig so a frontside rider faces the wave.
+"""Frontside snap to tail release, authored from key poses matched frame by
+frame to the player's clip (Oct 2026, ~/Downloads/frontside tailslide
+gouge.mp4, 30 fps) and stills. Timed to the game's FrontsideSnapRelease
+contract (surf-frontside-snap.ts SNAP_RELEASE_CLIP): the snap and the hang at
+the crest 0-0.33 s, the drop as the board comes on round 0.33-0.70 s, the fins
+grabbing and driving off 0.70-1.05 s. Authored in the feet frame (x nose, y
+deck, z toes); the game mirrors the rig so a frontside rider faces the wave.
 
-  climb  compact crouch facing the wave, front arm reaching at the lip
-  load   sinking as the heel rail goes in, back arm winding up
-  drive  full power into the buried rail (laid ~55 deg over at the lip): folded
-         deep with the weight and lean going onto the front foot midway through
-         the turn, shoulders leading round, back arm thrown up and back (the clip),
-         front hand low in front, down toward the water
-  let go the tail breaks free, still folded right down
-  control the fins grab: deepest, hips and chest over the front foot, back leg
-         long (the clip's stills), still crouched riding out of the foam
+The board lies every which way through this move (nose up the wall, along the
+crest, nose down, round toward the pocket with his heels up the face), so the
+body is posed against world up as the game measures it in the feet frame
+(UP below, from __breakwaterDev.state().board.up), not against the deck: in
+the clip he stays upright over the board the whole way, and posed off the deck
+he lay flat along it, arms out like wings.
 
-  python frontside_snap_release.py out.json          the snap (0.87 s)
-  python frontside_snap_release.py out.json slide    the released-tail pose (held)
+  clip time  clip    the rider (regular foot, his back to the camera)
+  0.00       0.80 s  climbing the vertical wall, crouched under the board, back
+                     arm out to the side
+  0.10       0.90 s  throwing the snap: back arm swinging down past his hip
+  0.20       0.97 s  the hit, board along the crest: upright over the tail,
+                     back arm thrown straight up, front hand down at the board
+  0.33       1.13 s  hung at the crest: the same, nose easing down
+  0.45       1.23 s  dropping, board near vertical nose down: back arm up and
+                     across toward the nose, front hand down the board
+  0.53       1.33 s  nose down: folding over the board, back arm coming down
+  0.70       1.50 s  the fins grab: deepest, hips and chest forward over the
+                     front foot, back leg long, both hands low
+  0.85       1.60 s  driving off, still folded down, front arm reaching forward
+  1.05       1.70 s  rising, front arm out toward the nose, back arm low behind
+
+  python frontside_snap_release.py out.json          the move (1.05 s)
+  python frontside_snap_release.py out.json slide    the drop pose (held; unused by the game now)
 """
 import sys,json,math
 import numpy as np
 FPS=30
 THIGH,SHIN,UPPER,FORE=.44,.43,.29,.27
 ANKLE_X=.38
-RAIL=math.radians(55)  # heel rail laid hard over through the snap
-WATER_N=np.array([0,math.cos(RAIL),math.sin(RAIL)])  # world up in the feet frame (heels down)
-WATER_H=-.04
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def ease(t):return t*t*(3-2*t)
-# time, pelvis, torso direction, chest facing, back hand, front hand, back-knee push (0 tucked - 1 driving the tail)
+# time; world up in the feet frame (measured in game, Snapper and J-Bay
+# averaged; with the board's deck facing down off the top of the wall early in
+# the snap, only part of the way: upright there he folded back onto the deck); pelvis (x weight
+# fore/aft, height off the deck, share of up's slant in the deck plane the hips
+# follow); torso lean from upright (deg toward his chest, deg toward the nose);
+# chest twist about up (deg, + toward the nose); back hand and front hand from
+# their shoulders (m: his right, up, his front); back-knee push (0 tucked - 1
+# driving the tail).
 SNAP=[
- # up the face already crouched (the clip)
- (0.00,[-.02,.50,.02],[ .15,.88,.20],[ .10, .00,1],[-.40,.40,.30],[ .50,.70,.40],0),
- # loading the rail: folding deep, chest coming down over the knees, back arm winding up behind
- (0.12,[ .03,.38,.00],[ .30,.76,.35],[ .00,-.15,1],[-.50,.85,-.10],[ .55,.35,.45],.2),
- # the drive, full power into the buried rail: folded right down, and midway
- # through the turn the weight and lean go onto the front foot (hips and chest
- # forward over it), shoulders leading round toward the tail, back arm thrown
- # up and back, front hand low in front (across to the heel side flipped the elbow)
- (0.26,[ .09,.32,.00],[ .42,.68,.40],[-.30,-.20,1],[-.60,1.05,-.30],[ .65,.12,.12],.6),
- # the tail lets go: folded right down, weight going onto the front foot
- (0.42,[ .08,.31,.02],[ .42,.68,.32],[ .05,-.40,1],[-.45,.85,-.10],[ .80,.15,.30],.5),
- # control (the clip's stills): deepest, hips and chest forward over the
- # front foot, back leg driven out long, arms low for balance
- (0.55,[ .14,.29,.04],[ .48,.64,.30],[ .10,-.45,1],[-.35,.55,.10],[ .85,.12,.35],.7),
- (0.70,[ .13,.30,.04],[ .45,.68,.28],[ .12,-.42,1],[-.38,.50,.20],[ .80,.18,.38],.6),
- # still crouched riding out of the foam, only starting to rise
- (0.87,[ .08,.36,.03],[ .35,.78,.25],[ .12,-.25,1],[-.40,.45,.30],[ .70,.30,.40],.3),
+ (0.00,[ .70,-.18, .62],[-.02,.45,.12],[25, 0],  0,[ .40, .05, .10],[-.15,-.30, .30],0),
+ (0.10,[ .45,-.28, .76],[-.05,.38,.15],[15,10],-10,[ .32,-.22,-.02],[-.30,-.38, .15],.3),
+ # the back arm whips up round the outside (straight through the shoulder flipped the elbow)
+ (0.15,[ .45, .16, .84],[-.07,.39,.17],[12,10],  5,[ .45, .30, .05],[-.33,-.40, .12],.45),
+ (0.20,[-.05, .51, .86],[-.08,.40,.18],[10,10], 20,[-.05, .55, .05],[-.35,-.40, .10],.6),
+ (0.33,[-.38, .62, .69],[-.06,.38,.18],[10,15], 25,[-.10, .52, .08],[-.30,-.45, .15],.7),
+ (0.43,[-.85, .48, .13],[-.04,.38,.18],[15,20], 30,[-.20, .45, .10],[-.20,-.50, .20],.8),
+ (0.50,[-.72, .63,-.28],[ .04,.34,.15],[22,25], 25,[ .20, .25, .10],[-.15,-.50, .25],.75),
+ (0.575,[-.41, .70,-.60],[ .10,.31,.12],[28,35], 22,[ .15,-.20, .15],[-.30,-.42, .22],.8),
+ (0.65,[-.05, .70,-.71],[ .14,.29,.10],[30,40], 20,[ .10,-.45, .15],[-.40,-.35, .20],.85),
+ (0.85,[ .05, .67,-.74],[ .12,.31,.10],[25,35], 15,[ .20,-.40, .05],[-.45,-.15, .20],.6),
+ (1.05,[ .05, .98,-.12],[ .06,.40,.08],[15,20], 10,[ .30,-.35,-.05],[-.50, .00, .15],.3),
 ]
-# The tail loose: folded right down, weight coming forward, back leg kicking
-# it round, arms out for balance.
-SLIDE=[
- (0.00,[ .10,.31,.00],[ .45,.66,.32],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.18,.22],1),
- (0.10,[ .10,.31,.00],[ .45,.66,.32],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.18,.22],1),
-]
+# The drop's pose, held (the old released-tail hold clip; kept so the asset stays complete).
+SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else SNAP
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
@@ -65,29 +73,36 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  a=(l1*l1+dist*dist-l2*l2)/(2*l1*dist);a=max(-1,min(1,a))
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
-surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
+Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;pel,tor,face,hb,hf,push=sample(t);push=float(push);up=n(tor);fc=n(face-up*np.dot(face,up))
+ t=f/FPS;U,hip,lean,twist,hb,hf,push=sample(t);U=n(U);push=float(push)
+ # His front: toward the toes, square to up, twisted about up toward the nose.
+ toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
+ # Hips: height off the deck, shifted the way up slants across the deck.
+ slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],0])+slant*hip[2];pel[1]=hip[1]
+ up=n(U+F*math.tan(math.radians(lean[0]))-R*math.tan(math.radians(lean[1])));fc=n(F-up*np.dot(F,up))
+ # His left (up x front): no flip test, which broke with him upright along a
+ # vertical board (his left then points at the deck, square to any fixed guess).
  side=n(np.cross(up,fc))
- if np.dot(side,n([1,0,.6]))<0:side=-side
  hx=n(np.array([1,0,0])-up*up[0]*.5);lhip,rhip=pel+hx*.10,pel-hx*.10
  sp1,sp2,sp3=pel+up*.12,pel+up*.25,pel+up*.38;neck=pel+up*.52
  head=neck+up*.10
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
- # Knees bent forward over the toes, sitting back on the heel rail; pushing
- # the tail, the back knee opens out behind.
+ # Knees bent forward over the toes; pushing the tail, the back knee opens out behind.
  lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
  rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
- lpole=n(-WATER_N*.5+np.array([.3,0,.6]))   # front elbow out over the toe rail
- rpole=n(np.array([-.6,.2,-.3])+side*-.3)   # back elbow up and behind
- hf,hb=surface(hf),surface(hb)
- lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
- rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
+ # Hands placed in his own upright frame, never through the deck.
+ hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
+ hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
+ lpole=n(-U*.4-R*.4+F*.5)   # front elbow out and down over the board
+ rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
+ lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
+ rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')

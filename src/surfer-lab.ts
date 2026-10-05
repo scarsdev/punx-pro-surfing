@@ -13,7 +13,7 @@ import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-cl
 import {isLipBlast,isShapedLipMove,tailFlairActive,tailBlastProgress} from './surf-tail-flair';
 import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
 import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY} from './surf-backside-reo-frame';
-import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
+import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
 import {tailFlairFrame} from './surf-tail-flair-frame';
 import {createTailFlairPose} from './surf-tail-flair-pose';
 import {CALM,type WindVector} from './wind';
@@ -41,6 +41,7 @@ import {createAerialSplash} from './surf-aerial-effects';
 import {createLipPierceEffect} from './surf-lip-pierce-effect';
 import {createSurfWake} from './surf-wake';
 import {createCarveSpray,type CarveSprayEmit} from './surf-carve-spray';
+import {createSprayCloud} from './surf-spray-cloud';
 import {createSprayWall} from './surf-spray-wall';
 import {createSprayCurtain} from './surf-spray-curtain';
 import {createTurnPhase} from './surf-turn-phase';
@@ -144,6 +145,10 @@ export function createSurferLab(nativeModelUrl?:string){
  const sprayCurtain=createSprayCurtain();root.add(sprayCurtain.mesh);
  // The continuous wall a hard lip move throws (surf-spray-wall.ts).
  const sprayWall=createSprayWall();root.add(sprayWall.mesh);
+ const sprayCloud=createSprayCloud();root.add(sprayCloud.mesh);
+ const cloudEmit={point:new T.Vector3(),sweep:new T.Vector3(),carry:new T.Vector3(),out:new T.Vector3(),strength:0},cloudAcross=new T.Vector3();
+ /** The tail's world velocity (wave travel and all), smoothed: spray leaves the rail carrying it. */
+ const cloudPrev=new T.Vector3(),cloudVel=new T.Vector3(),cloudStep=new T.Vector3();let cloudTracked=false;
  const wallEmit={point:new T.Vector3(),across:new T.Vector3(),up:new T.Vector3(0,1,0),out:new T.Vector3(),strength:0};
  // Dev check (?curtain=0): hide the carve curtain to tell it apart from the wave surface.
  if(import.meta.env?.DEV&&typeof location!=='undefined'&&new URLSearchParams(location.search).get('curtain')==='0')sprayCurtain.mesh.layers.disableAll();
@@ -174,7 +179,8 @@ export function createSurferLab(nativeModelUrl?:string){
  let clothMotion:SurfMotion|undefined;
  const clothFlow=new T.Vector3(),clothLocalFlow=new T.Vector3(),clothRotation=new T.Quaternion();
  let waterSurface:Parameters<typeof planingBoardContact>[5];
- let reoBoard:{tail:number;centre:number;nose:number;weight:number}|undefined;
+ let reoBoard:{tail:number;centre:number;nose:number;weight:number;up?:number[]}|undefined;
+ const reoUp=new T.Vector3(),reoInverse=new T.Quaternion();
  const lipFanAim=new T.Vector3(),faceUp=new T.Vector3();
  /** Strength of the continuous spray wall for a shaped lip move (0 = none). */
  const P_WALL=(f:{mode?:string})=>f.mode==='release'?SNAP_RELEASE_SPRAY.wall:REO_SPRAY.wall;
@@ -455,8 +461,10 @@ export function createSurferLab(nativeModelUrl?:string){
   get reoBoard(){return reoBoard;},
   get clipName(){return v4?.clipName;},
   sprayMaterials:[carveSpray.material,wake.sprayMaterial,aerialSplash.mesh.material,lipPierceEffect.sprayMaterial],
+  /** The lip moves' spray cloud: big puffs, faded well before they meet the water. */
+  sprayCloudMaterial:sprayCloud.material,
   /** Spray meshes kept out of the soft-particle depth pass (they must not fade against themselves). */
-  sprayMeshes:[carveSpray.mesh,sprayCurtain.mesh,sprayWall.mesh] as T.Object3D[],
+  sprayMeshes:[carveSpray.mesh,sprayCurtain.mesh,sprayWall.mesh,sprayCloud.mesh] as T.Object3D[],
   get wakeMetrics(){return wake.metrics;},
   get workingRailGap(){return workingRailGap;},
   // Called after all gameplay/finish overlays, before depth, shadow and colour passes.
@@ -483,7 +491,7 @@ export function createSurferLab(nativeModelUrl?:string){
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
   },
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
-  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayWall.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
+  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayWall.reset();sprayCloud.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
   get boardOrientation(){return boardGroup.quaternion;},
   /** Surfer POV (world space): the head joint, the board's position, nose and deck normal. */
   povFrame(head:T.Vector3,board:T.Vector3,nose:T.Vector3,deck:T.Vector3){
@@ -686,7 +694,9 @@ export function createSurferLab(nativeModelUrl?:string){
    const frontsideRelease=reoMove?.mode==='release';
    const reoWeight=reoMove?frontsideRelease?snapReleaseFrameWeight(reoMove):backsideReoFrameWeight(reoMove):0;
    reoBoard=undefined;
-   if(reoMove&&reoWeight>0){const frame=lipMoveFrame(c,reoMove,time,s,waterSurface,frontsideRelease?snapReleaseRail(reoMove):backsideReoRail(reoMove),frontsideRelease?snapReleaseTop(reoMove):lipTopWeight(reoMove));boardGroup.quaternion.slerp(frame.orientation,reoWeight);position.lerp(frame.position,reoWeight);reoBoard={...frame.gaps,weight:reoWeight};}
+   if(reoMove&&reoWeight>0){const frame=lipMoveFrame(c,reoMove,time,s,waterSurface,frontsideRelease?snapReleaseRail(reoMove):backsideReoRail(reoMove),frontsideRelease?snapReleaseTop(reoMove):lipTopWeight(reoMove),frontsideRelease?snapReleaseStand(reoMove):0);boardGroup.quaternion.slerp(frame.orientation,reoWeight);position.lerp(frame.position,reoWeight);reoBoard={...frame.gaps,weight:reoWeight};
+    // World up in the rider's authored frame (x nose, y deck, z toe side), for matching key poses (dev readout).
+    if(import.meta.env.DEV){reoUp.set(0,1,0).applyQuaternion(reoInverse.copy(boardGroup.quaternion).invert());reoBoard.up=[+reoUp.x.toFixed(2),+reoUp.y.toFixed(2),+(reoUp.z*surferStanceSign(stance,handedness)).toFixed(2)];}}
    boardGroup.position.copy(position);
    // The board goes hard onto its rail while the rider balances above it (as
    // in Kelly Slater's Pro Surfer): counter-roll the body about the board's
@@ -811,9 +821,23 @@ export function createSurferLab(nativeModelUrl?:string){
      faceUp.set(0,1,0).addScaledVector(c.normal,-c.normal.y);if(faceUp.lengthSq()<1e-6)faceUp.copy(c.across);faceUp.normalize();
      if(tf&&isShapedLipMove(tf.mode)&&P_WALL(tf)>0&&fan>0){wallOn=true;wallEmit.point.copy(point);wallEmit.across.copy(c.along).multiplyScalar(-1).addScaledVector(c.normal,-c.normal.dot(wallEmit.across)).normalize();wallEmit.up.copy(faceUp);wallEmit.out.copy(c.normal);wallEmit.strength=fan*P_WALL(tf);sprayWall.update(sprayDt,wallEmit);}
      if(!wallOn)sprayWall.update(sprayDt,undefined);
+     // The snap's cloud: thrown along the way the tail sweeps round the turn
+     // (its arm from the pivot times the spin, square to the board on the face),
+     // so the throw swings round with the board instead of standing up like a
+     // blowhole, on top of the tail's own travel through the world.
+     if(tf&&tf.mode==='release'&&fan>0&&dynamic){
+      // The tail's own travel through the world (the wave carries him toward
+      // the beach at its speed): without it the cloud was left behind the face.
+      if(cloudTracked&&sprayDt>1e-4){cloudStep.copy(point).sub(cloudPrev).divideScalar(sprayDt);cloudVel.lerp(cloudStep,1-Math.exp(-sprayDt/.05));}else cloudVel.set(0,0,0);
+      cloudEmit.carry.copy(cloudVel);
+      cloudPrev.copy(point);cloudTracked=true;
+      const h=dynamic.heading,w=dynamic.yawRate*SNAP_RELEASE_SPRAY.tailArm;cloudAcross.crossVectors(c.normal,c.along).normalize();
+      cloudEmit.sweep.copy(c.along).multiplyScalar(w*Math.sin(h)).addScaledVector(cloudAcross,-w*Math.cos(h));
+      cloudEmit.point.copy(point);cloudEmit.out.copy(c.normal);cloudEmit.strength=fan*SNAP_RELEASE_SPRAY.cloud;sprayCloud.update(sprayDt,cloudEmit);
+     }else{sprayCloud.update(sprayDt,undefined);cloudTracked=false;}
      if(tf&&isShapedLipMove(tf.mode)){const P=tf.mode==='release'?SNAP_RELEASE_SPRAY:REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
      else{carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);}
-    }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);sprayWall.update(sprayDt,undefined);}
+    }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);sprayWall.update(sprayDt,undefined);sprayCloud.update(sprayDt,undefined);}
    }
    const pierceHit=air?.pierceContact?air.lipCrossing:undefined;
    const pierceOrigin=pierceHit?sampleTravellingWave(pierceHit.position[0],pierceHit.u,time,s):undefined;
@@ -845,6 +869,6 @@ export function createSurferLab(nativeModelUrl?:string){
    }
    return `FACE ONLY · ${valid}/5 nearby probes\nMax probe separation: ${(maxGap*100).toFixed(1)} cm\nFace u: ${c.u.toFixed(3)} · normal Y: ${c.normal.y.toFixed(2)}\nKinematic placement · no forces / speed yet\nBody/roof collisions not implemented.`;
   },
-  dispose(){disposed=true;airSmoke.dispose();sprayCurtain.dispose();sprayWall.dispose();tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();secondaryPose?.clear();windupPose?.restore();turnGaze?.clear();airTrickPose?.clear();lipPiercePose?.clear();backsideTurn?.clear();root.removeFromParent();v4?.dispose();nativeBody?.dispose();human?.dispose();rider.dispose();wipeoutEquipment.dispose();boardVisual.dispose();wake.dispose();aerialSplash.dispose();lipPierceEffect.dispose();superAirFlames.dispose();superAirSlipstream.dispose();wipeoutSplash.dispose();for(const g of shapes)g.dispose();probeMaterial.dispose();lineMat.dispose();trailMat.dispose();}
+  dispose(){disposed=true;airSmoke.dispose();sprayCurtain.dispose();sprayWall.dispose();sprayCloud.dispose();tailStallPose?.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();secondaryPose?.clear();windupPose?.restore();turnGaze?.clear();airTrickPose?.clear();lipPiercePose?.clear();backsideTurn?.clear();root.removeFromParent();v4?.dispose();nativeBody?.dispose();human?.dispose();rider.dispose();wipeoutEquipment.dispose();boardVisual.dispose();wake.dispose();aerialSplash.dispose();lipPierceEffect.dispose();superAirFlames.dispose();superAirSlipstream.dispose();wipeoutSplash.dispose();for(const g of shapes)g.dispose();probeMaterial.dispose();lineMat.dispose();trailMat.dispose();}
  };
 }

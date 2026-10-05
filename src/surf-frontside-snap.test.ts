@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
 import {setRidePace} from './ride-pace';
-import {SNAP_RELEASE,snapReleaseClip,snapReleaseSwing} from './surf-frontside-snap';
+import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,snapReleaseClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
+import {faceContact} from './surf-contact';
 import {createSurfScoring} from './surf-scoring';
 
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
@@ -14,13 +15,14 @@ function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
   Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});
-  const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number},names:[] as string[]};
+  const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
    stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
    if(f.mode==='release'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
+    r.peak=f.peakU??NaN;
     r.headings.push({age:m.age-r.start,heading:m.heading,phase:f.phase,x:m.x,u:m.u});r.maxExtra=Math.max(r.maxExtra,f.extra??0);
-    if(f.phase==='landed'&&!r.landed)r.landed={heading:m.heading,along:m.velocityAlong,across:m.velocityAcross,speed:m.speed,age:m.age-r.start};
+    if(f.phase==='landed'&&!r.landed)r.landed={heading:m.heading,along:m.velocityAlong,across:m.velocityAcross,speed:m.speed,age:m.age-r.start,reason:m.reason};
    }
    for(const e of scoring.step(m,dt,1))r.names.push(e.name);
   }
@@ -32,39 +34,52 @@ const hold=(m:DynamicRide)=>m.tailFlair.mode==='release'?(m.tailFlair.phase==='p
 
 test('frontside, near vertical just under the lip, a flick into the top turn is the snap to tail release',()=>{
  const r=ride(flick);
- assert.ok(!Number.isNaN(r.start),'it starts');assert.equal(r.m.reason,'');
+ assert.ok(!Number.isNaN(r.start),'it starts');assert.equal(r.landed?.reason,'','rides it out');
  assert.ok(r.headings[0].u<.262,'just under the lip, not up in it');
  const back=ride(flick,{backside:true});
  assert.notEqual(back.m.tailFlair.mode,'release','backside it is the reo');
 });
 
-test('the snap swings the nose 12 -> 9 -> 6 the top-turn way, then the released tail slides on past 180',()=>{
- const r=ride(flick),snap=r.headings.filter(h=>h.phase==='pivot');
- let prev=snap[0].heading,turned=0;
- for(const h of snap.slice(1)){const d=wrap(h.heading-prev);assert.ok(d<=1e-9,'turns the top-turn way');turned-=d;prev=h.heading;}
- assert.ok(turned>Math.PI*.8&&turned<Math.PI*1.1,`about 180 deg in the snap (${(turned*180/Math.PI).toFixed(0)})`);
- // The rail loads before it drives, so down the line comes about halfway (the clip: ~.17-.2 s).
- assert.ok(snap.find(h=>h.heading<=0)!.age<.24,'down the line about halfway through the snap');
- assert.ok(r.maxExtra>1,`even a flick: the load breaks the tail loose well past 180 (${(180+r.maxExtra*180/Math.PI).toFixed(0)} deg)`);
- const pushed=ride(hold);
- assert.ok(pushed.maxExtra>1.5&&pushed.maxExtra<=SNAP_RELEASE.extraMax+1e-9,`holding the push takes it round to ~270 (${(180+pushed.maxExtra*180/Math.PI).toFixed(0)} deg)`);
- const deepest=pushed.headings.reduce((a,h)=>Math.cos(h.heading)<Math.cos(a.heading)?h:a);
- assert.ok(Math.cos(deepest.heading)<-.5,'the nose points back at the pocket');
+// The board's path tracked off the player's clip (surf-frontside-snap.ts SNAP_RELEASE).
+/** The move's headings unwrapped (pivot to the fins grabbing; after that the ride's own steering). */
+const unwrap=(hs:{heading:number;phase:string}[])=>{const move=hs.filter(h=>h.phase!=='landed'),out=[move[0].heading];for(let i=1;i<move.length;i++)out.push(out[i-1]+wrap(move[i].heading-move[i-1].heading));return out;};
+test('thrown 12 -> 9 o\'clock in the snap, then the loose tail spins on round ~280 deg in all, back at the pocket',()=>{
+ const r=ride(flick),raw=unwrap(r.headings);
+ for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'always the top-turn way, never swinging back');
+ const along=r.headings.find(h=>h.heading<=0)!;
+ assert.ok(Math.abs(along.age-SNAP_RELEASE.snap)<.03,`along the crest at the hit, ~.2 s in (${along.age.toFixed(2)} s)`);
+ const turned=raw[0]-raw[raw.length-1];
+ assert.ok(turned>Math.PI*1.4&&turned<Math.PI*1.75,`~280 deg in all, the clip (${(turned*180/Math.PI).toFixed(0)})`);
+ assert.ok(Math.cos(r.landed!.heading)<-.95,`rides out pointing back at the pocket (${r.landed!.heading.toFixed(2)})`);
+ const pushed=ride(hold),praw=unwrap(pushed.headings);
+ assert.ok(praw[0]-praw[praw.length-1]>turned+.2&&pushed.maxExtra<=SNAP_RELEASE.extraMax+1e-9,'holding the push takes it further round');
+ // The tail lets go faster than the snap threw it (the clip's quickest rotation).
+ const rate=(phase:string)=>{const hs=r.headings.filter(h=>h.phase===phase);let m=0;for(let i=1;i<hs.length;i++)m=Math.max(m,-wrap(hs[i].heading-hs[i-1].heading)/(hs[i].age-hs[i-1].age));return m;};
+ assert.ok(rate('slide')>rate('pivot'),`spins fastest once loose (${rate('slide').toFixed(1)} vs ${rate('pivot').toFixed(1)} rad/s)`);
 });
 
-test('hung through the snap, a short skid toward the shoulder as the tail lets go, then the fins grab and he drives off down the line',()=>{
+test('hit at the top of the face, falling from the crest even while hung, a short skid toward the shoulder, then he rides out the way it points',()=>{
  for(const steer of [flick,hold]){
-  const r=ride(steer),release=r.headings.filter(h=>h.phase==='slide'),regrab=r.headings.filter(h=>h.phase==='reentry');
-  const skid=regrab.find(h=>h.age-regrab[0].age>.14)!.x-release[0].x;
+  const r=ride(steer),snap=r.headings.filter(h=>h.phase==='pivot'),release=r.headings.filter(h=>h.phase==='slide'),regrab=r.headings.filter(h=>h.phase==='reentry');
+  const hit=snap.find(h=>h.age>=SNAP_RELEASE.snap)!;
+  assert.ok(Math.abs(hit.u-r.peak)<.004,`up at the top of the standing face for the hit (${hit.u.toFixed(3)} vs ${r.peak.toFixed(3)})`);
+  assert.ok(snap.at(-1)!.u<hit.u-.005,'already falling from the crest through the hang');
+  assert.ok(Math.abs(snap.at(-1)!.x-hit.x)<.2,'but hardly moving along the line: projection all but halted');
+  const skid=Math.max(...release.map(h=>h.x))-release[0].x;
   assert.ok(skid>.6&&skid<2.5,`the loose tail skids him a metre or two toward the shoulder (${skid.toFixed(2)} m)`);
-  assert.ok(Math.abs(release[0].x-r.headings[0].x)<1,'but hardly moves along the lip through the snap itself');
-  assert.ok(release[0].u-release.at(-1)!.u<.015,'barely sinking through the release');
-  assert.ok(release.at(-1)!.age-release[0].age<.36,'the tail is only loose for a moment');
-  const early=regrab.filter(h=>h.age-regrab[0].age<.1);
-  assert.ok(early.every(h=>Math.abs(wrap(h.heading-regrab[0].heading))<.15),'drops still pointing back an instant before the fins swing it round');
-  assert.ok(r.landed&&Math.cos(r.landed.heading)>.15&&r.landed.across<0,`rides away down the face toward the line (${r.landed?.heading.toFixed(2)})`);
+  assert.ok(release.at(-1)!.age-release[0].age<.5,'the tail is only loose for a moment');
+  assert.ok(regrab.every(h=>Math.abs(wrap(h.heading-regrab[0].heading))<.02),'the fins grab and hold its line: no swing back round (it read as the tail sliding)');
+  assert.ok(r.landed&&r.landed.along<0,'riding out back across the face toward the pocket');
   assert.ok(r.landed!.speed>10,`projection back up (${r.landed!.speed.toFixed(1)} m/s)`);
-  assert.equal(r.m.reason,'');
+  assert.equal(r.landed!.reason,'');
+ }
+});
+
+test('the fall follows the clip in shares of the face height, whatever the wave',()=>{
+ for(const x of [0,10,20]){
+  const top=snapReleaseTopU(x,t,s,.22),path=snapReleasePathU(x,t,s,top),y=(u:number)=>faceContact(x,u,t,s).position.y,h=(u:number)=>(y(u)-y(1/7))/(y(2/7)-y(1/7));
+  assert.ok(faceContact(x,top,t,s).normal.y>=SNAP_RELEASE.overhang-1e-9,'the top is not on the curling lip');
+  path.forEach((u,i)=>assert.ok(Math.abs(h(top)-h(u)-SNAP_RELEASE.fall[i])<.04,`x ${x}: ${SNAP_RELEASE.fall[i]} of the face below the top (${(h(top)-h(u)).toFixed(2)})`));
  }
 });
 
@@ -75,10 +90,9 @@ test('the trick feed names the release',()=>{
 test('swing and clip timeline are continuous',()=>{
  assert.equal(snapReleaseSwing(0),0);assert.ok(Math.abs(snapReleaseSwing(1)-1)<1e-12);
  for(let g=0;g<1;g+=.01)assert.ok(snapReleaseSwing(g+.01)>=snapReleaseSwing(g));
- const f={phase:'pivot',time:SNAP_RELEASE.snap,slideTime:0,extra:0} as Parameters<typeof snapReleaseClip>[0];
+ const f={phase:'pivot',time:SNAP_RELEASE_PIVOT,slideTime:0,extra:0,pushMax:0} as Parameters<typeof snapReleaseClip>[0];
  assert.deepEqual(snapReleaseClip(f),snapReleaseClip({...f,phase:'slide',time:0}));
- const slid=snapReleaseClip({...f,phase:'slide',slideTime:.3,extra:1});
- assert.deepEqual(snapReleaseClip({...f,phase:'reentry',time:0,hangPose:slid.slide}),slid);
+ assert.deepEqual(snapReleaseClip({...f,phase:'slide',slideTime:SNAP_RELEASE.drop}),snapReleaseClip({...f,phase:'reentry',time:0}));
 });
 
 test('hit from up in the lip already, it never climbs past the crest line',()=>{

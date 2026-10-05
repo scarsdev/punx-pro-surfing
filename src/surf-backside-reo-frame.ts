@@ -61,8 +61,12 @@ export function backsideReoRail(f:TailFlairState){
  * heading in the face plane, rolled `rail` rad onto the top-turn rail (the
  * board's +Z edge, the down-face edge going down the line: the toes backside,
  * the heels frontside), and the hull kept clear of the curling lip; `top`
- * (0-1) lays it over at the lip itself instead of on the wall. */
-export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface:((point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined)|undefined,rail:number,top:number){
+ * (0-1) lays it over at the lip itself instead of on the wall; `stand` (0-1)
+ * rolls the deck about the board's own long axis that share of the way toward
+ * world up (the crest turning over under a board along it), so a rider on the
+ * heel rail of a near-vertical wall is not left hanging off a deck that faces
+ * the water. */
+export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface:((point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined)|undefined,rail:number,top:number,stand=0){
  const up=new Vector3(0,1,0),along=c.along.clone().normalize(),normal=c.normal.clone();
  if(normal.y<REO_FRAME.minNormalY){
   const out=new Vector3(normal.x,0,normal.z);if(out.lengthSq()<1e-8)out.copy(c.across).multiplyScalar(-1).setY(0);
@@ -74,6 +78,12 @@ export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSe
  const side=new Vector3().crossVectors(nose,normal).normalize();
  const base=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(nose,normal,side));
  base.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),rail));
+ if(stand>0){
+  // Only about the nose axis, so the nose keeps its line on the face; none
+  // with the nose straight up or down the wall (no "up" to roll toward).
+  const deck=normal.clone().set(0,1,0).applyQuaternion(base),toUp=up.clone().addScaledVector(nose,-up.dot(nose)),reach=toUp.lengthSq();
+  if(reach>1e-4){toUp.normalize();const roll=Math.atan2(new Vector3().crossVectors(deck,toUp).dot(nose),deck.dot(toUp));base.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),roll*stand*Math.min(1,reach*1.5)));}
+ }
  // Seat the board on the face at its centre, then keep the hull out of the
  // water: the face curls over toward the lip, so whichever end points up it
  // (the nose at 12 o'clock, the tail once round) pitches out about the front

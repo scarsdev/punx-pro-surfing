@@ -29,7 +29,8 @@ import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast} from './surf-tail-flair';
 import {REO,reoImpact} from './surf-backside-reo';
-import {snapReleaseImpact} from './surf-frontside-snap';
+import {snapReleaseImpact,snapReleaseSinceHit} from './surf-frontside-snap';
+import {faceContact} from './surf-contact';
 import {createMoveRecorder} from './move-recorder';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
@@ -807,6 +808,8 @@ let inspectAirLens=false,inspectSuperLanding=false;
 let inspectSuperMotion:'rising'|'falling'|undefined;
 surferLab.enhancedLighting=enhancedLighting;
 for(const material of surferLab.sprayMaterials)softParticles.attach(material,.065);
+// The spray cloud's puffs are big: fading only at contact cut them off flat where they fell into the face.
+softParticles.attach(surferLab.sprayCloudMaterial,.6);
 softParticles.exclude(...surferLab.sprayMeshes); // spray must not fade against its own depth
 const lookControl=document.createElement('label');
 lookControl.innerHTML='Surfer lighting comparison<select id="surfer-look"><option value="baseline">V3 look · baseline materials</option><option value="r186">r186 · wet skin + sun shadows</option></select><small>Both use Three.js r186. Changes lighting only; motion and wave art stay unchanged.</small>';
@@ -1415,7 +1418,7 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
  * before the section, and is at full glisten this far before it. */
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devFreeCam=false,devTimeScale=1,freezeTubeFor=0;
+let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
@@ -1541,7 +1544,11 @@ function stepPlacement(realDt:number){
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
- view(px:number,py:number,pz:number,tx:number,ty:number,tz:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
+ view(px:number,py:number,pz:number,tx:number,ty:number,tz:number,fov?:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;devFov=fov??0;if(fov){camera.fov=fov;camera.updateProjectionMatrix();}camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
+ /** The rider's spot on the face in world space (dev, for clip-matched cameras):
+  * contact point, out of the face, down the line, and the face's foot and crest heights. */
+ face(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,c=faceContact(m.x,m.u,t,settings),w=(v:THREE.Vector3)=>[v.x*handedness,v.y,v.z].map(n=>+n.toFixed(3));
+  return {point:w(c.position),normal:w(c.normal),along:w(c.along),foot:+faceContact(m.x,1/7,t,settings).position.y.toFixed(3),crest:+faceContact(m.x,2/7,t,settings).position.y.toFixed(3)};},
  rider(){return previousRider.toArray();},
  /** The camera's world position and where it looks (dev). */
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
@@ -1573,7 +1580,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
- state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),board:surferLab.reoBoard}:null;},
+ /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
+ state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
+  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard};},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
@@ -1587,6 +1596,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
 const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean}|undefined;
+/** The snap to tail release's hit: a freeze-frame the instant the snap is
+ * thrown (real seconds, and the time scale held through it), then straight back
+ * to full speed. A long slow-motion made the move float, like a weak slide. */
+const HIT_STOP={time:.085,scale:.06};let hitStop=0,hitStopId=-1;
 const CAMERA_SHAKE_STORAGE='breakwater.cameraShake';
 let cameraShakeOn=(()=>{try{return localStorage.getItem(CAMERA_SHAKE_STORAGE)!=='off';}catch{return true;}})();
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
@@ -1645,7 +1658,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
  if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
-  if(!devReo.started){rail=m.u>=.25?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
+  // Flicked about where the player does (their recorded snaps start ~u .23, the clip's at ~.78 of the face).
+  if(!devReo.started){rail=m.u>=.233?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
  // A-frame: the choice stays open down the drop until the first bottom turn.
  // The local ride carries on unchanged (already ahead of the new shoulder's
  // curl); the same held key now carves down the new shoulder.
@@ -2378,7 +2392,7 @@ function updateSurfCamera(dt:number,snap=false){
  // Big airs: lens punch off the lip, a camera that trails the rise (air-drama.ts).
  const dramaAir=bigAirDrama();
  const airFov=dramaAir&&!reducedMotion.matches?AIR_PUNCH_DEGREES*airPunch(dramaAir.flightTime):0;
- if(!isPlayerCameraView(cameraControl.value)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush)+airFov;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
+ if(!isPlayerCameraView(cameraControl.value)&&!(devFreeCam&&devFov)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush)+airFov;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
  input.height=rideWave.height;input.speed=surfMotion?.speed??6;input.course=surfMotion?.course??0;
  input.line=surfMotion?.u??labValue('surfer-line');input.yawRate=surfMotion?.yawRate??0;input.pressure=surfMotion?.pressure??0;
  input.power=surfMotion&&isDynamic(surfMotion)?surfMotion.power:0;
@@ -2843,9 +2857,12 @@ function frame(now:number){
  // The reo's and snap to tail release's accent is only the impact: the drop
  // or the tail release runs at full speed.
  const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):undefined:undefined;
- const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
+ const releaseMove=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='release'&&tailFlairActive(surfMotion.tailFlair);
+ const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
  snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
- reoShake=reoHit??0;
+ if(releaseMove&&surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.id!==hitStopId&&snapReleaseSinceHit(surfMotion.tailFlair)>=0){hitStopId=surfMotion.tailFlair.id;hitStop=reducedMotion.matches?0:HIT_STOP.time;}
+ if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
+ reoShake=(reoHit??0)*(releaseMove?1.4:1);
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);

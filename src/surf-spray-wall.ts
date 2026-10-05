@@ -16,7 +16,7 @@ export interface SprayWallEmit {
   * up the face (the high edge; tangent to it, or the water hides the sheet),
   * and out of the face (the lean that keeps it in front of the water). */
  across:T.Vector3;up:T.Vector3;out:T.Vector3;
- /** 0-1 how hard it is thrown (opacity and speed). */
+ /** 0-1 how hard it is thrown (opacity and speed; up to 1.6 throws it faster still). */
  strength:number;
 }
 /** Throw speeds (m/s) at the fan's low and high edges, the fan's angle range
@@ -24,8 +24,10 @@ export interface SprayWallEmit {
  * shoulder too, the clip's half-circle wall as the tail sweeps round), the throw out from the face (m/s: the face
  * curls toward the viewer, so a sheet up its own plane went behind the curl),
  * life (s), drag (1/s) and the share of gravity the aerated water feels. */
-export const SPRAY_WALL={speedLow:11,speedHigh:12,angleLow:-.2,angleHigh:2.7,outSpeed:9,life:1.35,drag:1.05,gravity:.55,
- /** The fan's height against its width: a broad, low arch across the face (the clip), not a tower. */upScale:.55,
+export const SPRAY_WALL={speedLow:12,speedHigh:15,angleLow:-.2,angleHigh:2.7,outSpeed:9,life:1.55,drag:1.05,gravity:.55,
+ /** The fan's height against its width: broad across the face, but at the
+  * hit the clip's cloud stands half the face high above the lip within a
+  * tenth of a second (.55 left it a small low fan). */upScale:.78,
  /** Strips over which each end of a wall fades in. */feather:6};
 
 export function createSprayWall(){
@@ -48,43 +50,61 @@ export function createSprayWall(){
    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
    float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.07+vec2(1.7,9.2);a*=.5;}return s;}
    void main(){
-    // Billows in the sheet's own coordinates (across the fan, along the throw)
-    // plus a little world space, so it tumbles as it flies.
-    vec2 q=vec2(vUv.x*5.,vUv.y*.55)+vWorld.xy*.35+vec2(0.,vAge*1.3);
-    float b=fbm(q),fine=fbm(q*3.1+5.3);
-    // Dense and white near the tail; it breaks into holes as it ages and thins.
-    float open=.02+.45*vAge;
-    float body=smoothstep(open,open+.3,b*.75+fine*.25);
+    // In the sheet's own coordinates: x across the fan (each x one throw
+    // direction), y the strip it left the tail in, age how far it has flown.
+    // Dense clumps over finer ones, a hint of radial jets: the clip's spray is
+    // a thick billowing cloud with dark gaps (coarse noise read as a silk wing,
+    // solid as a sail, strong jets as hair).
+    float jets=fbm(vec2(vUv.x*34.,vAge*2.4+vUv.y*.04));
+    // Varying along the throw (age) as well as across it: constant along it,
+    // every clump smeared into a radial streak.
+    float clump=fbm(vec2(vUv.x*30.,vUv.y*2.5+vAge*7.));
+    float fine=fbm(vec2(vUv.x*90.,vUv.y*8.+vAge*20.)+3.1);
+    float d=clump*.65+fine*.3+jets*.05;
+    // Thick off the tail, tearing open as it flies; the leading edge goes to
+    // scattered clumps rather than a clean arc.
+    float open=.22+.3*pow(vAge,.7)+.3*smoothstep(.6,1.,vAge);
+    float body=smoothstep(open,open+.06,d);
     // Ragged fan edges: no straight line at the low or high edge of the throw.
-    float edge=smoothstep(0.,.3,vUv.x+(b-.5)*.3)*(1.-smoothstep(.55,.97,vUv.x+(fine-.5)*.35));
+    float edge=smoothstep(0.,.22,vUv.x+(clump-.5)*.35)*(1.-smoothstep(.62,.98,vUv.x+(jets-.5)*.45));
     float a=vA*body*edge;
     if(a<.01)discard;
-    vec3 c=mix(vec3(.88,.93,.96),vec3(1.),.5+.5*b)*effectLight;
-    gl_FragColor=vec4(c,min(.97,a*1.45));
+    // Thick parts white, thin torn parts a touch grey-blue: some volume.
+    vec3 c=mix(vec3(.72,.79,.85),vec3(1.),smoothstep(open,open+.22,d))*effectLight;
+    gl_FragColor=vec4(c,min(.98,a*1.8));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});
  material.allowOverride=false;
- const mesh=new T.Mesh(geometry,material);mesh.name='Lip move spray wall';mesh.frustumCulled=false;mesh.renderOrder=5;mesh.visible=false;
+ // Always in the scene, drawing nothing while idle: its shader compiles with the
+ // first frames, not mid-move (a stall right as the snap is thrown).
+ const mesh=new T.Mesh(geometry,material);mesh.name='Lip move spray wall';mesh.frustumCulled=false;mesh.renderOrder=5;geometry.setDrawRange(0,0);
  let next=0,clock=0,carry=0,count=0,run=0;const v=new T.Vector3(),dir=new T.Vector3();
  function emit(e:SprayWallEmit){
-  const i=next,s=Math.min(1,e.strength);next=(next+1)%C;
+  // Past 1 the strength only throws it harder (the burst as a snap is thrown).
+  const i=next,s=Math.min(1,e.strength),throwScale=.65+.35*Math.min(1.6,e.strength);next=(next+1)%C;
   // Leaves just off the face, so the root isn't buried in the water surface.
   origin[i*3]=e.point.x+e.out.x*.3;origin[i*3+1]=e.point.y+e.out.y*.3;origin[i*3+2]=e.point.z+e.out.z*.3;
   for(let k=0;k<K;k++){
    const f=k/(K-1),angle=SPRAY_WALL.angleLow+(SPRAY_WALL.angleHigh-SPRAY_WALL.angleLow)*f;
    dir.copy(e.across).multiplyScalar(Math.cos(angle)).addScaledVector(e.up,Math.sin(angle)*SPRAY_WALL.upScale);
-   v.copy(dir).multiplyScalar((SPRAY_WALL.speedLow+(SPRAY_WALL.speedHigh-SPRAY_WALL.speedLow)*f)*(.65+.35*s)).addScaledVector(e.out,SPRAY_WALL.outSpeed*(.65+.35*s));
+   v.copy(dir).multiplyScalar((SPRAY_WALL.speedLow+(SPRAY_WALL.speedHigh-SPRAY_WALL.speedLow)*f)*throwScale).addScaledVector(e.out,SPRAY_WALL.outSpeed*throwScale);
    vel[(i*K+k)*3]=v.x;vel[(i*K+k)*3+1]=v.y;vel[(i*K+k)*3+2]=v.z;
   }
   born[i]=clock;strength[i]=s;seq[i]=run;
  }
- function reset(){born.fill(-1e9);seq.fill(-9);run+=2;count=0;carry=0;mesh.visible=false;geometry.setDrawRange(0,0);}
+ let live=false;
+ const alive=(i:number)=>clock-born[i]>=0&&clock-born[i]<SPRAY_WALL.life,ATTRIBUTES=['position','uv','aAlpha','aAge'];
+ function reset(){born.fill(-1e9);seq.fill(-9);run+=2;count=0;carry=0;live=false;geometry.setDrawRange(0,0);}
  return {mesh,material,reset,
   update(dt:number,e:SprayWallEmit|undefined){
    if(!(dt>0)||!Number.isFinite(dt))return;dt=Math.min(dt,.1);clock+=dt;
    if(e&&e.strength>.05){carry+=dt;while(carry>=SPRAY_WALL_STEP){carry-=SPRAY_WALL_STEP;emit(e);run++;}}else{carry=0;run+=2;}
-   let live=false;const L=SPRAY_WALL.life,c=SPRAY_WALL.drag,g=9.81*SPRAY_WALL.gravity;
+   const L=SPRAY_WALL.life,c=SPRAY_WALL.drag,g=9.81*SPRAY_WALL.gravity;
+   // Idle (nothing thrown and nothing still flying): no work and no uploads.
+   let any=false;for(let i=0;i<C&&!any;i++){const a=clock-born[i];any=a>=0&&a<L;}
+   if(!any){if(live){live=false;count=0;geometry.setDrawRange(0,0);}return;}
+   live=false;
    for(let i=0;i<C;i++){
     const a=clock-born[i],u=a/L;
     for(let k=0;k<K;k++){
@@ -96,11 +116,11 @@ export function createSprayWall(){
      // (the noise went flat and every pixel was discarded).
      uv[j*2]=f;uv[j*2+1]=(seq[i]*.21)%23;ageA[j]=u;
      // White right at the tail (the clip's wall is solid round the board).
-     alpha[j]=strength[i]*Math.min(1,a*25)*Math.pow(1-u,1.1);live=true;
+     // Holding its opacity as it flies (the shader tears it open instead), gone by the end.
+     alpha[j]=strength[i]*Math.min(1,a*25)*(1-u*u*u);live=true;
     }
    }
    // Feather both ends of every wall over a few strips (no hard straight edge).
-   const alive=(i:number)=>clock-born[i]>=0&&clock-born[i]<L;
    for(let i=0;i<C;i++){
     if(!alive(i))continue;let before=0,after=0;
     for(let s=1;s<=SPRAY_WALL.feather;s++){const p=(i-s+C)%C;if(seq[p]!==seq[i]-s||!alive(p))break;before++;}
@@ -115,8 +135,8 @@ export function createSprayWall(){
     for(let k=0;k<K-1;k++){const a=i*K+k,b=nx*K+k;idx[count++]=a;idx[count++]=b;idx[count++]=a+1;idx[count++]=a+1;idx[count++]=b;idx[count++]=b+1;}
    }
    index.needsUpdate=true;geometry.setDrawRange(0,count);
-   for(const k of ['position','uv','aAlpha','aAge'])geometry.attributes[k].needsUpdate=true;
-   mesh.visible=live&&count>0;
+   for(const k of ATTRIBUTES)geometry.attributes[k].needsUpdate=true;
+   if(!live)geometry.setDrawRange(0,0);
   },
   dispose(){mesh.removeFromParent();geometry.dispose();material.dispose();}};
 }
