@@ -148,7 +148,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,setBreakVariant,setWaveMoodOverride,parseWaveMoods,waveMoods,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,waveMoods,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -2665,18 +2665,20 @@ function updateWave(updateRider=true){
  for(let i=0;i<=nx;i+=stride){
   const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
   const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
+  // (Up the point, behind the takeoff, the wave and its foam give way to the sea: upThePoint.)
+  const point=upThePoint(settings.secret?undefined:settings.profile?.id,x);
   for(let j=0;j<=nu;j+=stride){
    const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
    if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
    offshoreEdge=Math.min(offshoreEdge,p[2]);
    const visible=1-hiddenBackwashCut(x,u,hiddenFocus,studioWorld?0:hiddenPath.visibility),visibleWaveY=p[1]*visible;
-   const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd),seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
+   const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd)*point,seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
    // A heavy reef's drained forewater stays out of the edge feather (it is
    // already level with the sea at the sheet edge), so it is drawn where a
    // waiting paddler rests on it; the crest ends still fade it out.
    const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
-   foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u);
-   positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-reefDraw-seaY)*seamBlend+reefDraw*waveSurfaceSeamAlong(x,xStart,xEnd);positions[k+2]=p[2];
+   foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u)*point;
+   positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-reefDraw-seaY)*seamBlend+reefDraw*waveSurfaceSeamAlong(x,xStart,xEnd)*point;positions[k+2]=p[2];
    surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
   }
  }

@@ -8,7 +8,7 @@ import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravelling
 import {crestSampleX} from './wave-detail';
 import {updateWaveSurfaceDistance,waveSurfaceSeamAlong} from './wave-surface-distance';
 import {computeVertexNormalsFast} from './fast-normals';
-import {breakPosition,BREAK_ORIGIN,type BreakId} from './break-profile';
+import {breakPosition,upThePoint,type BreakId} from './break-profile';
 import type {SwellTrainFrame} from './ocean-swell-train';
 import {createLineupWhitewater,ANCHOR_ROWS} from './lineup-whitewater';
 
@@ -68,7 +68,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
    const list=o.show&&frame&&s.profile&&!s.secret?LINEUP_WAVES[s.profile.id]:undefined;
    quiet.length=0;root.visible=!!list;
    if(!list||!frame||!s.profile){for(const w of waves)w.mesh.visible=false;return;}
-   const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),anchors=whitewater.anchors;frameNo++;
+   const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),id=s.profile.id,anchors=whitewater.anchors;frameNo++;
    whitewater.update(o.time,o.pixelScale);
    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse));
    o.world.worldToLocal(o.camera.getWorldPosition(eye));
@@ -92,15 +92,14 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const landed=smooth(.96,1,state.breaking);
     for(let i=0;i<=NX;i++){
      const x=crestSampleX(i,NX,pocket),column=travellingWaveColumn(x,t,s,state),foamColumn=travellingFoamColumn(x,t,s,state);
-     // (Up the point, behind the takeoff, it gives way to the sea: past the rocks lies the headland, and the
-     // beaches on its far side.)
-     const along=waveSurfaceSeamAlong(x,xStart,xEnd)*smooth(BREAK_ORIGIN-110,BREAK_ORIGIN-50,x);
+     // (Up the point, behind the takeoff, it gives way to the sea: upThePoint.)
+     const along=waveSurfaceSeamAlong(x,xStart,xEnd)*upThePoint(id,x);
      for(let j=0;j<=NU;j++){
       const r=j/NU,u=U0+(U1-U0)*r,v=i*(NU+1)+j,q=sampleTravellingWaveAt(column,u);
       // (Its edges meet the open sea as the ridden wave's do.)
       const seam=smooth(0,.12,Math.min(r,1-r))*along,seaY=oceanSwell(x,q[2],o.time)*.5+o.seaLevel;
       w.p[v*3]=q[0];w.p[v*3+1]=seaY+(q[1]*fade-seaY)*seam;w.p[v*3+2]=q[2];
-      w.foam[v]=travellingFoamAt(foamColumn,u)*fade;w.flow[v*3]=x;w.flow[v*3+2]=seam;
+      w.foam[v]=travellingFoamAt(foamColumn,u)*fade*along;w.flow[v*3]=x;w.flow[v*3+2]=seam;
      }
      // Its broken water, for the billows: the bore's front, top and back, the height of the wave, the
      // barrel's depth (where the lip's landing turns into the rolling bore) and how strongly it is breaking.

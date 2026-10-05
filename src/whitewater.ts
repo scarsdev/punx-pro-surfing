@@ -4,6 +4,7 @@ import {createExteriorImpact} from './barrel-exterior-impact';
 import {CALM,windDrift,type WindVector} from './wind';
 import {foamRadianceGLSL} from './foam';
 import {barrelDimensions,localWavePitch,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,type WaveSettings} from './wave';
+import {upThePoint} from './break-profile';
 
 export const splashLead=(s:WaveSettings)=>Math.max(1,Math.min(3,s.height*.5));
 
@@ -104,7 +105,8 @@ export function createWhitewater(){
   const anchors=Array.from({length:anchorCount},(_,j)=>impactAnchor(behindAt(j),time,s));
   // An open turning wall is not a landed curtain. Keep distant collapsed
   // whitewater, but don't explode billows from its still-elevated lip.
-  const aeration=anchors.map((a,j)=>s.profile?Math.max(smooth(.64,.94,localWavePitch(s,a[0])),smooth(barrelDimensions(s,a[0]).depth,barrelDimensions(s,a[0]).depth+8,behindAt(j))):1);
+  // (None up the point behind the takeoff, where the wave has given way to the sea: upThePoint.)
+  const aeration=anchors.map((a,j)=>(s.profile?Math.max(smooth(.64,.94,localWavePitch(s,a[0])),smooth(barrelDimensions(s,a[0]).depth,barrelDimensions(s,a[0]).depth+8,behindAt(j))):1)*upThePoint(s.secret?undefined:s.profile?.id,a[0]));
   // One wave column per anchor, shared by the seven body bands (bit-identical to sampling each band).
   const bodyColumns=Array.from({length:anchorCount},(_,j)=>travellingWaveColumn(peelPosition(state.peelTime,s)-b.contact-behindAt(j),time,s,state));
   const bodyAnchors=Array.from({length:7},(_,band)=>bodyColumns.map(column=>sampleTravellingWaveAt(column,.19+band*.075)));

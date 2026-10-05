@@ -41,6 +41,15 @@ export function createBreakProfile(id:BreakId,seed=1,length=BREAK_CONFIG[id].len
 export const isAFrameBreak=(id:BreakId)=>isInitialBreak(id)&&!!INITIAL_BREAKS[id].aFrame;
 export const breakProgress=(p:BreakProfile,x:number)=>(x-BREAK_ORIGIN)/p.length;
 export const breakPosition=(p:BreakProfile,progress:number)=>BREAK_ORIGIN+progress*p.length;
+/** Points whose wave ends up the line behind the takeoff: metres behind BREAK_ORIGIN where it has given
+ * way to the sea. Past Snapper's rocks lies Point Danger, and the beaches on its far side. */
+export const POINT_END:Partial<Record<BreakId,number>>={snapper:40};
+/** 1 along the break, easing to 0 over the 60 m up to the end of its point (POINT_END): the wave there,
+ * its foam and whitewater give way to the sea. */
+export function upThePoint(id:BreakId|undefined,x:number){
+ const end=id===undefined?undefined:POINT_END[id];if(end===undefined)return 1;
+ const t=clamp((x-(BREAK_ORIGIN-end-60))/60,0,1);return t*t*(3-2*t);
+}
 const shape=(pace:number,height:number,wall:number,steepness:number,projection:number,hollow:number,pitch:number,box:number,label:string):BreakSection=>({pace,height,wall,steepness,projection,hollow,pitch,box,label});
 interface Recipe {takeoffTube:boolean;singleTube:boolean;barrelEnd:number;pace:number;height:number;phase:number}
 const recipes=new WeakMap<BreakProfile,Recipe>();

@@ -4,6 +4,7 @@ import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
+import {upThePoint} from './break-profile';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
 export function crestEmission(x:number,time:number,s:WaveSettings){
@@ -78,7 +79,7 @@ export function createCrestSpray(){
     const birthState=waveLifecycle(birth,s),pocket=peelPosition(birthState.peelTime,s);
     const pocketShare=birthState.breaking<.98?.30:.65;
     const x=i<count*pocketShare?pocket-18+random(i+29)*48:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
-    const strength=lipDropletEmission(x,birth,s),p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
+    const strength=lipDropletEmission(x,birth,s)*upThePoint(s.secret?undefined:s.profile?.id,x),p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
     launch={cycle,p,strength,fall:Math.max(-4,Math.min(0,(p[1]-previous[1])/.04))};launches[i]=launch;
    }
    const {p,strength,fall}=launch,a=age/life;
