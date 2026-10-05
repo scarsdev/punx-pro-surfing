@@ -8,7 +8,7 @@ import {createRealCoast,REAL_COASTS} from './real-coast';
 import type {CoastScenery} from './photographic-coast-profile';
 import {palmGeometry} from './coastal-palms';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {hasBreakScenery,type BreakId} from './break-profile';
+import {BREAK_CONFIG,hasBreakScenery,isAFrameBreak,type BreakId} from './break-profile';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
@@ -22,8 +22,18 @@ const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()=>void}={}){
  const root=new THREE.Group();root.name='Reference reef and coastline';root.matrixAutoUpdate=false;
  // The ride fit's placement; root.matrix adds the false-travel offset (setParallax) on top.
- const baseMatrix=new THREE.Matrix4(),parallax=new THREE.Vector2();
- function applyParallax(){root.matrix.copy(baseMatrix);root.matrix.elements[12]+=parallax.x;root.matrix.elements[14]+=parallax.y;root.matrixWorldNeedsUpdate=true;uniforms.reefParallax.value.copy(parallax);}
+ const baseMatrix=new THREE.Matrix4(),parallax=new THREE.Vector2(),mirror=new THREE.Matrix4();
+ // On an A-frame's other shoulder the whole wave world is mirrored (handedness), which
+ // would mirror the coast too (Duranbah's breakwall north of Point Danger). Mirror it
+ // back about the peak, so the coast is the real one whichever way the wave runs.
+ let mirrorAt:number|undefined;
+ function applyParallax(){
+  root.matrix.copy(baseMatrix);
+  if(mirrorAt!==undefined)root.matrix.premultiply(mirror.set(-1,0,0,2*mirrorAt, 0,1,0,0, 0,0,1,0, 0,0,0,1));
+  root.matrix.elements[12]+=parallax.x;root.matrix.elements[14]+=parallax.y;root.matrixWorldNeedsUpdate=true;
+  // (The water reads the seabed in the coast's own frame: undo the mirror and the offset.)
+  uniforms.reefParallax.value.set(mirrorAt===undefined?parallax.x:-(2*mirrorAt+parallax.x),parallax.y);
+ }
  let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY},peakX:number|undefined;
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
@@ -253,7 +263,10 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefSandColor.value.fromArray(seabedSandColor(next));
   uniforms.reefCoral.value.fromArray(seabedCoral(next));
   uniforms.reefSediment.value=next==='skeleton-bay'?1:0;
-  uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
+  // (A-frames only: elsewhere a flipped hand is the lab's mirror-image break.)
+  const flip=next&&isAFrameBreak(next)&&handedness!==BREAK_CONFIG[next].hand&&peakX!==undefined?peakX:undefined;
+  if(flip!==mirrorAt){mirrorAt=flip;applyParallax();}
+  uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,mirrorAt===undefined?handedness:-handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
   if(!id)return;buildTerrain(id);
   if(id==='cloudbreak')buildCoral();else if(id==='jbay')buildCoast();
