@@ -300,3 +300,15 @@ test('the arsenal: top-turn variants come from the input at the turn start; barr
  const air=(plain:boolean)=>clock(createV4ClipController(durations))(.1,{aerial:{phase:'flight',time:.1,progress:.4,impact:0,spin:0,plain}}).clipName;
  assert.equal(air(true),'AirSpread');assert.equal(air(false),'AirFlight');
 });
+
+test('a backside reo plays its key-pose clip on the move clock, the hung pose blending in by the push; without the clip it keeps the old lip move',()=>{
+ const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58,BacksideReo:.87,BacksideReoSlide:.1};
+ const reo=(time:number,slide:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time,balance:0,reo:{time,slide}}});
+ const hit=clock(createV4ClipController(durations))(.3,reo(.2,0));
+ assert.equal(hit.clipName,'BacksideReo');assert.equal(hit.clipTime,.2,'physics is the clock');
+ assert.ok(!hit.layers.some(l=>l.name==='BacksideReoSlide'),'no hung pose before the hang');
+ const hung=clock(createV4ClipController(durations))(.3,reo(.4,.6)),slide=hung.layers.find(l=>l.name==='BacksideReoSlide');
+ assert.ok(slide&&Math.abs(slide.weight-.6)<.01,`hung pose at the push weight (${slide?.weight.toFixed(2)})`);
+ assert.ok(Math.abs(hung.layers.reduce((a,l)=>a+l.weight,0)-1)<1e-6,'weights still sum to one');
+ assert.equal(clock(createV4ClipController())(.3,reo(.2,0)).clipName,'TopCarve','authored set unchanged');
+});

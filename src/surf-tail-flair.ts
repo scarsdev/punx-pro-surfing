@@ -3,6 +3,7 @@ import {sampleTravellingWave,type WaveSettings} from './wave';
 import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
 import type {DynamicRide} from './surf-dynamics';
+import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -17,10 +18,21 @@ export interface TailFlairState {
  entrySpeed:number;exitHeading:number;returnWeight:number;returnPitch:number;returnExposure:number;releaseBalance:number;weight:number;pitch:number;
  exposure:number;id:number;releaseRequired:boolean;
  /** 'blast': an over-committed Square carve breaking free at the lip. It keeps
-  * rotating in the carve's direction (yawDir) with no balance game. */
- mode?:'flair'|'blast'|'snap'|'carve360';yawDir?:number;heading?:number;travel?:number;
+  * rotating in the carve's direction (yawDir) with no balance game.
+  * 'reo': the backside re-entry (surf-backside-reo.ts): pivot is the hit,
+  * slide the hang in the lip, reentry the drop. */
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo';yawDir?:number;heading?:number;travel?:number;
+ /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
+  * hit was; the hit's whole swing (rad, entry to straight down the face). */
+ extra?:number;quality?:number;sweep?:number;
+ /** Reo: the climb's sideways speed (m/s along the lip) carried into the hit;
+  * the spin (rad/s) carried into the hang; the hung pose's weight at release. */
+ carry?:number;spin?:number;hangPose?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
+/** Lip moves ridden through on a set line, with no balance game: the fin blast,
+ * the snap, the carving 360 and the backside reo. */
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo';
 export function createTailFlair():TailFlairState{return {phase:'idle',time:0,slideTime:0,balance:0,balanceVelocity:0,difficulty:0,dangerTime:0,controlSum:0,entryHeading:0,entryU:0,entrySpeed:0,exitHeading:0,returnWeight:0,returnPitch:0,returnExposure:0,releaseBalance:0,weight:0,pitch:0,exposure:0,id:0,releaseRequired:false};}
 export function stepFlairBalance(f:TailFlairState,steer:number,dt:number){
  if(!(dt>0)||!Number.isFinite(dt))return;
@@ -46,7 +58,8 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
   f.phase='failed';f.weight=0;resetLipCarve(m.lipCarve);return false;
  }
  f.time+=dt;
- if(f.mode==='blast'||f.mode==='snap'||f.mode==='carve360')return stepTailBlast(m,f,rail,dt,time,s);
+ if(f.mode==='reo')return stepBacksideReo(m,f,rail,dt,time,s);
+ if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
  if(f.phase==='pivot'){
@@ -138,6 +151,18 @@ export function startTailBlast(m:DynamicRide,requested:'blast'|'snap'='blast'){
  Object.assign(f,createTailFlair(),{phase:'pivot',mode,yawDir,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,.28),entrySpeed:m.speed,exitHeading,heading:m.heading,
  travel:mode==='carve360'||backBlast?0:Math.cos(m.course)>=0?0:Math.PI,releaseRequired:false,exposure:m.lipCarve.exposure,returnExposure:m.lipCarve.exposure});
  m.barrelLine.strength=0;m.barrelLine.u=null;
+ return true;
+}
+/** Backside re-entry: arriving at the lip near vertical and steering into the
+ * top turn, the board pivots round the top-turn way (surf-backside-reo.ts). */
+export function startBacksideReo(m:DynamicRide){
+ const f=m.tailFlair;
+ if(tailFlairActive(f)||f.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ // The whole swing, the top-turn way round, from the entry heading to straight down the face.
+ let sweep=angle(m.heading+Math.PI/2-REO.hitShort);if(sweep<=0)sweep+=Math.PI*2;
+ Object.assign(f,createTailFlair(),{phase:'pivot',mode:'reo',yawDir:-1,id:f.id+1,entryHeading:m.heading,entryU:Math.min(m.u,REO.peakU),entrySpeed:m.speed,
+  exitHeading:-Math.PI/2+REO.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong)});
+ resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
 function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){

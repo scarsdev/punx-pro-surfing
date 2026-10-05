@@ -3,7 +3,7 @@ import {SCORE_DIFFICULTY as D,createScoreDiscipline,createRideScoreTelemetry,for
 import {scoreForPlaystyle,type SurfPlaystyle} from './surf-playstyle';
 import {barrelDisciplinePoints} from './surf-barrel';
 import {isExtensionAir} from './surf-air-tricks';
-import {tailFlairActive,type TailFlairState} from './surf-tail-flair';
+import {isLipBlast,tailFlairActive,type TailFlairState} from './surf-tail-flair';
 import {qualifiesForMermaidKiss,MERMAID_KISS_POINTS} from './surf-mermaid-reward';
 import {isDynamic} from './surf-dynamics';
 import type {SurfMotion} from './surf-motion';
@@ -58,6 +58,9 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 export function scoreTailFlair(f:TailFlairState):TrickScore{
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
+ // Named for the trick feed; its value reuses the snap's until scoring is redesigned.
+ if(f.mode==='reo')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Backside re-entry',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`${(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
    detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){
@@ -277,11 +280,11 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      return updateCombo(events,elapsed,true);
     }
     if(flair.phase==='landed'){
-     if(flair.mode==='blast'||flair.mode==='snap'||flair.mode==='carve360'||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
+     if(isLipBlast(flair.mode)||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=flair.mode==='blast'||flair.mode==='snap'||flair.mode==='carve360'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=isLipBlast(flair.mode)?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      return updateCombo(events,elapsed);
     }
    }

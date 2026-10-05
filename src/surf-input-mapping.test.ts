@@ -85,7 +85,8 @@ test('live mapping runs once after pad arbitration and excludes authored demos',
  assert.equal(main.match(/rail=handedRail\(rail,handedness\)/g)?.length,1);
  const arbitration=main.indexOf('rail=padInput.rail');
  // Tail-flair slide balance reads the unmapped stick by design (13 Sep tail flair), so the guard also excludes that phase.
- const mapping=main.indexOf("if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'))rail=handedRail(rail,handedness)");
+ // The lip moves' own slide phase (the backside reo's hang and push) is an ordinary push and stays mapped (5 Oct).
+ const mapping=main.indexOf("if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness)");
  const physics=main.indexOf('stepDynamicRide(m,rail');
  assert.ok(arbitration>=0&&mapping>arbitration&&physics>mapping);
 });

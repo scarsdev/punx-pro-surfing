@@ -9,6 +9,9 @@ export const CAPTURE_CLIPS_URL='/assets/surfer-capture/clips.json';
 export const KIMODO_CLIPS_URL='/assets/surfer-kimodo/clips.json';
 /** ?motion=keypose: moves authored from key poses matched to the references (tools/keypose). */
 export const KEYPOSE_CLIPS_URL='/assets/surfer-keypose/clips.json';
+/** Moves with no authored V4 clip, authored from key poses (tools/keypose) and
+ * always loaded: BacksideReo and BacksideReoSlide (tools/keypose/backside_reo.py). */
+export const MOVE_CLIPS_URL='/assets/surfer-moves/clips.json';
 export function captureMotionRequested(search:string=typeof location!=='undefined'?location.search:''){
  const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo'||m==='keypose';
 }

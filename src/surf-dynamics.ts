@@ -2,7 +2,8 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {createTailFlair,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {createTailFlair,isLipBlast,startBacksideReo,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
 import {createBlowout,stepBlowout,blowoutEnvelope,BLOWOUT,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
 import {faceContact,FACE_MAX} from './surf-contact';
@@ -103,7 +104,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.reason||dt<=0)return;
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
- const blasting=(m.tailFlair.mode==='blast'||m.tailFlair.mode==='snap'||m.tailFlair.mode==='carve360')&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
+ const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  const local=localWaveSettings(s,m.x);
@@ -319,7 +320,14 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
  // J-Bay-style vertical snap: arriving at the lip steep (over ~48 deg up the
  // face) and steering hard whips the board round and back down the face.
- if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
+ // Backside, steering into the top turn there is the re-entry: the board
+ // pivots off the lip the top-turn way, tail out the top (surf-backside-reo.ts).
+ // The reo hits the lip itself, which on a hollow wave is lower than SNAP_U.
+ const reo=RIDE_PACE.snap&&!!m.backside&&rail<=REO_RAIL&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside
+  &&m.tailFlair.phase!=='failed'&&m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004);
+ if(reo&&startBacksideReo(m))return;
+ if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
+  &&!(m.backside&&rail<=REO_RAIL)&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
  // Collision is mandatory even with no stall/hand-drag control packet.

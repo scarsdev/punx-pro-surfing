@@ -10,7 +10,9 @@ import {createAirWindupPose} from './surf-air-windup-pose';
 import {airWindupPoseAmount} from './surf-air-windup';
 import {loadSurferAsset} from './surfer-asset-load';
 import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-clothing';
-import {tailFlairActive,tailBlastProgress} from './surf-tail-flair';
+import {isLipBlast,tailFlairActive,tailBlastProgress} from './surf-tail-flair';
+import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
+import {backsideReoFrame,backsideReoFrameWeight,REO_BODY} from './surf-backside-reo-frame';
 import {tailFlairFrame} from './surf-tail-flair-frame';
 import {createTailFlairPose} from './surf-tail-flair-pose';
 import {CALM,type WindVector} from './wind';
@@ -50,7 +52,7 @@ import {createV4RailGrab} from './surf-v4-grab';
 import {createV4AirGrab} from './surf-v4-air-grab';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4Animation} from './surf-v4-animation';
-import {captureMotionRequested,loadCaptureClips,mergeCaptureClips} from './capture-motion';
+import {captureMotionRequested,loadCaptureClips,mergeCaptureClips,MOVE_CLIPS_URL} from './capture-motion';
 import {createV4DrivePose} from './surf-v4-drive-pose';
 import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
@@ -167,6 +169,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let clothMotion:SurfMotion|undefined;
  const clothFlow=new T.Vector3(),clothLocalFlow=new T.Vector3(),clothRotation=new T.Quaternion();
  let waterSurface:Parameters<typeof planingBoardContact>[5];
+ let reoBoard:{tail:number;centre:number;nose:number;weight:number}|undefined;
  let workingRailGap:number|undefined;
  let stance:SurferStance='natural',handedness=1,lastStanceSign=0;
  let human:ReturnType<typeof createHumanoidPopup>|undefined;
@@ -227,7 +230,7 @@ export function createSurferLab(nativeModelUrl?:string){
   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
   // A tail blast is an over-committed power carve, not the balanced flair:
   // the body stays in the loaded carve instead of the perched flair pose.
-  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360');
+  const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode);
   const flairLive=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&!blast;
   bodyInput=motion?{lean:motion.lean,compression:motion.compression,rearLoad:dynamic?.rearLoad??.5,power:dynamic?.power??0,grab:dynamic?.grab??0,yawRate:motion.yawRate,balanceRoll,gravityUp,action,grabRail,reference:action?.reference}:{...bodyPreview,balanceRoll};
   // Wall drag is an upper-body overlay, never the old whole-body squat solve.
@@ -254,7 +257,7 @@ export function createSurferLab(nativeModelUrl?:string){
     bodyContact=undefined;human.root.scale.z=stanceSign;return;
    }
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
-   v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance,carve360:dynamic.tailFlair.mode==='carve360'}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,barrel:dynamic?{inside:dynamic.barrel.inside,drag:dynamic.barrel.dragRequest,tall:dynamic.barrel.headClearance>.6}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin,plain:!dynamic.aerial.trick?.id&&!dynamic.aerial.grab.id&&Math.abs(dynamic.aerial.spin)<.6}:undefined});
+   v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance,carve360:dynamic.tailFlair.mode==='carve360',reo:dynamic.tailFlair.mode==='reo'?backsideReoClip(dynamic.tailFlair):undefined}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,barrel:dynamic?{inside:dynamic.barrel.inside,drag:dynamic.barrel.dragRequest,tall:dynamic.barrel.headClearance>.6}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin,plain:!dynamic.aerial.trick?.id&&!dynamic.aerial.grab.id&&Math.abs(dynamic.aerial.spin)<.6}:undefined});
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
    const captureDriven=capturedClips.has(v4.clipName);
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','BottomTurnHeel','TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
@@ -373,9 +376,11 @@ export function createSurferLab(nativeModelUrl?:string){
   if(v4Load!=='idle'||disposed)return;v4Load='loading';
   const loader=new GLTFLoader();
   const captured=captureMotion?loadCaptureClips().catch(error=>{console.warn('Captured surfer motion unavailable; using authored clips',error);return [];}):Promise.resolve([]);
-  Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured]).then(([packs,captureClips])=>{
+  // Key-pose clips for moves the authored packs lack (the backside reo).
+  const moves=loadCaptureClips(MOVE_CLIPS_URL).catch(error=>{console.warn('Move clips unavailable',error);return [];});
+  Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured,moves]).then(([packs,captureClips,moveClips])=>{
    const gltf=packs[0];gltf.animations=[...gltf.animations.filter(c=>c.name!=='Wipeout'&&c.name!=='PowerCarve'),...packs[1].animations,...packs[2].animations,...packs[3].animations];
-   const merged=mergeCaptureClips(gltf.animations,captureClips);capturedClips=merged.names;
+   const withMoves=mergeCaptureClips(gltf.animations,moveClips),merged=mergeCaptureClips(withMoves.clips,captureClips);capturedClips=new Set([...withMoves.names,...merged.names]);
    if(!disposed){v4Clips=merged.clips;initializeV4();}
    // The game retains its remodeled body, board and materials. Only clips transfer.
    const textures=new Set<T.Texture>(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),skeletons=new Set<T.Skeleton>();
@@ -438,6 +443,9 @@ export function createSurferLab(nativeModelUrl?:string){
   get superAirFeedback(){return superAirSlipstream.metrics;},
   get superAirBodyFeedback(){return superAirBody?.metrics;},
   set waterSurface(value:Parameters<typeof planingBoardContact>[5]){waterSurface=value;},
+  /** Dev: hull gaps to the water (m) at the tail, centre and nose while the reo frame owns the board. */
+  get reoBoard(){return reoBoard;},
+  get clipName(){return v4?.clipName;},
   sprayMaterials:[carveSpray.material,wake.sprayMaterial,aerialSplash.mesh.material,lipPierceEffect.sprayMaterial],
   /** Spray meshes kept out of the soft-particle depth pass (they must not fade against themselves). */
   sprayMeshes:[carveSpray.mesh,sprayCurtain.mesh] as T.Object3D[],
@@ -637,7 +645,7 @@ export function createSurferLab(nativeModelUrl?:string){
    }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
    const dynamic=motion&&isDynamic(motion)?motion:undefined;
    const air=dynamic?.aerial;
-   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?dynamic.tailFlair:undefined;
+   const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair:undefined;
    const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;
 
    // All grounded stances use a wet planing patch. Dry hull corners do not
@@ -663,6 +671,12 @@ export function createSurferLab(nativeModelUrl?:string){
     boardGroup.quaternion.slerp(flairFrame.orientation,flair.weight);
     position.lerp(flairFrame.position,flair.weight);
    }
+   // Backside reo: the board pivots on the face with its deck facing out, toe
+   // rail set, tail lifting clear out of the top (surf-backside-reo-frame.ts).
+   const reoMove=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='reo'?dynamic.tailFlair:undefined;
+   const reoWeight=reoMove?backsideReoFrameWeight(reoMove):0;
+   reoBoard=undefined;
+   if(reoMove&&reoWeight>0){const frame=backsideReoFrame(c,reoMove,time,s,waterSurface);boardGroup.quaternion.slerp(frame.orientation,reoWeight);position.lerp(frame.position,reoWeight);reoBoard={...frame.gaps,weight:reoWeight};}
    boardGroup.position.copy(position);
    // The board goes hard onto its rail while the rider balances above it (as
    // in Kelly Slater's Pro Surfer): counter-roll the body about the board's
@@ -677,12 +691,23 @@ export function createSurferLab(nativeModelUrl?:string){
     // At the drive the rider hangs back with the board (no upright counter-balance).
     // In a snap/blast the board whips across a near-vertical face: hold the
     // rider fully upright over it (he was lying flat on the board).
-    const snapping=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='carve360');
+    const snapping=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode);
     const balance=snapping?0
      :T.MathUtils.clamp(Math.sign(roll)*Math.max(0,Math.abs(roll)-.3)*RIDER_BALANCE*(1-drive)-(Math.abs(roll)>.1?Math.sign(roll)*.12*drive:0),-.7,.7);
     const unwind=turnPhase.dir*.42*release;
     const spine=human.model.getObjectByName('spine_01');
-    if(NEW_BODY&&spine&&spine.parent&&(snapping||Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
+    // Backside reo (always, not only ?body=new): the board swings round a
+    // near-vertical wall, so bend him at the hips back toward upright over it
+    // rather than lying flat off the face (REO_BODY.upright of the way).
+    const reoUpright=reoMove?REO_BODY.upright*reoWeight:0;
+    if(reoUpright>0&&spine&&spine.parent){
+     spineBalance={bone:spine,q:spine.quaternion.clone()};
+     human.root.updateWorldMatrix(true,true);
+     const parentQ=spine.parent.getWorldQuaternion(new T.Quaternion()),boardUp=new T.Vector3(0,1,0).applyQuaternion(boardGroup.quaternion);
+     const delta=new T.Quaternion().slerp(new T.Quaternion().setFromUnitVectors(boardUp,new T.Vector3(0,1,0)),reoUpright);
+     spine.quaternion.copy(parentQ.clone().invert().multiply(delta).multiply(parentQ).multiply(spine.quaternion));
+    }
+    else if(NEW_BODY&&spine&&spine.parent&&(snapping||Math.abs(balance)>1e-4||Math.abs(unwind)>1e-4)){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);
      const axis=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion).normalize();
@@ -729,16 +754,21 @@ export function createSurferLab(nativeModelUrl?:string){
     const dt=Math.max(0,(motion?.age??0)-gazeAge);gazeAge=motion?.age??0;
     const commitment=motion&&motion.pressure>0?T.MathUtils.clamp(Math.abs(motion.lean)/.65,0,1)*(1-T.MathUtils.smoothstep(u,.215,.25)):0;
     const eligible=!!motion&&!waitingEntry&&!wipeout.active&&Math.abs(air?.windup.amount??0)<.01&&(!air||air.phase==='grounded')&&(!entry||motion.age>=3.85)&&(bodyInput.grab??0)<.01;
-    // Look at the upcoming crest itself, not a fixed heading or the board.
-    const lip=new T.Vector3(...sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s));
-    turnGaze.update(dt,commitment,lip,eligible);
+    // Backside, climbing steep out of the bottom turn: eyes locked on the exact
+    // bit of lip he is about to hit. Through a reo: down the face at the landing.
+    const climbing=!!dynamic&&dynamic.backside&&!reoMove&&dynamic.tailFlair.phase!=='pivot'&&dynamic.velocityAcross>dynamic.speed*.55&&u<.26?1:0;
+    // Otherwise look at the upcoming crest itself, not a fixed heading or the board.
+    const lip=new T.Vector3(...(reoMove?sampleTravellingWave(x+2.5,.14,time,s)
+     :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
+     :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
+    turnGaze.update(dt,reoMove?1:Math.max(commitment,climbing),lip,eligible);
    }
    const history=motion?.path??[];
-   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    {// Continuous turn spray off the tail rail (surf-carve-spray.ts).
     const sprayDt=Number.isFinite(sprayAge)&&motion?Math.max(0,motion.age-sprayAge):0;sprayAge=motion?.age??NaN;
     const grounded=!!motion&&(!air||!isAirborne(air));
-    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&(dynamic.tailFlair.mode==='blast'||dynamic.tailFlair.mode==='snap'||dynamic.tailFlair.mode==='carve360')?1:0;
+    const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?1:0;
     const bank=motion?.bank??0,load=Math.max(Math.sqrt(Math.min(1,Math.abs(bank)/.6))*(.55+.45*(dynamic?.power??0)),blastW*1.6,(flair?.weight??0)*.9);
     if(grounded&&motion){
      const tangent=new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);
@@ -751,7 +781,9 @@ export function createSurferLab(nativeModelUrl?:string){
      const tf=dynamic&&tailFlairActive(dynamic.tailFlair)?dynamic.tailFlair:undefined;
      // One fan for a fin blast / snap: the burst as the tail throws off the lip,
      // gone by the time the rider rocks back down the face.
-     const blastFan=tf&&(tf.mode==='blast'||tf.mode==='snap'||tf.mode==='carve360')?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
+     // Reo: thrown as the tail comes free over the lip, a lighter sheet while it
+     // slides, gone once the fins bite again (backsideReoFan).
+     const blastFan=tf?.mode==='reo'?backsideReoFan(tf):tf&&isLipBlast(tf.mode)?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      // Covered: the rear half of the board churns foam all round as it fights to hold its line.
@@ -759,7 +791,9 @@ export function createSurferLab(nativeModelUrl?:string){
      const turnLoad=Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
      // Churn hugs the rail: low and slow, never a tower of spray.
      const emit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
-     carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);
+     // The reo fan is droplets and mist off the tail; only a thin sheet joins them.
+     if(tf?.mode==='reo'){emit.load=REO_SPRAY.load*fan;emit.fan=fan*REO_SPRAY.dropletFan;emit.speed=Math.max(emit.speed,REO_SPRAY.throwSpeed*fan);carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,{...emit,load:emit.load*REO_SPRAY.sheetLoad,fan:fan*REO_SPRAY.sheetFan});}
+     else{carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);}
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}
    }
    const pierceHit=air?.pierceContact?air.lipCrossing:undefined;

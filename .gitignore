@@ -12,3 +12,5 @@ public/audio/user-library/*
 !public/audio/user-library/manifest.json
 # Local mocap bake outputs (tools/mocap/bake.ts, preview.html ?clips=)
 tools/mocap/_out/
+# Lip moves filmed from play by the dev move recorder (src/move-recorder.ts)
+debug/recordings/

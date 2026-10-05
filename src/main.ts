@@ -26,7 +26,9 @@ import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clot
 import {createAirLens} from './air-lens';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
-import {tailFlairActive,startTailBlast} from './surf-tail-flair';
+import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast} from './surf-tail-flair';
+import {REO,reoImpact} from './surf-backside-reo';
+import {createMoveRecorder} from './move-recorder';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
@@ -1551,12 +1553,20 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
- state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2)}:null;},
+ state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return m?{u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),board:surferLab.reoBoard}:null;},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
+ /** Send the rider up the face near 12 o'clock and flick into the top turn at
+  * the lip (a backside reo on a backside wave); push = seconds to hold the
+  * tailslide push (0: a plain reo). */
+ reo(push=0){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+  Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
+  Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false};return true;},
 };
-const SNAP_SHOWCASE_SCALE=.5;let snapTimeScale=1,shakeTime=0;
+// Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
+const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean}|undefined;
 const CAMERA_SHAKE_STORAGE='breakwater.cameraShake';
 let cameraShakeOn=(()=>{try{return localStorage.getItem(CAMERA_SHAKE_STORAGE)!=='off';}catch{return true;}})();
 let seaEdge=-Infinity; // seaward z of the ridden wave mesh, last frame
@@ -1611,7 +1621,11 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  if(padSteering&&!carvingTest){rail=padInput.rail;crouch=padInput.crouch;}
  if(flow&&!padSteering)crouch=Number(rideKeys.has('KeyZ'));
  if(flow)crouch=Math.max(crouch,padSteering?padInput.pump:Number(rideKeys.has('KeyV')));
- if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'))rail=handedRail(rail,handedness);
+ // The tail flair's balance slide steers unhanded; the reo's tailslide is an ordinary push.
+ if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
+ // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
+ if(devReo&&isDynamic(m)){const f=m.tailFlair,live=f.mode==='reo'&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
+  if(!devReo.started){rail=m.u>=.25?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
  // A-frame: the choice stays open down the drop until the first bottom turn.
  // The local ride carries on unchanged (already ahead of the new shoulder's
  // curl); the same held key now carves down the new shoulder.
@@ -2799,8 +2813,11 @@ function frame(now:number){
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
  // Snaps and blasts get a brief slow-motion accent so the move can be seen
  // and savoured, easing in fast and back out gently (off with reduced motion).
- const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&(surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='carve360')&&!reducedMotion.matches;
- snapTimeScale+=((showcase?SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:.22)));
+ // The reo's accent is only the impact: the drop and landing run at full speed.
+ const reoHit=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):undefined;
+ const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
+ snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
+ reoShake=reoHit??0;
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);
@@ -2891,6 +2908,8 @@ function frame(now:number){
  // Candid, non-perfect framing on every camera (off with reduced motion).
  if(!reducedMotion.matches&&cameraShakeOn){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
   // The blowout's blast rattles the lens.
+  // The reo's lip impact: a short hard jolt as the tail rips through.
+  if(reoShake>0){const k=reoShake*.016;camera.rotateX(Math.sin(shakeTime*71)*k);camera.rotateY(Math.sin(shakeTime*53+1)*k*.7);camera.rotateZ(Math.sin(shakeTime*59+2)*k*.5);}
   if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
  const natureStart=performance.now();updateNature(gameDt,impactDt); // visuals on game time (slow motion), sound on wall time
  profiler.record('Nature mode',performance.now()-natureStart);
@@ -2921,7 +2940,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!(surfMotion.tailFlair.mode==='blast'||surfMotion.tailFlair.mode==='snap'||surfMotion.tailFlair.mode==='carve360'); // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode); // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();
@@ -2989,6 +3008,11 @@ function frame(now:number){
    !!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,
    (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
+  if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
+   moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
+    rail:+m.pressure.toFixed(2),across:+m.velocityAcross.toFixed(2),mode:f.mode??null,phase:f.phase,time:+f.time.toFixed(3),extra:+(f.extra??0).toFixed(3),weight:+f.weight.toFixed(3),
+    backside:!!m.backside,clip:surferLab.clipName??null,gapTail:b?+b.tail.toFixed(3):null,gapCentre:b?+b.centre.toFixed(3):null,gapNose:b?+b.nose.toFixed(3):null,frameWeight:b?+b.weight.toFixed(2):null,
+    hand:handedness,brk:settings.profile?.id??null},tailFlairActive(f)?f.mode??'flair':undefined);}
  }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;if(povActive)surferLab.setFirstPerson(false);}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}
  const closeoutDiagnostic=document.getElementById('closeout-inspector-status');

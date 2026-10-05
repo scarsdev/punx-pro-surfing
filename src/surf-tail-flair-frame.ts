@@ -1,7 +1,7 @@
 import {Matrix4,Quaternion,Vector3} from 'three';
 import {sampleTravellingWave,type WaveSettings} from './wave';
 import {boardBottom} from './surf-board';
-import type {TailFlairState} from './surf-tail-flair';
+import {isLipBlast,type TailFlairState} from './surf-tail-flair';
 
 /** The front-face tangent reverses as the roof curls. Establish shoreward
  * from the apron instead, so +local X is ALWAYS the nose over the face.
@@ -13,7 +13,7 @@ export function tailFlairFrame(x:number,time:number,s:WaveSettings,f:TailFlairSt
  const up=new Vector3(0,1,0);
  // A tail blast keeps rotating: point the nose along its heading (0 along the
  // wave, -pi/2 down the face) instead of straight down the face.
- const nose=(f.mode==='blast'||f.mode==='snap'||f.mode==='carve360')&&f.heading!==undefined?along.clone().multiplyScalar(Math.cos(f.heading)).addScaledVector(face,-Math.sin(f.heading)).normalize():face;
+ const nose=isLipBlast(f.mode)&&f.heading!==undefined?along.clone().multiplyScalar(Math.cos(f.heading)).addScaledVector(face,-Math.sin(f.heading)).normalize():face;
  const side=new Vector3().crossVectors(nose,up).normalize();
  const orientation=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(nose,up,side));
  // Signed nose/tail rocking about the lip: positive balance drops the nose,

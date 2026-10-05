@@ -1,0 +1,142 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
+import {ridingDefaults} from './wave';
+import {setRidePace} from './ride-pace';
+import {REO,backsideReoClip,reoSwing} from './surf-backside-reo';
+import {createSurfScoring} from './surf-scoring';
+
+const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
+const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
+interface Trace {m:DynamicRide;started:number;headings:{age:number;heading:number;phase:string}[];maxExtra:number;maxWeight:number;maxPitch:number;landed?:{age:number;along:number;across:number;speed:number;heading:number};names:string[]}
+/** Climb steeply at the lip and steer by `steer(m)` (rail, + into the face). */
+function ride(o:{backside:boolean;heading?:number;steer:(m:DynamicRide,age:number)=>number;seconds?:number;start?:Partial<DynamicRide>}){
+ setRidePace('tight');
+ try{
+  const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring();
+  Object.assign(m,{u:.24,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside:o.backside},o.start??{});
+  const r:Trace={m,started:NaN,headings:[],maxExtra:0,maxWeight:0,maxPitch:0,names:[]};
+  for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
+   stepDynamicRide(m,o.steer(m,m.age),dt,t+m.age,s);m.backside=o.backside;
+   const f=m.tailFlair;
+   if(f.mode==='reo'&&f.phase!=='idle'){
+    if(Number.isNaN(r.started))r.started=m.age;
+    r.headings.push({age:m.age-r.started,heading:m.heading,phase:f.phase});
+    r.maxExtra=Math.max(r.maxExtra,f.extra??0);r.maxWeight=Math.max(r.maxWeight,f.weight);r.maxPitch=Math.max(r.maxPitch,f.pitch);
+    if(f.phase==='landed'&&!r.landed)r.landed={age:m.age-r.started,along:m.velocityAlong,across:m.velocityAcross,speed:m.speed,heading:m.heading};
+   }
+   for(const e of scoring.step(m,dt,1))r.names.push(e.name);
+  }
+  return r;
+ }finally{setRidePace('classic');}
+}
+/** A flick into the top turn at the lip, then hands off. */
+const flick=(m:DynamicRide)=>m.tailFlair.mode==='reo'?0:m.u>=.25?-1:0;
+
+test('backside at the lip near vertical: a flick into the top turn is a reo, not a snap',()=>{
+ const r=ride({backside:true,steer:flick});
+ assert.ok(!Number.isNaN(r.started),'the reo starts');assert.equal(r.m.reason,'');
+ const front=ride({backside:false,steer:flick});
+ assert.equal(front.m.tailFlair.mode,'snap','frontside keeps the vertical snap');
+ const heel=ride({backside:true,steer:m=>m.tailFlair.phase!=='idle'?0:m.u>=.25?1:0});
+ assert.equal(heel.m.tailFlair.mode,'snap','steering on into the face is still the snap');
+});
+
+test('the hit swings the nose 12 -> 3 -> 6, the top-turn way, past 90 deg fast',()=>{
+ const r=ride({backside:true,steer:flick});
+ const pivot=r.headings.filter(h=>h.phase==='pivot');
+ // Heading only ever decreases through the hit (unwrapped).
+ let prev=pivot[0].heading,turned=0;
+ for(const h of pivot.slice(1)){const d=wrap(h.heading-prev);assert.ok(d<=1e-9,`turns the top-turn way (${d})`);turned-=d;prev=h.heading;}
+ assert.ok(turned>Math.PI*.75&&turned<Math.PI*1.05,`most of 180 deg in the hit itself (${(turned*180/Math.PI).toFixed(0)})`);
+ // Down the line (heading 0) comes early: the clips show 90 deg in ~.13 s.
+ const downLine=pivot.find(h=>h.heading<=0);
+ assert.ok(downLine&&downLine.age<.16,`nose down the line by ${downLine?.age.toFixed(3)} s`);
+ assert.ok(r.maxWeight>.99,'the tail comes free out of the top'); // the board frame lifts it clear of the lip
+ assert.equal(r.maxExtra,0,'no push past 180 without holding it');
+});
+
+test('then the lip holds him: the spin carries on through the hang, and once the board releases it never turns again',()=>{
+ const r=ride({backside:true,steer:flick});
+ const hang=r.headings.filter(h=>h.phase==='slide'),drop=r.headings.filter(h=>h.phase==='reentry');
+ assert.ok(hang.length&&hang.at(-1)!.age-hang[0].age>=REO.hangMin-.02,`hung in the lip ${(hang.at(-1)!.age-hang[0].age).toFixed(2)} s`);
+ assert.ok(wrap(hang.at(-1)!.heading-hang[0].heading)<-.1,'still turning as the lip holds him');
+ assert.ok(Math.abs(wrap(hang.at(-1)!.heading+Math.PI/2))<.3,'ends up about straight down the face (~180 deg from the hit)');
+ for(const h of drop)assert.ok(Math.abs(wrap(h.heading-drop[0].heading))<1e-9,'no rotation once unhung');
+ assert.ok(Math.abs(wrap(r.landed!.heading-drop[0].heading))<1e-9,'lands on the heading it released with');
+});
+
+test('after the hit he rides away down the face toward the line, with his speed',()=>{
+ const r=ride({backside:true,steer:flick});
+ assert.ok(r.landed,'the recovery completes');
+ assert.ok(r.landed!.across<0&&r.landed!.along>0,'heading down the face and down the line');
+ assert.ok(r.landed!.speed>10,`keeps speed (${r.landed!.speed.toFixed(1)} m/s)`);
+ assert.ok(r.landed!.age<REO.pivot+REO.hangMin+REO.recover+.05,'a plain reo is quick: hit, a short hang, drop');
+ assert.equal(r.m.reason,'');assert.ok(r.m.velocityAlong>0,'still riding forward a second later');
+});
+
+test('the fins hold: a stab and spin almost on the spot, then a hard drop gathering speed into the landing',()=>{
+ const x={hit:NaN,turned:NaN,slid:NaN},speeds:number[]=[];
+ const pushFor=(seconds:number)=>(m:DynamicRide)=>m.tailFlair.mode==='reo'?(m.tailFlair.phase==='pivot'||m.tailFlair.phase==='slide'&&m.tailFlair.slideTime<seconds?-1:0):m.u>=.25?-1:0;
+ const plain=ride({backside:true,steer:m=>{const f=m.tailFlair;
+  if(f.mode==='reo'){if(Number.isNaN(x.hit))x.hit=m.x;if(f.phase==='reentry'){if(Number.isNaN(x.turned))x.turned=m.x;speeds.push(m.speed);}}return flick(m);}});
+ assert.ok(plain.landed);
+ assert.ok(x.turned-x.hit<1.5,`slides ${(x.turned-x.hit).toFixed(2)} m along the lip through the hit`);
+ assert.ok(speeds.at(-1)!>speeds[0]*2.5,`drops hard (${speeds[0].toFixed(1)} -> ${speeds.at(-1)!.toFixed(1)} m/s)`);
+ let slideStart=NaN;
+ const slid=ride({backside:true,steer:m=>{const f=m.tailFlair;if(f.mode==='reo'){if(Number.isNaN(slideStart))slideStart=m.x;if(f.phase==='reentry'&&Number.isNaN(x.slid))x.slid=m.x;}return pushFor(1)(m);}});
+ assert.ok(slid.maxExtra>1,'the push slides the tail round');
+ assert.ok(x.slid-slideStart<2.5,`even sliding the tail it travels at most ~2 m (${(x.slid-slideStart).toFixed(2)} m)`);
+});
+
+test('holding the push slides the tail on past 180 deg through the hang, up to a quarter turn more',()=>{
+ // Push the tail round as far as it goes, then steer it back while still hung.
+ const r=ride({backside:true,steer:m=>{const f=m.tailFlair;if(f.mode!=='reo')return m.u>=.25?-1:0;
+  if(f.phase==='pivot'||f.phase==='slide'&&(f.extra??0)<REO.extraMax-.05&&f.slideTime<.45)return -1;return f.phase==='slide'?1:0;}});
+ assert.ok(r.maxExtra>1.2&&r.maxExtra<=REO.extraMax+1e-9,`pushed ${(r.maxExtra*180/Math.PI).toFixed(0)} deg past 180`);
+ const deepest=r.headings.reduce((a,h)=>Math.cos(h.heading)<Math.cos(a.heading)?h:a);
+ assert.ok(Math.cos(deepest.heading)<-.5,'the nose ends up pointing back at the pocket');
+ assert.ok(r.landed&&r.landed.across<0&&Math.cos(r.landed.heading)>0,'recovered before the release, he drops back down aimed down the line');
+ assert.equal(r.m.reason,'');
+ // Left over-rotated, he drops aimed back at the pocket.
+ const over=ride({backside:true,seconds:1.6,steer:m=>m.tailFlair.mode==='reo'?(m.tailFlair.phase==='reentry'||m.tailFlair.phase==='landed'?0:-1):m.u>=.25?-1:0});
+ assert.ok(over.landed&&Math.cos(over.landed.heading)<-.5,'no rotation once unhung: it lands the way it released');
+ // A short push stops short.
+ const brief=ride({backside:true,steer:m=>m.tailFlair.mode==='reo'?(m.tailFlair.phase==='slide'&&m.tailFlair.slideTime>.08||m.tailFlair.phase==='reentry'||m.tailFlair.phase==='landed'?0:-1):m.u>=.25?-1:0});
+ assert.ok(brief.maxExtra>.1&&brief.maxExtra<r.maxExtra*.8,`a short push slides less (${brief.maxExtra.toFixed(2)} rad)`);
+});
+
+test('steering back toward the face while hung pulls the nose back toward the line before the board releases',()=>{
+ const r=ride({backside:true,steer:m=>{const f=m.tailFlair;if(f.mode!=='reo')return m.u>=.25?-1:0;
+  if(f.phase==='pivot'||f.phase==='slide'&&f.slideTime<.12)return -1;return f.phase==='slide'?1:0;}});
+ assert.ok(r.maxExtra>.2,'pushed past 180 first');
+ assert.ok(r.landed&&Math.cos(r.landed.heading)>.2,`then aimed back down the line (${r.landed?.heading.toFixed(2)})`);
+});
+
+test('a real line: heel-side bottom turn, release to project up to 12 o\'clock, flick at the lip',()=>{
+ // Start low on the face, heading down the line, and bottom-turn up into the climb.
+ let released=false;
+ const r=ride({backside:true,heading:-.35,seconds:4,start:{u:.17},steer:m=>{
+  if(m.tailFlair.mode==='reo')return 0;
+  if(!released&&m.heading<1.05)return 1; // load the bottom turn
+  released=true;return m.u>=.25?-1:0;    // project, then hit the lip
+ }});
+ assert.ok(!Number.isNaN(r.started),'the line reaches the lip steep enough to hit it');
+ assert.ok(r.landed,'and comes back down');assert.equal(r.m.reason,'');
+ assert.ok((r.m.tailFlair.quality??0)>.3,`a near-vertical hit (quality ${r.m.tailFlair.quality?.toFixed(2)})`);
+});
+
+test('the trick feed names it a backside re-entry',()=>{
+ const r=ride({backside:true,steer:flick});
+ assert.ok(r.names.includes('Backside re-entry'),JSON.stringify(r.names));
+});
+
+test('swing and clip timeline are continuous',()=>{
+ assert.equal(reoSwing(0),0);assert.ok(Math.abs(reoSwing(1)-1)<1e-12);
+ for(let g=0;g<1;g+=.01)assert.ok(reoSwing(g+.01)>=reoSwing(g),'monotonic');
+ const f={phase:'pivot',time:REO.pivot,slideTime:0,extra:0} as Parameters<typeof backsideReoClip>[0];
+ const endHit=backsideReoClip(f),hangStart=backsideReoClip({...f,phase:'slide',time:0});
+ assert.equal(endHit.time,hangStart.time);assert.equal(hangStart.slide,0);
+ const hung=backsideReoClip({...f,phase:'slide',slideTime:.3,extra:REO.extraMax}),dropStart=backsideReoClip({...f,phase:'reentry',time:0,slideTime:.3,extra:REO.extraMax,hangPose:hung.slide});
+ assert.equal(hung.slide,dropStart.slide);assert.equal(hung.time,dropStart.time);
+});
