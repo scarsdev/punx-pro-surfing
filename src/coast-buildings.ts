@@ -10,7 +10,9 @@ import * as THREE from 'three';
  * back over a sloped lower roof. Lanais with see-through balustrades.
  * Per-instance colour is the paint; the coast's light (coast-light.ts) adds the shadows.
  */
-export interface HouseSpec {x:number;z:number;base:number;w:number;d:number;h:number;angle:number;wall:number;roof:number;lanai:boolean}
+export interface HouseSpec {x:number;z:number;base:number;w:number;d:number;h:number;angle:number;wall:number;roof:number;lanai:boolean;
+ /** A band of colour round a tower's top floor (Rainbow Bay's cream tower with the yellow crown). */
+ crown?:number}
 /** pitch 0 = modern flat roof (slab with deep eaves). */
 export interface HouseStyle {wall:string;roof:string;roofScale:number;wallScale:number;pitch:number;
  /** A photographed door texture (panelled) for the front and garage doors. */
@@ -147,11 +149,20 @@ float hsWin,hsGlass,hsDoor;
      // white with fine dark bands; the glazing shows only in the strip set back under each slab.)
      float slab=1.-smoothstep(.28-tpx,.28+tpx,fy),rail=smoothstep(.28-tpx,.28+tpx,fy)*(1.-smoothstep(.62-tpx,.62+tpx,fy));
      float pier=1.-smoothstep(.06-upx,.06+upx,min(ux,1.-ux)),shade=smoothstep(.8-tpx,.95+tpx,fy);
-     // White and cream concrete (a tall block takes the palette's paler paints).
-     vec3 wallC=max(diffuseColor.rgb,vec3(.86,.85,.82));
+     // White and cream concrete (a tall block takes the palette's paler paints); a vivid paint stays as it
+     // is, the balconies' parapets too (Rainbow Bay's gold tower).
+     #ifdef USE_COLOR
+      vec3 paintC=vColor.rgb;
+     #else
+      vec3 paintC=diffuseColor.rgb;
+     #endif
+     float pmx=max(paintC.r,max(paintC.g,paintC.b)),vivid=smoothstep(.55,.65,(pmx-min(paintC.r,min(paintC.g,paintC.b)))/max(pmx,1e-3));
+     vec3 wallC=mix(max(diffuseColor.rgb,vec3(.86,.85,.82)),paintC*(.93+.08*hsN1(along*.35+hsSeed*20.)),vivid);
+     // (Its parapets are taller and its glazing deep in shadow under them: the paint carries the facade.)
+     rail=max(rail,vivid*smoothstep(.28-tpx,.28+tpx,fy)*(1.-smoothstep(.78-tpx,.78+tpx,fy)));
      // (The glass carries the sky it faces: a shaded facade under a bright sky reads pale, not dark.)
-     vec3 glazing=mix(vec3(.26,.32,.39),vec3(.56,.64,.72),.3+.45*fy);
-     vec3 tw=mix(glazing,mix(vec3(.84,.9,.92),wallC,.3),rail*.92);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.06,slab);tw*=1.-.3*shade*(1.-slab)*(1.-pier);
+     vec3 glazing=mix(mix(vec3(.26,.32,.39),vec3(.56,.64,.72),.3+.45*fy),wallC*.42,.4*vivid);
+     vec3 tw=mix(glazing,mix(mix(vec3(.84,.9,.92),wallC,.3),wallC*.94,vivid),rail*.92);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.06,slab);tw*=1.-.3*shade*(1.-slab)*(1.-pier);
      float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC,vec3(.66,.73,.78),.16),tfar); // (far off: white concrete with a hint of glass)
      diffuseColor.rgb=mix(diffuseColor.rgb,tw,step(1.,hsP.y)*(1.-step(hsS.y-.4,hsP.y)));hsGlass=max(hsGlass,(1.-rail)*(1.-slab)*(1.-pier)*.5);
     }
@@ -165,7 +176,7 @@ float hsWin,hsGlass,hsDoor;
    // Glass and the painted trim are smooth: the cladding's grain stops at the frame.
    normal=normalize(mix(normal,nonPerturbedNormal,max(hsGlass,hsWin)));`);
  };
- m.customProgramCacheKey=()=>'house-walls-v11-'+style.wall+(style.door??'');
+ m.customProgramCacheKey=()=>'house-walls-v13-'+style.wall+(style.door??'');
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */
@@ -228,7 +239,9 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
  const walls=new THREE.InstancedMesh(box,wallM,houses.length),uppers=new THREE.InstancedMesh(box,wallM,Math.max(1,twoStorey.length)),skirts=new THREE.InstancedMesh(style.pitch>0?skirtG:box,roofM,Math.max(1,twoStorey.length));
  const roofs=new THREE.InstancedMesh(style.pitch>0?roofG:box,roofM,Math.max(1,gable.length)),hips=new THREE.InstancedMesh(hipG,roofM,Math.max(1,hip.length)),fascia=new THREE.InstancedMesh(box,trimM,houses.length);
  let ui=0,gi=0,hi=0;
- const towerSlabs:THREE.Matrix4[]=[],towerGlass:THREE.Matrix4[]=[];
+ const towerSlabs:{m:THREE.Matrix4;c:number}[]=[],towerGlass:THREE.Matrix4[]=[];
+ // (A vivid paint: as the wall shader tells it, by the paint's saturation.)
+ const pc=new THREE.Color(),vivid=(hex:number)=>{pc.setHex(hex);const mx=Math.max(pc.r,pc.g,pc.b);return mx>0&&(mx-Math.min(pc.r,pc.g,pc.b))/mx>.6;};
  // Balconies one above the other on the taller homes (a deck and rail per tier).
  const tiers=(h:HouseSpec)=>h.h>8?[3.05,6.15]:h.h>5?[3.05]:[.05];
  const lanai=houses.filter(h=>h.lanai),nTier=lanai.reduce((n,h)=>n+tiers(h).length,0),rail=new THREE.InstancedMesh(box,railM,Math.max(1,nTier)),deck=new THREE.InstancedMesh(box,deckM,Math.max(1,nTier)),lroof=new THREE.InstancedMesh(box,roofM,Math.max(1,lanai.length)),posts=new THREE.InstancedMesh(post,trimM,Math.max(1,lanai.length*3));
@@ -259,17 +272,21 @@ export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometri
   m.compose(new THREE.Vector3(cx,h.base+h.h-.28,cz),rot,new THREE.Vector3(RW+.25,.3,RD+.25));fascia.setMatrixAt(i,m);
   // Apartment towers: a balcony slab right round every floor (3.05 m, on the facade's bands) and its
   // glass balustrade, so the tower has the stacked white balconies of the Gold Coast blocks, with
-  // real shadow on the glass under each slab.
-  if(h.h>11)for(let y=lowH+3.05;y<h.h-1.4;y+=3.05){const at=new THREE.Vector3(cx,h.base+y-.24,cz);
-   towerSlabs.push(m.compose(at,rot,new THREE.Vector3(RW+3.2,.24,RD+3.2)).clone());
-   const fwd=new THREE.Vector3(0,0,1).applyQuaternion(rot),side=new THREE.Vector3(1,0,0).applyQuaternion(rot);
-   for(const sg of [-1,1]){towerGlass.push(m.compose(at.clone().addScaledVector(fwd,sg*(RD/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(RW+3.1,1.05,.05)).clone());
-    towerGlass.push(m.compose(at.clone().addScaledVector(side,sg*(RW/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(.05,1.05,RD+3.1)).clone());}}
+  // real shadow on the glass under each slab. A tower in a vivid paint has painted slabs and solid
+  // parapets; a crown is a band of its colour right round the top floor.
+  if(h.h>11){const slabC=vivid(h.wall)?h.wall:0xffffff;
+   for(let y=lowH+3.05;y<h.h-1.4;y+=3.05){const at=new THREE.Vector3(cx,h.base+y-.24,cz);
+    towerSlabs.push({m:m.compose(at,rot,new THREE.Vector3(RW+3.2,.24,RD+3.2)).clone(),c:slabC});
+    const fwd=new THREE.Vector3(0,0,1).applyQuaternion(rot),side=new THREE.Vector3(1,0,0).applyQuaternion(rot);
+    for(const sg of [-1,1])for(const b of [m.compose(at.clone().addScaledVector(fwd,sg*(RD/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(RW+3.1,1.05,.05)).clone(),
+     m.compose(at.clone().addScaledVector(side,sg*(RW/2+1.55)).setY(h.base+y),rot,new THREE.Vector3(.05,1.05,RD+3.1)).clone()])
+     if(slabC===0xffffff)towerGlass.push(b);else towerSlabs.push({m:b,c:slabC});}
+   if(h.crown!==undefined)towerSlabs.push({m:m.compose(new THREE.Vector3(cx,h.base+h.h-3.15,cz),rot,new THREE.Vector3(RW+3.3,3,RD+3.3)).clone(),c:h.crown});}
  });
  if(towerSlabs.length){
   const slabs=new THREE.InstancedMesh(box,trimM,towerSlabs.length),glassM=new THREE.MeshStandardMaterial({color:0xd4e4ea,roughness:.08,transparent:true,opacity:.42,depthWrite:false});materials.push(glassM);
-  const glass=new THREE.InstancedMesh(box,glassM,towerGlass.length);towerSlabs.forEach((t,k)=>slabs.setMatrixAt(k,t));towerGlass.forEach((t,k)=>glass.setMatrixAt(k,t));
-  slabs.name='Houses: tower balconies';glass.name='Houses: tower balustrades';slabs.frustumCulled=glass.frustumCulled=false;glass.userData.noCoastShadow=true;group.add(slabs,glass);}
+  const glass=new THREE.InstancedMesh(box,glassM,Math.max(1,towerGlass.length));towerSlabs.forEach((t,k)=>{slabs.setMatrixAt(k,t.m);slabs.setColorAt(k,c.setHex(t.c));});towerGlass.forEach((t,k)=>glass.setMatrixAt(k,t));
+  slabs.name='Houses: tower balconies';glass.name='Houses: tower balustrades';slabs.frustumCulled=glass.frustumCulled=false;glass.userData.noCoastShadow=true;group.add(slabs);if(towerGlass.length)group.add(glass);}
  let ti=0;
  lanai.forEach((h,i)=>{
   const long=h.w>=h.d,W=long?h.w:h.d,D=long?h.d:h.w,ang=-h.angle+(long?0:Math.PI/2);q.setFromAxisAngle(Y,ang);

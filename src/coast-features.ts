@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,type RealCoastHeights} from './real-coast';
-import {LANDMARKS,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
+import {LANDMARKS,LANDMARK_CLEAR,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
 import {FEATURE_PROFILES,type FeatureProfile,type Species} from './coast-profiles';
@@ -80,8 +80,7 @@ function coverMaps(ctx:FeatureCtx){
  const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved'];
  const areas=[...ctx.osm.areas].sort((a,b)=>order.indexOf(a[1] as Kind)-order.indexOf(b[1] as Kind));
  // (Outcrops of strata, Snapper Rocks: sand between the ridges, which are built as their own rock.)
- const strataC=(P.strata??[]).flatMap(S=>{const c=geoToFrame(ctx.data.meta,S.lat,S.lon);return c?[[c[0],c[1],S.radius]]:[];});
- const inStrata=(p:number[])=>{const n=p.length/2;let x=0,z=0;for(let i=0;i<n;i++){x+=p[2*i];z+=p[2*i+1];}x/=n;z/=n;return strataC.some(s=>Math.hypot(x-s[0],z-s[1])<s[2]);};
+ const inStrata=(p:number[])=>strataOutcrop(ctx,p);
  const shoreAt=(x:number)=>ctx.shore[0]+ctx.shore[1]*x;
  // Mapped sand/beach can spread over a floodplain (Lowers' creek): paint it only in
  // the real strip by the water (P.beachClip metres behind the game shoreline).
@@ -99,9 +98,15 @@ function coverMaps(ctx:FeatureCtx){
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
  // Breakwalls (the Tweed's training wall): rubble flanks, a concrete path along the crest; nothing grows on them.
+ // A seawall's rubble is on its sea side only (the band beside the crest), its land side planted as it is.
  const breakwalls=P.walls?wallLines(ctx.data,P.walls):[];
- const wallStroke=(g:CanvasRenderingContext2D,pts:[number,number][],w:number,style:string)=>{g.beginPath();pts.forEach(([x,z],i)=>{const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);});g.lineWidth=w/COVER.res;g.strokeStyle=style;g.lineCap=g.lineJoin='round';g.stroke();};
- for(const l of breakwalls)wallStroke(kind,l.pts,l.w.top+2*l.w.flank*l.w.crest,`rgb(${KIND.rock},0,0)`);
+ const wallStroke=(g:CanvasRenderingContext2D,pts:[number,number][],w:number,style:string)=>{if(w<=0)return;g.beginPath();pts.forEach(([x,z],i)=>{const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);});g.lineWidth=w/COVER.res;g.strokeStyle=style;g.lineCap=g.lineJoin='round';g.stroke();};
+ const flankBand=(l:typeof breakwalls[number]):[[number,number][],number]=>{if(!l.landSide)return [l.pts,l.w.top+2*l.w.flank*(l.w.crest+1.5)];
+  const w=l.w.bare?0:Math.max(0,l.w.crest-1.5)*l.w.flank+1;return [offsetLine(l.pts,-l.landSide*(l.w.top+w)/2),w];};
+ for(const l of breakwalls){const [pts,w]=flankBand(l);wallStroke(kind,pts,l.landSide?w:l.w.top+2*l.w.flank*l.w.crest,`rgb(${KIND.rock},0,0)`);if(l.landSide)wallStroke(kind,l.pts,l.w.top,`rgb(${KIND.paved},0,0)`);}
+ // Concrete paths (Snapper Rocks' Oceanway down beside the sea wall).
+ const paths=(P.paths??[]).map(q=>({w:q.width,pts:q.path.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];})}));
+ for(const q of paths)wallStroke(kind,q.pts,q.w,`rgb(${KIND.paved},0,0)`);
  const grid=kind.getImageData(0,0,W,H).data;
  // Where the ground is rock (mapped bare rock, a rocky shore): its own mask, so the terrain gives it the
  // rock scan's grain (an alpha marker in the paint failed where overlapping strokes add up).
@@ -123,9 +128,10 @@ function coverMaps(ctx:FeatureCtx){
     const q=(j*W+i)*4;rm[q]=Math.max(rm[q],Math.round(f*255));}
    paint.putImageData(img,X0,Z0);}}
  rockG.putImageData(rockImg,0,0);
- for(const l of breakwalls){const flanks=l.w.top+2*l.w.flank*(l.w.crest+1.5);
-  wallStroke(paint,l.pts,flanks,css(0x4a443d,1));wallStroke(rockG,l.pts,flanks,'#fff');
+ for(const l of breakwalls){const [pts,flanks]=flankBand(l);
+  wallStroke(paint,pts,flanks,css(0x4a443d,1));wallStroke(rockG,pts,flanks,'#fff');
   wallStroke(paint,l.pts,l.w.walk,css(0xb9b5ab,1));wallStroke(rockG,l.pts,l.w.walk,'#000');}
+ for(const q of paths){wallStroke(paint,q.pts,q.w,css(0xbdb6a8,1));wallStroke(rockG,q.pts,q.w,'#000');}
  const rockTex=new THREE.CanvasTexture(rockC);rockTex.flipY=false;rockTex.generateMipmaps=true;rockTex.minFilter=THREE.LinearMipmapLinearFilter;ctx.textures.push(rockTex);
  const tex=new THREE.CanvasTexture(paintC);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.anisotropy=8;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
  ctx.textures.push(tex);
@@ -134,6 +140,19 @@ function coverMaps(ctx:FeatureCtx){
 }
 
 interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:number}
+
+/** Mapped bare rock built as strata (strata in coast-profiles.ts): near a strata place and reaching down to
+ * the waterline (the seawall's mapped boulders behind the beach stay rubble). */
+function strataOutcrop(ctx:FeatureCtx,p:number[]){
+ const P=FEATURE_PROFILES[ctx.profile];if(!P.strata?.length)return false;
+ const n=p.length/2;let x=0,z=0,lo=Infinity;for(let i=0;i<n;i++){x+=p[2*i];z+=p[2*i+1];lo=Math.min(lo,sampleHeight(ctx.data,p[2*i],p[2*i+1]));}x/=n;z/=n;
+ return lo<=1.6&&P.strata.some(S=>{const c=geoToFrame(ctx.data.meta,S.lat,S.lon);return !!c&&Math.hypot(x-c[0],z-c[1])<S.radius;});
+}
+
+/** A polyline moved sideways by off (m; + to the side polylineSide calls 1). */
+function offsetLine(pts:[number,number][],off:number){
+ return pts.map(([x,z],i)=>{const [ax,az]=pts[Math.max(0,i-1)],[bx,bz]=pts[Math.min(pts.length-1,i+1)],l=Math.hypot(bx-ax,bz-az)||1;return [x-(bz-az)/l*off,z+(bx-ax)/l*off] as [number,number];});
+}
 
 /** The real waterline along x: the first rise above the sea from the sea side (from 450 m in front
  * of the game's line), every 3 m, smoothed over ~30 m; the line where there is no open water in front. */
@@ -159,7 +178,8 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  // The shoreline the layout is placed by: the game's straight line, or the real waterline in the heights.
  const line=(x:number)=>ctx.shore[0]+ctx.shore[1]*x,shoreZ=P.waterline?realWaterline(h,line):line;
  const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
- const strataAt=(P.strata??[]).flatMap(S=>{const c=geoToFrame(ctx.data.meta,S.lat,S.lon);return c?[[c[0],c[1],S.radius] as [number,number,number]]:[];});
+ // (The mapped rock built as strata, which the scanned boulders keep off.)
+ const strataPolys=P.strata?.length?ctx.osm.areas.filter(([p,k])=>k==='rock'&&strataOutcrop(ctx,p)).map(([p])=>p):[];
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -182,16 +202,22 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
  const pal=P.palette[ctx.style];
  const walls:{m:THREE.Matrix4;c:number}[]=[],roofs:{m:THREE.Matrix4;c:number}[]=[],flats:{m:THREE.Matrix4}[]=[],houses:HouseSpec[]=[];
- for(const [p,height] of ctx.osm.buildings){
+ // Towers the photographs single out: the footprint holding the given point takes their storeys and paint.
+ const towerAt=(P.towers??[]).flatMap(t=>{const c=geoToFrame(ctx.data.meta,t.lat,t.lon);return c?[{...t,x:c[0],z:c[1]}]:[];});
+ const holds=(p:number[],x:number,z:number)=>{let inside=false;for(let i=0,n=p.length/2,j=n-1;i<n;j=i++){const xi=p[2*i],zi=p[2*i+1],xj=p[2*j],zj=p[2*j+1];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}return inside;};
+ for(const [p,osmHeight] of ctx.osm.buildings){
   const b=footprintBox(p);if(b.x<COVER.x0||b.x>COVER.x1||b.z<COVER.z0||b.z>COVER.z1||onMark(b.x,b.z))continue;
   const corners=[[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,c])=>h(b.x+Math.cos(b.angle)*a*b.w/2-Math.sin(b.angle)*c*b.d/2,b.z+Math.sin(b.angle)*a*b.w/2+Math.cos(b.angle)*c*b.d/2));
   const base=Math.min(...corners),top=Math.max(...corners)-base;if(base<.5)continue;
-  const big=b.w*b.d>500,wh=height+top;
+  // (A tower's height: the ground floor, a storey of 3.05 m above it for each of the rest, the parapet.)
+  const tower=towerAt.find(t=>holds(p,t.x,t.z)),height=tower?3.25+(tower.storeys-1)*3.05+1.6:osmHeight;
+  // (The draws as for any building, so the rest of the town keeps its looks.)
+  const big=b.w*b.d>500,wh=height+top,paint=()=>{const c=pal.walls[Math.floor(rng()*pal.walls.length)];return tower?.wall??c;};
   q.setFromAxisAngle(Y,-b.angle);
   shadowAt.push({x:b.x,z:b.z,r:Math.max(b.w,b.d)*.75,a:.45});
-  if(!toon&&b.w*b.d<P.houses.maxArea){const inland=b.z-shoreZ(b.x),hh=P.houses.height(rng,inland,wh);
-   houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:hh,angle:b.angle,wall:pal.walls[Math.floor(rng()*pal.walls.length)],roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:P.houses.lanai(inland,hh)});continue;}
-  walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:pal.walls[Math.floor(rng()*pal.walls.length)]});
+  if(!toon&&b.w*b.d<P.houses.maxArea){const inland=b.z-shoreZ(b.x),drawn=P.houses.height(rng,inland,osmHeight+top),hh=tower?wh:drawn;
+   houses.push({x:b.x,z:b.z,base,w:b.w,d:b.d,h:hh,angle:b.angle,wall:paint(),roof:pal.roofs[Math.floor(rng()*pal.roofs.length)],lanai:P.houses.lanai(inland,hh),crown:tower?.crown});continue;}
+  walls.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base-.4,b.z),q,new THREE.Vector3(b.w,wh+.4,b.d)),c:paint()});
   if(big)flats.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.02,.4,b.d*1.02))});
   else roofs.push({m:new THREE.Matrix4().compose(new THREE.Vector3(b.x,base+wh,b.z),q,new THREE.Vector3(b.w*1.12,Math.min(b.w,b.d)*.32,b.d*1.12)),c:pal.roofs[Math.floor(rng()*pal.roofs.length)]});
  }
@@ -221,57 +247,98 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  ink(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs'),.02);
 
 
- // Strata (Snapper Rocks): beds of greywacke stood on edge, weathered into long jagged ridges running out
- // from the sand into the sea, parallel along the beds' strike, with sand and water between them. Each
- // mapped outcrop near a strata place is filled with ridges: along its own long axis, or the outcrops'
- // common strike where it is compact. Tilted cross-section (a steep face and a sloping bedding top), the
- // crest notched and broken along its length; flat-shaded, a rock scan's grain over dark grey-brown.
+ // Strata (Snapper Rocks): beds of greywacke stood on edge and weathered into broad, blocky ridges that run
+ // out from the sand into the sea along the beds' strike, crowding into whole outcrops where the beds are
+ // thick, with sand and rock pools in the gaps (the drone shots: ridges 3-12 m across and 1-3 m high,
+ // chunky, never fins). Each mapped outcrop near a strata place is a height field on a grid along the strike
+ // (its own long axis, or the outcrops' common strike where it is compact): bed by bed across it, the top
+ // tilted like the beds and broken by joints into blocks of their own height, rough at every scale,
+ // falling in steep faces to the sand; lower and awash out in the water, sand on the dry beach above.
+ // Flat-shaded: a rock scan's grain over dark weathered grey-brown, darker and wet toward the water.
  if(!toon&&P.strata?.length){const sr=mulberry(P.seed+97),polys:{p:number[];ang:number;elong:boolean;len:number}[]=[];
   for(const S of P.strata){const c=geoToFrame(ctx.data.meta,S.lat,S.lon);if(!c)continue;
    for(const [p,k] of ctx.osm.areas){if(k!=='rock')continue;const n=p.length/2;let cx=0,cz=0;for(let i=0;i<n;i++){cx+=p[2*i];cz+=p[2*i+1];}cx/=n;cz/=n;
-    if(Math.hypot(cx-c[0],cz-c[1])>S.radius)continue;
+    if(Math.hypot(cx-c[0],cz-c[1])>S.radius||!strataOutcrop(ctx,p))continue;
     let sxx=0,sxz=0,szz=0;for(let i=0;i<n;i++){const dx=p[2*i]-cx,dz=p[2*i+1]-cz;sxx+=dx*dx;sxz+=dx*dz;szz+=dz*dz;}
     const ang=.5*Math.atan2(2*sxz,sxx-szz),ax=Math.cos(ang),az=Math.sin(ang);let lo=1e9,hi=-1e9,wl=1e9,wh=-1e9;
     for(let i=0;i<n;i++){const dx=p[2*i]-cx,dz=p[2*i+1]-cz,u=dx*ax+dz*az,v=-dx*az+dz*ax;lo=Math.min(lo,u);hi=Math.max(hi,u);wl=Math.min(wl,v);wh=Math.max(wh,v);}
     polys.push({p,ang,elong:hi-lo>2.2*(wh-wl),len:hi-lo});}}
   let c2=0,s2=0;for(const q of polys)if(q.elong){c2+=Math.cos(2*q.ang)*q.len;s2+=Math.sin(2*q.ang)*q.len;}
-  const strike=c2||s2?.5*Math.atan2(s2,c2):0,pos:number[]=[],cols:number[]=[];
-  const tones=[0x8a8274,0x978c79,0x7c776e,0x9e917c,0x857f75],tone=new THREE.Color(),cc=new THREE.Color();
-  const quad=(a:number[],b:number[],c:number[],d:number[],k:number)=>{for(const v of [a,b,c,a,c,d]){pos.push(v[0],v[1],v[2]);cc.copy(tone).multiplyScalar(k*(v[1]<.5?.78:1));cols.push(cc.r,cc.g,cc.b);}};
-  for(const q of polys){const a=q.elong?q.ang:strike,dx=Math.cos(a),dz=Math.sin(a),nx=-dz,nz=dx,n=q.p.length/2;
-   let nlo=1e9,nhi=-1e9;for(let i=0;i<n;i++){const v=q.p[2*i]*nx+q.p[2*i+1]*nz;nlo=Math.min(nlo,v);nhi=Math.max(nhi,v);}
-   for(let o=nlo+1.5+sr()*2;o<nhi;o+=4.5+sr()*6.5){
-    // Where the line along the strike at offset o crosses the outline: in and out pairs.
-    const ts:number[]=[];for(let i=0;i<n;i++){const j=(i+1)%n,fi=q.p[2*i]*nx+q.p[2*i+1]*nz-o,fj=q.p[2*j]*nx+q.p[2*j+1]*nz-o;
-     if((fi<0)!==(fj<0)){const t=fi/(fi-fj),x=q.p[2*i]+(q.p[2*j]-q.p[2*i])*t,z=q.p[2*i+1]+(q.p[2*j+1]-q.p[2*i+1])*t;ts.push(x*dx+z*dz);}}
-    ts.sort((u,v)=>u-v);
-    for(let s=0;s+1<ts.length;s+=2){const t0=ts[s]-.6,t1=ts[s+1]+.6;if(t1-t0<2)continue;
-     tone.setHex(tones[sr()*tones.length|0]);const H=.5+sr()*1.3,w=1+sr()*1.6,dip=(sr()<.5?-1:1)*(.15+sr()*.25),ph=sr()*40;let prev:number[][]|undefined;
-     for(let t=t0;t<=t1+1e-6;t+=.7){
-      const e=Math.min(1,(t-t0)/1.6,(t1-t)/1.6),nz2=Math.sin(t*.37+ph)*.5+Math.sin(t*1.13+ph*1.7)*.3+Math.sin(t*3.1+ph)*.2;
-      const cx=o*nx+t*dx,cz=o*nz+t*dz,g=h(cx,cz);
-      // (Broken along its length: a low notch where the noise dips, the ridge's ends taper into the sand.)
-      // (Only from the waterline up: out in the water a ridge is awash, its top just breaking the surface.)
-      // (At the water's edge and out into it; the dry beach above is sand.)
-      if(g>1.8||g< -1.3||nz2<-.68){if(prev){quad(prev[0],prev[1],prev[2],prev[3],.8);prev=undefined;}continue;}
-      let top=Math.max(g,-.9)+(H*(.62+.38*nz2)+(sr()-.5)*.18)*Math.max(.15,e)-.15;if(g<.3)top=Math.min(top,.25+.45*Math.max(0,nz2)+g*.3);
-      // (Ragged: the ridge's width wanders along it, its edges notched.)
-      const b=Math.min(g,top)-.7,hw=w*(.62+.5*Math.max(0,nz2)+.18*Math.sin(t*2.3+ph));
-      // (A tilted bedding plane for a top, a steep face down each side.)
-      const L=[cx-nx*hw,b,cz-nz*hw],T1=[cx-nx*hw*(.62-dip),top,cz-nz*hw*(.62-dip)],T2=[cx+nx*hw*(.7+dip),top-.22*hw,cz+nz*hw*(.7+dip)],R=[cx+nx*hw*1.08,b,cz+nz*hw*1.08];
-      if(prev){const [pL,p1,p2,pR]=prev;quad(pL,L,T1,p1,.92);quad(p1,T1,T2,p2,1.25);quad(p2,T2,R,pR,.82);}
-      else quad(L,T1,T2,R,.8);
-      prev=[L,T1,T2,R];}
-     if(prev)quad(prev[3],prev[2],prev[1],prev[0],.8);}}}
-  if(pos.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeVertexNormals();ctx.geometries.push(g);
-   const m=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.86,side:THREE.DoubleSide});ctx.materials.push(m);
+  const strike=c2||s2?.5*Math.atan2(s2,c2):0,pos:number[]=[],cols:number[]=[],index:number[]=[];
+  const tones=[0x52483d,0x483f36,0x5a4e42,0x413a33,0x62574a],tone=new THREE.Color(),cc=new THREE.Color();
+  const hash=(a:number,b:number)=>{const t=Math.sin(a*127.1+b*311.7)*43758.5453;return t-Math.floor(t);};
+  const noise=(x:number,y:number)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=u*u*(3-2*u),b=v*v*(3-2*v);
+   return (hash(i,j)*(1-a)+hash(i+1,j)*a)*(1-b)+(hash(i,j+1)*(1-a)+hash(i+1,j+1)*a)*b-.5;};
+  const ss=THREE.MathUtils.smoothstep,S=.55;
+  // The takeoff (the real peak, where the game's peak is placed) sits a couple of metres off the rocks, as
+  // surfers take off there, and the ride down the line from it is clear: no rock in the water within 3 m of
+  // the peak, nor anywhere on its down-line side from the takeoff zone in to the shore (the outline of
+  // Snapper Rocks takes in the shelf the wave breaks over).
+  const F=ctx.data.meta.frame,pk=F?.lat0!==undefined&&F.lon0!==undefined?geoToFrame(ctx.data.meta,F.lat0,F.lon0):undefined,ct=Math.cos(F?.th??0),st=Math.sin(F?.th??0);
+  const clearAt=(x:number,z:number,g:number)=>{if(!pk)return 0;const rx=x-pk[0],rz=z-pk[1],du=rx*ct+rz*st,dw=-rx*st+rz*ct;
+   return Math.max(1-ss(Math.hypot(rx,rz),2,4),ss(du,-4,-1.5)*ss(dw,-45,-30)*(1-ss(g,.4,.9)));};
+  let pointBuilt=false;
+  for(const q of polys){const a=q.elong?q.ang:strike,dx=Math.cos(a),dz=Math.sin(a),n=q.p.length/2,U:number[]=[],V:number[]=[];
+   let ulo=1e9,uhi=-1e9,vlo=1e9,vhi=-1e9;
+   for(let i=0;i<n;i++){const x=q.p[2*i],z=q.p[2*i+1],u=x*dx+z*dz,v=-x*dz+z*dx;U.push(u);V.push(v);ulo=Math.min(ulo,u);uhi=Math.max(uhi,u);vlo=Math.min(vlo,v);vhi=Math.max(vhi,v);}
+   // (Signed distance to the outline in the strike frame: + inside.)
+   const edge=(u:number,v:number)=>{let inside=false,d=1e9;for(let i=0,j=n-1;i<n;j=i++){const ui=U[i],vi=V[i],eu=U[j]-ui,ev=V[j]-vi;
+     if((vi>v)!==(V[j]>v)&&u<eu*(v-vi)/ev+ui)inside=!inside;
+     const t=Math.max(0,Math.min(1,((u-ui)*eu+(v-vi)*ev)/(eu*eu+ev*ev||1)));d=Math.min(d,Math.hypot(u-ui-t*eu,v-vi-t*ev));}
+    return inside?d:-d;};
+   // The beds across the outcrop, wide and narrow, crevices and sandy gaps between them (tighter in a big one).
+   // Each wanders a little along its length, swells and narrows, rises in humps and dips; where two touch
+   // they merge into one mass.
+   const beds:{c:number;hw:number;H:number;dip:number;J:number;jp:number;jt:number;wa:number;tone:number;k:number}[]=[],crowd=vhi-vlo>40?.5:1;
+   for(let v=vlo-1+sr()*2;v<vhi+1;){const hw=1.2+5*Math.pow(sr(),1.8),c=v+hw;
+    beds.push({c,hw,H:Math.min(3.4,.8+.38*hw+sr()*.9),dip:(sr()<.5?-1:1)*(.1+sr()*.3),J:2.8+sr()*3.4,jp:sr()*9,jt:(sr()-.5)*.7,wa:1+sr()*2.4,tone:tones[sr()*tones.length|0],k:sr()*97});
+    v=c+hw+(sr()<.3?.15:.5+9*sr()*sr())*crowd;}
+   const nu=Math.ceil((uhi-ulo+6)/S)+1,nv=Math.ceil((vhi-vlo+6)/S)+1,o=pos.length/3,rock=new Float32Array(nu*nv);
+   // (The point's own rock, below, comes with the outcrop whose grid takes in the peak.)
+   const point=!!pk&&!pointBuilt&&(()=>{const u=pk[0]*dx+pk[1]*dz,v=-pk[0]*dz+pk[1]*dx;return u>ulo-1&&u<uhi+1&&v>vlo-1&&v<vhi+1;})();if(point)pointBuilt=true;
+   for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){
+    // (The grid's points nudged about, so its rows never show.)
+    const u=ulo-3+(i+(hash(i+.31,j+q.len)-.5)*.4)*S,v=vlo-3+(j+(hash(j+.73,i+q.len)-.5)*.4)*S,x=u*dx-v*dz,z=u*dz+v*dx,g=h(x,z);
+    let k=0,f=0,notch=1,tn=tones[1],e=NaN;
+    for(const B of beds){if(Math.abs(v-B.c)>B.hw*1.3+B.wa*.5+.8)continue;
+     const hw=B.hw*(.7+.6*(noise(u*.07+B.k*1.3,5.1)+.5)),dv=v-B.c-B.wa*noise(u*.045+B.k,B.k*.37)-.5*noise(u*.14,B.k+3.1);if(Math.abs(dv)>=hw)continue;
+     // A steep, ragged face down each side; the ends eased into the sand where the outline ends.
+     if(e!==e)e=edge(u,v);
+     const p=dv/hw+.12*noise(u*.9,v*.9+B.k),side=Math.max(0,Math.min(1,(1-Math.abs(p))*hw/1.1)),fb=side*side*(3-2*side)*ss(e,-1.4-1.6*(noise(u*.2+B.k,B.k)+.5),1.4);
+     if(fb<=0)continue;
+     // Joints across the bed, a little oblique and irregular: blocks of their own height, a notch at each.
+     const jj=(u+2.5*noise(u*.1+B.k,1.7)+v*B.jt+B.jp)/B.J,bi=Math.floor(jj),bf=jj-bi,blk=.8+.3*hash(bi,B.k),hump=.65+.7*(noise(u*.06+B.k,3.3)+.5);
+     const nb=1-.22*Math.max(0,1-Math.min(bf,1-bf)*B.J/.4)*(.4+.6*hash(bi+.5,B.k));
+     const rough=.5*noise(u*.45+B.k,v*.45)+.28*noise(u*1.1,v*1.1+B.k)+.12*noise(u*2.6+B.k,v*2.6),bedding=-.05*Math.abs(Math.sin(v*8.5+B.k));
+     // (Lower out in the water, its top still breaking the surface; up to the path behind.)
+     const kb=Math.max(0,(B.H*hump*blk*nb*(1+B.dip*p)+rough+bedding)*fb*(g<0?Math.max(.8,1+g*.08):1)*(1-ss(g,3.6,4.6)));
+     if(kb>k){k=kb;f=fb;notch=nb;tn=B.tone;}}
+    // The point itself: a mass of rock right behind the takeoff, the wave breaking along its edge.
+    if(point){const rx=x-pk[0],rz=z-pk[1],du=rx*ct+rz*st,dw=-rx*st+rz*ct,n1=2.5*noise(dw*.12,7.7),n2=4*noise(du*.11,3.9),
+      a=ss(-du,2+n1,4+n1)*(1-ss(-du,14+n2,20+n2))*ss(dw,-14-n2,-9-n2)*(1-ss(dw,10+n1*2,16+n1*2));
+     if(a>0){const kp=a*(2.1+.7*noise(du*.3+5,dw*.3)+.4*noise(du*.9,dw*.9+2))*(1-ss(g,1.2,2));if(kp>k){k=kp;f=a;notch=1;tn=tones[3];}}}
+    if(k>0)k*=1-clearAt(x,z,g);
+    rock[j*nu+i]=k;
+    const y=g+(Math.max(g,-.5)-g)*ss(k,0,.4)+k-.3;pos.push(x,y,z);
+    // Weathered paler on the dry tops, darker down the faces and in the joints, dark and wet toward the water.
+    tone.setHex(tn);const wet=1-ss(y,.15,1.3);
+    cc.copy(tone).multiplyScalar((.6+.4*f)*(.78+.22*notch)*(1-.45*wet)*(.86+.28*hash(i*.37,j*.91)));cols.push(cc.r,cc.g,cc.b);}
+   for(let j=0;j+1<nv;j++)for(let i=0;i+1<nu;i++){const A=j*nu+i;if(Math.max(rock[A],rock[A+1],rock[A+nu],rock[A+nu+1])<=.02)continue;
+    index.push(o+A,o+A+nu,o+A+1,o+A+1,o+A+nu,o+A+nu+1);}}
+  if(index.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setIndex(index);g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.88});ctx.materials.push(m);
    const grain=ctx.tex?.('seaside_rock');
-   addHaze(m,ctx.haze,'coast-strata-v2',grain?shader=>{shader.uniforms.tGrain={value:grain};
+   addHaze(m,ctx.haze,'coast-strata-v4',grain?shader=>{shader.uniforms.tGrain={value:grain};
     shader.vertexShader='varying vec3 stP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstP=position;');
     shader.fragmentShader='uniform sampler2D tGrain;varying vec3 stP;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      { // the scan's grain across the faces (by height and along), against its own average
       vec3 gA=texture2D(tGrain,vec2(stP.x+stP.z,stP.y*1.6)/3.).rgb,gB=texture2D(tGrain,stP.xz/2.2).rgb;
-      float gl=dot(mix(gA,gB,.35),vec3(.333))/max(dot(textureLod(tGrain,stP.xz/3.,9.).rgb,vec3(.333)),.03);diffuseColor.rgb*=clamp(.55+.5*gl*gl,.4,1.6);}`);}:undefined);
+      float gl=dot(mix(gA,gB,.35),vec3(.333))/max(dot(textureLod(tGrain,stP.xz/3.,9.).rgb,vec3(.333)),.03);diffuseColor.rgb*=clamp(.55+.5*gl*gl,.4,1.6);}`)
+     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+     { // the scan's relief: pits, grain and the bedding's fine steps catch the light
+      float hb=dot(texture2D(tGrain,stP.xz/1.3).rgb,vec3(.333))*.05+dot(texture2D(tGrain,vec2(stP.x+stP.z,stP.y*1.6)/2.).rgb,vec3(.333))*.04;
+      vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
+      vec3 nb=abs(det)*normal-sign(det)*(dFdx(hb)*r1+dFdy(hb)*r2);if(dot(nb,nb)>1e-20)normal=normalize(nb);}`);}:undefined);
    const mesh=new THREE.Mesh(g,m);mesh.name='Rock strata';group.add(mesh);}}
  // Planting on a jittered grid over the cover map.
  const plants=new Map<Species,Plant[]>();
@@ -283,7 +350,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-300||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
   const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
-  if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue; // (the landmark stands clear)
+  if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<LANDMARK_CLEAR[m.kind]))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
@@ -458,7 +525,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    const A=B.area,x=A?A.x[0]+br()*(A.x[1]-A.x[0]):B.x[0]+br()*(B.x[1]-B.x[0]),z=A?A.z[0]+br()*(A.z[1]-A.z[0]):shoreZ(x)+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);
    if(y< -1.2||y>(A?(B.top??(B.kinds?6:2.4)):ctx.sandTop))continue;if(A&&(B.onBeach?['building','road']:['beach','sand','building','road']).includes(kindAt(x,z)))continue;
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
-   if(strataAt.some(s=>Math.hypot(x-s[0],z-s[1])<s[2]))continue; // (the strata are their own rock)
+   if(strataPolys.some(p=>holds(p,x,z)))continue; // (the strata are their own rock)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
@@ -468,10 +535,11 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  // weathered brown with the odd pale granite block, as in the photographs of the Tweed's walls.
  if(!toon&&breakwalls.length){const wr=mulberry(P.seed+71),cols=[0x2e2b28,0x3a3530,0x24221f,0x4a3d30,0x5a4e42,0x8c8a84],parts:THREE.BufferGeometry[]=[];
   const base=new THREE.IcosahedronGeometry(1,1),bp=base.attributes.position;
-  for(const l of breakwalls)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
-   for(let s=0;s<len;s+=2.1)for(const side of [-1,1])for(let row=0;row<4;row++){
-    const off=l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1,x=ax+tx*s-tz*side*off+(wr()-.5),z=az+tz*s+tx*side*off+(wr()-.5),y=h(x,z);
-    if(y< -2)continue;const sz=.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*5|0]).multiplyScalar(.85+wr()*.3);
+  // (A seawall: smaller rounded boulders, closer, down its sea side only, from the path to the sand.)
+  for(const l of breakwalls)if(!l.w.bare)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len,one=!!l.landSide;
+   for(let s=0;s<len;s+=one?1:2.1)for(const side of one?[-l.landSide]:[-1,1])for(let row=0;row<4;row++){
+    const off=one?l.w.top/2+.3+row*Math.max(.6,l.w.crest-1.5)*l.w.flank/3.4+wr()*.35:l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1,x=ax+tx*s-tz*side*off+(wr()-.5),z=az+tz*s+tx*side*off+(wr()-.5),y=h(x,z);
+    if(y< -2)continue;const sz=one?.45+wr()*.35:.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*(one?3:5)|0]).multiplyScalar(.85+wr()*.3);
     // (Each block knocked out of round: corners pulled about, flattened a little.)
     for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
     g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
@@ -479,6 +547,15 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   base.dispose();
   if(parts.length){const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
    const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}
+ // A seawall's railing along the land-side edge of its path: posts every 2.4 m, a top rail and a mid rail.
+ if(!toon){const rails:{m:THREE.Matrix4}[]=[],dir=new THREE.Quaternion();
+  for(const l of breakwalls){if(l.w.rail===undefined||!l.landSide)continue;const line=offsetLine(l.pts,l.landSide*(l.w.walk/2+.15));
+   for(let k=0;k+1<line.length;k++){const [ax,az]=line[k],[bx,bz]=line[k+1],len=Math.hypot(bx-ax,bz-az);if(len<.05)continue;
+    const tx=(bx-ax)/len,tz=(bz-az)/len;dir.setFromAxisAngle(Y,-Math.atan2(tz,tx));
+    for(let s=0;s<len;s+=2.4){const x=ax+tx*s,z=az+tz*s;rails.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,h(x,z)-.1,z),dir,new THREE.Vector3(.07,1.15,.07))});}
+    const mx=(ax+bx)/2,mz=(az+bz)/2,y=h(mx,mz);
+    for(const up of [.5,.98])rails.push({m:new THREE.Matrix4().compose(new THREE.Vector3(mx,y+up,mz),dir,new THREE.Vector3(len+.07,.06,.05))});}
+   inst(box,material({color:l.w.rail,roughness:.55,metalness:.3},'seawall-rail-'+l.w.rail),rails.splice(0),'Seawall railing');}}
  // Lifeguard tower on the beach in front of the peak.
  if(P.lifeguard){const L=P.lifeguard,tx=L.x;let tz=shoreZ(tx)+L.inland;
   // Where the real beach sits further up than the game's shoreline, walk up to dry sand.

@@ -212,6 +212,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
   if(realActive)patchReefFromCoast();
+  // Snapper's Superbank: the wave draws sand up its face around the takeoff (centred a little inside it).
+  const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
+  uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]+15:0,70,sand);
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
@@ -242,7 +245,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSediment=uniforms.reefSediment;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},

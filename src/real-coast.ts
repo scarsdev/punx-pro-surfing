@@ -47,6 +47,8 @@ export interface RealCoastLook {
  shore?:Partial<ShoreLook>;
  /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
  alignPeak?:boolean;
+ /** Sand drawn up the wave's face around the takeoff (Snapper's Superbank): how much (0..1). */
+ sandyFace?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -84,7 +86,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,sandyFace:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -95,7 +97,7 @@ REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
 // (Placed by its peak off D'Bah beach: Point Danger's hill at the north end, the Tweed wall at the south.)
-REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,sandyFace:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
@@ -201,25 +203,33 @@ export interface BluffLook {x:[number,number];beach:number;face:number;top:[numb
  * cells, rounds it into a long gentle slope). From the real waterline: a beach rising to 2.4 m, then the
  * dune face up to the dune top (the land's own height 150 m in, held to B.top), steepest mid-face, and
  * back into the land behind the crest; faded in and out along the coast. */
-/** A wall's centreline in the break frame, and the reach of its flanks (m). */
+/** A wall's centreline in the break frame, the reach of its flanks (m), and for a seawall the side its land
+ * is on (the sign of polylineSide's side for its land point, the same along the line). */
 export function wallLines(data:RealCoastHeights,walls:import('./coast-profiles').WallLook[]){
  return walls.flatMap(w=>{const pts=w.path.map(([la,lo])=>geoToFrame(data.meta,la,lo)).filter(Boolean) as [number,number][];
-  return pts.length>1?[{w,pts,reach:w.top/2+w.flank*(w.crest+14)}]:[];});
+  const land=w.land?geoToFrame(data.meta,w.land[0],w.land[1]):undefined;
+  return pts.length>1?[{w,pts,landSide:land?polylineSide(pts,land[0],land[1]).side:0,reach:w.top/2+w.flank*(w.crest+14)+(land?(w.back??8)+12:0)}]:[];});
 }
 /** Distance from (x, z) to a polyline (rounded at its ends). */
-export function polylineDistance(pts:[number,number][],x:number,z:number){
- let best=Infinity;for(let i=0;i+1<pts.length;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1],dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1;
-  const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/l2,0,1);best=Math.min(best,Math.hypot(x-ax-t*dx,z-az-t*dz));}
- return best;
+export function polylineDistance(pts:[number,number][],x:number,z:number){return polylineSide(pts,x,z).d;}
+/** Distance from (x, z) to a polyline (rounded at its ends), and which side of its nearest segment the
+ * point is on (the sign of the segment's cross product with it: 1 or -1). */
+export function polylineSide(pts:[number,number][],x:number,z:number){
+ let best=Infinity,side=1;for(let i=0;i+1<pts.length;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1],dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1;
+  const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/l2,0,1),d=Math.hypot(x-ax-t*dx,z-az-t*dz);if(d<best){best=d;side=dx*(z-az)-dz*(x-ax)<0?-1:1;}}
+ return {d:best,side};
 }
 /** Rubble breakwalls raised from the ground: a level crest, flanks falling at w.flank to the seabed;
- * the ground keeps whichever is higher. */
+ * the ground keeps whichever is higher. A seawall (w.land) has its flank on the sea side only: on the
+ * land side the ground is raised level with the crest and eases back into the land beyond w.back. */
 export function wallSculpt(data:RealCoastHeights,walls:import('./coast-profiles').WallLook[]){
  const lines=wallLines(data,walls).map(l=>{let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const [x,z] of l.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
   return {...l,box:[x0-l.reach,x1+l.reach,z0-l.reach,z1+l.reach]};});
  return (x:number,z:number,h:number)=>{
   for(const l of lines){if(x<l.box[0]||x>l.box[1]||z<l.box[2]||z>l.box[3])continue;
-   const d=polylineDistance(l.pts,x,z),top=l.w.crest-Math.max(0,d-l.w.top/2)/l.w.flank;
+   const {d,side}=polylineSide(l.pts,x,z);
+   if(l.landSide&&side===l.landSide){const back=l.w.back??8;h=Math.max(h,l.w.crest+(h-l.w.crest)*THREE.MathUtils.smoothstep(d,back,back+12));continue;}
+   const top=l.w.crest-Math.max(0,d-l.w.top/2)/l.w.flank;
    // (Rounded shoulders: the crest's edge eased over a metre.)
    const e=Math.max(0,1-Math.abs(d-l.w.top/2));h=Math.max(h,top-.35*e*e);}
   return h;
@@ -757,6 +767,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
   /** Placed by its real peak (look.alignPeak): the game's own shoreline means nothing here. */
   get alignPeak(){return !!look?.alignPeak;},
+  /** The takeoff (the real peak, placed on the game's peak) in the root's parent space (x, z), once loaded. */
+  get takeoff(){if(!meta||!look?.alignPeak)return undefined;const p=new THREE.Vector3(meta.xPeak,0,0);if(parentFit)p.applyMatrix4(parentFit.matrix);return [p.x,TAKEOFF_Z] as [number,number];},
+  /** How much sand the wave draws up its face around the takeoff (look.sandyFace). */
+  get sandyFace(){return look?.sandyFace??0;},
   /** The real coast's ground height at a point in its own frame, once loaded (undefined off its grid). */
   heightAt(x:number,z:number){const d=loaded;if(!d||x<d.meta.x0||x>d.meta.x1||z<d.meta.z0||z>d.meta.z1)return undefined;return sampleHeight(d,x,z);},
   /** The world position of the top of a landmark the cameras frame (Waimea's church), if any. */

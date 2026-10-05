@@ -12,7 +12,7 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty';
+export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall';
 /** Placement facts a landmark's builder may need: its length (a line landmark) and its foot's ground height. */
 export interface LandmarkPlace {length:number;foot:number}
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
@@ -110,9 +110,24 @@ export function bypassJetty(material:MaterialFor,geometries:THREE.BufferGeometry
  return group;
 }
 
+/** Snapper Rocks' sea wall: a straight concrete wall along the path's sea side, out toward the rocks, its
+ * top level 3.7 m above the sea (a metre over the path behind it), a coping along the top; its foot sunk
+ * below the sand and the rock pools, so it stands taller over them toward its far end. */
+export function seaWall(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
+ const group=new THREE.Group();group.name='Landmark: Snapper Rocks sea wall';
+ const L=o?.length??66,top=3.7-(o?.foot??2.5),foot=-2.5-(o?.foot??2.5);
+ const parts:[THREE.BufferGeometry,THREE.MeshStandardMaterialParameters,string][]=[
+  [box(L,top-.2-foot,1.2,L/2,foot,0),{color:0xa8a194,roughness:.94},'landmark-sea-wall'],
+  [box(L+.3,.24,1.45,L/2,top-.24,0),{color:0xc4beb2,roughness:.88},'landmark-sea-wall-coping']];
+ for(const [g,opts,key] of parts){g.deleteAttribute('uv');geometries.push(g);const m=new THREE.Mesh(g,material(opts,key));m.name=group.name;m.castShadow=true;group.add(m);}
+ return group;
+}
+
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]}};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]}};
+/** How far round a landmark's foot nothing is planted (m): it stands clear (the sea wall's knoll keeps its pandanus). */
+export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0};
 /** Height of a landmark's top above its foot (m). */
-export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23,'bypass-jetty':11};
-export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty};
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5};
+export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall};

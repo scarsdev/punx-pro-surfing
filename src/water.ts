@@ -368,6 +368,24 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     sedimentWater+=skyCloud*sandGlint*.28*weatherSun;
     opticalWater=mix(opticalWater,sedimentWater,reefSediment);
    }
+   // Snapper's Superbank: the wave stands up over sand pumped round the point from the Tweed and draws it
+   // up its face, so around the takeoff the face runs tea-brown and the light through the lip glows tan,
+   // in clouds that drift through the water; the sky's sheen stays over it (reefSand: x, z, reach, amount).
+   if(reefSand.w>.001){
+    float sandNear=1.-smoothstep(reefSand.z*.45,reefSand.z,length(vec2(waterWorld.x*reefShape.z,waterWorld.z)-reefSand.xy));
+    float sandRise=smoothstep(.25,2.2,waterWorld.y)*vFlow.z;
+    float sandSwirl=fbm(waterWorld.xz*.09+vec2(waveTime*.05,-waveTime*.035)+vFlow.y*2.);
+    float sandWisp=fbm(vec2(waterWorld.x*.32,waterWorld.y*.55+waterWorld.z*.2)+vec2(-waveTime*.12,waveTime*.07));
+    float sandLoad=sandNear*sandRise*smoothstep(.2,.68,sandSwirl*.6+sandWisp*.4+.28*sandRise)*reefSand.w;
+    if(sandLoad>.001){
+     float sandBack=.35+.65*max(dot(-toEye,skySun),0.);
+     float sandSheet=smoothstep(.24,.34,vFlow.y)*(1.-smoothstep(.64,.76,vFlow.y));
+     vec3 sandLit=mix(vec3(.1,.072,.03),vec3(.21,.155,.066),sandWisp)*(.6+.4*max(dot(worldNormal,skySun),0.))*(.55+.45*weatherSun);
+     sandLit+=vec3(.25,.18,.07)*sandSheet*sandBack*weatherSun;
+     vec3 sandy=mix(sandLit+opticalWater*vec3(.2,.4,.3),opticalWater,fresnel*.55);
+     opticalWater=mix(opticalWater,sandy,sandLoad*.9);
+    }
+   }
    if(sunPath.w>0.){
     // Low-sun glitter path (Kelly Slater's Pro Surfer): a wide lobe so the
     // gold streak spreads across the sea and climbs the wave face, broken

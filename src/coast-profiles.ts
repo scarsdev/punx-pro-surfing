@@ -15,7 +15,14 @@ export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'j
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
-export interface WallLook {path:[number,number][];crest:number;top:number;flank:number;walk:number}
+export interface WallLook {path:[number,number][];crest:number;top:number;flank:number;walk:number;
+ /** A seawall rather than a breakwall: a point on its land side (latitude, longitude). The land there is
+  * raised level with the crest and eases back into the ground beyond `back` m; rubble on the sea side only. */
+ land?:[number,number];back?:number;
+ /** A railing along the land-side edge of the path (its colour). */
+ rail?:number;
+ /** No armour stone (a concrete wall stands on the line; the rock beside it is its own). */
+ bare?:boolean}
 export interface StrandPlant {sp:Species;h:number;w:number;/** metres back from the top of the sand */back:number}
 type CardKind='broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka';
 export interface CoastFeatureProfile {
@@ -75,8 +82,13 @@ export interface CoastFeatureProfile {
   * within radius (m, fading over fade), heights between lo and hi are remapped steeper mid-slope. */
  steepen?:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number}[];
  /** Rock outcrops of steeply tilted beds (Snapper Rocks): the mapped bare rock within a radius of a place
-  * (latitude, longitude) is built as long jagged parallel ridges along the beds' strike. */
+  * (latitude, longitude) is built as broad blocky ridges along the beds' strike. */
  strata?:{lat:number;lon:number;radius:number}[];
+ /** Particular towers (a point inside the mapped footprint, latitude and longitude): their storeys, the
+  * paint of their walls, and a band of colour round the top floor. */
+ towers?:{lat:number;lon:number;storeys:number;wall:number;crown?:number}[];
+ /** Concrete paths painted on the ground (latitude, longitude points; width in m). */
+ paths?:{path:[number,number][];width:number}[];
  /** The x range of the planting grid (default -1000..1800 m). */
  gridX?:[number,number];
  /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
@@ -334,12 +346,31 @@ const snapper:CoastFeatureProfile={
   // South wall: from its tip out at sea, along Letitia Spit's river bank.
   {path:[[-28.170162,153.556466],[-28.170332,153.555121],[-28.170323,153.554408],[-28.170359,153.554041],[-28.170449,153.553735],[-28.170575,153.553429],[-28.170692,153.553185],[-28.170871,153.552961],[-28.171042,153.552808]],crest:4.2,top:6,flank:1.5,walk:3},
   // The short inner wall off the spit's bank that closes the little cove inside the south wall.
-  {path:[[-28.170737, 153.551962], [-28.170656, 153.552247], [-28.170557, 153.552512]],crest:3.2,top:3.5,flank:1.4,walk:1.6}],
+  {path:[[-28.170737, 153.551962], [-28.170656, 153.552247], [-28.170557, 153.552512]],crest:3.2,top:3.5,flank:1.4,walk:1.6},
+  // Snapper Rocks: the boulder seawall along the back of the beach, from the surf club's end round the
+  // knoll to the sea wall (on the Gold Coast Oceanway's mapped line), the path along its top, a railing
+  // on the land side.
+  {path:[[-28.163206,153.548624],[-28.163158,153.548682],[-28.163142,153.548721],[-28.163131,153.548793],[-28.163130,153.548802],[-28.163087,153.549067],[-28.163073,153.549149],[-28.163024,153.549310],[-28.162983,153.549419],[-28.162973,153.549491],[-28.162935,153.549515],[-28.162829,153.549580],[-28.162770,153.549617],[-28.162688,153.549713],[-28.162635,153.549776],[-28.162615,153.549831],[-28.162611,153.549873],[-28.162621,153.549938],[-28.162641,153.549998]],
+   crest:4.6,top:3.4,flank:1.2,walk:3,land:[-28.162939,153.549849],back:8,rail:0x5a4030},
+  // The concrete sea wall (OSM barrier=wall) along the path's sea side out toward the rocks: the path's
+  // ground behind it raised; on its sea side the rock and the rock pools.
+  {path:[[-28.163138,153.550247],[-28.162557,153.550060]],crest:2.7,top:1.4,flank:1.1,walk:0,land:[-28.162939,153.549849],back:9,bare:true}],
+ // The Oceanway down beside the sea wall and on round the knoll to Froggy Beach.
+ paths:[{path:[[-28.163444,153.549843],[-28.163377,153.549849],[-28.163311,153.549885],[-28.163199,153.549977],[-28.163083,153.550090],[-28.163026,153.550126],[-28.162990,153.550140],[-28.162954,153.550149],[-28.162913,153.550141],[-28.162843,153.550128],[-28.162783,153.550110],[-28.162722,153.550083],[-28.162671,153.550038],[-28.162641,153.549998]],width:2.8},
+  {path:[[-28.163444,153.549843],[-28.163505,153.549860],[-28.163664,153.549931],[-28.163653,153.549903],[-28.163565,153.549765],[-28.163670,153.549816],[-28.163718,153.549867],[-28.163677,153.549760],[-28.163622,153.549659]],width:2.4}],
+ // Towers the photographs single out (OSM and Overture have no storeys for them).
+ towers:[
+  // Rainbow Bay's gold tower, behind the middle of the beach (OSM way 628527764).
+  {lat:-28.16488,lon:153.548032,storeys:16,wall:0xe0bc70},
+  // The cream tower with the yellow crown above Snapper Rocks' car park.
+  {lat:-28.164337,lon:153.549457,storeys:15,wall:0xeee6d0,crown:0xffc81e}],
  lifeguard:{color:0xd8a020,x:420,inland:30},
  // The Captain Cook Memorial lighthouse on Point Danger's top.
  landmarks:[{kind:'point-danger-light',lat:-28.165,lon:153.55076,bearing:0},
   // The Tweed's sand bypassing jetty, south of the river mouth (OSM way 8391165).
-  {kind:'bypass-jetty',lat:-28.17291,lon:153.55452,to:[-28.17173,153.55877],bearing:0}],
+  {kind:'bypass-jetty',lat:-28.17291,lon:153.55452,to:[-28.17173,153.55877],bearing:0},
+  // Snapper Rocks' concrete sea wall, from the path's foot out toward the rocks (OSM way 618721653).
+  {kind:'sea-wall',lat:-28.163138,lon:153.550247,to:[-28.162557,153.550060],bearing:0}],
 };
 
 /** Duranbah (D'Bah): Snapper's coast from the south. Point Danger's slopes over the north end of the beach
