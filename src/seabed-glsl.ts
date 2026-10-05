@@ -3,8 +3,8 @@
  * coral 2. The two new kinds sit inside the rock band (.5-1.5), so every
  * shader that only asks "rocky coast?" treats them as it treats rock. */
 export const SEABED_BOULDER=.7,SEABED_ROCK=1,SEABED_MIXED=1.3;
-/** J-Bay: 65% rock, 35% sand patches. */
-export const SEABED_MIXED_ROCK=.65;
+/** J-Bay: golden sand with rock-reef patches, about 45% rock. */
+export const SEABED_MIXED_ROCK=.45;
 // Normal quantile of the rock share (logistic approximation, close enough here).
 const SEABED_MIXED_Z=Math.log(SEABED_MIXED_ROCK/(1-SEABED_MIXED_ROCK))/1.702;
 export const seabedGLSL=`

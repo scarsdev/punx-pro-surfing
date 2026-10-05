@@ -77,7 +77,7 @@ vec3 cwReefLight(vec2 worldXZ,float depth){
 /** Insert after the shared reef and sky declarations. All distances are metres;
  * only the B branch calls this, leaving A's palette and foam expressions intact. */
 export const clearwaterWaterGLSL=seabedGLSL+`
-uniform sampler2D cwBedMap;
+uniform sampler2D cwBedMap,cwSandMap,cwRockMap;
 vec4 cwBedAt(vec2 p){
  vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
  vec4 bed=texture2D(reefMap,clamp(uv,0.,1.));
@@ -113,6 +113,45 @@ vec3 cwCoralBed(vec2 p,out float height){
  height=dot(c,vec3(.3,.55,.15))*2.4;
  return c;
 }
+/** Sand: cwSandMap is the user's beach-sand photo as a neutral detail map
+ * (linear mean .5), about 1.3 m per tile, coloured by the location's sand
+ * (reefSandColor). Two scales re-offset by noise so the photo never repeats
+ * visibly, under wave-formed ripples: crests roughly parallel to the beach,
+ * wandering and breaking into patches, as an underwater sand bottom looks. */
+vec3 cwSandLayer(vec2 q,float scale){
+ vec2 uv=q/scale,dx=dFdx(uv),dy=dFdy(uv);
+ float l=noise(q*1.1/scale)*6.,ia=floor(l),f=fract(l);
+ vec3 a=textureGrad(cwSandMap,uv+sin(vec2(3.,7.)*ia),dx,dy).rgb;
+ vec3 b=textureGrad(cwSandMap,uv+sin(vec2(3.,7.)*(ia+1.)),dx,dy).rgb;
+ return mix(a,b,smoothstep(.25,.75,f));
+}
+vec3 cwSandBed(vec2 p,out float height){
+ vec3 tex=mix(cwSandLayer(p,1.3),cwSandLayer(p.yx*vec2(-1.,1.)+11.,3.4),smoothstep(.38,.68,fbm(p*.08+5.)))*2.;
+ vec2 w=p+vec2(fbm(p*.06),fbm(p*.06+9.))*5.;
+ float crest=.5+.5*sin(dot(w,vec2(.22,.975))*7.6+2.4*noise(w*.3));
+ float field=smoothstep(.3,.62,fbm(w*.09+3.));
+ float ripple=crest*crest*(3.-2.*crest)*field;
+ // Lighter sand on the crests, heavier grains and the odd shell grit settle in the troughs.
+ float patchy=.86+.28*fbm(p*.025+1.);
+ height=.26+.42*ripple+.25*(dot(tex,vec3(.3,.55,.15))-1.);
+ return reefSandColor*tex*(.9+.16*ripple)*patchy;
+}
+/** Rock reef (J-Bay's patches): cwRockMap is the user's porous reef-rock photo
+ * as a neutral detail map, about 2.4 m per tile at two scales, darkened to wet
+ * rock with a little weed-brown variation across the patches. */
+vec3 cwRockBed(vec2 p,out float height){
+ vec2 q=p*vec2(.93,1.07);
+ vec2 uv=q/2.4,dx=dFdx(uv),dy=dFdy(uv);
+ float l=noise(q*.46)*6.,ia=floor(l),f=fract(l);
+ vec3 a=textureGrad(cwRockMap,uv+sin(vec2(3.,7.)*ia),dx,dy).rgb,b=textureGrad(cwRockMap,uv+sin(vec2(3.,7.)*(ia+1.)),dx,dy).rgb;
+ vec3 near=mix(a,b,smoothstep(.25,.75,f));
+ vec2 uv2=q.yx*vec2(-1.,1.)/5.6+.37;
+ vec3 far=textureGrad(cwRockMap,uv2,dFdx(uv2),dFdy(uv2)).rgb;
+ vec3 tex=mix(near,far,smoothstep(.35,.7,fbm(p*.07+13.)))*2.;
+ height=.3+.55*clamp(dot(tex,vec3(.3,.55,.15))-.55,0.,1.);
+ vec3 rock=mix(vec3(.13,.12,.1),vec3(.15,.13,.08),fbm(p*.11+4.));
+ return rock*tex;
+}
 vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  const float CW_PI=3.14159265;
  // Filter unresolved slopes into the specular lobe, not isolated fireflies.
@@ -145,16 +184,24 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // keep the location's broad bottom variation from the reef map.
   float relief;vec3 reef=cwCoralBed(hit.xz,relief);h=relief;
   float pocket=smoothstep(.70,.82,fbm(hit.xz*.11+3.))*(1.-smoothstep(.45,.6,relief));
-  albedo=mix(reef*(.88+.24*broad),sand*1.05,pocket*.75);
+  float sandRelief;vec3 pocketSand=cwSandBed(hit.xz,sandRelief);
+  albedo=mix(reef*(.88+.24*broad),pocketSand,pocket*.75);h=mix(h,sandRelief,pocket*.75);
   albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
  }else if(reefBottom.x>.5&&reefBottom.x<.85){
-  float relief;albedo=seabedBoulders(hit.xz,sand,relief);h=mix(h,relief,.8);
+  float sandRelief;vec3 bedSand=cwSandBed(hit.xz,sandRelief);
+  float relief;albedo=seabedBoulders(hit.xz,bedSand,relief);h=mix(sandRelief,relief,.8);
  }else if(reefBottom.x>1.15&&reefBottom.x<1.5){
   // J-Bay: rock with sand pockets across about a third of the bed.
-  float relief;albedo=seabedRockAndSand(hit.xz,stone*.85,sand*1.15,fbm(hit.xz*.09+7.),relief);h=mix(h,relief,.5);
+  // J-Bay: golden sand with rock-reef patches.
+  float sandRelief,rockRelief;vec3 bedSand=cwSandBed(hit.xz,sandRelief),bedRock=cwRockBed(hit.xz,rockRelief);
+  float relief;albedo=seabedRockAndSand(hit.xz,bedRock,bedSand,fbm(hit.xz*.09+7.),relief);h=mix(sandRelief,rockRelief,smoothstep(.2,.6,relief));
  }else if(reefBottom.x>.5){
-  albedo=mix(stone*.85,sand,smoothstep(.45,.7,fbm(hit.xz*.18))*.65);
- }else{albedo=mix(sand,stone,smoothstep(.60,.77,broad)*.25);}
+  float sandRelief,rockRelief;vec3 bedSand=cwSandBed(hit.xz,sandRelief),bedRock=cwRockBed(hit.xz,rockRelief);float open=smoothstep(.45,.7,fbm(hit.xz*.18))*.65;
+  albedo=mix(bedRock,bedSand,open);h=mix(rockRelief,sandRelief,open);
+ }else{
+  // Sand breaks: real sand all the way, no pebbles (their photo also drove the shading).
+  albedo=cwSandBed(hit.xz,h);
+ }
  albedo*=.80+.35*noise(hit.xz*.45);
  float ao=mix(.62,1.,smoothstep(.01,.22,h));
  vec3 sunT=refract(-skySun,vec3(0.,1.,0.),1./1.3335);

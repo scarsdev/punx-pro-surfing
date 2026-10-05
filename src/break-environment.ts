@@ -10,7 +10,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hasBreakScenery,type BreakId} from './break-profile';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
-import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind} from './reef-topography';
+import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor,superbank} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
@@ -202,7 +202,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
     // left a straight edge), blended in from 20 to 60 m shoreward of the reef line; toward the map's edges
     // it falls away to the open sea's, as it is outside the map (no seam).
-    const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge,bed=hg+(real_-hg)*take;
+    // (Snapper's Superbank keeps the game's own shallow bed: the real data is deeper.)
+    const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge,bed=hg+(real_-hg)*take*(1-superbank(id!,x,v,length).w);
     out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
  }
@@ -237,6 +238,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);
+  uniforms.reefSandColor.value.fromArray(seabedSandColor(next));
   uniforms.reefSediment.value=next==='skeleton-bay'?1:0;
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
@@ -248,7 +250,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},

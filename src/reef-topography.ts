@@ -65,6 +65,16 @@ export interface ReefSample {height:number;hard:number;r:number;g:number;b:numbe
 /** Visual treatment only: preserve all authored depths, channels and coastline. */
 // sand 0, boulders .7, rock 1, rock with sand patches 1.3 (J-Bay), coral 2 (seabed-glsl.ts).
 export const seabedKind=(id:BreakId|'wave-pool')=>isInitialBreak(id)?({sand:0,boulder:SEABED_BOULDER,rock:SEABED_ROCK,coral:2}[INITIAL_BREAKS[id].substrate]):id==='jbay'?SEABED_MIXED:id==='snapper'||id==='wave-pool'?0:2;
+/** Each location's sand as seen underwater: wet linear albedo, so darker than the
+ * dry beach. Snapper's Superbank is white-yellow; Duranbah's and J-Bay's are golden; Skeleton
+ * Bay stays chocolate brown (its sediment-laden water, reefSediment, does the
+ * rest); reef sand is coral-white. */
+export const SEABED_SAND:Record<BreakId|'default',readonly [number,number,number]>={
+ default:[.5,.45,.34],snapper:[.56,.48,.31],duranbah:[.5,.4,.24],'skeleton-bay':[.26,.19,.12],jbay:[.52,.42,.25],lowers:[.4,.36,.29],
+ cloudbreak:[.62,.59,.49],teahupoo:[.6,.57,.47],hts:[.62,.59,.49],'desert-point':[.6,.56,.45],'g-land':[.62,.59,.49],nias:[.6,.57,.47],
+ temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],
+};
+export const seabedSandColor=(id:BreakId|'wave-pool'|undefined)=>id&&id!=='wave-pool'?SEABED_SAND[id]:SEABED_SAND.default;
 export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
  const bed=sampleBathymetry(id,x,z,length);
  const kind=seabedKind(id);
@@ -122,6 +132,15 @@ function sampleBathymetry(id:BreakId,x:number,z:number,length=480):ReefSample{
  return {height:y,hard,r:mix(mix(.39,.042,hard),.040,vegetation)*lit,g:mix(mix(.35,.056,hard),.077,vegetation)*lit,b:mix(mix(.25,.043,hard),.026,vegetation)*lit};
 }
 
+/** Snapper's Superbank: the sand pumped round the point from the Tweed lies in one long shallow bank the
+ * whole length of the ride, chest deep from outside the break in to the beach (the seabed mesh is drawn
+ * from 1.2 m down under the real coast). Its weight (0..1) and depth (m) at x along the break and v shoreward
+ * of the reef line. */
+export function superbank(id:BreakId,x:number,v:number,length:number){
+ if(id!=='snapper')return {w:0,depth:0};
+ return {w:smooth(-140,-60,x)*(1-smooth(length+120,length+260,x))*smooth(-80,-38,v),depth:1.25+.25*fbm(x*.03+11,v*.05+3)};
+}
+
 function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine:number,grain:number):ReefSample{
  if(id==='snapper'){
   const p=snapperWorldToMap(x,reefLine(id,x)+v,length),dist=snapperMapDistances(p.x,p.y,length),d=dist.coast,back=dist.green;
@@ -130,6 +149,7 @@ function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine
   const shoreRock=clamp((point+greenmount*.8+kirra*.7)*2)*(1-smooth(4,16,Math.abs(d)));
   const outer=Math.max(0,-d),depth=1.4+.035*outer+20*smooth(70,160,outer);
   let y=mix(-depth,.12+d*.055,smooth(-18,3,d));
+  const bank=superbank(id,x,v,length);y=mix(y,Math.max(y,-bank.depth),bank.w); // (the bank only raises deep water)
   y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(length/420),land*vegetation);
   // The traced exposed fingers own this small rocky tip. Keep water in their clefts.
   const tip=(1-smooth(44,64,Math.abs(p.x-1748)))*(1-smooth(300,332,p.y))*smooth(140,175,p.y);

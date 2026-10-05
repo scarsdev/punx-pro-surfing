@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleReef,seabedKind,reefLine,reefShoreOffset,REEF_BOUNDS} from './reef-topography';
+import {sampleReef,seabedKind,seabedSandColor,reefLine,reefShoreOffset,REEF_BOUNDS} from './reef-topography';
+import {BREAK_IDS} from './break-profile';
 import {createBreakEnvironment} from './break-environment';
 import {createReefUniforms} from './reef-optics';
 
@@ -44,5 +45,16 @@ test('each location routes its bottom material to both wave and ocean water',()=
   assert.equal(wave.reefBottom.value.y,0);
  }
  assert.equal(seabedKind('wave-pool'),0);
+ env.dispose();
+});
+
+test('every location has its own underwater sand: white-yellow Snapper, golden Duranbah, chocolate Skeleton Bay',()=>{
+ const lum=(id:Parameters<typeof seabedSandColor>[0])=>{const [r,g,b]=seabedSandColor(id);return .3*r+.55*g+.15*b;};
+ for(const id of BREAK_IDS){const c=seabedSandColor(id);assert.equal(c.length,3);assert.ok(c.every(v=>v>0&&v<.7),`${id}: a wet sand albedo`);assert.ok(c[0]>=c[1]&&c[1]>=c[2],`${id}: warm sand, not grey or blue`);}
+ assert.ok(lum('snapper')>lum('duranbah')&&lum('duranbah')>lum('skeleton-bay'));
+ assert.ok(lum('skeleton-bay')<.25,'Skeleton Bay stays dark brown');
+ assert.deepEqual(seabedSandColor('wave-pool'),seabedSandColor(undefined));
+ const env=createBreakEnvironment(),wave=createReefUniforms();env.bind(wave);
+ for(const id of ['snapper','skeleton-bay','jbay','teahupoo'] as const){env.configure(id);assert.deepEqual(wave.reefSandColor.value.toArray(),[...seabedSandColor(id)]);}
  env.dispose();
 });

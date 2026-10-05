@@ -6,7 +6,7 @@ import {CLEARWATER_SIZE as N,CLEARWATER_PATCH,clearwaterSpectrum,type WaterModel
  * Spectral equations adapted from Clearwater (c) 2026 Lumaris, MIT. */
 export function createClearwaterUniforms(){
  const neutral=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);neutral.needsUpdate=true;
- return {cwEnabled:{value:0},cwSurface:{value:neutral as T.Texture},cwCaustics:{value:neutral as T.Texture},cwFarCaustics:{value:neutral as T.Texture},cwSunDirection:{value:new T.Vector3(0,1,0)},cwBedMap:{value:neutral as T.Texture},cwGain:{value:1},cwRegion:{value:new T.Vector3(0,0,24)}};
+ return {cwEnabled:{value:0},cwSurface:{value:neutral as T.Texture},cwCaustics:{value:neutral as T.Texture},cwFarCaustics:{value:neutral as T.Texture},cwSunDirection:{value:new T.Vector3(0,1,0)},cwBedMap:{value:neutral as T.Texture},cwSandMap:{value:neutral as T.Texture},cwRockMap:{value:neutral as T.Texture},cwGain:{value:1},cwRegion:{value:new T.Vector3(0,0,24)}};
 }
 export type ClearwaterUniforms=ReturnType<typeof createClearwaterUniforms>;
 export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUniforms,reef:ReturnType<typeof createReefUniforms>,sun:{value:T.Vector3},wind:{value:T.Vector2}){
@@ -14,7 +14,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
  let model:WaterModel='a',disposed=false,error='',frames=0,passes=0,lastKey='';
  let gpu:ReturnType<typeof allocate>|undefined;
  const direction=new T.Vector3(),position=new T.Vector3(),clearColor=new T.Color(),viewport=new T.Vector4(),scissor=new T.Vector4();
- function release(){u.cwEnabled.value=0;u.cwSurface.value=u.cwCaustics.value=u.cwFarCaustics.value=u.cwBedMap.value=neutral;gpu?.dispose();gpu=undefined;lastKey='';passes=0;}
+ function release(){u.cwEnabled.value=0;u.cwSurface.value=u.cwCaustics.value=u.cwFarCaustics.value=u.cwBedMap.value=u.cwSandMap.value=u.cwRockMap.value=neutral;gpu?.dispose();gpu=undefined;lastKey='';passes=0;}
  function allocate(){
   const owned:{dispose():void}[]=[];
   const own=<V extends {dispose():void}>(v:V):V=>{owned.push(v);return v;};
@@ -30,10 +30,13 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
     const t=own(new T.TextureLoader().load(url));
     t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
    };
-   // Pebbles suit sand, cobble and rock bottoms; coral reefs get a living-reef
-   // bed (user's reef photo, colour-corrected to albedo, with reef rock patches).
-   const pebbles=bedTexture('/assets/water/clearwater-pebbles.jpg'),coral=bedTexture('/assets/water/coral-reef-bed.jpg');
-   u.cwBedMap.value=pebbles;
+   // Pebbles suit cobble and rock bottoms; coral reefs get a living-reef bed
+   // (user's reef photo, colour-corrected to albedo, with reef rock patches).
+   // Sand, wherever it shows (sand breaks, pockets between reef and rock), is
+   // the user's beach-sand photo as a neutral detail map, coloured per location;
+   // rock patches (J-Bay) are the user's porous reef-rock photo, made seamless.
+   const pebbles=bedTexture('/assets/water/clearwater-pebbles.jpg'),coral=bedTexture('/assets/water/coral-reef-bed.jpg'),sand=bedTexture('/assets/water/sand-bed.jpg'),rock=bedTexture('/assets/water/rock-bed.jpg');
+   u.cwBedMap.value=pebbles;u.cwSandMap.value=sand;u.cwRockMap.value=rock;
    caustics.texture.wrapS=caustics.texture.wrapT=T.ClampToEdgeWrapping;
    const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
    const quad=new T.Mesh(own(new T.PlaneGeometry(2,2)));quad.frustumCulled=false;scene.add(quad);

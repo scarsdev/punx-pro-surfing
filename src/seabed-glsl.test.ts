@@ -23,12 +23,13 @@ test('seabeds by break: tropical reef, sand, J-Bay rock with sand patches, Lower
  // Hawaiian reefs keep their lava-rock depth; only the look changes.
  for(const id of ['sunset','pipeline','waimea'] as const)assert.equal(INITIAL_BREAKS[id].bankDepth,30);
 });
-test('J-Bay is about 65% rock and 35% sand',()=>{
+// The user (2026-10-05): J-Bay is golden sand with rock patches, so sand now leads (was 65% rock).
+test('J-Bay is about 45% rock patches in 55% golden sand',()=>{
  // Sand fills where a mean-.5, spread-.1 noise falls below .5-.1z.
  const z=Math.log(SEABED_MIXED_ROCK/(1-SEABED_MIXED_ROCK))/1.702,t=.5-.1*z;
  const phi=(x:number)=>.5*(1+Math.tanh(.7979*(x+.044715*x**3))); // normal CDF
- assert(Math.abs(phi((t-.5)/.1)-.35)<.02);
- assert.match(seabedGLSL,/const float SEABED_MIXED_Z=0\.\d{4};/);
+ assert(Math.abs(phi((t-.5)/.1)-.55)<.02);
+ assert.match(seabedGLSL,/const float SEABED_MIXED_Z=-?0\.\d{4};/);
 });
 
 test('seabed GLSL avoids GLSL ES 3 reserved words (the gate cannot compile shaders)',()=>{
