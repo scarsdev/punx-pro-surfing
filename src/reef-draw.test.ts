@@ -116,3 +116,21 @@ test('the renderer helper reports exactly the forewater draw and nothing on the 
  assert.ok(travellingForewaterDraw(c,1/7-1e-6)<-.8);
  for(const u of [1/7,.2,.5,.9])assert.equal(travellingForewaterDraw(c,u),0);
 });
+
+test('heavy reef waves carry the lip height over the back instead of a peaked crest',()=>{
+ // A formed section just ahead of the peel, after the takeoff (no draw-down in play).
+ const at=(id:BreakId)=>{const s=settings(id),t=(48+10)/(s.waveSpeed/3.6);return {s,t,x:peelPosition(waveLifecycle(t,s).peelTime,s)+25};};
+ const height=(id:BreakId,u:number)=>{const {s,t,x}=at(id),p=sampleTravellingWave(x,u,t,s);return {y:p[1]-oceanSwell(x,p[2],t)*.5,z:p[2]};};
+ const share=(id:BreakId,behind:number)=>{
+  const crest=height(id,5/7);let best=crest;
+  for(let j=0;j<=200;j++){const p=height(id,5/7+j/200*2/7);if(Math.abs(crest.z-p.z-behind)<Math.abs(crest.z-best.z-behind))best=p;}
+  return best.y/crest.y;
+ };
+ // 20 m behind the crest: Teahupoʻo still carries most of its height; an ordinary wave is back at sea level.
+ assert.ok(share('teahupoo',20)>.6,`teahupoo keeps ${share('teahupoo',20).toFixed(2)} of the crest`);
+ assert.ok(share('jbay',20)<.1,`an ordinary wave drops to the sea behind its crest (${share('jbay',20).toFixed(2)})`);
+ for(const id of ['teahupoo','skeleton-bay','nias','temae'] as const)assert.ok(share(id,20)>share('cloudbreak',20),`${id} is fuller behind than Cloudbreak`);
+ // The back only ever falls away from the crown: no second peak behind the lip.
+ let previous=Infinity;
+ for(let j=0;j<=200;j++){const {y}=height('teahupoo',5/7+j/200*2/7);assert.ok(y<=previous+.05,`back rises at ${j}`);previous=Math.min(previous,y);}
+});

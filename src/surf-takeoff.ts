@@ -38,6 +38,10 @@ export const PADDLE_FRONT_FACE_MAX_U=2/7;
  * the flat forewater and outer backside never count as an inside hit. */
 export const PADDLE_BREAKING_CONTACT_MIN_U=1/7;
 export const PADDLE_BREAKING_CONTACT_MAX_U=5/7;
+/** The packet a waiting board can still be on: the face, fold and back down to
+ * where an ordinary wave meets the sea (u=6/7). Beyond lies level apron — at
+ * heavy reefs a long one behind the full back — which is open sea, not the wave. */
+export const PADDLE_BACK_MAX_U=6/7;
 /** A short physical hysteresis prevents a tessellation seam or a moving board
  * from turning one skipped sample into an immediate pass. */
 export const PADDLE_PASS_GRACE=.18;
@@ -162,7 +166,7 @@ export function paddleLocalWaveState(x:number,worldZ:number,time:number,s:WaveSe
  // surface, but bound each decision to its physical u band.
  const front=renderedSurfaceContact(x,worldZ,time,s,PADDLE_FRONT_FACE_MIN_U,PADDLE_FRONT_FACE_MAX_U);
  const breakingContact=renderedSurfaceContact(x,worldZ,time,s,PADDLE_BREAKING_CONTACT_MIN_U,PADDLE_BREAKING_CONTACT_MAX_U);
- const full=renderedSurfaceContact(x,worldZ,time,s,PADDLE_FRONT_FACE_MIN_U,1);
+ const full=renderedSurfaceContact(x,worldZ,time,s,PADDLE_FRONT_FACE_MIN_U,PADDLE_BACK_MAX_U);
  const exact=(contact:ReturnType<typeof renderedSurfaceContact>)=>!!contact&&contact.distance<=PADDLE_CONTACT_ROOT_TOLERANCE;
  const frontFace=exact(front),exactBreaking=exact(breakingContact),exactFull=exact(full);
  const breakingWater=breaking&&exactBreaking&&exactFull&&full!.u<=PADDLE_BREAKING_CONTACT_MAX_U;

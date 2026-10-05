@@ -17,6 +17,15 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  'desert-point':0,'g-land':.36,macaronis:.32,snapper:.34,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
 };
 
+/** 0-1 per break: how far the back of the wave carries the lip's height.
+ * Heavy reef waves have no peaked crest on the back — the water behind the lip
+ * stays up near its height and falls away slowly (user note and Surfline's
+ * Teahupoʻo diagram: the face is 2-3 times the back). */
+export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':.9,temae:.85,nias:.8,cloudbreak:.45};
+/** Metres behind the crest where a full back reaches sea level (an ordinary wave: 15). */
+export const REEF_BACK_REACH=70;
+export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BACK[profile.id]??0:0;
+
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;
 /** Forewater shape, in metres ahead of the trough (cross-section units): a

@@ -6,7 +6,7 @@ import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,t
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_REACH,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
@@ -164,7 +164,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // Air opportunities guide the rider; they must not reshape the barrel.
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
   const basePitch=localWavePitch(s,x);
-  const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile;
+  const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
@@ -248,14 +248,18 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
-   drawTrough:mix(mix(trough[0],centre,open),7,collapse)};
+   drawTrough:mix(mix(trough[0],centre,open),7,collapse),
+   // Heavy-reef back (reef-draw.ts REEF_BACK): where u=5/7 lands after the blends, how full
+   // the back is here (broken sections keep the short back) and how far behind it reaches sea level.
+   backStart:[mix(mix(0,centre,open),-3,collapse),mix(h+th,.99*h,collapse)] as P,
+   backFull:reefBack*(1-collapse),backReach:mix(15,REEF_BACK_REACH,reefBack)};
 }
 export type WaveColumn=ReturnType<typeof waveColumn>;
 /** Optional out-parameter: the reef draw-down applied at this sample
  * (cross-section metres for sampleWaveAt, world metres for the travelling wave). */
 export interface ReefDrawSample {draw:number}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
-  const {x,time,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough}=c;
+  const {x,time,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach}=c;
   let s=c.s;
   const v=Math.max(0,Math.min(1,u))*7;
   const i=Math.min(6,Math.floor(v)),t=v-i;
@@ -350,6 +354,14 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    else if(i===5)b=bezier([-3,.99*h],[-6,.9*h],[-10,0],[-15,0],t);
    else b=bezier([-15,0],[-20,0],[-25,0],[-30,0],t);
    p[0]=mix(p[0],b[0],collapse);p[1]=mix(p[1],b[1],collapse);
+  }
+  // Heavy reef waves carry the lip's height over the back: from the crown the
+  // back stays up and falls away slowly (cos² over backReach metres), then lies
+  // level out to the sheet edge, instead of a peaked crest dropping to sea
+  // level in 15 m. Monotone in u, starting level from the crown.
+  if(backFull>0&&u>5/7){
+   const q=(u-5/7)/(2/7),fall=Math.min(1,q/.65),c=Math.cos(Math.PI*fall/2);
+   p[0]=mix(p[0],backStart[0]-backReach/.65*q,backFull);p[1]=mix(p[1],backStart[1]*c*c,backFull);
   }
   // Raise the former cavity into the roller without pulling either roof
   // attachment downward. Matched high anchors prevent a saddle in the crown.
