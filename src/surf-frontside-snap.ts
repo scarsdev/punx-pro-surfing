@@ -102,8 +102,10 @@ export function snapReleaseImpact(f:TailFlairState){
 }
 /** The spray: a wall off the buried rail right through the snap, the burst as
  * the tail lets go, dying as the fins grab. Same meaning as REO_SPRAY. */
-export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:1,sheetFan:.85,throwSpeed:13,mist:.05,density:.4,
- /** The wall goes back toward the pocket as much as up (the clip): this much back per up. */aimBack:.75};
+export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.5,sheetFan:.3,throwSpeed:13,mist:.08,density:.8,
+ /** The wall spreads across the face toward the pocket more than up (the
+  * clip's stills): this much back along the face per up. It is droplets: a
+  * strong sheet read as a flat pane of glass across the face. */aimBack:2};
 export function snapReleaseFan(f:TailFlairState){
  const q=.7+.3*(f.quality??1);
  if(f.phase==='pivot')return q*smooth(f.time/SNAP_RELEASE.snap/.15);
@@ -193,7 +195,8 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  m.lean=m.bank*1.45;
  // Compressing as the power goes in, deepest as it lets go, then driving off.
  m.compression=f.phase==='pivot'?.7+.25*smooth(f.time/S.snap):f.phase==='slide'?.95:.95-.2*set;
- m.rearLoad=f.phase==='slide'?.9:f.phase==='pivot'?.85:.85-.3*set;
+ // Through the control phase the weight goes onto the front foot.
+ m.rearLoad=f.phase==='slide'?.9:f.phase==='pivot'?.85:.85-.45*set;
  m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=f.phase==='landed'?0:angle(m.heading-before)/dt;
  m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';

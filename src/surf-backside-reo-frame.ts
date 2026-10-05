@@ -30,9 +30,9 @@ export const REO_FRAME={
 /** The rider through a shaped lip move: the share of the way his torso bends
  * from the board's up back toward world up (at the hips; feet stay on the deck). */
 export const REO_BODY={upright:.55,
- /** The snap to tail release less: the correction straightens the fold, and
-  * he should stay compressed, driving into the rail. */
- releaseUpright:.25};
+ /** The snap to tail release hardly at all: the correction straightens the
+  * fold, and he stays folded right down through the control phase. */
+ releaseUpright:.12};
 /** 0-1: how fully the reo frame owns the board (eased in off the lip, handed
  * back to the ride frame through the end of the recovery). */
 export function backsideReoFrameWeight(f:TailFlairState){

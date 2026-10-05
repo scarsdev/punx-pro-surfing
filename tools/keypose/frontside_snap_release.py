@@ -10,8 +10,9 @@ facing the toes; the game mirrors the rig so a frontside rider faces the wave.
   drive  full power into the buried rail (laid ~55 deg over at the lip): folded
          deep, shoulders leading round, back arm thrown up and back (the clip),
          front hand low in front, down toward the water
-  let go the tail breaks free: weight coming forward over the front foot
-  ride   folded to take the drop as the fins grab, then driving off
+  let go the tail breaks free, still folded right down
+  control the fins grab: deepest, hips and chest over the front foot, back leg
+         long (the clip's stills), still crouched riding out of the foam
 
   python frontside_snap_release.py out.json          the snap (0.87 s)
   python frontside_snap_release.py out.json slide    the released-tail pose (held)
@@ -36,16 +37,20 @@ SNAP=[
  # leading round toward the tail, back arm thrown up and back, front hand low
  # in front (reaching across to the heel side flipped the elbow)
  (0.26,[ .02,.33,.00],[ .30,.72,.42],[-.30,-.20,1],[-.60,1.10,-.30],[ .60,.12,.10],.5),
- # the tail lets go: still folded, weight coming forward over the front foot
- (0.42,[ .05,.33,.02],[ .38,.70,.35],[ .05,-.35,1],[-.50,.95,-.20],[ .75,.20,.22],.4),
- # the fins grab: folded to take the drop, arms coming down to drive off
- (0.62,[ .02,.35,.04],[ .32,.76,.30],[ .15,-.35,1],[-.40,.45,.25],[ .70,.30,.45],0),
- (0.87,[-.02,.52,.02],[ .15,.90,.20],[ .15,-.10,1],[-.45,.50,.30],[ .60,.55,.40],0),
+ # the tail lets go: folded right down, weight going onto the front foot
+ (0.42,[ .08,.31,.02],[ .42,.68,.32],[ .05,-.40,1],[-.45,.85,-.10],[ .80,.15,.30],.5),
+ # control (the clip's stills): deepest, hips and chest forward over the
+ # front foot, back leg driven out long, arms low for balance
+ (0.55,[ .14,.29,.04],[ .48,.64,.30],[ .10,-.45,1],[-.35,.55,.10],[ .85,.12,.35],.7),
+ (0.70,[ .13,.30,.04],[ .45,.68,.28],[ .12,-.42,1],[-.38,.50,.20],[ .80,.18,.38],.6),
+ # still crouched riding out of the foam, only starting to rise
+ (0.87,[ .08,.36,.03],[ .35,.78,.25],[ .12,-.25,1],[-.40,.45,.30],[ .70,.30,.40],.3),
 ]
-# The tail loose: folded right down, back leg kicking it round, arms out for balance.
+# The tail loose: folded right down, weight coming forward, back leg kicking
+# it round, arms out for balance.
 SLIDE=[
- (0.00,[ .04,.33,.00],[ .35,.72,.35],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.20,.22],1),
- (0.10,[ .04,.33,.00],[ .35,.72,.35],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.20,.22],1),
+ (0.00,[ .06,.31,.00],[ .40,.68,.32],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.18,.22],1),
+ (0.10,[ .06,.31,.00],[ .40,.68,.32],[ .05,-.40,1],[-.50,.95,-.15],[ .80,.18,.22],1),
 ]
 KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else SNAP
 def sample(t):

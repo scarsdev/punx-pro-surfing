@@ -70,7 +70,9 @@ export function createCarveSpray(){
    const spread=(r1-.5)*LIP_FAN.spread,speed=LIP_FAN.speed*(.55+.6*r3);
    // Centred on vertical, spread along the wave (wave-local x) like the photo's
    // arc, with a slight lean out to sea; never along the near-vertical board.
-   if(e.fanAim){fanAxis.crossVectors(e.fanAim,up);if(fanAxis.lengthSq()<1e-6)fanAxis.set(1,0,0);fanAxis.normalize();fanDir.copy(e.fanAim).multiplyScalar(Math.cos(spread)*1.3).addScaledVector(fanAxis,Math.sin(spread)*.8).normalize();}
+   // Aimed (a snap's wall): fanned between across the face and straight up, so
+   // the sheet spreads over the face as well as into the sky.
+   if(e.fanAim){fanAxis.copy(up).addScaledVector(e.fanAim,-e.fanAim.dot(up));if(fanAxis.lengthSq()<1e-6)fanAxis.set(0,1,0);fanAxis.normalize();fanDir.copy(e.fanAim).multiplyScalar(Math.cos(spread)).addScaledVector(fanAxis,Math.sin(spread)).normalize();}
    else fanDir.set(Math.sin(spread)*.8,Math.cos(spread)*1.3,.05).normalize();
    v.lerp(fanDir.multiplyScalar(speed),Math.min(1,fan*(mist?.7:1)));
   }
