@@ -144,14 +144,18 @@ export function snapReleaseImpact(f:TailFlairState){
 /** The spray: building as the rail loads, exploding as the snap is thrown
  * (a burst past full strength: faster, more), still pouring off the loose tail
  * through the drop, dying as the fins grab. Same meaning as REO_SPRAY. */
-export const SNAP_RELEASE_SPRAY={load:.6,dropletFan:.08,sheetLoad:.1,sheetFan:.08,throwSpeed:13,mist:.08,density:.9,
- /** Droplets barely: through a long lens they read as cotton balls on the face. */dropletSize:.2,
- /** The billowing cloud off the tail (surf-spray-cloud.ts) carries it all; the
-  * continuous sheet (surf-spray-wall.ts) read as a fan of hair, and every
-  * flat form as a blowhole going straight up. */cloud:1,wall:0,
+export const SNAP_RELEASE_SPRAY={
+ /** Thrown like a bottom turn's spray (the see-through streaky curtain and its
+  * droplets off the rail), at these rail loads per unit of fan, the curtain
+  * near its hardest bottom turn; droplets few and small (thrown down the face
+  * at the camera they read as cotton balls). */
+ curtainLoad:1.6,dropletLoad:.25,density:.4,dropletSize:.3,
+ /** The thrown mass (surf-spray-cloud.ts): streaky splashes swept round with
+  * the board, drawn like the bottom turn's spray (round puffs read as cotton wool). */
+ cloud:1,
  /** The tail's arm (m) from the pivot under the front foot: its sweep speed is this times the spin. */tailArm:.85,
- whiten:.45,linger:1.5,
- /** The droplets' aim back along the face per up. */aimBack:2.6,
+ /** No continuous sheet (surf-spray-wall.ts): it read as a fan of hair. */
+ wall:0,
  /** The burst as the snap is thrown: this much over full strength, fading over `burstTime` s. */burst:.45,burstTime:.2};
 export function snapReleaseFan(f:TailFlairState){
  const q=.7+.3*(f.quality??1),t=snapReleaseSinceHit(f),P=SNAP_RELEASE_SPRAY;

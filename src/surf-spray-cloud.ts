@@ -1,24 +1,29 @@
 import * as T from 'three';
 import {effectLight} from './effect-light';
 
-/** The cloud of spray a hard carve throws off the tail (the snap to tail
- * release's clip): thick white billows, not a sheet and not droplets. Every
- * puff leaves the rail along the way the tail is sweeping at that instant
- * (round the turn, plus the board's own travel) and a little out off the face,
- * so as the board rotates the throw sweeps round with it: back toward the
- * pocket through the snap, straight up as it is thrown at the crest, across
- * toward the shoulder as the nose comes down. That sweep builds the clip's
- * crescent arching over him; one fixed fan read as a blowhole going straight
- * up. The puffs then drag, grow and hang, each shaded as a lumpy lit ball, so
- * the mass reads as a billowing cloud.
+/** The spray a hard carve throws off the tail (the snap to tail release's
+ * clip): a mass of thrown water, not a sheet and not single droplets. Every
+ * splash leaves the rail along the way the tail is sweeping at that instant
+ * (round the turn, on top of the board's own travel) and a little out off
+ * the face, so as the board rotates the throw sweeps round with it: back
+ * toward the pocket through the snap, straight up as it is thrown at the
+ * crest, across toward the shoulder as the nose comes down. That sweep builds
+ * the clip's crescent arching over him; one fixed fan read as a blowhole going
+ * straight up.
  *
- * Puffs fly on the GPU from their launch state; the CPU only writes the new
+ * Each splash is drawn streaky and see-through like a bottom turn's spray,
+ * stretched along the way it is flying, only swelling a little as it hangs:
+ * round lit balls read as cotton-wool cloud.
+ *
+ * Splashes fly on the GPU from their launch state; the CPU only writes the new
  * ones. */
 export const SPRAY_CLOUD={capacity:2400,
- /** Puffs a second at full strength. */rate:1300,
- /** Seconds a puff lives (the clip's cloud still hangs most of a second after
-  * the turn); its drag (1/s: aerated water stops fast and hangs) and share of gravity. */life:2.3,drag:1.8,gravity:.32,
- /** Launch radius (m), and how far it swells as it flies (multiples of that). */size:.3,grow:2.8,
+ /** Splashes a second at full strength. */rate:1200,
+ /** Seconds a splash lives; its drag (1/s: aerated water stops fast and hangs)
+  * and share of gravity. */life:1.6,drag:1.8,gravity:.4,
+ /** Launch radius (m), and how far it swells as it flies (multiples of that). */size:.22,grow:1.6,
+ /** How long it draws along its flight per m/s (times its radius), at most
+  * `streakMax` (longer read as hair, or comic speed lines). */streak:.1,streakMax:2.2,
  /** Fan (rad either side of the sweep, in the face plane), the throw off the
   * face (m/s), the sweep speed scale and floor (m/s). */spread:.5,out:3,speed:1.45,minSpeed:7,maxSpeed:18};
 export interface SprayCloudEmit {
@@ -41,11 +46,11 @@ export function createSprayCloud(){
  const origin=new Float32Array(N*3),velocity=new Float32Array(N*3),info=new Float32Array(N*4).fill(-1e9);
  const aOrigin=new T.InstancedBufferAttribute(origin,3).setUsage(T.DynamicDrawUsage),aVel=new T.InstancedBufferAttribute(velocity,3).setUsage(T.DynamicDrawUsage),aInfo=new T.InstancedBufferAttribute(info,4).setUsage(T.DynamicDrawUsage);
  geometry.setAttribute('aOrigin',aOrigin);geometry.setAttribute('aVel',aVel);geometry.setAttribute('aInfo',aInfo);
- const uniforms={uTime:{value:0},uLife:{value:C.life},uDrag:{value:C.drag},uGravity:{value:9.81*C.gravity},uGrow:{value:C.grow},effectLight};
+ const uniforms={uTime:{value:0},uLife:{value:C.life},uDrag:{value:C.drag},uGravity:{value:9.81*C.gravity},uGrow:{value:C.grow},uStreak:{value:C.streak},uStreakMax:{value:C.streakMax},effectLight};
  // Double sided: the billboards face the camera after the wave world's mirror
  // (scale.x -1 on lefts), which flips the culled side for everything under it.
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,
-  vertexShader:`attribute vec3 aOrigin,aVel;attribute vec4 aInfo;uniform float uTime,uLife,uDrag,uGravity,uGrow;
+  vertexShader:`attribute vec3 aOrigin,aVel;attribute vec4 aInfo;uniform float uTime,uLife,uDrag,uGravity,uGrow,uStreak,uStreakMax;
    varying vec2 vUv;varying float vA,vSeed,vAge;
    void main(){
     // aInfo: born (s), launch radius (m), seed, strength.
@@ -54,9 +59,15 @@ export function createSprayCloud(){
     float d=(1.-exp(-uDrag*age))/uDrag;
     vec3 p=aOrigin+aVel*d;p.y-=.5*uGravity*age*age;
     vec4 mv=modelViewMatrix*vec4(p,1.);
-    // Swelling as it flies: quick at first, then slowly as it hangs.
-    float size=aInfo.y*(1.+uGrow*(1.-exp(-age*2.4))+age*.5);
-    mv.xy+=position.xy*size*2.;
+    // Swelling a little as it hangs.
+    float size=aInfo.y*(1.+uGrow*(1.-exp(-age*2.4))+age*.3);
+    // Drawn along the way it is flying (on screen), longer the faster: streaks
+    // of thrown water, not balls.
+    vec3 vel=aVel*exp(-uDrag*age);vel.y-=uGravity*age;
+    vec2 fly=(mat3(modelViewMatrix)*vel).xy;float speed=length(fly);
+    vec2 along=speed>1e-4?fly/speed:vec2(0.,1.),across=vec2(-along.y,along.x);
+    float stretch=1.+min(uStreakMax,speed*uStreak);
+    mv.xy+=(across*position.x+along*position.y*stretch)*size*2.;
     vUv=position.xy*2.;vSeed=aInfo.z;vAge=u;
     // In fast, out slowly at the end; never a sheet across the lens.
     vA=aInfo.w*smoothstep(0.,.03,age)*(1.-smoothstep(.6,1.,u))*smoothstep(.8,3.,-mv.z);
@@ -66,19 +77,21 @@ export function createSprayCloud(){
    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
    float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
    void main(){
+    // x across the splash, y along its flight.
     vec2 q=vUv;float r=length(q);
-    // A lumpy ball: cauliflower edge, and a normal bumped by the same lumps.
     vec2 o=vec2(vSeed*37.,vSeed*91.);
-    float lump=fbm(q*2.2+o)*.7+fbm(q*5.3+o.yx)*.3;
-    float edge=1.-smoothstep(.45,.9,r+(lump-.5)*.8);
-    if(edge*vA<.01)discard;
-    vec2 bump=vec2(fbm(q*3.1+o+3.7),fbm(q*3.1+o+8.1))-.5;
-    vec3 nrm=normalize(vec3(q*1.15+bump*1.1,sqrt(max(.04,1.-r*r))));
-    // Lit from above and toward the viewer (the clip's overcast light): white
-    // tops, grey-blue undersides and folds, so the mass reads as volume.
-    float lit=clamp(.3+.78*dot(nrm,normalize(vec3(.25,.85,.45))),0.,1.);
-    vec3 c=mix(vec3(.5,.56,.63),vec3(1.),lit)*mix(1.,.88,vAge)*effectLight;
-    gl_FragColor=vec4(c,min(1.,vA*edge*1.15));
+    // Fine streaks running along the flight, broken up along it, as in a
+    // bottom turn's curtain; a ragged edge, never a clean disc.
+    float streak=n(vec2(q.x*7.+o.x,q.y*1.3+o.y+vAge*3.))*.6+n(vec2(q.x*17.+o.y,q.y*2.6+o.x))*.4;
+    float lines=smoothstep(.38,.8,streak);
+    float rag=fbm(q*2.4+o);
+    float edge=1.-smoothstep(.35,1.,r+(rag-.5)*.55);
+    float a=vA*edge*(.2+.8*lines);
+    if(a<.01)discard;
+    // The curtain's water colour: white streaks over a pale blue-white body,
+    // greyer underneath and as it ages.
+    vec3 c=mix(vec3(.78,.86,.92),vec3(1.),.35+.65*lines)*mix(1.,.86,clamp(-q.y*.3+vAge*.6,0.,1.))*effectLight;
+    gl_FragColor=vec4(c,min(1.,a*.78));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});

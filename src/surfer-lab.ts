@@ -835,7 +835,15 @@ export function createSurferLab(nativeModelUrl?:string){
       cloudEmit.sweep.copy(c.along).multiplyScalar(w*Math.sin(h)).addScaledVector(cloudAcross,-w*Math.cos(h));
       cloudEmit.point.copy(point);cloudEmit.out.copy(c.normal);cloudEmit.strength=fan*SNAP_RELEASE_SPRAY.cloud;sprayCloud.update(sprayDt,cloudEmit);
      }else{sprayCloud.update(sprayDt,undefined);cloudTracked=false;}
-     if(tf&&isShapedLipMove(tf.mode)){const P=tf.mode==='release'?SNAP_RELEASE_SPRAY:REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
+     if(tf&&tf.mode==='release'){
+      // The snap throws the way a bottom turn does (strips and droplets off the
+      // rail, square to the board), on the side the tail sweeps toward: the
+      // sign of the spin. Through the snap that swings the throw round with the
+      // board; the streaky splashes of the cloud carry most of the mass.
+      const R=SNAP_RELEASE_SPRAY;emit.side=dynamic&&Math.abs(dynamic.yawRate)>.3?Math.sign(dynamic.yawRate):-1;emit.fan=0;emit.speed=Math.max(motion.speed,4);
+      emit.load=R.curtainLoad*fan;sprayCurtain.update(sprayDt,emit);
+      carveSpray.update(sprayDt,{...emit,load:R.dropletLoad*fan,density:R.density,dropletSize:R.dropletSize});
+     }else if(tf&&isShapedLipMove(tf.mode)){const P=REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
      else{carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);}
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);sprayWall.update(sprayDt,undefined);sprayCloud.update(sprayDt,undefined);}
    }
