@@ -118,8 +118,8 @@ test('the renderer helper reports exactly the forewater draw and nothing on the 
 });
 
 test('heavy reef waves carry the lip height over the back instead of a peaked crest',()=>{
- // A formed section just ahead of the peel, after the takeoff (no draw-down in play).
- const at=(id:BreakId)=>{const s=settings(id),t=(48+10)/(s.waveSpeed/3.6);return {s,t,x:peelPosition(waveLifecycle(t,s).peelTime,s)+25};};
+ // Just behind the peel, where the back is full, after the takeoff (no draw-down in play).
+ const at=(id:BreakId)=>{const s=settings(id),t=(48+10)/(s.waveSpeed/3.6);return {s,t,x:peelPosition(waveLifecycle(t,s).peelTime,s)-5};};
  const height=(id:BreakId,u:number)=>{const {s,t,x}=at(id),p=sampleTravellingWave(x,u,t,s);return {y:p[1]-oceanSwell(x,p[2],t)*.5,z:p[2]};};
  const share=(id:BreakId,behind:number)=>{
   const crest=height(id,5/7);let best=crest;
@@ -145,7 +145,7 @@ test('Skeleton Bay and Nias stay drawn down the whole ride; the other reefs rele
 });
 
 test('a full back tapers off into the sea: no level apron or step behind it',()=>{
- const s=settings('teahupoo'),t=(48+10)/(s.waveSpeed/3.6),x=peelPosition(waveLifecycle(t,s).peelTime,s)+25;
+ const s=settings('teahupoo'),t=(48+10)/(s.waveSpeed/3.6),x=peelPosition(waveLifecycle(t,s).peelTime,s)-5;
  const y=(u:number)=>{const p=sampleTravellingWave(x,u,t,s);return p[1]-oceanSwell(x,p[2],t)*.5;};
  const crest=y(5/7),edge=sampleTravellingWave(x,1,t,s)[2],crown=sampleTravellingWave(x,5/7,t,s)[2];
  assert.ok(crown-edge<75,`the back meets the sea within ~65 m (${(crown-edge).toFixed(0)} m)`);
@@ -154,10 +154,21 @@ test('a full back tapers off into the sea: no level apron or step behind it',()=
  assert.ok(y(5/7+.02)>.9*crest,'holds near the lip height just behind the crest');
 });
 
-test('the thick back tapers off toward the unbroken shoulder over ~80 m',()=>{
+test('the thick back tapers off toward the unbroken shoulder over ~50 m',()=>{
  const s=settings('skeleton-bay'),t=(48+10)/(s.waveSpeed/3.6),peel=peelPosition(waveLifecycle(t,s).peelTime,s);
  const full=(ahead:number)=>travellingWaveColumn(peel+ahead,t,s).column.backFull;
  assert.ok(full(0)>.95&&full(-10)>.95,'full at and behind the pocket');
- assert.ok(full(40)>full(70)&&full(70)>0,'easing off down the shoulder');
- assert.equal(full(85),0,'an ordinary back 80 m ahead of the peel');
+ assert.ok(full(20)>full(40)&&full(40)>0,'easing off down the shoulder');
+ assert.equal(full(55),0,'an ordinary back 50 m ahead of the peel');
+});
+
+test('a thick lip tapers off toward the shoulder over ~50 m at Teahupoʻo and Skeleton Bay',()=>{
+ const th=(id:BreakId,ahead:number)=>{const s={...settings(id),thickness:.7},t=(48+10)/(s.waveSpeed/3.6),peel=peelPosition(waveLifecycle(t,s).peelTime,s);return travellingWaveColumn(peel+ahead,t,s).column.th;};
+ for(const id of ['teahupoo','skeleton-bay'] as const){
+  const steps=[2,10,20,30,40].map(a=>th(id,a));
+  for(let i=1;i<steps.length;i++)assert.ok(steps[i]<steps[i-1]+1e-9,`${id}: thins steadily down the shoulder (${steps.map(v=>v.toFixed(2)).join(' ')})`);
+  assert.ok(th(id,30)>.15*th(id,2),`${id}: still carries thickness 30 m ahead`);
+  assert.equal(th(id,55),0,`${id}: an unbroken crest 55 m ahead`);
+ }
+ assert.equal(th('jbay',20),0,'an ordinary wave builds its lip over the last 16 m');
 });

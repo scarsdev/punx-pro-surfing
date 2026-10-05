@@ -1,3 +1,4 @@
+import {reefLipLead} from './reef-draw';
 import {Matrix4,Quaternion,Vector3} from 'three';
 import {breakPosition,breakPeelTime,sampleBreak} from './break-profile';
 import {sampleTravellingWave,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
@@ -68,7 +69,9 @@ export function createHiddenPath(){
   }
   const a=m.aerial;
   const vx=returning?Math.max(8,Math.min(15,m.velocityAlong)):a.velocity[0];
-  const targetX=returning?peelPosition(waveLifecycle(t+flight,target).peelTime,target)+18:a.position[0]+vx*flight;
+  // Land clear ahead of where the parent's lip starts to build (a long pitching
+  // section at Teahupoʻo and Skeleton Bay, reef-draw.ts REEF_LIP_LEAD).
+  const targetX=returning?peelPosition(waveLifecycle(t+flight,target).peelTime,target)+Math.max(18,reefLipLead(target.profile)+2):a.position[0]+vx*flight;
   // The higher Cloudbreak receiving face gives the transfer arc enough clearance
   // over the throwing sheet, without bypassing the swept lip collision.
   const targetU=returning?.225:source.profile?.id==='cloudbreak'?.225:.205;

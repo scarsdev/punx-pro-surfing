@@ -6,7 +6,7 @@ import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,t
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
@@ -165,12 +165,14 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
   const basePitch=localWavePitch(s,x);
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
+  // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
+  const lipLead=giant?1:reefLipLead(s.profile)/16;
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
   // One progress value for both motions produced a drooping inward hook.
   const pitch=Math.min(1,basePitch+cue*.12);
-  const curl=smooth(-16*foldSpan,0,distance)*breaking*pitch;
+  const curl=smooth(-16*foldSpan*lipLead,0,distance)*breaking*pitch;
   const flight=lipFall(Math.max(0,Math.min(1,(distance+5.5*foldSpan)/(4+5.5*foldSpan)))*breaking)*pitch;
   // First lip contact begins a sustained hollow corridor. The foam ball closes
   // it several metres farther behind, not immediately across the entrance.
@@ -191,7 +193,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // A broad incoming face must narrow gradually, before the lip folds. Using
   // the short curl interval for both made a lateral bulge beside the barrel.
   const softness=1-smooth(.25,.75,Math.min(s.incomingSteepness,s.steepness));
-  const faceBlend=smooth((-16-30*softness)*foldSpan,0,distance)*breaking;
+  const faceBlend=smooth((-16-30*softness)*foldSpan*lipLead,0,distance)*breaking;
   const incomingScale=mix(Math.exp((.75-s.incomingSteepness)*1.8),1,faceBlend)*(1-cue*.18);
   const barrelWall=-mix(5,.4,Math.max(0,Math.min(1,(s.steepness-.25)/.75)))*(s.height/4.2);
   const wall=mix(.5*incomingScale,barrelWall,faceBlend);

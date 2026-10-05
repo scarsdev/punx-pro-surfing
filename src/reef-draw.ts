@@ -22,17 +22,25 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  * stays up near its height and falls away slowly (user note and Surfline's
  * Teahupoʻo diagram: the face is 2-3 times the back). */
 export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45};
-/** A full back holds near the lip's height for PLATEAU metres behind the
- * crest, then tapers off slowly over the next 50 m to meet the sea at the wave
- * sheet's edge (an ordinary wave reaches sea level within 15 m). No level
- * apron and no step behind it: the user saw that read as a fake hollow. */
-export const REEF_BACK_PLATEAU=15,REEF_BACK_REACH=65;
+/** A full back leaves the crown level for PLATEAU metres, then falls away
+ * steadily to meet the sea at the wave sheet's edge REACH metres behind (an
+ * ordinary wave reaches sea level within 15 m). No level apron and no step
+ * behind it (that read as a fake hollow), and no long flat top held at full
+ * height (that read as a fake mound behind the pocket). */
+export const REEF_BACK_PLATEAU=5,REEF_BACK_REACH=65;
 /** Along the crest the thick back tapers off toward the shoulder: full at the
  * pocket and behind it, gone this many metres ahead of the peel, where the
  * unbroken shoulder keeps an ordinary back (user: a slab the whole length of
- * the wave looked fake). */
-export const REEF_BACK_SHOULDER_TAPER=80;
+ * the wave, then a lump behind the pocket, looked fake). */
+export const REEF_BACK_SHOULDER_TAPER=50;
 export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BACK[profile.id]??0:0;
+
+/** Metres ahead of the peel over which the lip builds (an ordinary wave: 16).
+ * Teahupoʻo and Skeleton Bay pitch a thick lip progressively down a long
+ * section, so a really thick lip tapers off toward the shoulder over ~50 m
+ * instead of ending within a couple of metres of the curl (user note). */
+export const REEF_LIP_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:50,'skeleton-bay':50};
+export const reefLipLead=(profile:BreakProfile|undefined)=>profile?REEF_LIP_LEAD[profile.id]??16:16;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;
