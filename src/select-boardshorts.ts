@@ -1,0 +1,291 @@
+import * as T from 'three';
+
+/** Loose boardshorts for any standing skinned body (the roster's and
+ * Kelly's): the waistband and seat ride the hips; each leg is cloth, hanging
+ * from the crotch to just below the knee, falling onto the thigh and knee
+ * under gravity and swinging with the body. Measured in the rig's rest pose as
+ * fractions of the thigh (hip joint to knee). It replaced a garment
+ * shrink-wrapped to the skin (it read as compression tights) and then a rigid
+ * tube carried by the thigh (it read as stiff). */
+export const BOARDSHORTS={
+ /** Waistband top and the crotch, above / below the hip joints, and the hem below the knees. */
+ waist:.26,band:.1,crotch:.17,hem:.13,
+ rings:22,segments:28,
+ /** Room between skin and fabric: snug at the waistband, opening to a loose hem. */
+ easeWaist:.006,easeHem:.045,
+ /** How fast the leg may narrow ring to ring at rest (m): cut straight off the seat and thigh. */
+ taper:.0028,
+ /** Cloth: substep, constraint passes, velocity kept per substep, and stiffness along, across and against bending. */
+ step:1/120,passes:4,damping:.985,stretch:1,shear:.55,bend:.18,
+ /** Skin clearance for the fabric (m), the share of a limb's skin inside its
+  * collision capsule, and how much a touching cloth point keeps sliding. */
+ clearance:.006,limbFill:.65,friction:.6,
+ /** How far a leg point may hang from where the thigh would carry it (m), at the crotch and at the hem. */
+ tetherCrotch:.015,tetherHem:.06,
+ /** How far the skin under the hanging legs is drawn in toward the bone (m), so it never shows through. */
+ tuck:.012,
+ /** The hem turned up inside: how far in from the outside and how deep. */
+ hemInset:.006,hemDepth:.035,
+};
+const ARM=/clavicle|arm|hand|thumb|index|middle|ring|pinky|neck|head/i;
+const smooth=(a:number,b:number,x:number)=>{const t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+type Skin={p:T.Vector3;bones:number[];weights:number[]};
+/** A tapered capsule round a bone, radii measured from its own skin at rest. */
+type Limb={from:number;to:number;radii:number[]};
+
+/** Cut boardshorts for a skinned body in its rest pose: one tube per leg, each
+ * running up over its own half of the hips and past the middle (the two
+ * overlap down the front and back like the seams of the real thing). Vertex
+ * colours carry a darker waistband and hem and a lighter side panel, as
+ * multipliers of the material's colour. Call `update` after every pose
+ * (bones in their unmirrored world frame) and `settle` when a pose is first
+ * shown. `under` are garments the body was cut away beneath (Kelly's own
+ * tight shorts): they stand in for the missing skin, and the waistband rises
+ * to cover the cut. */
+export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.SkinnedMesh[]=[]){
+ let top:T.Object3D=body;while(top.parent)top=top.parent;top.updateMatrixWorld(true);
+ const bones=body.skeleton.bones,boneIndex=(name:string)=>{const i=bones.findIndex(b=>b.name===name);if(i<0)throw new Error(`Boardshorts need the ${name} bone`);return i;};
+ const at=(i:number)=>bones[i].getWorldPosition(new T.Vector3());
+ const thighs=[boneIndex('thigh_l'),boneIndex('thigh_r')],calves=[boneIndex('calf_l'),boneIndex('calf_r')],feet=[boneIndex('foot_l'),boneIndex('foot_r')];
+ const hips=thighs.map(at),knees=calves.map(at),mid=at(boneIndex('pelvis')).x;
+ const hipY=(hips[0].y+hips[1].y)/2,kneeY=(knees[0].y+knees[1].y)/2,thigh=hipY-kneeY;
+ // The skin at rest, world space, without the arms (Kelly rests in an A pose).
+ const surface:Skin[]=[],v=new T.Vector3();let coverTop=-Infinity;
+ for(const mesh of [body,...under]){
+  const geometry=mesh.geometry,joints=geometry.getAttribute('skinIndex'),weights=geometry.getAttribute('skinWeight'),count=geometry.getAttribute('position').count;
+  // Same joints by name (a garment may list them in another order).
+  const remap=mesh.skeleton.bones.map(b=>bones.findIndex(o=>o.name===b.name));
+  for(let i=0;i<count;i++){
+   const ids=[0,1,2,3].map(k=>remap[joints.getComponent(i,k)]),ws=[0,1,2,3].map(k=>weights.getComponent(i,k));
+   if(ids.some((b,k)=>b<0&&ws[k]>0))continue;
+   if(ids.reduce((sum,b,k)=>sum+(b>=0&&ARM.test(bones[b].name)?ws[k]:0),0)>.2)continue;
+   mesh.getVertexPosition(i,v);mesh.applyBoneTransform(i,v);v.applyMatrix4(mesh.matrixWorld);
+   if(mesh!==body)coverTop=Math.max(coverTop,v.y);
+   surface.push({p:v.clone(),bones:ids.map(b=>Math.max(b,0)),weights:ws});
+  }
+ }
+ const C=BOARDSHORTS,waistY=Math.max(hipY+C.waist*thigh,coverTop+.004),crotchY=hipY-C.crotch*thigh,hemY=kneeY-C.hem*thigh;
+ const skin=surface.filter(o=>o.p.y>hemY-.08&&o.p.y<waistY+.05),legSkin=surface.filter(o=>o.p.y>kneeY-.35*thigh&&o.p.y<hipY+.1);
+ const dominant=(o:Skin)=>o.bones[o.weights.indexOf(Math.max(...o.weights))];
+ // Each thigh and shin as a tapered capsule the fabric falls against.
+ const limbs:Limb[]=[];
+ for(const [from,to] of [[thighs[0],calves[0]],[thighs[1],calves[1]],[calves[0],feet[0]],[calves[1],feet[1]]]){
+  const a=at(from),b=at(to),ab=b.clone().sub(a),length2=ab.lengthSq(),bins:number[][]=[[],[],[],[],[],[]];
+  for(const o of legSkin){if(dominant(o)!==from)continue;const t=T.MathUtils.clamp(o.p.clone().sub(a).dot(ab)/length2,0,1);bins[Math.min(5,Math.floor(t*6))].push(a.clone().addScaledVector(ab,t).distanceTo(o.p));}
+  const radii=bins.map(d=>{d.sort((p,q)=>p-q);return d.length?d[Math.floor(d.length*C.limbFill)]:NaN;});
+  for(let k=0;k<6;k++)if(!Number.isFinite(radii[k]))radii[k]=radii.find(Number.isFinite)??.05;
+  limbs.push({from,to,radii});
+ }
+ const levels:number[]=[waistY,waistY-C.band*thigh];
+ for(let k=1;k<=C.rings;k++)levels.push(T.MathUtils.lerp(levels[1],hemY,k/C.rings));
+ const spacing=(levels[1]-hemY)/C.rings,N=C.segments;
+ // Simulation points (one per ring and bearing), their rest shape, and how
+ // the waistband ones follow the skin.
+ const rest:number[]=[],colours:number[]=[],index:number[]=[],free:boolean[]=[];
+ // The hem's turned-up lining isn't simulated: it is placed inside the hem
+ // every step (as cloth it worked out through the outside and read as torn).
+ const lining:({source:number;up:number}|undefined)[]=[],hems:{hem:number;above:number}[]=[];
+ // The waistband points' bones, and each leg point's tether: where the thigh
+ // (and, at the back of the hem, the calf) would carry it, and how far from
+ // there it may hang.
+ const follow:{bone:number;w:number;local:T.Vector3}[][]=[],reach:number[]=[],links:[number,number,number,number][]=[];
+ const carried=(world:T.Vector3,mix:[number,number][])=>mix.filter(([,w])=>w>0).map(([bone,w])=>({bone,w,local:world.clone().applyMatrix4(bones[bone].matrixWorld.clone().invert())}));
+ for(const [sideIndex,s] of [1,-1].entries()){
+  const hip=hips[sideIndex],knee=knees[sideIndex],side=skin.filter(o=>(o.p.x-mid)*s>-.004);
+  // The tube's axis: down the thigh bone below the hip joint, straight up above it.
+  const centre=(y:number)=>{if(y>=hip.y)return new T.Vector2(mid+(hip.x-mid)*.92,hip.z);const t=(hip.y-y)/(hip.y-knee.y);return new T.Vector2(T.MathUtils.lerp(hip.x,knee.x,t),T.MathUtils.lerp(hip.z,knee.z,t));};
+  // Radius per ring and bearing (0 outward, a quarter turn to the front, a half to the middle).
+  const radii:number[][]=levels.map((y,k)=>{
+   const c=centre(y),r=new Array<number>(N).fill(NaN),slab=k<2?.018:spacing*.8;
+   for(const o of side){
+    if(Math.abs(o.p.y-y)>slab)continue;
+    const dx=(o.p.x-c.x)*s,dz=o.p.z-c.y,j=Math.round((Math.atan2(dz,dx)+Math.PI*2)/(Math.PI*2)*N)%N,d=Math.hypot(dx,dz);
+    if(!(d<=r[j]))r[j]=d;
+   }
+   // Empty bearings take their neighbours' (linearly round the ring).
+   const known=r.map((d,j)=>Number.isFinite(d)?j:-1).filter(j=>j>=0);
+   if(!known.length)throw new Error('Boardshorts found no skin at a ring');
+   for(let j=0;j<N;j++)if(!Number.isFinite(r[j])){
+    const after=known.find(q=>q>j)??known[0]+N,before=[...known].reverse().find(q=>q<j)??known[known.length-1]-N;
+    r[j]=T.MathUtils.lerp(r[(before+N)%N],r[after%N],(j-before)/(after-before));
+   }
+   // Above the crotch the half-body is open toward the middle: carry the
+   // fabric across to the centre line there.
+   const fill=smooth(crotchY-.01,crotchY+.04,y),toMiddle=Math.abs(c.x-mid);
+   for(let j=0;j<N;j++){const cos=Math.cos(j/N*Math.PI*2);if(cos<-.2)r[j]=Math.max(r[j],T.MathUtils.lerp(r[j],Math.min(toMiddle/-cos,.2),fill));}
+   // Soften the muscle under it.
+   for(let pass=0;pass<2;pass++){const copy=[...r];for(let j=0;j<N;j++)r[j]=copy[(j+N-1)%N]*.25+copy[j]*.5+copy[(j+1)%N]*.25;}
+   const q=(waistY-y)/(waistY-hemY);for(let j=0;j<N;j++)r[j]+=T.MathUtils.lerp(C.easeWaist,C.easeHem,q);
+   return r;
+  });
+  for(let k=1;k<levels.length;k++)if(levels[k]<hipY)for(let j=0;j<N;j++)radii[k][j]=Math.max(radii[k][j],radii[k-1][j]-C.taper*(levels[k-1]-levels[k])/spacing);
+  for(let k=2;k<levels.length-1;k++)radii[k]=radii[k].map((r,j)=>radii[k-1][j]*.25+r*.5+radii[k+1][j]*.25);
+  // Rings: the waistband's inner face, the outside from the waistband to the
+  // hem, and the hem turned up inside.
+  const last=levels.length-1;
+  const rings:{y:number;axis:number;radius:(j:number)=>number;colour:number;up?:number}[]=[
+   {y:waistY-.025,axis:waistY,radius:j=>radii[0][j]-.006,colour:.62},
+   ...levels.map((y,k)=>({y,axis:y,radius:(j:number)=>radii[k][j]+(k<2?.002:0),colour:k<2?.7:k===last?.8:1})),
+   {y:hemY,axis:hemY,radius:j=>radii[last][j]-C.hemInset,colour:.8,up:0},
+   {y:hemY+C.hemDepth,axis:hemY,radius:j=>radii[last][j]-C.hemInset*1.5,colour:.7,up:C.hemDepth},
+  ];
+  const base=rest.length/3,hemRing=base+(levels.length)*N;hems.push({hem:hemRing,above:hemRing-4*N});
+  for(const [k,ring] of rings.entries()){
+   const c=centre(ring.axis),y=ring.y,pinned=y>=crotchY-.005&&k<=levels.length;
+   for(let j=0;j<N;j++){
+    const a=j/N*Math.PI*2,r=ring.radius(j),world=new T.Vector3(c.x+Math.cos(a)*r*s,y,c.y+Math.sin(a)*r);
+    rest.push(world.x,world.y,world.z);free.push(!pinned&&ring.up===undefined);lining.push(ring.up===undefined?undefined:{source:hemRing+j,up:ring.up});
+    const panel=k>2&&k<rings.length-2&&Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<.3?1.35:1;colours.push(ring.colour*panel);
+    // The waistband and seat follow the skin they sit on, easing onto the
+    // thigh toward the crotch (a world-space linear blend of the bones).
+    if(ring.up!==undefined){follow.push([]);reach.push(0);}
+    else if(pinned){
+     let near=side[0],best=Infinity;for(const o of side){const d=o.p.distanceToSquared(world);if(d<best){best=d;near=o;}}
+     const mix=new Map<number,number>(),add=(b:number,w:number)=>{if(w>0)mix.set(b,(mix.get(b)??0)+w);},ride=smooth(hipY+.03,crotchY-.04,y);
+     for(let q=0;q<4;q++)add(near.bones[q],near.weights[q]*(1-ride));
+     add(thighs[sideIndex],ride);
+     const top4=[...mix].sort((p,q)=>q[1]-p[1]).slice(0,4),total=top4.reduce((sum,[,w])=>sum+w,0);
+     follow.push(carried(world,top4.map(([bone,w])=>[bone,w/total])));reach.push(0);
+    }else{
+     const calf=.3*smooth(kneeY+.04,hemY,y)*Math.max(0,-Math.sin(a));
+     follow.push(carried(world,[[thighs[sideIndex],1-calf],[calves[sideIndex],calf]]));
+     reach.push(T.MathUtils.lerp(C.tetherCrotch,C.tetherHem,T.MathUtils.clamp((crotchY-y)/(crotchY-hemY),0,1)));
+    }
+   }
+   if(k){
+    const a0=base+(k-1)*N,a1=base+k*N;
+    for(let j=0;j<N;j++){const j1=(j+1)%N;index.push(a0+j,a1+j,a0+j1,a0+j1,a1+j,a1+j1);}
+   }
+  }
+  // Cloth links within the tube: along and round the rings, across the
+  // diagonals and, softly, every other point against bending.
+  const R=rings.length,id=(k:number,j:number)=>base+k*N+(j+N)%N;
+  for(let k=0;k<R;k++)for(let j=0;j<N;j++){
+   const add=(a:number,b:number,stiffness:number)=>{if((free[a]||free[b])&&!lining[a]&&!lining[b])links.push([a,b,0,stiffness]);};
+   add(id(k,j),id(k,j+1),C.stretch);add(id(k,j),id(k,j+2),C.bend);
+   if(k+1<R){add(id(k,j),id(k+1,j),C.stretch);add(id(k,j),id(k+1,j+1),C.shear);add(id(k,j+1),id(k+1,j),C.shear);}
+   if(k+2<R)add(id(k,j),id(k+2,j),C.bend);
+  }
+ }
+ const points=free.length,p=new Float32Array(rest),prev=new Float32Array(rest),target=new Float32Array(points*3),from=new Float32Array(points*3);
+ // Links flat in typed arrays (the solver's inner loop): ends, rest length, stiffness.
+ const linkA=Int32Array.from(links,l=>l[0]),linkB=Int32Array.from(links,l=>l[1]),linkStiff=Float32Array.from(links,l=>l[3]),moving=Uint8Array.from(free,f=>+f);
+ const linkLength=Float32Array.from(links,([a,b])=>Math.hypot(rest[b*3]-rest[a*3],rest[b*3+1]-rest[a*3+1],rest[b*3+2]-rest[a*3+2]));
+ // Render mesh: the seam point repeated per ring so the woven texture wraps.
+ const ringCount=points/N,rendered=ringCount*(N+1),renderIndex:number[]=[],renderUv:number[]=[],renderColour:number[]=[];
+ const unique=(r:number)=>Math.floor(r/(N+1))*N+(r%(N+1))%N;
+ for(let r=0;r<rendered;r++){const u=unique(r),j=r%(N+1),c=colours[u];renderColour.push(c,c,c);renderUv.push(j/N*2,(waistY-rest[u*3+1])/(waistY-hemY)*1.6);}
+ for(let t=0;t<index.length;t+=3){
+  // Map each triangle onto the rendered ring copies, using the seam copy on the far side.
+  const tri=[index[t],index[t+1],index[t+2]].map(u=>({ring:Math.floor(u/N),j:u%N}));
+  const wraps=tri.some(o=>o.j===N-1)&&tri.some(o=>o.j===0);
+  for(const o of tri)renderIndex.push(o.ring*(N+1)+(wraps&&o.j===0?N:o.j));
+ }
+ const shorts=new T.BufferGeometry(),position=new T.Float32BufferAttribute(new Float32Array(rendered*3),3);
+ shorts.setAttribute('position',position);shorts.setAttribute('uv',new T.Float32BufferAttribute(renderUv,2));shorts.setAttribute('color',new T.Float32BufferAttribute(renderColour,3));shorts.setIndex(renderIndex);
+ const mesh=new T.Mesh(shorts,material);mesh.name='Boardshorts';mesh.frustumCulled=false;top.add(mesh);
+ const toLocal=new T.Matrix4(),w=new T.Vector3(),q=new T.Vector3();
+ const capsule=limbs.map(()=>({a:new T.Vector3(),ab:new T.Vector3(),length2:1}));
+ /** The waistband's targets, the legs' tethers and the limb capsules from the current bones. */
+ function track(){
+  for(let i=0;i<points;i++){
+   const f=follow[i];w.set(0,0,0);
+   for(const b of f)w.addScaledVector(q.copy(b.local).applyMatrix4(bones[b.bone].matrixWorld),b.w);
+   target[i*3]=w.x;target[i*3+1]=w.y;target[i*3+2]=w.z;
+  }
+  limbs.forEach((limb,k)=>{const c=capsule[k];c.a.setFromMatrixPosition(bones[limb.from].matrixWorld);c.ab.setFromMatrixPosition(bones[limb.to].matrixWorld).sub(c.a);c.length2=Math.max(c.ab.lengthSq(),1e-6);});
+ }
+ function collide(i:number){
+  const x=i*3;let touched=false;
+  // On its tether: free to hang and swing, never off the leg.
+  w.set(p[x]-target[x],p[x+1]-target[x+1],p[x+2]-target[x+2]);const off=w.length();
+  if(off>reach[i]){const k=(off-reach[i])/off;p[x]-=w.x*k;p[x+1]-=w.y*k;p[x+2]-=w.z*k;}
+  for(let k=0;k<limbs.length;k++){
+   const c=capsule[k];w.set(p[x]-c.a.x,p[x+1]-c.a.y,p[x+2]-c.a.z);
+   const t=T.MathUtils.clamp(w.dot(c.ab)/c.length2,0,1);w.addScaledVector(c.ab,-t);
+   const f=t*5,i0=Math.min(4,Math.floor(f)),radius=T.MathUtils.lerp(limbs[k].radii[i0],limbs[k].radii[i0+1],f-i0)+C.clearance,d=w.length();
+   if(d<radius&&d>1e-6){w.multiplyScalar((radius-d)/d);p[x]+=w.x;p[x+1]+=w.y;p[x+2]+=w.z;touched=true;}
+  }
+  // Fabric on the skin drags along with it rather than skating.
+  if(touched)for(let a=0;a<3;a++)prev[x+a]=p[x+a]-(p[x+a]-prev[x+a])*C.friction;
+ }
+ function step(dt:number,blend:number){
+  const gravity=-9.81*dt*dt;
+  for(let i=0;i<points;i++){
+   const x=i*3;
+   if(lining[i])continue;
+   if(!free[i]){for(let a=0;a<3;a++){const value=from[x+a]+(target[x+a]-from[x+a])*blend;prev[x+a]=p[x+a];p[x+a]=value;}continue;}
+   for(let a=0;a<3;a++){const now=p[x+a],velocity=(now-prev[x+a])*C.damping;prev[x+a]=now;p[x+a]=now+velocity+(a===1?gravity:0);}
+  }
+  for(let pass=0;pass<C.passes;pass++){
+   for(let l=0;l<linkA.length;l++){
+    const a=linkA[l],b=linkB[l],ax=a*3,bx=b*3,dx=p[bx]-p[ax],dy=p[bx+1]-p[ax+1],dz=p[bx+2]-p[ax+2],d=Math.sqrt(dx*dx+dy*dy+dz*dz);if(d<1e-9)continue;
+    const fa=moving[a]?moving[b]?.5:1:0,fb=moving[b]?moving[a]?.5:1:0,k=(d-linkLength[l])/d*linkStiff[l];
+    p[ax]+=dx*k*fa;p[ax+1]+=dy*k*fa;p[ax+2]+=dz*k*fa;p[bx]-=dx*k*fb;p[bx+1]-=dy*k*fb;p[bx+2]-=dz*k*fb;
+   }
+   for(let i=0;i<points;i++)if(free[i])collide(i);
+  }
+  line();
+ }
+ const hemCentre=hems.map(()=>new T.Vector3()),hemAxis=hems.map(()=>new T.Vector3()),liningSide=lining.map(l=>l?hems.findIndex(h=>l.source>=h.hem&&l.source<h.hem+N):-1);
+ /** The hem's lining, just inside the hem and turned up along the leg. */
+ function line(){
+  hems.forEach(({hem,above},k)=>{
+   const c=hemCentre[k].set(0,0,0),u=hemAxis[k].set(0,0,0);
+   for(let j=0;j<N;j++){c.x+=p[(hem+j)*3];c.y+=p[(hem+j)*3+1];c.z+=p[(hem+j)*3+2];u.x+=p[(above+j)*3];u.y+=p[(above+j)*3+1];u.z+=p[(above+j)*3+2];}
+   c.divideScalar(N);u.divideScalar(N).sub(c).normalize();
+  });
+  for(let i=0;i<points;i++){
+   const l=lining[i];if(!l)continue;
+   const c=hemCentre[liningSide[i]],u=hemAxis[liningSide[i]],x=l.source*3;
+   w.set(c.x-p[x],c.y-p[x+1],c.z-p[x+2]);const inset=(l.up?C.hemInset*1.5:C.hemInset)/Math.max(w.length(),1e-6);
+   for(let a=0;a<3;a++)p[i*3+a]=prev[i*3+a]=p[x+a]+w.getComponent(a)*inset+u.getComponent(a)*l.up;
+  }
+ }
+ function publish(){
+  toLocal.copy(top.matrixWorld).invert();
+  for(let r=0;r<rendered;r++){const u=unique(r)*3;w.set(p[u],p[u+1],p[u+2]).applyMatrix4(toLocal);position.setXYZ(r,w.x,w.y,w.z);}
+  position.needsUpdate=true;shorts.computeVertexNormals();
+  // One normal either side of each ring's seam.
+  const normals=shorts.getAttribute('normal');
+  for(let r=0;r<rendered;r+=N+1){w.fromBufferAttribute(normals,r);q.fromBufferAttribute(normals,r+N);w.add(q).normalize();normals.setXYZ(r,w.x,w.y,w.z);normals.setXYZ(r+N,w.x,w.y,w.z);}
+  normals.needsUpdate=true;
+ }
+ let carry=0;
+ /** Advance the cloth to the current pose (dt 0 just follows the waistband). */
+ function update(dt:number){
+  from.set(target);track();
+  if(dt<=0){for(let i=0;i<points;i++)if(!free[i]&&!lining[i])for(let a=0;a<3;a++)p[i*3+a]=prev[i*3+a]=target[i*3+a];line();publish();return;}
+  carry=Math.min(carry+Math.min(dt,1/20),1/20);const steps=Math.floor(carry/C.step);carry-=steps*C.step;
+  for(let s=1;s<=steps;s++)step(C.step,s/steps);
+  publish();
+ }
+ /** Drop the legs onto the current pose and let them hang still. */
+ function settle(seconds=1){
+  track();from.set(target);
+  // Start each leg carried rigidly by its thigh, then let it fall.
+  p.set(target);prev.set(target);line();
+  for(let t=0;t<seconds;t+=C.step)step(C.step,1);
+  for(let i=0;i<points*3;i++)prev[i]=p[i];carry=0;publish();
+ }
+ // Draw the skin under the hanging legs in toward the bone (unseen there),
+ // so the knee and thigh never show through the cloth as it swings.
+ {
+  const position=body.geometry.getAttribute('position'),inverse=new T.Matrix3().setFromMatrix4(body.matrixWorld.clone().invert()),closest=new T.Vector3();
+  const segments=[[thighs[0],calves[0]],[thighs[1],calves[1]],[calves[0],feet[0]],[calves[1],feet[1]]].map(([a,b])=>({a:at(a),b:at(b),bones:[a,b]}));
+  const joints=body.geometry.getAttribute('skinIndex'),weights=body.geometry.getAttribute('skinWeight');
+  for(let i=0;i<position.count;i++){
+   body.getVertexPosition(i,v);body.applyBoneTransform(i,v);v.applyMatrix4(body.matrixWorld);
+   const depth=smooth(hemY+.01,hemY+.05,v.y)*(1-smooth(crotchY,crotchY+.02,v.y));if(depth<=0)continue;
+   let best=0;for(let k=1;k<4;k++)if(weights.getComponent(i,k)>weights.getComponent(i,best))best=k;
+   const segment=segments.find(o=>o.bones[0]===joints.getComponent(i,best));if(!segment)continue;
+   const ab=segment.b.clone().sub(segment.a);closest.copy(segment.a).addScaledVector(ab,T.MathUtils.clamp(v.clone().sub(segment.a).dot(ab)/ab.lengthSq(),0,1));
+   const toward=closest.sub(v),d=toward.length();if(d<1e-4)continue;
+   toward.multiplyScalar(Math.min(C.tuck,d*.2)*depth/d).applyMatrix3(inverse);
+   position.setXYZ(i,position.getX(i)+toward.x,position.getY(i)+toward.y,position.getZ(i)+toward.z);
+  }
+  position.needsUpdate=true;
+ }
+ track();from.set(target);settle(.01);
+ return {mesh,update,settle,waistY,hemY,kneeY,hipY};
+}

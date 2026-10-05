@@ -1,9 +1,44 @@
 import * as T from 'three';
 import {limbFrame,solveHinge} from './humanoid-popup';
+import {RIDER_STANCE,boardRidingSurface} from './surf-board';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1),X=V(1);
-/** An in-place ready stance. Feet are IK anchors; the chest, gaze and arms
- * have separate curves rather than translating a portrait or a whole rig. */
+/** The board on the selection pedestal (the game's own shortboard): nose
+ * along +x for a natural rider, slid along so the rider stands at its centre,
+ * the hull resting on the floor. The stance mirrors the whole display for a
+ * goofy rider. */
+export const SELECT_BOARD={x:-(RIDER_STANCE.frontX+RIDER_STANCE.rearX)/2,y:.03};
+/** Where an ankle stands on the selection board: the game's stance stations
+ * (front foot near the centre, back foot on the tail pad), at the deck's
+ * height there plus the rider's own ankle height. */
+export function selectFootAnchor(front:boolean,restAnkle:T.Vector3){
+ const station=front?RIDER_STANCE.frontX:RIDER_STANCE.rearX;
+ // Soles centred on the stringer: the toes reach toward +z of the ankle.
+ return V(SELECT_BOARD.x+station,SELECT_BOARD.y+boardRidingSurface(station,0)+restAnkle.y,-.035);
+}
+/** The select screen's idle, shared by every rig: a fighting-game bounce on
+ * the spot, on the board. The knees pump about once a second (dip 0 tall to
+ * 1 deepest); the weight rocks to the front foot and back over two pumps,
+ * the hips dropping into each foot as it loads; the chest counters the hips;
+ * the arms and head trail the body (lag), so the whole figure flows rather
+ * than bobbing as one block. */
+export function selectIdle(time:number,variant=0){
+ const period=1.15+(variant%4)*.05,beat=time*Math.PI*2/period+variant*1.7;
+ return {
+  beat,
+  dip:.5-.5*Math.cos(beat),lagDip:.5-.5*Math.cos(beat-.9),
+  shift:Math.sin(beat*.5),lagShift:Math.sin(beat*.5-.7),
+  /** Shoulders rolling through each pump. */
+  roll:Math.sin(beat+.8),
+ };
+}
+/** A surfer's ready stance on his board, facing the camera: feet across the
+ * board at the game's stations, knees bent forward over the toes and hips a
+ * little back, chest open to the camera and head turned to the nose, arms out
+ * low for balance. A slow weight shift and breathing idle; a raised fist on
+ * lock-in. Feet are IK anchors; the chest, gaze and arms have separate curves
+ * (it replaced a boxing guard: the roster read as a fighting game). Moving
+ * on the spot with selectIdle, settling still for the lock-in salute. */
 export function createSelectPose(model:T.Group){
  model.updateMatrixWorld(true);
  const rests=new Map<string,{bone:T.Bone;p:T.Vector3;q:T.Quaternion;localP:T.Vector3;localQ:T.Quaternion}>();
@@ -17,45 +52,60 @@ export function createSelectPose(model:T.Group){
   const [a,b,c]=chain.map(n=>`${n}_${side}`),d0=get(b).p.clone().sub(get(a).p),d1=get(c).p.clone().sub(get(b).p),normal=V().crossVectors(d0,d1).normalize();
   frames.set(a,limbFrame(d0,normal).invert().multiply(get(a).q));frames.set(b,limbFrame(d1,normal).invert().multiply(get(b).q));
  }
-
  function aim(n:string,child:string,target:T.Vector3,normal:T.Vector3,restNormal:T.Vector3){
   let correction=frames.get(n);if(!correction){correction=limbFrame(get(child).p.clone().sub(get(n).p),restNormal).invert().multiply(get(n).q);frames.set(n,correction);}
   worldQ(n,limbFrame(target.clone().sub(point(n)),normal).multiply(correction));
  }
- const feet=['l','r'].map((side,i)=>get(`foot_${side}`).p.clone().setX(i===0?.17:-.17).add(V(0,0,i===0?.22:-.22)));
+ // Left foot leads (natural): the front foot at +x, toward the nose.
+ const feet=['l','r'].map((side,i)=>selectFootAnchor(i===0,get(`foot_${side}`).p));
+ // Front foot turned a little toward the nose, back foot near square to the stringer.
+ const footYaw=[.38,.08].map(a=>new T.Quaternion().setFromAxisAngle(Y,a));
  const pelvisRest=get('pelvis').p.clone();
+ const handFrames=new Map<string,T.Quaternion>();
+ for(const side of ['l','r']){const rest=get(`middle_01_${side}`).p.clone().sub(get(`hand_${side}`).p);handFrames.set(side,limbFrame(rest,Y).invert().multiply(get(`hand_${side}`).q));}
  let reachError=0;
  function sample(time:number,variant=0,confirm=0){
   for(const r of rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
   model.updateWorldMatrix(true,true);reachError=0;
-  const phase=time*(3.5+(variant%3)*.22),sway=Math.sin(phase),breath=Math.sin(time*2.2),pulse=(1-Math.cos(phase*2))*.5;
-  // A brief, readable salute on confirmation, then cut to the VS intro.
-  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5);
+  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=1-.8*salute;
+  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still;
   const pelvis=get('pelvis').bone;
-  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(sway*.035,-.16-pulse*.025,.012))));
-  orient('pelvis',.02,.10+sway*.038,-sway*.025);
-  orient('spine_01',.035,.03+sway*.04,-sway*.018);
-  orient('spine_02',.045,.07+sway*.065,-sway*.02);
-  orient('spine_03',.075,.28+sway*.10,-sway*.025);
-  orient('neck_01',-.015,.03+sway*.02,.018*breath);
-  orient('Head',-.025-salute*.08,-.02+.035*Math.sin(time*1.1),.025*breath);
+  // Hips between the feet, sunk into the stance and a touch back over the
+  // heels, pumping down and rocking into each foot as it loads.
+  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.18-dip*.055+salute*.03,-.035-dip*.015))));
+  orient('pelvis',.03+dip*.05,.08+shift*.06,-shift*.06);
+  orient('spine_01',.05+dip*.04,.05+shift*.03,-shift*.03);
+  orient('spine_02',.07+dip*.04,.07-shift*.01,shift*.01+roll*.015);
+  // The chest counters the hips and rolls with the pump.
+  orient('spine_03',.06+dip*.05,.10-shift*.06,roll*.035);
+  orient('neck_01',-.02-dip*.03,.12-shift*.03,-roll*.02);
+  // Looking down the line, toward the nose, the head a beat behind the body.
+  orient('Head',.08+(lagDip-dip)*.08-salute*.12,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
   for(const [i,side] of ['l','r'].entries()){
    const thigh=`thigh_${side}`,calf=`calf_${side}`,foot=`foot_${side}`;
-   const leg=solveHinge(point(thigh),feet[i],V(i===0?.15:-.15,.03,1),get(thigh).p.distanceTo(get(calf).p),get(calf).p.distanceTo(get(foot).p));
-   aim(thigh,calf,leg.joint,leg.normal,X);aim(calf,foot,leg.end,leg.normal,X);worldQ(foot,get(foot).q);
+   // Knees forward over the toes, a little out toward each end of the board.
+   const leg=solveHinge(point(thigh),feet[i],V(i===0?.3:-.3,.03,1),get(thigh).p.distanceTo(get(calf).p),get(calf).p.distanceTo(get(foot).p));
+   aim(thigh,calf,leg.joint,leg.normal,X);aim(calf,foot,leg.end,leg.normal,X);worldQ(foot,footYaw[i].clone().multiply(get(foot).q));
    reachError=Math.max(reachError,leg.unreachable);
    const upper=`upperarm_${side}`,lower=`lowerarm_${side}`,hand=`hand_${side}`,sign=i===0?1:-1;
-   const guard=(variant%3)*.018;
-   const wrist=i===0?V(.24+sway*.035,1.28+breath*.025+guard+salute*.18,.32-salute*.07):V(-.24+sway*.04,1.13+Math.sin(phase+.8)*.04+guard,.34);
-   const arm=solveHinge(point(upper),wrist,V(sign*.8,-1,.12),get(upper).p.distanceTo(get(lower).p),get(lower).p.distanceTo(get(hand).p));
+   // Arms out low for balance: the leading arm toward the nose, the trailing
+   // one back over the tail. They trail the pump (sinking less and later than
+   // the shoulders, so they float up as he drops) and the weight, the hands
+   // turning small circles; a raised fist on lock-in.
+   const circle=idle.beat-(i===0?1.2:.4);
+   const wrist=i===0
+    ?V(.44+lagShift*.04,1.0-lagDip*.03+Math.cos(circle)*.014*still,.15+Math.sin(circle)*.025*still).lerp(V(.2,1.48,.2),salute)
+    :V(-.42+lagShift*.04,.9-lagDip*.03-Math.cos(circle)*.014*still,.03+Math.sin(circle)*.02*still);
+   const arm=solveHinge(point(upper),wrist,V(sign*.8,-1,-.1),get(upper).p.distanceTo(get(lower).p),get(lower).p.distanceTo(get(hand).p));
    aim(upper,lower,arm.joint,arm.normal,Y);aim(lower,hand,arm.end,arm.normal,Y);reachError=Math.max(reachError,arm.unreachable);
-   const restDirection=get(`middle_01_${side}`).p.clone().sub(get(hand).p);
-   const handFrame=limbFrame(restDirection,Y).invert().multiply(get(hand).q);
-   worldQ(hand,limbFrame(V(sign*.13,.8,.35),V(sign,.1,.25)).multiply(handFrame));
-   // Loose hands, not rigid paddles; leave index/thumb open on the salute.
+   // Hands carry on along the forearm, palms down and a little in (no rigid paddle).
+   const forearm=point(hand).sub(point(lower)).normalize();
+   worldQ(hand,limbFrame(forearm,V(sign*.25,1,-.15)).multiply(handFrames.get(side)!));
+   // Loosely curled fingers; a fist for the lock-in salute on the lead hand.
    for(const finger of ['index','middle','ring','pinky'])for(const joint of ['01','02','03']){
     const r=rests.get(`${finger}_${joint}_${side}`);if(!r)continue;
-    const curl=(joint==='01'?1.0:joint==='02'?1.3:.9)-(i===0&&finger==='index'?salute*.9:0);
+    const relaxed=(joint==='01'?.32:joint==='02'?.45:.3)*(1+.1*roll),fist=joint==='01'?1.2:joint==='02'?1.5:1.0;
+    const curl=relaxed+(i===0?(fist-relaxed)*salute:0);
     const axis=Y.clone().applyQuaternion(r.q).cross(V(0,-1,0)).normalize().applyQuaternion(r.q.clone().invert());
     r.bone.quaternion.copy(r.localQ).multiply(new T.Quaternion().setFromAxisAngle(axis,curl));
    }

@@ -1,9 +1,14 @@
 import * as T from 'three';
 import {limbFrame,solveHinge} from './humanoid-popup';
+import {selectFootAnchor,selectIdle} from './player-select-pose';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1),X=V(1);
-/** An in-place ready stance. Feet are IK anchors; the chest, gaze and arms
- * have separate curves rather than translating a portrait or a whole rig. */
+/** Kelly's ready stance on the selection board, as the roster's
+ * (player-select-pose.ts): feet across the board at the game's stations, knees
+ * over the toes, chest to camera, head turned to the nose, arms out low for
+ * balance; `depth` sinks him deeper into it. Feet are IK anchors; the chest,
+ * gaze and arms have separate curves rather than translating a whole rig.
+ * Moving on the spot with the roster's selectIdle. */
 export function createKellySelectPose(model:T.Group){
  model.updateMatrixWorld(true);
  const rests=new Map<string,{bone:T.Bone;p:T.Vector3;q:T.Quaternion;localP:T.Vector3;localQ:T.Quaternion}>();
@@ -22,32 +27,44 @@ export function createKellySelectPose(model:T.Group){
   let correction=frames.get(n);if(!correction){correction=limbFrame(get(child).p.clone().sub(get(n).p),restNormal).invert().multiply(get(n).q);frames.set(n,correction);}
   worldQ(n,limbFrame(target.clone().sub(point(n)),normal).multiply(correction));
  }
- const feet=['l','r'].map((side,i)=>get(`foot_${side}`).p.clone().setX(i===0?.17:-.17).add(V(0,0,i===0?.22:-.22)));
+ const feet=['l','r'].map((side,i)=>selectFootAnchor(i===0,get(`foot_${side}`).p));
+ // Front foot turned a little toward the nose, back foot near square to the stringer.
+ const footYaw=[.38,.08].map(a=>new T.Quaternion().setFromAxisAngle(Y,a));
  const pelvisRest=get('pelvis').p.clone();
  let reachError=0;
  function sample(time:number,variant=0,confirm=0,depth=0){
   for(const r of rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
   model.updateWorldMatrix(true,true);reachError=0;
-  const phase=time*(1.8+(variant%3)*.12),sway=Math.sin(phase),breath=Math.sin(time*2.2),pulse=(1-Math.cos(phase*2))*.5;
   // A brief, readable salute on confirmation, then cut to the VS intro.
-  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5);
+  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=1-.8*salute;
+  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still,breath=roll;
   const pelvis=get('pelvis').bone;
-  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(sway*.022,-.08-pulse*.012-depth*.31,.012-depth*.08))));
-  orient('pelvis',.02,.10+sway*.038,-sway*.025);
-  orient('spine_01',.035,.03+sway*.04,-sway*.018);
-  orient('spine_02',.045,.07+sway*.065,-sway*.02);
-  orient('spine_03',.065+depth*.18,.22+sway*.065,-sway*.016);
-  orient('neck_01',-.015,.03+sway*.02,.018*breath);
-  orient('Head',-.025-salute*.08,-.02+.035*Math.sin(time*1.1),.025*breath);
+  // Hips between the feet, sunk into the stance and a touch back over the
+  // heels, pumping down and rocking into each foot as it loads.
+  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.17-dip*.055-depth*.12+salute*.03,-.035-dip*.015-depth*.04))));
+  orient('pelvis',.03+dip*.05,.08+shift*.06,-shift*.06);
+  orient('spine_01',.05+dip*.04,.05+shift*.03,-shift*.03);
+  orient('spine_02',.07+dip*.04,.07-shift*.01,shift*.01+roll*.015);
+  // The chest counters the hips and rolls with the pump.
+  orient('spine_03',.06+dip*.05+depth*.12,.10-shift*.06,roll*.035);
+  orient('neck_01',-.02-dip*.03,.12-shift*.03,-roll*.02);
+  // Looking down the line, toward the nose, the head a beat behind the body.
+  orient('Head',.08+(lagDip-dip)*.08-salute*.12,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
   for(const [i,side] of ['l','r'].entries()){
    const thigh=`thigh_${side}`,calf=`calf_${side}`,foot=`foot_${side}`;
-   const leg=solveHinge(point(thigh),feet[i],V(i===0?.15:-.15,.03,1),get(thigh).p.distanceTo(get(calf).p),get(calf).p.distanceTo(get(foot).p));
-   aim(thigh,calf,leg.joint,leg.normal,X);aim(calf,foot,leg.end,leg.normal,X);worldQ(foot,get(foot).q);
+   // Knees forward over the toes, a little out toward each end of the board.
+   const leg=solveHinge(point(thigh),feet[i],V(i===0?.3:-.3,.03,1),get(thigh).p.distanceTo(get(calf).p),get(calf).p.distanceTo(get(foot).p));
+   aim(thigh,calf,leg.joint,leg.normal,X);aim(calf,foot,leg.end,leg.normal,X);worldQ(foot,footYaw[i].clone().multiply(get(foot).q));
    reachError=Math.max(reachError,leg.unreachable);
    const upper=`upperarm_${side}`,lower=`lowerarm_${side}`,hand=`hand_${side}`,sign=i===0?1:-1;
-   const guard=(variant%3)*.018;
-   const wrist=i===0?V(.25+sway*.02,1.17+breath*.013+guard+salute*.18-depth*.13,.26-salute*.07+depth*.12):V(-.25+sway*.022,1.02+Math.sin(phase+.8)*.017+guard-depth*.10,.29+depth*.12);
-   const arm=solveHinge(point(upper),wrist,V(sign*.8,-1,.12),get(upper).p.distanceTo(get(lower).p),get(lower).p.distanceTo(get(hand).p));
+   // Arms out low for balance: the leading arm toward the nose, the trailing
+   // one back over the tail, trailing the pump and the weight with the hands
+   // turning small circles (as the roster's); a raised fist on lock-in.
+   const circle=idle.beat-(i===0?1.2:.4);
+   const wrist=i===0
+    ?V(.43+lagShift*.04,.99-lagDip*.03+Math.cos(circle)*.014*still-depth*.08,.15+Math.sin(circle)*.025*still).lerp(V(.2,1.45,.2),salute)
+    :V(-.41+lagShift*.04,.89-lagDip*.03-Math.cos(circle)*.014*still-depth*.06,.03+Math.sin(circle)*.02*still);
+   const arm=solveHinge(point(upper),wrist,V(sign*.8,-1,-.1),get(upper).p.distanceTo(get(lower).p),get(lower).p.distanceTo(get(hand).p));
    aim(upper,lower,arm.joint,arm.normal,Y);aim(lower,hand,arm.end,arm.normal,Y);reachError=Math.max(reachError,arm.unreachable);
    // Preserve the native wrist roll, then make the palm follow its forearm.
    // An absolute world-space palm target produced a sharp wrist kink.
