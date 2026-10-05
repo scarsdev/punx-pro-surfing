@@ -209,7 +209,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
-  // A sandbank under the whole ride (Snapper's Superbank, look.superbank m deep): from 25-60 m
+  // A sandbank under the whole ride (Snapper's Superbank, look.superbank m deep): from 25-110 m
   // outside the line the wave breaks along (takeoff z in the parent space; the ride fit puts the break frame's
   // own reef line ~190 m inshore of it at Snapper, and on a diagonal) in to the shore, the length of the ride.
   // It only raises deeper water.
@@ -224,7 +224,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     if(bank){const s=fit.across*z+fit.offset+fit.shear*(x-20)-takeoffZ,ss=THREE.MathUtils.smoothstep;
      // (One depth over the whole bank: the reef map stores height in 22 cm steps, which shallow water shows
      // as blocky facets in the caustics and the colour wherever the depth varies.)
-     const wb=ss(s,-60,-25)*ss(x,-40,0)*(1-ss(x,length+60,length+200));
+     // (Its outer edge wanders and shelves off gradually, not a ruler line between pale and deep water.)
+     const n=reefNoise(x*.011+5,3.1),wb=ss(s,-115+45*n,-30+8*n)*ss(x,-70+30*n,0)*(1-ss(x,length+60,length+200));
      bed+=(Math.max(bed,-bank)-bed)*wb;}
     if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
