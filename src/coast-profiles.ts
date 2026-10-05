@@ -64,6 +64,8 @@ export interface CoastFeatureProfile {
  /** Modelled landmarks at their mapped place (latitude, longitude of the foot, compass bearing of the
   * building's long axis); the mapped buildings they stand on are left out. */
  landmarks?:{kind:LandmarkKind;lat:number;lon:number;bearing:number;
+  /** A line landmark (a jetty): its far end; the bearing then follows from the two ends. */
+  to?:[number,number];
   /** The jetski camera frames it behind the barrel. */
   frame?:boolean}[];
  /** Rubble breakwalls (river training walls) from their mapped line (latitude, longitude): crest height
@@ -72,6 +74,9 @@ export interface CoastFeatureProfile {
  /** Headlands whose slopes the elevation data rounds off (Point Danger): around a place (latitude, longitude),
   * within radius (m, fading over fade), heights between lo and hi are remapped steeper mid-slope. */
  steepen?:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number}[];
+ /** Rock outcrops of steeply tilted beds (Snapper Rocks): the mapped bare rock within a radius of a place
+  * (latitude, longitude) is built as long jagged parallel ridges along the beds' strike. */
+ strata?:{lat:number;lon:number;radius:number}[];
  /** The x range of the planting grid (default -1000..1800 m). */
  gridX?:[number,number];
  /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
@@ -317,12 +322,24 @@ const snapper:CoastFeatureProfile={
  boulders:{count:900,size:3.2,albedo:[[.07,.064,.058],[.085,.078,.07],[.06,.056,.052]],x:[-900,200],band:[-12,8],area:{x:[-520,900],z:[-40,1400]},kinds:['rock']},
  // The Tweed River's north training wall at the south end of Duranbah (OSM coastline outline): along the
  // river bank, then its arm out to sea; a rubble mound with a path along the top.
+ // Snapper Rocks: greywacke beds stood on edge, long dark ridges running out from the sand into the sea.
+ strata:[{lat:-28.16245,lon:153.54960,radius:150}],
  // Point Danger: the data's ~20 m cells round its bush-covered slopes into a 1:4.5 rise.
  steepen:[{lat:-28.1652,lon:153.5509,radius:330,fade:120,lo:2.5,hi:27}],
- walls:[{path:[[-28.17033,153.55404],[-28.16962,153.55386],[-28.16890,153.55372],[-28.16862,153.55470],[-28.16850,153.55606]],crest:4.6,top:7,flank:1.5,walk:3.2}],
+ // (Traced from the OSM coastline's outlines of the walls and the river's banks; the coastline's closing
+ // line across the river mouth is not a wall.)
+ walls:[
+  // North wall: from its tip out at sea, along D'Bah's south end and the river's north bank toward the boat harbour.
+  {path:[[-28.168536,153.556089],[-28.168617,153.555223],[-28.168823,153.553684],[-28.16885,153.553083],[-28.168724,153.55237]],crest:4.6,top:7,flank:1.5,walk:3.2},
+  // South wall: from its tip out at sea, along Letitia Spit's river bank.
+  {path:[[-28.170162,153.556466],[-28.170332,153.555121],[-28.170323,153.554408],[-28.170359,153.554041],[-28.170449,153.553735],[-28.170575,153.553429],[-28.170692,153.553185],[-28.170871,153.552961],[-28.171042,153.552808]],crest:4.2,top:6,flank:1.5,walk:3},
+  // The short inner wall off the spit's bank that closes the little cove inside the south wall.
+  {path:[[-28.170737, 153.551962], [-28.170656, 153.552247], [-28.170557, 153.552512]],crest:3.2,top:3.5,flank:1.4,walk:1.6}],
  lifeguard:{color:0xd8a020,x:420,inland:30},
  // The Captain Cook Memorial lighthouse on Point Danger's top.
- landmarks:[{kind:'point-danger-light',lat:-28.165,lon:153.55076,bearing:0}],
+ landmarks:[{kind:'point-danger-light',lat:-28.165,lon:153.55076,bearing:0},
+  // The Tweed's sand bypassing jetty, south of the river mouth (OSM way 8391165).
+  {kind:'bypass-jetty',lat:-28.17291,lon:153.55452,to:[-28.17173,153.55877],bearing:0}],
 };
 
 /** Duranbah (D'Bah): Snapper's coast from the south. Point Danger's slopes over the north end of the beach

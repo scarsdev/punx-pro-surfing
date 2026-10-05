@@ -152,7 +152,7 @@ float hsWin,hsGlass,hsDoor;
      // (The glass carries the sky it faces: a shaded facade under a bright sky reads pale, not dark.)
      vec3 glazing=mix(vec3(.26,.32,.39),vec3(.56,.64,.72),.3+.45*fy);
      vec3 tw=mix(glazing,mix(vec3(.84,.9,.92),wallC,.3),rail*.92);tw=mix(tw,wallC,pier);tw=mix(tw,wallC*1.06,slab);tw*=1.-.3*shade*(1.-slab)*(1.-pier);
-     float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC,vec3(.7,.76,.8),.3),tfar);
+     float tfar=smoothstep(.25,.6,tpx);tw=mix(tw,mix(wallC,vec3(.66,.73,.78),.16),tfar); // (far off: white concrete with a hint of glass)
      diffuseColor.rgb=mix(diffuseColor.rgb,tw,step(1.,hsP.y)*(1.-step(hsS.y-.4,hsP.y)));hsGlass=max(hsGlass,(1.-rail)*(1.-slab)*(1.-pier)*.5);
     }
     // Corner boards and the fascia line.
@@ -165,7 +165,7 @@ float hsWin,hsGlass,hsDoor;
    // Glass and the painted trim are smooth: the cladding's grain stops at the frame.
    normal=normalize(mix(normal,nonPerturbedNormal,max(hsGlass,hsWin)));`);
  };
- m.customProgramCacheKey=()=>'house-walls-v10-'+style.wall+(style.door??'');
+ m.customProgramCacheKey=()=>'house-walls-v11-'+style.wall+(style.door??'');
  return m;
 }
 /** Roof cladding mapped down the slope in metres: shingles (the scan) or standing-seam metal, some with solar panels. */

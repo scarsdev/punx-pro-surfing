@@ -22,6 +22,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY};
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
+ // The reef map as built from the game's reef (its own straight beach and land past the surf zone), and the
+ // fit the real coast's sea bed was last written into it for.
+ let reefBase:{bytes:Uint8Array;w:number;h:number;x0:number;x1:number;v0:number;v1:number;id:BreakId}|undefined,reefPatched='';
  let counts={triangles:0,instances:0,drawCalls:0};
  let scenery:CoastScenery='3d',photo:ReturnType<typeof createPhotographicCoast>|undefined,photoDark=0,shallowsOn=false;
  let real:ReturnType<typeof createRealCoast>|undefined,haze=new THREE.Color(.62,.72,.8);
@@ -84,6 +87,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    const shade=.88+.12*reefNoise(x*.65,z*.65);
    bytes[k]=Math.round(s.r*shade*255);bytes[k+1]=Math.round(s.g*shade*255);bytes[k+2]=Math.round(s.b*shade*255);bytes[k+3]=Math.round(THREE.MathUtils.clamp((s.height+40)/56,0,1)*255);
   }
+  reefBase={bytes:bytes.slice(),w,h,x0,x1,v0,v1,id:breakId};reefPatched='';
   texture=new THREE.DataTexture(bytes,w,h,THREE.RGBAFormat);texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
   uniforms.reefMap.value=texture;uniforms.reefBounds.value.set(x0,v0,1/(x1-x0),1/(v1-v0));
  }
@@ -181,12 +185,33 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  // 'toon' is the stylized build of the same real-terrain location.
  const view=()=>(scenery==='real'||scenery==='toon')&&!(id&&REAL_COASTS[id])?'photo':scenery==='toon'?'real':scenery;
  const realStyle=()=>scenery==='toon'?'toon' as const:'real' as const;
+ /** Where a real coast placed by its peak (Waimea, Snapper, Duranbah) has water over the game's own beach
+  * terrace or land (its straight shoreline means nothing there), the water's optics read the real sea
+  * bed: the game's beach showed through as pale shallows across Duranbah's river mouth. Only deepens,
+  * and only from 45 m shoreward of the reef line, so the surf zone's own bed (Snapper's shallow
+  * Superbank) is the game's. */
+ function patchReefFromCoast(){
+  if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
+  const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
+  const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
+  for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0)continue;
+   for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;
+    const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
+    if(hr===undefined||hr>=-.6)continue;
+    // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
+    // left a straight edge), blended in from 20 to 60 m shoreward of the reef line; toward the map's edges
+    // it falls away to the open sea's, as it is outside the map (no seam).
+    const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge,bed=hg+(real_-hg)*take;
+    out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
+  texture.needsUpdate=true;
+ }
  function syncPhoto(){
   const realActive=view()==='real'&&real?.status==='ready',photoActive=view()==='photo'&&photo?.status==='ready',active=realActive||photoActive;
   photoLandHidden.value=active?1:0;
   if(photo)photo.root.visible=!!photoActive;
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
+  if(realActive)patchReefFromCoast();
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
@@ -202,7 +227,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(nextFitKey!==fitKey){
    fitKey=nextFitKey;fit=active?fitRideGeography(active):{...REFERENCE_GEOGRAPHY};
    root.matrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);root.matrixWorldNeedsUpdate=true;
-   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,root.matrix);
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,root.matrix);patchReefFromCoast();
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);

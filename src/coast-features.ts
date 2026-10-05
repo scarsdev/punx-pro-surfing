@@ -79,13 +79,16 @@ function coverMaps(ctx:FeatureCtx){
  const css=(hex:number,a:number)=>`rgba(${hex>>16&255},${hex>>8&255},${hex&255},${a})`;
  const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved'];
  const areas=[...ctx.osm.areas].sort((a,b)=>order.indexOf(a[1] as Kind)-order.indexOf(b[1] as Kind));
+ // (Outcrops of strata, Snapper Rocks: sand between the ridges, which are built as their own rock.)
+ const strataC=(P.strata??[]).flatMap(S=>{const c=geoToFrame(ctx.data.meta,S.lat,S.lon);return c?[[c[0],c[1],S.radius]]:[];});
+ const inStrata=(p:number[])=>{const n=p.length/2;let x=0,z=0;for(let i=0;i<n;i++){x+=p[2*i];z+=p[2*i+1];}x/=n;z/=n;return strataC.some(s=>Math.hypot(x-s[0],z-s[1])<s[2]);};
  const shoreAt=(x:number)=>ctx.shore[0]+ctx.shore[1]*x;
  // Mapped sand/beach can spread over a floodplain (Lowers' creek): paint it only in
  // the real strip by the water (P.beachClip metres behind the game shoreline).
  const beachClip=(g:CanvasRenderingContext2D)=>{g.beginPath();for(const [x,o] of [[COVER.x0,-60],[COVER.x1,-60],[COVER.x1,P.beachClip!],[COVER.x0,P.beachClip!]] as const){const X=(x-COVER.x0)/COVER.res,Z=(shoreAt(x)+o-COVER.z0)/COVER.res;g.lineTo(X,Z);}g.closePath();g.clip();};
  for(const [p,k] of areas){const kk=k as Kind;if(!(kk in KIND))continue;
   const clip=P.beachClip!==undefined&&(kk==='sand'||kk==='beach');if(clip){kind.save();paint.save();beachClip(kind);beachClip(paint);}
-  try{path(kind,p,true);kind.fillStyle=`rgb(${KIND[kk]},0,0)`;kind.fill();const c=pal[kk];if(c){path(paint,p,true);paint.fillStyle=css(c[0],c[1]);paint.fill();}
+  try{path(kind,p,true);kind.fillStyle=`rgb(${KIND[kk]},0,0)`;kind.fill();const c=pal[kk];if(c){path(paint,p,true);paint.fillStyle=kk==='rock'&&inStrata(p)?css((pal.sand??pal.beach??[0xe0d0a8,1])[0],.9):css(c[0],c[1]);paint.fill();}
   }finally{if(clip){kind.restore();paint.restore();}}}
  paint.lineCap=kind.lineCap='round';paint.lineJoin=kind.lineJoin='round';
  const stroke=(p:number[],w:number,k:Kind)=>{const c=pal[k];path(kind,p,false);kind.lineWidth=w/COVER.res;kind.strokeStyle=`rgb(${KIND[k]},0,0)`;kind.stroke();if(c){path(paint,p,false);paint.lineWidth=w/COVER.res;paint.strokeStyle=css(c[0],c[1]);paint.stroke();}};
@@ -104,7 +107,7 @@ function coverMaps(ctx:FeatureCtx){
  // rock scan's grain (an alpha marker in the paint failed where overlapping strokes add up).
  const rockC=document.createElement('canvas');rockC.width=W;rockC.height=H;const rockG=rockC.getContext('2d',{willReadFrequently:true})!;
  rockG.fillStyle='#000';rockG.fillRect(0,0,W,H);
- for(const [p,k] of areas)if(k==='rock'){path(rockG,p,true);rockG.fillStyle='#fff';rockG.fill();}
+ for(const [p,k] of areas)if(k==='rock'&&!inStrata(p)){path(rockG,p,true);rockG.fillStyle='#fff';rockG.fill();}
  const rockImg=rockG.getImageData(0,0,W,H),rm=rockImg.data;
  // A rocky shore (Waimea's point): weathered lava over the shore zone of an area, from the tide line up
  // to R.top, wherever no beach is mapped (fading out over the top 1.5 m).
@@ -156,6 +159,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  // The shoreline the layout is placed by: the game's straight line, or the real waterline in the heights.
  const line=(x:number)=>ctx.shore[0]+ctx.shore[1]*x,shoreZ=P.waterline?realWaterline(h,line):line;
  const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
+ const strataAt=(P.strata??[]).flatMap(S=>{const c=geoToFrame(ctx.data.meta,S.lat,S.lon);return c?[[c[0],c[1],S.radius] as [number,number,number]]:[];});
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -166,12 +170,13 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const slopeAt=(x:number,z:number)=>Math.hypot(h(x+3,z)-h(x-3,z),h(x,z+3)-h(x,z-3))/6;
  // Landmarks at their mapped place; the mapped buildings they stand on are left out.
  const marks=(P.landmarks??[]).flatMap(l=>{const a=geoToFrame(ctx.data.meta,l.lat,l.lon),k=Math.PI/180,
-  b=geoToFrame(ctx.data.meta,l.lat+40*Math.cos(l.bearing*k)/111320,l.lon+40*Math.sin(l.bearing*k)/(111320*Math.cos(l.lat*k)));
-  return a&&b?[{kind:l.kind,x:a[0],z:a[1],angle:Math.atan2(b[1]-a[1],b[0]-a[0]),frame:!!l.frame}]:[];});
+  b=l.to?geoToFrame(ctx.data.meta,l.to[0],l.to[1]):geoToFrame(ctx.data.meta,l.lat+40*Math.cos(l.bearing*k)/111320,l.lon+40*Math.sin(l.bearing*k)/(111320*Math.cos(l.lat*k)));
+  return a&&b?[{kind:l.kind,x:a[0],z:a[1],angle:Math.atan2(b[1]-a[1],b[0]-a[0]),length:l.to?Math.hypot(b[0]-a[0],b[1]-a[1]):0,frame:!!l.frame}]:[];});
  const onMark=(x:number,z:number)=>marks.some(m=>{const dx=x-m.x,dz=z-m.z,u=dx*Math.cos(m.angle)+dz*Math.sin(m.angle),v=-dx*Math.sin(m.angle)+dz*Math.cos(m.angle),f=LANDMARK_FOOTPRINT[m.kind];
   return u>f.x[0]&&u<f.x[1]&&v>f.z[0]&&v<f.z[1];});
- for(const m of marks){const g=LANDMARKS[m.kind](material,ctx.geometries);
+ for(const m of marks){
   let base=Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]])base=Math.min(base,h(m.x+a,m.z+c));
+  const g=LANDMARKS[m.kind](material,ctx.geometries,{length:m.length,foot:base-.2});
   g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;g.userData.frame=m.frame;g.userData.top=LANDMARK_TOP[m.kind];group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
@@ -215,6 +220,59 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  ink(inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs'),.03);
  ink(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs'),.02);
 
+
+ // Strata (Snapper Rocks): beds of greywacke stood on edge, weathered into long jagged ridges running out
+ // from the sand into the sea, parallel along the beds' strike, with sand and water between them. Each
+ // mapped outcrop near a strata place is filled with ridges: along its own long axis, or the outcrops'
+ // common strike where it is compact. Tilted cross-section (a steep face and a sloping bedding top), the
+ // crest notched and broken along its length; flat-shaded, a rock scan's grain over dark grey-brown.
+ if(!toon&&P.strata?.length){const sr=mulberry(P.seed+97),polys:{p:number[];ang:number;elong:boolean;len:number}[]=[];
+  for(const S of P.strata){const c=geoToFrame(ctx.data.meta,S.lat,S.lon);if(!c)continue;
+   for(const [p,k] of ctx.osm.areas){if(k!=='rock')continue;const n=p.length/2;let cx=0,cz=0;for(let i=0;i<n;i++){cx+=p[2*i];cz+=p[2*i+1];}cx/=n;cz/=n;
+    if(Math.hypot(cx-c[0],cz-c[1])>S.radius)continue;
+    let sxx=0,sxz=0,szz=0;for(let i=0;i<n;i++){const dx=p[2*i]-cx,dz=p[2*i+1]-cz;sxx+=dx*dx;sxz+=dx*dz;szz+=dz*dz;}
+    const ang=.5*Math.atan2(2*sxz,sxx-szz),ax=Math.cos(ang),az=Math.sin(ang);let lo=1e9,hi=-1e9,wl=1e9,wh=-1e9;
+    for(let i=0;i<n;i++){const dx=p[2*i]-cx,dz=p[2*i+1]-cz,u=dx*ax+dz*az,v=-dx*az+dz*ax;lo=Math.min(lo,u);hi=Math.max(hi,u);wl=Math.min(wl,v);wh=Math.max(wh,v);}
+    polys.push({p,ang,elong:hi-lo>2.2*(wh-wl),len:hi-lo});}}
+  let c2=0,s2=0;for(const q of polys)if(q.elong){c2+=Math.cos(2*q.ang)*q.len;s2+=Math.sin(2*q.ang)*q.len;}
+  const strike=c2||s2?.5*Math.atan2(s2,c2):0,pos:number[]=[],cols:number[]=[];
+  const tones=[0x8a8274,0x978c79,0x7c776e,0x9e917c,0x857f75],tone=new THREE.Color(),cc=new THREE.Color();
+  const quad=(a:number[],b:number[],c:number[],d:number[],k:number)=>{for(const v of [a,b,c,a,c,d]){pos.push(v[0],v[1],v[2]);cc.copy(tone).multiplyScalar(k*(v[1]<.5?.78:1));cols.push(cc.r,cc.g,cc.b);}};
+  for(const q of polys){const a=q.elong?q.ang:strike,dx=Math.cos(a),dz=Math.sin(a),nx=-dz,nz=dx,n=q.p.length/2;
+   let nlo=1e9,nhi=-1e9;for(let i=0;i<n;i++){const v=q.p[2*i]*nx+q.p[2*i+1]*nz;nlo=Math.min(nlo,v);nhi=Math.max(nhi,v);}
+   for(let o=nlo+1.5+sr()*2;o<nhi;o+=4.5+sr()*6.5){
+    // Where the line along the strike at offset o crosses the outline: in and out pairs.
+    const ts:number[]=[];for(let i=0;i<n;i++){const j=(i+1)%n,fi=q.p[2*i]*nx+q.p[2*i+1]*nz-o,fj=q.p[2*j]*nx+q.p[2*j+1]*nz-o;
+     if((fi<0)!==(fj<0)){const t=fi/(fi-fj),x=q.p[2*i]+(q.p[2*j]-q.p[2*i])*t,z=q.p[2*i+1]+(q.p[2*j+1]-q.p[2*i+1])*t;ts.push(x*dx+z*dz);}}
+    ts.sort((u,v)=>u-v);
+    for(let s=0;s+1<ts.length;s+=2){const t0=ts[s]-.6,t1=ts[s+1]+.6;if(t1-t0<2)continue;
+     tone.setHex(tones[sr()*tones.length|0]);const H=.5+sr()*1.3,w=1+sr()*1.6,dip=(sr()<.5?-1:1)*(.15+sr()*.25),ph=sr()*40;let prev:number[][]|undefined;
+     for(let t=t0;t<=t1+1e-6;t+=.7){
+      const e=Math.min(1,(t-t0)/1.6,(t1-t)/1.6),nz2=Math.sin(t*.37+ph)*.5+Math.sin(t*1.13+ph*1.7)*.3+Math.sin(t*3.1+ph)*.2;
+      const cx=o*nx+t*dx,cz=o*nz+t*dz,g=h(cx,cz);
+      // (Broken along its length: a low notch where the noise dips, the ridge's ends taper into the sand.)
+      // (Only from the waterline up: out in the water a ridge is awash, its top just breaking the surface.)
+      // (At the water's edge and out into it; the dry beach above is sand.)
+      if(g>1.8||g< -1.3||nz2<-.68){if(prev){quad(prev[0],prev[1],prev[2],prev[3],.8);prev=undefined;}continue;}
+      let top=Math.max(g,-.9)+(H*(.62+.38*nz2)+(sr()-.5)*.18)*Math.max(.15,e)-.15;if(g<.3)top=Math.min(top,.25+.45*Math.max(0,nz2)+g*.3);
+      // (Ragged: the ridge's width wanders along it, its edges notched.)
+      const b=Math.min(g,top)-.7,hw=w*(.62+.5*Math.max(0,nz2)+.18*Math.sin(t*2.3+ph));
+      // (A tilted bedding plane for a top, a steep face down each side.)
+      const L=[cx-nx*hw,b,cz-nz*hw],T1=[cx-nx*hw*(.62-dip),top,cz-nz*hw*(.62-dip)],T2=[cx+nx*hw*(.7+dip),top-.22*hw,cz+nz*hw*(.7+dip)],R=[cx+nx*hw*1.08,b,cz+nz*hw*1.08];
+      if(prev){const [pL,p1,p2,pR]=prev;quad(pL,L,T1,p1,.92);quad(p1,T1,T2,p2,1.25);quad(p2,T2,R,pR,.82);}
+      else quad(L,T1,T2,R,.8);
+      prev=[L,T1,T2,R];}
+     if(prev)quad(prev[3],prev[2],prev[1],prev[0],.8);}}}
+  if(pos.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.86,side:THREE.DoubleSide});ctx.materials.push(m);
+   const grain=ctx.tex?.('seaside_rock');
+   addHaze(m,ctx.haze,'coast-strata-v2',grain?shader=>{shader.uniforms.tGrain={value:grain};
+    shader.vertexShader='varying vec3 stP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstP=position;');
+    shader.fragmentShader='uniform sampler2D tGrain;varying vec3 stP;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+     { // the scan's grain across the faces (by height and along), against its own average
+      vec3 gA=texture2D(tGrain,vec2(stP.x+stP.z,stP.y*1.6)/3.).rgb,gB=texture2D(tGrain,stP.xz/2.2).rgb;
+      float gl=dot(mix(gA,gB,.35),vec3(.333))/max(dot(textureLod(tGrain,stP.xz/3.,9.).rgb,vec3(.333)),.03);diffuseColor.rgb*=clamp(.55+.5*gl*gl,.4,1.6);}`);}:undefined);
+   const mesh=new THREE.Mesh(g,m);mesh.name='Rock strata';group.add(mesh);}}
  // Planting on a jittered grid over the cover map.
  const plants=new Map<Species,Plant[]>();
  // Near zone only (card trees are seen up close); the hills behind are the
@@ -400,17 +458,27 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    const A=B.area,x=A?A.x[0]+br()*(A.x[1]-A.x[0]):B.x[0]+br()*(B.x[1]-B.x[0]),z=A?A.z[0]+br()*(A.z[1]-A.z[0]):shoreZ(x)+B.band[0]+br()*(B.band[1]-B.band[0]),y=h(x,z);
    if(y< -1.2||y>(A?(B.top??(B.kinds?6:2.4)):ctx.sandTop))continue;if(A&&(B.onBeach?['building','road']:['beach','sand','building','road']).includes(kindAt(x,z)))continue;
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
+   if(strataAt.some(s=>Math.hypot(x-s[0],z-s[1])<s[2]))continue; // (the strata are their own rock)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
-  // Armour stones down both flanks of the breakwalls, from the crest's edge to the water (and a little under).
-  const wr=mulberry(P.seed+71),wallAlb:[number,number,number][]=[[.1,.09,.08],[.13,.115,.1],[.08,.075,.07],[.11,.085,.065],[.34,.33,.31]];
-  for(const l of breakwalls)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
-   for(let s=0;s<len;s+=1.5)for(const side of [-1,1])for(let row=0;row<3;row++){
-    const off=l.w.top/2+.4+row*l.w.flank*(l.w.crest+1)/3+wr()*1.2,x=ax+tx*s-tz*side*off+(wr()-.5)*.8,z=az+tz*s+tx*side*off+(wr()-.5)*.8,y=h(x,z);
-    if(y< -1.5)continue;const sz=1.5+wr()*1.4;q.setFromEuler(new THREE.Euler(wr()*.6,wr()*6.28,wr()*.6));
-    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-sz*.25,z),q,new THREE.Vector3(sz*(1+wr()*.4),sz*(.7+wr()*.4),sz)),c:0xffffff,a:wallAlb[wr()<.08?4:wr()*4|0]});}}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
   if(bm)list.forEach((e,i)=>bm.setColorAt(i,col.setRGB(e.a[0]/.077,e.a[1]/.048,e.a[2]/.028)));}
+ // Armour stone down both flanks of the breakwalls, from the crest's edge to the water and a little under:
+ // angular quarried blocks (low-poly, flat-shaded: thousands of them, ~80 triangles each), dark basalt and
+ // weathered brown with the odd pale granite block, as in the photographs of the Tweed's walls.
+ if(!toon&&breakwalls.length){const wr=mulberry(P.seed+71),cols=[0x2e2b28,0x3a3530,0x24221f,0x4a3d30,0x5a4e42,0x8c8a84],parts:THREE.BufferGeometry[]=[];
+  const base=new THREE.IcosahedronGeometry(1,1),bp=base.attributes.position;
+  for(const l of breakwalls)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
+   for(let s=0;s<len;s+=2.1)for(const side of [-1,1])for(let row=0;row<4;row++){
+    const off=l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1,x=ax+tx*s-tz*side*off+(wr()-.5),z=az+tz*s+tx*side*off+(wr()-.5),y=h(x,z);
+    if(y< -2)continue;const sz=.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*5|0]).multiplyScalar(.85+wr()*.3);
+    // (Each block knocked out of round: corners pulled about, flattened a little.)
+    for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
+    g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
+    const ng=g.index?g.toNonIndexed():g;if(ng!==g)g.dispose();const cc=new Float32Array(ng.attributes.position.count*3);for(let i=0;i<cc.length;i+=3){cc[i]=c.r;cc[i+1]=c.g;cc[i+2]=c.b;}ng.setAttribute('color',new THREE.BufferAttribute(cc,3));parts.push(ng);}}
+  base.dispose();
+  if(parts.length){const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}
  // Lifeguard tower on the beach in front of the peak.
  if(P.lifeguard){const L=P.lifeguard,tx=L.x;let tz=shoreZ(tx)+L.inland;
   // Where the real beach sits further up than the game's shoreline, walk up to dry sand.

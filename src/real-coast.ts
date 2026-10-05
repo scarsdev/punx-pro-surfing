@@ -596,8 +596,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let disposedNotice=false,meta:RealCoastMeta|undefined;
  let featureUpdate=(_t:number)=>{},featureLod=(_camera:THREE.Vector3)=>{};const lodAt=new THREE.Vector3();
  let framed:THREE.Object3D|undefined; // (the landmark the cameras frame, once the layout is in)
+ let loaded:RealCoastHeights|undefined; // (its heights, sculpted, for the water's sea bed)
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
+  loaded=data;
   {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
    const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
    if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
@@ -753,6 +755,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
   setShallows(on:boolean){shallowsOn=on;if(shallowsMesh)shallowsMesh.visible=on;},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
+  /** Placed by its real peak (look.alignPeak): the game's own shoreline means nothing here. */
+  get alignPeak(){return !!look?.alignPeak;},
+  /** The real coast's ground height at a point in its own frame, once loaded (undefined off its grid). */
+  heightAt(x:number,z:number){const d=loaded;if(!d||x<d.meta.x0||x>d.meta.x1||z<d.meta.z0||z>d.meta.z1)return undefined;return sampleHeight(d,x,z);},
   /** The world position of the top of a landmark the cameras frame (Waimea's church), if any. */
   frameLandmark(out:THREE.Vector3){if(!framed)root.traverse(o=>{if(!framed&&o.userData.frame&&o.name.startsWith('Landmark'))framed=o;});
    return framed?framed.localToWorld(out.set(0,framed.userData.top??20,0)):undefined;},

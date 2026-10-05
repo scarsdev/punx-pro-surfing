@@ -12,7 +12,9 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church'|'point-danger-light';
+export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty';
+/** Placement facts a landmark's builder may need: its length (a line landmark) and its foot's ground height. */
+export interface LandmarkPlace {length:number;foot:number}
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
 
 const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>new THREE.BoxGeometry(w,h,d).translate(x,y+h/2,z);
@@ -84,9 +86,33 @@ export function pointDangerLight(material:MaterialFor,geometries:THREE.BufferGeo
  return group;
 }
 
+/** The Tweed River sand bypassing jetty on Letitia Spit (2001): a ~450 m trestle out through the surf, its
+ * deck ~9 m above the sea on pile bents every 11 m (two concrete piles under a headstock), railed both
+ * sides, a slurry pipe along one side, and the pump house on the dune at its root. White and pale grey. */
+export function bypassJetty(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
+ const group=new THREE.Group();group.name='Landmark: Tweed River sand bypassing jetty';
+ const L=o?.length??440,deck=9.6-(o?.foot??0),W=3.4,white:THREE.BufferGeometry[]=[],grey:THREE.BufferGeometry[]=[],dark:THREE.BufferGeometry[]=[];
+ // (A light trestle: the sea and the sky show between its bents, as in the photographs.)
+ white.push(box(L,.55,W,L/2,deck-.55,0));
+ for(const sz of [-1,1]){white.push(box(L,.12,.12,L/2,deck+1,sz*(W/2-.08)),box(L,.1,.1,L/2,deck+.5,sz*(W/2-.08)));
+  for(let x=0;x<=L;x+=3)white.push(box(.1,1.05,.1,x,deck,sz*(W/2-.08)));}
+ // Bents: from the deck down to the seabed (and into the dune at the root).
+ const pile=(x:number,z:number)=>new THREE.CylinderGeometry(.42,.46,deck+9,8).translate(x,(deck-9)/2-.55,z);
+ for(let x=6;x<=L;x+=12){white.push(pile(x,-1.5),pile(x,1.5),box(.8,.8,W+1,x,deck-1.35,0));
+  // (Cross bracing between the piles, below the deck.)
+  const brace=box(.22,.22,Math.hypot(3,4.5),0,0,0);brace.translate(0,-.11,0);brace.rotateX(Math.atan2(4.5,3));brace.translate(x,deck-4.2,0);grey.push(brace);}
+ dark.push(new THREE.CylinderGeometry(.3,.3,L,8).rotateZ(Math.PI/2).translate(L/2,deck-1.25,W/2+.35));
+ // The pump house on the dune, and the platform at the end.
+ white.push(box(14,7,8,-9,-1,0));grey.push(hip().scale(15,2.2,9).translate(-9,6,0),box(8,.7,W+3,L-3,deck-.7,0));
+ const parts:[THREE.BufferGeometry[],THREE.MeshStandardMaterialParameters,string][]=[
+  [white,{color:0xeeeee8,roughness:.8},'landmark-jetty-white'],[grey,{color:0xc9c6bd,roughness:.85},'landmark-jetty-grey'],[dark,{color:0x55585a,roughness:.6},'landmark-jetty-pipe']];
+ for(const [list,opts,key] of parts){const g=merged(list);geometries.push(g);const m=new THREE.Mesh(g,material(opts,key));m.name=group.name+' · '+key.slice(15);group.add(m);}
+ return group;
+}
+
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]}};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]}};
 /** Height of a landmark's top above its foot (m). */
-export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23};
-export const LANDMARKS:Record<LandmarkKind,typeof waimeaChurch>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight};
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23,'bypass-jetty':11};
+export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty};

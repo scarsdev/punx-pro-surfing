@@ -24,7 +24,7 @@ BREAKS={
  'lowers':dict(lat=33.3828,lon=-117.5893,hand=-1,a=137.0,b=.538,x_peak=40,L=416,inland=18,margin=4),
  # Snapper: the peak ~45 m off Snapper Rocks (OSM bare_rock -28.16222,153.54991), the wave running
  # west along Rainbow Bay; Point Danger's 30 m headland kept (relief), placed by its peak in the game.
- 'snapper':dict(lat=-28.1618,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546,shoreward=197,inland='real',relief=True,keep_peak=True,sink=False),
+ 'snapper':dict(lat=-28.1618,lon=153.5498,hand=-1,a=71.7,b=.493,x_peak=40,L=546,shoreward=197,inland='real',relief=True,keep_peak=True,sink=False,water=True),
  # North Shore neighbours of Pipeline (its DEM tiles), Duranbah beside Snapper (its tiles).
  'sunset':dict(lat=21.6800,lon=-158.0445,hand=-1,a=222.0,b=.527,x_peak=40,L=520),
  # Waimea: the peak ~170 m off Waimea Point (OSM cape 21.64332,-158.06482) straight out along the swell,
@@ -35,7 +35,7 @@ BREAKS={
  # Duranbah: the peak ~110 m off the south-middle of D'Bah beach (OSM coastline), square to the beach
  # (it runs 337.6 deg from the Tweed wall to Point Danger), placed by its peak; Point Danger's height kept.
  # (Fitted to the coast before, the frame took the training wall's mapped outline for the shore.)
- 'duranbah':dict(lat=-28.16720,lon=153.55352,hand=-1,a=131.2,b=.560,x_peak=40,L=390,shoreward=247.6,inland='real',relief=True,keep_peak=True,sink=False),
+ 'duranbah':dict(lat=-28.16720,lon=153.55352,hand=-1,a=131.2,b=.560,x_peak=40,L=390,shoreward=247.6,inland='real',relief=True,keep_peak=True,sink=False,water=True),
  # Reef breaks: inland = how far behind the game's shoreline the real coast sits (Tavarua is ~1.5 km off Cloudbreak).
  'cloudbreak':dict(lat=-17.873,lon=177.186,hand=1,a=111.3,b=.512,x_peak=40,L=468,inland=1900,shoreward=40),
  'temae':dict(lat=-17.494,lon=-149.761,hand=-1,a=224.9,b=.476,x_peak=40,L=338,inland=250),
@@ -106,6 +106,44 @@ def beach_mask(path,lat0,lon0,e,n,grow=24.):
  m=np.array(img)>0
  for _ in range(int(grow/r)):m=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1)
  i=np.clip(((e-e0)/r).astype(int),0,W-1);j=np.clip(((n-n0)/r).astype(int),0,H-1)
+ return m[j,i]
+def stitch(segs,tol=1.):
+ # Polylines joined end to end into closed rings (a multipolygon's member ways).
+ rings=[];segs=[list(s) for s in segs if len(s)>1]
+ while segs:
+  ring=segs.pop()
+  while math.dist(ring[0],ring[-1])>tol:
+   for i,s2 in enumerate(segs):
+    if math.dist(ring[-1],s2[0])<=tol:ring+=s2[1:];break
+    if math.dist(ring[-1],s2[-1])<=tol:ring+=s2[::-1][1:];break
+   else:break
+   segs.pop(i)
+  if len(ring)>=3:rings.append(ring)
+ return rings
+def water_mask(path,lat0,lon0,e,n):
+ # Mapped water (natural=water ways and multipolygons, the river behind a coastline's closing line across
+ # its mouth), rasterised at 4 m (outer rings filled, inner rings, the islands, cleared) and sampled at the grid.
+ from PIL import ImageDraw
+ mlat=111320.;mlon=111320.*math.cos(math.radians(lat0));P=lambda g:[((q['lon']-lon0)*mlon,(q['lat']-lat0)*mlat) for q in g]
+ outers=[];inners=[]
+ for el in json.load(open(path))['elements']:
+  t=el.get('tags',{})
+  if t.get('natural')!='water' and t.get('waterway')!='riverbank':continue
+  if el['type']=='way' and 'geometry' in el:outers.append(P(el['geometry']))
+  elif el['type']=='relation':
+   for role,dst in (('outer',outers),('inner',inners)):dst+=stitch([P(m['geometry']) for m in el.get('members',[]) if m.get('role')==role and 'geometry' in m])
+ e0,e1,n0,n1=float(e.min())-50,float(e.max())+50,float(n.min())-50,float(n.max())+50;r=4.
+ W,H=int((e1-e0)/r)+1,int((n1-n0)/r)+1;img=Image.new('L',(W,H),0);dr=ImageDraw.Draw(img)
+ for ring in outers:dr.polygon([((x-e0)/r,(y-n0)/r) for x,y in ring],fill=255)
+ for ring in inners:dr.polygon([((x-e0)/r,(y-n0)/r) for x,y in ring],fill=0)
+ m=np.array(img)>0
+ # (Closed by 12 m: adjacent water polygons, the river's sections, leave a sliver of land along their
+ # shared edges, and it stood up as a strip of land with trees across the river.)
+ sh=lambda a,f:f(f(f(a,np.roll(a,1,0)),np.roll(a,-1,0)),f(np.roll(a,1,1),np.roll(a,-1,1)))
+ c=m.copy()
+ for _ in range(3):c=sh(c,np.logical_or)
+ for _ in range(3):c=sh(c,np.logical_and)
+ m=m|c;i=np.clip(((e-e0)/r).astype(int),0,W-1);j=np.clip(((n-n0)/r).astype(int),0,H-1)
  return m[j,i]
 def coast_side(segs,E,N):
  # Signed distance to the OSM coastline: >0 on the land side (left of the way).
@@ -227,6 +265,11 @@ def main(bid,dem_root,out,osm_path=None):
    win=sliding_window_view(np.pad(Hl,1,mode='edge'),(3,3)).reshape(Hl.shape+(9,));ring=np.delete(win,4,axis=-1)
    # (Only a cell above all eight of its neighbours: a cliff's edge has its plateau beside it and stays.)
    med=np.median(ring,axis=-1);Hl=np.where((Hl-ring.max(-1)>4)&(med<40),med,Hl)
+  if B.get('water'):
+   # The mapped estuary (the Tweed behind its mouth's closing line) is water, not the low land the
+   # coastline makes it: low-lying mapped water is carved 2.2 m below the sea, its banks smoothed below.
+   wm=water_mask(osm_path,lat0,lon0,e,n)&(Hdem<3);sea=sea|wm;Hl=np.where(wm,np.minimum(Hl,-2.2),Hl)
+   print(f'{bid}: carved mapped water ({int(wm.sum())} cells)')
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out

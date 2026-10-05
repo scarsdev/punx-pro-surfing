@@ -7,7 +7,7 @@ ODbL) into a break's frame, using the same placement as build_coast.py
  areas:     [[x,z,...], kind]           sand / beach / scrub / wood / grass / residential / park / water / wetland
  trees:     [x,z, ...]
  cliffs:    [[x,z,...]]
-Usage: python tools/terrain/build_osm.py <id> <overpass.json> <terrain_dir>"""
+Usage: python tools/terrain/build_osm.py <id> <overpass.json> <terrain_dir> [overture.json]"""
 import sys,json,math
 
 ROAD_W={'motorway':24,'trunk':16,'primary':12,'secondary':10,'tertiary':8,'residential':6.5,'unclassified':6,'service':4,
@@ -17,7 +17,22 @@ AREA={('natural','sand'):'sand',('natural','beach'):'beach',('natural','scrub'):
  ('leisure','park'):'park',('natural','water'):'water',('natural','wetland'):'wetland',('landuse','farmland'):'farm',('landuse','retail'):'paved',
  ('landuse','commercial'):'paved',('natural','bare_rock'):'rock',('natural','rock'):'rock',('leisure','pitch'):'grass',('amenity','parking'):'paved',('landuse','industrial'):'paved'}
 
-def main(bid,src,tdir):
+def stitch_rings(parts,tol=1e-7):
+ # Member ways (lists of {lat, lon}) joined end to end into closed rings; an open remainder is dropped.
+ key=lambda q:(q['lat'],q['lon']);same=lambda a,b:abs(a['lat']-b['lat'])<tol and abs(a['lon']-b['lon'])<tol
+ parts=[list(g) for g in parts if len(g)>1];rings=[]
+ while parts:
+  ring=parts.pop()
+  while not same(ring[0],ring[-1]):
+   for i,g in enumerate(parts):
+    if same(ring[-1],g[0]):ring+=g[1:];break
+    if same(ring[-1],g[-1]):ring+=g[::-1][1:];break
+   else:break
+   parts.pop(i)
+  if same(ring[0],ring[-1]) and len(ring)>=4:rings.append(ring)
+ return rings
+
+def main(bid,src,tdir,overture=None):
  meta=json.load(open(f'{tdir}/meta.json'));F=meta['frame']
  lat0,lon0=F['lat0'],F['lon0'];mlat=111320.;mlon=111320.*math.cos(math.radians(lat0))
  c,s,wc,th,xp,zp=F['c'],F['s'],F['wc'],F['th'],F['xp'],F['zp'];ct,st=math.cos(th),math.sin(th)
@@ -39,7 +54,9 @@ def main(bid,src,tdir):
     x,z=to_frame(el['lat'],el['lon'])
     if X0<=x<=X1 and Z0<=z<=Z1:res['trees']+=[round(x,1),round(z,1)]
    continue
-  geoms=[el['geometry']] if 'geometry' in el else [m['geometry'] for m in el.get('members',[]) if m.get('role')=='outer' and 'geometry' in m]
+  # (A multipolygon's outer ways are pieces of its rings: joined end to end first. Each closed on itself
+  # cut a polygon across the land: the Tweed River painted over Letitia Spit.)
+  geoms=[el['geometry']] if 'geometry' in el else stitch_rings([m['geometry'] for m in el.get('members',[]) if m.get('role')=='outer' and 'geometry' in m])
   for geom in geoms:
    p=pts(geom)
    if not p:continue
@@ -56,7 +73,50 @@ def main(bid,src,tdir):
    else:
     kind=next((v for (k,val),v in AREA.items() if t.get(k)==val),None)
     if kind and len(p)>=6:res['areas'].append([p,kind])
+ if overture:add_overture(overture,res,to_frame,X0,X1,Z0,Z1)
  json.dump(res,open(f'{tdir}/osm.json','w'),separators=(',',':'))
  print(bid,{k:len(v) for k,v in res.items() if isinstance(v,list)},'trees',len(res['trees'])//2)
 
-if __name__=='__main__':main(*sys.argv[1:4])
+# Where OpenStreetMap maps the towers but not their heights, or not at all (Coolangatta, Point Danger,
+# Rainbow Bay): districts of apartment towers, as (south, west, north, east).
+TOWER_DISTRICTS=[(-28.1672,153.5440,-28.1628,153.5505),(-28.1700,153.5360,-28.1660,153.5445),(-28.1690,153.5280,-28.1660,153.5360)]
+def add_overture(path,res,to_frame,X0,X1,Z0,Z1):
+ # Overture Maps buildings (OSM + Microsoft ML footprints, CDLA Permissive 2.0): the footprints OSM lacks.
+ # Microsoft's height estimates are flat (800 m2 towers at 5-7 m), so in the tower districts a compact
+ # footprint of 250-1800 m2 is given storeys from a stable draw (35% 4-7, 45% 8-14, 20% 15-23: the
+ # skyline in photographs of Point Danger and Rainbow Bay); elsewhere a house or shop (3-9 m).
+ import hashlib
+ osm=[b[0] for b in res['buildings']]
+ def inside(px,pz,p):
+  c=False;n=len(p)//2;j=n-1
+  for i in range(n):
+   xi,zi,xj,zj=p[2*i],p[2*i+1],p[2*j],p[2*j+1]
+   if (zi>pz)!=(zj>pz) and px<(xj-xi)*(pz-zi)/(zj-zi+1e-12)+xi:c=not c
+   j=i
+  return c
+ cents=[(sum(p[0::2])/(len(p)//2),sum(p[1::2])/(len(p)//2)) for p in osm]
+ added=towers=0
+ for b in json.load(open(path)):
+  if b.get('src')!='Microsoft ML Buildings':continue
+  g=b['geom'];ring=g['coordinates'][0] if g['type']=='Polygon' else g['coordinates'][0][0]
+  pts=[];inb=False
+  for lon,lat in ring:
+   x,z=to_frame(lat,lon);pts+=[round(x,1),round(z,1)];inb|=X0<=x<=X1 and Z0<=z<=Z1
+  if not inb or len(pts)<8:continue
+  cx,cz=sum(pts[0::2])/(len(pts)//2),sum(pts[1::2])/(len(pts)//2)
+  # (Already mapped: its centre in an OSM footprint, or one's centre in it.)
+  if any(inside(cx,cz,p) for p in osm if abs(p[0]-cx)<80 and abs(p[1]-cz)<80) or any(inside(ox,oz,pts) for ox,oz in cents if abs(ox-cx)<60 and abs(oz-cz)<60):continue
+  xs,zs=pts[0::2],pts[1::2];a=abs(sum(xs[i]*zs[i+1]-xs[i+1]*zs[i] for i in range(len(xs)-1)))/2
+  w=max(xs)-min(xs);d=max(zs)-min(zs);aspect=max(w,d)/max(1,min(w,d))
+  lat=sum(q[1] for q in ring)/len(ring);lon=sum(q[0] for q in ring)/len(ring)
+  district=any(s<=lat<=n and w_<=lon<=e for s,w_,n,e in TOWER_DISTRICTS)
+  r=int(hashlib.md5(b['id'].encode()).hexdigest()[:8],16)/2**32
+  if district and 250<=a<=1800 and aspect<2.6:
+   fl=4+int(r/.35*4) if r<.35 else 8+int((r-.35)/.45*7) if r<.8 else 15+int((r-.8)/.2*9)
+   res['buildings'].append([pts,round(fl*3.1+1.5,1),'apartments']);towers+=1
+  else:res['buildings'].append([pts,round(min(9,max(3,b.get('height') or 5.5)),1),'yes'])
+  added+=1
+ if added:res['source']+='; buildings also Overture Maps (Microsoft ML Building Footprints, CDLA Permissive 2.0)'
+ print(f'  overture: {added} footprints added ({towers} towers in the districts)')
+
+if __name__=='__main__':main(*sys.argv[1:5])
