@@ -148,6 +148,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // 1 while the camera rides inside the tube: the curl's back faces are never
  // seen from in there, but past the lip fold they drew a straight-edged slab.
  const tubeView={value:0};
+ // 1 keeps broken water freshly white all the way back from the pocket: a long point's set seen from the
+ // beach, whose bores keep breaking over the bank (lineup-waves.ts). 0 lets it age into patches and lace.
+ const foamHold={value:0};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
@@ -157,9 +160,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.lipState=lipState;
   shader.uniforms.raceSection=raceSections;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
+  shader.uniforms.foamHold=foamHold;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader=(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader='uniform float foamHold;\n'+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -230,10 +235,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // Fully broken water (and the barrel's broken body) breaks into organic
    // foam: patches and lace with water between, never a flat white coat. It
    // only removes foam, so untouched water never gains any.
-   float brokenness=max(smoothstep(.6,.95,coverage),surfaceStyle>2.5?barrelZones.y:0.);
+   // (Held broken water is a solid white sheet from afar; up close it keeps some of its patches.)
+   float brokenness=max(smoothstep(.6,.95,coverage),surfaceStyle>2.5?barrelZones.y:0.)*(1.-foamHold*mix(.35,.85,smoothstep(.05,.3,length(fwidth(waterWorld)))));
    if(brokenness>.001){
     float behind=vFlow.z>.5?lipState.x-vFlow.x:30.;
-    float fresh=1.-smoothstep(3.,28.,behind);
+    float fresh=max(1.-smoothstep(3.,28.,behind),foamHold);
     vec2 oq=vFlow.z>.5?vec2(vFlow.x,vFlow.y*60.):waterWorld.xz;
     vec2 organic=organicFoam(oq,fresh,length(fwidth(waterWorld)),waveTime);
     foam=mix(foam,min(foam,organic.x),brokenness);
@@ -485,5 +491,5 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant)addOpenOcean(shader,distant);
  };
  material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v4':experiment?'water-clearwater-sediment-v8':'water-five-sediment-v5';
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,foamHold,reef};
 }
