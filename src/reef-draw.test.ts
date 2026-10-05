@@ -153,3 +153,11 @@ test('a full back tapers off into the sea: no level apron or step behind it',()=
  assert.ok(y(.9)>y(.97)+.02&&Math.abs(y(1))<.1,`tail ${y(.9).toFixed(2)} → ${y(.97).toFixed(2)} → ${y(1).toFixed(2)}`);
  assert.ok(y(5/7+.02)>.9*crest,'holds near the lip height just behind the crest');
 });
+
+test('the thick back tapers off toward the unbroken shoulder over ~80 m',()=>{
+ const s=settings('skeleton-bay'),t=(48+10)/(s.waveSpeed/3.6),peel=peelPosition(waveLifecycle(t,s).peelTime,s);
+ const full=(ahead:number)=>travellingWaveColumn(peel+ahead,t,s).column.backFull;
+ assert.ok(full(0)>.95&&full(-10)>.95,'full at and behind the pocket');
+ assert.ok(full(40)>full(70)&&full(70)>0,'easing off down the shoulder');
+ assert.equal(full(85),0,'an ordinary back 80 m ahead of the peel');
+});

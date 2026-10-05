@@ -27,6 +27,11 @@ export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'sk
  * sheet's edge (an ordinary wave reaches sea level within 15 m). No level
  * apron and no step behind it: the user saw that read as a fake hollow. */
 export const REEF_BACK_PLATEAU=15,REEF_BACK_REACH=65;
+/** Along the crest the thick back tapers off toward the shoulder: full at the
+ * pocket and behind it, gone this many metres ahead of the peel, where the
+ * unbroken shoulder keeps an ordinary back (user: a slab the whole length of
+ * the wave looked fake). */
+export const REEF_BACK_SHOULDER_TAPER=80;
 export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BACK[profile.id]??0:0;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */

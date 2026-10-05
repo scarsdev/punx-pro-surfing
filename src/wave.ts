@@ -6,7 +6,7 @@ import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,t
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
@@ -250,10 +250,10 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
    drawTrough:mix(mix(trough[0],centre,open),7,collapse),
    // Heavy-reef back (reef-draw.ts REEF_BACK): where u=5/7 lands after the blends, how full
-   // the back is (the same broken or not, so no step along the wave behind the bore) and how
-   // far behind it reaches sea level.
+   // the back is (the same broken or not, so no step behind the bore; tapering off over 80 m
+   // toward the unbroken shoulder) and how far behind it reaches sea level.
    backStart:[mix(mix(0,centre,open),-3,collapse),mix(h+th,.99*h,collapse)] as P,
-   backFull:reefBack,backReach:mix(15,REEF_BACK_REACH,reefBack),backPlateau:REEF_BACK_PLATEAU*reefBack};
+   backFull:reefBack*smooth(-REEF_BACK_SHOULDER_TAPER,0,distance),backReach:mix(15,REEF_BACK_REACH,reefBack),backPlateau:REEF_BACK_PLATEAU*reefBack};
 }
 export type WaveColumn=ReturnType<typeof waveColumn>;
 /** Optional out-parameter: the reef draw-down applied at this sample
