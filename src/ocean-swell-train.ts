@@ -46,8 +46,10 @@ const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/
 export function swellTrain(x:number,z:number,f:SwellTrainFrame){
  const behind=f.edge-z;
  if(!(behind>6))return 0;
- // Fade in just beyond the wave mesh; fade out before the stretched horizon rows.
- let envelope=smooth(6,32,behind)*(1-smooth(520,700,behind));
+ // Fade in slowly beyond the wave mesh (over ~50 m, so the trough before the
+ // next line tapers in instead of leaving a ditch behind the wave's back);
+ // fade out before the stretched horizon rows.
+ let envelope=smooth(6,56,behind)*(1-smooth(520,700,behind));
  if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(10,28,d);}
  if(envelope<=0)return 0;
  // Line k sits k spacings behind the ridden crest. Each line bends and swells

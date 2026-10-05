@@ -21,9 +21,12 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  * Heavy reef waves have no peaked crest on the back — the water behind the lip
  * stays up near its height and falls away slowly (user note and Surfline's
  * Teahupoʻo diagram: the face is 2-3 times the back). */
-export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':.9,temae:.85,nias:.8,cloudbreak:.45};
-/** Metres behind the crest where a full back reaches sea level (an ordinary wave: 15). */
-export const REEF_BACK_REACH=70;
+export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45};
+/** A full back holds near the lip's height for PLATEAU metres behind the
+ * crest, then tapers off slowly over the next 50 m to meet the sea at the wave
+ * sheet's edge (an ordinary wave reaches sea level within 15 m). No level
+ * apron and no step behind it: the user saw that read as a fake hollow. */
+export const REEF_BACK_PLATEAU=15,REEF_BACK_REACH=65;
 export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BACK[profile.id]??0:0;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
@@ -58,8 +61,14 @@ export const REEF_DRAW_ONSET={from:-36,to:-16},REEF_DRAW_RELEASE={from:2,to:22};
  * face reaches the lineup ~10 m of travel earlier, while the set is still
  * standing up. The envelope and the hesitation shift with it. */
 export function reefDrawTiming(profile:BreakProfile|undefined){return profile?.id==='teahupoo'?0:-10;}
-export function reefDrawEnvelope(travel:number,timing=0){
- return smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel)*(1-smooth(REEF_DRAW_RELEASE.from+timing,REEF_DRAW_RELEASE.to+timing,travel));
+/** Breaks whose drained trough stays for the whole ride instead of releasing
+ * after the takeoff (user call: Skeleton Bay and Nias look right drawn all
+ * the way down the line). */
+export const REEF_DRAW_SUSTAINED:ReadonlySet<BreakId>=new Set<BreakId>(['skeleton-bay','nias']);
+export const reefDrawSustained=(profile:BreakProfile|undefined)=>!!profile&&REEF_DRAW_SUSTAINED.has(profile.id);
+export function reefDrawEnvelope(travel:number,timing=0,sustained=false){
+ const onset=smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel);
+ return sustained?onset:onset*(1-smooth(REEF_DRAW_RELEASE.from+timing,REEF_DRAW_RELEASE.to+timing,travel));
 }
 /** Seaward drain under a fully drawn trough, m/s at the heaviest reef. */
 export const REEF_DRAIN_SPEED=1.8;

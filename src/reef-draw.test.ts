@@ -134,3 +134,22 @@ test('heavy reef waves carry the lip height over the back instead of a peaked cr
  let previous=Infinity;
  for(let j=0;j<=200;j++){const {y}=height('teahupoo',5/7+j/200*2/7);assert.ok(y<=previous+.05,`back rises at ${j}`);previous=Math.min(previous,y);}
 });
+
+test('Skeleton Bay and Nias stay drawn down the whole ride; the other reefs release after the takeoff',()=>{
+ for(const id of ['skeleton-bay','nias','teahupoo','pipeline'] as const){
+  const s=settings(id),t=(48+60)/(s.waveSpeed/3.6),x=peelPosition(waveLifecycle(t,s).peelTime,s)+40;
+  const share=travellingWaveColumn(x,t,s).column.drawShare;
+  if(id==='skeleton-bay'||id==='nias')assert.ok(share>.9*REEF_DRAW[id],`${id} still drained mid-ride (${share.toFixed(2)})`);
+  else assert.equal(share,0,`${id} released`);
+ }
+});
+
+test('a full back tapers off into the sea: no level apron or step behind it',()=>{
+ const s=settings('teahupoo'),t=(48+10)/(s.waveSpeed/3.6),x=peelPosition(waveLifecycle(t,s).peelTime,s)+25;
+ const y=(u:number)=>{const p=sampleTravellingWave(x,u,t,s);return p[1]-oceanSwell(x,p[2],t)*.5;};
+ const crest=y(5/7),edge=sampleTravellingWave(x,1,t,s)[2],crown=sampleTravellingWave(x,5/7,t,s)[2];
+ assert.ok(crown-edge<75,`the back meets the sea within ~65 m (${(crown-edge).toFixed(0)} m)`);
+ // Still falling over its last stretch (no long flat at the end), and level with the sea at the edge.
+ assert.ok(y(.9)>y(.97)+.02&&Math.abs(y(1))<.1,`tail ${y(.9).toFixed(2)} → ${y(.97).toFixed(2)} → ${y(1).toFixed(2)}`);
+ assert.ok(y(5/7+.02)>.9*crest,'holds near the lip height just behind the crest');
+});
