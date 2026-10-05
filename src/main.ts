@@ -109,7 +109,7 @@ import {createClearwaterGlare} from './clearwater-glare';
 import {defaultWaterModel,usesClearwater,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -154,6 +154,11 @@ import {setRidePace} from './ride-pace';
 import {cameraShake} from './camera-shake';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
+import {readNatureMode,saveNatureMode} from './nature-mode';
+import {createNatureSoundscape} from './nature-soundscape';
+import {createNatureGulls} from './nature-gulls';
+import {createBarrelMist} from './barrel-mist';
+import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,povEyeLine} from './pov-camera';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -388,7 +393,7 @@ function setHandedness(next:1|-1){
  handednessControl.querySelector('select')!.value=String(next);
  waveWorld.scale.x=next;
  camera.position.x*=-1;orbit.target.x*=-1;droneAnchorX*=-1;
- handedness=next;followReady=false;surfCamera.reset();gameCamera.reset();orbit.update();
+ handedness=next;followReady=false;surfCamera.reset();gameCamera.reset();povRig.reset();orbit.update();
  applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset); // a low sun/moon follows the wave
  updateStanceHint();
  updateWave();
@@ -495,14 +500,18 @@ const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,0.1,2000);
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.maxDistance=180;orbit.minDistance=2;orbit.maxPolarAngle=Math.PI*0.51;
 const surfCamera=new SurfCameraRig();
 const gameCamera=new GameCameraRig(),barrelCamera=new BarrelCameraRig();
+const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.Vector3(),povNose=new THREE.Vector3(),povDeck=new THREE.Vector3(),povGlance=new THREE.Vector3(),povExit=new THREE.Vector3();
+/** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
+let povActive=false,povTube=0;
 const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
 const planningCameraOption=document.createElement('option');planningCameraOption.value='planning';planningCameraOption.textContent='Wide planning · previous camera';cameraControl.append(planningCameraOption);
 for(const view of GAME_CAMERA_PRESETS){const option=document.createElement('option');option.value=view.value;option.textContent=view.label;cameraControl.append(option);}
+{const option=document.createElement('option');option.value=POV_CAMERA;option.textContent=POV_LABEL;cameraControl.append(option);}
 const cameraReadout=document.createElement('small');cameraReadout.id='surf-camera-readout';cameraControl.after(cameraReadout);
-const usesSurfCamera=()=>cameraControl.value==='surf'||cameraControl.value==='planning'||cameraControl.value==='coastal'||isGameCameraPreset(cameraControl.value);
+const usesSurfCamera=()=>cameraControl.value==='surf'||cameraControl.value==='planning'||cameraControl.value==='coastal'||isPlayerCameraView(cameraControl.value);
 const restoreSurfCamera=document.createElement('button');restoreSurfCamera.id='surf-camera-restore';restoreSurfCamera.textContent='Restore surf camera';cameraControl.parentElement!.append(restoreSurfCamera);
 restoreSurfCamera.addEventListener('click',()=>{orbit.maxDistance=180;orbit.maxPolarAngle=Math.PI*.51;selectGameCamera('surf');});
 orbit.addEventListener('start',()=>{if(usesSurfCamera()){cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();cameraReadout.textContent='Manual orbit';}});
@@ -674,6 +683,10 @@ const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
 const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
+// Nature mode visuals: the odd gull overhead, and mist streaming past in the barrel.
+const natureGulls=createNatureGulls();scene.add(natureGulls.root);
+const barrelMist=createBarrelMist();scene.add(barrelMist.points);
+if(import.meta.hot)import.meta.hot.dispose(()=>{natureGulls.dispose();barrelMist.dispose();});
 const blowoutWhiteout=document.body.appendChild(Object.assign(document.createElement('div'),{id:'blowout-whiteout'}));
 Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radial-gradient(ellipse at 50% 55%,rgba(250,253,255,.96),rgba(236,244,248,.88))',opacity:'0',pointerEvents:'none',zIndex:'5'});
 const arcadeCrest=createArcadeCrest();
@@ -1048,7 +1061,7 @@ function updateRideAudio(){
  const riding=!!surfMotion&&!heatVersus.active&&!playerSelect.active&&!rideFinish.active&&!surfMotion.reason&&!surferLab.wipeout.active&&(!isDynamic(surfMotion)||surfMotion.aerial.phase!=='wipeout');
  const phase=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.phase:'grounded';
  rideAudio.update(riding,paused||document.hidden,phase==='launch'||phase==='flight');
- praiseAudio.update(riding&&!carvingTest,paused||document.hidden||waveCloseout.active);
+ praiseAudio.update(riding&&!carvingTest&&!natureMode,paused||document.hidden||waveCloseout.active);
  const praise=praiseAudio.status;
  Object.assign(praiseButton.dataset,{ready:String(praise.ready),playing:String(praise.playing),starts:String(praise.starts),event:praise.lastEvent,clip:praise.lastClip,queued:praise.queued,error:praise.error});
  praiseButton.textContent=praise.error?'Retry achievement voices':!praise.ready?'Enable achievement voices':praiseAudio.muted?'Unmute achievement voices':'Mute achievement voices';
@@ -1117,10 +1130,33 @@ function updateEntryJetskiAudio(){
  // paused just because this loop is being requested.
  const status=actionAudio.status;entryZoneControls.dataset.jetskiAudio=status.looping.includes(ENTRY_JETSKI_AUDIO)?'playing':'off';entryZoneControls.dataset.jetskiStarts=String(status.playing.includes(ENTRY_JETSKI_AUDIO)?1:0);entryZoneControls.dataset.jetskiError=status.error;
 }
-const beachAmbience=createBeachAmbienceControls(rideControls,()=>({suspended:paused||document.hidden,
+// Nature mode (declared before the beach ambience, which reads it while it builds).
+const natureStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
+let natureMode=readNatureMode(natureStorage,routeQuery);
+const beachAmbience=createBeachAmbienceControls(rideControls,()=>({suspended:paused||document.hidden||natureMode,
  commentary:playerSelect.active||heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
  wipeout:wipeoutAudio.status.playing||surferLab.wipeout.active&&!surferLab.wipeout.finished}));
 if(import.meta.hot)import.meta.hot.dispose(()=>beachAmbience.dispose());
+// Nature mode: no music or commentary, just wind, the wave and gulls (nature-soundscape.ts).
+const natureSound=createNatureSoundscape();
+try{const value=natureStorage?.getItem('breakwater-nature-volume');if(value!==null&&value!==undefined&&Number.isFinite(Number(value)))natureSound.setVolume(Number(value));}catch{/* Optional. */}
+const natureControls=document.createElement('details');natureControls.id='nature-mode-controls';
+natureControls.innerHTML='<summary>Nature mode · ocean only</summary><small>No music or commentary: wind, waves crashing, mist in the barrel and the odd gull overhead. Assign recordings to the Nature mode events in Audio Settings to replace the built-in wind, surf and crash sounds.</small><button id="nature-mode-toggle"></button><label>Nature volume <output id="nature-volume-value"></output><input id="nature-volume" aria-label="Nature volume" type="range" min="0" max="100" step="1"></label>';
+rideControls.append(natureControls);
+const natureToggle=natureControls.querySelector<HTMLButtonElement>('#nature-mode-toggle')!,natureVolume=natureControls.querySelector<HTMLInputElement>('#nature-volume')!,natureVolumeValue=natureControls.querySelector('output')!;
+natureVolume.value=String(Math.round(natureSound.volume*100));natureVolumeValue.textContent=`${natureVolume.value}%`;
+function setNatureMode(enabled:boolean){
+ natureMode=enabled;saveNatureMode(natureStorage,enabled);natureGulls.enabled=enabled;
+ natureToggle.textContent=enabled?'Nature mode on · back to music':'Nature mode off · ocean only';natureToggle.setAttribute('aria-pressed',String(enabled));
+ // Settings clicks are gestures: unlock the ocean straight away.
+ if(enabled)void natureSound.unlock();
+}
+setNatureMode(natureMode);
+natureToggle.addEventListener('click',()=>setNatureMode(!natureMode));
+natureVolume.addEventListener('input',()=>{natureSound.setVolume(Number(natureVolume.value)/100);natureVolumeValue.textContent=`${natureVolume.value}%`;try{natureStorage?.setItem('breakwater-nature-volume',String(natureSound.volume));}catch{}});
+const unlockNature=()=>{if(natureMode&&(!natureSound.status.ready||!natureSound.status.unlocked||natureSound.status.error))void natureSound.unlock();};
+window.addEventListener('pointerdown',unlockNature);window.addEventListener('keydown',unlockNature);
+if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockNature);window.removeEventListener('keydown',unlockNature);natureSound.dispose();natureControls.remove();});
 const musicElement=document.createElement('audio');musicElement.id='surf-soundtrack-media';musicElement.hidden=true;document.body.append(musicElement);
 const soundtrack=createSurfSoundtrack(musicElement);
 const pauseMusic=createConfiguredScreenMusic('screen:pause');
@@ -1162,11 +1198,11 @@ function updateSoundtrack(){
  const relaxActive=pauseActive&&!!relaxMusic&&!!pauseMenu?.watching;
  const videoAudible=!!pauseMenu?.videoAudible;
  pauseMusic?.setMuted(soundtrack.muted);pauseMusic?.setVolume(soundtrack.volume);
- pauseMusic?.update(pauseActive&&!relaxActive,document.hidden||videoAudible);
+ pauseMusic?.update(pauseActive&&!relaxActive&&!natureMode,document.hidden||videoAudible);
  relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible);
  if(pauseActive&&!pauseMusicActive){void pauseMusic?.unlock();void relaxMusic?.unlock();}
  pauseMusicActive=pauseActive;
- soundtrack.update({hidden:document.hidden||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
+ soundtrack.update({hidden:document.hidden||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
   wipeout:wipeoutAudio.status.playing||surferLab.wipeout.active&&!surferLab.wipeout.finished,
   airborne:!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight')},performance.now());
  const music=soundtrack.status;
@@ -1325,7 +1361,7 @@ function updateBoostFeedback(dt:number){
  document.getElementById('boost-label')!.textContent=!surfMotion?'Start ride for boost':!isDynamic(surfMotion)?'Select Momentum mode':paused?'Paused':intensity>0?'Boosting':!boost.armed?'Recharging · release to rearm':boost.charge<1?'Recharging':'Boost ready';
  boostEdges.style.opacity=String(intensity*.3);
  const airPulse=air?.phase==='launch'?Math.sin(Math.min(1,air.flightTime/.28)*Math.PI)*3:air?.phase==='landing'?-Math.sin(Math.min(1,air.time/.32)*Math.PI)*1.2:0;
- if(isGameCameraPreset(cameraControl.value))return;
+ if(isPlayerCameraView(cameraControl.value))return;
  const target=(usesSurfCamera()?48:44)+(reducedMotion.matches?0:intensity*6+airPulse+stylePunch);
  stylePunch*=Math.exp(-dt*3);camera.fov+=(target-camera.fov)*(1-Math.exp(-dt*10));camera.updateProjectionMatrix();
 }
@@ -1418,6 +1454,41 @@ function stepBlowoutVisuals(dt:number){
  blowoutWhiteout.style.opacity=String(Math.min(.92,blowoutMist.density(camera.position)*1.1));
  blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/2.2)*m.blowout.strength:0;
 }
+const natureRight=new THREE.Vector3(),natureRel=new THREE.Vector3(),natureCurl=new THREE.Vector3(),natureCentre=new THREE.Vector3(),natureAxis=new THREE.Vector3(),natureCarry=new THREE.Vector3(),natureViewport=new THREE.Vector2();
+let natureWipeout=false,natureCloseout=false,natureSectionAt=0;
+/** Nature mode, after the camera has moved: the soundscape follows the ride
+ * (curl, tube, speed, air), gulls fly over and call, mist blows through the tube. */
+function updateNature(dt:number,realDt:number){
+ const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
+ const inRide=natureMode&&!!surfMotion&&!heatVersus.active&&!playerSelect.active&&!rideFinish.active&&!superAirReplay.active&&!studio?.active;
+ const riding=inRide&&!surfMotion!.reason&&!surferLab.wipeout.active;
+ const tubed=riding&&!!m?.barrel.inside;
+ const depth=tubed?Math.min(1,Math.max(0,m!.barrel.depthPressure)):0,tube=tubed?.55+.45*depth:0;
+ camera.getWorldDirection(natureRel);natureRight.set(-natureRel.z,0,natureRel.x).normalize();
+ // The breaking curl: the peel along the wave, on the wave's crest line.
+ const rideWave=hiddenPath.settings(settings),life=waveLifecycle(time,rideWave),peel=peelPosition(life.peelTime,rideWave);
+ natureCurl.set(peel*handedness,rideWave.height*.5,life.z);natureRel.subVectors(natureCurl,camera.position);
+ const curlDistance=natureRel.length(),breaking=life.stage==='Peeling'||life.stage==='Whitewater'?1:life.breaking;
+ const curl=inRide?breaking*Math.exp(-Math.max(0,curlDistance-6)/26):0,curlPan=natureRel.dot(natureRight)/Math.max(1,curlDistance);
+ const [wx,wz]=weatherWind(weatherSelection);
+ natureSound.update({active:natureMode,suspended:document.hidden,speed:riding&&!paused?surfMotion!.speed:0,airborne:riding&&!paused&&!!m&&isAirMovePhase(m.aerial.phase),
+  tube:paused?0:tube,curl:paused?curl*.4:curl,curlPan,wind:Math.hypot(wx,wz),pov:cameraControl.value===POV_CAMERA},realDt);
+ if(inRide&&!paused){
+  // The lip landing on you, and the wave closing out behind the ride.
+  const wiping=surferLab.wipeout.active;if(wiping&&!natureWipeout)natureSound.crash(1,0,.05);natureWipeout=wiping;
+  const closing=waveCloseout.active;if(closing&&!natureCloseout&&!wiping)natureSound.crash(.85,curlPan,.3);natureCloseout=closing;
+  // The pitching lip detonates section by section along the peel behind you.
+  natureSectionAt-=dt;if(curl>.35&&!tubed&&natureSectionAt<=0){natureSound.crash(.55+.35*curl,curlPan,.6-.3*curl);natureSectionAt=2.6+Math.random()*3.2;}
+ }else{natureWipeout=surferLab.wipeout.active;natureCloseout=waveCloseout.active;}
+ natureGulls.update(paused?0:dt,camera,{sheltered:tubed});
+ for(const call of natureGulls.calls)natureSound.gull(call.pan,call.distance);
+ // Mist only where the lens is in the tube's air pocket (the jetski films from the channel).
+ const radius=Math.max(2,rideWave.height*.6);
+ natureCentre.copy(surferLab.position);natureCentre.x*=handedness;natureCentre.y+=radius*.85;
+ natureAxis.set(handedness,0,0);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
+ const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
+ barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&cameraControl.value!=='jetski'?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
+}
 function stepPlacement(realDt:number){
  if(!placeHud)return;
  const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,e=m?.takeoff,s=settings;
@@ -1457,6 +1528,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
  plume(){return blowoutMist.stats();},
+ /** Nature mode diagnostics (dev): soundscape, gulls and barrel mist. */
+ nature(){return {mode:natureMode,sound:natureSound.status,gulls:natureGulls.status,mist:barrelMist.status,pov:povActive,cpu:profiler.summary('Nature mode')};},
+ /** Send a gull flyover now (dev). */
+ flyover(){natureGulls.flyover(camera);return natureGulls.status;},
  /** World point on the game shoreline at local x (m along the wave), `inland` metres shoreward, `up` metres high. */
  shore(x:number,inland=0,up=0){const id=settings.profile?.id;if(!id)return null;const L=settings.profile!.length;const z=reefLine(id,x)+coastalShoreOffset(id,x,L)+inland;return [x*handedness,up,breakEnvironment.worldZ(x,z)];},
  /** World positions of objects with this name (dev). */
@@ -1713,7 +1788,7 @@ function advanceWaveCloseout(dt:number){
  try{handoffWaveCloseout(waveCloseout,()=>{
   if(competitionActive&&heat.elapsed>=HEAT_SECONDS)beginRideFinish();
   else {
-   selectedEntryZoneId='peak';if(!isGameCameraPreset(cameraControl.value))cameraControl.value='surf';camera.clearViewOffset();
+   selectedEntryZoneId='peak';if(!isPlayerCameraView(cameraControl.value))cameraControl.value='surf';camera.clearViewOffset();
    (document.getElementById('surfer-follow') as HTMLInputElement).checked=true;
    if(competitionActive)startCompetitionRide(true,true);
    else if(isFreeSurf)startFreeSurfRide();
@@ -2184,7 +2259,7 @@ function updateSurfer(){
 }
 function focusSurfer(){
  if(!surferLab.enabled)return;
- if(usesSurfCamera()){surfCamera.reset();gameCamera.reset();updateSurfCamera(0,true);return;}
+ if(usesSurfCamera()){surfCamera.reset();gameCamera.reset();povRig.reset();updateSurfCamera(0,true);return;}
  const p=surferLab.position;orbit.target.set((p.x+(surfMotion?1:0))*handedness,p.y+.65,p.z);
  const close=surferLab.visual!=='procedural';
  camera.position.set((p.x+(close?4.8:surfMotion?6:5))*handedness,p.y+(close?2.2:3.3),p.z+(close?7.5:surfMotion?10:7));orbit.update();
@@ -2203,6 +2278,9 @@ function bigAirDrama(){
 }
 const cameraLift=createCameraLift();
 function updateSurfCamera(dt:number,snap=false){
+ // POV tilts the camera's up vector and shifts its lens; every other view starts level and centred.
+ if(povActive){camera.clearViewOffset();camera.updateProjectionMatrix();}
+ povActive=false;camera.up.set(0,1,0);
  if(waveCloseout.carrying){
   closeoutDelta.copy(closeoutPosition).sub(closeoutStart);closeoutDelta.x*=handedness;
   camera.position.copy(closeoutCamera).add(closeoutDelta);
@@ -2213,7 +2291,7 @@ function updateSurfCamera(dt:number,snap=false){
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'&&!devFreeCam){
+ if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'&&cameraControl.value!==POV_CAMERA&&!devFreeCam){
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
@@ -2231,7 +2309,7 @@ function updateSurfCamera(dt:number,snap=false){
  if(barrelCameraOverride){barrelCameraOverride=false;surfCamera.reset();gameCamera.reset();cameraReadout.dataset.preset=cameraControl.value;setCamera(cameraControl.value);snap=true;}
  const aerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
  const superFollow=!!aerial?.superAir&&isAirMovePhase(aerial.phase)&&!surfMotion?.reason&&!surferLab.wipeout.active;
- const autoSuperFollow=superFollow&&!isGameCameraPreset(cameraControl.value);
+ const autoSuperFollow=superFollow&&!isPlayerCameraView(cameraControl.value);
  if(autoSuperFollow){
   if(!superAirCameraActive){beforeSuperAirCamera=cameraControl.value;beforeSuperAirFollow=(document.getElementById('surfer-follow') as HTMLInputElement).checked;}
   // Only Super Air owns this temporary follow override.
@@ -2244,7 +2322,7 @@ function updateSurfCamera(dt:number,snap=false){
  }
  superAirCameraActive=autoSuperFollow;
  const flair=surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)?surfMotion.tailFlair:undefined;
- if(flair&&!flairCameraActive&&!isGameCameraPreset(cameraControl.value)){cameraControl.value='surf';(document.getElementById('surfer-follow') as HTMLInputElement).checked=true;surfCamera.reset();snap=true;}
+ if(flair&&!flairCameraActive&&!isPlayerCameraView(cameraControl.value)){cameraControl.value='surf';(document.getElementById('surfer-follow') as HTMLInputElement).checked=true;surfCamera.reset();snap=true;}
  flairCameraActive=!!flair;
  if(!usesSurfCamera()||!surferLab.enabled)return;
  if(!(document.getElementById('surfer-follow') as HTMLInputElement).checked){cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();return;}
@@ -2266,7 +2344,7 @@ function updateSurfCamera(dt:number,snap=false){
  // Big airs: lens punch off the lip, a camera that trails the rise (air-drama.ts).
  const dramaAir=bigAirDrama();
  const airFov=dramaAir&&!reducedMotion.matches?AIR_PUNCH_DEGREES*airPunch(dramaAir.flightTime):0;
- if(!isGameCameraPreset(cameraControl.value)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush)+airFov;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
+ if(!isPlayerCameraView(cameraControl.value)){const fov=(input.giantBarrel?68:48)+(reducedMotion.matches?0:6*entryRush)+airFov;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}}
  input.height=rideWave.height;input.speed=surfMotion?.speed??6;input.course=surfMotion?.course??0;
  input.line=surfMotion?.u??labValue('surfer-line');input.yawRate=surfMotion?.yawRate??0;input.pressure=surfMotion?.pressure??0;
  input.power=surfMotion&&isDynamic(surfMotion)?surfMotion.power:0;
@@ -2296,6 +2374,28 @@ function updateSurfCamera(dt:number,snap=false){
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-freeWidth)/2,(innerHeight-freeHeight)/2,innerWidth,innerHeight);
  input.aspect=freeWidth/freeHeight;
  input.fov=2*Math.atan(Math.tan(camera.fov*Math.PI/360)*freeHeight/innerHeight)*180/Math.PI;
+ if(cameraControl.value===POV_CAMERA){
+  // The surfer's own eyes at the head joint. The gaze follows the line of travel
+  // and eyes the face down the line (the exit in the tube), as surfers do.
+  surferLab.povFrame(povHead,povBoard,povNose,povDeck);
+  const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,entryPhase=surfMotion?.takeoff?.phase;
+  const paddling=entryPhase==='paddling'||entryPhase==='missed';
+  povGlance.copy(input.ahead);povGlance.x*=handedness;
+  // Eased like the gaze so the lens never jumps on entering or leaving the tube.
+  povTube+=((m?.barrel.inside&&!m.reason?1:0)-povTube)*(1-Math.exp(-dt/.35));
+  povRig.update({head:povHead,anchor:povBoard,board:povNose,deck:povDeck,speed:surfMotion?.speed??0,takeoff:!!entryPhase&&entryPhase!=='riding',airborne:!!input.airborne,wipeout:surferLab.wipeout.active||!!surfMotion?.reason,
+   tube:m?.barrel.inside&&!m.reason?1:0,exit:povExit.set(handedness,0,0),glance:povGlance,glanceWeight:paddling?.45:.3,aspect:input.aspect,reducedMotion:reducedMotion.matches},dt,snap);
+  camera.position.copy(povRig.position);orbit.target.copy(povRig.target);
+  camera.near=POV_NEAR;
+  // The lower field of vision: shift the lens down so the board under the feet shows.
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-freeWidth)/2,(innerHeight-freeHeight)/2+povEyeLine(povTube)*freeHeight,innerWidth,innerHeight);
+  camera.fov=2*Math.atan(Math.tan((povRig.fov+airFov*.5)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
+  camera.updateProjectionMatrix();camera.up.copy(povRig.up);camera.lookAt(orbit.target);
+  povActive=true;
+  cameraReadout.textContent=POV_LABEL;
+  Object.assign(cameraReadout.dataset,{preset:POV_CAMERA,distance:'0',airborne:String(input.airborne)});
+  return;
+ }
  const preset=isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
  if(preset){
   const shoreX=p.x+24;
@@ -2528,10 +2628,10 @@ function updateDroneFollow(){
  droneAnchorX=x;droneAnchorZ=state.z;
 }
 function setCamera(name:string){
- surfCamera.reset();gameCamera.reset();camera.clearViewOffset();
- if(!isGameCameraPreset(name)){camera.fov=['surf','planning','coastal'].includes(name)?48:44;camera.updateProjectionMatrix();}
+ surfCamera.reset();gameCamera.reset();povRig.reset();camera.clearViewOffset();
+ if(!isPlayerCameraView(name)){camera.fov=['surf','planning','coastal'].includes(name)?48:44;camera.updateProjectionMatrix();}
  scene.fog=name==='underwater'?new THREE.FogExp2(settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,.058):null;
- if(name==='surf'||name==='planning'||name==='coastal'||isGameCameraPreset(name)){(document.getElementById('surfer-follow') as HTMLInputElement).checked=true;updateSurfCamera(0,true);return;}
+ if(name==='surf'||name==='planning'||name==='coastal'||isPlayerCameraView(name)){(document.getElementById('surfer-follow') as HTMLInputElement).checked=true;updateSurfCamera(0,true);return;}
  const state=waveLifecycle(time,settings),pocket=peelPosition(state.peelTime,settings);
  const presets:Record<string,number[]>={overview:[70,25,72,0,1,0],beach:[7,4,84,0,1,-12],section:[45,4,12,-8,2,4],above:[5,108,9,0,0,0]};
  if(settings.profile){const centerX=Math.max(20,Math.min(settings.profile.length,pocket)),centerZ=breakEnvironment.worldZ(centerX,reefLine(settings.profile.id,centerX));
@@ -2599,7 +2699,7 @@ function togglePause(showMenu=false){frameClock.reset();paused=!paused;document.
 const sfxMixer=createSfxMixer();
 const sfxMixerButton=document.createElement('button');sfxMixerButton.id='sfx-mixer-open';sfxMixerButton.className='sfx-mixer-launch';sfxMixerButton.textContent='SFX mixer · individual volumes';sfxMixerButton.onclick=()=>{clearRideKeys();void sfxMixer.open();};rideControls.append(sfxMixerButton);
 if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButton.remove();});
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}});
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode});
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -2619,7 +2719,7 @@ document.getElementById('pause')!.addEventListener('click',()=>paused?togglePaus
 window.addEventListener('keydown',e=>{if((e.target as HTMLElement).matches('input,select,button'))return;if(!e.repeat&&(e.code==='Space'||e.code==='Escape')){e.preventDefault();if(paused)togglePause();else openPauseMenu();}if(!e.repeat&&e.code==='KeyR'){e.preventDefault();if(surfMotion||isFreeSurf||isTourMode)catchNextWave();else reset();}});
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 const requestedCamera=new URLSearchParams(location.search).get('camera');
-cameraControl.value=requestedCamera==='open-ocean'?'open-ocean':isGameCameraPreset(requestedCamera)?requestedCamera:new URLSearchParams(location.search).get('camera')==='legacy'?'overview':new URLSearchParams(location.search).get('camera')==='planning'?'planning':new URLSearchParams(location.search).get('camera')==='coastal'?'coastal':'surf';
+cameraControl.value=requestedCamera==='open-ocean'?'open-ocean':isPlayerCameraView(requestedCamera)?requestedCamera:new URLSearchParams(location.search).get('camera')==='legacy'?'overview':new URLSearchParams(location.search).get('camera')==='planning'?'planning':new URLSearchParams(location.search).get('camera')==='coastal'?'coastal':'surf';
 setCamera('overview');updateWave();
 if(v4Requested||new URLSearchParams(location.search).get('surfer')==='imported')previewSurfer(true);
 if(requestedCamera==='open-ocean')setCamera('open-ocean');
@@ -2787,10 +2887,13 @@ function frame(now:number){
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
  updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);
+ if(!povActive&&camera.near!==.1){camera.near=.1;camera.updateProjectionMatrix();}
  // Candid, non-perfect framing on every camera (off with reduced motion).
  if(!reducedMotion.matches&&cameraShakeOn){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
   // The blowout's blast rattles the lens.
   if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
+ const natureStart=performance.now();updateNature(gameDt,impactDt); // visuals on game time (slow motion), sound on wall time
+ profiler.record('Nature mode',performance.now()-natureStart);
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
  heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing);
@@ -2854,6 +2957,9 @@ function frame(now:number){
  if(!scene.fog)scene.fog=weatherFog;
  concealed.forEach(o=>o.visible=false);if(islandFinish)scene.fog=null;
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
+ // POV: the lens sits inside the head; hide it and the body against the eyes for this
+ // frame's passes only (replays capture bone scale after rendering, so it is restored below).
+ surferLab.setFirstPerson(povActive);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
  lighting.realSea.value=clearwater.model==='c'?1:0; // water model C: photographic whitewater and sea
@@ -2883,7 +2989,7 @@ function frame(now:number){
    !!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,
    (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
- }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;}
+ }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;if(povActive)surferLab.setFirstPerson(false);}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}
  const closeoutDiagnostic=document.getElementById('closeout-inspector-status');
  if(closeoutDiagnostic){setText(closeoutDiagnostic,`${waveCloseout.phase} · ${waveCloseout.age.toFixed(1)}s · ${surfMotion?.takeoff?.phase??'ride'} · ${surfMotion?.takeoff?.zoneId??''}`);Object.assign(closeoutDiagnostic.dataset,{riderX:String(surferLab.position.x),riderY:String(surferLab.position.y),riderZ:String(surferLab.position.z),cameraDistance:String(camera.position.distanceTo(orbit.target)),strokeTime:String(surfMotion?.takeoff?.strokeTime??0)});}
@@ -2918,7 +3024,7 @@ function frame(now:number){
  setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
  if(now-profileStamp>500&&diagnostics.open){
   profileStamp=now;
-  setText(profileElement,['Frame interval','Active frame interval','Update total','Particles','Ocean + normals','Wave shape','Wave normals','Character transfer','Water B submit','Distant ocean submit','Depth submit','Color submit'].map(name=>{const s=profiler.summary(name);return `${name}: ${s.mean.toFixed(1)} ms / p95 ${s.p95.toFixed(1)}`;}).join('\n')+`\nDraw calls: ${renderer.info.render.calls}\nTriangles: ${renderer.info.render.triangles.toLocaleString()}\nGeometries: ${renderer.info.memory.geometries} · textures: ${renderer.info.memory.textures}\nReef inventory: ${breakEnvironment.stats.triangles.toLocaleString()} triangles / ${breakEnvironment.stats.drawCalls} batches\nSurfer spray: ${surferLab.wakeMetrics.visibleDrops} active / ${surferLab.wakeMetrics.capacity} pooled · ${surferLab.wakeMetrics.drawCalls} wake draws\nDPR: ${renderer.getPixelRatio()} · ${paused?'paused':'running'}`);
+  setText(profileElement,['Frame interval','Active frame interval','Update total','Particles','Ocean + normals','Wave shape','Wave normals','Nature mode','Character transfer','Water B submit','Distant ocean submit','Depth submit','Color submit'].map(name=>{const s=profiler.summary(name);return `${name}: ${s.mean.toFixed(1)} ms / p95 ${s.p95.toFixed(1)}`;}).join('\n')+`\nDraw calls: ${renderer.info.render.calls}\nTriangles: ${renderer.info.render.triangles.toLocaleString()}\nGeometries: ${renderer.info.memory.geometries} · textures: ${renderer.info.memory.textures}\nReef inventory: ${breakEnvironment.stats.triangles.toLocaleString()} triangles / ${breakEnvironment.stats.drawCalls} batches\nSurfer spray: ${surferLab.wakeMetrics.visibleDrops} active / ${surferLab.wakeMetrics.capacity} pooled · ${surferLab.wakeMetrics.drawCalls} wake draws\nDPR: ${renderer.getPixelRatio()} · ${paused?'paused':'running'}`);
  }
 }
 raf=requestAnimationFrame(frame);

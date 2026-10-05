@@ -53,6 +53,32 @@ ${weatherSkyGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
+// Broken whitewater up close is never a blanket: marbled sheets of foam torn
+// into patches, clear water showing through the gaps, threads of lace across
+// them. Fresh foam by the curl is nearly whole with shadowed folds; older foam
+// thins and tears. q: wave-attached metres; fresh 0..1; px: metres per pixel.
+// Returns (foam opacity, thickness for shading).
+vec2 organicFoam(vec2 q,float fresh,float px,float t){
+ vec2 w=vec2(fbm(q*.19+vec2(3.7,t*.05)),fbm(q*.19+vec2(-5.1,-t*.04)))-.5;
+ vec2 p=q+w*1.7; // a little domain warp: ragged islands, not round blobs or long veins
+ // Each scale fades out before it is smaller than a couple of pixels (no shimmer).
+ float mid=1.-smoothstep(.4,1.4,px),far=smoothstep(.6,2.2,px);
+ float fine=1.-smoothstep(.02,.09,px),finest=1.-smoothstep(.008,.035,px);
+ // Bubble clusters: the grain of real foam, inside the sheets and along their edges.
+ float grain=.5+(noise(p*6.3+t*.2)-.5)*fine*.65+(noise(p*15.7-t*.3)-.5)*finest*.35;
+ float sheet=(fbm(p*.26)*.64+mix(.5,fbm(p*.85+11.),mid)*.36-.5)/.075+(grain-.5)*2.6;
+ float level=mix(.25,-.65,fresh),soft=mix(.22,1.4,1.-fine);
+ float body=smoothstep(level-soft,level+soft,sheet);
+ float thick=smoothstep(level,level+1.7,sheet)*(.72+.28*mix(.5,fbm(p*1.9-3.),mid));
+ // Lace: a fine, broken network of bubbles around the islands, bridging the holes.
+ float r1=1.-abs(noise(p*3.3+17.)*2.-1.),r2=1.-abs(noise(p*7.1-4.)*2.-1.);
+ float breakup=smoothstep(.3,.72,noise(p*4.6+2.)+(grain-.5)*.8);
+ float threads=(smoothstep(.91,.985,r1)*.8*fine+smoothstep(.92,.99,r2)*.5*finest)*breakup*(.5+grain);
+ float nearIsland=smoothstep(level-2.2,level-soft*.5,sheet);
+ float foam=max(body*(.58+.42*thick)*(1.-.3*fine*(1.-grain)),threads*nearIsland*.8);
+ foam=mix(foam,mix(.5,.8,fresh),far); // far away it averages to a softened sheet
+ return vec2(foam,mix(thick*(.8+.4*(grain-.5)*fine),.6,far));
+}
 // Visible sun or moon, its glow, a warm band along the horizon beneath it and,
 // at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
 // Water sets this: a reflected disc on calm distant water reads as a second
@@ -200,6 +226,18 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    if(surfaceStyle>2.5){
     foam*=1.-barrelZones.x*.92;
     foam=max(foam,barrelZones.y*(.92+.08*cells));
+   }
+   // Fully broken water (and the barrel's broken body) breaks into organic
+   // foam: patches and lace with water between, never a flat white coat. It
+   // only removes foam, so untouched water never gains any.
+   float brokenness=max(smoothstep(.6,.95,coverage),surfaceStyle>2.5?barrelZones.y:0.);
+   if(brokenness>.001){
+    float behind=vFlow.z>.5?lipState.x-vFlow.x:30.;
+    float fresh=1.-smoothstep(3.,28.,behind);
+    vec2 oq=vFlow.z>.5?vec2(vFlow.x,vFlow.y*60.):waterWorld.xz;
+    vec2 organic=organicFoam(oq,fresh,length(fwidth(waterWorld)),waveTime);
+    foam=mix(foam,min(foam,organic.x),brokenness);
+    cells=mix(cells,organic.y,brokenness);
    }
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
    diffuseColor.rgb=mix(depthColor,vec3(.83,.91,.87),foam);
@@ -427,6 +465,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment)addClearwaterOptics(shader,experiment);
   if(experiment&&distant)addOpenOcean(shader,distant);
  };
- material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v3':experiment?'water-clearwater-sediment-v7':'water-five-sediment-v4';
+ material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v4':experiment?'water-clearwater-sediment-v8':'water-five-sediment-v5';
  return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
 }

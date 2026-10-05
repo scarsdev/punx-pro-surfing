@@ -1,5 +1,6 @@
 import {Vector3} from 'three';
 import type {SurfCameraInput} from './surf-camera';
+import {POV_CAMERA,POV_LABEL} from './pov-camera';
 
 export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
@@ -23,7 +24,9 @@ export const KELLY_APEX_PAN=.45,KELLY_APEX_SWING_X=-3.8,KELLY_APEX_SWING_Z=5.6,K
 export const KELLY_EASE_IN=.55,KELLY_EASE_OUT=.8,KELLY_REFRAME=3.2;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
-export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS] as const;
+export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL}] as const;
+/** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
+export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||value===POV_CAMERA;
 export interface GameCameraInput extends SurfCameraInput {
  /** Fixed world geography and a sampled flat-water shoulder, before mirroring. */
  shore:Vector3;shoulder:Vector3;time:number;

@@ -1,3 +1,4 @@
+import {ensurePovClip,povClipRadius,POV_CLIP_RADIUS} from './pov-body-clip';
 import {TAKEOFF_DURATION,takeoffApexGap} from './surf-takeoff';
 import {travellingBoardForward} from './surf-travelling-line';
 import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
@@ -170,7 +171,8 @@ export function createSurferLab(nativeModelUrl?:string){
  let stance:SurferStance='natural',handedness=1,lastStanceSign=0;
  let human:ReturnType<typeof createHumanoidPopup>|undefined;
  let nativeBody:ReturnType<typeof attachNativeSurfer>|undefined;
- let nativeAppearance=true;
+ let nativeAppearance=true,nativeHead:T.Object3D|undefined;
+ const povMaterials:T.Material[]=[];let povMaterialsFor=-1;
  let nativeLoad:'idle'|'loading'|'ready'|'failed'='idle';
  let humanRide:ReturnType<typeof createHumanoidRide>|undefined;
  let armDragPose:ReturnType<typeof createSurfArmDrag>|undefined;
@@ -467,6 +469,31 @@ export function createSurferLab(nativeModelUrl?:string){
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
   resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
   get boardOrientation(){return boardGroup.quaternion;},
+  /** Surfer POV (world space): the head joint, the board's position, nose and deck normal. */
+  povFrame(head:T.Vector3,board:T.Vector3,nose:T.Vector3,deck:T.Vector3){
+   boardGroup.updateWorldMatrix(true,false);board.setFromMatrixPosition(boardGroup.matrixWorld);
+   nose.set(1,0,0).transformDirection(boardGroup.matrixWorld);deck.set(0,1,0).transformDirection(boardGroup.matrixWorld);
+   const bone=human?.root.visible?human.rests.get('Head')?.bone:undefined;
+   if(bone){bone.updateWorldMatrix(true,false);head.setFromMatrixPosition(bone.matrixWorld);}
+   else head.copy(board).addScaledVector(deck,1.55);
+   return !!bone;
+  },
+  /** Surfer POV, for this frame's passes only: collapse the head (the camera sits
+   * inside it) and stop drawing any of the body right up against the eyes. */
+  setFirstPerson(on:boolean){
+   const scale=on?1e-3:1;
+   human?.rests.get('Head')?.bone.scale.setScalar(scale);
+   if(nativeBody){nativeHead??=nativeBody.native.getObjectByName('Head');nativeHead?.scale.setScalar(scale);}
+   povClipRadius.value=on?POV_CLIP_RADIUS:0;
+   if(on&&human){
+    if(povMaterials.length===0||povMaterialsFor!==human.root.children.length+(nativeBody?1:0)){
+     povMaterials.length=0;povMaterialsFor=human.root.children.length+(nativeBody?1:0);
+     const add=(o:T.Object3D)=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(!povMaterials.includes(m))povMaterials.push(m);};
+     human.root.traverse(add);nativeBody?.native.traverse(add);
+    }
+    for(const m of povMaterials)ensurePovClip(m);
+   }
+  },
   get finishActor(){return human?.root;},
   get aerialLaunchTilt(){return authoredTilt.toArray() as [number,number,number,number];},
   /** World position of the camera, so a covered board never shows its base to it. */

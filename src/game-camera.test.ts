@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_PRESETS,handheldSway,isGameCameraPreset,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,handheldSway,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
  return {rider:new Vector3(40,2,50),crest:new Vector3(43,5,45),ahead:new Vector3(48,3,49),height:4,speed:12,course:0,airHeight:0,handedness:h,aspect,fov:48,shore:new Vector3(64,5,250),shoulder:new Vector3(54,.1,63),time:20};
@@ -163,4 +164,10 @@ test('Kelly follow eases into the apex view: no whip when the bottom-turn signal
   if(prev)maxRate=Math.max(maxRate,Math.acos(Math.min(1,d.dot(prev)))/dt*180/Math.PI);prev=d;
  }
  assert(maxRate<60,`camera turned at ${maxRate.toFixed(0)} deg/s`);
+});
+test('the surfer POV is offered with the views, without joining the framed third-person rigs',()=>{
+ assert.ok(GAME_CAMERA_OPTIONS.some(o=>o.value===POV_CAMERA));
+ assert.ok(!GAME_CAMERA_PRESETS.some(p=>(p.value as string)===POV_CAMERA));
+ assert.ok(isPlayerCameraView(POV_CAMERA)&&GAME_CAMERA_PRESETS.every(p=>isPlayerCameraView(p.value)));
+ assert.ok(!isPlayerCameraView('surf')&&!isPlayerCameraView('overview'));
 });
