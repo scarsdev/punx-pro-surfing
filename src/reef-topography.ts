@@ -173,7 +173,7 @@ function sampleRefinedReef(id:'teahupoo'|'desert-point',x:number,v:number,length
   // flat: keep a few metres of water there so the set can draw the takeoff
   // well below sea level without baring the reef (reef-draw.ts). The shallow
   // platform resumes up the reef and down the line, where the barrel runs.
-  const takeoff=smooth(-130,-80,x)*(1-smooth(20,60,x))*(1-smooth(40,64,across));
+  const takeoff=smooth(-130,-80,x)*(1-smooth(55,100,x))*(1-smooth(40,64,across));
   depth=Math.max(depth,mix(depth,3.6+.4*n,takeoff));
  }else{
   // Long tapering fringing reef; grower pinches against the point, no invented

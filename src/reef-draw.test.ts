@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createBreakProfile,type BreakId} from './break-profile';
-import {defaults,ridingDefaults,peelPosition,sampleTravellingWave,travellingForewaterDraw,travellingWaveColumn,waveLifecycle} from './wave';
-import {REEF_DRAW,REEF_DRAW_FILM,REEF_DRAW_TAKEOFF_REACH,REEF_SURGE,reefDrawStrength,reefSeabedHeight,reefTakeoffX} from './reef-draw';
+import {BREAK_ORIGIN,createBreakProfile,type BreakId} from './break-profile';
+import {defaults,ridingDefaults,oceanSwell,peelPosition,sampleTravellingWave,travellingForewaterDraw,travellingWaveColumn,waveLifecycle} from './wave';
+import {REEF_DRAW,REEF_DRAW_FILM,REEF_SURGE,reefSeabedHeight} from './reef-draw';
 
 const settings=(id:BreakId,seed=2)=>({...ridingDefaults,profile:createBreakProfile(id,seed)});
 /** A moment and crest position where the section is standing up in the pocket. */
@@ -25,11 +25,41 @@ test('the heavy reef list follows the user order, with Pipeline and Cloudbreak j
  assert.ok(REEF_DRAW.pipeline>=.9&&REEF_DRAW.cloudbreak>=.9);
  for(const id of ['nias','skeleton-bay','hts','temae'] as const)assert.ok(REEF_DRAW[id]>.5&&REEF_DRAW[id]<REEF_DRAW.cloudbreak,id);
  for(const id of ['snapper','macaronis','g-land'] as const)assert.ok(REEF_DRAW[id]>0&&REEF_DRAW[id]<.4,id);
- // Only the main takeoff draws: full at the peak drop-off, gone within 40 m down the line.
- for(const id of ['teahupoo','pipeline','snapper'] as const){
-  const p=createBreakProfile(id,1),x=reefTakeoffX(p);
-  assert.equal(reefDrawStrength(p,x),REEF_DRAW[id]);assert.equal(reefDrawStrength(p,x-30),REEF_DRAW[id]);
-  assert.equal(reefDrawStrength(p,x+REEF_DRAW_TAKEOFF_REACH),0);assert.ok(REEF_DRAW_TAKEOFF_REACH<=40);
+});
+
+test('the draw is a moment at the takeoff: off in deep water, full as the set reaches the lineup, gone a few seconds later',()=>{
+ for(const id of ['teahupoo','pipeline','cloudbreak'] as const){
+  const s=settings(id),share=(t:number)=>travellingWaveColumn(BREAK_ORIGIN+40,t,s).column.drawShare;
+  const on=[...Array(100)].map((_,i)=>share(i*.15)).filter(v=>v>.05).length*.15;
+  assert.equal(share(0),0,`${id}: deep water never draws`);
+  assert.ok(Math.max(...[...Array(100)].map((_,i)=>share(i*.15)))>.9*REEF_DRAW[id],`${id}: reaches full draw`);
+  assert.ok(on>4&&on<12,`${id}: draws for ${on.toFixed(1)} s`);
+  assert.equal(share(14),0,`${id}: over a few seconds after the takeoff`);
+ }
+});
+
+test('the drained trough is one even drop along the unbroken wave, not lumps',()=>{
+ for(const id of ['teahupoo','pipeline','cloudbreak'] as const){
+  const s=settings(id),v=s.waveSpeed/3.6;
+  for(const t of [(48-14)/v,(48-6)/v]){
+   const peel=peelPosition(waveLifecycle(t,s).peelTime,s);
+   // Ahead of the peel and its throwing pocket: the unbroken wave down the line.
+   const trough=[...Array(12)].map((_,i)=>sampleTravellingWave(peel+20+i*10,1/7,t,s)[1]);
+   assert.ok(trough.slice(0,6).every(y=>y<-.5),`${id}: drained along the line (${trough.map(y=>y.toFixed(2)).join(' ')})`);
+   for(let i=1;i<trough.length;i++)assert.ok(Math.abs(trough[i]-trough[i-1])<.3,`${id} t=${t.toFixed(1)}: ${trough[i-1].toFixed(2)} → ${trough[i].toFixed(2)} over 10 m`);
+  }
+ }
+});
+
+test('the drained forewater only ever falls toward the face: no ridge before the drop',()=>{
+ for(const id of ['teahupoo','pipeline'] as const){
+  const {s,time,x}=pocket(id);let previous=Infinity;
+  // The open-sea slope down to the basin (the authored trough keeps its small dip).
+  for(let j=0;j<=150;j++){
+   // Measured without the open sea's own small swell (oceanSwell), which rides over everything.
+   const p=sampleTravellingWave(x,j/1400,time,s),y=p[1]-oceanSwell(x,p[2],time)*.5;
+   assert.ok(y<=previous+.04,`${id}: rises ${(y-previous).toFixed(3)} m at u=${(j/1400).toFixed(3)}`);previous=Math.min(previous,y);
+  }
  }
 });
 
@@ -70,7 +100,7 @@ test('there is always water over the reef: the drained surface never comes withi
  for(const id of ['teahupoo','snapper','pipeline','cloudbreak','hts'] as const){
   const s=settings(id),v=s.waveSpeed/3.6;
   for(let t=(48-36)/v;t<(48+5)/v;t+=.25)for(const dx of [-30,-10,0,10,25]){
-   const x=reefTakeoffX(s.profile!)+dx,c=travellingWaveColumn(x,t,s);
+   const x=BREAK_ORIGIN+dx,c=travellingWaveColumn(x,t,s);
    if(!(c.column.drawDepth>0))continue;
    for(let j=0;j<=40;j++){
     const p=sampleTravellingWave(x,j/40*1.4/7,t,s),bed=reefSeabedHeight(s.profile!,p[0],p[2]);

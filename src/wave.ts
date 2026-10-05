@@ -6,7 +6,7 @@ import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,t
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_DRAW_SCOOP,REEF_FOREWATER_REACH,reefDrawFormation,reefDrawSeabedCap,reefDrawOnset,reefDrawStrength,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_DRAW_SCOOP,REEF_FOREWATER_REACH,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
@@ -150,7 +150,7 @@ export function oceanSwell(x:number,z:number,time:number){
  * crest sample and then many points across it with sampleWaveAt, instead of
  * recomputing section lookups, barrel dimensions and lip timing per vertex.
  * sampleWave(x,u,...) === sampleWaveAt(waveColumn(x,...),u), bit for bit.
- * `reef` is the packet's reef draw-down onset (waveLifecycle().reef); shape
+ * `reef` is the packet's reef draw-down envelope (waveLifecycle().reef); shape
  * studies without a lifecycle see a fully drawn heavy reef. */
 export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=1){
   s=resolveSessionWaveSettings(s);const conditions=s.conditions;
@@ -163,7 +163,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=1
   // Air opportunities guide the rider; they must not reshape the barrel.
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
   const basePitch=localWavePitch(s,x);
-  const reefDraw=giant?0:reefDrawStrength(s.profile,x);
+  const reefDraw=giant?0:reefDrawStrength(s.profile);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
@@ -182,7 +182,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=1
   const h=s.height*(1+cue*.1)*endFade*(1-0.025*collapse);
   // Heavy reefs drain the water in front of the rising face: the trough sinks
   // below sea level and that water thickens the lip (reef-draw.ts).
-  const draw=reefDraw>0?reefDraw*reefDrawFormation(distance,reef,collapse):0;
+  const draw=reefDraw>0?reefDraw*reefDrawFormation(reef,collapse):0;
   const drawDepth=REEF_DRAW_DEPTH*h*draw,drawFloor=.08*h*collapse,foreReach=REEF_FOREWATER_REACH*smooth(0,.05,draw);
   // Compress the incoming face horizontally for a steeper wall, without
   // moving its crest or changing height. Fade out as barrel controls take over.
@@ -461,7 +461,7 @@ export function waveLifecycle(time:number,s:WaveSettings){
  // the existing landing position and travel speed, beginning the fold earlier.
  const breaking=smooth(-22,-5,travel);
  // The ledge drains as the swell runs onto it (see reef-draw.ts).
- const reef=reefDrawOnset(travel,timing);
+ const reef=reefDrawEnvelope(travel,timing);
  // Start peeling at the same build-zone position; its lateral rate remains
  // independent of the shoreward travel velocity.
  const peelTime=s.secret?time-s.secret.epoch:time-40/metresPerSecond-29/s.speed;

@@ -5,7 +5,7 @@
  * it and is drained out toward the wave, and that water ends up in a thicker,
  * heavier lip. Art-directed values, not a fluid solver.
  */
-import {BREAK_ORIGIN,type BreakId,type BreakProfile} from './break-profile';
+import type {BreakId,BreakProfile} from './break-profile';
 import {sampleReef} from './reef-topography';
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
 
@@ -16,13 +16,6 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  teahupoo:1,cloudbreak:.92,nias:.72,pipeline:.95,'skeleton-bay':.62,hts:.62,temae:.66,
  'desert-point':0,'g-land':.36,macaronis:.32,snapper:.34,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
 };
-/** The below-sea-level draw belongs to the main takeoff, where the set first
- * hits the ledge, for the few seconds before the drop (user notes): full up
- * the reef and at the peak drop-off, gone REEF_DRAW_TAKEOFF_REACH metres down
- * the line (within 40 m of every break's stand-up spot). */
-export const REEF_DRAW_TAKEOFF_REACH=30;
-/** The peak drop-off (surf-entry-zones 'peak'), where a set first hits the reef. */
-export const reefTakeoffX=(profile:BreakProfile)=>BREAK_ORIGIN+Math.min(.2,Math.max(0,profile.start))*profile.length;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;
@@ -31,43 +24,38 @@ export const REEF_DRAW_DEPTH=.42;
  * "step" in the Teahupoʻo references — while the riding line and the lip above
  * it keep their authored shape. */
 export const REEF_DRAW_SCOOP=.3;
-/** Forewater shape, in metres ahead of the trough (cross-section units).
- * Sea level holds beyond BROW, a brow rolls down to BASIN, and the drained
- * basin in front of the face is level — the flat dark trough at the base in
- * the references, where bottom turns keep their usual flat water. */
-export const REEF_DRAW_BROW=15.5;
+/** Forewater shape, in metres ahead of the trough (cross-section units): one
+ * clean, nearly linear slope from the open sea (beyond SLOPE) down to a level
+ * basin in front of the face (within BASIN) — the flat dark trough at the base
+ * in the references, where bottom turns keep their usual flat water. The slope
+ * leaves the open sea at full grade, so the sheet never rises before it drops. */
+export const REEF_DRAW_SLOPE=34;
 export const REEF_DRAW_BASIN=6;
 /** Extra flat forewater (cross-section metres) the wave sheet carries while a
- * reef draws, so the drained brow sits well inside the sheet and the coarse
+ * reef draws, so the drained slope sits well inside the sheet and the coarse
  * surrounding sea can be lowered under it without denting the open sea. */
-export const REEF_FOREWATER_REACH=16;
-/** Along the crest, a section starts sucking this far ahead of the peel
- * (metres): the wall down the line drains while it stands up, well before its
- * lip pitches, and is fully drained once its lip starts to throw. */
-export const REEF_DRAW_LEAD=90;
-export const REEF_DRAW_FULL=-16;
-/** Packet travel (constant-speed clock, see waveLifecycle) over which the
- * swell runs onto the ledge and the draw-down develops: deep water never
- * draws, and it is fully drained by the slowest point of the hesitation. */
-export const REEF_DRAW_ONSET={from:-36,to:-16};
+export const REEF_FOREWATER_REACH=24;
+/** The draw-down is a moment in time, not a place on the reef (user notes):
+ * the whole wave line draws off evenly as the set reaches the ledge, holds
+ * through the takeoff and is gone a few seconds later — by the time the rider
+ * is ~40 m down the line. In packet travel (constant-speed clock, waveLifecycle). */
+export const REEF_DRAW_ONSET={from:-36,to:-16},REEF_DRAW_RELEASE={from:2,to:22};
 /** Where the lineup meets the set (packet travel, metres). Teahupoʻo's paddler
  * sits deep in the slab and meets the face as the lip pitches; elsewhere the
  * face reaches the lineup ~10 m of travel earlier, while the set is still
- * standing up. Onset and hesitation shift with it so a waiting paddler at
- * every heavy reef is drained just as the face arrives. */
+ * standing up. The envelope and the hesitation shift with it. */
 export function reefDrawTiming(profile:BreakProfile|undefined){return profile?.id==='teahupoo'?0:-10;}
-export function reefDrawOnset(travel:number,timing=0){return smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel);}
+export function reefDrawEnvelope(travel:number,timing=0){
+ return smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel)*(1-smooth(REEF_DRAW_RELEASE.from+timing,REEF_DRAW_RELEASE.to+timing,travel));
+}
 /** Seaward drain under a fully drawn trough, m/s at the heaviest reef. */
 export const REEF_DRAIN_SPEED=1.8;
 /** Extra lip thickness carried by the drained water at the heaviest reef. */
 export const REEF_DRAW_LIP=.6;
 
-/** Draw strength of a break, or at crest position x when given (takeoff only). */
-export function reefDrawStrength(profile:BreakProfile|undefined,x?:number){
- if(!profile)return 0;
- const base=REEF_DRAW[profile.id]??0;
- if(base<=0||x===undefined)return base;
- return base*(1-smooth(0,REEF_DRAW_TAKEOFF_REACH,x-reefTakeoffX(profile)));
+/** Draw strength of a break: the same all along its wave line. */
+export function reefDrawStrength(profile:BreakProfile|undefined){
+ return profile?REEF_DRAW[profile.id]??0:0;
 }
 
 /** Travel warp for the shoreward packet, keyed to the linear travel clock
@@ -84,19 +72,19 @@ export function reefSurge(travel:number,strength:number,timing=0){
  return amplitude*strength*bump;
 }
 
-/** How developed the draw-down is in one crest column: zero far down the
- * unbroken shoulder, building as the peel approaches, full in the throwing
- * pocket and gone once the section has collapsed into whitewater. `onset`
- * (reefDrawOnset) is packet-wide, so deep-water swell never draws. */
-export function reefDrawFormation(distance:number,onset:number,collapse:number){
- return onset*smooth(-REEF_DRAW_LEAD,REEF_DRAW_FULL,distance)*(1-collapse);
+/** How developed the draw-down is in one crest column: the packet-wide
+ * envelope (reefDrawEnvelope), even along the unbroken wave, and gone where
+ * the section has collapsed into whitewater. */
+export function reefDrawFormation(envelope:number,collapse:number){
+ return envelope*(1-collapse);
 }
 
 /** Forewater share of the draw (u < 1/7) at `ahead` metres in front of the
- * trough: level sea, a brow rolling down to the drained level, then a level
- * basin to the trough. */
+ * trough: level sea beyond the slope, a clean slope down (at full grade where
+ * it leaves the open sea, easing into the basin), then a level basin. */
 export function reefForewaterDraw(ahead:number){
- return 1-smooth(REEF_DRAW_BASIN,REEF_DRAW_BROW,ahead);
+ const t=Math.max(0,Math.min(1,(ahead-REEF_DRAW_BASIN)/(REEF_DRAW_SLOPE-REEF_DRAW_BASIN)));
+ return 1-t*t;
 }
 
 /** Water always left over the reef at the deepest draw (m): the reef draws
@@ -119,11 +107,11 @@ function seabed(profile:BreakProfile,x:number,z:number){
 /** Seabed height (m, negative below sea level) at wave-space x,z. */
 export const reefSeabedHeight=(profile:BreakProfile,x:number,z:number)=>seabed(profile,x,z);
 /** Largest world-space draw depth the reef allows in one crest column, from
- * the water over the drained basin and brow (troughZ + ahead·zScale is the
+ * the water over the drained basin and slope (troughZ + ahead·zScale is the
  * world Z of a forewater point `ahead` metres in front of the trough). Taken
- * across neighbouring columns too, so the drained trough stays even along
- * the line instead of following every bump in the reef. */
-const CAP_AHEAD=[0,3,6,9.5,13],CAP_DX=[-8,0,8];
+ * over a window along the crest, so the reef's bumps never print into
+ * the drained trough, which stays one even drop along the wave. */
+const CAP_AHEAD=[0,3,6,12,18,24],CAP_DX=[-16,-8,0,8,16];
 // Contact queries sample many u at one crest x and time: a small ring of
 // preallocated slots reuses those without allocating in the frame loop.
 const capMemo=Array.from({length:16},()=>({profile:undefined as BreakProfile|undefined,x:NaN,z:NaN,scale:NaN,cap:0}));
