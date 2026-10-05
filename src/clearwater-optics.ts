@@ -181,10 +181,21 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   albedo=mix(vec3(.55,.66,.63),vec3(.24,.31,.30),grout);
  }else if(reefBottom.x>1.5){
   // Living coral reef (cwCoralBed) with pale sand pockets between the colonies;
-  // keep the location's broad bottom variation from the reef map.
-  float relief;vec3 reef=cwCoralBed(hit.xz,relief);h=relief;
-  float pocket=smoothstep(.70,.82,fbm(hit.xz*.11+3.))*(1.-smoothstep(.45,.6,relief));
-  float sandRelief;vec3 pocketSand=cwSandBed(hit.xz,sandRelief);
+  // keep the location's broad bottom variation from the reef map. Each break has
+  // its own reef (reefCoral, seabed-coral.ts): its own pattern, how much sand,
+  // basalt lava rock under Oahu's coral, bleached dead coral on Nias's platform.
+  vec2 rq=hit.xz+reefCoral.x*vec2(37.,-23.);
+  float relief;vec3 reef=cwCoralBed(rq,relief);h=relief;
+  if(reefCoral.z>0.){
+   float lavaRelief;vec3 lava=cwRockBed(rq,lavaRelief)*vec3(.82,.88,.92);
+   // Lava ledges with coral between them: about 70% lava at Pipeline, half at Sunset.
+   float lavaShare=smoothstep(.52,.68,fbm(rq*.06+2.)+(reefCoral.z-.5)*.5);
+   reef=mix(reef,lava,lavaShare);h=mix(h,lavaRelief,lavaShare);
+  }
+  if(reefCoral.w>0.)reef=mix(reef,vec3(dot(reef,vec3(.3,.55,.15)))*vec3(1.1,1.,.84)*1.2,reefCoral.w*.7);
+  float pocketLo=.70+.12*(1.-reefCoral.y);
+  float pocket=smoothstep(pocketLo,pocketLo+.12,fbm(rq*.11+3.))*(1.-smoothstep(.45,.6,relief));
+  float sandRelief;vec3 pocketSand=cwSandBed(rq,sandRelief);
   albedo=mix(reef*(.88+.24*broad),pocketSand,pocket*.75);h=mix(h,sandRelief,pocket*.75);
   albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
  }else if(reefBottom.x>.5&&reefBottom.x<.85){

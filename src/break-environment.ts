@@ -1,3 +1,4 @@
+import {seabedCoral} from './seabed-coral';
 import {INITIAL_BREAKS,isInitialBreak} from './initial-breaks';
 import {createInitialBreakScenery} from './initial-break-scenery';
 import {COAST_PHOTOS} from './photographic-coast-profile';
@@ -245,6 +246,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);
   uniforms.reefSandColor.value.fromArray(seabedSandColor(next));
+  uniforms.reefCoral.value.fromArray(seabedCoral(next));
   uniforms.reefSediment.value=next==='skeleton-bay'?1:0;
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
@@ -256,7 +258,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
