@@ -406,22 +406,28 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     sedimentWater+=skyCloud*sandGlint*.28*weatherSun;
     opticalWater=mix(opticalWater,sedimentWater,reefSediment);
    }
-   // Snapper's Superbank: the wave stands up over sand pumped round the point from the Tweed and draws it
-   // up its face, so around the takeoff the face runs tea-brown and the light through the lip glows tan,
-   // in clouds that drift through the water; the sky's sheen stays over it (reefSand: x, z, reach, amount).
-   if(reefSand.w>.001){
-    float sandNear=1.-smoothstep(reefSand.z*.45,reefSand.z,length(vec2(waterWorld.x*reefShape.z,waterWorld.z)-reefSand.xy));
-    float sandRise=smoothstep(.25,2.2,waterWorld.y)*vFlow.z;
-    float sandSwirl=fbm(waterWorld.xz*.09+vec2(waveTime*.05,-waveTime*.035)+vFlow.y*2.);
-    float sandWisp=fbm(vec2(waterWorld.x*.32,waterWorld.y*.55+waterWorld.z*.2)+vec2(-waveTime*.12,waveTime*.07));
-    float sandLoad=sandNear*sandRise*smoothstep(.2,.68,sandSwirl*.6+sandWisp*.4+.28*sandRise)*reefSand.w;
-    if(sandLoad>.001){
-     float sandBack=.35+.65*max(dot(-toEye,skySun),0.);
-     float sandSheet=smoothstep(.24,.34,vFlow.y)*(1.-smoothstep(.64,.76,vFlow.y));
-     vec3 sandLit=mix(vec3(.1,.072,.03),vec3(.21,.155,.066),sandWisp)*(.6+.4*max(dot(worldNormal,skySun),0.))*(.55+.45*weatherSun);
-     sandLit+=vec3(.25,.18,.07)*sandSheet*sandBack*weatherSun;
-     vec3 sandy=mix(sandLit+opticalWater*vec3(.2,.4,.3),opticalWater,fresnel*.55);
-     opticalWater=mix(opticalWater,sandy,sandLoad*.9);
+   // Snapper's Superbank: as the wave stands up over the sand at the takeoff it draws it up into the bottom
+   // half of its face, from reefSand.y m behind the peak to reefSand.z m past it (reefSand.x: the takeoff
+   // along the line; w: how much): khaki water low down, thinning up the face into the clear turquoise,
+   // swirled in clouds and marbled with foam. The lip above stays clear.
+   if(reefSand.w>.001&&vFlow.z>.5){
+    float sandDx=vFlow.x-reefSand.x;
+    float sandAlong=smoothstep(-reefSand.y-3.,-reefSand.y+1.,sandDx)*(1.-smoothstep(reefSand.z-1.5,reefSand.z+2.,sandDx));
+    // (The face runs from the trough at .143 to the crown at .286 of the section.)
+    float sandLow=smoothstep(.095,.14,vFlow.y)*(1.-smoothstep(.19,.24,vFlow.y));
+    float sandAmt=sandAlong*sandLow*reefSand.w;
+    if(sandAmt>.001){
+     vec2 sandQ=vec2(vFlow.x*.45,vFlow.y*30.)+vec2(waveTime*.2,-waveTime*.35);
+     float sandSwirl=fbm(sandQ+vec2(fbm(sandQ*.7+3.1),fbm(sandQ*.7-1.7))*1.6);
+     float sandLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*weatherSun);
+     float sandLoad=sandAmt*smoothstep(.12,.48,sandSwirl+.35*(1.-smoothstep(.12,.21,vFlow.y)));
+     vec3 khaki=mix(vec3(.13,.115,.055),vec3(.27,.24,.13),sandSwirl)*sandLit;
+     vec3 sandy=mix(mix(khaki,opticalWater*vec3(.7,.95,.85),.15),opticalWater,fresnel*.45);
+     opticalWater=mix(opticalWater,sandy,sandLoad);
+     // Foam mixed through it: ragged patches of aerated water, soft-edged and mottled, off-white.
+     vec2 sandFq=vec2(vFlow.x*.7,vFlow.y*42.)+vec2(waveTime*.25,-waveTime*.6)+sandSwirl*1.2;
+     float sandPatch=smoothstep(.5,.74,fbm(sandFq))*(.55+.45*noise(vec2(vFlow.x*3.1,vFlow.y*160.)-waveTime*.9));
+     opticalWater=mix(opticalWater,vec3(.74,.75,.7)*(.62+.38*max(dot(worldNormal,skySun),0.)*weatherSun),sandPatch*sandAmt*.8);
     }
    }
    if(sunPath.w>0.){

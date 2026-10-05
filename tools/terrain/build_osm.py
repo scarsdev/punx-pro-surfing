@@ -74,17 +74,43 @@ def main(bid,src,tdir,overture=None):
     kind=next((v for (k,val),v in AREA.items() if t.get(k)==val),None)
     if kind and len(p)>=6:res['areas'].append([p,kind])
  if overture:add_overture(overture,res,to_frame,X0,X1,Z0,Z1)
+ photo_towers(res,to_frame)
  json.dump(res,open(f'{tdir}/osm.json','w'),separators=(',',':'))
  print(bid,{k:len(v) for k,v in res.items() if isinstance(v,list)},'trees',len(res['trees'])//2)
 
 # Where OpenStreetMap maps the towers but not their heights, or not at all (Coolangatta, Point Danger,
-# Rainbow Bay): districts of apartment towers, as (south, west, north, east).
+# Rainbow Bay): districts of apartment blocks, as (south, west, north, east).
 TOWER_DISTRICTS=[(-28.1672,153.5440,-28.1628,153.5505),(-28.1700,153.5360,-28.1660,153.5445),(-28.1690,153.5280,-28.1660,153.5360)]
+# Towers in photographs of Rainbow Bay and Point Danger that OSM has no storeys for: a point (latitude,
+# longitude) inside the footprint, storeys counted in the photographs (with a camera solved from the
+# lighthouse, the surf club and the towers OSM gives levels for) and checked against the satellite's
+# roof lean and shadows. Coolangatta's and Kirra's towers have their levels in OSM. (Rainbow Bay's gold
+# tower and the cream one with the yellow crown are painted in coast-profiles.ts, storeys and all.)
+PHOTO_TOWERS=[(-28.165247,153.548515,15,'Rainbow Commodore, 255 Boundary Street (listed 15 storeys)'),
+ (-28.164606,153.548501,10,'the curved white tower west of the lighthouse (its mapped outline takes in the podium)'),
+ (-28.165559,153.545448,13,'the curved white tower on Greenmount Hill'),
+ (-28.166369,153.548468,9,'the broad cream block on Boundary Street'),
+ (-28.163919,153.549287,5,'above the Snapper Rocks car park'),
+ (-28.164638,153.550156,7,'below the lighthouse')]
+def photo_towers(res,to_frame):
+ def inside(px,pz,p):
+  c=False;n=len(p)//2;j=n-1
+  for i in range(n):
+   xi,zi,xj,zj=p[2*i],p[2*i+1],p[2*j],p[2*j+1]
+   if (zi>pz)!=(zj>pz) and px<(xj-xi)*(pz-zi)/(zj-zi+1e-12)+xi:c=not c
+   j=i
+  return c
+ for lat,lon,storeys,_ in PHOTO_TOWERS:
+  x,z=to_frame(lat,lon)
+  for b in res['buildings']:
+   p=b[0]
+   if abs(p[0]-x)<120 and abs(p[1]-z)<120 and inside(x,z,p):b[1]=round(storeys*3.1+1.5,1);b[2]='apartments';break
 def add_overture(path,res,to_frame,X0,X1,Z0,Z1):
  # Overture Maps buildings (OSM + Microsoft ML footprints, CDLA Permissive 2.0): the footprints OSM lacks.
- # Microsoft's height estimates are flat (800 m2 towers at 5-7 m), so in the tower districts a compact
- # footprint of 250-1800 m2 is given storeys from a stable draw (35% 4-7, 45% 8-14, 20% 15-23: the
- # skyline in photographs of Point Danger and Rainbow Bay); elsewhere a house or shop (3-9 m).
+ # Microsoft's height estimates are flat (800 m2 blocks at 5-7 m), so in the districts a compact
+ # footprint of 250-1800 m2 is given storeys from a stable draw: low and mid-rise apartments (55% 2-3,
+ # 35% 4-5, 10% 6-7), as in photographs of Point Danger, Rainbow Bay and Coolangatta, whose towers are
+ # OSM's own (with levels) and PHOTO_TOWERS; elsewhere a house or shop (3-9 m).
  import hashlib
  osm=[b[0] for b in res['buildings']]
  def inside(px,pz,p):
@@ -112,7 +138,7 @@ def add_overture(path,res,to_frame,X0,X1,Z0,Z1):
   district=any(s<=lat<=n and w_<=lon<=e for s,w_,n,e in TOWER_DISTRICTS)
   r=int(hashlib.md5(b['id'].encode()).hexdigest()[:8],16)/2**32
   if district and 250<=a<=1800 and aspect<2.6:
-   fl=4+int(r/.35*4) if r<.35 else 8+int((r-.35)/.45*7) if r<.8 else 15+int((r-.8)/.2*9)
+   fl=2+int(r/.55*2) if r<.55 else 4+int((r-.55)/.35*2) if r<.9 else 6+int((r-.9)/.1*2)
    res['buildings'].append([pts,round(fl*3.1+1.5,1),'apartments']);towers+=1
   else:res['buildings'].append([pts,round(min(9,max(3,b.get('height') or 5.5)),1),'yes'])
   added+=1

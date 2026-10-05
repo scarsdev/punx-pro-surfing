@@ -361,7 +361,7 @@ const snapper:CoastFeatureProfile={
  // Towers the photographs single out (OSM and Overture have no storeys for them).
  towers:[
   // Rainbow Bay's gold tower, behind the middle of the beach (OSM way 628527764).
-  {lat:-28.16488,lon:153.548032,storeys:16,wall:0xe0bc70},
+  {lat:-28.16488,lon:153.548032,storeys:18,wall:0xe0bc70},
   // The cream tower with the yellow crown above Snapper Rocks' car park.
   {lat:-28.164337,lon:153.549457,storeys:15,wall:0xeee6d0,crown:0xffc81e}],
  lifeguard:{color:0xd8a020,x:420,inland:30},

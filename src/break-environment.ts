@@ -212,9 +212,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
   if(realActive)patchReefFromCoast();
-  // Snapper's Superbank: the wave draws sand up its face around the takeoff (centred a little inside it).
+  // Snapper's Superbank: the wave draws sand up the bottom of its face from 10 m behind the takeoff to 5 m past it.
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
-  uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]+15:0,70,sand);
+  uniforms.reefSand.value.set(takeoff?takeoff[0]:0,10,5,sand);
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
