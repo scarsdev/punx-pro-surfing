@@ -102,10 +102,12 @@ export function snapReleaseImpact(f:TailFlairState){
 }
 /** The spray: a wall off the buried rail right through the snap, the burst as
  * the tail lets go, dying as the fins grab. Same meaning as REO_SPRAY. */
-export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.5,sheetFan:.3,throwSpeed:13,mist:.08,density:.8,
+export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.5,sheetFan:.3,throwSpeed:13,mist:.22,density:1.1,
+ /** Thick and white like the clip: droplets drawn toward the mist's white and
+  * soft edge (still flying as droplets), hanging in the air ~1.5x longer. */whiten:.85,linger:1.5,
  /** The wall spreads across the face toward the pocket more than up (the
   * clip's stills): this much back along the face per up. It is droplets: a
-  * strong sheet read as a flat pane of glass across the face. */aimBack:2};
+  * strong sheet read as a flat pane of glass across the face. */aimBack:2.6};
 export function snapReleaseFan(f:TailFlairState){
  const q=.7+.3*(f.quality??1);
  if(f.phase==='pivot')return q*smooth(f.time/SNAP_RELEASE.snap/.15);

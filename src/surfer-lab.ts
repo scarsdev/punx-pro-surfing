@@ -796,7 +796,7 @@ export function createSurferLab(nativeModelUrl?:string){
      // Churn hugs the rail: low and slow, never a tower of spray.
      const emit:CarveSprayEmit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
      // The reo fan is droplets and mist off the tail; only a thin sheet joins them.
-     if(tf&&isShapedLipMove(tf.mode)){const P=tf.mode==='release'?SNAP_RELEASE_SPRAY:REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.set(0,1,0).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,-P.aimBack*.25).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
+     if(tf&&isShapedLipMove(tf.mode)){const P=tf.mode==='release'?SNAP_RELEASE_SPRAY:REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.set(0,1,0).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,-P.aimBack*.25).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
      else{carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);}
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);}
    }

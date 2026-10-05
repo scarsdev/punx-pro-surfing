@@ -6,8 +6,11 @@ import {createSurfSprayMaterial} from './surf-spray-material';
  * drags in world space on its own. The old spray was re-derived from path
  * stations each frame, so every station drew its own fan: a comb of separate
  * spokes instead of one continuous sheet of water energy. */
-export const CARVE_SPRAY_CAPACITY=4096;
+/** Droplets alive at once. A lip move's thick wall throws ~7000 in its burst;
+ * 4096 recycled them after a fraction of a second, thinning it. */
+export const CARVE_SPRAY_CAPACITY=10240;
 const fract=(n:number)=>n-Math.floor(n);
+const clamp01=(n:number)=>Math.max(0,Math.min(1,n));
 export interface CarveSprayEmit {
  /** Tail contact point and board frame, world space. */
  point:T.Vector3;tangent:T.Vector3;normal:T.Vector3;
@@ -26,6 +29,11 @@ export interface CarveSprayEmit {
  /** Where the lip fan is thrown (unit vector, same frame as the board; default
   * straight up). A snap's tail throws its wall back toward the pocket and up. */
  fanAim?:T.Vector3;
+ /** 0-1: droplets drawn whiter and softer (toward the mist's look) while still
+  * flying as droplets, and the mist more opaque: a snap's thick white wall. */
+ whiten?:number;
+ /** Lifetime multiplier (default 1): the wall hangs in the air. */
+ linger?:number;
 }
 /** The lip slide's spray fan: how much higher and wider it throws than a carve,
  * and how far back (against the travel) the sheet is flung. */
@@ -34,14 +42,16 @@ export const LIP_FAN={lift:1.6,throw:.55,back:.55,density:3.2,life:.8,opacity:1.
 const fanDir=new T.Vector3(),fanAxis=new T.Vector3();
 export function createCarveSpray(){
  const N=CARVE_SPRAY_CAPACITY;
- const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
+ const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),look=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
  const strength=new Float32Array(N),radius=new Float32Array(N);
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('velocity',new T.BufferAttribute(vel,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('strength',new T.BufferAttribute(strength,1).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('radius',new T.BufferAttribute(radius,1).setUsage(T.DynamicDrawUsage));
- geometry.setAttribute('mist',new T.BufferAttribute(mistA,1).setUsage(T.DynamicDrawUsage));
+ // The shader's mist look (colour and softness) is separate from the flight:
+ // a whitened droplet still flies, drags and falls as a droplet.
+ geometry.setAttribute('mist',new T.BufferAttribute(look,1).setUsage(T.DynamicDrawUsage));
  const material=createSurfSprayMaterial(0,1);
  const mesh=new T.Points(geometry,material);mesh.name='Carve spray stream';mesh.frustumCulled=false;mesh.renderOrder=5;
  let next=0,carry=0,rng=1,live=0,hasLast=false;
@@ -82,7 +92,9 @@ export function createCarveSpray(){
   // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
   size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clipping
   size[i]*=1+LIP_FAN.size*fan; // the lip fan must read from the beach, metres away
-  mistA[i]=mist;seed[i]=r2;peak[i]=(mist?.35:1)*Math.min(1,.45+.55*load);
+  const white=clamp01(e.whiten??0);
+  life[i]*=e.linger??1;
+  mistA[i]=mist;look[i]=mist?1:white*(.55+.35*r4);seed[i]=r2;peak[i]=(mist?.35+.4*white:1)*Math.min(1,.45+.55*load);
  }
  function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,

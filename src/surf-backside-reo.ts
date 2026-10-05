@@ -107,7 +107,8 @@ export const REO_SPRAY={load:2.3,dropletFan:1,sheetLoad:.5,sheetFan:.4,
  /** Droplet launch speed (m/s, x fan) off the tail: the board barely moves, the tail whips. */throwSpeed:13,
  /** Share of fine mist, and the emission rate: both low, or the droplets pile up
   * round the near-still board as a cotton-wool cloud. */mist:.06,density:.4,
- /** The reo's fan goes straight up into the sky (no lean back toward the pocket). */aimBack:0};
+ /** The reo's fan goes straight up into the sky (no lean back toward the pocket). */aimBack:0,
+ /** Droplets a little whiter than a carve's, hanging a little longer (SNAP_RELEASE_SPRAY). */whiten:.4,linger:1.15};
 /** 0-1 spray fan: thrown as the tail breaks free over the lip, a lighter steady
  * sheet while the tail slides, gone as the fins bite again. A straighter hit throws more. */
 export function backsideReoFan(f:TailFlairState){
