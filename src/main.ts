@@ -108,11 +108,13 @@ import {createWeatherRain} from './weather-rain';
 import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery} from './water-v5';
 import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOcean,createOpenOceanUniforms} from './open-ocean';
+import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
+import {createNagiPrograms} from './nagi-ocean-shader';
 import {distantOceanFromQuery} from './open-ocean-spectrum';
 import {oceanTuningFromQuery,writeOceanTuning} from './open-ocean-settings';
 import {createOceanControls} from './open-ocean-controls';
 import {createClearwaterGlare} from './clearwater-glare';
-import {defaultWaterModel,usesClearwater,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
+import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
@@ -539,6 +541,8 @@ const clearwaterUniforms=createClearwaterUniforms();
 const openOceanUniforms=createOpenOceanUniforms(),openOcean=createOpenOcean(renderer,openOceanUniforms),openOceanWind=new THREE.Vector2();
 openOcean.setChoice(distantOceanFromQuery(new URLSearchParams(location.search)));
 openOcean.setTuning(oceanTuningFromQuery(new URLSearchParams(location.search)));
+// Water model D: NAGI's open ocean on the sea around the waves (its own sea state; replaces the distant-ocean trial).
+const nagiOceanUniforms=createNagiOceanUniforms(),nagiOcean=createNagiOcean(renderer,nagiOceanUniforms),nagiWater={uniforms:nagiOceanUniforms,programs:createNagiPrograms()};
 const sky=createSky(lighting,clearwaterUniforms);scene.add(sky);
 const weatherClouds=createWeatherClouds(lighting); // volumetric cloud panorama, one strip per frame
 const weatherRain=createWeatherRain();scene.add(weatherRain.mesh);
@@ -552,7 +556,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
 // Without a choice in the URL the water follows the coast scenery (C with the realistic coast, A
 // otherwise): resolved once the scenery is known (followCoastWater below).
@@ -568,7 +572,7 @@ const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
 styleControl.after(transmissionControl);
 const waterModelControl=document.createElement('label');
-waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option></select><small id="water-model-status" role="status">C is the default with the realistic coast, A with the others. Switch at any time to compare.</small>';
+waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option><option value="d">D · NAGI ocean</option></select><small id="water-model-status" role="status">C is the default with the realistic coast, A with the others. D is C with NAGI’s open ocean around the waves. Switch at any time to compare.</small>';
 transmissionControl.after(waterModelControl);
 const waterModelSelect=waterModelControl.querySelector('select')!;
 waterModelSelect.value=clearwater.model;
@@ -576,7 +580,7 @@ function setWaterModel(value:WaterModel){
  waterChosen=true;clearwater.setModel(value);waterModelSelect.value=value;
  const url=new URL(location.href);url.searchParams.set('waterModel',value);history.replaceState(null,'',url);
 }
-waterModelSelect.addEventListener('change',()=>setWaterModel(waterModelSelect.value==='b'||waterModelSelect.value==='c'?waterModelSelect.value:'a'));
+waterModelSelect.addEventListener('change',()=>setWaterModel(isWaterModel(waterModelSelect.value)?waterModelSelect.value:'a'));
 const distantOceanControl=document.createElement('label');
 distantOceanControl.innerHTML='Distant ocean<select id="distant-ocean" aria-label="Distant ocean"><option value="current">Current water</option><option value="spectral">Spectral ocean · preview</option></select><small>Preview with water model B. Larger swell and wind patches offshore; reef and surf zone retain their current detail.</small><small id="distant-ocean-status" role="status"></small><button type="button" id="distant-ocean-view">Inspect open ocean</button>';
 waterModelControl.after(distantOceanControl);
@@ -592,9 +596,16 @@ const oceanTuningControl=createOceanControls(openOcean.tuning,value=>{
  const url=new URL(location.href);url.searchParams.set('ocean','spectral');writeOceanTuning(url.searchParams,value);history.replaceState(null,'',url);
 });
 distantOceanControl.after(oceanTuningControl);
-const disposeWaterTrial=(event:PageTransitionEvent)=>{if(!event.persisted){clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();}};
+const disposeWaterTrial=(event:PageTransitionEvent)=>{if(!event.persisted){clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();}};
 window.addEventListener('pagehide',disposeWaterTrial);
-if(import.meta.hot)import.meta.hot.dispose(()=>{clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();window.removeEventListener('pagehide',disposeWaterTrial);});
+if(import.meta.hot)import.meta.hot.dispose(()=>{clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();window.removeEventListener('pagehide',disposeWaterTrial);});
+/** The open water's simulations for this frame: the distant-ocean trial, or
+ * water model D's NAGI ocean, which takes its place. */
+function prepareOpenWater(at:number,visible:boolean){
+ const nagi=usesNagiOcean(clearwater.model);nagiOcean.setActive(nagi);nagiWater.programs.set(nagi);
+ openOcean.prepare(at,openOceanWind,visible&&!nagi);
+ nagiOcean.prepare(at,openOceanWind,camera,visible);
+}
 function updateTransmission(){
  const enabled=(document.getElementById('lip-transmission') as HTMLInputElement).checked;
  const next=enabled?.94:0;if(water.transmission!==next){water.transmission=next;water.needsUpdate=true;}
@@ -645,7 +656,7 @@ const oceanGeometry=new THREE.PlaneGeometry(1800,1800,OCEAN_GRID-1,OCEAN_GRID-1)
  for(let i=0;i<vertices.count;i++){vertices.setX(i,horizon(vertices.getX(i)));vertices.setZ(i,horizon(vertices.getZ(i)));}
  oceanGeometry.computeBoundingSphere();}
 // Keep the ocean opaque so it is present in the wave's refraction buffer.
-const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms);
+const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms,nagiWater);
 const contestScene=createContestScene(lighting);scene.add(contestScene.root);
 window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
@@ -699,10 +710,10 @@ const blowoutWhiteout=document.body.appendChild(Object.assign(document.createEle
 Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radial-gradient(ellipse at 50% 55%,rgba(250,253,255,.96),rgba(236,244,248,.88))',opacity:'0',pointerEvents:'none',zIndex:'5'});
 const arcadeCrest=createArcadeCrest();
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
-const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms);waveWorld.add(hiddenVisual.root);
+const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms,nagiWater);waveWorld.add(hiddenVisual.root);
 breakEnvironment.bind(hiddenVisual.water.reef);
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
-const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
+const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.trail]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
@@ -908,7 +919,7 @@ function renderSuperAirReplay(now:number){
  replayView.update(sample.progress,sample.slow,sample.hold,sample.intro);
  replayView.root.dataset.replayTime=String(sample.time);replayView.root.dataset.liveWorldTime=String(time);replayView.root.dataset.liveScore=String(surfScoring.total);
  lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));
- updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);openOcean.prepare(sample.time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
+ updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);prepareOpenWater(sample.time,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
  const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=previousFog;}
  updateSoundtrack();actionAudio.update(document.hidden);
 }
@@ -2662,7 +2673,7 @@ function updateWave(updateRider=true){
  }
  // Keep the larger hidden set and its landing zone inside the protected surf area.
  seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
- openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);
+ openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=openOceanUniforms.ooBoundary.value;
  updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride);
  geometry.attributes.surfaceDistance.needsUpdate=true;
  geometry.attributes.surfaceFlow.needsUpdate=true;
@@ -2835,7 +2846,7 @@ function renderStudioFx(sample:Parameters<Parameters<typeof createReplayStudio>[
 }
 studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);},onNotice:sessionNotice,sponsorReview:(p,clips)=>reviewSponsorFilm(cultureCareer,p,clips),sponsorSubmit(p,clips){const review=reviewSponsorFilm(cultureCareer,p,clips),result=deliverSponsorPart(cultureCareer,review);if(result.career!==cultureCareer){saveCulture(result.career);return result.unlocked.join(' · ');}return review.message;},onMusicActive:active=>{studioMusicActive=active;updateSoundtrack();},onScreenActive:active=>{if(active)void studioMusic?.unlock();updateSoundtrack();},
  beginPreview(){if(superAirReplay.active)endSuperAirReplay();pauseMenu?.close();studioPose??=createReplayPose(surferLab.focusSubjects);studioSaved={pose:studioPose.capture(),camera:camera.clone(),paused,settings:structuredClone(settings),handedness,visibility:surferLab.root.children.map(n=>n.visible),outfit:surferLab.outfit,weather:structuredClone(weatherSelection),sky:lighting.weatherSky.value.clone(),sun:lighting.weatherSun.value,flex:{speed:surfMotion?.speed??0,compression:surfMotion&&isDynamic(surfMotion)?surfMotion.compression:0,bank:surfMotion&&isDynamic(surfMotion)?surfMotion.bank:0,grounded:!surfMotion||!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time}};paused=true;clearRideKeys();frameClock.reset();surferLab.root.children.forEach(n=>{if(!surferLab.focusSubjects.includes(n as THREE.Group))n.visible=false;});},
- render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;const kit=CULTURE_KITS.find(k=>k.id===world?.kit);if(kit)surferLab.setKit(kit.color,kit.board);studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);openOcean.prepare(sample.worldTime,openOceanWind,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
+ render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;const kit=CULTURE_KITS.find(k=>k.id===world?.kit);if(kit)surferLab.setKit(kit.color,kit.board);studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
  endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;const kit=CULTURE_KITS.find(k=>k.id===cultureCareer.wardrobe)!;surferLab.setKit(kit.color,kit.board);surferLab.setReplayBoard(settings.equipment,saved.flex);lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
 });
 function applySetup(next:SessionSetup){forecastSnapshot=undefined;sessionSetup=next;sessionWaveIndex=0;saveSessionSetup(next);settings.conditions=next.conditions;settings.equipment=next.board;settings.playstyle=next.style;setWeather({...weatherSelection,wind:next.conditions.wind==='cross'?'cross-left':next.conditions.wind} as WeatherSelection);if(isFreeSurf)startFreeSurfRide();else startRide(false,0,true);sessionNotice(sessionConditionsSummary(next.conditions));}
@@ -3056,15 +3067,16 @@ function frame(now:number){
  surferLab.setFirstPerson(povActive);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
- lighting.realSea.value=clearwater.model==='c'?1:0; // water model C: photographic whitewater and sea
+ lighting.realSea.value=usesRealSea(clearwater.model)?1:0; // water models C and D: photographic whitewater and sea
  // The shallows tint stands in for Clearwater's seabed only where C has to fall back without it.
- breakEnvironment.setShallows(clearwater.model==='c'&&!!clearwater.diagnostics.error);
- const oceanDetailStart=performance.now();openOcean.prepare(time,openOceanWind,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
+ breakEnvironment.setShallows(usesRealSea(clearwater.model)&&!!clearwater.diagnostics.error);
+ const oceanDetailStart=performance.now();prepareOpenWater(time,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
  const distantStatus=byId('distant-ocean-status'),distantDetail=openOcean.diagnostics;
  setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model==='a'?'Spectral preview needs water model B or C':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));
  Object.assign(distantStatus.dataset,{state:distantDetail.state,frames:String(distantDetail.frames),passes:String(distantDetail.passes),targets:String(distantDetail.targets),textureMiB:String(distantDetail.textureMiB)});
  const waterDetail=clearwater.diagnostics,waterStatus=byId('water-model-status');
- setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:`C · Photographic · ${waterDetail.state}`));
+ const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined;
+ setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);

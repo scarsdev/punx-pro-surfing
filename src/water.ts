@@ -9,6 +9,8 @@ import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
 import {weatherSkyGLSL} from './weather-sky';
 import type {ClearwaterUniforms} from './clearwater-detail';
+import {addNagiOcean,type NagiPrograms} from './nagi-ocean-shader';
+import type {NagiOceanUniforms} from './nagi-ocean';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
@@ -134,7 +136,10 @@ export function createSky(lighting:ReturnType<typeof createLightingUniforms>,exp
  #include <colorspace_fragment>
  }` }));
 }
-export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms){
+/** `nagi`: water model D's open ocean (nagi-ocean-shader.ts), compiled in while
+ * D is chosen; the material with `distant` is the flat sea, which also carries
+ * its long swell and drops the distant-ocean trial meanwhile (texture units). */
+export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const clock={value:0};
  const reef=createReefUniforms();
  const surfaceStyle={value:1};
@@ -488,8 +493,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    #include <opaque_fragment>
   `);
   if(experiment)addClearwaterOptics(shader,experiment);
-  if(experiment&&distant)addOpenOcean(shader,distant);
+  const withNagi=!!experiment&&!!nagi?.programs.on;
+  if(experiment&&distant&&!withNagi)addOpenOcean(shader,distant);
+  if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
  };
- material.customProgramCacheKey=()=> distant?'water-open-ocean-sediment-v4':experiment?'water-clearwater-sediment-v8':'water-five-sediment-v5';
+ material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v4':experiment?'water-clearwater-sediment-v8':'water-five-sediment-v5')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
+ if(experiment&&nagi)nagi.programs.add(material);
  return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,foamHold,reef};
 }

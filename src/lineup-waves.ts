@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {createWater,type createLightingUniforms} from './water';
 import type {ClearwaterUniforms} from './clearwater-detail';
+import type {NagiOceanUniforms} from './nagi-ocean';
+import type {NagiPrograms} from './nagi-ocean-shader';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,oceanSwell,smooth,type WaveSettings} from './wave';
 import {crestSampleX} from './wave-detail';
@@ -39,7 +41,7 @@ export interface LineupWaveOptions {
  show:boolean;
 }
 
-export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)}){
+export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const root=new THREE.Group();root.name='Lineup · the rest of the set, breaking';root.visible=false;
  const whitewater=createLineupWhitewater(MAX,NX,foamTint);root.add(whitewater.mesh);
  const index:number[]=[];
@@ -53,7 +55,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
-  const water=createWater(lighting,experiment);water.foamHold.value=1; // (its bore keeps breaking over the bank)
+  const water=createWater(lighting,experiment,undefined,nagi);water.foamHold.value=1; // (its bore keeps breaking over the bank)
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });

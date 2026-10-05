@@ -1,0 +1,170 @@
+import type {IUniform,Material} from 'three';
+import {NAGI_FOAM_MEAN,type NagiOceanUniforms} from './nagi-ocean';
+import {reefOpticsDeclarations} from './reef-optics';
+
+/** Water model D on the game's water materials: NAGI ocean study's open-ocean
+ * surface (c) 2026 NAGI contributors, MIT (THIRD_PARTY_NOTICES/NAGI.md).
+ * The flat sea mesh carries the long cascade as geometry offshore, in deep
+ * water; every flat water surface (the sea, and the flat water either side of
+ * each wave sheet, so their seams match) takes the three cascades' normals,
+ * NAGI's whitecaps and its light through the crests. Wave faces keep C's
+ * Clearwater ripples. Light transport, sky, seabed and foam shading stay C's.
+ * Texture budget: C's sea already samples 14 of the 16 fragment texture units
+ * and a wave sheet 12, so D samples four (the three normal cascades and the
+ * whitecap history) plus, on the sea, the long cascade's motion, and its
+ * code is compiled only while D is chosen (createNagiPrograms). */
+const declarations=`uniform sampler2D noFieldL,noFieldM,noFieldS,noNormalL,noNormalM,noNormalS,noFoam;uniform float noEnabled,noBoundary,noFoamReady,noWindSpeed,noWhitecaps;uniform vec2 noWind,noFoamAnchor;
+varying vec2 noRest;varying float noSwell,noHeight;
+`;
+// x: the long swell (geometry, its normals and whitecaps): deep open water
+// offshore of the surf sheet, as the distant-ocean trial (ooMask). y: the
+// short chop, everywhere, a little calmer over the shallows. Pools: none.
+const mask=`
+vec2 noMask(vec2 p){
+ vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
+ float bed=mix(-40.,texture2D(reefMap,clamp(uv,0.,1.)).a*56.-40.,reefInside(uv)*reefShape.x);
+ float open=noEnabled*(1.-step(.5,reefBottom.y));
+ return open*vec2(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed)));
+}`;
+// NAGI's filtered field lookup (the long cascade's motion, on the sea only):
+// bicubic when the texel is larger than the pixel, mip-filtered otherwise.
+const sampling=`
+const float NO_SIZE=256.;
+vec4 noCubicWeights(float f){float a=1.-f;return vec4(a*a*a,3.*f*f*f-6.*f*f+4.,-3.*f*f*f+3.*f*f+3.*f+1.,f*f*f)/6.;}
+vec4 noSmooth(sampler2D source,vec2 uv,float domain,float footprint){
+ float lod=max(log2(max(footprint,.0001)/(domain/NO_SIZE)),0.);
+ if(lod>=.5)return textureLod(source,uv,lod);
+ vec2 p=uv*NO_SIZE-.5,base=floor(p),f=fract(p);vec4 wx=noCubicWeights(f.x),wy=noCubicWeights(f.y);
+ vec2 gx=vec2(wx.x+wx.y,wx.z+wx.w),gy=vec2(wy.x+wy.y,wy.z+wy.w);
+ vec2 hx=vec2(base.x-1.+wx.y/gx.x,base.x+1.+wx.w/gx.y)+.5;
+ vec2 hy=vec2(base.y-1.+wy.y/gy.x,base.y+1.+wy.w/gy.y)+.5;
+ vec4 a=textureLod(source,vec2(hx.x,hy.x)/NO_SIZE,0.),b=textureLod(source,vec2(hx.y,hy.x)/NO_SIZE,0.);
+ vec4 c=textureLod(source,vec2(hx.x,hy.y)/NO_SIZE,0.),d=textureLod(source,vec2(hx.y,hy.y)/NO_SIZE,0.);
+ return mix((a*gx.x+b*gx.y)*gy.x+(c*gx.x+d*gx.y)*gy.y,textureLod(source,uv,lod),smoothstep(0.,.5,lod));
+}`;
+const surface=(displace:boolean)=>`
+vec4 noNormalAt(sampler2D source,vec2 rest,float domain,float footprint){return textureLod(source,rest/domain+.5,max(log2(max(footprint,.0001)/(domain/NO_SIZE)),0.));}
+// Slope (dh/dx, dh/dz) and its unresolved variance of the three cascades.
+// The shorter cascades ride on the long
+// swell's horizontal motion where the sea carries it, as in NAGI's
+// spectralSurface (NAGI also moves the shortest with the middle one).
+vec4 noSurface(vec2 rest,float footprint,float swell){
+ vec4 a=noNormalAt(noNormalL,rest,1024.,footprint);
+ vec2 q=rest${displace?'+noSmooth(noFieldL,rest/1024.+.5,1024.,footprint).yz*swell':''};
+ vec4 b=noNormalAt(noNormalM,q,96.,footprint),c=noNormalAt(noNormalS,q,9.,footprint);
+ vec3 na=a.xyz*2.-1.,nb=b.xyz*2.-1.,nc=c.xyz*2.-1.;
+ vec2 slope=-(swell*na.xz/max(na.y,.2)+nb.xz/max(nb.y,.2)+nc.xz/max(nc.y,.2));
+ // A mip-averaged normal shortens with the slopes it averages (Toksvig).
+ float la=max(length(na),.3),lb=max(length(nb),.3),lc=max(length(nc),.3);
+ float variance=swell*swell*(1./(la*la)-1.)+(1./(lb*lb)-1.)+(1./(lc*lc)-1.);
+ return vec4(slope,clamp(variance,0.,1.),0.);
+}`;
+// NAGI's lace: whitecap foam is a net of bubbles with holes, averaging out
+// to its mean coverage as the pixel footprint grows (no sparkle far away).
+const foam=`
+float noLaceAverage(float wall){float r2=wall*wall;return 1.-PI*(r2+.001125)+(15.-14.2*wall)*r2*r2*r2;}
+uint noHashBits(uint h){h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;return h;}
+float noMark(vec2 cell,uint salt){uvec2 q=uvec2(ivec2(cell));uint h=noHashBits(q.x*0x9e3779b9u^q.y*0x85ebca6bu^salt);return(float(h>>9)+.5)*(1./8388608.);}
+float noLace(vec2 uv,float footprint,float wall){
+ float mean=clamp(noLaceAverage(wall),.08,.96);
+ float fade=1.-smoothstep(.2,1.4,footprint*2.2);
+ if(fade<=0.)return mean;
+ const float density=1.4944508;
+ float radius=sqrt(-log(mean)/(PI*density));
+ vec2 p=uv*2.2+vec2(fbm(uv*.91),fbm(uv*.97+vec2(17.3,41.8)))*1.15,cell=floor(p),f=fract(p);
+ float width=min(sqrt(.045*.045+pow(footprint*2.2*.65,2.)),.24);
+ float nearest=2.;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  vec2 offset=vec2(float(x),float(y)),id=cell+offset;
+  float countSeed=noMark(id,0x73ac29b1u);
+  int count=countSeed<.22313016?0:countSeed<.55782540?1:countSeed<.80884683?2:countSeed<.93435755?3:countSeed<.98142406?4:5;
+  for(int j=0;j<5;j++){
+   if(j>=count)break;
+   uint salt=uint(j)*0x4cf5ad43u;
+   vec2 center=vec2(noMark(id,salt^0x12de6a91u),noMark(id,salt^0x783fa711u));
+   float scale=exp(mix(-.7,.7,noMark(id,salt^0xb491c3d5u)))/1.166258;
+   vec2 delta=offset+center-f;float angle=6.2831853*noMark(id,salt^0x913bc72du);float eccentricity=exp(mix(-.52,.52,noMark(id,salt^0xadd17253u)));vec2 axis=vec2(cos(angle),sin(angle));
+   vec2 local=vec2(dot(delta,axis),dot(delta,vec2(-axis.y,axis.x)))*vec2(eccentricity,1./eccentricity);
+   nearest=min(nearest,length(local)-radius*scale);
+  }
+ }
+ return mix(mean,smoothstep(-width,width,nearest),fade);
+}
+// Whitecap cover: NAGI's history of folding, downwind-facing crests (its time
+// average is what keeps the cover sparse: every downwind face at once read as
+// grey camouflage); past the history's window, that average. Scaled by the
+// local wind, cut into lace; plus old foam streaks once the wind is up.
+const float NO_FOAM_MEAN=${NAGI_FOAM_MEAN.toFixed(2)};
+float noWhitecapCover(vec2 rest){
+ vec2 crossWind=vec2(-noWind.y,noWind.x);
+ vec2 window=1.-smoothstep(vec2(152.),vec2(200.),abs(rest-noFoamAnchor));
+ float history=mix(NO_FOAM_MEAN,texture2D(noFoam,clamp((rest-noFoamAnchor)/400.+.5,.001,.999)).r,window.x*window.y*noFoamReady)*noWhitecaps;
+ float breaking=0.;
+ if(history>.05){
+  vec2 uv=(noWind*dot(rest,noWind)*.53+crossWind*dot(rest,crossWind))/9.1*20.93;float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+  float red=clamp(.50+.22*noLace(uv,footprint,.50)+.12*noLace(uv*5.3+vec2(71.9,-23.7),footprint*5.3,.49),0.,1.);
+  float threshold=1.-1.6*history;breaking=clamp(red*smoothstep(threshold,threshold+.6,red)*.6,0.,1.);
+ }
+ float streaks=smoothstep(8.,14.,noWindSpeed);
+ if(streaks>0.){
+  vec2 uv=rest*.70;float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+  float red=clamp(.45+.37*noLace(uv,footprint,.51),0.,1.);
+  breaking+=red*smoothstep(.79,.94,red)*.3*streaks;
+ }
+ return clamp(breaking,0.,1.);
+}`;
+
+/** The water materials that can carry D. They compile its code only while D
+ * is chosen and recompile when the choice changes (`set`). */
+export function createNagiPrograms(){
+ const materials=new Set<Material>();let on=false;
+ return {
+  get on(){return on;},
+  add(material:Material){materials.add(material);material.addEventListener('dispose',()=>materials.delete(material));},
+  set(value:boolean){if(value===on)return;on=value;for(const m of materials)m.needsUpdate=true;},
+ };
+}
+export type NagiPrograms=ReturnType<typeof createNagiPrograms>;
+/** `displace`: the flat sea mesh, which carries the long swell as geometry.
+ * Wave sheets take the surface detail only (their flat water meets the sea). */
+export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;uniforms:Record<string,IUniform>},u:NagiOceanUniforms,displace:boolean){
+ Object.assign(shader.uniforms,u);
+ const reef=shader.vertexShader.includes('uniform sampler2D reefMap;')?'':reefOpticsDeclarations;
+ shader.vertexShader=(declarations+reef+shader.vertexShader).replace('void main() {',mask+sampling+'\nvoid main() {');
+ const project='#include <project_vertex>';
+ if(!shader.vertexShader.includes(project))throw Error('Water projection hook changed; update the D adapter.');
+ shader.vertexShader=shader.vertexShader.replace(project,`noRest=waterWorld.xz;noSwell=0.;noHeight=0.;
+  ${displace?`if(noEnabled>.5){
+   // 10 m mesh spacing: the long cascade's waves above ~20 m are geometry,
+   // the rest are normals. Fade before the sparse horizon rows.
+   noSwell=noMask(waterWorld.xz).x*(1.-smoothstep(650.,950.,max(abs(position.x),abs(position.z))));
+   if(noSwell>.001){vec4 a=noSmooth(noFieldL,waterWorld.xz/1024.+.5,1024.,10.);vec3 d=vec3(a.y,a.x,a.z)*noSwell;transformed+=d;waterWorld+=d;noHeight=d.y;}
+  }`:''}
+  ${project}`);
+ shader.fragmentShader=shader.fragmentShader.replace('void main() {',declarations+mask+(displace?sampling:'const float NO_SIZE=256.;\n')+surface(displace)+foam+'\nvoid main() {\n float noCrest=0.;');
+ const normal='normal=normalize(mat3(viewMatrix)*cwNormal(N,waterWorld,cwCoord,cwMicro.xy));';
+ if(!shader.fragmentShader.includes(normal))throw Error('D ocean requires the shared Clearwater normal adapter.');
+ shader.fragmentShader=shader.fragmentShader.replace(normal,`
+  if(noEnabled>.5){
+   // Flat water only: the folded wave face keeps C's unwrapped ripples.
+   float noFlat=1.-smoothstep(.05,.6,vFlow.z);
+   vec2 noM=noMask(noRest);
+   float noW=noM.y*noFlat;
+   if(noW>.001){
+    vec4 noS=noSurface(noRest,max(length(dFdx(noRest)),length(dFdy(noRest))),noSwell);
+    cwMicro=mix(cwMicro,noS.xyz,noW);
+    foam=max(foam,noWhitecapCover(noRest)*noW*mix(.25,1.,noM.x));
+    noCrest=smoothstep(-.30,.85,noHeight)*noW;
+   }
+  }
+  ${normal}`);
+ // NAGI's light through the crests: blue-green where a crest stands between the eye and the sun.
+ const body='opticalWater=cwWater(waterWorld,worldNormal,toEye,cwMicro.z);';
+ if(!shader.fragmentShader.includes(body))throw Error('D ocean requires the Clearwater water body.');
+ shader.fragmentShader=shader.fragmentShader.replace(body,body+`
+   if(noCrest>0.){
+    float noBack=pow(max(dot(toEye,-normalize(skySun+worldNormal*.4)),0.),2.);
+    vec3 noSun=skyCloud*weatherSun*smoothstep(0.,.12,skySun.y);
+    opticalWater+=vec3(.0159963,.1356333,.0908417)*noCrest*(.12+.6*noBack)*(mix(skyHorizon,skyTop,.5)*.4+noSun*1.6);
+   }`);
+}

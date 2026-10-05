@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {createWater,type createLightingUniforms} from './water';
 import type {ClearwaterUniforms} from './clearwater-detail';
+import type {NagiOceanUniforms} from './nagi-ocean';
+import type {NagiPrograms} from './nagi-ocean-shader';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
@@ -12,14 +14,14 @@ import {computeVertexNormalsFast} from './fast-normals';
 
 /** Offshore big set, using the same water optics and selected break sampler as
  * the main wave. Opaque depth keeps the rider correctly behind a throwing lip. */
-export function createHiddenPathVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms){
+export function createHiddenPathVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const root=new THREE.Group();root.name='Local break · 12 metre hidden set';root.visible=false;
  const nx=360,nu=140,g=new THREE.BufferGeometry(),p=new Float32Array((nx+1)*(nu+1)*3);
  g.setAttribute('position',new THREE.BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));
  const indices:number[]=[];
  for(let i=0;i<nx;i++)for(let j=0;j<nu;j++){const a=i*(nu+1)+j,b=a+nu+1;indices.push(a,b,a+1,b,b+1,a+1);}
  g.setIndex(indices);
- const water=createWater(lighting,experiment);
+ const water=createWater(lighting,experiment,undefined,nagi);
  // The roof occludes the open sky. Keep the shared ripple/reflection model,
  // but absorb more light through the deep inner wall than through the lip.
  const compile=water.material.onBeforeCompile,key=water.material.customProgramCacheKey;
