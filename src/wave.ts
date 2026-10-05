@@ -429,30 +429,50 @@ export function barrelFoamPulse(distance:number,time:number){
  };
 }
 
+/** How far the foam on the barrel's face reaches out of the back of the tube,
+ * 0 (drawn back to the foamball) to 1 (reaching toward the mouth). A slow,
+ * irregular breath — a few seconds to extend or draw back — shared along the
+ * barrel so the foam is one continuous tongue, never a detached island. */
+export function barrelFoamReach(time:number,seed=0){
+ const noise=(v:number,k:number)=>{
+  const i=Math.floor(v),f=smooth(0,1,v-i);
+  const hash=(n:number)=>{const h=Math.sin(n*127.1+k)*43758.5453;return h-Math.floor(h);};
+  return mix(hash(i),hash(i+1),f);
+ };
+ return smooth(.25,.85,.65*noise(time*.34+seed*1.7,23.3)+.35*noise(time*.77+seed*3.1+5,61.9));
+}
 /** Column-constant part of surfaceFoam (see waveColumn). */
 export function foamColumn(x:number,time:number,s:WaveSettings){
- const d=peelPosition(time,s)-x,giant=!!s.secret;
+ const d=peelPosition(time,s)-x,giant=!!s.secret,seed=s.secret?.seed??s.profile?.seed??0;
  const pitch=localWavePitch(s,x);s=localWaveSettings(s,x);
  const barrel=barrelDimensions(s);
  const broken=smooth(barrel.closure,barrel.closure+barrel.closureLength,d);
  const crestAlong=pitch*smooth(-4,4,d);
- const pulse=barrelFoamPulse(d,time);
- const floorStrength=barrelTurbulence(d,s)*.95*pulse.strength;
+ // Face foam inside the tube: anchored deep, by the foamball, its front
+ // breathing out toward the mouth and back (barrelFoamReach). It widens up the
+ // face the deeper it is, with soft streaks along the flow rather than blobs.
+ const front=Math.max(barrel.contact+1,mix(barrel.closure-4,barrel.contact+1,barrelFoamReach(time,seed)));
+ const deep=smooth(front,barrel.closure+barrel.closureLength,d);
+ const streak=.9+.1*Math.sin(d*.85-time*2.3+2*Math.sin(d*.21+time*.37));
+ const tongue=smooth(front-1,front+2.5,d),floorStrength=tongue*streak*.95;
+ const floorWidth=mix(.022,.06,deep),floorCentre=.19+.008*Math.sin(d*.19-time*.45)+.01*deep;
  const landing=smooth(barrel.contact-2,barrel.contact,d);
- return {giant,broken,crestAlong,pulse,floorStrength,landing};
+ return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing};
 }
 export type FoamColumn=ReturnType<typeof foamColumn>;
 export function surfaceFoamAt(c:FoamColumn,u:number){
- const {giant,broken,crestAlong,pulse,floorStrength,landing}=c;
+ const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing}=c;
  const crest=crestAlong*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
  const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
- const floorFoam=floorStrength*Math.exp(-(((u-pulse.centre)/pulse.width)**2));
+ // On the face only: the flats in front of the barrel stay clear.
+ const floorFoam=floorStrength*smooth(.10,.15,u)*Math.exp(-(((u-floorCentre)/floorWidth)**2));
  // Coat both sides of the rounded landing edge. The old crest Gaussian
  // covered only the inner tip (3/7), leaving the outer tip (4/7) dark under spray.
  const lipSkirt=smooth(giant?.405:.35,3/7,u)*(1-smooth(4/7,giant?.595:.65,u))*landing;
  // A continuous aerated footprint under the billows, feathering shoreward
  // instead of ending in a hard dark water/particle intersection.
- const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(pulse.strength,1,broken);
+ // It follows the same breathing tongue as the face foam (no separate islands).
+ const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(tongue,1,broken);
  return Math.max(crest,bore,floorFoam,lipSkirt,wash);
 }
 export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
