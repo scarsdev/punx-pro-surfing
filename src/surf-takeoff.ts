@@ -111,7 +111,7 @@ export function reefDrain(x:number,worldZ:number,time:number,s:WaveSettings){
  if(worldZ>edge)return 0;
  // Board on the lower face: still drawn up it, fading as the face lifts it clear.
  if(worldZ<=trough)return REEF_DRAIN_SPEED*share*(1-smooth(0,3,trough-worldZ));
- return REEF_DRAIN_SPEED*share*reefForewaterDraw((worldZ-trough)/(1.65+(1-1.65)*c.state.build));
+ return REEF_DRAIN_SPEED*share*reefForewaterDraw((worldZ-trough)/(1.65+(1-1.65)*c.state.build),c.column.drawSlope);
 }
 export function takeoffWindow(s:WaveSettings){
  const deep=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point';

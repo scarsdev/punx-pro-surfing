@@ -5,8 +5,8 @@
  * it and is drained out toward the wave, and that water ends up in a thicker,
  * heavier lip. Art-directed values, not a fluid solver.
  */
-import type {BreakId,BreakProfile} from './break-profile';
-import {sampleReef} from './reef-topography';
+import {BREAK_ORIGIN,type BreakId,type BreakProfile} from './break-profile';
+import {reefSlope,sampleReef} from './reef-topography';
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
 
 /** 0-1 per break: how hard the reef sucks. The order follows the user's
@@ -19,18 +19,22 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;
-/** Share of the face height (from the trough up) that stretches down with the
- * trough. The extra depth is a steep scoop at the base of the wave — the
- * "step" in the Teahupoʻo references — while the riding line and the lip above
- * it keep their authored shape. */
-export const REEF_DRAW_SCOOP=.3;
-/** Forewater shape, in metres ahead of the trough (cross-section units): one
- * clean, nearly linear slope from the open sea (beyond SLOPE) down to a level
- * basin in front of the face (within BASIN) — the flat dark trough at the base
- * in the references, where bottom turns keep their usual flat water. The slope
- * leaves the open sea at full grade, so the sheet never rises before it drops. */
-export const REEF_DRAW_SLOPE=34;
-export const REEF_DRAW_BASIN=6;
+/** Forewater shape, in metres ahead of the trough (cross-section units): a
+ * level basin in front of the face (within BASIN) — the flat dark trough at
+ * the base in the references — and one smooth slope up to the open sea. The
+ * slope's outer edge runs at the reef's angle, not along the swell (user
+ * note): narrow up the reef where the wave is already over it, wider down the
+ * line where the reef edge lies further in. REEF_DRAW_SLOPE is its reach at
+ * the lineup; it eases between MIN and MAX. */
+export const REEF_DRAW_BASIN=5;
+export const REEF_DRAW_SLOPE=17,REEF_DRAW_SLOPE_MIN=9,REEF_DRAW_SLOPE_MAX=30;
+/** The lineup along the crest (peak drop-off less the paddle run-up). */
+const LINEUP_X=BREAK_ORIGIN-32;
+export function reefDrawSlope(profile:BreakProfile|undefined,x:number){
+ if(!profile)return REEF_DRAW_SLOPE;
+ const raw=REEF_DRAW_SLOPE+reefSlope(profile.id)*(x-LINEUP_X);
+ return REEF_DRAW_SLOPE_MIN+(REEF_DRAW_SLOPE_MAX-REEF_DRAW_SLOPE_MIN)*smooth(REEF_DRAW_SLOPE_MIN-6,REEF_DRAW_SLOPE_MAX+6,raw);
+}
 /** Extra flat forewater (cross-section metres) the wave sheet carries while a
  * reef draws, so the drained slope sits well inside the sheet and the coarse
  * surrounding sea can be lowered under it without denting the open sea. */
@@ -80,11 +84,10 @@ export function reefDrawFormation(envelope:number,collapse:number){
 }
 
 /** Forewater share of the draw (u < 1/7) at `ahead` metres in front of the
- * trough: level sea beyond the slope, a clean slope down (at full grade where
- * it leaves the open sea, easing into the basin), then a level basin. */
-export function reefForewaterDraw(ahead:number){
- const t=Math.max(0,Math.min(1,(ahead-REEF_DRAW_BASIN)/(REEF_DRAW_SLOPE-REEF_DRAW_BASIN)));
- return 1-t*t;
+ * trough, for a slope reaching `slope` metres (reefDrawSlope): level sea
+ * beyond it, one smooth slope down, then a level basin. */
+export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE){
+ return 1-smooth(REEF_DRAW_BASIN,Math.max(REEF_DRAW_BASIN+1,slope),ahead);
 }
 
 /** Water always left over the reef at the deepest draw (m): the reef draws
@@ -116,11 +119,11 @@ const CAP_AHEAD=[0,3,6,12,18,24],CAP_DX=[-16,-8,0,8,16];
 // preallocated slots reuses those without allocating in the frame loop.
 const capMemo=Array.from({length:16},()=>({profile:undefined as BreakProfile|undefined,x:NaN,z:NaN,scale:NaN,cap:0}));
 let capNext=0;
-export function reefDrawSeabedCap(profile:BreakProfile,x:number,troughZ:number,zScale:number){
+export function reefDrawSeabedCap(profile:BreakProfile,x:number,troughZ:number,zScale:number,slope=REEF_DRAW_SLOPE){
  for(const m of capMemo)if(m.x===x&&m.z===troughZ&&m.scale===zScale&&m.profile===profile)return m.cap;
  let cap=Infinity;
  for(const ahead of CAP_AHEAD){
-  const share=reefForewaterDraw(ahead);if(share<=.05)continue;
+  const share=reefForewaterDraw(ahead,slope);if(share<=.05)continue;
   for(const dx of CAP_DX)cap=Math.min(cap,Math.max(0,-seabed(profile,x+dx,troughZ+ahead*zScale)-REEF_DRAW_FILM)/share);
  }
  const slot=capMemo[capNext];capNext=(capNext+1)%capMemo.length;
