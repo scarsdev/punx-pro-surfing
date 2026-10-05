@@ -10,7 +10,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hasBreakScenery,type BreakId} from './break-profile';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
-import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor,superbank} from './reef-topography';
+import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
@@ -195,16 +195,22 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
-  for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0)continue;
-   for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;
-    const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
-    if(hr===undefined||hr>=-.6)continue;
+  // A sandbank under the whole ride (Snapper's Superbank, look.superbank m deep, more in places): from 25-60 m
+  // outside the line the wave breaks along (takeoff z in the parent space; the ride fit puts the break frame's
+  // own reef line ~190 m inshore of it at Snapper, and on a diagonal) in to the shore, the length of the ride.
+  // It only raises deeper water.
+  const bank=real.superbank,takeoffZ=real.takeoff?.[1]??10;
+  for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
+   for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
     // left a straight edge), blended in from 20 to 60 m shoreward of the reef line; toward the map's edges
     // it falls away to the open sea's, as it is outside the map (no seam).
-    // (Snapper's Superbank keeps the game's own shallow bed: the real data is deeper.)
-    const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge,bed=hg+(real_-hg)*take*(1-superbank(id!,x,v,length).w);
-    out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
+    if(take>0){const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
+     if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge;bed=hg+(real_-hg)*take;}}
+    if(bank){const s=fit.across*z+fit.offset+fit.shear*(x-20)-takeoffZ,ss=THREE.MathUtils.smoothstep;
+     const wb=ss(s,-60,-25)*ss(x,-40,0)*(1-ss(x,length+60,length+200)),depth=bank+.25*reefNoise(x*.035+11,s*.06+3);
+     bed+=(Math.max(bed,-depth)-bed)*wb;}
+    if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
  }
  function syncPhoto(){

@@ -132,15 +132,6 @@ function sampleBathymetry(id:BreakId,x:number,z:number,length=480):ReefSample{
  return {height:y,hard,r:mix(mix(.39,.042,hard),.040,vegetation)*lit,g:mix(mix(.35,.056,hard),.077,vegetation)*lit,b:mix(mix(.25,.043,hard),.026,vegetation)*lit};
 }
 
-/** Snapper's Superbank: the sand pumped round the point from the Tweed lies in one long shallow bank the
- * whole length of the ride, chest deep from outside the break in to the beach (the seabed mesh is drawn
- * from 1.2 m down under the real coast). Its weight (0..1) and depth (m) at x along the break and v shoreward
- * of the reef line. */
-export function superbank(id:BreakId,x:number,v:number,length:number){
- if(id!=='snapper')return {w:0,depth:0};
- return {w:smooth(-140,-60,x)*(1-smooth(length+120,length+260,x))*smooth(-80,-38,v),depth:1.25+.25*fbm(x*.03+11,v*.05+3)};
-}
-
 function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine:number,grain:number):ReefSample{
  if(id==='snapper'){
   const p=snapperWorldToMap(x,reefLine(id,x)+v,length),dist=snapperMapDistances(p.x,p.y,length),d=dist.coast,back=dist.green;
@@ -149,7 +140,6 @@ function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine
   const shoreRock=clamp((point+greenmount*.8+kirra*.7)*2)*(1-smooth(4,16,Math.abs(d)));
   const outer=Math.max(0,-d),depth=1.4+.035*outer+20*smooth(70,160,outer);
   let y=mix(-depth,.12+d*.055,smooth(-18,3,d));
-  const bank=superbank(id,x,v,length);y=mix(y,Math.max(y,-bank.depth),bank.w); // (the bank only raises deep water)
   y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(length/420),land*vegetation);
   // The traced exposed fingers own this small rocky tip. Keep water in their clefts.
   const tip=(1-smooth(44,64,Math.abs(p.x-1748)))*(1-smooth(300,332,p.y))*smooth(140,175,p.y);
