@@ -47,6 +47,8 @@ export interface RealCoastLook {
  shore?:Partial<ShoreLook>;
  /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
  alignPeak?:boolean;
+ /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
+ bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
@@ -61,7 +63,8 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
   crown:7,trees:{count:3000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
- jbay:{shore:{runup:1,swashT:2.6,period:11,breaker:.8},features:'jbay',sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
+ // (The takeoff end, Magna Tubes to Tubes: a short beach under a steep dune bluff, as in the photographs.)
+ jbay:{shore:{runup:1,swashT:2.6,period:11,breaker:.8},features:'jbay',bluff:{x:[-1150,260],beach:22,face:27,top:[11,16],fade:150},sandTop:3.5,rockSlope:.5,sand:'coast_sand_01',rock:'seaside_rock',veg:'aerial_grass_rock',ground:'aerial_grass_rock',
   sandTint:0xdcc69c,rockTint:0xb0a898,vegTint:0x5f6a40,groundTint:0x7a7d52,canopy:.45,
   town:{count:500,height:[3.5,7],width:[9,16],colors:[0xf2efe8,0xe8e4da,0xd9d2c0,0xf5f5f0],band:[60,900],x:[-800,2600]},
   crown:2.5,trees:{count:14000,palms:0,height:[1.2,2.6],width:2.4,colors:[0x5d6a3c,0x6f6f45,0x4f5e36,0x7a744c],shrub:true}},
@@ -171,7 +174,9 @@ export function realCoastPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,fit:
  rigid.premultiply(new THREE.Matrix4().makeTranslation(world.x,0,world.z)).multiply(new THREE.Matrix4().makeTranslation(-x,0,-z));
  return rigid;
 }
-export interface RealCoastHeights {meta:RealCoastMeta;heights:Float32Array}
+export interface RealCoastHeights {meta:RealCoastMeta;heights:Float32Array;
+ /** Reshapes the ground at load (a location's sculpted dune bluff); everything that samples it sees it. */
+ sculpt?:(x:number,z:number,h:number)=>number}
 
 /** Decode the builder's RGB height image (v = R*256+G). */
 export function decodeHeights(meta:RealCoastMeta,rgba:Uint8ClampedArray):RealCoastHeights{
@@ -179,11 +184,42 @@ export function decodeHeights(meta:RealCoastMeta,rgba:Uint8ClampedArray):RealCoa
  for(let i=0;i<heights.length;i++)heights[i]=meta.min+(rgba[i*4]*256+rgba[i*4+1])/65535*range;
  return {meta,heights};
 }
-/** Bilinear height at break-frame (x, z); outside the grid the edge continues. */
-export function sampleHeight({meta,heights}:RealCoastHeights,x:number,z:number){
+/** Height at break-frame (x, z), with the location's sculpting. */
+export function sampleHeight(data:RealCoastHeights,x:number,z:number){
+ const h=rawHeight(data,x,z);return data.sculpt?data.sculpt(x,z,h):h;
+}
+/** Bilinear height of the data at break-frame (x, z); outside the grid the edge continues. */
+export function rawHeight({meta,heights}:RealCoastHeights,x:number,z:number){
  const fx=THREE.MathUtils.clamp((x-meta.x0)/meta.step,0,meta.nx-1.001),fz=THREE.MathUtils.clamp((z-meta.z0)/meta.step,0,meta.nz-1.001);
  const i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,a=j*meta.nx+i;
  return heights[a]*(1-u)*(1-v)+heights[a+1]*u*(1-v)+heights[a+meta.nx]*(1-u)*v+heights[a+meta.nx+1]*u*v;
+}
+/** A dune bluff behind a short beach (x range, beach and face widths in m, the dune top's height range, fade along the coast). */
+export interface BluffLook {x:[number,number];beach:number;face:number;top:[number,number];fade:number}
+/** Sculpts a steeper dune bluff along a stretch of coast (J-Bay's takeoff end: the elevation data, ~20 m
+ * cells, rounds it into a long gentle slope). From the real waterline: a beach rising to 2.4 m, then the
+ * dune face up to the dune top (the land's own height 150 m in, held to B.top), steepest mid-face, and
+ * back into the land behind the crest; faded in and out along the coast. */
+export function bluffSculpt(data:RealCoastHeights,B:BluffLook){
+ const {meta}=data,line=(x:number)=>meta.shore[0]+meta.shore[1]*x,step=4,x0=B.x[0]-B.fade-40,n=Math.ceil((B.x[1]+B.fade+40-x0)/step)+1;
+ const raw=new Float32Array(n).fill(NaN);
+ for(let i=0;i<n;i++){const x=x0+i*step;let z=line(x)-450;for(let k=0;k<1400;k++){z+=1;if(rawHeight(data,x,z)>=0){raw[i]=z;break;}}}
+ // (A rock above the water offshore would read as the coast: a running median, then smoothed over ~40 m.)
+ const med=new Float32Array(n),zw=new Float32Array(n),top=new Float32Array(n),tmp=new Float32Array(n);
+ for(let i=0;i<n;i++){const w:number[]=[];for(let k=-6;k<=6;k++){const v=raw[i+k];if(v===v&&v!==undefined)w.push(v);}w.sort((a,b)=>a-b);med[i]=w.length?w[w.length>>1]:line(x0+i*step);}
+ const smooth=(a:Float32Array,out:Float32Array,r:number)=>{for(let i=0;i<n;i++){let t=0,c=0;for(let k=-r;k<=r;k++){const v=a[Math.min(n-1,Math.max(0,i+k))],w=Math.exp(-k*k/(r*r*.5));t+=v*w;c+=w;}out[i]=t/c;}};
+ smooth(med,zw,10);
+ for(let i=0;i<n;i++)tmp[i]=THREE.MathUtils.clamp(rawHeight(data,x0+i*step,zw[i]+150),B.top[0],B.top[1]);smooth(tmp,top,15);
+ const at=(a:Float32Array,x:number)=>{const f=THREE.MathUtils.clamp((x-x0)/step,0,n-1.001),i=Math.floor(f),t=f-i;return a[i]+(a[i+1]-a[i])*t;};
+ const ss=THREE.MathUtils.smoothstep,crest=B.beach+B.face,reach=crest+60;
+ return (x:number,z:number,h:number)=>{
+  if(x<=B.x[0]-B.fade||x>=B.x[1]+B.fade)return h;
+  const d=z-at(zw,x);if(d<=-2||d>=reach)return h;
+  const ex=ss(x,B.x[0]-B.fade,B.x[0])*(1-ss(x,B.x[1],B.x[1]+B.fade)),P=at(top,x);
+  let t=d<0?h:d<B.beach?2.4*Math.pow(d/B.beach,1.15):d<crest?2.4+(P-2.4)*ss(d,B.beach,crest):Math.max(h,P);
+  t+=(h-t)*ss(d,crest,reach);
+  return h+(t-h)*ex*ss(d,-2,1);
+ };
 }
 /** Grid lines: full DEM resolution near the ride, three times coarser out in the hills. */
 export function terrainAxis(a0:number,a1:number,near0:number,near1:number,fine:number){
@@ -205,14 +241,35 @@ export function realCoastGeometry(data:RealCoastHeights){
  const {meta}=data;
  // (Fine cells over the coast near the break; coarse far up and down the line, out to sea and far inland.)
  const xs=terrainAxis(meta.x0,meta.x1,-1600,2600,meta.step),zs=terrainAxis(meta.z0,meta.z1,Math.max(meta.z0,-400),Math.min(meta.z1,3400),meta.step);
- const positions=new Float32Array(xs.length*zs.length*3),indices:number[]=[];
- for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){const k=(j*xs.length+i)*3;positions[k]=xs[i];positions[k+1]=sampleHeight(data,xs[i],zs[j]);positions[k+2]=zs[j];}
- for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
-  const a=j*xs.length+i,b=a+1,c=a+xs.length,d=c+1;
+ const nx=xs.length,nz=zs.length,pos:number[]=[],indices:number[]=[];
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++)pos.push(xs[i],sampleHeight(data,xs[i],zs[j]),zs[j]);
+ // Where the ground is sculpted (a dune bluff), its cells are drawn K times finer: the face is steeper
+ // than the data's cells can show. Cells probed for any change, with a cell's margin, so the coarse
+ // cells around meet them where the ground is the data's own (no cracks at the T-junctions).
+ const K=4,refine=new Uint8Array((nx-1)*(nz-1));
+ if(data.sculpt){const hit=new Uint8Array(refine.length);
+  for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){let changed=false;
+   for(let b=0;b<=4&&!changed;b++)for(let a=0;a<=4&&!changed;a++){const x=xs[i]+(xs[i+1]-xs[i])*a/4,z=zs[j]+(zs[j+1]-zs[j])*b/4;if(Math.abs(sampleHeight(data,x,z)-rawHeight(data,x,z))>.02)changed=true;}
+   if(changed)hit[j*(nx-1)+i]=1;}
+  for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){if(!hit[j*(nx-1)+i])continue;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const I=i+a,J=j+b;if(I>=0&&J>=0&&I<nx-1&&J<nz-1)refine[J*(nx-1)+I]=1;}}}
+ const fine=new Map<number,number>(),FW=(nx-1)*K+1;
+ const fv=(i:number,j:number,a:number,b:number)=>{
+  if(a%K===0&&b%K===0)return (j+b/K)*nx+(i+a/K); // a cell corner: the coarse vertex
+  const key=(j*K+b)*FW+(i*K+a);let v=fine.get(key);
+  if(v===undefined){const x=xs[i]+(xs[i+1]-xs[i])*a/K,z=zs[j]+(zs[j+1]-zs[j])*b/K;v=pos.length/3;pos.push(x,sampleHeight(data,x,z),z);fine.set(key,v);}
+  return v;
+ };
+ for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){
+  if(refine[j*(nx-1)+i]){
+   for(let b=0;b<K;b++)for(let a=0;a<K;a++){const p=fv(i,j,a,b),q=fv(i,j,a+1,b),r=fv(i,j,a,b+1),t=fv(i,j,a+1,b+1);
+    if(pos[p*3+1]<-3&&pos[q*3+1]<-3&&pos[r*3+1]<-3&&pos[t*3+1]<-3)continue;indices.push(p,r,q,q,r,t);}
+   continue;}
+  const a=j*nx+i,b=a+1,c=a+nx,d=c+1;
   // Skip cells wholly under the sea: the game's own reef and water own them.
-  if(positions[a*3+1]<-3&&positions[b*3+1]<-3&&positions[c*3+1]<-3&&positions[d*3+1]<-3)continue;
+  if(pos[a*3+1]<-3&&pos[b*3+1]<-3&&pos[c*3+1]<-3&&pos[d*3+1]<-3)continue;
   indices.push(a,c,b,b,c,d);
  }
+ const positions=new Float32Array(pos);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
  // Flatness from the unsheared normals (the ride fit shears the parent later).
  const n=g.attributes.normal,flat=new Float32Array(n.count);for(let i=0;i<n.count;i++)flat[i]=n.getY(i);
@@ -505,6 +562,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let framed:THREE.Object3D|undefined; // (the landmark the cameras frame, once the layout is in)
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
+  if(look.bluff)data.sculpt=bluffSculpt(data,look.bluff);
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);

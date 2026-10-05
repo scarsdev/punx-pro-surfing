@@ -239,7 +239,8 @@ const jbay:CoastFeatureProfile={
   // The dune behind the beach (Supertubes, Boneyards): a dense dark coastal thicket of milkwood and
   // bush, with aloes (Aloe ferox: a rosette on a stem) standing out of it.
   if(inland<170&&y>3&&(kind==='none'||kind==='scrub'||kind==='grass'||kind==='park')){const v=r();
-   return v<.62?['mound',1.6+r()*1.6,1.5+r()*1.2]:v<.72?['broadleaf',3.5+r()*3,1.5+r()*.6]:v<.78?['pandanus',1.8+r()*1.4,1]:null;}
+   // (Wide enough that neighbouring crowns close over the 5.5 m planting grid: a continuous thicket.)
+   return v<.8?['mound',2+r()*1.8,2.8+r()*1.6]:v<.9?['broadleaf',3.5+r()*3,1.6+r()*.6]:v<.95?['pandanus',1.8+r()*1.4,1]:null;}
   // Milkwood thickets in the hollows, fynbos over the dunes, gardens in town.
   if(kind==='wood')return r()<.8?['broadleaf',4+r()*4,1.4+r()*.6]:null;
   if(kind==='residential')return r()<.1?(r()<.15?['palm',7+r()*6,1]:r()<.6?['broadleaf',4+r()*4,1.3+r()*.5]:['shrub',1.4+r(),1.4+r()]):null;
@@ -251,7 +252,7 @@ const jbay:CoastFeatureProfile={
  strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'shrub',h:.8+r()*.8,w:1.6+r()*.8,back:r()*4}];if(r()<.25)out.push({sp:'shrub',h:1+r()*1.2,w:1.8+r(),back:4+r()*6});return out;}},
  mappedTree:'broadleaf',
  // The reef at the takeoff end: dark flat sandstone shelves along the water's edge, in front of the sand.
- rockShore:{area:{x:[-1150,260],z:[-500,420]},top:2.2,color:0x2c2824,alpha:1,overBeach:true,keepWater:true},
+ rockShore:{area:{x:[-1150,260],z:[-500,420]},top:1.2,color:0x2c2824,alpha:1,overBeach:true,keepWater:true},
  houses:{styles:[{...PH.plaster,roof:'grey_roof_01',roofScale:2.4,pitch:.24,door},{...PH.plaster,roof:'grey_roof_01',roofScale:3,pitch:0,door}],
   pick:(_h,r)=>r<.72?0:1,
   height:(r,inland)=>r()<(inland<200?.65:.45)?6.2:3.4,
@@ -263,7 +264,7 @@ const jbay:CoastFeatureProfile={
  grown:{broadleaf:'tree',palm:'palm',mound:'scaevola',pandanus:'pandanus'},
  impostor:{broadleaf:['tree',2],palm:['palm',1],mound:['scaevola',1],pandanus:['pandanus',1]},
  // Dark weathered sandstone blocks on the shelves (wet, near black at the water).
- boulders:{count:360,size:2.6,albedo:[[.075,.066,.055],[.095,.083,.068],[.06,.054,.047],[.12,.1,.08]],x:[-1150,260],band:[0,0],area:{x:[-1150,260],z:[-500,420]},top:2.2,onBeach:true,flat:.45},
+ boulders:{count:300,size:2.6,albedo:[[.075,.066,.055],[.095,.083,.068],[.06,.054,.047],[.12,.1,.08]],x:[-1150,260],band:[0,0],area:{x:[-1150,260],z:[-500,420]},top:1.4,onBeach:true,flat:.45},
 };
 
 /** Snapper Rocks (Rainbow Bay, Coolangatta): apartment towers and older brick and
