@@ -94,7 +94,8 @@ REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:
 // Waimea: its own layout (the church on the point, placed by the curving waterline) and paler sand.
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
-REAL_COASTS.duranbah={...REAL_COASTS.snapper!,alignPeak:false,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+// (Placed by its peak off D'Bah beach: Point Danger's hill at the north end, the Tweed wall at the south.)
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
@@ -200,6 +201,41 @@ export interface BluffLook {x:[number,number];beach:number;face:number;top:[numb
  * cells, rounds it into a long gentle slope). From the real waterline: a beach rising to 2.4 m, then the
  * dune face up to the dune top (the land's own height 150 m in, held to B.top), steepest mid-face, and
  * back into the land behind the crest; faded in and out along the coast. */
+/** A wall's centreline in the break frame, and the reach of its flanks (m). */
+export function wallLines(data:RealCoastHeights,walls:import('./coast-profiles').WallLook[]){
+ return walls.flatMap(w=>{const pts=w.path.map(([la,lo])=>geoToFrame(data.meta,la,lo)).filter(Boolean) as [number,number][];
+  return pts.length>1?[{w,pts,reach:w.top/2+w.flank*(w.crest+14)}]:[];});
+}
+/** Distance from (x, z) to a polyline (rounded at its ends). */
+export function polylineDistance(pts:[number,number][],x:number,z:number){
+ let best=Infinity;for(let i=0;i+1<pts.length;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1],dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1;
+  const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/l2,0,1);best=Math.min(best,Math.hypot(x-ax-t*dx,z-az-t*dz));}
+ return best;
+}
+/** Rubble breakwalls raised from the ground: a level crest, flanks falling at w.flank to the seabed;
+ * the ground keeps whichever is higher. */
+export function wallSculpt(data:RealCoastHeights,walls:import('./coast-profiles').WallLook[]){
+ const lines=wallLines(data,walls).map(l=>{let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const [x,z] of l.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  return {...l,box:[x0-l.reach,x1+l.reach,z0-l.reach,z1+l.reach]};});
+ return (x:number,z:number,h:number)=>{
+  for(const l of lines){if(x<l.box[0]||x>l.box[1]||z<l.box[2]||z>l.box[3])continue;
+   const d=polylineDistance(l.pts,x,z),top=l.w.crest-Math.max(0,d-l.w.top/2)/l.w.flank;
+   // (Rounded shoulders: the crest's edge eased over a metre.)
+   const e=Math.max(0,1-Math.abs(d-l.w.top/2));h=Math.max(h,top-.35*e*e);}
+  return h;
+ };
+}
+/** Steeper headland slopes: within a radius of a place, heights between lo and hi remapped through
+ * smootherstep (toe and top held, the middle of the slope ~1.9x as steep), faded out over `fade`. */
+export function steepenSculpt(data:RealCoastHeights,list:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number}[]){
+ const at=list.flatMap(s=>{const c=geoToFrame(data.meta,s.lat,s.lon);return c?[{...s,cx:c[0],cz:c[1]}]:[];});
+ return (x:number,z:number,h:number)=>{
+  for(const s of at){const d=Math.hypot(x-s.cx,z-s.cz);if(d>=s.radius+s.fade||h<=s.lo||h>=s.hi)continue;
+   const t=(h-s.lo)/(s.hi-s.lo),r=t*t*t*(t*(t*6-15)+10),w=1-THREE.MathUtils.smoothstep(d,s.radius,s.radius+s.fade);
+   h+=(s.lo+(s.hi-s.lo)*r-h)*w;}
+  return h;
+ };
+}
 export function bluffSculpt(data:RealCoastHeights,B:BluffLook){
  const {meta}=data,line=(x:number)=>meta.shore[0]+meta.shore[1]*x,step=4,x0=B.x[0]-B.fade-40,n=Math.ceil((B.x[1]+B.fade+40-x0)/step)+1;
  const raw=new Float32Array(n).fill(NaN);
@@ -562,7 +598,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let framed:THREE.Object3D|undefined; // (the landmark the cameras frame, once the layout is in)
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
-  if(look.bluff)data.sculpt=bluffSculpt(data,look.bluff);
+  {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
+   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
+   if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
@@ -570,7 +608,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   // Where the location's own layout is drawn (coast-features.ts: its buildings in the cover map, its
   // planting in the window behind the ride), the generic town and vegetation step aside.
   const coastLine=realShore(data.meta),shoreZ=(x:number)=>coastLine[0]+coastLine[1]*x;
-  const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-60&&z-shoreZ(x)<650;
+  // (From 300 m seaward of the game's shoreline: a real coast can reach out past it, D'Bah's river bank.)
+  const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-300&&z-shoreZ(x)<650;
   const covered=(x:number,z:number)=>!!look.features&&x>COVER.x0&&x<COVER.x1&&z>COVER.z0&&z<COVER.z1;
   const town=buildRealTown(data,look).filter(b=>!covered(b.x,b.z)),allPlants=plantRealCoast(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();

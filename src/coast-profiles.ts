@@ -11,10 +11,11 @@ import type {LandmarkKind} from './coast-landmarks';
  * rocks at the waterline and anything particular to the place.
  */
 export type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus'|'pine'|'grass';
-export type FeatureProfile='pipeline'|'waimea'|'lowers'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
+export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
+export interface WallLook {path:[number,number][];crest:number;top:number;flank:number;walk:number}
 export interface StrandPlant {sp:Species;h:number;w:number;/** metres back from the top of the sand */back:number}
 type CardKind='broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka';
 export interface CoastFeatureProfile {
@@ -65,6 +66,12 @@ export interface CoastFeatureProfile {
  landmarks?:{kind:LandmarkKind;lat:number;lon:number;bearing:number;
   /** The jetski camera frames it behind the barrel. */
   frame?:boolean}[];
+ /** Rubble breakwalls (river training walls) from their mapped line (latitude, longitude): crest height
+  * above the sea and crest width (m), flank run per metre of drop, and the concrete path along the top. */
+ walls?:WallLook[];
+ /** Headlands whose slopes the elevation data rounds off (Point Danger): around a place (latitude, longitude),
+  * within radius (m, fading over fade), heights between lo and hi are remapped steeper mid-slope. */
+ steepen?:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number}[];
  /** The x range of the planting grid (default -1000..1800 m). */
  gridX?:[number,number];
  /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
@@ -280,6 +287,9 @@ const snapper:CoastFeatureProfile={
  },
  plant(kind,y,slope,r,inland){
   if(slope>.7)return null;
+  // Point Danger's slopes (and Greenmount's, Kirra's): dense coastal vine thicket, pandanus near the sand.
+  if(slope>.3&&y>2.5&&kind!=='residential'&&kind!=='paved'){const v=r();
+   return v<.66?['mound',2.2+r()*2.2,2.8+r()*1.4]:v<.86?['broadleaf',5+r()*5,1.5+r()*.6]:v<.94?['pandanus',3+r()*3,1]:null;}
   if(kind==='wood')return r()<.8?(r()<.45?['ironwood',10+r()*8,1]:['broadleaf',8+r()*7,1.2+r()*.5]):null;
   // Norfolk pines in rows along the beachfront parks; casuarinas, pandanus on the foreshore.
   if((kind==='park'||kind==='grass')&&inland<220){const v=r();return v<.06?['pine',16+r()*14,1]:v<.1?['pandanus',4+r()*3,1]:v<.14?['ironwood',10+r()*6,1]:null;}
@@ -298,16 +308,39 @@ const snapper:CoastFeatureProfile={
   height:(r,_inland,osm)=>osm>10?osm:r()<.55?6.2:3.4,
   lanai:(inland,h)=>inland<180&&h<12,maxArea:6000},
  cards:{broadleaf:'broadleaf',shrub:'shrub'},
- tints:{palm:[0x6a7a4c],ironwood:[0x8e9a82,0x84907a],broadleaf:[0x5a7442,0x4e6a3c],shrub:[0x6a7e52],mound:[0x6a8458],sycamore:[0x5e7650],pandanus:[0x6a7a58],pine:[0x2c4a2a]},
+ tints:{palm:[0x6a7a4c],ironwood:[0x8e9a82,0x84907a],broadleaf:[0x4e6a3c,0x46603a],shrub:[0x6a7e52],mound:[0x3e5530,0x46603a,0x38502c],sycamore:[0x5e7650],pandanus:[0x6a7a58],pine:[0x2c4a2a]},
  toon:{palm:[0xffffff],ironwood:[0x1fa860,0x28b868],broadleaf:[0x2ec848,0x46d850],shrub:[0x46d850],mound:[0x5ae060],sycamore:[0x5ae060],pandanus:[0x46d850],pine:[0x1c8a48],grass:[0x9ad048]},
  ez:{broadleaf:'monkeypod',ironwood:'ironwood',shrub:'scrub',pine:'norfolk'},
- grown:{broadleaf:'tree',palm:'palm',pandanus:'pandanus',grass:'grass'},
- impostor:{broadleaf:['tree',2],palm:['palm',1],pandanus:['pandanus',1]},
+ grown:{broadleaf:'tree',palm:'palm',pandanus:'pandanus',grass:'grass',mound:'scaevola'},
+ impostor:{broadleaf:['tree',2],palm:['palm',1],pandanus:['pandanus',1],mound:['scaevola',1]},
  // Basalt boulders thick on the mapped rock shelves: Snapper Rocks, Point Danger's foot, Greenmount, Kirra.
  boulders:{count:900,size:3.2,albedo:[[.07,.064,.058],[.085,.078,.07],[.06,.056,.052]],x:[-900,200],band:[-12,8],area:{x:[-520,900],z:[-40,1400]},kinds:['rock']},
+ // The Tweed River's north training wall at the south end of Duranbah (OSM coastline outline): along the
+ // river bank, then its arm out to sea; a rubble mound with a path along the top.
+ // Point Danger: the data's ~20 m cells round its bush-covered slopes into a 1:4.5 rise.
+ steepen:[{lat:-28.1652,lon:153.5509,radius:330,fade:120,lo:2.5,hi:27}],
+ walls:[{path:[[-28.17033,153.55404],[-28.16962,153.55386],[-28.16890,153.55372],[-28.16862,153.55470],[-28.16850,153.55606]],crest:4.6,top:7,flank:1.5,walk:3.2}],
  lifeguard:{color:0xd8a020,x:420,inland:30},
  // The Captain Cook Memorial lighthouse on Point Danger's top.
  landmarks:[{kind:'point-danger-light',lat:-28.165,lon:153.55076,bearing:0}],
+};
+
+/** Duranbah (D'Bah): Snapper's coast from the south. Point Danger's slopes over the north end of the beach
+ * under dense bush, Norfolk pines only on its top by the lighthouse, the Tweed's training wall at the south. */
+const duranbah:CoastFeatureProfile={...snapper,seed:2817,
+ plant(kind,y,slope,r,inland,sandTop){
+  if(slope>.7)return null;
+  // The slopes: dense coastal thicket and pandanus, nothing tall, so the hill reads as a hill.
+  if(slope>.2&&y>2.5&&kind!=='residential'&&kind!=='paved'){const v=r();
+   return v<.7?['mound',2.2+r()*2.2,2.8+r()*1.4]:v<.84?['broadleaf',4+r()*4,1.5+r()*.6]:v<.94?['pandanus',3+r()*3,1]:null;}
+  if((kind==='park'||kind==='grass')&&inland<220){const v=r();
+   return y>16?(v<.08?['pine',16+r()*14,1]:v<.13?['pandanus',4+r()*3,1]:null):v<.06?['pandanus',3+r()*3,1]:v<.12?['mound',1.8+r()*1.5,2.4+r()]:null;}
+  return snapper.plant(kind,y,slope,r,inland,sandTop);
+ },
+ // Spinifex on the dune, pandanus and the odd casuarina behind (no pines at the foot of the hill).
+ strand:{step:2.2,x:[-700,1500],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.7+r()*.4,w:1.6+r(),back:r()*3}];const v=r();
+  if(v<.14)out.push({sp:'pandanus',h:3.5+r()*3,w:1,back:3+r()*5});else if(v<.2)out.push({sp:'ironwood',h:8+r()*5,w:1,back:5+r()*6});
+  return out;}},
 };
 
 /** Tropical reef islands (the Mentawais, Java, Nias, Fiji, Moorea): coral sand, a strand of beach
@@ -394,4 +427,4 @@ const skeletonBay:CoastFeatureProfile={
  houses:{styles:[{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:0,door}],pick:()=>0,height:()=>3.4,lanai:()=>false,maxArea:1500},
  cards:{broadleaf:'broadleaf',shrub:'scrub'},tints:{},toon:{},ez:{},grown:{},impostor:{},
 };
-export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};
+export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,duranbah,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};

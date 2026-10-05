@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,type RealCoastHeights} from './real-coast';
+import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,type RealCoastHeights} from './real-coast';
 import {LANDMARKS,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
@@ -95,6 +95,10 @@ function coverMaps(ctx:FeatureCtx){
   if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}else stroke(p,w,'road');}
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
+ // Breakwalls (the Tweed's training wall): rubble flanks, a concrete path along the crest; nothing grows on them.
+ const breakwalls=P.walls?wallLines(ctx.data,P.walls):[];
+ const wallStroke=(g:CanvasRenderingContext2D,pts:[number,number][],w:number,style:string)=>{g.beginPath();pts.forEach(([x,z],i)=>{const X=(x-COVER.x0)/COVER.res,Z=(z-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);});g.lineWidth=w/COVER.res;g.strokeStyle=style;g.lineCap=g.lineJoin='round';g.stroke();};
+ for(const l of breakwalls)wallStroke(kind,l.pts,l.w.top+2*l.w.flank*l.w.crest,`rgb(${KIND.rock},0,0)`);
  const grid=kind.getImageData(0,0,W,H).data;
  // Where the ground is rock (mapped bare rock, a rocky shore): its own mask, so the terrain gives it the
  // rock scan's grain (an alpha marker in the paint failed where overlapping strokes add up).
@@ -116,11 +120,14 @@ function coverMaps(ctx:FeatureCtx){
     const q=(j*W+i)*4;rm[q]=Math.max(rm[q],Math.round(f*255));}
    paint.putImageData(img,X0,Z0);}}
  rockG.putImageData(rockImg,0,0);
+ for(const l of breakwalls){const flanks=l.w.top+2*l.w.flank*(l.w.crest+1.5);
+  wallStroke(paint,l.pts,flanks,css(0x4a443d,1));wallStroke(rockG,l.pts,flanks,'#fff');
+  wallStroke(paint,l.pts,l.w.walk,css(0xb9b5ab,1));wallStroke(rockG,l.pts,l.w.walk,'#000');}
  const rockTex=new THREE.CanvasTexture(rockC);rockTex.flipY=false;rockTex.generateMipmaps=true;rockTex.minFilter=THREE.LinearMipmapLinearFilter;ctx.textures.push(rockTex);
  const tex=new THREE.CanvasTexture(paintC);tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;tex.anisotropy=8;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
  ctx.textures.push(tex);
  const kindAt=(x:number,z:number):Kind=>{const X=Math.floor((x-COVER.x0)/COVER.res),Z=Math.floor((z-COVER.z0)/COVER.res);if(X<0||Z<0||X>=W||Z>=H)return 'none';return CODE_TO_KIND.get(grid[(Z*W+X)*4] as number)??'none';};
- return {tex,kindAt,paint,rockTex};
+ return {tex,kindAt,paint,rockTex,breakwalls};
 }
 
 interface Plant {x:number;y:number;z:number;h:number;w:number;rot:number;tint:number}
@@ -148,7 +155,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const P=FEATURE_PROFILES[ctx.profile];
  // The shoreline the layout is placed by: the game's straight line, or the real waterline in the heights.
  const line=(x:number)=>ctx.shore[0]+ctx.shore[1]*x,shoreZ=P.waterline?realWaterline(h,line):line;
- const {tex,kindAt,paint,rockTex}=coverMaps(ctx);
+ const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -215,7 +222,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  const spacing=P.spacing;
  const [gx0,gx1]=P.gridX??[-1000,1800];
  for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=gx0;x<gx1;x+=spacing){
-  const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-60||inland>650)continue;const y=h(px,pz);
+  const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-300||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
   const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue; // (the landmark stands clear)
@@ -395,6 +402,13 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
+  // Armour stones down both flanks of the breakwalls, from the crest's edge to the water (and a little under).
+  const wr=mulberry(P.seed+71),wallAlb:[number,number,number][]=[[.1,.09,.08],[.13,.115,.1],[.08,.075,.07],[.11,.085,.065],[.34,.33,.31]];
+  for(const l of breakwalls)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
+   for(let s=0;s<len;s+=1.5)for(const side of [-1,1])for(let row=0;row<3;row++){
+    const off=l.w.top/2+.4+row*l.w.flank*(l.w.crest+1)/3+wr()*1.2,x=ax+tx*s-tz*side*off+(wr()-.5)*.8,z=az+tz*s+tx*side*off+(wr()-.5)*.8,y=h(x,z);
+    if(y< -1.5)continue;const sz=1.5+wr()*1.4;q.setFromEuler(new THREE.Euler(wr()*.6,wr()*6.28,wr()*.6));
+    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-sz*.25,z),q,new THREE.Vector3(sz*(1+wr()*.4),sz*(.7+wr()*.4),sz)),c:0xffffff,a:wallAlb[wr()<.08?4:wr()*4|0]});}}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
   if(bm)list.forEach((e,i)=>bm.setColorAt(i,col.setRGB(e.a[0]/.077,e.a[1]/.048,e.a[2]/.028)));}
  // Lifeguard tower on the beach in front of the peak.

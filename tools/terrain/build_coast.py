@@ -32,7 +32,10 @@ BREAKS={
  # steep valley sides and Pupukea bluff kept (relief).
  'waimea':dict(lat=21.64378,lon=-158.06639,hand=-1,a=315.8,b=.578,x_peak=40,L=416,shoreward=107.5,inland='real',relief=True,keep_peak=True,
   sink=False),  # (placed by its peak in the game, alignPeak: the game's shoreline means nothing here)
- 'duranbah':dict(lat=-28.1690,lon=153.5568,hand=-1,a=131.2,b=.560,x_peak=40,L=390),
+ # Duranbah: the peak ~110 m off the south-middle of D'Bah beach (OSM coastline), square to the beach
+ # (it runs 337.6 deg from the Tweed wall to Point Danger), placed by its peak; Point Danger's height kept.
+ # (Fitted to the coast before, the frame took the training wall's mapped outline for the shore.)
+ 'duranbah':dict(lat=-28.16720,lon=153.55352,hand=-1,a=131.2,b=.560,x_peak=40,L=390,shoreward=247.6,inland='real',relief=True,keep_peak=True,sink=False),
  # Reef breaks: inland = how far behind the game's shoreline the real coast sits (Tavarua is ~1.5 km off Cloudbreak).
  'cloudbreak':dict(lat=-17.873,lon=177.186,hand=1,a=111.3,b=.512,x_peak=40,L=468,inland=1900,shoreward=40),
  'temae':dict(lat=-17.494,lon=-149.761,hand=-1,a=224.9,b=.476,x_peak=40,L=338,inland=250),
