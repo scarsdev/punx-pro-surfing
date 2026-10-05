@@ -23,10 +23,16 @@ export const REO_FRAME={
  /** Hull height kept over the water at the ends and under the feet (m; a
   * little negative: the planing bottom sits just in it). */
  clearance:-.015,
+ /** How far the reo's board lies over flat at the lip itself mid-hit: off (it
+  * read as him standing on top of the wave; kept for tuning). */
+ lipTop:0,
 };
-/** The rider through a reo: the share of the way his torso bends from the
- * board's up back toward world up (at the hips; feet stay on the deck). */
-export const REO_BODY={upright:.55};
+/** The rider through a shaped lip move: the share of the way his torso bends
+ * from the board's up back toward world up (at the hips; feet stay on the deck). */
+export const REO_BODY={upright:.55,
+ /** The snap to tail release less: the correction straightens the fold, and
+  * he should stay compressed, driving into the rail. */
+ releaseUpright:.25};
 /** 0-1: how fully the reo frame owns the board (eased in off the lip, handed
  * back to the ride frame through the end of the recovery). */
 export function backsideReoFrameWeight(f:TailFlairState){
@@ -37,11 +43,26 @@ export function backsideReoFrameWeight(f:TailFlairState){
  if(f.phase==='reentry')return 1-smooth((f.time/REO.recover-.8)/.2);
  return 0;
 }
-/** Board orientation and centre for the reo at contact c. Nose along the
- * wave-local heading in the face plane, toe rail engaged through the hit (the
- * board's +Z edge is the toe side for a backside rider), and the tail lifting
- * clear about the front foot as it comes out of the top. */
-export function backsideReoFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface?:(point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined){
+/** 0-1 how far the board rides up onto the top of the lip: most with it lying
+ * along the lip (heading near 0), only through the hit (the pivot), faded in
+ * off the face and back out as the nose comes down. */
+export function lipTopWeight(f:TailFlairState){
+ if(f.phase!=='pivot')return 0;
+ const h=f.heading??0,along=Math.max(0,Math.cos(h));
+ return REO_FRAME.lipTop*along*along*smooth(f.time/.08)*(1-smooth((f.time-.26)/.12));
+}
+/** The reo's toe-rail roll (rad): set through the hit, flatter hung in the lip,
+ * level as it drops. */
+export function backsideReoRail(f:TailFlairState){
+ return f.phase==='pivot'?REO_FRAME.rail*(1-.45*f.weight):f.phase==='slide'?REO_FRAME.slideRail:REO_FRAME.slideRail*(1-smooth(f.time/.2));
+}
+/** Board orientation and centre for a shaped lip move (the backside reo, the
+ * frontside snap to tail release) at contact c. Nose along the wave-local
+ * heading in the face plane, rolled `rail` rad onto the top-turn rail (the
+ * board's +Z edge, the down-face edge going down the line: the toes backside,
+ * the heels frontside), and the hull kept clear of the curling lip; `top`
+ * (0-1) lays it over at the lip itself instead of on the wall. */
+export function lipMoveFrame(c:FaceContact,f:TailFlairState,time:number,s:WaveSettings,surface:((point:Vector3,hint:number)=>{position:Vector3;normal:Vector3}|undefined)|undefined,rail:number,top:number){
  const up=new Vector3(0,1,0),along=c.along.clone().normalize(),normal=c.normal.clone();
  if(normal.y<REO_FRAME.minNormalY){
   const out=new Vector3(normal.x,0,normal.z);if(out.lengthSq()<1e-8)out.copy(c.across).multiplyScalar(-1).setY(0);
@@ -52,7 +73,6 @@ export function backsideReoFrame(c:FaceContact,f:TailFlairState,time:number,s:Wa
  const nose=along.clone().multiplyScalar(Math.cos(h)).addScaledVector(across,Math.sin(h)).normalize();
  const side=new Vector3().crossVectors(nose,normal).normalize();
  const base=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(nose,normal,side));
- const rail=f.phase==='pivot'?REO_FRAME.rail*(1-.45*f.weight):f.phase==='slide'?REO_FRAME.slideRail:REO_FRAME.slideRail*(1-smooth(f.time/.2));
  base.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),rail));
  // Seat the board on the face at its centre, then keep the hull out of the
  // water: the face curls over toward the lip, so whichever end points up it
@@ -69,5 +89,19 @@ export function backsideReoFrame(c:FaceContact,f:TailFlairState,time:number,s:Wa
   }
  }
  const sunk=REO_FRAME.clearance-Math.min(gap(REO_FRAME.pivotStation),gap(0));if(sunk>0)position.addScaledVector(normal,sunk);
- return {orientation:q,position,normal,gaps:{tail:gap(BOARD.tail+.08),centre:gap(0),nose:gap(BOARD.nose-.08)}};
+ const gaps={tail:gap(BOARD.tail+.08),centre:gap(0),nose:gap(BOARD.nose-.08)};
+ // Through the middle of the hit, as the board swings along the lip, it lies
+ // over at the lip itself, the top of the wave rather than the wall below: its
+ // plane turns toward flat (in the clips it is seen edge-on there) while the
+ // rail roll lays it hard over onto the top-turn rail, him driving into it.
+ if(top>0){
+  const flatAlong=along.clone().setY(0).normalize(),out=normal.clone().setY(0);out.addScaledVector(flatAlong,-out.dot(flatAlong));
+  if(out.lengthSq()>1e-6){out.normalize();
+   const flatNose=flatAlong.clone().multiplyScalar(Math.cos(h)).addScaledVector(out,-Math.sin(h)).normalize();
+   const flatSide=new Vector3().crossVectors(flatNose,up).normalize();
+   const flat=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(flatNose,up,flatSide)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),rail));
+   q.slerp(flat,top);position.lerp(c.position.clone().sub(new Vector3(0,boardBottom(0),0).applyQuaternion(flat)),top);
+  }
+ }
+ return {orientation:q,position,normal,gaps};
 }

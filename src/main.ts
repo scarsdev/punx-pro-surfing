@@ -28,6 +28,7 @@ import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast} from './surf-tail-flair';
 import {REO,reoImpact} from './surf-backside-reo';
+import {snapReleaseImpact} from './surf-frontside-snap';
 import {createMoveRecorder} from './move-recorder';
 import {tailFlairFrame,tailFlairFollow} from './surf-tail-flair-frame';
 import {organiseDevPanel} from './dev-panel';
@@ -1558,8 +1559,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
  /** Send the rider up the face near 12 o'clock and flick into the top turn at
-  * the lip (a backside reo on a backside wave); push = seconds to hold the
-  * tailslide push (0: a plain reo). */
+  * the lip: a backside reo on a backside wave, a frontside snap to tail release
+  * on a frontside one; push = seconds to hold the push (0: just the flick). */
  reo(push=0){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
   Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false};return true;},
@@ -1624,7 +1625,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  // The tail flair's balance slide steers unhanded; the reo's tailslide is an ordinary push.
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
- if(devReo&&isDynamic(m)){const f=m.tailFlair,live=f.mode==='reo'&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
+ if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
   if(!devReo.started){rail=m.u>=.25?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
  // A-frame: the choice stays open down the drop until the first bottom turn.
  // The local ride carries on unchanged (already ahead of the new shoulder's
@@ -2813,8 +2814,9 @@ function frame(now:number){
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
  // Snaps and blasts get a brief slow-motion accent so the move can be seen
  // and savoured, easing in fast and back out gently (off with reduced motion).
- // The reo's accent is only the impact: the drop and landing run at full speed.
- const reoHit=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):undefined;
+ // The reo's and snap to tail release's accent is only the impact: the drop
+ // or the tail release runs at full speed.
+ const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):undefined:undefined;
  const showcase=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
  snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
  reoShake=reoHit??0;

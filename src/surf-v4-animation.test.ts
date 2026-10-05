@@ -303,7 +303,7 @@ test('the arsenal: top-turn variants come from the input at the turn start; barr
 
 test('a backside reo plays its key-pose clip on the move clock, the hung pose blending in by the push; without the clip it keeps the old lip move',()=>{
  const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58,BacksideReo:.87,BacksideReoSlide:.1};
- const reo=(time:number,slide:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time,balance:0,reo:{time,slide}}});
+ const reo=(time:number,slide:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time,balance:0,move:{clip:'BacksideReo',hold:'BacksideReoSlide',time,slide}}});
  const hit=clock(createV4ClipController(durations))(.3,reo(.2,0));
  assert.equal(hit.clipName,'BacksideReo');assert.equal(hit.clipTime,.2,'physics is the clock');
  assert.ok(!hit.layers.some(l=>l.name==='BacksideReoSlide'),'no hung pose before the hang');

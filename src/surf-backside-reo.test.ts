@@ -37,7 +37,7 @@ test('backside at the lip near vertical: a flick into the top turn is a reo, not
  const r=ride({backside:true,steer:flick});
  assert.ok(!Number.isNaN(r.started),'the reo starts');assert.equal(r.m.reason,'');
  const front=ride({backside:false,steer:flick});
- assert.equal(front.m.tailFlair.mode,'snap','frontside keeps the vertical snap');
+ assert.equal(front.m.tailFlair.mode,'release','frontside it is the snap to tail release (surf-frontside-snap.test.ts)');
  const heel=ride({backside:true,steer:m=>m.tailFlair.phase!=='idle'?0:m.u>=.25?1:0});
  assert.equal(heel.m.tailFlair.mode,'snap','steering on into the face is still the snap');
 });

@@ -17,12 +17,21 @@ export interface CarveSprayEmit {
  load:number;
  /** 0-1: a lip slide's tail throw (a tall fan of spray up and back off the lip). */
  fan?:number;
+ /** Share of droplets that are fine mist (default .25). Lip moves that barely
+  * move the board use less: hanging mist piled into a cotton-wool cloud. */
+ mist?:number;
+ /** Emission rate multiplier (default 1). A board that barely moves stacks every
+  * droplet on one spot, so the lip moves throw fewer, faster ones. */
+ density?:number;
+ /** Where the lip fan is thrown (unit vector, same frame as the board; default
+  * straight up). A snap's tail throws its wall back toward the pocket and up. */
+ fanAim?:T.Vector3;
 }
 /** The lip slide's spray fan: how much higher and wider it throws than a carve,
  * and how far back (against the travel) the sheet is flung. */
 export const LIP_FAN={lift:1.6,throw:.55,back:.55,density:3.2,life:.8,opacity:1.3,
  /** Droplet speed (m/s) and the arc width (rad) of the fan; droplet size gain. */speed:15,spread:1.5,size:2.2};
-const fanDir=new T.Vector3();
+const fanDir=new T.Vector3(),fanAxis=new T.Vector3();
 export function createCarveSpray(){
  const N=CARVE_SPRAY_CAPACITY;
  const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
@@ -49,7 +58,7 @@ export function createCarveSpray(){
    .addScaledVector(side,.12+r2*.1).addScaledVector(e.normal,.03);
   // Mostly bright droplets that streak and fall; only a little fine mist.
   // (70% soft mist swelling 4x and hanging for 1.5 s read as diesel smoke.)
-  const mist=r3<.25?1:0;
+  const mist=r3<(e.mist??.25)?1:0;
   const fan=Math.min(1,e.fan??0);
   const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8)*(1+LIP_FAN.throw*fan),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85)*(1+LIP_FAN.lift*fan*(.6+.8*r2));
   const v=new T.Vector3().copy(e.tangent).multiplyScalar(e.speed*(.25+.45*r1))
@@ -61,7 +70,8 @@ export function createCarveSpray(){
    const spread=(r1-.5)*LIP_FAN.spread,speed=LIP_FAN.speed*(.55+.6*r3);
    // Centred on vertical, spread along the wave (wave-local x) like the photo's
    // arc, with a slight lean out to sea; never along the near-vertical board.
-   fanDir.set(Math.sin(spread)*.8,Math.cos(spread)*1.3,.05).normalize();
+   if(e.fanAim){fanAxis.crossVectors(e.fanAim,up);if(fanAxis.lengthSq()<1e-6)fanAxis.set(1,0,0);fanAxis.normalize();fanDir.copy(e.fanAim).multiplyScalar(Math.cos(spread)*1.3).addScaledVector(fanAxis,Math.sin(spread)*.8).normalize();}
+   else fanDir.set(Math.sin(spread)*.8,Math.cos(spread)*1.3,.05).normalize();
    v.lerp(fanDir.multiplyScalar(speed),Math.min(1,fan*(mist?.7:1)));
   }
   pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
@@ -80,7 +90,7 @@ export function createCarveSpray(){
    dt=Math.min(dt,.1);
    if(emit&&emit.load>.08&&emit.speed>2){
     const from=hasLast?lastPoint:emit.point;
-    carry+=dt*(250+1300*Math.min(1.8,emit.load))*(1+LIP_FAN.density*Math.min(1,emit.fan??0)); // droplets accent the curtain (surf-spray-curtain.ts)
+    carry+=dt*(250+1300*Math.min(1.8,emit.load))*(1+LIP_FAN.density*Math.min(1,emit.fan??0))*(emit.density??1); // droplets accent the curtain (surf-spray-curtain.ts)
     const n=Math.floor(carry);carry-=n;
     for(let k=0;k<n;k++)emitOne(emit,from,(k+rand())/Math.max(1,n),dt);
     lastPoint.copy(emit.point);hasLast=true;

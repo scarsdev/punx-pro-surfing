@@ -16,7 +16,9 @@ function climb(pace:'tight'|'classic',rail:number,heading=1.2){
  setRidePace('classic');return {m,snapped,snapTime,names,landedAcross,landedSpeed};
 }
 test('tight pace: arriving at the lip steep and steering snaps round and back down the face',()=>{
- for(const rail of [1,-1]){
+ // Steering into the top turn there is now the snap to tail release (frontside)
+ // or the reo (backside), 5 Oct; steering on into the face is still this snap.
+ for(const rail of [1]){
   const r=climb('tight',rail);
   assert(r.snapped,`rail ${rail}`);assert.equal(r.m.reason,'');
   assert(r.landedAcross<0,'re-enters heading back down the face');

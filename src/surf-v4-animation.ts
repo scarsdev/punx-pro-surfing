@@ -39,8 +39,9 @@ export interface V4AnimationInput {
   entry?: boolean;
   paddle?: {phase:"paddling"|"popup";time:number};
   aerial?: V4AerialInput;
-  /** reo: the BacksideReo clip time and how much of the tailslide pose to blend in. */
-  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;reo?:{time:number;slide:number}};
+  /** move: a shaped lip move's key-pose clip at `time`, with its held pose
+   * (the reo hung in the lip, the released tail) blended in by `slide`. */
+  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;move?:{clip:string;hold:string;time:number;slide:number}};
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
@@ -56,7 +57,7 @@ export interface V4ClipFrame {
 }
 
 const FADE = .18;
-/** The reo snaps into its stab: a shorter cross-fade from the climb. */
+/** Shaped lip moves snap into the hit: a shorter cross-fade from the climb. */
 const REO_FADE = .08;
 const DURATIONS: Record<string, number> = {
   Trim: 2.4, Paddle: 1.2, PaddleToStand: 3.25, PopUp: .85, TakeOff: 1.45,
@@ -233,17 +234,19 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       select(clip,sample);time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
       status='Carving 360';blend(dt);return frame();
     }
-    if(input.tailFlair?.reo&&durations.BacksideReo>0){
-      // Backside reo: the key-pose clip on the move's own clock (stab, pivot,
-      // drop and landing), with the tailslide push pose blended in by how far
-      // the tail has been pushed past 180 deg.
-      const r=input.tailFlair.reo,sample=Math.min(duration('BacksideReo'),Math.max(0,r.time));
-      if(name!=='BacksideReo'){select('BacksideReo',sample);fadeTime=FADE-REO_FADE;}
+    const move=input.tailFlair?.move;
+    if(move&&durations[move.clip]>0){
+      // Shaped lip move (backside reo, frontside snap to tail release): its
+      // key-pose clip on the move's own clock, with the held pose (hung in the
+      // lip, the released tail) blended in by how far the tail was pushed.
+      const sample=Math.min(duration(move.clip),Math.max(0,move.time));
+      if(name!==move.clip){select(move.clip,sample);fadeTime=FADE-REO_FADE;}
       time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
-      status=input.tailFlair.phase==='pivot'?'Backside reo · stab the lip':input.tailFlair.phase==='slide'?'Backside reo · tail slide':'Backside reo · land it';
+      const label=move.clip==='BacksideReo'?'Backside reo':'Snap to tail release',phase=input.tailFlair!.phase;
+      status=`${label} · ${phase==='pivot'?move.clip==='BacksideReo'?'stab the lip':'snap':phase==='slide'?move.clip==='BacksideReo'?'hung in the lip':'tail released':'ride it out'}`;
       blend(dt);
-      const slide=durations.BacksideReoSlide>0?THREE.MathUtils.clamp(r.slide,0,1):0,base=layers.get('BacksideReo')!;
-      if(slide>0){layers.set('BacksideReoSlide',{name:'BacksideReoSlide',time:duration('BacksideReoSlide')/2,weight:base.weight*slide});base.weight*=1-slide;}
+      const slide=durations[move.hold]>0?THREE.MathUtils.clamp(move.slide,0,1):0,base=layers.get(move.clip)!;
+      if(slide>0){layers.set(move.hold,{name:move.hold,time:duration(move.hold)/2,weight:base.weight*slide});base.weight*=1-slide;}
       return frame();
     }
     if(input.tailFlair){

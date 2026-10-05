@@ -104,7 +104,10 @@ export function reoImpact(f:TailFlairState){
  * the sky; the sheet stays light (strong, it read as a flat pane of water). */
 export const REO_SPRAY={load:2.3,dropletFan:1,sheetLoad:.5,sheetFan:.4,
  /** Fan of the splash as the rail lands back on the face. */landing:.45,
- /** Droplet launch speed (m/s, x fan) off the tail: the board barely moves, the tail whips. */throwSpeed:13};
+ /** Droplet launch speed (m/s, x fan) off the tail: the board barely moves, the tail whips. */throwSpeed:13,
+ /** Share of fine mist, and the emission rate: both low, or the droplets pile up
+  * round the near-still board as a cotton-wool cloud. */mist:.06,density:.4,
+ /** The reo's fan goes straight up into the sky (no lean back toward the pocket). */aimBack:0};
 /** 0-1 spray fan: thrown as the tail breaks free over the lip, a lighter steady
  * sheet while the tail slides, gone as the fins bite again. A straighter hit throws more. */
 export function backsideReoFan(f:TailFlairState){
@@ -198,6 +201,8 @@ export function stepBacksideReo(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  m.yawRate=f.phase==='landed'||f.phase==='reentry'?0:angle(m.heading-before)/dt;
  m.gripUsage=.65;m.slipTime=0;m.recovery=m.u>.255?'lip':'face';
  m.age+=dt;m.distance+=m.speed*dt;
- const last=m.path.at(-1);if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,spray:f.phase==='reentry'?.6*(1-set):1});if(m.path.length>128)m.path.shift();}
+ // Wake foam stays light while he is hung there: stations stacked on one spot
+ // piled into a cotton-wool blob (the spray systems carry the throw).
+ const last=m.path.at(-1);if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,spray:f.phase==='reentry'?.45*set:.15});if(m.path.length>128)m.path.shift();}
  return true;
 }

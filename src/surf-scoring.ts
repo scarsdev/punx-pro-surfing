@@ -58,9 +58,11 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 export function scoreTailFlair(f:TailFlairState):TrickScore{
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
- // Named for the trick feed; its value reuses the snap's until scoring is redesigned.
+ // Named for the trick feed; values reuse the snap's until scoring is redesigned.
  if(f.mode==='reo')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Backside re-entry',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
    detail:`${(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
+ if(f.mode==='release')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:(f.extra??0)>.3?'Frontside snap to tail release':'Frontside snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`${(f.extra??0)>.3?'Tail released past 180':'Snapped off the top'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
    detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){

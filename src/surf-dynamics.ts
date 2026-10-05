@@ -2,8 +2,9 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {createTailFlair,isLipBlast,startBacksideReo,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {createTailFlair,isLipBlast,startBacksideReo,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
+import {snapReleaseU} from './surf-frontside-snap';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
 import {createBlowout,stepBlowout,blowoutEnvelope,BLOWOUT,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
 import {faceContact,FACE_MAX} from './surf-contact';
@@ -322,12 +323,14 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // face) and steering hard whips the board round and back down the face.
  // Backside, steering into the top turn there is the re-entry: the board
  // pivots off the lip the top-turn way, tail out the top (surf-backside-reo.ts).
- // The reo hits the lip itself, which on a hollow wave is lower than SNAP_U.
- const reo=RIDE_PACE.snap&&!!m.backside&&rail<=REO_RAIL&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside
-  &&m.tailFlair.phase!=='failed'&&m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004);
- if(reo&&startBacksideReo(m))return;
+ // Steering into the top turn there: backside, the reo hits the lip itself
+ // (lower than SNAP_U on a hollow wave); frontside, the snap to tail release
+ // goes a little under it.
+ const topTurnHit=RIDE_PACE.snap&&rail<=REO_RAIL&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
+ if(topTurnHit&&m.backside&&m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m))return;
+ if(topTurnHit&&!m.backside&&m.u>=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004)&&startFrontsideSnapRelease(m))return;
  if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
-  &&!(m.backside&&rail<=REO_RAIL)&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
+  &&rail>REO_RAIL&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
  // Collision is mandatory even with no stall/hand-drag control packet.

@@ -4,6 +4,7 @@ import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
 import type {DynamicRide} from './surf-dynamics';
 import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
+import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -20,19 +21,26 @@ export interface TailFlairState {
  /** 'blast': an over-committed Square carve breaking free at the lip. It keeps
   * rotating in the carve's direction (yawDir) with no balance game.
   * 'reo': the backside re-entry (surf-backside-reo.ts): pivot is the hit,
-  * slide the hang in the lip, reentry the drop. */
- mode?:'flair'|'blast'|'snap'|'carve360'|'reo';yawDir?:number;heading?:number;travel?:number;
+  * slide the hang in the lip, reentry the drop.
+  * 'release': the frontside snap to tail release (surf-frontside-snap.ts):
+  * pivot is the snap, slide the released tail, reentry the fins biting. */
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release';yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
  extra?:number;quality?:number;sweep?:number;
  /** Reo: the climb's sideways speed (m/s along the lip) carried into the hit;
   * the spin (rad/s) carried into the hang; the hung pose's weight at release. */
  carry?:number;spin?:number;hangPose?:number;
+ /** Snap to tail release: the hardest push into the top turn held through the snap (0-1). */
+ pushMax?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
- * the snap, the carving 360 and the backside reo. */
-export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo';
+ * the snap, the carving 360, the backside reo and the frontside snap to tail release. */
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release';
+/** The lip moves with their own board frame, key-pose clip and spray (the reo
+ * and the frontside snap to tail release). */
+export const isShapedLipMove=(mode:TailFlairState['mode'])=>mode==='reo'||mode==='release';
 export function createTailFlair():TailFlairState{return {phase:'idle',time:0,slideTime:0,balance:0,balanceVelocity:0,difficulty:0,dangerTime:0,controlSum:0,entryHeading:0,entryU:0,entrySpeed:0,exitHeading:0,returnWeight:0,returnPitch:0,returnExposure:0,releaseBalance:0,weight:0,pitch:0,exposure:0,id:0,releaseRequired:false};}
 export function stepFlairBalance(f:TailFlairState,steer:number,dt:number){
  if(!(dt>0)||!Number.isFinite(dt))return;
@@ -59,6 +67,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  }
  f.time+=dt;
  if(f.mode==='reo')return stepBacksideReo(m,f,rail,dt,time,s);
+ if(f.mode==='release')return stepSnapRelease(m,f,rail,dt,time,s);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
@@ -164,6 +173,12 @@ export function startBacksideReo(m:DynamicRide){
   exitHeading:-Math.PI/2+REO.exitLine,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:reoVerticality(m.course),sweep,carry:Math.max(0,m.velocityAlong)});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
+}
+/** Frontside snap to tail release: arriving just under the lip near vertical
+ * and steering into the top turn (surf-frontside-snap.ts). */
+export function startFrontsideSnapRelease(m:DynamicRide){
+ if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ return startSnapRelease(m,createTailFlair());
 }
 function stepTailBlast(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
  const B=f.mode==='carve360'?CARVE_360:f.mode==='snap'?SNAP:TAIL_BLAST,dir=f.yawDir??1,c360=f.mode==='carve360';
