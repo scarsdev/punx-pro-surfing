@@ -1,4 +1,5 @@
 import {waveLifecycle,type WaveSettings} from './wave';
+import type {BreakId} from './break-profile';
 
 /** The rest of the set: long, parallel swell lines seaward of the ridden wave,
  * travelling shoreward at its speed so a new line reaches the lineup every
@@ -8,12 +9,17 @@ import {waveLifecycle,type WaveSettings} from './wave';
 // 12-18 s periods put lines only ~80-120 m apart and read as crowded. The
 // range starts at 18 s so the spacing looks right (~120-180 m).
 export const SWELL_PERIOD_RANGE=[18,27] as const;
+/** Breaks whose set stacks closer than the open sea's lines: Snapper's Superbank, where photographs show the
+ * lines 60-80 m apart down the point (9.5-12.5 s at the game's wave speed). The next wave of the set comes
+ * that much sooner too. */
+export const SET_PERIOD_RANGE:Partial<Record<BreakId,readonly [number,number]>>={snapper:[9.5,12.5]};
+export const setPeriodRange=(id:BreakId|undefined):readonly [number,number]=>(id&&SET_PERIOD_RANGE[id])||SWELL_PERIOD_RANGE;
 /** Bigger swell has a longer period (and so wider spacing): about 18 s for
  * 1.5 m surf rising to 27 s at 6 m, with a little variety per session. */
 export function swellPeriod(s:WaveSettings){
  const seed=s.profile?.seed??1,r=Math.sin(seed*91.7+13.1)*43758.5453,jitter=(r-Math.floor(r)-.5)*1.2;
  const size=Math.max(0,Math.min(1,(s.height-1.5)/4.5));
- const [lo,hi]=SWELL_PERIOD_RANGE;
+ const [lo,hi]=setPeriodRange(s.profile?.id);
  return Math.max(lo,Math.min(hi,lo+size*(hi-lo)+jitter));
 }
 /** Crest-to-trough height of the open-sea lines: smaller than the breaking
@@ -54,7 +60,7 @@ export function swellTrain(x:number,z:number,f:SwellTrainFrame){
  // fade out before the stretched horizon rows.
  let envelope=smooth(6,56,behind)*(1-smooth(520,700,behind));
  if(f.riderX===f.riderX){const d=Math.hypot(x-f.riderX,z-f.riderZ);envelope*=smooth(10,28,d);}
- if(f.quiet)for(let i=0;i+2<f.quiet.length;i+=3)envelope*=1-f.quiet[i+2]*(1-smooth(f.quiet[i+1],f.quiet[i+1]+30,Math.abs(z-f.quiet[i])));
+ if(f.quiet)for(let i=0;i+2<f.quiet.length;i+=3)envelope*=1-f.quiet[i+2]*(1-smooth(f.quiet[i+1],f.quiet[i+1]*1.75,Math.abs(z-f.quiet[i])));
  if(envelope<=0)return 0;
  // Line k sits k spacings behind the ridden crest. Each line bends and swells
  // along its length a little differently, so the set is not a ruled pattern.

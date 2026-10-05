@@ -13,7 +13,7 @@ import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
-import {fitRideGeography,geographyShift,geographyReferenceZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
+import {fitRideGeography,geographyShift,geographyReferenceZ,pocketArrivalTime,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
 import type {WaveSettings} from './wave';
 
@@ -34,7 +34,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   // (The water reads the seabed in the coast's own frame: undo the mirror and the offset.)
   uniforms.reefParallax.value.set(mirrorAt===undefined?parallax.x:-(2*mirrorAt+parallax.x),parallax.y);
  }
- let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY},peakX:number|undefined;
+ let fitKey='',fit:RideGeography={...REFERENCE_GEOGRAPHY},peakX:number|undefined,breakRide:WaveSettings|undefined;
  const uniforms=createReefUniforms(),fallbackMap=uniforms.reefMap.value;
  let key='',id:BreakId|undefined,length=480,texture:THREE.DataTexture|undefined;
  // The reef map as built from the game's reef (its own straight beach and land past the surf zone), and the
@@ -209,12 +209,14 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
-  // A sandbank under the whole ride (Snapper's Superbank, look.superbank): from 25-110 m outside the line the
-  // wave breaks along (takeoff z in the parent space; the ride fit puts the break frame's own reef line ~190 m
-  // inshore of it at Snapper, and on a diagonal) in to the shore, the length of the ride. Shallow and sandy only
-  // around the rocks at the takeoff (bank.rocks m deep); from ~30 m down the line of the takeoff it drops to
-  // bank.line m, where the water reads blue, as in photographs of the lineup. It only raises deeper water.
-  const bank=real.superbank,takeoffX=real.takeoff?.[0]??20,takeoffZ=real.takeoff?.[1]??10;
+  // Snapper's Superbank (look.superbank): a shallow sandbank along the point, bank.depth m deep, from just
+  // outside the line the waves break along in to the beach, the length of the ride; deep, blue water outside it.
+  // Its edge runs parallel to that line (the ride's pocket path: parent z = -48 + the travel speed x the time the
+  // peel reaches x), bank.outside m out from it, widening at the point to take in the takeoff by the rocks. (The
+  // ride fit puts the break frame's own reef line ~190 m inshore of the waves at Snapper, and on a diagonal, so
+  // the bank is laid in the parent space.) It only raises deeper water.
+  const bank=breakRide?.profile?real.superbank:undefined,takeoffX=real.takeoff?.[0]??20,breakZ=new Float32Array(w);
+  if(bank&&breakRide?.profile)for(let i=0;i<w;i++)breakZ[i]=-48+breakRide.waveSpeed/3.6*pocketArrivalTime(breakRide.profile,x0+(x1-x0)*i/(w-1),breakRide);
   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
    for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
@@ -222,14 +224,13 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     // it falls away to the open sea's, as it is outside the map (no seam).
     if(take>0){const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
      if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge;bed=hg+(real_-hg)*take;}}
-    if(bank){const s=fit.across*z+fit.offset+fit.shear*(x-20)-takeoffZ,ss=THREE.MathUtils.smoothstep;
-     // (Flat at each depth, with a short slope between them: the reef map stores height in 22 cm steps, which
-     // shallow water shows as blocky facets in the caustics wherever the depth drifts slowly. A slope of more
-     // than one step per texel (1.45 m) is smooth.)
-     // (Its outer edge wanders and shelves off gradually, not a ruler line between pale and deep water.)
-     const n=reefNoise(x*.011+5,3.1),wb=ss(s,-115+45*n,-30+8*n)*ss(x,-70+30*n,0)*(1-ss(x,length+60,length+200));
-     const ns=reefNoise(s*.025+7,1.7),drop=ss(x-takeoffX,24+14*ns,40+14*ns),depth=bank.rocks+(bank.line-bank.rocks)*drop;
-     bed+=(Math.max(bed,-depth)-bed)*wb;}
+    if(bank){const d=fit.across*z+fit.offset+fit.shear*(x-20)-breakZ[i],ss=THREE.MathUtils.smoothstep;
+     // (Flat, with a short slope at its edge, steeper than one of the reef map's 22 cm height steps per 1.45 m
+     // texel: shallow water shows the steps as blocky facets in the caustics wherever the depth drifts slowly.)
+     // (The edge wanders along the line and shelves off over ~35 m: a sandbank's edge, not a ruled line.)
+     const n=reefNoise(x*.011+5,3.1),m=reefNoise(x*.0045+11,7.3),edge=bank.outside+32*(1-ss(x-takeoffX,20,120))-8*n-16*(m-.5);
+     const wb=ss(d,-edge-35,-edge)*ss(x,-70+30*n,0)*(1-ss(x,length+60,length+200));
+     bed+=(Math.max(bed,-bank.depth)-bed)*wb;}
     if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
  }
@@ -260,7 +261,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(nextFitKey!==fitKey){
    fitKey=nextFitKey;fit=active?fitRideGeography(active):{...REFERENCE_GEOGRAPHY};
    // (Where the ride's wave first breaks: a real coast placed by its peak puts the real peak there.)
-   peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;
+   peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;breakRide=active?{...active,secret:undefined}:undefined;
    baseMatrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);applyParallax();
    uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX);patchReefFromCoast();
   }

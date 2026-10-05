@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SWELL_PERIOD_RANGE,TAKEOFF_GRACE_SECONDS,createSwellClock,nextSetWaveEta,takeoffStuffed,swellPeriod,swellTrain,swellTrainFrame,swellHeight} from './ocean-swell-train';
+import {SWELL_PERIOD_RANGE,TAKEOFF_GRACE_SECONDS,createSwellClock,nextSetWaveEta,takeoffStuffed,swellPeriod,swellTrain,swellTrainFrame,swellHeight,setPeriodRange} from './ocean-swell-train';
 import {BREAK_IDS,createBreakProfile} from './break-profile';
 import {ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
 
 const s:WaveSettings={...ridingDefaults,height:4,profile:createBreakProfile('lowers',1)};
 // Range raised from 12-18 s: at the game's wave speed 12 s lines looked crowded.
-test('every break gets an 18-27 s set period, and the lines arrive that often',()=>{
- for(const id of BREAK_IDS)for(const seed of [1,2,7])for(const height of [.8,2,4,7,12]){const T=swellPeriod({...s,height,profile:createBreakProfile(id,seed)});assert(T>=SWELL_PERIOD_RANGE[0]&&T<=SWELL_PERIOD_RANGE[1],`${id} ${T}`);}
+test('every break gets an 18-27 s set period (Snapper its own), and the lines arrive that often',()=>{
+ for(const id of BREAK_IDS)for(const seed of [1,2,7])for(const height of [.8,2,4,7,12]){const T=swellPeriod({...s,height,profile:createBreakProfile(id,seed)}),[lo,hi]=setPeriodRange(id);assert(T>=lo&&T<=hi,`${id} ${T}`);
+  if(id!=='snapper')assert(lo===SWELL_PERIOD_RANGE[0]&&hi===SWELL_PERIOD_RANGE[1],id);}
  // A fixed point seaward sees successive crests one period apart.
  const T=swellPeriod(s),crests:number[]=[];let prev=0,rising=false;
  for(let t=0;t<130;t+=.05){const f=swellTrainFrame(waveLifecycle(t,s).z,s,-100),y=swellTrain(0,-400,f);if(rising&&y<prev&&t>1)crests.push(t);rising=y>prev;prev=y;}
@@ -71,4 +72,8 @@ test('a line makes way where a wave of the set stands up out of it, and only the
  assert(Math.abs(peak(half)-peak(f)/2)<.02,`${peak(half)} vs ${peak(f)}`);
  // The next line out is untouched.
  assert(Math.abs(other(gone)-other(f))<1e-9);
+});
+test("Snapper's set stacks down the point: lines 60-85 m apart, the next wave 9-13 s behind",()=>{
+ for(const seed of [1,2,7])for(const height of [1.5,4,6]){const w={...s,height,profile:createBreakProfile('snapper',seed)},T=swellPeriod(w),L=swellTrainFrame(waveLifecycle(0,w).z,w,-100).spacing;
+  assert(T>=9&&T<=13,String(T));assert(L>=60&&L<=85,String(L));}
 });
