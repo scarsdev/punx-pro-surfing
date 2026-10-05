@@ -209,11 +209,12 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
-  // A sandbank under the whole ride (Snapper's Superbank, look.superbank m deep): from 25-110 m
-  // outside the line the wave breaks along (takeoff z in the parent space; the ride fit puts the break frame's
-  // own reef line ~190 m inshore of it at Snapper, and on a diagonal) in to the shore, the length of the ride.
-  // It only raises deeper water.
-  const bank=real.superbank,takeoffZ=real.takeoff?.[1]??10;
+  // A sandbank under the whole ride (Snapper's Superbank, look.superbank): from 25-110 m outside the line the
+  // wave breaks along (takeoff z in the parent space; the ride fit puts the break frame's own reef line ~190 m
+  // inshore of it at Snapper, and on a diagonal) in to the shore, the length of the ride. Shallow and sandy only
+  // around the rocks at the takeoff (bank.rocks m deep); from ~30 m down the line of the takeoff it drops to
+  // bank.line m, where the water reads blue, as in photographs of the lineup. It only raises deeper water.
+  const bank=real.superbank,takeoffX=real.takeoff?.[0]??20,takeoffZ=real.takeoff?.[1]??10;
   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
    for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
@@ -222,11 +223,13 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     if(take>0){const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
      if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge;bed=hg+(real_-hg)*take;}}
     if(bank){const s=fit.across*z+fit.offset+fit.shear*(x-20)-takeoffZ,ss=THREE.MathUtils.smoothstep;
-     // (One depth over the whole bank: the reef map stores height in 22 cm steps, which shallow water shows
-     // as blocky facets in the caustics and the colour wherever the depth varies.)
+     // (Flat at each depth, with a short slope between them: the reef map stores height in 22 cm steps, which
+     // shallow water shows as blocky facets in the caustics wherever the depth drifts slowly. A slope of more
+     // than one step per texel (1.45 m) is smooth.)
      // (Its outer edge wanders and shelves off gradually, not a ruler line between pale and deep water.)
      const n=reefNoise(x*.011+5,3.1),wb=ss(s,-115+45*n,-30+8*n)*ss(x,-70+30*n,0)*(1-ss(x,length+60,length+200));
-     bed+=(Math.max(bed,-bank)-bed)*wb;}
+     const ns=reefNoise(s*.025+7,1.7),drop=ss(x-takeoffX,24+14*ns,40+14*ns),depth=bank.rocks+(bank.line-bank.rocks)*drop;
+     bed+=(Math.max(bed,-depth)-bed)*wb;}
     if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
  }
@@ -240,6 +243,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   // Snapper's Superbank: sandy, disturbed water fixed in place by the rocks at the takeoff, reaching 40 m in.
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
   uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]:0,40,sand);
+  // Water that carries fine sand (Snapper's): blue-green, the bed hidden past a few metres.
+  uniforms.reefSilt.value=realActive?real?.silt??0:0;
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
@@ -277,7 +282,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefSilt=uniforms.reefSilt;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},

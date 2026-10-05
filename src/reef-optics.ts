@@ -3,12 +3,13 @@ import * as THREE from 'three';
 /** RGB: linear seabed reflectance. A: height encoded over [-40,16] metres. */
 export function createReefUniforms(){
  const empty=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);empty.needsUpdate=true;
- return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefParallax:{value:new THREE.Vector2()},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
+ return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefSilt:{value:0},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefParallax:{value:new THREE.Vector2()},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
 }
 export const reefOpticsDeclarations=seabedGLSL+`
 uniform sampler2D reefMap;
 uniform float reefSediment; // suspended sand; zero retains the location's existing optics
 uniform vec4 reefSand; // sandy, disturbed water by the rocks at a takeoff: its x along the line and z, how far in it reaches (m), amount
+uniform float reefSilt; // fine sand and plankton held in the water (0: clear ocean water): it reads blue-green and hides the bed past a few metres
 uniform vec2 reefBottom; // sand=0, boulders=.7, rock=1, sand-and-rock=1.3, coral=2 (seabed-glsl.ts); pool enabled
 uniform vec3 reefSandColor; // linear albedo of this location's sand, wet (seabedSandColor)
 uniform vec4 reefCoral; // coral breaks: pattern offset, sand pockets, lava rock, bleached coral (seabed-coral.ts)

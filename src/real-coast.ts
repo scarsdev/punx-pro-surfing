@@ -60,10 +60,13 @@ export interface RealCoastLook {
  swellTurn?:number;
  /** Sand drawn up the wave's face around the takeoff (Snapper's Superbank): how much (0..1). */
  sandyFace?:number;
- /** A sandbank under the whole ride, this deep (m), from outside the wave's line in to the beach: Snapper's
-  * Superbank, waist to chest deep the whole way, enough water over the white sand to tint it turquoise (the
+ /** A sandbank under the whole ride, from outside the wave's line in to the beach (Snapper's Superbank): this
+  * deep by the rocks at the takeoff, where it is sandy, and down the line, where the water reads blue (m; the
   * seabed the water's optics read: break-environment.ts). */
- superbank?:number;
+ superbank?:{rocks:number;line:number};
+ /** How much fine sand the water carries (0: clear ocean water; 1: Snapper's, blue-green, the bed hidden past
+  * a few metres, as in photographs of its lineup). */
+ silt?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -101,7 +104,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:2,takeoffAlong:0,swellTurn:20,sandyFace:1,superbank:1.5,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:2,takeoffAlong:0,swellTurn:20,sandyFace:1,superbank:{rocks:1.5,line:4.5},silt:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
@@ -112,7 +115,7 @@ REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
 // (Placed by its peak off D'Bah beach: Point Danger's hill at the north end, the Tweed wall at the south.)
-REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,takeoffOut:0,takeoffAlong:0,swellTurn:0,sandyFace:0,superbank:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,takeoffOut:0,takeoffAlong:0,swellTurn:0,sandyFace:0,superbank:undefined,silt:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({
@@ -792,8 +795,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   get takeoff(){if(!meta||!look?.alignPeak)return undefined;const p=new THREE.Vector3(parentFit?.peakX??meta.xPeak,0,0);if(parentFit)p.applyMatrix4(parentFit.matrix);return [p.x,TAKEOFF_Z] as [number,number];},
   /** How much sand the wave draws up its face around the takeoff (look.sandyFace). */
   get sandyFace(){return look?.sandyFace??0;},
-  /** The depth of the sandbank under the whole ride (look.superbank, m), or 0. */
-  get superbank(){return look?.superbank??0;},
+  /** The sandbank under the whole ride (look.superbank: its depth by the rocks and down the line, m). */
+  get superbank(){return look?.superbank;},
+  /** How much fine sand the water carries (look.silt). */
+  get silt(){return look?.silt??0;},
   /** The real coast's ground height at a point in its own frame, once loaded (undefined off its grid). */
   heightAt(x:number,z:number){const d=loaded;if(!d||x<d.meta.x0||x>d.meta.x1||z<d.meta.z0||z>d.meta.z1)return undefined;return sampleHeight(d,x,z);},
   /** The world position of the top of a landmark the cameras frame (Waimea's church), if any. */

@@ -230,8 +230,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  float cwChurn=0.;
  if(realSea>.5&&reefBottom.y<.5){
   cwChurn=smoothstep(3.2,.5,depth)*(.45+.55*fbm(hit.xz*.035+vec2(weatherTime*.01,0.)))*.4;
-  absorption=vec3(.30,.064,.045)+cwChurn*vec3(.02,.04,.08);
-  scatter=vec3(.004,.0045,.0085)+cwChurn*.1;
+  // Fine sand held in the water (reefSilt, Snapper's): it scatters blue-green light back and dims the bed.
+  absorption=vec3(.30,.064,.045)+cwChurn*vec3(.02,.04,.08)+reefSilt*vec3(.15,.14,.115);
+  scatter=vec3(.004,.0045,.0085)+cwChurn*.1+reefSilt*vec3(.01,.036,.082);
  }
  vec3 extinction=absorption+scatter;
  vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);
