@@ -8,7 +8,7 @@ export function createReefUniforms(){
 export const reefOpticsDeclarations=seabedGLSL+`
 uniform sampler2D reefMap;
 uniform float reefSediment; // suspended sand; zero retains the location's existing optics
-uniform vec4 reefSand; // sand drawn up the wave's face at a takeoff: its x along the line, metres before and past it, amount
+uniform vec4 reefSand; // sandy, disturbed water by the rocks at a takeoff: its x along the line and z, how far in it reaches (m), amount
 uniform vec2 reefBottom; // sand=0, boulders=.7, rock=1, sand-and-rock=1.3, coral=2 (seabed-glsl.ts); pool enabled
 uniform vec3 reefSandColor; // linear albedo of this location's sand, wet (seabedSandColor)
 uniform vec4 reefCoral; // coral breaks: pattern offset, sand pockets, lava rock, bleached coral (seabed-coral.ts)

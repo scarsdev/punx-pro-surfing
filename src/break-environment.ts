@@ -237,9 +237,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
   if(realActive)patchReefFromCoast();
-  // Snapper's Superbank: the wave draws sand up the bottom of its face from 10 m behind the takeoff to 5 m past it.
+  // Snapper's Superbank: sandy, disturbed water fixed in place by the rocks at the takeoff, reaching 40 m in.
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
-  uniforms.reefSand.value.set(takeoff?takeoff[0]:0,10,5,sand);
+  uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]:0,40,sand);
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
