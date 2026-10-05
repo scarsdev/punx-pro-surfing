@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {beginPaddleEntry,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
-function fixture(id:BreakId='teahupoo',seed=2,zoneId?:EntryZoneId){const s={...ridingDefaults,profile:createBreakProfile(id,seed)},origin=40/(s.waveSpeed/3.6)+29/s.speed,zone=zoneId?entryZone(s.profile!,zoneId):undefined,start=origin+(zone?breakPeelTime(s.profile!,zone.x-16,s.speed):0),m=startV4Ride(start,s),time=start-PADDLE_ENTRY_LEAD_TIME;beginPaddleEntry(m,zone,waveLifecycle(time,s).z+PADDLE_APPROACH_DISTANCE);return {s,m,time};}
+import {renderedSurfaceContact} from './surf-water-contact';
+import {REEF_DRAIN_SPEED} from './reef-draw';
+function fixture(id:BreakId='teahupoo',seed=2,zoneId?:EntryZoneId){const s={...ridingDefaults,profile:createBreakProfile(id,seed)},origin=40/(s.waveSpeed/3.6)+29/s.speed,zone=zoneId?entryZone(s.profile!,zoneId):undefined,start=origin+(zone?breakPeelTime(s.profile!,zone.x-16,s.speed):0),m=startV4Ride(start,s),time=start-PADDLE_ENTRY_LEAD_TIME;beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE);return {s,m,time};}
 function selectedFixture(zoneId:EntryZoneId='runner'){const f=fixture('snapper',1,zoneId);f.m.x=entryZone(f.s.profile!,zoneId).x;return f;}
 function paddle(f:ReturnType<typeof fixture>,seconds:number,effort=1,pop=false,rail=0,hz=120,depth=0){for(let i=0;i<Math.round(seconds*hz)&&!f.m.reason;i++){stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort,rail,pop,depth});f.time+=1/hz;}}
 function mapped(f:ReturnType<typeof fixture>,seconds:number,direction:'in'|'out'|'hold'='in',pop=false,hz=120){const effort=direction==='in'?1:0,crossShore=direction==='in'?.45:direction==='out'?-.85:0;for(let i=0;i<Math.round(seconds*hz)&&!f.m.reason;i++){stepPaddleEntry(f.m,1/hz,f.time,f.s,{effort,crossShore,rail:0,pop});f.time+=1/hz;}}
@@ -23,7 +25,9 @@ function catchWave(id:BreakId='teahupoo',gap=22,seed=2,hz=120,zoneId?:EntryZoneI
 test('paddling builds speed; neutral never automatically stands up and eventually misses',()=>{const idle=fixture(),active=fixture();paddle(idle,2,0);paddle(active,2);assert.ok(active.m.speed>idle.m.speed+2);assert.equal(active.m.takeoff!.phase,'paddling');paddle(idle,15,0);assert.equal(idle.m.takeoff!.phase,'missed');assert.match(idle.m.reason,/Wave passed/);});
 test('Atlas drop-off choice changes the actual start line and retains section metadata',()=>{const peak=fixture('jbay',2,'peak'),shoulder=fixture('jbay',2,'shoulder');assert.equal(peak.m.takeoff!.zoneId,'peak');assert.equal(shoulder.m.takeoff!.zoneId,'shoulder');assert.equal(peak.m.takeoff!.section,entryZone(peak.s.profile!,'peak').section);assert.equal(shoulder.m.takeoff!.section,entryZone(shoulder.s.profile!,'shoulder').section);assert.ok(Math.abs(peak.m.x-shoulder.m.x)>20,'drop-off zones are real along-break positions');assert.notEqual(peak.m.takeoff!.startU,shoulder.m.takeoff!.startU,'zones also expose a different offshore depth');});
 test('inward paddling warns and retreat recovers without declaring a wipeout from travel alone',()=>{
- const f=fixture();mapped(f,3,'in');assert.equal(f.m.reason,'');assert.match(f.m.takeoff!.message,/S \/ hold Down/);
+ // A break without reef draw-down: at Teahupoʻo the drain holds an inward
+ // paddler back (covered below), so the plain warning is checked at J-Bay.
+ const f=fixture('jbay');mapped(f,3,'in');assert.equal(f.m.reason,'');assert.match(f.m.takeoff!.message,/S \/ hold Down/);
  mapped(f,1.5,'out');assert.equal(f.m.reason,'');assert.ok(f.m.takeoff!.worldZ!-f.m.takeoff!.initialWorldZ!<PADDLE_INSIDE_WARNING);
 });
 test('Snapper mapped paddling permits a late front-face pop at 30/60/120 Hz',()=>{
@@ -68,12 +72,41 @@ test('timed mapped strokes reach a forgiving catch window without auto-stand',()
  assert.equal(attempted,true);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.speed>6);assert.ok(f.m.takeoff!.quality>0);
 });
 test('no-input waiting holds world position while the wave closes, and an inward stroke translates the rider',()=>{
- const idle=fixture(),idleEntry=idle.m.takeoff!;stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,pop:false,crossShore:0});idle.time+=1/120;const x=idle.m.x,z=idleEntry.worldZ!,before=idleEntry.waveDistance;
+ const idle=fixture('jbay'),idleEntry=idle.m.takeoff!;stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,pop:false,crossShore:0});idle.time+=1/120;const x=idle.m.x,z=idleEntry.worldZ!,before=idleEntry.waveDistance;
  for(let i=0;i<15*120&&!idle.m.reason;i++){stepPaddleEntry(idle.m,1/120,idle.time,idle.s,{effort:0,rail:0,pop:false,crossShore:0});idle.time+=1/120;}
  assert.equal(idle.m.x,x);assert.equal(idleEntry.worldZ,z);assert.ok(idleEntry.waveDistance<before);assert.match(idle.m.reason,/Wave passed/);
  const stroke=fixture(),strokeEntry=stroke.m.takeoff!;stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:0,rail:0,pop:false,crossShore:0});stroke.time+=1/120;const strokeX=stroke.m.x,strokeZ=strokeEntry.worldZ!;
  for(let i=0;i<1*120;i++){stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:1,rail:0,pop:false,crossShore:1});stroke.time+=1/120;}
  assert.ok(stroke.m.x>strokeX);assert.ok(strokeEntry.worldZ!>strokeZ);assert.ok(stroke.m.heading<-.4,'board nose follows the inward travel vector');
+});
+/** The game's own paddle-in at the chosen peak (main.ts startRide). */
+function peakEntry(id:BreakId,seed=2){
+ const s={...ridingDefaults,profile:createBreakProfile(id,seed)},peak=entryZone(s.profile!,'peak'),zone={...peak,x:peak.x+takeoffSpotShift(s)};
+ const origin=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile!,zone.x-entryPeelLead(s),s.speed),m=startV4Ride(origin,s);
+ return {s,m,time:startPaddleEntry(m,origin,s,zone)};
+}
+test('heavy reef draw-down: a waiting paddler sinks below sea level and is drained out toward the face',()=>{
+ for(const id of ['teahupoo','pipeline','cloudbreak'] as const){
+  const f=peakEntry(id),e=f.m.takeoff!;stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:0,rail:0,pop:false,crossShore:0});f.time+=1/120;
+  const x=f.m.x,z0=e.worldZ!;let lowest=Infinity,drain=0;
+  for(let i=0;i<15*120&&!f.m.reason&&!paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s).frontFace;i++){
+   stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:0,rail:0,pop:false,crossShore:0});f.time+=1/120;
+   const c=renderedSurfaceContact(f.m.x,e.worldZ!,f.time,f.s,0,1/7);if(c)lowest=Math.min(lowest,c.position.y);drain=Math.max(drain,e.drain);
+  }
+  assert.equal(f.m.x,x,`${id}: the drain is cross-shore only`);
+  assert.ok(e.worldZ!<z0-1,`${id}: pulled seaward ${(z0-e.worldZ!).toFixed(2)} m before the face arrives`);
+  assert.ok(lowest<-.5,`${id}: forewater under the board drains below sea level (${lowest.toFixed(2)} m)`);
+  assert.ok(drain>.5&&drain<=REEF_DRAIN_SPEED,`${id}: drain ${drain.toFixed(2)} m/s`);
+ }
+ // The same strokes cover less ground against Teahupoʻo's drain than at J-Bay.
+ const heavy=peakEntry('teahupoo'),open=peakEntry('jbay');mapped(heavy,2.5,'in');mapped(open,2.5,'in');
+ assert.ok(heavy.m.takeoff!.worldZ!-heavy.m.takeoff!.initialWorldZ!<open.m.takeoff!.worldZ!-open.m.takeoff!.initialWorldZ!-.5);
+});
+test('breaks without reef draw-down never drain the waiting paddler',()=>{
+ for(const id of ['jbay','lowers','duranbah'] as const){
+  const f=fixture(id),e=f.m.takeoff!;
+  for(let i=0;i<6*120&&!f.m.reason;i++){stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:0,rail:0,pop:false,crossShore:0});f.time+=1/120;assert.equal(e.drain,0,id);}
+ }
 });
 test('retry after a no-input miss keeps the chosen drop-off and catches after renewed input',()=>{const first=fixture('jbay',2,'shoulder');paddle(first,15,0);assert.equal(first.m.takeoff!.phase,'missed');assert.match(first.m.reason,/Wave passed/);const retry=catchWave('jbay',22,2,120,'shoulder');assert.equal(retry.m.takeoff!.zoneId,'shoulder');assert.equal(retry.m.takeoff!.phase,'riding');assert.equal(retry.m.reason,'');});
 test('holding an early pop commits when the wave arrives; no repeated precision press needed',()=>{

@@ -36,7 +36,9 @@ export function createSwellClock(){
  let clock=0,offset=NaN,lastTime=NaN;
  return {crestZ(time:number,s:WaveSettings,dt:number){
   const speed=s.waveSpeed/3.6;clock+=dt;
-  if(time!==lastTime||offset!==offset){offset=waveLifecycle(time,s).z-speed*clock;lastTime=time;}
+  // Lock to the constant-speed travel clock: a heavy reef's ridden wave
+  // hesitates on the ledge, but the lines behind it are still in deep water.
+  if(time!==lastTime||offset!==offset){offset=waveLifecycle(time,s).travel-speed*clock;lastTime=time;}
   return offset+speed*clock;
  }};
 }

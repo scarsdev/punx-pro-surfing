@@ -169,6 +169,12 @@ function sampleRefinedReef(id:'teahupoo'|'desert-point',x:number,v:number,length
   const bommie=hill(x,-120,45)*hill(v,280,42)+hill(x,68,32)*hill(v,350,34);
   depth+=lagoon*(8.5-5*clamp(bommie));
   depth=mix(depth,Math.max(depth,23+5*n),cut*(1-smooth(shore-45,shore-12,v)));
+  // The takeoff sits at the reef's outer corner over the ledge, not on the
+  // flat: keep a few metres of water there so the set can draw the takeoff
+  // well below sea level without baring the reef (reef-draw.ts). The shallow
+  // platform resumes up the reef and down the line, where the barrel runs.
+  const takeoff=smooth(-130,-80,x)*(1-smooth(20,60,x))*(1-smooth(40,64,across));
+  depth=Math.max(depth,mix(depth,3.6+.4*n,takeoff));
  }else{
   // Long tapering fringing reef; grower pinches against the point, no invented
   // transverse boat channel cutting this continuous riding edge.

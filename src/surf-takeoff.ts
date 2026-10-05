@@ -1,4 +1,5 @@
-import {barrelDimensions,localWaveSettings,peelPosition,smooth,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
+import {barrelDimensions,localWaveSettings,peelPosition,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
+import {REEF_DRAIN_SPEED,reefForewaterDraw} from './reef-draw';
 import type {DynamicRide} from './surf-dynamics';
 import type {EntryZoneId,SurfEntryZone} from './surf-entry-zones';
 import {renderedSurfaceBandExtent,renderedSurfaceContact} from './surf-water-contact';
@@ -75,9 +76,10 @@ export interface PaddleEntry {
  elapsed:number;plantedAge:number;strokeTime:number;popupTime:number;speed:number;gap:number;
  quality:number;noticeUntil:number;message:string;wasPop:boolean;blockAir:boolean;entryGap:number;startU:number;faceSeen:boolean;surfaceLostTime:number;
  worldZ?:number;initialWorldZ?:number;waveDistance:number;arrived:boolean;shoreSpeed:number;alongSpeed:number;
+ /** Seaward reef drain at the board this tick (m/s, see reefDrain). */drain:number;
  zoneId?:EntryZoneId;zoneProgress?:number;section?:string;
 }
-export const createPaddleEntry=():PaddleEntry=>({phase:'paddling',popBuffer:0,entryHeading:0,elapsed:0,plantedAge:0,strokeTime:0,popupTime:0,speed:.8,gap:60,quality:0,noticeUntil:0,message:'Hold Up to paddle · hold Cross / Shift to catch the peak',wasPop:false,blockAir:true,entryGap:0,startU:.259,faceSeen:false,surfaceLostTime:0,waveDistance:Infinity,arrived:false,shoreSpeed:0,alongSpeed:0});
+export const createPaddleEntry=():PaddleEntry=>({phase:'paddling',popBuffer:0,entryHeading:0,elapsed:0,plantedAge:0,strokeTime:0,popupTime:0,speed:.8,gap:60,quality:0,noticeUntil:0,message:'Hold Up to paddle · hold Cross / Shift to catch the peak',wasPop:false,blockAir:true,entryGap:0,startU:.259,faceSeen:false,surfaceLostTime:0,waveDistance:Infinity,arrived:false,shoreSpeed:0,alongSpeed:0,drain:0});
 export function beginPaddleEntry(m:DynamicRide,zone?:SurfEntryZone,worldZ?:number){
  const entry=createPaddleEntry();
  if(zone){entry.zoneId=zone.id;entry.zoneProgress=zone.progress;entry.section=zone.section;entry.startU=zone.paddleU;}
@@ -91,8 +93,25 @@ export function beginPaddleEntry(m:DynamicRide,zone?:SurfEntryZone,worldZ?:numbe
 export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,zone?:SurfEntryZone){
  const time=Math.max(0,entryClock-PADDLE_ENTRY_LEAD_TIME);
  m.x=(zone?.x??m.x)-PADDLE_ENTRY_RUNUP;
- beginPaddleEntry(m,zone,waveLifecycle(time,s).z+PADDLE_APPROACH_DISTANCE);
+ // The lineup is a place on the reef: measure it from the packet's
+ // constant-speed travel, not from a heavy reef's faster-arriving swell.
+ beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE);
  return time;
+}
+/** Seaward drain (m/s, >=0) at a waiting board. Under a heavy reef's draw-down
+ * the water in front of the rising face runs back out toward it, so a paddler
+ * sitting there sinks and is pulled toward the wave; nothing moves on a flat
+ * sea or at breaks that do not draw. Scaled by how hard the reef is sucking
+ * and where the board sits on the drained forewater (shallow reef water runs
+ * out just as hard, so the seabed cap on depth does not weaken it). */
+export function reefDrain(x:number,worldZ:number,time:number,s:WaveSettings){
+ const c=travellingWaveColumn(x,time,s),share=c.column.drawShare;
+ if(!(share>0))return 0;
+ const edge=sampleTravellingWaveAt(c,0)[2],trough=sampleTravellingWaveAt(c,1/7)[2];
+ if(worldZ>edge)return 0;
+ // Board on the lower face: still drawn up it, fading as the face lifts it clear.
+ if(worldZ<=trough)return REEF_DRAIN_SPEED*share*(1-smooth(0,3,trough-worldZ));
+ return REEF_DRAIN_SPEED*share*reefForewaterDraw((worldZ-trough)/(1.65+(1-1.65)*c.state.build));
 }
 export function takeoffWindow(s:WaveSettings){
  const deep=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point';
@@ -172,7 +191,7 @@ function sampleCrestZ(x:number,time:number,s:WaveSettings){
 export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettings,input:PaddleEntryInput){
  const e=m.takeoff;if(!e||e.phase==='riding'||e.phase==='missed'||dt<=0)return;
  const state=waveLifecycle(time,s),nextState=waveLifecycle(time+dt,s);
- if(e.worldZ===undefined){e.worldZ=state.z+PADDLE_APPROACH_DISTANCE;e.initialWorldZ=e.worldZ;}
+ if(e.worldZ===undefined){e.worldZ=state.travel+PADDLE_APPROACH_DISTANCE;e.initialWorldZ=e.worldZ;}
  const w=takeoffWindow(s),lip=peelPosition(state.peelTime,s);
  const lipNext=peelPosition(nextState.peelTime,s);
  const peelSpeed=Math.max(1,(lipNext-lip)/dt);
@@ -205,11 +224,13 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // rendering as a sideways strafe.
   const travelHeading=Math.atan2(-e.shoreSpeed,Math.max(.15,e.alongSpeed));
   m.heading=clamp(m.heading+(travelHeading-m.heading)*(1-Math.exp(-dt*4)),-1.2,.4);m.course=m.heading;
-  // No-input waiting is stationary in world space. Only a real stroke moves
+  // No-input waiting is stationary in world space, except where a heavy reef
+  // drains the water back out toward the rising face. Only a real stroke moves
   // along the selected section; cross-shore steering moves the rider through
   // the water before any face-relative u coordinate exists.
   m.x+=e.alongSpeed*dt;
-  e.worldZ+=e.shoreSpeed*dt;
+  e.drain=reefDrain(m.x,e.worldZ,time,s);
+  e.worldZ+=(e.shoreSpeed-e.drain)*dt;
   e.waveDistance=e.worldZ-nextState.z;
   const localWave=paddleLocalWaveState(m.x,e.worldZ,time+dt,s);
   // A paddle stroke can move the board across a narrow face edge during this

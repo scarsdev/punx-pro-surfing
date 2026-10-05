@@ -17,7 +17,8 @@ import type {CommunityForecast} from './surf-community-types';
 import {createTubeDisciplineHud} from './surf-tube-hud';
 import {deformLipSurface,refineLipSampleX,type LipDeformationImpact} from './surf-lip-deformation';
 import {readTubeProgress,saveTubeProgress,recordTubeExit,barrelSkillLevel} from './surf-tube-progress';
-import {updateWaveSurfaceDistance,waveSurfaceSeamBlend} from './wave-surface-distance';
+import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamBlend} from './wave-surface-distance';
+import {lowerSeaUnderReefDraw} from './reef-sea';
 import {createSuperAirTape,readSuperAirReplays,saveSuperAirReplays,superAirFailureReason} from './super-air-replay';
 import {createReplayPose} from './super-air-replay-pose';
 import {createSuperAirReplayView} from './super-air-replay-view';
@@ -91,7 +92,7 @@ import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStan
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,type LightingPreset } from './water';
-import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
+import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, type ReefDrawSample, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
 import './takeoff-hud.css';
 import {createWhitewater} from './whitewater';
@@ -632,7 +633,8 @@ for(let i=0;i<nx;i+=2)for(let j=0;j<nu;j+=2){const a=i*(nu+1)+j,b=a+2*(nu+1);arc
 const arcadeIndex=new THREE.BufferAttribute(new Uint32Array(arcadeIndices),1);
 if(surfaceStyle.value>=2)geometry.setIndex(arcadeIndex);
 const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);wave.frustumCulled=false;scene.add(wave);
-const oceanGeometry=new THREE.PlaneGeometry(1800,1800,180,180);oceanGeometry.rotateX(-Math.PI/2);
+const OCEAN_GRID=181;
+const oceanGeometry=new THREE.PlaneGeometry(1800,1800,OCEAN_GRID-1,OCEAN_GRID-1);oceanGeometry.rotateX(-Math.PI/2);
 // Keep the detailed sea around the ride, and extend its outer rows to the
 // photographic horizon so distant reef does not appear as bare grey land.
 {const vertices=oceanGeometry.attributes.position;
@@ -2493,6 +2495,7 @@ function updateAFrame(){
  const on=!!settings.profile&&isAFrameBreak(settings.profile.id)&&!rideFinish.active;
  aFrameMirror.update(on,on?aFramePeak(settings):0);
 }
+const reefDrawSample:ReefDrawSample={draw:0};
 function updateWave(updateRider=true){
  const reefVisible=hasBreakScenery(settings.profile?.id)&&reefControls.querySelector<HTMLInputElement>('#reef-visible')!.checked;
  breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
@@ -2585,13 +2588,17 @@ function updateWave(updateRider=true){
   const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
   const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
   for(let j=0;j<=nu;j+=stride){
-   const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u);
+   const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
    if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
    offshoreEdge=Math.min(offshoreEdge,p[2]);
-   const visibleWaveY=p[1]*(1-hiddenBackwashCut(x,u,hiddenFocus,studioWorld?0:hiddenPath.visibility));
+   const visible=1-hiddenBackwashCut(x,u,hiddenFocus,studioWorld?0:hiddenPath.visibility),visibleWaveY=p[1]*visible;
    const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd),seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
+   // A heavy reef's drained forewater stays out of the edge feather (it is
+   // already level with the sea at the sheet edge), so it is drawn where a
+   // waiting paddler rests on it; the crest ends still fade it out.
+   const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
    foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u);
-   positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-seaY)*seamBlend;positions[k+2]=p[2];
+   positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-reefDraw-seaY)*seamBlend+reefDraw*waveSurfaceSeamAlong(x,xStart,xEnd);positions[k+2]=p[2];
    surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
   }
  }
@@ -2703,7 +2710,9 @@ function updateSeaSurface(advancing:boolean){
  const oceanStart=performance.now();
  const swellDt=advancing?Math.min(.1,Math.max(0,(oceanStart-swellStamp)/1000)):0;swellStamp=oceanStart;
  const swellFrame=lastSwellFrame=swellTrainFrame(swellClock.crestZ(time,settings,swellDt),settings,seaEdge,surfMotion?surferLab.position:undefined);
- {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);}
+ {const a=sea.array as Float32Array;for(let k=0;k<a.length;k+=3)a[k+1]=oceanSwell(a[k],a[k+2],time)*.5+swellTrain(a[k],a[k+2],swellFrame);
+  // A heavy reef drains its trough below the sea sheet's level: sink the sea under it.
+  if(!rideFinish.active)lowerSeaUnderReefDraw(a,OCEAN_GRID,OCEAN_GRID,ocean.position.y,time,settings,crestX(0),crestX(nx));}
  sea.needsUpdate=true;computeVertexNormalsFast(oceanGeometry);
  // Long, low swell barely tilts the surface; steepen its lighting (not its
  // height) so the lines catch the sky and moon the way they do in real life.

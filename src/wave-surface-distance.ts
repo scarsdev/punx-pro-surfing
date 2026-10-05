@@ -21,7 +21,9 @@ function smoothstep(edge0:number,edge1:number,value:number){
 /** Feather only the rendered wave-sheet perimeter into the surrounding sea.
  * This keeps the folded face crisp while preventing a hard height/texture seam. */
 export function waveSurfaceSeamBlend(u:number,x:number,xStart:number,xEnd:number){
- const across=smoothstep(0,.1,Math.min(u,1-u));
- const along=smoothstep(xStart,xStart+60,x)*(1-smoothstep(xEnd-60,xEnd,x));
- return across*along;
+ return smoothstep(0,.1,Math.min(u,1-u))*waveSurfaceSeamAlong(x,xStart,xEnd);
+}
+/** The crest-end share of waveSurfaceSeamBlend (1 away from the sheet's ends). */
+export function waveSurfaceSeamAlong(x:number,xStart:number,xEnd:number){
+ return smoothstep(xStart,xStart+60,x)*(1-smoothstep(xEnd-60,xEnd,x));
 }
