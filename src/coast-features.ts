@@ -70,7 +70,9 @@ interface FeatureCtx {rocks?:RockAssets;tex?:(name:string)=>THREE.Texture;data:R
  impostors?:Impostors;
  /** Where the game's takeoff is, from the real peak (m down the line and shoreward): the coast is placed
   * off it by its look (takeoffAlong, takeoffOut), and the rock beside the takeoff is laid out from it. */
- takeoff?:{du:number;dw:number}}
+ takeoff?:{du:number;dw:number;
+  /** The swell's turn from the build's shoreward (radians): the wave's axes in the coast's frame turn with it. */
+  turn?:number}}
 
 /** Rasterise areas, roads, rail and buildings: a paint texture for the terrain and a kind grid for planting. */
 function coverMaps(ctx:FeatureCtx){
@@ -282,8 +284,8 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // from the takeoff zone in to the shore and on up the beach: the drop carries the surfer 11-22 m down
   // the line, then a stall for the barrel goes straight in. The point's rock stands up the line of that
   // lane, right beside the takeoff.
-  const F=ctx.data.meta.frame,pk=F?.lat0!==undefined&&F.lon0!==undefined?geoToFrame(ctx.data.meta,F.lat0,F.lon0):undefined,ct=Math.cos(F?.th??0),st=Math.sin(F?.th??0);
-  const TK=ctx.takeoff??{du:0,dw:0},LANE=4,tk=pk?[pk[0]+TK.du*ct-TK.dw*st,pk[1]+TK.du*st+TK.dw*ct] as const:undefined;
+  const TK=ctx.takeoff??{du:0,dw:0},F=ctx.data.meta.frame,pk=F?.lat0!==undefined&&F.lon0!==undefined?geoToFrame(ctx.data.meta,F.lat0,F.lon0):undefined;
+  const ct=Math.cos((F?.th??0)-(TK.turn??0)),st=Math.sin((F?.th??0)-(TK.turn??0)),LANE=4,tk=pk?[pk[0]+TK.du*ct-TK.dw*st,pk[1]+TK.du*st+TK.dw*ct] as const:undefined;
   const toTakeoff=(x:number,z:number)=>{const rx=x-tk![0],rz=z-tk![1];return [rx*ct+rz*st,-rx*st+rz*ct] as const;};
   const clearAt=(x:number,z:number,g:number)=>{if(!tk)return 0;const [du,dw]=toTakeoff(x,z);
    // (Down the line of the lane the clear water runs on up the beach: a ride carried straight in lands on sand.)

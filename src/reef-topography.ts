@@ -66,11 +66,11 @@ export interface ReefSample {height:number;hard:number;r:number;g:number;b:numbe
 // sand 0, boulders .7, rock 1, rock with sand patches 1.3 (J-Bay), coral 2 (seabed-glsl.ts).
 export const seabedKind=(id:BreakId|'wave-pool')=>isInitialBreak(id)?({sand:0,boulder:SEABED_BOULDER,rock:SEABED_ROCK,coral:2}[INITIAL_BREAKS[id].substrate]):id==='jbay'?SEABED_MIXED:id==='snapper'||id==='wave-pool'?0:2;
 /** Each location's sand as seen underwater: wet linear albedo, so darker than the
- * dry beach. Snapper's Superbank is white-yellow; Duranbah's and J-Bay's are golden; Skeleton
+ * dry beach. Snapper's Superbank is pale and cool (the water over it reads aqua, not white); Duranbah's and J-Bay's are golden; Skeleton
  * Bay stays chocolate brown (its sediment-laden water, reefSediment, does the
  * rest); reef sand is coral-white. */
 export const SEABED_SAND:Record<BreakId|'default',readonly [number,number,number]>={
- default:[.5,.45,.34],snapper:[.56,.48,.31],duranbah:[.5,.4,.24],'skeleton-bay':[.26,.19,.12],jbay:[.52,.42,.25],lowers:[.4,.36,.29],
+ default:[.5,.45,.34],snapper:[.44,.43,.36],duranbah:[.5,.4,.24],'skeleton-bay':[.26,.19,.12],jbay:[.52,.42,.25],lowers:[.4,.36,.29],
  cloudbreak:[.62,.59,.49],teahupoo:[.6,.57,.47],hts:[.62,.59,.49],'desert-point':[.6,.56,.45],'g-land':[.62,.59,.49],nias:[.6,.57,.47],
  temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],
 };
