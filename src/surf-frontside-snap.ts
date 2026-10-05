@@ -102,9 +102,12 @@ export function snapReleaseImpact(f:TailFlairState){
 }
 /** The spray: a wall off the buried rail right through the snap, the burst as
  * the tail lets go, dying as the fins grab. Same meaning as REO_SPRAY. */
-export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.5,sheetFan:.3,throwSpeed:13,mist:.22,density:1.1,
+export const SNAP_RELEASE_SPRAY={load:2.4,dropletFan:.9,sheetLoad:.35,sheetFan:.25,throwSpeed:13,mist:.08,density:.9,
+ /** Droplets small and crisp: a fine texture over the wall, not clumps. */dropletSize:.5,
+ /** The continuous white wall (surf-spray-wall.ts) carries the mass: separate
+  * droplets, however many, read as clumps. They only accent it now. */wall:1,
  /** Thick and white like the clip: droplets drawn toward the mist's white and
-  * soft edge (still flying as droplets), hanging in the air ~1.5x longer. */whiten:.85,linger:1.5,
+  * soft edge (still flying as droplets), hanging in the air ~1.5x longer. */whiten:.45,linger:1.5,
  /** The wall spreads across the face toward the pocket more than up (the
   * clip's stills): this much back along the face per up. It is droplets: a
   * strong sheet read as a flat pane of glass across the face. */aimBack:2.6};

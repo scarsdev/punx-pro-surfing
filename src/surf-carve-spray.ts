@@ -34,6 +34,9 @@ export interface CarveSprayEmit {
  whiten?:number;
  /** Lifetime multiplier (default 1): the wall hangs in the air. */
  linger?:number;
+ /** Droplet size multiplier (default 1): over a lip move's continuous wall
+  * they are a fine texture, not soft white clumps. */
+ dropletSize?:number;
 }
 /** The lip slide's spray fan: how much higher and wider it throws than a carve,
  * and how far back (against the travel) the sheet is flung. */
@@ -91,7 +94,7 @@ export function createCarveSpray(){
   age[i]=(1-fraction)*dt;life[i]=((mist?.55:.5)+load*(mist?.25:.3)+r4*.25)*(1+LIP_FAN.life*fan);
   // Sized to read at camera distance (2-5 cm droplets were a pixel or two).
   size[i]=mist?.06+.04*r1:.03+.035*r1; // larger read as cotton balls once sprites stopped clipping
-  size[i]*=1+LIP_FAN.size*fan; // the lip fan must read from the beach, metres away
+  size[i]*=(1+LIP_FAN.size*fan)*(e.dropletSize??1); // the lip fan must read from the beach, metres away
   const white=clamp01(e.whiten??0);
   life[i]*=e.linger??1;
   mistA[i]=mist;look[i]=mist?1:white*(.55+.35*r4);seed[i]=r2;peak[i]=(mist?.35+.4*white:1)*Math.min(1,.45+.55*load);
