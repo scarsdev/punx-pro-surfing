@@ -1,7 +1,7 @@
 import {faceContact} from './surf-contact';
 import {resetLipCarve} from './surf-lip-carve';
 import {reoLipU} from './surf-backside-reo';
-import {peelPosition,waveLifecycle,type WaveSettings} from './wave';
+import type {WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 import type {TailFlairState} from './surf-tail-flair';
 
@@ -24,12 +24,15 @@ const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2
  *   .6    .45     -1.0      then round hard (~3 rad/s), spray arcing up off the tail
  *   .8    .30     -1.6      nose straight down the face
  *   1.05  .15     -3.1      at the bottom, pointing back at the curl
- *   +.4   .15-.2  -3.3      driving at the foam
- *   +.4   .9      -4.6      up into the whitewater, board pointing up it: the rebound
- *   +.35  .45     -6.9      knocked round by it, back down the line
+ *   +.3   .15-.2  -3.3      driving at the foam
+ *   +.4   .8      -4.6      up into the whitewater, board pointing up it: the rebound
+ *   +.35  .32     -6.6      knocked round by it, back down the line, crossing
+ *                           the drive's track (the figure 8), into the next turn
  *
- * The rebound only comes off whitewater: with the breaking part out of reach
- * at the end of the drive he rides out pointing back at the pocket instead.
+ * The rebound always comes (the player's: without it the move was a C,
+ * ending at the bottom pointing at the pocket, and turning back down from
+ * there took him into the flats): off the whitewater where it has reached
+ * him, else off the face where the foam line would be.
  * Kinematic like the other shaped moves, but the board travels the arc at its
  * speed, so the turn has real width. Wave-local heading: 0 down the line,
  * +pi/2 straight up the face; it always turns the top-turn way (heading
@@ -43,11 +46,14 @@ export const CUTBACK={
   * the bottom as he drives off it. */arc:1.05,arcIn:.35,arcOut:.8,
  /** Height (shares of the face) it rises over the top first, then where the arc bottoms out. */crestRise:.02,low:.15,
  /** Speed through the arc, as a share of the entry speed (it bleeds a little). */bleed:.8,
- /** Driving at the foam (s), the nose lifting this far (rad) toward it, rising to this height. */drive:.4,driveLift:.22,driveHigh:.2,
- /** The rebound, if the breaking part is within `reach` m back toward the
-  * pocket at the end of the drive: up into the whitewater (s) to this height,
-  * board pointing up it; then knocked round (s) back down the line, this far
-  * past it (rad) down the face, dropping to this height. */reach:8,climb:.4,foamHigh:.85,knock:.35,exitHigh:.45,exitTurn:.6,
+ /** Driving at the foam (s), the nose lifting this far (rad) toward it, rising to this height. */drive:.3,driveLift:.22,driveHigh:.2,
+ /** The rebound, always (the roundhouse's second loop of the figure 8: off
+  * the whitewater where it has reached him, else off the face where the foam
+  * line would be; ending after the drive left him pointing at the pocket at
+  * the bottom, and turning back down from there took him into the flats): up
+  * into the foam (s) to this height, board pointing up it; then knocked round
+  * (s) back down the line, crossing the drive's track, this far past along the
+  * line (rad) down the face, to this height, flowing into the next turn. */climb:.4,foamHigh:.82,knock:.45,exitHigh:.32,exitTurn:.3,
  /** Top-turn rail roll (rad) through the arc, the drive and the rebound. */railArc:.6,railDrive:.35,railRebound:.5,
  /** Speed (m/s) at least, riding away. */exitSpeed:9,
 };
@@ -145,8 +151,9 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   f.weight=1;
   if(p>=1){
    // Whitewater in reach back toward the pocket: the rebound; else he rides it out.
-   const toFoam=m.x-peelPosition(waveLifecycle(time,s).peelTime,s);
-   f.rebound=waveLifecycle(time,s).breaking>.5&&toFoam<C.reach;
+   // The roundhouse always comes back round: off the whitewater where it has
+   // reached him, else off the face where the foam line would be.
+   f.rebound=true;
    // (peakU now holds where the knock round drops him.)
    if(f.rebound){f.phase='reentry';f.time=0;f.entryU=m.u;f.entryHeading=heading;f.entrySpeed=speed;f.peakU=cutbackShareU(m.x,time,s,C.exitHigh);}
    else{f.phase='landed';f.weight=0;f.exitHeading=heading;}
@@ -157,13 +164,13 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
    const q=f.time/C.climb;
    heading=f.entryHeading+(-1.5*Math.PI-.1-f.entryHeading)*hermite(q,1,.6);
    m.u=f.entryU+(foamU-f.entryU)*smooth(q);
-   speed=f.entrySpeed*(1-.35*smooth(q));
+   speed=f.entrySpeed*(1-.2*smooth(q));
   }else{
    // Knocked round by it, back down the line and dropping.
    const q=clamp((f.time-C.climb)/C.knock,0,1),from=-1.5*Math.PI-.1,to=-2*Math.PI-C.exitTurn;
    heading=from+(to-from)*hermite(q,1.2,.2);
    m.u=foamU+((f.peakU??foamU)-foamU)*smooth(q);
-   speed=f.entrySpeed*.65+(Math.max(C.exitSpeed,(f.startSpeed??0)*.85)-f.entrySpeed*.65)*smooth(q);
+   speed=f.entrySpeed*.8+(Math.max(C.exitSpeed,(f.startSpeed??0)*.9)-f.entrySpeed*.8)*smooth(q);
   }
   f.weight=1-smooth((f.time-C.climb-C.knock*.6)/(C.knock*.4));
   if(f.time>=C.climb+C.knock){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
