@@ -2,6 +2,8 @@ import {barrelDimensions,localWaveSettings,peelPosition,sampleTravellingWaveAt,s
 import {REEF_DRAIN_SPEED,reefForewaterDraw} from './reef-draw';
 import type {DynamicRide} from './surf-dynamics';
 import type {EntryZoneId,SurfEntryZone} from './surf-entry-zones';
+import type {BreakId} from './break-profile';
+import type {BoardId} from './surf-quiver';
 import {renderedSurfaceBandExtent,renderedSurfaceContact} from './surf-water-contact';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 /** The rider waits in the outer lineup, outside the future reefline and ahead
@@ -81,6 +83,8 @@ export interface PaddleEntry {
  quality:number;noticeUntil:number;message:string;wasPop:boolean;blockAir:boolean;entryGap:number;startU:number;faceSeen:boolean;surfaceLostTime:number;
  worldZ?:number;initialWorldZ?:number;waveDistance:number;arrived:boolean;shoreSpeed:number;alongSpeed:number;
  /** Seaward reef drain at the board this tick (m/s, see reefDrain). */drain:number;
+ /** A heavy drop the pop didn't make (HEAVY_TAKEOFF): the reason the lip takes them part way down. */doomed?:string;
+ /** Seaward suck up the face at the board this tick (m/s, HEAVY_TAKEOFF). */suck?:number;
  zoneId?:EntryZoneId;zoneProgress?:number;section?:string;
 }
 export const createPaddleEntry=():PaddleEntry=>({phase:'paddling',popBuffer:0,entryHeading:0,elapsed:0,plantedAge:0,strokeTime:0,popupTime:0,speed:.8,gap:60,quality:0,noticeUntil:0,message:'Hold Up to paddle · hold Cross / Shift to catch the peak',wasPop:false,blockAir:true,entryGap:0,startU:.259,faceSeen:false,surfaceLostTime:0,waveDistance:Infinity,arrived:false,shoreSpeed:0,alongSpeed:0,drain:0});
@@ -117,6 +121,29 @@ export function reefDrain(x:number,worldZ:number,time:number,s:WaveSettings){
  if(worldZ<=trough)return REEF_DRAIN_SPEED*share*(1-smooth(0,3,trough-worldZ));
  return REEF_DRAIN_SPEED*share*reefForewaterDraw((worldZ-trough)/(1.65+(1-1.65)*c.state.build),c.column.drawSlope);
 }
+/** Heavy drops (user, 6 Oct 2026). Pipeline: surfers don't make the drop
+ * until they've learned it: the pop must come with the board in the `band` of
+ * the face (shares of it from the lip down): too early, low on it, and the
+ * wave jacks up under the board and pitches it; too late, up at the lip, and
+ * the lip takes it. Either way part way down the pop-up. Waimea: the steepest
+ * takeoff in the world, the same band a little wider, and once the face is
+ * under the board its water draws the board back up it (`suck`, m/s, scaled
+ * by board: a gun or a longboard paddles through it); a board drawn up near
+ * the lip goes over the falls with it. */
+export const HEAVY_TAKEOFF:Partial<Record<BreakId,{band:readonly [number,number];suck:number;early:string;late:string;overFalls:string}>>={
+ pipeline:{band:[.22,.62],suck:0,early:'Pitched on the drop — too early: Pipeline jacked up under you. Wait for the face to stand up, then pop',late:'Pitched on the drop — too late: the lip took you. Pop before you reach the top of the face',overFalls:''},
+ waimea:{band:[.15,.7],suck:2.6,early:'Too early on the Waimea drop — it jacked up under you',late:'Too late on the Waimea drop — the lip took you',overFalls:'Sucked back up the face and over the falls — paddle harder and pop sooner, or ride a gun'},
+};
+/** Where a board sits on the face it is catching: 0 at the lip, 1 at its foot (1 before it is on the face). */
+export function takeoffFaceShare(worldZ:number,local:{wavePresent:boolean;faceMinZ:number;faceMaxZ:number}){
+ return local.wavePresent?clamp((worldZ-local.faceMinZ)/Math.max(1e-6,local.faceMaxZ-local.faceMinZ),0,1):1;
+}
+/** How much of a heavy wave's suck reaches each board (length and paddle power). */
+export const SUCK_BY_BOARD:Record<BoardId,number>={shortboard:1,fish:1.15,gun:.35,longboard:.2};
+/** Share of the face from the crest at which a sucked-up board goes over the falls. */
+export const OVER_THE_FALLS_SHARE=.12;
+/** Seconds into the pop-up a doomed heavy drop is taken by the lip. */
+export const PITCHED_AT=.6;
 export function takeoffWindow(s:WaveSettings){
  const deep=s.profile?.id==='teahupoo'||s.profile?.id==='desert-point';
  // Teahupoo/Desert Point: stand up close to the throwing lip, not 38 m out on the shoulder.
@@ -234,7 +261,10 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // the water before any face-relative u coordinate exists.
   m.x+=e.alongSpeed*dt;
   e.drain=reefDrain(m.x,e.worldZ,time,s);
-  e.worldZ+=(e.shoreSpeed-e.drain)*dt;
+  // A heavy wave's face draws the board back up it (HEAVY_TAKEOFF).
+  const heavy=s.profile?HEAVY_TAKEOFF[s.profile.id]:undefined,faceUnder=heavy?.suck?paddleLocalWaveState(m.x,e.worldZ,time,s):undefined;
+  e.suck=heavy&&faceUnder?.wavePresent&&nextState.breaking>.8?heavy.suck*SUCK_BY_BOARD[s.equipment??'shortboard']:0;
+  e.worldZ+=(e.shoreSpeed-e.drain-e.suck)*dt;
   e.waveDistance=e.worldZ-nextState.z;
   const localWave=paddleLocalWaveState(m.x,e.worldZ,time+dt,s);
   // A paddle stroke can move the board across a narrow face edge during this
@@ -258,6 +288,13 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // caught inside. A global packet arrival alone is never a wipeout.
   m.u=e.startU;
   if(insideAtBreak){e.phase='missed';e.message=underLip?'Caught inside — take off beside the apex or farther toward the shoulder':'Caught inside — start farther out';m.reason=e.message;}
+  // Drawn up near the lip before the pop (the suck winning over the paddling):
+  // over the falls with it. A board out-paddling the suck lets the wave pass;
+  // a pop going this very tick wins.
+  const popping=e.popBuffer>0&&catchable&&e.speed>=w.minSpeed;
+  if(e.phase!=='missed'&&!popping&&heavy?.suck&&e.suck>0&&e.shoreSpeed-e.drain-e.suck<0&&localWave.wavePresent&&e.worldZ<localWave.faceMinZ+(localWave.faceMaxZ-localWave.faceMinZ)*OVER_THE_FALLS_SHARE){
+   e.phase='missed';e.message=heavy.overFalls;m.reason=e.message;
+  }
   if(e.phase!=='missed'){
    if(e.elapsed>=e.noticeUntil){
     e.message=e.popBuffer>0&&!catchable?'Catch ready · keep paddling — the wave will lift you':shorewardTravel>=PADDLE_INSIDE_WARNING&&!e.faceSeen?'Too deep — press S / hold Down to paddle back out':breakingWater?'Wave is breaking · pop up now or retreat':catchable?'Catch the peak · press or hold Cross / Shift':!e.faceSeen?'Wave approaching · hold your line':e.speed<w.minSpeed?'Paddle harder · match the wave':localWave.passed?'Wave passed — paddle earlier and pop up before the lip':'Off the takeoff face · paddle to reposition';
@@ -274,6 +311,9 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
      const timing=clamp(1-Math.abs(e.gap-w.sweet)/14,0,1);
      const angle=clamp(1-Math.abs(m.heading+.24)/1.1,0,1);
      e.quality=timing*.78+angle*.22;
+     // A heavy drop popped off the band of the face: taken part way down.
+     const heavyPop=s.profile?HEAVY_TAKEOFF[s.profile.id]:undefined,share=takeoffFaceShare(e.worldZ,localWave);
+     e.doomed=heavyPop?share<heavyPop.band[0]?heavyPop.late:share>heavyPop.band[1]?heavyPop.early:undefined:undefined;
      e.message='WAVE CAUGHT · ride the lift!';
     }
    }
@@ -310,7 +350,7 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // turn underneath it ends the pop-up at the physical shoulder boundary.
   if(takeoffBehindLip(m.x,time+dt,s,true)){
    e.phase='missed';e.message='Caught inside — the lip overtook your takeoff';m.reason=e.message;
-  }
+  }else if(e.doomed&&e.popupTime>=PITCHED_AT){e.phase='missed';e.message=e.doomed;m.reason=e.message;}
   // Carry a dense rail wake through the drop using the existing water-bound
   // foam/spray system; it decays naturally after the entry.
   const last=m.path.at(-1);

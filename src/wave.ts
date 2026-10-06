@@ -2,7 +2,7 @@
  * A folded cross-section, not a heightfield or a fluid simulation.
  * The same evaluator drives geometry and any future surface queries.
  */
-import {hasBreakPacing} from './break-pacing';
+import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -69,6 +69,9 @@ export const SECTION_SOFTEN={steepness:.28,hollow:.5,hollowFloor:.15,projection:
 export const SECRET_PACE_FLOOR=.85;
 /** Whitewater (break-pacing.ts): the wave's broken, no face to speak of, no barrel. */
 export const WHITEWATER_SHAPE={steepness:.3,throw:.2};
+/** Its foam: how far ahead of the break (m) the section is already spilling,
+ * and the face band (u) the spill covers below the crest. */
+export const WHITEWATER_FOAM={ahead:60,face:[.16,.24] as const};
 /** The lip's throw follows the peel speed (user): where this wave peels faster
  * than authored (break-profile.ts peelChange: racing sections, peel surges)
  * the lip pitches out longer and thinner; where it slows the throw narrows and
@@ -99,6 +102,8 @@ function localSection(s:WaveSettings,x:number){
   incomingSteepness:Math.min(1,Math.max(s.incomingSteepness-SECTION_SOFTEN.steepness*soft,s.incomingSteepness+section.wall-.75)),
   throw:s.throw*Math.max(soft?SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
   speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+ // The shorebreak's thick lip (break-pacing.ts SHOREBREAK).
+ const shore=s.secret?0:section.shorebreak??0;if(shore>0)value.shape.thickness*=1+(SHOREBREAK.thickness-1)*shore;
  const white=s.secret?0:section.whitewater??0;
  if(white>0){const v=value.shape;v.hollow*=1-white;v.throw*=1-(1-WHITEWATER_SHAPE.throw)*white;v.steepness+=(Math.min(v.steepness,WHITEWATER_SHAPE.steepness)-v.steepness)*white;v.incomingSteepness+=(Math.min(v.incomingSteepness,WHITEWATER_SHAPE.steepness)-v.incomingSteepness)*white;}
  // A fat section (per-wave, break-profile.ts waveMoods) is the one place the
@@ -485,6 +490,9 @@ export function barrelFoamReach(time:number,seed=0){
 /** Column-constant part of surfaceFoam (see waveColumn). */
 export function foamColumn(x:number,time:number,s:WaveSettings){
  const d=peelPosition(time,s)-x,giant=!!s.secret,seed=s.secret?.seed??s.profile?.seed??0;
+ // Rolling whitewater (break-pacing.ts): the crest spills foam down the face
+ // through the whole section, from the break on ahead of it.
+ const rolling=s.profile&&!s.secret?(localSection(resolveSessionWaveSettings(s),x).section.whitewater??0)*smooth(-WHITEWATER_FOAM.ahead,-6,d):0;
  const pitch=localWavePitch(s,x);s=localWaveSettings(s,x);
  const barrel=barrelDimensions(s);
  const broken=smooth(barrel.closure,barrel.closure+barrel.closureLength,d);
@@ -498,11 +506,11 @@ export function foamColumn(x:number,time:number,s:WaveSettings){
  const tongue=smooth(front-1,front+2.5,d),floorStrength=tongue*streak*.95;
  const floorWidth=mix(.022,.06,deep),floorCentre=.19+.008*Math.sin(d*.19-time*.45)+.01*deep;
  const landing=smooth(barrel.contact-2,barrel.contact,d);
- return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing};
+ return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling};
 }
 export type FoamColumn=ReturnType<typeof foamColumn>;
 export function surfaceFoamAt(c:FoamColumn,u:number){
- const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing}=c;
+ const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling}=c;
  const crest=crestAlong*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
  const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
  // On the face only: the flats in front of the barrel stay clear.
@@ -514,7 +522,9 @@ export function surfaceFoamAt(c:FoamColumn,u:number){
  // instead of ending in a hard dark water/particle intersection.
  // It follows the same breathing tongue as the face foam (no separate islands).
  const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(tongue,1,broken);
- return Math.max(crest,bore,floorFoam,lipSkirt,wash);
+ // A spilling crest: foam from the crest most of the way down the face.
+ const spill=rolling*smooth(WHITEWATER_FOAM.face[0],WHITEWATER_FOAM.face[1],u)*(1-smooth(.5,.62,u))*(.85+.15*Math.sin(u*90+c.floorCentre*40));
+ return Math.max(crest,bore,floorFoam,lipSkirt,wash,spill);
 }
 export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
  return surfaceFoamAt(foamColumn(x,time,s),u);

@@ -1,5 +1,5 @@
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
-import {BREAK_PACING,PACING_DEFAULTS,hasBreakPacing,pacingLayout,samplePacing} from './break-pacing';
+import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -236,7 +236,11 @@ export const CLOSEOUTS={
 const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
 /** This wave's closeout, if it rolled one: its shut-down wall from start to
  * end (break progress); the wave stays closed beyond. None without a variant. */
-export function closeoutSections(p:BreakProfile):readonly {start:number;end:number}[]{
+export function closeoutSections(p:BreakProfile):readonly {start:number;end:number;ease?:number}[]{
+ // A shorebreak (break-pacing.ts) always ends dumping onto the sand: on every
+ // wave, authored, not rolled.
+ const pacing=BREAK_PACING[p.id],shore=pacing?.stretches.at(-1)?.shorebreak;
+ if(shore){const start=1-SHOREBREAK.dump/BREAK_CONFIG[p.id].length;return [{start,end:start+SHOREBREAK.ease/BREAK_CONFIG[p.id].length,ease:SHOREBREAK.ease}];}
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
  const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
  const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];
@@ -250,8 +254,9 @@ export function closeoutSections(p:BreakProfile):readonly {start:number;end:numb
 /** 0-1 closeout at a progress: it shuts down over CLOSEOUTS.ease metres at its
  * start and stays shut to the end of the wave. */
 export function closeoutAt(p:BreakProfile,q:number){
- let w=0;const ease=CLOSEOUTS.ease/p.length;
- for(const c of closeoutSections(p))w=Math.max(w,smooth(c.start-ease,c.start,q));
+ let w=0;
+ // A shorebreak's ease is in the break's standard metres, as its pacing is.
+ for(const c of closeoutSections(p)){const ease=c.ease!==undefined?c.ease/BREAK_CONFIG[p.id].length:CLOSEOUTS.ease/p.length;w=Math.max(w,smooth(c.start-ease,c.start,q));}
  return w;
 }
 /** Wave-space x where this wave closes out (Infinity if it does not). */

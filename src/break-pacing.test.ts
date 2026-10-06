@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,type BreakId} from './break-profile';
+import {BREAK_PACING,SHOREBREAK} from './break-pacing';
+import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
+
+const paced=Object.keys(BREAK_PACING) as BreakId[];
+const shapeAt=(id:BreakId,variant:number,q:number)=>{const p=createBreakProfile(id,1);setBreakVariant(p,variant);const s=sampleBreak(p,q);setBreakVariant(p,0);return s;};
+
+test('no two waves alike: every wave moves its stretches, sizes and barrels; the same wave is the same every time',()=>{
+ for(const id of paced){
+  const profiles=new Set<string>();
+  for(let variant=1;variant<=12;variant++){
+   const key=Array.from({length:40},(_,i)=>{const s=shapeAt(id,variant,i/40);return `${s.height.toFixed(3)}:${s.projection.toFixed(3)}:${s.pace.toFixed(3)}`;}).join('|');
+   profiles.add(key);
+   assert.equal(key,Array.from({length:40},(_,i)=>{const s=shapeAt(id,variant,i/40);return `${s.height.toFixed(3)}:${s.projection.toFixed(3)}:${s.pace.toFixed(3)}`;}).join('|'),`${id}: wave ${variant} is deterministic`);
+  }
+  assert.equal(profiles.size,12,`${id}: twelve waves, twelve different waves`);
+ }
+});
+
+test('Snapper, J-Bay and Sunset roll patches of rolling whitewater with no barrel, often sucking up into a barrel straight after',()=>{
+ for(const id of ['snapper','jbay','sunset'] as const){
+  let patches=0,reforms=0;
+  for(let variant=1;variant<=30;variant++){
+   const p=createBreakProfile(id,1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!;
+   for(const c of layout.crumbles){
+    patches++;const s=sampleBreak(p,c.centre);
+    assert.ok((s.whitewater??0)>.9&&s.hollow<.05&&s.projection<.6,`${id} wave ${variant}: rolling whitewater has no barrel`);
+    if(layout.pulses.some(o=>o.label?.startsWith('Sucking up')&&Math.abs(o.centre-o.half-c.centre-c.half)<1e-9))reforms++;
+   }
+   setBreakVariant(p,0);
+  }
+  assert.ok(patches>=20,`${id}: rolling whitewater on most waves (${patches})`);
+  assert.ok(reforms>0&&reforms<patches,`${id}: some patches suck up into a barrel, some don't`);
+ }
+});
+
+test('rolling whitewater spills foam down the face ahead of the break, where a barrel would otherwise stand',()=>{
+ const p=createBreakProfile('waimea',1),s={...ridingDefaults,profile:p};
+ // The wave's peel time when the break is `lead` metres behind x (foamColumn's clock).
+ const when=(x:number,lead:number)=>{let lo=0,hi=400;for(let i=0;i<60;i++){const t=(lo+hi)/2;if(peelPosition(waveLifecycle(t,s).peelTime,s)<x-lead)lo=t;else hi=t;}return waveLifecycle((lo+hi)/2,s).peelTime;};
+ // Waimea's middle third is whitewater: foam on the face ahead of the break.
+ const white=breakPosition(p,.5),tube=breakPosition(p,.2);
+ assert.ok(surfaceFoamAt(foamColumn(white,when(white,20),s),.22)>.6,'the face is foam');
+ assert.ok(surfaceFoamAt(foamColumn(tube,when(tube,20),s),.22)<.2,'the barrel stretch ahead of the break is clean water');
+ assert.ok(localWaveSettings(s,white).hollow<.05&&localWaveSettings(s,tube).hollow>.9);
+});
+
+test('Waimea: a giant barrel, whitewater only, then a thick-lipped shorebreak barrel that dumps at the end of every wave',()=>{
+ for(const variant of [0,3,9]){
+  const p=createBreakProfile('waimea',1);setBreakVariant(p,variant);const s={...ridingDefaults,profile:p};
+  const giant=sampleBreak(p,.2),white=sampleBreak(p,.5),shore=sampleBreak(p,.8);
+  assert.ok(giant.hollow>.95&&giant.height>1.3,'the steepest drop into a giant barrel');
+  assert.ok((white.whitewater??0)>.9&&white.hollow<.05,'then whitewater only');
+  assert.ok((shore.shorebreak??0)>.9&&shore.hollow>.95,'then the shorebreak barrel');
+  assert.ok(localWaveSettings(s,breakPosition(p,.8)).thickness>localWaveSettings(s,breakPosition(p,.2)).thickness*1.6,'with a far thicker lip');
+  const [dump]=closeoutSections(p);assert.ok(dump&&Math.abs((1-dump.start)*416-SHOREBREAK.dump)<1e-6,'it dumps on the sand at the end');
+  assert.ok((sampleBreak(p,.99).closeout??0)>.99);
+  setBreakVariant(p,0);
+ }
+});

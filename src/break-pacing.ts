@@ -87,7 +87,7 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // barrel and dumps on dry sand.
  waimea:{surges:.3,stretches:[
   {from:0,label:'Waimea · the steepest drop, a giant barrel',shape:P(1.22,1.55,1,1,1.95,1,1,.7),cue:'barrel'},
-  {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(2.8,.62,.4,.5,.4,0,.2,0),whitewater:true},
+  {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,.7,.4,.5,.4,0,.2,0),whitewater:true},
   {from:.6,label:'Shorebreak · another giant barrel, then dry sand',shape:P(1.3,1.35,1,1,1.9,1,1,.85),cue:'barrel',shorebreak:true},
  ]},
 };
@@ -105,16 +105,24 @@ export const PACING_DEFAULTS={
   * landing hit too hard). Its shape, how far it reaches before the lip and
   * past it (m: a 4 s super air lands ~30 m on, so the whole landing is covered), and how fully. */
  air:{shape:[1,1,.85,.9,1,.75,.6,.08] as PacingShape,before:14,after:55,weight:.9},
- /** Rolling whitewater: the crest spilling, no lip to pitch or tube to form,
-  * the break running on through it; and the wave sucking up after it into a
-  * barrel again (m long). */
- crumble:{shape:[1.7,.86,.45,.55,.4,0,.2,0] as PacingShape,label:'Rolling whitewater · no barrel here, ride the foam'},
+ /** Rolling whitewater: the crest spilling foam (wave.ts WHITEWATER_FOAM), no
+  * lip to pitch or tube to form, the break moving on at a pace a rider keeps
+  * (racing ahead, it left them behind the barrel that stands up next); and
+  * the wave sucking up after it into a barrel again (m long). */
+ crumble:{shape:[1.2,.86,.45,.55,.4,0,.2,0] as PacingShape,label:'Rolling whitewater · no barrel here, ride the foam'},
  reform:{shape:[1.15,1.08,1,1,1.5,1,1,.4] as PacingShape,label:'Sucking up · barrelling again',width:[14,24] as const},
  /** Shares of the generic peel surges and random fat/racing sections kept:
   * the script carries the speed changes, and a random racing section could
   * land on a stretch the user wants very slow. */
  surges:.45,moods:0,
 };
+/** The shorebreak (Waimea's last third, from the user's photos): a giant,
+ * round barrel with a very thick lip over shallow water, ending dumping onto
+ * the sand. Its lip's thickness against the usual, and the metres before the
+ * end of the ride where it dumps (a closeout: still in the tube you are
+ * swallowed, out of it you ride the whitewater in). */
+export const SHOREBREAK={thickness:1.9,dump:26,
+ /** Metres it shuts down over (fast, but the peel doesn't jump). */ease:20};
 export const hasBreakPacing=(id:BreakId)=>!!BREAK_PACING[id];
 function random(seed:number){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -199,8 +207,9 @@ export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:numb
   let shape=shapeOf(st.shape,st.label);if(st.grow)shape=blend(shape,shapeOf(st.grow,st.label),t);
   // Sectiony: its own shape for half a period, the alternate for the other half.
   if(st.alternate&&s.period>0){const w=smooth(-.35,.35,Math.sin((q-s.from)/s.period*Math.PI*2+s.phase));shape=blend(shape,shapeOf(st.alternate.shape,st.alternate.label),w);}
-  // Strength: how far the stretch departs from a neutral wave, per wave.
-  for(const key of ['projection','hollow','pitch','wall','steepness'] as const)shape[key]=Math.max(0,.75+(shape[key]-.75)*s.strength);
+  // Strength: how far the stretch departs from a neutral wave, per wave
+  // (whitewater has no barrel at any strength).
+  if(!st.whitewater)for(const key of ['projection','hollow','pitch','wall','steepness'] as const)shape[key]=Math.max(0,.75+(shape[key]-.75)*s.strength);
   shape.pace=1+(shape.pace-1)*s.strength;
   if(st.wonky){
    const m=q*length,w=st.wonky;

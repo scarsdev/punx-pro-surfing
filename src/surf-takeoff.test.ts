@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
@@ -159,3 +159,39 @@ test('Teahupoo: standing inside the throw survives, the lip landing on the board
 });
 test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.001);}});
 test('animation keeps paddling beyond old timer, commits only on popup input, then returns to riding',()=>{const c=createV4ClipController();c.reset();const input={dt:1/60,age:10,lean:0,compression:0,power:0,grab:0,u:.26,yawRate:0,stanceSign:1 as const};for(let i=0;i<300;i++)assert.equal(c.update({...input,paddle:{phase:'paddling',time:i/60}}).clipName,'Paddle');const popup=c.update({...input,paddle:{phase:'popup',time:.5}});assert.equal(popup.clipName,'PaddleToStand');assert.equal(popup.clipTime,2.9);assert.equal(c.update(input).clipName,'Trim');});
+test('Pipeline: a pop mid-face makes the drop; too early or too late is pitched part way down (heavy takeoff)',()=>{
+ // Paddle in and pop when the board reaches `at` on the face (0 lip, 1 foot), or at the first chance.
+ const go=(id:BreakId,at?:number)=>{
+  const f=fixture(id,1);let popped=false;
+  for(let i=0;i<120*20&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
+   const e=f.m.takeoff!,local=paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s),share=takeoffFaceShare(e.worldZ!,local);
+   const pop=!popped&&local.catchable&&e.speed>=2.3&&(at===undefined||local.wavePresent&&share<=at);if(pop)popped=true;
+   stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/120;
+  }
+  return f;
+ };
+ const made=go('pipeline',.42);assert.equal(made.m.reason,'');assert.equal(made.m.takeoff!.phase,'riding');
+ const early=go('pipeline');assert.match(early.m.reason,/too early/);
+ const late=go('pipeline',.05);assert.match(late.m.reason,/too late/);
+ // Elsewhere the same early pop still rides.
+ assert.equal(go('cloudbreak').m.reason,'');
+});
+test('Waimea draws a waiting shortboard up the face and over the falls; a gun paddles through it',()=>{
+ const wait=(board:'shortboard'|'gun')=>{
+  const f=fixture('waimea');f.s.equipment=board;let suck=0;
+  for(let i=0;i<120*14&&!f.m.reason&&f.m.takeoff!.phase==='paddling';i++){stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.42,rail:0,pop:false});suck=Math.max(suck,f.m.takeoff!.suck??0);f.time+=1/120;}
+  return {f,suck};
+ };
+ const short=wait('shortboard'),gun=wait('gun');
+ assert.ok(short.suck>gun.suck*2,'the face pulls hardest on a short board');
+ assert.match(short.f.m.reason,/over the falls/,'a shortboard that never pops is sucked over');
+ assert.doesNotMatch(gun.f.m.reason,/over the falls/,'a gun paddles through the suck');
+ // A shortboard that pops mid-face before the suck wins still makes the drop.
+ const f=fixture('waimea',1);let popped=false;
+ for(let i=0;i<120*20&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
+  const e=f.m.takeoff!,local=paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s);
+  const pop=!popped&&local.catchable&&e.speed>=2.3&&local.wavePresent&&takeoffFaceShare(e.worldZ!,local)<=.6;if(pop)popped=true;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/120;
+ }
+ assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');
+});

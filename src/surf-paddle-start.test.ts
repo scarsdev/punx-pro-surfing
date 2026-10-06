@@ -4,7 +4,7 @@ import {BREAK_IDS,breakPeelTime,breakProgress,createBreakProfile,type BreakId} f
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
 import {ridingDefaults,type WaveSettings} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry} from './surf-takeoff';
+import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry,takeoffFaceShare,HEAVY_TAKEOFF} from './surf-takeoff';
 
 function launch(id:BreakId|undefined,seed=1,zoneId?:EntryZoneId){
  const settings:WaveSettings={...ridingDefaults,...(id?{profile:createBreakProfile(id,seed)}:{})};
@@ -16,11 +16,14 @@ function launch(id:BreakId|undefined,seed=1,zoneId?:EntryZoneId){
  return {settings,zone,motion,time,targetX,startX:motion.x};
 }
 function catchFromDrop(f:ReturnType<typeof launch>,late=false,hz=60){
- let popped=false;
+ // Pipeline and Waimea's heavy drops only let a well-timed pop in
+ // (HEAVY_TAKEOFF): there the paddler pops mid-face, as a skilled player does.
+ let popped=false;const heavy=f.settings.profile?HEAVY_TAKEOFF[f.settings.profile.id]:undefined;
  for(let frame=0;frame<20*hz&&!f.motion.reason&&f.motion.takeoff!.phase!=='riding';frame++){
   const e=f.motion.takeoff!,local=paddleLocalWaveState(f.motion.x,e.worldZ!,f.time,f.settings);
   const nearCrest=e.worldZ!<local.faceMinZ+(local.faceMaxZ-local.faceMinZ)*.08;
-  const pop=!popped&&local.catchable&&e.speed>=2.3&&(!late||nearCrest);
+  const share=takeoffFaceShare(e.worldZ!,local);
+  const pop=!popped&&local.catchable&&e.speed>=2.3&&(heavy?local.wavePresent&&share<=(late?heavy.band[0]+.1:(heavy.band[0]+heavy.band[1])/2):!late||nearCrest);
   if(pop)popped=true;
   const beforeX=f.motion.x;
   stepPaddleEntry(f.motion,1/hz,f.time,f.settings,{effort:1,crossShore:.45,rail:0,pop});
