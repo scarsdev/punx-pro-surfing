@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {farIslandClouds,farIslandGeometry} from './far-island';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
 import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
@@ -19,6 +20,8 @@ import {FEATURE_PROFILES} from './coast-profiles';
 export interface RealCoastLook {
  /** Top of the beach (m): sand below, vegetation above. */
  sandTop:number;
+ /** A distant island on the horizon (tools/terrain/build_far.py, far-island.ts): its name and its own haze density. */
+ far?:{name:string;haze:number};
  /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
  rockSlope:number;
  sand:string;rock:string;veg:string;ground:string;
@@ -130,7 +133,8 @@ REAL_COASTS.hts=reefIsland({features:'hts',sand:0xe6dcc4});
 REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
-REAL_COASTS.temae=reefIsland({features:'temae',sand:0xece4d0,haze:1/9000});
+// Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/24000}};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -494,14 +498,22 @@ export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):
  return out;
 }
 
-type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>;rocks?():Promise<RockAssets>};
+type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>;rocks?():Promise<RockAssets>;
+ /** A distant island's height grid (look.far), in the coast's frame. */far?(id:BreakId):Promise<RealCoastHeights>};
+async function loadHeights(meta:RealCoastMeta,url:string){
+ const bitmap=await createImageBitmap(await (await fetch(url)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+ const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+ const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
+ return decodeHeights(meta,c.getImageData(0,0,canvas.width,canvas.height).data);
+}
 const browserLoader:Loader={
  async heights(id){
   const meta=await (await fetch(`/assets/terrain/${id}/meta.json`)).json() as RealCoastMeta;
-  const bitmap=await createImageBitmap(await (await fetch(`/assets/terrain/${id}/height.png`)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
-  const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
-  return decodeHeights(meta,c.getImageData(0,0,canvas.width,canvas.height).data);
+  return loadHeights(meta,`/assets/terrain/${id}/height.png`);
+ },
+ async far(id){
+  const meta=await (await fetch(`/assets/terrain/${id}/far.json`)).json() as RealCoastMeta;
+  return loadHeights(meta,`/assets/terrain/${id}/far.png`);
  },
  async rocks(){
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');const l=new GLTFLoader();
@@ -637,6 +649,19 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);
   const mesh=new THREE.Mesh(g,ground);mesh.name='Real coastline terrain';mesh.receiveShadow=false;mesh.frustumCulled=false;root.add(mesh);
+  // A distant island on the horizon (look.far): one coarse mesh in the same frame, its own lighter haze.
+  if(look.far&&loader.far){const far=look.far;loader.far(id).then(island=>{
+   if(disposed)return;
+   const geometry=farIslandGeometry(island.meta,island.heights);geometries.push(geometry);
+   // Its own aerial haze only: the weather's exponential-squared fog swallows land 30-40 km out
+   // whole, even in clear weather (the haze takes the weather's colour, breakEnvironment.setHaze).
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,fog:false});materials.push(material);
+   addHaze(material,{hazeColor:haze.hazeColor,hazeDensity:{value:style==='toon'?far.haze*.5:far.haze}},`far-island-${id}`);
+   const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;root.add(island3d);
+   const clouds=farIslandClouds(island.meta,island.heights);root.add(clouds);
+   const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
+   onChange();
+  }).catch(error=>console.warn(`${id}: distant ${far.name} unavailable`,error));}
   if(haze.coastLight)mesh.onBeforeRender=(renderer,scene)=>lightFrame(renderer,scene);
   // Where the location's own layout is drawn (coast-features.ts: its buildings in the cover map, its
   // planting in the window behind the ride), the generic town and vegetation step aside.

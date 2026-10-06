@@ -287,7 +287,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
-  setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},setShallows(on:boolean){shallowsOn=on;real?.setShallows(on);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?22000:view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
+  setPhotoLighting(dark:number){photoDark=dark;photo?.setLighting(dark);real?.setLighting(dark);},setHaze(color:THREE.Color){haze.copy(color);real?.setHaze(color);},setShallows(on:boolean){shallowsOn=on;real?.setShallows(on);},get realStatus(){return real?.status??'off';},worldZ:(x:number,z:number)=>z*fit.across+geographyShift(fit,x),get geography(){return {...fit};},get viewDistance(){return (view()==='real'?(id==='temae'?46000:22000):view()==='photo'?16000:id==='temae'?10000:2000)*fit.across;},get id(){return id;},get stats(){return {...counts};},
   /** Each frame before the render: the coast's level of detail follows the camera. */
   followCamera(camera:THREE.Camera){real?.followCamera(camera);},
   /** False travel distance (coast-parallax.ts): shift the coast and its seabed, wave-local metres. */

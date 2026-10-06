@@ -38,7 +38,9 @@ BREAKS={
  'duranbah':dict(lat=-28.16720,lon=153.55352,hand=-1,a=131.2,b=.560,x_peak=40,L=390,shoreward=247.6,inland='real',relief=True,keep_peak=True,sink=False,water=True),
  # Reef breaks: inland = how far behind the game's shoreline the real coast sits (Tavarua is ~1.5 km off Cloudbreak).
  'cloudbreak':dict(lat=-17.873,lon=177.186,hand=1,a=111.3,b=.512,x_peak=40,L=468,inland=1900,shoreward=40),
- 'temae':dict(lat=-17.494,lon=-149.761,hand=-1,a=224.9,b=.476,x_peak=40,L=338,inland=250),
+ # Temae breaks close to its beach (user's photos, Oct 2026): the coast just behind the game's
+ # shoreline (it was 250 m behind it), ~60 m clear of the end of the whitewater ride-in.
+ 'temae':dict(lat=-17.494,lon=-149.761,hand=-1,a=224.9,b=.476,x_peak=40,L=338,inland=10),
  'hts':dict(lat=-2.395,lon=99.858,hand=-1,a=179.0,b=.433,x_peak=40,L=312,inland=80),
  'macaronis':dict(lat=-2.788,lon=99.9915,hand=1,a=191.4,b=.448,x_peak=40,L=416),
  'g-land':dict(lat=-8.735,lon=114.353,hand=1,a=187.0,b=.442,x_peak=40,L=780,inland=120),
