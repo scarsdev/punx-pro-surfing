@@ -55,7 +55,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
-  const water=createWater(lighting,experiment,undefined,nagi);water.foamHold.value=1; // (its bore keeps breaking over the bank)
+  const water=createWater(lighting,experiment,undefined,nagi);
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });

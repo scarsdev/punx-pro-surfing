@@ -127,12 +127,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // 1 while the camera rides inside the tube: the curl's back faces are never
  // seen from in there, but past the lip fold they drew a straight-edged slab.
  const tubeView={value:0};
- // 1 keeps broken water freshly white all the way back from the pocket: a long point's set seen from the
- // beach, whose bores keep breaking over the bank (lineup-waves.ts). 0 lets it clear behind the curl.
- const foamHold={value:0};
- // Metres behind the pocket over which broken water clears: from where the bore is fully broken (the
- // barrel's closure plus its closing length) to plain sea. main.ts sets it each frame.
- const foamClear={value:new THREE.Vector2(32,62)};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
  material.onBeforeCompile=shader=>{
   shader.uniforms.waveTime=clock;
@@ -142,11 +136,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.lipState=lipState;
   shader.uniforms.raceSection=raceSections;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
-  shader.uniforms.foamHold=foamHold;shader.uniforms.foamClear=foamClear;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader=(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
-  shader.fragmentShader='uniform float foamHold;uniform vec2 foamClear;\n'+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -214,11 +206,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     foam*=1.-barrelZones.x*.92;
     foam=max(foam,barrelZones.y*(.92+.08*cells));
    }
-   // Broken water clears behind the curl: white where the whitewater is fresh,
-   // plain sea further back, never a white sheet or a web of lace over it.
-   float brokenness=max(smoothstep(.6,.95,coverage),surfaceStyle>2.5?barrelZones.y:0.);
-   float behind=vFlow.z>.5?lipState.x-vFlow.x:foamClear.y;
-   foam*=1.-brokenness*smoothstep(foamClear.x,foamClear.y,behind)*(1.-foamHold);
    vec3 depthColor=mix(vec3(.015,.15,.20),vec3(.025,.40,.40),smoothstep(0.,5.,waterWorld.y));
    diffuseColor.rgb=mix(depthColor,vec3(.83,.91,.87),foam);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=mix(surfaceStyle>2.5?mix(.13,.045,barrelZones.x):.13,.88,foam);`)
@@ -468,7 +455,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant&&!withNagi)addOpenOcean(shader,distant);
   if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
  };
- material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v5':experiment?'water-clearwater-sediment-v9':'water-five-sediment-v6')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
+ material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
  if(experiment&&nagi)nagi.programs.add(material);
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,foamHold,foamClear,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
 }
