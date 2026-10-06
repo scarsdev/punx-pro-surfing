@@ -37,8 +37,9 @@ test('Snapper follows its pacing: wide barrel, turns, shallow hollow, turns and 
   // Paces compared without this wave's peel surge (a gentle share rides on top of the script).
   const at=(q:number)=>{const b=sampleBreak(p,q);return {...b,pace:b.pace/(b.surge??1)};};
   const opening=at(.03),shallow=at(.25),slow=at(.7);
-  // The end stretch at its biggest (a patch of rolling whitewater may come through it).
-  const finish=Array.from({length:17},(_,i)=>at(.82+i*.01)).reduce((a,b)=>b.projection>a.projection?b:a);
+  // The end stretch at its biggest, away from its own extra sections (rolling
+  // whitewater, a double-up and its back door may come through it).
+  const finish=Array.from({length:17},(_,i)=>at(.82+i*.01)).filter(o=>!o.whitewater&&!o.backdoor&&o.pace<2).reduce((a,b)=>b.projection>a.projection?b:a);
   // This wave's turn stretch (its bounds move wave to wave), open and slow
   // away from its air ramp.
   const stretch=breakPacingLayout(p)!.stretches[1],span=Array.from({length:21},(_,i)=>at(stretch.from+(stretch.to-stretch.from)*i/20));

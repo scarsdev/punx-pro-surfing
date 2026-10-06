@@ -20,6 +20,7 @@ export interface TrickScore {
  rating:typeof PERFORMANCE_RATINGS[number];status:'building'|'banked'|'bailed';
  detail:string;duration:number;held:number;rotation:number;landingAngle:number|null;
  provisional?:boolean;rawPoints?:number;rideOutBonus?:number;superAir?:boolean;multiplier?:number;hiddenPath?:boolean;mermaidBonus?:number;
+ /** A barrel entered through a double-up's back door (break-pacing.ts): BACKDOOR_BONUS. */backdoor?:boolean;
  timing?:AirTrickTiming|SquareArcTiming;moves?:readonly AirMove[];
  basis?:ScoreBasis;factors?:ScoreFactors;airHeight?:number;barrelRiskBase?:number;
 }
@@ -142,8 +143,18 @@ export function barrelRiskReward(score:TrickScore|null|undefined){
 
 interface Turn extends TurnPerformance {bonus:number;direction:number;quiet:number;bankSum:number;slipSum:number;square:boolean}
 interface Air extends AirPerformance {bonus:number;lastGrab:AerialGrabId|null;lastHold:number;recoveryAge:number}
-interface Tube extends BarrelPerformance {bonus:number;dangerSum:number;slipSum:number}
-export interface SurfScoringInput {squareHeld?:boolean;intensity?:number;risk?:number;stalled?:boolean}
+interface Tube extends BarrelPerformance {bonus:number;dangerSum:number;slipSum:number;backdoor?:boolean}
+/** A tube's card: its barrel, any backdoor bonus, then any secret-wave bonus. */
+const scoreTube=(tube:Tube)=>hiddenPathScore(backdoorScore(scoreBarrel(tube),tube.backdoor),tube.bonus);
+export interface SurfScoringInput {squareHeld?:boolean;intensity?:number;risk?:number;stalled?:boolean;
+ /** The rider is in a double-up's barrel this step (BreakSection.backdoor). */backdoor?:boolean}
+/** Points multiplier for a backdoor barrel: one ridden in a double-up the
+ * rider got into from behind the peak, under the falling lip (user, 6 Oct 2026). */
+export const BACKDOOR_BONUS=2;
+export function backdoorScore(value:TrickScore,backdoor:boolean|undefined):TrickScore{
+ if(!backdoor||value.kind!=='barrel')return value;
+ return {...value,name:`Backdoor ${value.name.toLowerCase()}`,points:Math.round(value.points*BACKDOOR_BONUS),backdoor:true,multiplier:(value.multiplier??1)*BACKDOOR_BONUS,detail:`Backdoor ×${BACKDOOR_BONUS} · ${value.detail}`};
+}
 
 export function hiddenPathScore(value:TrickScore,bonus:number):TrickScore{
  if(bonus!==3)return value;
@@ -228,7 +239,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   endSection(failed=false){
    rideOutBonus=undefined;const events:TrickScore[]=[],result=finishTurn(failed);if(result)events.push(result);
    if(failed&&air)events.push(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Wipeout · air not banked'));
-   if(tube)events.push(settle(hiddenPathScore(scoreBarrel(tube),tube.bonus),true,failed?'Wipeout · barrel not banked':'Return current · exit the barrel before the timer to bank'));
+   if(tube)events.push(settle(scoreTube(tube),true,failed?'Wipeout · barrel not banked':'Return current · exit the barrel before the timer to bank'));
    turn=air=tube=undefined;active=null;course=undefined;return updateCombo(events,0,failed);
   },
   finishRide(){
@@ -296,7 +307,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    if(m.reason||a?.phase==='wipeout'){
     add(finishTurn(true));
     if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Missed landing · air not banked'));air=undefined;}
-    if(tube){add(settle(hiddenPathScore(scoreBarrel(tube),tube.bonus),true,'Wipeout · barrel not banked'));tube=undefined;}
+    if(tube){add(settle(scoreTube(tube),true,'Wipeout · barrel not banked'));tube=undefined;}
     return updateCombo(events,elapsed,true);
    }
    const flying=a?.phase==='launch'||a?.phase==='flight';
@@ -338,14 +349,15 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    if(b?.inside&&!flying){
     add(finishTurn());
     if(!tube)tube={bonus,duration:0,danger:0,slip:0,exitSpeed:m.speed,clean:false,dangerSum:0,slipSum:0};
+    if(input?.backdoor)tube.backdoor=true;
     tube.duration+=elapsed;tube.dangerSum+=b.danger*elapsed;tube.slipSum+=Math.abs(angle(m.course))*elapsed;
     tube.danger=tube.dangerSum/tube.duration;tube.slip=tube.slipSum/tube.duration;tube.exitSpeed=m.speed;
     tube.depth=b.maxDepth;tube.stallTime=b.stallTime;tube.pumpCycles=b.pumpCycles;tube.exitQuality=b.exitWindow;tube.riskPoints=b.riskPoints;tube.riskSeconds=b.riskSeconds;
-    active=hiddenPathScore(scoreBarrel(tube),tube.bonus);
+    active=scoreTube(tube);
    }else if(tube){
     tube.clean=exited;tube.exitSpeed=m.speed;
     if(exited&&b?.lastExit){tube.duration=b.lastExit.time;tube.depth=b.lastExit.depth;tube.stallTime=b.lastExit.stallTime;tube.pumpCycles=b.lastExit.pumpCycles;tube.exitQuality=b.lastExit.exitQuality;tube.riskPoints=b.lastExit.riskPoints;tube.riskSeconds=b.lastExit.riskSeconds;}
-    if(tube.duration>=.35)add(settle(hiddenPathScore(scoreBarrel(tube),tube.bonus),!exited,exited?undefined:'Left cover · no clean barrel exit'));
+    if(tube.duration>=.35)add(settle(scoreTube(tube),!exited,exited?undefined:'Left cover · no clean barrel exit'));
     tube=undefined;
    }
    if(flying||a&&a.phase!=='grounded'||b?.inside)return updateCombo(events,elapsed);

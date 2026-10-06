@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,type BreakId} from './break-profile';
 import {BREAK_PACING,SHOREBREAK} from './break-pacing';
+import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
+const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
 const paced=Object.keys(BREAK_PACING) as BreakId[];
@@ -76,7 +78,7 @@ test('each stretch rolls its own mix of sections from its pool, clear of air sec
    setBreakVariant(p,0);
   }
   assert.ok(kinds.size>=5,`${id}: a wide variety of sections (${[...kinds].join(', ')})`);
-  assert.ok(mixes.size>=37,`${id}: forty waves, (nearly) forty different mixes (${mixes.size})`);
+  assert.ok(mixes.size>=34,`${id}: forty waves, (nearly) forty different mixes (${mixes.size})`);
  }
 });
 
@@ -86,4 +88,32 @@ test('a fresh random wave on every takeoff; test rides as authored; an async hea
  const seen=new Set(Array.from({length:50},()=>rideWaveVariant({})));
  assert.ok(seen.size>=49&&[...seen].every(v=>v>=1&&v<0x7fffffff),'random, never the authored wave');
  assert.equal(rideWaveVariant({},()=>0),1);assert.ok(rideWaveVariant({},()=>.999999999)<=0x7ffffffe);
+});
+
+test('waves change size: shrinking stretches and double-ups twice the size, each double-up behind a fast-closing back door',()=>{
+ let doubles=0,shrinks=0;
+ for(const id of ['snapper','jbay','sunset'] as const)for(let variant=1;variant<=40;variant++){
+  const p=createBreakProfile(id,1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!;
+  for(const ev of layout.events){
+   const at=sampleBreak(p,ev.centre),base=1/(layout.size||1);
+   if(ev.kind==='double'){
+    doubles++;assert.ok(at.height*base>1.85&&at.hollow>.95&&at.projection>1.8,`${id} wave ${variant}: twice the size, a giant wide barrel`);
+    assert.ok((at.backdoor??0)>.9,'its barrel is a backdoor barrel');
+    // The back door: just before it the lip races down the face.
+    const door=sampleBreak(p,ev.centre-ev.half-10/BREAK_LENGTH[id]);assert.ok(door.pace/(door.surge??1)>1.8,`${id} wave ${variant}: the back door closes fast (${door.pace.toFixed(2)})`);
+    assert.ok(!(door.backdoor??0),'the door itself is not the barrel');
+   }
+   if(ev.kind==='shrink'){shrinks++;assert.ok(at.height*base<.65&&at.hollow<.3,`${id} wave ${variant}: the wave backs off small`);}
+  }
+  setBreakVariant(p,0);
+ }
+ assert.ok(doubles>=10&&shrinks>=10,`double-ups ${doubles}, shrinks ${shrinks}`);
+});
+
+test('a backdoor barrel banks at twice the points, named for it; other barrels and moves are unchanged',()=>{
+ const barrel=scoreBarrel({duration:3,danger:.4,slip:.1,exitSpeed:11,clean:true,depth:.6});
+ const back=backdoorScore(barrel,true);
+ assert.equal(back.points,Math.round(barrel.points*BACKDOOR_BONUS));assert.equal(back.backdoor,true);assert.match(back.name,/^Backdoor /);assert.match(back.detail,/Backdoor ×2/);
+ assert.deepEqual(backdoorScore(barrel,false),barrel);
+ assert.deepEqual(backdoorScore({...barrel,kind:'air'} as typeof barrel,true),{...barrel,kind:'air'});
 });

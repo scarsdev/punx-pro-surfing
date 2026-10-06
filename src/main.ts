@@ -1781,7 +1781,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   actionAudio.setReplayTime(t+dt);
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
  }else stepBaseline(m,rail,dt,t,s,crouch);
- const scored=[...sectionScores,...(hiddenPath.cinematic||isDynamic(m)&&m.aerial.transfer==='return'?[]:surfScoring.step(m,dt,hiddenPath.bonus,{stalled:flow&&isDynamic(m)&&m.barrel.stall>.1,squareHeld:squarePower>.35,intensity:Math.max(Math.abs(rail),squarePower,crouch)}))];
+ const scored=[...sectionScores,...(hiddenPath.cinematic||isDynamic(m)&&m.aerial.transfer==='return'?[]:surfScoring.step(m,dt,hiddenPath.bonus,{stalled:flow&&isDynamic(m)&&m.barrel.stall>.1,squareHeld:squarePower>.35,intensity:Math.max(Math.abs(rail),squarePower,crouch),
+   // In a double-up's barrel, got into through the back door (break-pacing.ts): a backdoor barrel.
+   backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&(sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5}))];
  collectFlow();
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}

@@ -17,7 +17,8 @@ export interface BreakSection {pace:number;height:number;wall:number;steepness:n
   * is left out: it shapes its own softer throw); 1 = as authored. */peelChange?:number;
  /** 0-1: the wave is broken here, whitewater only (break-pacing.ts). */whitewater?:number;
  /** 0-1: the wave forks here into two paths (break-pacing.ts). */fork?:number;
- /** 0-1: the shorebreak, ending on dry sand (break-pacing.ts). */shorebreak?:number}
+ /** 0-1: the shorebreak, ending on dry sand (break-pacing.ts). */shorebreak?:number;
+ /** 0-1: a double-up's barrel, entered through the back door (break-pacing.ts): a barrel here is a backdoor barrel. */backdoor?:number}
 export const BREAK_ORIGIN=20;
 export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
 export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
