@@ -33,7 +33,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;circleBuffer?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -320,20 +320,20 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // (surf-tail-flair.ts) instead of stopping dead; the flair carrier owns the
  // motion from the next step.
  if(m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
- // J-Bay-style vertical snap: arriving at the lip steep (over ~48 deg up the
- // face) and steering hard whips the board round and back down the face.
- // Backside, steering into the top turn there is the re-entry: the board
- // pivots off the lip the top-turn way, tail out the top (surf-backside-reo.ts).
- // Steering into the top turn there: backside, the reo hits the lip itself
- // (lower than SNAP_U on a hollow wave); frontside, the snap to tail release
- // goes a little under it.
+ // Lip moves are on buttons only, at the lip approach (arriving steep, over
+ // ~48 deg up the face): with no button the lip is left free for an air.
+ // - Triangle: frontside the snap to tail release (a little under the lip);
+ //   backside the fin blast and tailslide, the stab, spin and hang off the lip
+ //   itself (lower than SNAP_U on a hollow wave; surf-backside-reo.ts).
+ // - Square, pressed on the way up or held: the re-entry, either side: the
+ //   snap's hit, then straight back down the face (surf-frontside-snap.ts). The
+ //   board's path is the wave's, so backside it is the same move, mirrored by
+ //   the rider's stance.
  const lipApproach=RIDE_PACE.snap&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
- const topTurnHit=lipApproach&&rail<=REO_RAIL;
- if(topTurnHit&&m.backside&&m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m))return;
- // Frontside at the lip: Triangle is the snap to tail release; steering into
- // the top turn without it, the frontside re-entry (the same hit, then
- // straight back down the face).
- if(lipApproach&&!m.backside&&(rail<=REO_RAIL||m.triangle)&&m.u>=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004)&&startFrontsideSnapRelease(m,!!m.triangle))return;
+ const reentryU=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004);
+ if(lipApproach&&m.triangle){
+  if(m.backside?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
+ }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
  // A Circle press out on the face going along the line: a roundhouse cutback
  // back to the curl (surf-cutback.ts).
  if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&cutbackEligible(m,time,s)&&startCutbackMove(m,time,s)){m.circleBuffer=0;return;}

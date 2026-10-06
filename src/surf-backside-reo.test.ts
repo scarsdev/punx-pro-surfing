@@ -11,14 +11,16 @@ const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 interface Trace {m:DynamicRide;started:number;headings:{age:number;heading:number;phase:string}[];maxExtra:number;maxWeight:number;maxPitch:number;landed?:{age:number;along:number;across:number;speed:number;heading:number};names:string[]}
 /** Climb steeply at the lip and steer by `steer(m)` (rail, + into the face). */
-function ride(o:{backside:boolean;heading?:number;steer:(m:DynamicRide,age:number)=>number;seconds?:number;start?:Partial<DynamicRide>}){
+// The player's mapping (Oct 6): this move is the backside fin blast and tailslide, on Triangle at the
+// lip (it started from a plain steer into the top turn before); Square is the re-entry.
+function ride(o:{backside:boolean;heading?:number;steer:(m:DynamicRide,age:number)=>number;seconds?:number;start?:Partial<DynamicRide>;triangle?:boolean;square?:boolean}){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring();
   Object.assign(m,{u:.24,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside:o.backside},o.start??{});
   const r:Trace={m,started:NaN,headings:[],maxExtra:0,maxWeight:0,maxPitch:0,names:[]};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
-   stepDynamicRide(m,o.steer(m,m.age),dt,t+m.age,s);m.backside=o.backside;
+   m.triangle=o.triangle??true;m.square=o.square??false;stepDynamicRide(m,o.steer(m,m.age),dt,t+m.age,s);m.backside=o.backside;
    const f=m.tailFlair;
    if(f.mode==='reo'&&f.phase!=='idle'){
     if(Number.isNaN(r.started))r.started=m.age;
@@ -34,12 +36,12 @@ function ride(o:{backside:boolean;heading?:number;steer:(m:DynamicRide,age:numbe
 /** A flick into the top turn at the lip, then hands off. */
 const flick=(m:DynamicRide)=>m.tailFlair.mode==='reo'?0:m.u>=.25?-1:0;
 
-test('backside at the lip near vertical: a flick into the top turn is a reo, not a snap',()=>{
+test('backside at the lip near vertical: Triangle is the fin blast and tailslide, not a snap',()=>{
  const r=ride({backside:true,steer:flick});
  assert.ok(!Number.isNaN(r.started),'the reo starts');assert.equal(r.m.reason,'');
  const front=ride({backside:false,steer:flick});
  assert.equal(front.m.tailFlair.mode,'release','frontside it is the snap to tail release (surf-frontside-snap.test.ts)');
- const heel=ride({backside:true,steer:m=>m.tailFlair.phase!=='idle'?0:m.u>=.25?1:0});
+ const heel=ride({backside:true,triangle:false,steer:m=>m.tailFlair.phase!=='idle'?0:m.u>=.25?1:0});
  assert.equal(heel.m.tailFlair.mode,'snap','steering on into the face is still the snap');
 });
 
@@ -127,9 +129,10 @@ test('a real line: heel-side bottom turn, release to project up to 12 o\'clock, 
  assert.ok((r.m.tailFlair.quality??0)>.3,`a near-vertical hit (quality ${r.m.tailFlair.quality?.toFixed(2)})`);
 });
 
-test('the trick feed names it a backside re-entry',()=>{
+// (Renamed with the mapping: the standard backside re-entry is now Square's, below.)
+test('the trick feed names it a backside fin blast',()=>{
  const r=ride({backside:true,steer:flick});
- assert.ok(r.names.includes('Backside re-entry'),JSON.stringify(r.names));
+ assert.ok(r.names.some(n=>n.startsWith('Backside fin blast')),JSON.stringify(r.names));
 });
 
 test('swing and clip timeline are continuous',()=>{
@@ -148,4 +151,26 @@ test('the reo straightens him toward world up only on the stab: hung with the ta
  assert.ok(reoUprightShare(0)<.05,'along the lip: almost none');
  for(const noseUp of [-.3,-.9])assert.equal(reoUprightShare(noseUp),0,'tail flaring up: none (it stood him up tall and stiff, leaning back)');
  for(let n=-1;n<1;n+=.05)assert.ok(reoUprightShare(n+.05)>=reoUprightShare(n),'it eases in as the nose comes up');
+});
+
+test('at the lip with no button, nothing fires: the lip is left free for an air',()=>{
+ for(const backside of [true,false]){
+  const r=ride({backside,triangle:false,steer:flick});
+  assert.equal(r.m.tailFlair.mode===undefined||r.m.tailFlair.phase==='idle'||!['reo','release'].includes(r.m.tailFlair.mode!),true,`${backside?'backside':'frontside'}: ${r.m.tailFlair.mode}`);
+  assert.ok(Number.isNaN(r.started));
+ }
+});
+
+test('Square at the lip is the re-entry backside too: the frontside re-entry, mirrored by the stance',()=>{
+ let mode:string|undefined,release:boolean|undefined,backsideFlag:boolean|undefined;
+ const r=ride({backside:true,triangle:false,square:true,steer:m=>{const f=m.tailFlair;if(f.mode==='release'){mode=f.mode;release=f.release;backsideFlag=f.backside;}return 0;}});
+ assert.equal(mode,'release');assert.equal(release,false,'the re-entry, no tail release');assert.equal(backsideFlag,true);
+ assert.ok(r.names.includes('Backside re-entry'),JSON.stringify(r.names));
+ assert.equal(r.m.reason,'');
+});
+
+test('a Square tap on the way up the face still counts at the lip',()=>{
+ let fired=false;
+ const r=ride({backside:true,triangle:false,steer:m=>{if(m.tailFlair.mode==='release')fired=true;return 0;},start:{u:.2,squareBuffer:.5}});
+ assert.ok(fired,'buffered press');assert.equal(r.m.reason,'');
 });

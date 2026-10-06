@@ -193,7 +193,9 @@ export function startBacksideReo(m:DynamicRide){
  * (surf-frontside-snap.ts). */
 export function startFrontsideSnapRelease(m:DynamicRide,release=true){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
- return startSnapRelease(m,createTailFlair(),release);
+ // (The re-entry runs backside too, mirrored by the stance: remember which, for its name.)
+ if(!startSnapRelease(m,createTailFlair(),release))return false;
+ m.tailFlair.backside=!!m.backside;return true;
 }
 /** Cutback: out on the face going along the line, steering hard into the top
  * turn, a roundhouse back to the curl (surf-cutback.ts). */

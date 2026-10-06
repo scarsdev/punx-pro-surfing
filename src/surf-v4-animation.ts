@@ -242,8 +242,8 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       const sample=Math.min(duration(move.clip),Math.max(0,move.time));
       if(name!==move.clip){select(move.clip,sample);fadeTime=FADE-REO_FADE;}
       time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
-      const label=move.clip==='BacksideReo'?'Backside reo':'Snap to tail release',phase=input.tailFlair!.phase;
-      status=`${label} · ${phase==='pivot'?move.clip==='BacksideReo'?'stab the lip':'snap':phase==='slide'?move.clip==='BacksideReo'?'hung in the lip':'tail released':'ride it out'}`;
+      const label=move.clip==='BacksideReo'?'Backside fin blast':move.clip==='FrontsideReo'?'Re-entry':'Snap to tail release',phase=input.tailFlair!.phase;
+      status=`${label} · ${phase==='pivot'?move.clip==='BacksideReo'?'stab the lip':move.clip==='FrontsideReo'?'hit the lip':'snap':phase==='slide'?move.clip==='BacksideReo'?'hung in the lip':move.clip==='FrontsideReo'?'off the lip':'tail released':'ride it out'}`;
       blend(dt);
       const slide=durations[move.hold]>0?THREE.MathUtils.clamp(move.slide,0,1):0,base=layers.get(move.clip)!;
       if(slide>0){layers.set(move.hold,{name:move.hold,time:duration(move.hold)/2,weight:base.weight*slide});base.weight*=1-slide;}
