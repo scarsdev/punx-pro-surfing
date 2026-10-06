@@ -1,52 +1,64 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAhead,closeoutSections,createBreakProfile,parseWaveMoods,sampleBreak,setBreakVariant,setWaveMoodOverride,type BreakId} from './break-profile';
+import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAhead,closeoutAt,closeoutFinish,closeoutSections,closeoutStartX,createBreakProfile,parseWaveMoods,sampleBreak,setBreakVariant,setWaveMoodOverride,type BreakId} from './break-profile';
 import {barrelDimensions,localWaveSettings,peelPosition,ridingDefaults,waveColumn,waveLifecycle} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 
-test('Skeleton Bay rolls an occasional closeout section per wave; other breaks and unvaried waves never do',()=>{
- const p=createBreakProfile('skeleton-bay',3);let none=0,one=0,two=0;
+test('Skeleton Bay occasionally ends a wave in a closeout, after a good ride; other breaks and unvaried waves never do',()=>{
+ const p=createBreakProfile('skeleton-bay',3);let closed=0;
  assert.deepEqual(closeoutSections(p),[],'no variant: as authored');
  for(let v=1;v<=300;v++){
   setBreakVariant(p,v);const c=closeoutSections(p);
-  if(c.length===0)none++;else if(c.length===1)one++;else two++;
-  for(const s of c){
-   const len=(s.end-s.start)*p.length;
+  assert.ok(c.length<=1,'a closeout ends the wave: there is never a second');
+  if(c.length){
+   closed++;const len=(c[0].end-c[0].start)*p.length;
    assert.ok(len>=CLOSEOUTS.length[0]-1e-6&&len<=CLOSEOUTS.length[1]+1e-6,`${len} m`);
-   assert.ok(s.start>=CLOSEOUTS.window[0]&&s.end<=CLOSEOUTS.window[1]+1e-9);
+   assert.ok(c[0].start>=CLOSEOUTS.window[0]&&c[0].start<=CLOSEOUTS.window[1],'never before 40% of the wave');
   }
-  if(c.length===2)assert.ok((c[1].start-c[0].end)*p.length>=CLOSEOUTS.gap-1e-6,'a clear stretch between two closeouts');
  }
- assert.ok(none>60&&none<180&&one>60&&two>20&&two<one,`${none} none, ${one} one, ${two} two`);
+ assert.ok(closed>60&&closed<150,`occasional: ${closed} of 300 waves close out`);
  setBreakVariant(p,0);
  for(const id of ['teahupoo','pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
 });
 
-/** A Skeleton Bay wave whose own roll has a closeout, and that closeout (break progress). */
+/** A Skeleton Bay wave whose own roll closes out, and its closeout (break progress). */
 function naturalCloseout(){
  const p=createBreakProfile('skeleton-bay',1);
- for(let v=1;v<100;v++){setBreakVariant(p,v);const c=closeoutSections(p)[0];if(c&&c.start>.3)return {p,v,c};}
+ for(let v=1;v<200;v++){setBreakVariant(p,v);const c=closeoutSections(p)[0];if(c&&c.start<.8)return {p,v,c};}
  throw Error('no closeout rolled');
 }
-test('a closeout stands up tall and vertical, dumps a thick short lip, and the peel shuts down through it in about a second',()=>{
+test('the wave shuts down from the closeout to its end: a tall vertical wall, a thick short lip, the peel through it in about a second, nothing reforming',()=>{
  const {p,v,c}=naturalCloseout(),s={...ridingDefaults,profile:p};
  try{
   const x0=breakPosition(p,c.start),x1=breakPosition(p,c.end),mid=(x0+x1)/2,before=x0-40;
   const inside=sampleBreak(p,breakProgress(p,mid)),outside=sampleBreak(p,breakProgress(p,before));
   assert.equal(inside.closeout,1);assert.equal(outside.closeout,undefined);
   assert.ok(inside.wall>.99&&inside.steepness>.99,'the wall stands up vertical');
-  // Against the same wave without its closeout: a later variant that rolls none here.
-  const a=localWaveSettings(s,mid);
-  let w=v+1;for(;w<200;w++){setBreakVariant(p,w);if(!closeoutSections(p).some(k=>k.end>c.start-.06&&k.start<c.end+.06))break;}
-  const surge=sampleBreak(p,breakProgress(p,mid)).peelChange??1,b=localWaveSettings(s,mid);setBreakVariant(p,v);
-  assert.ok(a.height>b.height*1.08&&a.thickness>b.thickness*1.2,`taller, a thick lip (${b.height.toFixed(2)}→${a.height.toFixed(2)} m, ${b.thickness.toFixed(2)}→${a.thickness.toFixed(2)} m; surge ${surge.toFixed(2)})`);
+  for(const q of [c.end+.02,c.end+.08,.98])if(q>c.end)assert.equal(closeoutAt(p,q),1,'it stays shut: the wave does not reform');
+  // Against the same spot on a wave that rolled no closeout.
+  const a=localWaveSettings(s,mid);let w=v+1;for(;w<400;w++){setBreakVariant(p,w);if(!closeoutSections(p).length)break;}
+  const b=localWaveSettings(s,mid);setBreakVariant(p,v);
+  assert.ok(a.height>b.height*1.08&&a.thickness>b.thickness*1.2,`taller, a thick lip (${b.height.toFixed(2)}→${a.height.toFixed(2)} m, ${b.thickness.toFixed(2)}→${a.thickness.toFixed(2)} m)`);
   const cross=breakPeelTime(p,x1,s.speed)-breakPeelTime(p,x0,s.speed);
   assert.ok(cross<2&&cross>.3,`the lip comes down along ${Math.round(x1-x0)} m in ${cross.toFixed(2)} s`);
   for(let t=0;t<120;t+=.05)assert.ok(breakPeelPosition(p,t+.05,s.speed)>breakPeelPosition(p,t,s.speed),'never reverses');
   assert.ok(Math.abs(closeoutAhead(p,before)-40)<1e-6,'warned 40 m out');
-  const next=closeoutAhead(p,x1+5);assert.ok(next===Infinity||next>=CLOSEOUTS.gap-5,'past it: clear until any second one');
+  assert.equal(closeoutStartX(p),x0);
   const start=40/(s.waveSpeed/3.6)+29/s.speed,t=start+breakPeelTime(p,mid+5,s.speed),st=waveLifecycle(t,s);
   assert.ok(Number.isFinite(waveColumn(mid,st.peelTime,s,st.breaking,st.reef).reach));
+ }finally{setBreakVariant(p,0);}
+});
+
+test('when the closeout reaches the rider the wave is over: swallowed in the tube, ridden out otherwise',()=>{
+ const {p}=naturalCloseout(),x=closeoutStartX(p);
+ try{
+  assert.equal(closeoutFinish(p,x-5,x-20,true),'riding','the peel has not reached the closeout');
+  assert.equal(closeoutFinish(p,x+10,x+30,false),'riding','the closeout has not reached a rider ahead yet');
+  assert.equal(closeoutFinish(p,x+2,x-8,true),'swallowed','still in the tube when it shuts');
+  assert.equal(closeoutFinish(p,x+2,x-8,false),'over','out of the tube: the wave is simply over');
+  assert.equal(closeoutFinish(p,x+31,x+30,false),'over','it reaches a rider who ran ahead');
+  const q=createBreakProfile('skeleton-bay',1);assert.equal(closeoutFinish(q,1e4,0,true),'riding','no closeout, no end');
+  assert.equal(closeoutFinish(undefined,1e4,0,true),'riding');
  }finally{setBreakVariant(p,0);}
 });
 
@@ -63,12 +75,14 @@ test('nothing forces a closeout onto a wave: not the review sections override, n
 });
 
 /** Ride Skeleton Bay's tube (Down to catch it, then hold depth like a reading
- * rider); when the closeout warning shows, `escape` takes over. */
+ * rider); when the closeout is called out, `escape` takes over. Ends as the
+ * game does: a wipeout, or closeoutFinish once the closeout reaches the rider. */
 function closeoutRide(variant:number,escape:'stay'|'straighten'){
  const s={...ridingDefaults,height:4,profile:createBreakProfile('skeleton-bay',1+variant%2,undefined,0)};
  setBreakVariant(s.profile,variant);
  try{
-  const sections=closeoutSections(s.profile);
+  // (Only waves whose closeout comes within the simulated ride: before 75% of the wave.)
+ const closes=closeoutSections(s.profile).some(c=>c.start<.75);
   const x=breakPosition(s.profile,.14),start=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-8,s.speed);
   const m=startDynamicRide(start,s);
   Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:13,velocityAcross:0,speed:13});
@@ -76,44 +90,34 @@ function closeoutRide(variant:number,escape:'stay'|'straighten'){
   const tick=()=>stepDynamicRide(m,rail,1/60,start+m.age,s,0,stall-drive,0,0,0,undefined,{stall,drive,armDrag:0},false,undefined,undefined);
   while(m.age<5&&!m.barrel.inside&&!m.reason)tick();
   assert.ok(m.barrel.inside,'the stall catches the tube');stall=0;
-  const seen:number[]=[];let warnedAt=-1,warnedCue='';
-  for(let n=0;m.age<70&&!m.reason;n++){
+  if(!closes)return {closes,reason:'',end:'riding',warnedAt:-1,age:0};
+  const seen:number[]=[];let warnedAt=-1,end='riding';
+  for(let n=0;m.age<80&&!m.reason;n++){
    seen.push(m.barrel.distance);
-   if(warnedAt<0&&/[Cc]loseout/.test(m.barrel.cue)){warnedAt=m.age;warnedCue=m.barrel.cue;}
+   if(warnedAt<0&&/[Cc]loseout/.test(m.barrel.cue))warnedAt=m.age;
    if(warnedAt>=0&&escape==='straighten'){rail=Math.max(-1,Math.min(1,(-1-m.heading)*2-m.yawRate*.3));stall=drive=0;}
    else if(n%3===0){
     const d=seen[Math.max(0,seen.length-16)],target=barrelDimensions(s,m.x).closure*.45;
     if(d>target+2.5){stall=0;drive=1;}else if(d<target-2.5){stall=.6;drive=0;}else if(Math.abs(d-target)<1){stall=0;drive=0;}
    }
    tick();
-   if(sections.length&&m.x>breakPosition(s.profile,sections[sections.length-1].end)+30)break;
+   end=closeoutFinish(s.profile,peelPosition(waveLifecycle(start+m.age,s).peelTime,s),m.x,m.barrel.inside);
+   if(end!=='riding')break;
   }
-  const peelAtWarning=warnedAt;
-  return {sections,reason:m.reason,warnedAt:peelAtWarning,warnedCue,age:m.age};
+  return {closes,reason:m.reason,end,warnedAt,age:m.age};
  }finally{setBreakVariant(s.profile,0);}
 }
-test('Skeleton Bay: a rider who stays in the tube is taken by the closeout; one who straightens out on the warning rides on',()=>{
+test('Skeleton Bay: stay in the tube and the closeout takes you; straighten out on the warning and the wave ends clean',()=>{
  let checked=0;
- for(let v=1;v<=10&&checked<5;v++){
-  const stay=closeoutRide(v,'stay');
-  if(!stay.sections.length||breakPosition(createBreakProfile('skeleton-bay',1),stay.sections[0].start)>breakPosition(createBreakProfile('skeleton-bay',1),.85))continue;
+ for(let v=1;v<=40&&checked<5;v++){
+  const stay=closeoutRide(v,'stay');if(!stay.closes)continue;
   checked++;
-  assert.ok(stay.warnedAt>0,`v${v}: the closeout is called out (${stay.warnedCue})`);
-  assert.match(stay.reason,/lip|foamball|falls/,`v${v}: staying in the tube ends in a wipeout`);
+  assert.ok(stay.warnedAt>0,`v${v}: the closeout is called out`);
+  assert.ok(!!stay.reason||stay.end==='swallowed',`v${v}: staying in the tube ends in a wipeout (${stay.reason||stay.end})`);
   assert.ok(stay.age-stay.warnedAt>2.5,`v${v}: with time to react (${(stay.age-stay.warnedAt).toFixed(1)} s)`);
   const out=closeoutRide(v,'straighten');
   assert.equal(out.reason,'',`v${v}: straightening toward the beach on the warning survives it`);
+  assert.equal(out.end,'over',`v${v}: and the wave is over`);
  }
  assert.ok(checked>=4,`${checked} closeout waves checked`);
-});
-
-test('the tube cue calls the closeout out while the peel is still ahead of it',()=>{
- const {p,c}=naturalCloseout(),s={...ridingDefaults,profile:p};
- try{
-  const x0=breakPosition(p,c.start),start=40/(s.waveSpeed/3.6)+29/s.speed;
-  // The peel 30 m short of the closeout: inside the warning distance.
-  const t=start+breakPeelTime(p,x0-30,s.speed);
-  assert.ok(Math.abs(peelPosition(waveLifecycle(t,s).peelTime,s)-(x0-30))<.5);
-  assert.ok(closeoutAhead(p,x0-30)<CLOSEOUTS.warn);
- }finally{setBreakVariant(p,0);}
 });

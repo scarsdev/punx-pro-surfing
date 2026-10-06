@@ -148,7 +148,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -2985,7 +2985,13 @@ function frame(now:number){
    if(failed&&careerSession&&surferLab.wipeout.finished&&surferLab.wipeout.severity>.55)careerHeavyRecovery=true;
    if(careerSession?.location==='local-beach'&&(careerBeachEndRequested||failed||surfMotion.takeoff?.phase==='riding'&&surfMotion.x-careerWaveStartX>=180)){surfScoring.endSection(!!surfMotion.reason);surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.completed));startFreeSurfRide();}
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
-   const waveEnded=!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   // A closeout ends the wave (break-profile.ts closeoutFinish): once it reaches a riding surfer
+   // the wave is over; still in the tube they are swallowed, otherwise they ride it out clean.
+   const closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+    ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
+   if(closeout==='swallowed'&&isDynamic(surfMotion))surfMotion.reason='Closed out — the wave shut down with you in the tube.';
+   // (A closeout air lands first.)
+   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){

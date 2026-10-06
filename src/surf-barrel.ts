@@ -156,9 +156,9 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   // A controlled stall counts only under meaningful cover and pressure.
   if(b.stall>.08&&b.stall<.5&&b.depth>.25&&b.depth<.9&&b.foamDanger<.75&&alignment>.5)b.stallTime+=dt;
   if(b.foamPush>0)b.cue='Foamball burst! Drive through the opening';
+  // A closeout about to reach the peel ends the wave: it outranks every other tube cue.
+  else if(closing<CLOSEOUTS.warn)b.cue='Closeout ahead — the wave is ending, get out of the tube now';
   else if(b.foamDanger>.45||d>shape.closure-2)b.cue=b.skillLevel>=2?'Foam closing — compress, release, then drive':'Foam closing — release stall and pump toward the exit';
-  // A closeout section about to reach the peel ends this tube however it is ridden.
-  else if(closing<CLOSEOUTS.warn)b.cue='Closeout ahead — the tube is about to shut, get out now';
   // The section ahead (peel surges, racing / slow sections): the lip about to
   // run away from the rider's speed, or to hang back and spit them out.
   else if(ahead>(m.speed??ahead)*1.15+.5)b.cue='Lip racing ahead — drive to keep up';
@@ -195,6 +195,6 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   b.exitWindow=0;b.pumpBoost=0;
   b.foamDanger=Math.max(0,b.foamDanger-dt);
   b.danger=Math.max(0,b.danger-dt);
-  b.cue=closing<CLOSEOUTS.warn&&d>-CLOSEOUTS.warn?'Closeout section ahead — kick out, straighten or hit the lip':!formed?'Tube not formed here yet':d<-1?'Ahead of pocket — hold Down to let it catch you':d>shape.closure?'Behind the open tube — drive toward the exit':'Find the low-middle face line';
+  b.cue=closing<CLOSEOUTS.warn&&d>-CLOSEOUTS.warn?'Closeout ahead — the wave ends here, straighten out':!formed?'Tube not formed here yet':d<-1?'Ahead of pocket — hold Down to let it catch you':d>shape.closure?'Behind the open tube — drive toward the exit':'Find the low-middle face line';
  }
 }

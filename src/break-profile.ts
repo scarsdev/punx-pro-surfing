@@ -191,22 +191,24 @@ export function peelSurgeAt(p:BreakProfile,q:number){
  if(q>s.end-ease*.5)return s.pace+(next-s.pace)*smooth(s.end-ease*.5,s.end+ease*.5,q);
  return s.pace;
 }
-/** Closeout sections (user, 6 Oct 2026: "make Skeleton Bay harder with
- * occasional closeout sections"). Where the sandbank shuts down, a stretch of
+/** Closeouts (user, 6 Oct 2026: "make Skeleton Bay harder with occasional
+ * closeout sections"; "a closeout section means the wave is over and the
+ * surfer needs to restart to another wave"). Where the sandbank shuts down,
  * the wave stands up as one tall vertical wall and its lip comes down along
- * the whole stretch almost at once: the peel runs through it in about a
- * second. A rider still in the tube when it arrives is swallowed by the
- * foamball; one who reads the wall standing up ahead kicks out, straightens
- * or hits it. The sandbank reforms beyond it and the wave peels on. */
+ * it almost at once, the peel running through at several times its pace, and
+ * the wave stays shut down from there to its end: nothing reforms. When it
+ * reaches the rider the wave is over (closeoutFinish): still in the tube,
+ * they are swallowed; straightened out ahead of it, they ride it out clean.
+ * Either way the next wave follows. */
 export const CLOSEOUTS={
  /** Breaks that roll them, per wave. A closeout only ever comes from this roll:
   * nothing forces one onto a wave (user), not even a review override. */
  breaks:['skeleton-bay'] as readonly BreakId[],
- /** Chance a wave has a closeout, and then a second one. */
- chance:.6,second:.3,
- /** Length (m), the ride window it falls in (break progress) and the clear
-  * gap kept before a second one (m). */
- length:[25,45] as const,window:[.25,.88] as const,gap:120,
+ /** Chance a wave ends in one (it cuts the ride short, so only occasionally). */
+ chance:.35,
+ /** Length (m) of the shut-down wall at its start, and the ride window it
+  * starts in (break progress): every wave gives a good ride first. */
+ length:[25,45] as const,window:[.4,.9] as const,
  /** Peel pace through it (x the wave's own) and the metres it takes to shut down. */
  pace:4,ease:8,
  /** The shut-down wall: taller, fully vertical, a thick short dumping lip. */
@@ -215,29 +217,35 @@ export const CLOSEOUTS={
  warn:45,
 };
 const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
-/** This wave's closeout sections (break progress, in order). None without a variant. */
+/** This wave's closeout, if it rolled one: its shut-down wall from start to
+ * end (break progress); the wave stays closed beyond. None without a variant. */
 export function closeoutSections(p:BreakProfile):readonly {start:number;end:number}[]{
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
  const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
  const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];
  const [w0,w1]=CLOSEOUTS.window;
- const roll=()=>{const len=(CLOSEOUTS.length[0]+rng()*(CLOSEOUTS.length[1]-CLOSEOUTS.length[0]))/p.length;const start=w0+rng()*Math.max(0,w1-w0-len);return {start,end:start+len};};
  if(rng()<CLOSEOUTS.chance){
-  sections.push(roll());
-  if(rng()<CLOSEOUTS.second)for(let tries=0;tries<20;tries++){
-   const c=roll(),gap=CLOSEOUTS.gap/p.length;
-   if(c.start<sections[0].end+gap&&c.end>sections[0].start-gap)continue;
-   sections.push(c);break;
-  }
+  const len=(CLOSEOUTS.length[0]+rng()*(CLOSEOUTS.length[1]-CLOSEOUTS.length[0]))/p.length,start=w0+rng()*(w1-w0);
+  sections.push({start,end:start+len});
  }
- sections.sort((a,b)=>a.start-b.start);
  closeoutCache.set(p,{variant,sections});return sections;
 }
-/** 0-1 closeout at a progress: it shuts down over CLOSEOUTS.ease metres at its start. */
+/** 0-1 closeout at a progress: it shuts down over CLOSEOUTS.ease metres at its
+ * start and stays shut to the end of the wave. */
 export function closeoutAt(p:BreakProfile,q:number){
  let w=0;const ease=CLOSEOUTS.ease/p.length;
- for(const c of closeoutSections(p))w=Math.max(w,smooth(c.start-ease,c.start,q)*(1-smooth(c.end,c.end+ease,q)));
+ for(const c of closeoutSections(p))w=Math.max(w,smooth(c.start-ease,c.start,q));
  return w;
+}
+/** Wave-space x where this wave closes out (Infinity if it does not). */
+export function closeoutStartX(p:BreakProfile){const c=closeoutSections(p)[0];return c?breakPosition(p,c.start):Infinity;}
+/** Whether the closeout has reached the rider, and how their wave ends: once
+ * the peel has run into the closeout and past the rider, the wave is over;
+ * a rider still in the tube is swallowed, one out of it rides it out. */
+export function closeoutFinish(p:BreakProfile|undefined,peelX:number,riderX:number,inTube:boolean):'riding'|'over'|'swallowed'{
+ const x=p?closeoutStartX(p):Infinity;
+ if(!(peelX>=x)||peelX<riderX)return 'riding';
+ return inTube?'swallowed':'over';
 }
 /** Metres from x down the line to the next closeout section starting ahead (Infinity if none). */
 export function closeoutAhead(p:BreakProfile,x:number){
@@ -366,7 +374,7 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  if(close>0){
   s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;s.height*=mix(1,CLOSEOUTS.height,close);
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
-  if(close>.5)s.label='Closeout section · the sandbank shuts down — kick out or straighten';
+  if(close>.5)s.label='Closeout · the wave shuts down here — straighten out, it is over';
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
