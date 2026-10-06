@@ -1,5 +1,5 @@
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
-import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingLayout,samplePacing} from './break-pacing';
+import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -75,6 +75,11 @@ export function breakRecipe(p:BreakProfile){
  * metres are the break's standard ones: a longer custom ride stretches every
  * section with it, as all the authored sections do. */
 export const breakPacingLayout=(p:BreakProfile)=>hasBreakPacing(p.id)?pacingLayout(p.id,BREAK_CONFIG[p.id].length,p.seed,variants.get(p)??0):undefined;
+/** Wave-space x where this wave splits into two paths (wave-fork.ts), if its break forks. */
+export function breakForkX(p:BreakProfile){
+ const layout=breakPacingLayout(p),q=layout?pacingForkProgress(layout,BREAK_CONFIG[p.id].length):undefined;
+ return q===undefined?undefined:breakPosition(p,q);
+}
 function blend(a:BreakSection,b:BreakSection,t:number){
  const s={...a};for(const k of ['pace','height','wall','steepness','projection','hollow','pitch','box'] as const)s[k]=mix(a[k],b[k],t);return s;
 }

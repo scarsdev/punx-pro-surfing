@@ -48,6 +48,8 @@ import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile} from './
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
+import {createWaveFork} from './wave-fork';
+import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
 import {seaWind} from './trade-winds';
 import {createMermaidRewards} from './surf-mermaid-reward';
@@ -149,7 +151,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -722,6 +724,12 @@ const arcadeCrest=createArcadeCrest();
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
 const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms,nagiWater);waveWorld.add(hiddenVisual.root);
 breakEnvironment.bind(hiddenVisual.water.reef);
+// Pipeline's fork (wave-fork.ts): the inside branch's wave, and the path the rider takes at the split.
+const waveFork=createWaveFork(),forkVisual=createForkVisual(lighting,clearwaterUniforms,nagiWater);waveWorld.add(forkVisual.root);
+breakEnvironment.bind(forkVisual.water.reef);
+const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secret?breakForkX(settings.profile):undefined);
+/** The wave under the rider: the secret wave, a fork's inside branch, or the break's wave. */
+const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
@@ -1309,7 +1317,7 @@ function updateBoostFeedback(dt:number){
  const intensity=enabled&&surfMotion&&!paused&&!surfMotion.reason?boost.intensity:0;
  const air=surfMotion&&isDynamic(surfMotion)&&surferLab.visual==='authored'?surfMotion.aerial:undefined;
  const showAir=!!air&&air.phase!=='grounded';
- const superOpportunity=surfMotion&&isDynamic(surfMotion)?superAirOpportunity(surfMotion,surfStartTime+surfMotion.age,hiddenPath.settings(settings)):null;
+ const superOpportunity=surfMotion&&isDynamic(surfMotion)?superAirOpportunity(surfMotion,surfStartTime+surfMotion.age,rideWaveSettings()):null;
  superAirHint.hidden=!surferLab.enabled||paused||rideFinish.active||waveCloseout.active||!flowmeter.ready||!superOpportunity;
  if(superOpportunity){
   const loaded=!!air?.wasHeld;
@@ -1501,7 +1509,7 @@ function updateNature(dt:number,realDt:number){
  const depth=tubed?Math.min(1,Math.max(0,m!.barrel.depthPressure)):0,tube=tubed?.55+.45*depth:0;
  camera.getWorldDirection(natureRel);natureRight.set(-natureRel.z,0,natureRel.x).normalize();
  // The breaking curl: the peel along the wave, on the wave's crest line.
- const rideWave=hiddenPath.settings(settings),life=waveLifecycle(time,rideWave),peel=peelPosition(life.peelTime,rideWave);
+ const rideWave=rideWaveSettings(),life=waveLifecycle(time,rideWave),peel=peelPosition(life.peelTime,rideWave);
  natureCurl.set(peel*handedness,rideWave.height*.5,life.z);natureRel.subVectors(natureCurl,camera.position);
  const curlDistance=natureRel.length(),breaking=life.stage==='Peeling'||life.stage==='Whitewater'?1:life.breaking;
  const curl=inRide?breaking*Math.exp(-Math.max(0,curlDistance-6)/26):0,curlPan=natureRel.dot(natureRight)/Math.max(1,curlDistance);
@@ -1534,7 +1542,7 @@ function updateCoastParallax(){
  const m=surfMotion,id=settings.profile?.id;
  if(!m||!id||!COAST_PARALLAX[id]||parallaxOff){parallaxRide=undefined;parallaxOn=false;breakEnvironment.setParallax(0,0);return;}
  if(m!==parallaxRide){parallaxRide=m;parallaxOn=false;breakEnvironment.setParallax(0,0);}
- const z=waveLifecycle(time,hiddenPath.settings(settings)).z;
+ const z=waveLifecycle(time,rideWaveSettings()).z;
  if(!parallaxOn){if(m.takeoff&&m.takeoff.phase!=='riding')return;parallaxOn=true;parallaxX0=m.x;parallaxZ0=z;}
  const [dx,dz]=coastParallax(id,parallaxX0,parallaxZ0,m.x,z);breakEnvironment.setParallax(dx,dz);
 }
@@ -1573,6 +1581,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
  peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
+ /** Review: this wave's fork (wave-fork.ts) — where it splits and the path taken, if any. */
+ fork(){const f=waveFork.fork;return f?{origin:f.origin,path:waveFork.path??null,hand:handedness}:null;},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number,fov?:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;devFov=fov??0;if(fov){camera.fov=fov;camera.updateProjectionMatrix();}camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  /** The rider's spot on the face in world space (dev, for clip-matched cameras):
@@ -1722,7 +1732,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const priorHidden=hiddenPath.phase;
   if(!carvingTest&&!superAirDemo&&hiddenPath.before(m,dt,t,settings))actionAudio.cue('hiddenPath');
   if(priorHidden==='riding'&&hiddenPath.cinematic){sectionScores.push(...surfScoring.endSection());actionAudio.cue('hiddenReturn');}
-  s=hiddenPath.settings(settings);
+  // At a fork's split the rider's line picks the path (wave-fork.ts).
+  prepareFork();waveFork.step(m);
+  s=rideWaveSettings();
   if(superAirApproachCue.step(m,t,s,flowmeter.ready&&surferLab.visual==='authored'&&!carvingTest&&!hiddenReplay&&!hiddenPath.cinematic))actionAudio.cue('superAirApproach');
   const secretDemo=hiddenReplay;
   const secretInput=hiddenPreviewInput(m,hiddenPath,t,s);
@@ -1952,7 +1964,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  secretInspect=false;clearRideFinish();
  superAirApproachCue.reset();
  mermaidRewards.reset();
- hiddenPath.reset();hiddenReplay=false;
+ hiddenPath.reset();hiddenReplay=false;waveFork.reset();
  breakComplete=false;superAirDemo=false;
  const profile=settings.profile;
  if(profile?.id==='cloudbreak'&&profile.start<0&&settings.height<SECOND_REEF_HEIGHT){settings.profile=createBreakProfile(profile.id,profile.seed,profile.length,0);syncBreakControls();saveBreakUrl();}
@@ -2338,9 +2350,9 @@ function updateSurfer(){
  // rider. Timeline changes (including wave-speed reset) still end the old ride.
  if(surfMotion&&(!surferLab.enabled||Math.abs(time-(surfStartTime+surfMotion.age))>.15&&!surfMotion.reason))stopRide();
  surfSettings=JSON.stringify(settings);
- surferLab.waterSurface=hiddenPath.settings(settings)===settings?renderedWaterContact:undefined;
+ surferLab.waterSurface=rideWaveSettings()===settings?renderedWaterContact:undefined;
  surferLab.viewer=camera.position;
- const report=surferLab.update(time,hiddenPath.settings(settings),labValue('surfer-offset'),labValue('surfer-line'),labValue('surfer-heading')*Math.PI/180,(byId('surfer-probes') as HTMLInputElement).checked,surfMotion,bodyMotion,grabRail);
+ const report=surferLab.update(time,rideWaveSettings(),labValue('surfer-offset'),labValue('surfer-line'),labValue('surfer-heading')*Math.PI/180,(byId('surfer-probes') as HTMLInputElement).checked,surfMotion,bodyMotion,grabRail);
  Object.assign(barrelHud.dataset,{handGap:String(surferLab.handWaterGap),handContact:String(surfMotion?surferLab.handContact(surfMotion.age):0),curtainGap:String(surferLab.curtainWaterGap),curtainContact:String(surfMotion?surferLab.curtainContact(surfMotion.age):0),insideRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.dragRequest:0),curtainRequest:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.curtainRequest:0),headClearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.headClearance:Infinity),clearance:String(surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.clearance:Infinity)});
  if(surfMotion){
   const p=surferLab.position.clone();p.x*=handedness;
@@ -2438,7 +2450,7 @@ function updateSurfCamera(dt:number,snap=false){
  flairCameraActive=!!flair;
  if(!usesSurfCamera()||!surferLab.enabled)return;
  if(!(document.getElementById('surfer-follow') as HTMLInputElement).checked){cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();return;}
- const input=surfCameraInput,p=surferLab.position,rideWave=hiddenPath.settings(settings);
+ const input=surfCameraInput,p=surferLab.position,rideWave=rideWaveSettings();
  input.rider.copy(p);input.crest.fromArray(sampleTravellingWave(p.x+3,5/7,time,rideWave));
  input.lip!.fromArray(sampleTravellingWave(p.x+3,3/7,time,rideWave));
  input.anticipation=0;
@@ -2625,7 +2637,7 @@ function updateWave(updateRider=true){
  hiddenVisual.water.waveClarity.value=waveClarity.value;
  if(hiddenVisual.water.material.transmission!==water.transmission){hiddenVisual.water.material.transmission=water.transmission;hiddenVisual.water.material.needsUpdate=true;}
  hiddenVisual.water.surfaceWind.value.copy(surfaceWind.value);
- const effectsWave=studioWorld?.settings??hiddenPath.settings(settings);
+ const effectsWave=studioWorld?.settings??rideWaveSettings();
  const lipHit=studioWorld?studioWorld.lipHit:superAirReplay.active?superAirReplay.lipCrossing:surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined;
  const lipAge=lipHit?.touchdownTime===undefined?-1:time-lipHit.touchdownTime;
  // The impulse travels with this patch of water, not with the surfer. It
@@ -2634,6 +2646,9 @@ function updateWave(updateRider=true){
   center:sampleTravellingWave(lipHit.position[0],lipHit.u,time,effectsWave),normal:lipHit.normal,age:lipAge,strength:1
  }:undefined;
  if(!studioWorld)hiddenVisual.update(time,hiddenPath,surfMotion?.x??hiddenPath.entrance,settings,effectsWave.secret?lipImpact:undefined);else hiddenVisual.root.visible=false;
+ forkVisual.water.surfaceStyle.value=surfaceStyle.value;forkVisual.water.waveClarity.value=waveClarity.value;forkVisual.water.surfaceWind.value.copy(surfaceWind.value);
+ if(forkVisual.water.material.transmission!==water.transmission){forkVisual.water.material.transmission=water.transmission;forkVisual.water.material.needsUpdate=true;}
+ if(!studioWorld){prepareFork();forkVisual.update(time,waveFork);}else forkVisual.root.visible=false;
  barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
@@ -3169,7 +3184,7 @@ function frame(now:number){
  if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);const standing=heatStandings(heat),place=standing.standings.findIndex(row=>row.id==='player')+1;const waves=heat.entrants[0].waves;const earned=recordSurfEvidence(cultureCareer,{id:`heat:${heat.breakId}:${heat.seed}:${careerMatchId??''}`,kind:'heat',breakId:heat.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:!!careerSession,stage:careerRunStage,waveScore:Math.max(0,...waves.map(w=>w.score)),tubeTime:0,rotation:0,heatPlace:place,scoredWaves:waves.filter(w=>w.score>0).length,priorityClean:!!heat.priority,flow:0});saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}
  if(!paused&&surfMotion&&surferLab.animationReady&&!rideFinish.active&&!waveCloseout.active){
   sessionTapeClock+=gameDt;
-  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,career:careerSession&&careerRunStage?{runId:tubeRunId,stage:careerRunStage,eligible:eligibleSession()&&!surfMotion.reason,moveId:careerMoveId,moveTime:careerMoveTime,movePoints:careerMovePoints}:undefined,world:{fx:studioFx(surfMotion),settings:structuredClone(hiddenPath.settings(settings)),handedness,outfit:surferLab.outfit,kit:cultureCareer.wardrobe,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined}});}
+  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,career:careerSession&&careerRunStage?{runId:tubeRunId,stage:careerRunStage,eligible:eligibleSession()&&!surfMotion.reason,moveId:careerMoveId,moveTime:careerMoveTime,movePoints:careerMovePoints}:undefined,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,kit:cultureCareer.wardrobe,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined}});}
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }

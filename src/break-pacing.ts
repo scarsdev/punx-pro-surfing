@@ -1,4 +1,5 @@
 import type {BreakId,BreakSection} from './break-profile';
+import {FORK_WARNING,WAVE_FORK} from './wave-fork';
 
 /** Per-location pacing, from the user's brief (6 Oct 2026): what each real
  * wave does down the line, as stretches in shares of the ride. No two waves
@@ -130,6 +131,8 @@ export const PACING_DEFAULTS={
  ease:12,edge:8,
  /** A barrel stretch's opening barrel (m) where its cue sits and no foam comes. */
  barrelOpening:40,
+ /** How far into a forking stretch (m) the wave splits (wave-fork.ts). */
+ forkLead:25,
  /** Each air wedge is a short ramp section: a lip to launch from and, down
   * the line, a face steep enough to land a big air on (on the open wall the
   * landing hit too hard). Its shape, how far it reaches before the lip and
@@ -257,6 +260,10 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
  const layout={stretches,pulses,crumbles,events,size:live?s0+rng()*(s1-s0):1};
  if(layouts.size>256)layouts.clear();layouts.set(key,layout);return layout;
 }
+/** Where this wave splits (share of the ride), if its break forks (wave-fork.ts). */
+export function pacingForkProgress(layout:PacingLayout,length:number){
+ const s=layout.stretches.find(o=>o.stretch.fork);return s?s.from+PACING_DEFAULTS.forkLead/length:undefined;
+}
 /** The break's shape at a share of the ride, for one wave's layout. */
 export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:number):BreakSection{
  const ease=PACING_DEFAULTS.ease/length,list=layout.stretches;
@@ -322,6 +329,9 @@ export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:numb
   let w=0;for(const o of list)if(o.stretch[f])w=Math.max(w,smooth(o.from-ease,o.from+ease,q)*(o===list[list.length-1]?1:1-smooth(o.to-ease,o.to+ease,q)));return w;
  };
  const out:BreakSection=s;
+ // The choice ahead, just before the split.
+ const split=pacingForkProgress(layout,length);
+ if(split!==undefined&&q<=split&&q>=split-WAVE_FORK.warn/length)out.label=FORK_WARNING;
  const ww=Math.max(flag('whitewater'),rolling),fork=flag('fork'),shore=flag('shorebreak');
  if(ww>0)out.whitewater=ww;if(fork>0)out.fork=fork;if(shore>0)out.shorebreak=shore;if(backdoor>0)out.backdoor=backdoor;
  return out;

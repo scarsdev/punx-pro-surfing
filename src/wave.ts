@@ -3,6 +3,7 @@
  * The same evaluator drives geometry and any future surface queries.
  */
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
+import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
 import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -14,7 +15,8 @@ export interface WaveShapeSettings { height: number; steepness: number; incoming
  tubeWidth?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
 export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string;
- /** This ride's wave (break-profile.ts setBreakVariant), kept so a replay rebuilds it. */waveVariant?:number}
+ /** This ride's wave (break-profile.ts setBreakVariant), kept so a replay rebuilds it. */waveVariant?:number;
+ /** The inside branch of a forking wave (wave-fork.ts): its crest bends off from the split. */fork?:WaveFork}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
 // Shared riding pace: give linked turns time to reconnect with the pocket,
 // while the full wave travels faster toward shore. Shape-study defaults stay available.
@@ -105,6 +107,9 @@ function localSection(s:WaveSettings,x:number){
   speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
  // The shorebreak's thick lip (break-pacing.ts SHOREBREAK).
  const shore=s.secret?0:section.shorebreak??0;if(shore>0)value.shape.thickness*=1+(SHOREBREAK.thickness-1)*shore;
+ // A fork's inside branch: hollower, thicker and a little smaller past the split.
+ const branch=s.fork?forkBranchWeight(s.fork,x):0;
+ if(branch>0){const v=value.shape,b=WAVE_FORK.branch;v.height*=1+(b.height-1)*branch;v.hollow=Math.min(1,v.hollow+b.hollow*branch);v.throw*=1+(b.throw-1)*branch;v.thickness*=1+(b.thickness-1)*branch;}
  const white=s.secret?0:section.whitewater??0;
  if(white>0){const v=value.shape;v.hollow*=1-white;v.throw*=1-(1-WHITEWATER_SHAPE.throw)*white;v.steepness+=(Math.min(v.steepness,WHITEWATER_SHAPE.steepness)-v.steepness)*white;v.incomingSteepness+=(Math.min(v.incomingSteepness,WHITEWATER_SHAPE.steepness)-v.incomingSteepness)*white;}
  // A fat section (per-wave, break-profile.ts waveMoods) is the one place the
@@ -609,7 +614,7 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const p=sampleWaveAt(c.column,u,drawOut);
  if(drawOut)drawOut.draw*=mix(.24,1,state.build);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
- const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0);
+ const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
  return [x,(p[1]-localRipple)*mix(.24,1,state.build)+oceanSwell(x,z,time)*.5,z];
