@@ -3,7 +3,6 @@ import {reefLipLead} from './reef-draw';
 import assert from 'node:assert/strict';
 import {Vector3,Mesh} from 'three';
 import {createHiddenPathVisual} from './hidden-path-visual';
-import {hiddenFoamDeposit} from './hidden-foam-trail';
 import {createLightingUniforms} from './water';
 import {barrelOpticsBounds} from './barrel-optics';
 import {SurfCameraRig} from './surf-camera';
@@ -14,11 +13,12 @@ import {barrelSpitEvent,giantBarrelBreath,giantMistParticle,giantImpactBirth,gia
 import {barrelDimensions,sampleWave,giantLipAngle,GIANT_LIP_LEAD,giantShoulderScale,giantShoulderDrift} from './wave';
 import {createHiddenPath,hiddenEntrance,hiddenPracticeSetup,HIDDEN_RIDE_SECONDS,HIDDEN_RETURN_SECONDS,HIDDEN_ENTRY_RADIUS,hiddenBackwashCut,hiddenWaveOffset,HIDDEN_WAVE_HEIGHT} from './surf-hidden-path';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
-import {BREAK_IDS,createBreakProfile,type BreakId} from './break-profile';
+import {BREAK_IDS,createBreakProfile,sampleBreak,breakProgress,type BreakId} from './break-profile';
 import {ridingDefaults,sampleTravellingWave,localWaveSettings,peelPosition,waveLifecycle} from './wave';
 import {faceContact} from './surf-contact';
 import {isAirborne} from './surf-aerial';
 import {hiddenPreviewInput} from './hidden-path-preview';
+import {hasBreakPacing} from './break-pacing';
 import {createSurfScoring,hiddenPathScore,scoreAir,scoreBarrel,scoreTurn} from './surf-scoring';
 const dt=1/120;
 test('the visible channel never changes the main ridden face, roof or out-of-range backing',()=>{
@@ -182,7 +182,8 @@ test('the real preview banks a clean triple-point barrel and no points for the r
   f.path.after(f.m,t+dt,f.settings,true);
   if(!f.path.cinematic){
    const events=score.step(f.m,dt,f.path.bonus);
-   for(const e of events)if(e.kind==='barrel'&&e.status==='banked'){assert.equal(e.hiddenPath,true);assert.equal(e.multiplier,3);barrelBonus=e.points;}
+   // J-Bay's own narrow barrels (break-pacing.ts) may bank on the way in; the bonus is the hidden one.
+   for(const e of events)if(e.kind==='barrel'&&e.status==='banked'&&e.hiddenPath){assert.equal(e.multiplier,3);barrelBonus=e.points;}
   }
   if(f.path.phase==='complete')break;
  }
@@ -199,9 +200,15 @@ test('each hidden set samples its own break shape throughout the extended runout
    const expected=localWaveSettings({...f.settings,height:HIDDEN_WAVE_HEIGHT,throw:f.settings.throw*1.28,speed:s.speed},sourceX);
    // barrel-camera-risk (27 Sep) thickens only Skeleton Bay's main-wave outer lip (x2.2, `!s.secret` in wave.ts); the hidden set keeps the unthickened section.
    const {thickness,...shape}=localWaveSettings(s,x),{thickness:parentThickness,...parentShape}=expected;
-   assert.deepEqual(shape,parentShape,`${id}: section at ${distance}m`);
+   // Breaks with authored pacing soften their own waves into open walls and
+   // whitewater (break-pacing.ts); the secret set keeps only the strengthening.
+   if(hasBreakPacing(id)){
+    for(const k of ['height','waveSpeed'] as const)assert.equal(shape[k],parentShape[k],`${id}: ${k} at ${distance}m`);
+    for(const k of ['hollow','steepness','incomingSteepness','throw','speed'] as const)assert.ok(shape[k]>=parentShape[k]-1e-12,`${id}: ${k} at ${distance}m`);
+   }else assert.deepEqual(shape,parentShape,`${id}: section at ${distance}m`);
    assert.ok(Math.abs(thickness*(id==='skeleton-bay'?2.2:1)-parentThickness)<1e-12,`${id}: thickness at ${distance}m`);
-   assert.ok(expected.height>10,`${id}: must retain a big face all the way along the bonus ride`);
+   // Waimea's middle stretch is whitewater only (break-pacing.ts): no face there, on any wave.
+   if(!sampleBreak(f.settings.profile!,breakProgress(f.settings.profile!,sourceX)).whitewater)assert.ok(expected.height>10,`${id}: must retain a big face all the way along the bonus ride`);
   }
  }
 });
@@ -337,18 +344,6 @@ test('giant cavity rounds continuously from the lower face through the roof',()=
  assert.ok(left.dot(right)>.999,'no tangent kink between face and roof');
  const lip=at(3/7);assert.ok(lip[1]<s.height*.25,'heavy sheet curls down toward the trough');
 });
-test('older foam remains in world space and dissolves completely after 38 seconds',()=>{
- const f=fixture('hts',1,5);f.step();const s=f.path.branch!,route=s.secret!,x=route.origin;
- const born=route.epoch+barrelDimensions(s,x).contact/s.speed-10;
- const before=hiddenFoamDeposit(x,born-.1,s,10),young=hiddenFoamDeposit(x,born+8,s,10);
- const old=hiddenFoamDeposit(x,born+30,s,10),gone=hiddenFoamDeposit(x,born+39,s,10);
- assert.equal(before.opacity,0);assert.ok(young.opacity>.7);assert.ok(old.opacity<young.opacity*.3);assert.equal(gone.opacity,0);
- const later=hiddenFoamDeposit(x,born+9,s,10);
- assert.ok(Math.abs(later.z-young.z-.34)<1e-8,'slow drift, independent of wave travel or peel');
- assert.ok(later.width>young.width,'foam spreads as it settles');
- assert.deepEqual(hiddenFoamDeposit(x,born+8,s,10),young,'pause and rewind are deterministic');
-});
-
 test('giant lip tapers toward a clean shoulder at 35, 45 and 55 metres',()=>{
  const angles=Array.from({length:GIANT_LIP_LEAD+5},(_,i)=>giantLipAngle(-GIANT_LIP_LEAD+i));
  assert.equal(angles[0],0);

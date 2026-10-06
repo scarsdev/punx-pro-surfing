@@ -4,7 +4,8 @@ import {createBreakProfile,setBreakVariant,waveMoods,waveMoodAt,breakPosition,br
 import {ridingDefaults,localWaveSettings,barrelDimensions,type WaveSettings} from './wave';
 
 test('without a variant the break is exactly as authored; each wave variant rolls its own sections deterministically',()=>{
- const p=createBreakProfile('jbay',3);
+ // Cloudbreak: J-Bay's own pacing (break-pacing.ts) now carries its variety instead.
+ const p=createBreakProfile('cloudbreak',3);
  assert.deepEqual(waveMoods(p),[]);
  setBreakVariant(p,5);const a=waveMoods(p).map(m=>({...m}));
  setBreakVariant(p,6);const b=waveMoods(p).map(m=>({...m}));

@@ -26,8 +26,9 @@ test('paddling builds speed; neutral never automatically stands up and eventuall
 test('Atlas drop-off choice changes the actual start line and retains section metadata',()=>{const peak=fixture('jbay',2,'peak'),shoulder=fixture('jbay',2,'shoulder');assert.equal(peak.m.takeoff!.zoneId,'peak');assert.equal(shoulder.m.takeoff!.zoneId,'shoulder');assert.equal(peak.m.takeoff!.section,entryZone(peak.s.profile!,'peak').section);assert.equal(shoulder.m.takeoff!.section,entryZone(shoulder.s.profile!,'shoulder').section);assert.ok(Math.abs(peak.m.x-shoulder.m.x)>20,'drop-off zones are real along-break positions');assert.notEqual(peak.m.takeoff!.startU,shoulder.m.takeoff!.startU,'zones also expose a different offshore depth');});
 test('inward paddling warns and retreat recovers without declaring a wipeout from travel alone',()=>{
  // A break without reef draw-down: at Teahupoʻo the drain holds an inward
- // paddler back (covered below), so the plain warning is checked at J-Bay.
- const f=fixture('jbay');mapped(f,3,'in');assert.equal(f.m.reason,'');assert.match(f.m.takeoff!.message,/S \/ hold Down/);
+ // paddler back (covered below), so the plain warning is checked at Lowers
+ // (J-Bay's authored pacing, break-pacing.ts, brings its wave in sooner).
+ const f=fixture('lowers');mapped(f,3,'in');assert.equal(f.m.reason,'');assert.match(f.m.takeoff!.message,/S \/ hold Down/);
  mapped(f,1.5,'out');assert.equal(f.m.reason,'');assert.ok(f.m.takeoff!.worldZ!-f.m.takeoff!.initialWorldZ!<PADDLE_INSIDE_WARNING);
 });
 test('Snapper mapped paddling permits a late front-face pop at 30/60/120 Hz',()=>{

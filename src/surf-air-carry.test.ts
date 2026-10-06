@@ -4,11 +4,12 @@ import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch,stepAerial} from './surf-aerial';
 import {stepAirVertical} from './air-gravity';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave,type WaveSettings} from './wave';
-import {BREAK_IDS,createBreakProfile,breakPeelTime} from './break-profile';
+import {BREAK_IDS,createBreakProfile,breakPeelTime,sampleBreak} from './break-profile';
 
 const DT=1/120;
 function launch(s:WaveSettings,enabled:boolean,along=0,gap=6){
- const x=s.profile?20+s.profile.length*.42:30;
+ // Off a face: Waimea's middle is whitewater only (break-pacing.ts), nothing to launch from.
+ const q=s.profile&&[.38,.42,.46].some(v=>sampleBreak(s.profile!,v).whitewater)?.3:.42,x=s.profile?20+s.profile.length*q:30;
  const time=40/(s.waveSpeed/3.6)+29/s.speed+(s.profile?breakPeelTime(s.profile,x-gap,s.speed):(x-gap-4)/s.speed);
  const m=startDynamicRide(time,s);m.x=x;m.u=.24;m.heading=m.course=Math.atan2(12,along);m.speed=Math.hypot(12,along);m.velocityAlong=along;m.velocityAcross=12;
  m.aerial.charge=.4;m.aerial.wasHeld=true;m.aerial.carry.enabled=enabled;

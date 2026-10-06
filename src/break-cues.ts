@@ -1,17 +1,21 @@
 import {INITIAL_BREAKS,isInitialBreak} from './initial-breaks';
-import {breakPosition,breakRecipe,newBreakSections,clamp,TEAHUPOO_FINISH,type BreakProfile} from './break-profile';
+import {BREAK_CONFIG,breakPosition,breakRecipe,breakPacingLayout,breakVariant,newBreakSections,clamp,TEAHUPOO_FINISH,type BreakProfile} from './break-profile';
+import {pacingOpportunities} from './break-pacing';
 
 export interface BreakOpportunity {readonly kind:'barrel'|'air';readonly progress:number;readonly radius:number;readonly strength:number}
 export interface BreakCue {kind:'barrel'|'air';weight:number}
-const opportunities=new WeakMap<BreakProfile,readonly BreakOpportunity[]>();
+const opportunities=new WeakMap<BreakProfile,{variant:number;list:readonly BreakOpportunity[]}>();
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 
 /** Opportunities belong to the reef/point, never to the player's position.
  * Seeded offsets vary the approach without shuffling the break's section order.
- * These are opportunities, not automatic launch/score triggers. */
+ * These are opportunities, not automatic launch/score triggers. Each wave
+ * (break variant) has its own. */
 export function breakOpportunities(p:BreakProfile):readonly BreakOpportunity[]{
- const hit=opportunities.get(p);if(hit)return hit;
- const r=breakRecipe(p),shift=Math.sin(r.phase)*.012;
+ const variant=breakVariant(p),hit=opportunities.get(p);if(hit&&hit.variant===variant)return hit.list;
+ const r=breakRecipe(p),shift=Math.sin(r.phase)*.012,pacing=breakPacingLayout(p);
+ // Authored pacing (break-pacing.ts): its own cued stretches and scattered barrels.
+ if(pacing){const list=Object.freeze(pacingOpportunities(pacing,BREAK_CONFIG[p.id].length).map(e=>Object.freeze(e)));opportunities.set(p,{variant,list});return list;}
  const entries:BreakOpportunity[]=p.id==='cloudbreak'?[
   {kind:'air',progress:.43+shift,radius:8,strength:.8},
   {kind:'barrel',progress:.55+shift,radius:15,strength:1},
@@ -46,7 +50,7 @@ export function breakOpportunities(p:BreakProfile):readonly BreakOpportunity[]{
  }
  if(p.id==='cloudbreak'&&r.takeoffTube)entries.unshift({kind:'barrel',progress:.045,radius:12,strength:.75});
  entries.sort((a,b)=>a.progress-b.progress);
- const result=Object.freeze(entries.map(e=>Object.freeze(e)));opportunities.set(p,result);return result;
+ const result=Object.freeze(entries.map(e=>Object.freeze(e)));opportunities.set(p,{variant,list:result});return result;
 }
 
 export function breakCueAt(p:BreakProfile,x:number):BreakCue|undefined{

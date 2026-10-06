@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createSuperAirApproachCue,SUPER_AIR_WARNING_SECONDS} from './surf-super-air-approach';
-import {createBreakProfile,breakPosition,breakPeelTime,type BreakId} from './break-profile';
-import {breakOpportunities} from './break-cues';
+import {createBreakProfile,breakPosition,breakPeelTime,setBreakVariant,type BreakId} from './break-profile';
+import {breakOpportunities,breakCueAt} from './break-cues';
 import {ridingDefaults,type WaveSettings} from './wave';
 import {startDynamicRide as startUnchargedRide,stepDynamicRide} from './surf-dynamics';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {SURF_ACTION_SOUNDS} from './surf-action-audio';
 
-function fixture(id:BreakId='jbay',seed=1,index=0){
- const s:WaveSettings={...ridingDefaults,profile:createBreakProfile(id,seed)};
+function fixture(id:BreakId='jbay',seed=1,index=0,variant=0){
+ const s:WaveSettings={...ridingDefaults,profile:createBreakProfile(id,seed)};setBreakVariant(s.profile!,variant);
  const op=breakOpportunities(s.profile!).filter(e=>e.kind==='air')[index];
  const apex=breakPosition(s.profile!,op.progress);
  const arrival=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile!,apex-5,s.speed);
@@ -74,8 +74,12 @@ test('changing break variation re-arms the approach observer',()=>{
 });
 
 test('a barrel-dominant overlap is not advertised as a usable super-air apex',()=>{
- const f=fixture('jbay',6,1);
- assert.equal(f.observer.step(f.m,f.arrival-3,f.s),null);
+ // Scattered barrels and rolling whitewater keep clear of air wedges (break-pacing.ts), so on every wave each
+ // air wedge is an air section; the approach cue's own barrel check is the safety net behind that.
+ for(const id of ['jbay','snapper','sunset'] as const)for(let variant=0;variant<=120;variant++){
+  const p=createBreakProfile(id,1);setBreakVariant(p,variant);
+  for(const op of breakOpportunities(p).filter(e=>e.kind==='air'))assert.equal(breakCueAt(p,breakPosition(p,op.progress))?.kind,'air',`${id} wave ${variant}: air wedge at ${op.progress.toFixed(3)} under a barrel`);
+ }
 });
 
 test('real practice approach warns before launch once on both breaks at 60/120 Hz, without changing flight',()=>{

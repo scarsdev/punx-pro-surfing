@@ -2,6 +2,7 @@
  * A folded cross-section, not a heightfield or a fluid simulation.
  * The same evaluator drives geometry and any future surface queries.
  */
+import {hasBreakPacing} from './break-pacing';
 import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -56,6 +57,18 @@ export function resolveSessionWaveSettings(s:WaveSettings):WaveSettings{
 }
 /** How far a fat section softens the wave (share removed at full weight). */
 export const FAT_SECTION={hollow:.55,steepness:.3,throw:.45};
+/** How far an authored section of a break with its own pacing
+ * (break-pacing.ts) may soften the session's wave below its own shape:
+ * steepness and hollow (absolute), the lowest hollow, and the least share of
+ * its throw. Sections used to only strengthen it, so every turn wall stayed a
+ * barrel and each wave read as the same near-perfect wall (user, 6 Oct 2026).
+ * The other breaks still only strengthen it. */
+export const SECTION_SOFTEN={steepness:.28,hollow:.5,hollowFloor:.15,projection:.5};
+/** The slowest a secret giant wave peels over a break with authored pacing
+ * (its very slow stretches left the bonus rider stranded on the shoulder). */
+export const SECRET_PACE_FLOOR=.85;
+/** Whitewater (break-pacing.ts): the wave's broken, no face to speak of, no barrel. */
+export const WHITEWATER_SHAPE={steepness:.3,throw:.2};
 /** The lip's throw follows the peel speed (user): where this wave peels faster
  * than authored (break-profile.ts peelChange: racing sections, peel surges)
  * the lip pitches out longer and thinner; where it slows the throw narrows and
@@ -76,12 +89,18 @@ function localSection(s:WaveSettings,x:number){
  const sectionX=s.secret?s.secret.origin+(x-s.secret.origin)*(s.secret.sectionScale??1):x;
  const section=sampleBreak(profile,breakProgress(profile,sectionX));
  // Skeleton Bay carries a heavier outer sheet; the inner riding corridor stays unchanged.
+ // Sections strengthen the authored tube; with authored pacing they also
+ // soften it (within SECTION_SOFTEN) into open walls for turns and airs. The
+ // secret giant wave keeps only the strengthening, and never peels slower
+ // than SECRET_PACE_FLOOR: it is a bonus barrel ride.
+ const paced=hasBreakPacing(profile.id),soft=paced&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
  const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
-  // Sections may strengthen the authored tube, never flatten it for turns/airs.
-  steepness:Math.max(s.steepness,Math.min(1,s.steepness+section.steepness-.75)),
-  incomingSteepness:Math.max(s.incomingSteepness,Math.min(1,s.incomingSteepness+section.wall-.75)),
-  throw:s.throw*Math.max(1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
-  speed:s.speed*section.pace,hollow:Math.max(s.hollow,Math.min(1,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+  steepness:Math.min(1,Math.max(s.steepness-SECTION_SOFTEN.steepness*soft,s.steepness+section.steepness-.75)),
+  incomingSteepness:Math.min(1,Math.max(s.incomingSteepness-SECTION_SOFTEN.steepness*soft,s.incomingSteepness+section.wall-.75)),
+  throw:s.throw*Math.max(soft?SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
+  speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+ const white=s.secret?0:section.whitewater??0;
+ if(white>0){const v=value.shape;v.hollow*=1-white;v.throw*=1-(1-WHITEWATER_SHAPE.throw)*white;v.steepness+=(Math.min(v.steepness,WHITEWATER_SHAPE.steepness)-v.steepness)*white;v.incomingSteepness+=(Math.min(v.incomingSteepness,WHITEWATER_SHAPE.steepness)-v.incomingSteepness)*white;}
  // A fat section (per-wave, break-profile.ts waveMoods) is the one place the
  // wave may soften below its authored shape: less hollow, a less vertical
  // face, and a thinner, tighter throw.

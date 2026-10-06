@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createBreakProfile,breakPosition,breakProgress,sampleBreak,breakRecipe,breakPeelPosition,breakPeelTime,SECOND_REEF_HEIGHT,type BreakId} from './break-profile';
+import {createBreakProfile,breakPosition,breakProgress,sampleBreak,breakRecipe,breakPeelPosition,breakPeelTime,SECOND_REEF_HEIGHT,type BreakId,type BreakSection} from './break-profile';
 import {breakOpportunities,breakCueAt,cueFormation} from './break-cues';
 import {ridingDefaults,defaults,sampleWave,sampleTravellingWave,peelPosition,waveLifecycle,localWaveSettings,waveOpportunity,impactAge,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
@@ -31,11 +31,16 @@ test('Cloudbreak has a slower middle wall and a broad square main barrel',()=>{
  assert.ok(tube.projection>turn.projection*2&&tube.hollow>turn.hollow*3);
  assert.match(sampleBreak(p,.96).label,/Closing/);
 });
-test('J-Bay progresses from open turns into fast narrow almond walls',()=>{
- const p=createBreakProfile('jbay'),early=sampleBreak(p,.2),late=sampleBreak(p,.82);
- assert.ok(early.pace<late.pace*.75&&early.hollow<late.hollow);
- assert.ok(late.box<0&&late.pitch>.85);
- assert.match(sampleBreak(p,.98).label,/closeout/);
+test('J-Bay: turns, airs and narrow barrels, then growing sectiony barrels, then a very fast finish (user pacing)',()=>{
+ const p=createBreakProfile('jbay'),at=(a:number,b:number)=>Array.from({length:41},(_,i)=>sampleBreak(p,a+(b-a)*i/40));
+ const mean=(list:BreakSection[],k:'pace'|'hollow'|'projection'|'height')=>list.reduce((t,s)=>t+s[k],0)/list.length;
+ const open=at(.02,.38),middle=at(.44,.78),finish=at(.84,.98);
+ assert.ok(mean(open,'hollow')<mean(middle,'hollow')-.2,'the first 40% is mostly open wall');
+ assert.ok(Math.max(...open.map(s=>s.projection))<1.1,'its barrels are narrow');
+ // Sectiony: wide for ~10 m, then narrow for ~10 m.
+ const throws=middle.map(s=>s.projection);assert.ok(Math.max(...throws)-Math.min(...throws)>.35,'middle barrels alternate wide and narrow');
+ assert.ok(sampleBreak(p,.76).height>sampleBreak(p,.44).height*1.12,'the wave grows through the middle');
+ assert.ok(mean(finish,'pace')>mean(open,'pace')*1.45,'the last 20% is very fast');
 });
 test('seed controls reproducible connected / split barrels and occasional takeoff tubes',()=>{
  const variations=new Set<string>();let takeoff=0;
@@ -115,7 +120,8 @@ test('wedge opportunities are seeded and J-Bay barrel hints coincide with openin
   const p=createBreakProfile(id,seed),events=breakOpportunities(p);
   assert.deepEqual(events,breakOpportunities(createBreakProfile(id,seed)));
   assert.ok(events.some(e=>e.kind==='air')&&events.some(e=>e.kind==='barrel'));
-  for(const e of events){assert.ok(e.progress>=0&&e.progress<=1);if(id==='jbay'&&e.kind==='barrel')near(Math.sin(e.progress*34+breakRecipe(p).phase),1);}
+  // J-Bay's barrel hints mark its barrels (break-pacing.ts).
+  for(const e of events){assert.ok(e.progress>=0&&e.progress<=1);if(id==='jbay'&&e.kind==='barrel')assert.ok(sampleBreak(p,e.progress).hollow>.75,`J-Bay barrel hint at ${e.progress} is on an open wall`);}
  }
 });
 test('animated cues grow ahead, peak at approach, and fade without abrupt spawning',()=>{

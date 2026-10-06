@@ -68,7 +68,9 @@ export function createHiddenPath(){
    m.aerial={...createAerialState(),landings:old.landings,spentSuperWedges:old.spentSuperWedges,phase:'launch',position:c.position.clone().addScaledVector(c.normal,.04).toArray(),orientation:rotation.toArray(),launchOrientation:rotation.toArray()};
   }
   const a=m.aerial;
-  const vx=returning?Math.max(8,Math.min(15,m.velocityAlong)):a.velocity[0];
+  // The transfer carries the rider onto the big face at least at its pace:
+  // off a slow stretch (Sunset's, break-pacing.ts) they landed behind its curl.
+  const vx=returning?Math.max(8,Math.min(15,m.velocityAlong)):Math.max(a.velocity[0],target.speed);
   // Land clear ahead of where the parent's lip starts to build (a long pitching
   // section at Teahupoʻo and Skeleton Bay, reef-draw.ts REEF_LIP_LEAD).
   const targetX=returning?peelPosition(waveLifecycle(t+flight,target).peelTime,target)+Math.max(18,reefLipLead(target.profile)+2):a.position[0]+vx*flight;

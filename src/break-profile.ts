@@ -1,4 +1,5 @@
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
+import {BREAK_PACING,PACING_DEFAULTS,hasBreakPacing,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -13,7 +14,10 @@ export interface BreakSection {pace:number;height:number;wall:number;steepness:n
  /** 0-1: inside a closeout section (closeoutSections: the wave shuts down). */closeout?:number;
  /** Peel surge applied here (pace multiplier, 1 = none; see peelSurges). */surge?:number;
  /** This wave's peel speed against the authored one here, from racing sections and surges (a fat section's slowdown
-  * is left out: it shapes its own softer throw); 1 = as authored. */peelChange?:number}
+  * is left out: it shapes its own softer throw); 1 = as authored. */peelChange?:number;
+ /** 0-1: the wave is broken here, whitewater only (break-pacing.ts). */whitewater?:number;
+ /** 0-1: the wave forks here into two paths (break-pacing.ts). */fork?:number;
+ /** 0-1: the shorebreak, ending on dry sand (break-pacing.ts). */shorebreak?:number}
 export const BREAK_ORIGIN=20;
 export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
 export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
@@ -56,18 +60,26 @@ export function upThePoint(id:BreakId|undefined,x:number){
 }
 const shape=(pace:number,height:number,wall:number,steepness:number,projection:number,hollow:number,pitch:number,box:number,label:string):BreakSection=>({pace,height,wall,steepness,projection,hollow,pitch,box,label});
 interface Recipe {takeoffTube:boolean;singleTube:boolean;barrelEnd:number;pace:number;height:number;phase:number}
-const recipes=new WeakMap<BreakProfile,Recipe>();
+const recipes=new WeakMap<BreakProfile,{variant:number;recipe:Recipe}>();
+/** The break's recipe. Breaks with authored pacing (break-pacing.ts) roll
+ * their own for each wave of a session (its variant): no two waves are the
+ * same (user). The others keep the session's. */
 export function breakRecipe(p:BreakProfile){
- let r=recipes.get(p);if(r)return r;const rng=random(p.seed);
- r={takeoffTube:rng()<.25,singleTube:rng()<.32,barrelEnd:.75+rng()*.15,pace:.93+rng()*.14,height:.95+rng()*.1,phase:rng()*Math.PI*2};
- recipes.set(p,r);return r;
+ const variant=hasBreakPacing(p.id)?variants.get(p)??0:0,hit=recipes.get(p);if(hit&&hit.variant===variant)return hit.recipe;
+ const rng=random(variant?(p.seed*2246822519+variant*3266489917)>>>0:p.seed);
+ const r:Recipe={takeoffTube:rng()<.25,singleTube:rng()<.32,barrelEnd:.75+rng()*.15,pace:.93+rng()*.14,height:variant?.88+rng()*.26:.95+rng()*.1,phase:rng()*Math.PI*2};
+ recipes.set(p,{variant,recipe:r});return r;
 }
+/** This wave's layout for a break with authored pacing (break-pacing.ts). Its
+ * metres are the break's standard ones: a longer custom ride stretches every
+ * section with it, as all the authored sections do. */
+export const breakPacingLayout=(p:BreakProfile)=>hasBreakPacing(p.id)?pacingLayout(p.id,BREAK_CONFIG[p.id].length,p.seed,variants.get(p)??0):undefined;
 function blend(a:BreakSection,b:BreakSection,t:number){
  const s={...a};for(const k of ['pace','height','wall','steepness','projection','hollow','pitch','box'] as const)s[k]=mix(a[k],b[k],t);return s;
 }
 const pulse=(q:number,center:number,width:number)=>1-smooth(width*.35,width,Math.abs(q-center));
 interface SectionLayout {snapperTubes:number[];htsDoubleUp:number;desertTurns:number[];growerHeight:number}
-const sectionLayouts=new WeakMap<BreakProfile,SectionLayout>();
+const sectionLayouts=new WeakMap<BreakProfile,{variant:number;layout:SectionLayout}>();
 
 /** Per-wave sections: real waves are not perfect the whole way. Each wave of a
  * session (its variant) rolls its own racing and fat sections on top of the
@@ -90,7 +102,7 @@ export const WAVE_MOODS={
 };
 const variants=new WeakMap<BreakProfile,number>(),moodCache=new WeakMap<BreakProfile,{variant:number;moods:WaveMood[]}>();
 /** Choose this wave's sections (call when a new wave starts; 0 = authored only). */
-export function setBreakVariant(p:BreakProfile,variant:number){
+export function setBreakVariant(p:BreakProfile,variant:number):void{
  if((variants.get(p)??0)===variant)return;variants.set(p,variant);travel.delete(p);
 }
 export const breakVariant=(p:BreakProfile)=>(variants.get(p)??0)+(moodOverride?1e6*overrideVersion:0);
@@ -106,7 +118,9 @@ export function waveMoods(p:BreakProfile):readonly WaveMood[]{
  const variant=breakVariant(p);if(!variant)return [];
  const hit=moodCache.get(p);if(hit&&hit.variant===variant)return hit.moods;
  const rng=random((p.seed*7919+variant*104729)>>>0),moods:WaveMood[]=[];
- if(rng()>=WAVE_MOODS.perfectChance){
+ // Breaks with their own pacing keep only some waves' extra sections.
+ const share=BREAK_PACING[p.id]?(BREAK_PACING[p.id]!.moods??PACING_DEFAULTS.moods):1;
+ if(rng()>=WAVE_MOODS.perfectChance&&rng()<share){
   const count=1+Math.floor(rng()*WAVE_MOODS.maxPerWave);
   const [w0,w1]=WAVE_MOODS.window,gap=WAVE_MOODS.gap/p.length;
   for(let tries=0;moods.length<count&&tries<40;tries++){
@@ -187,9 +201,12 @@ export function peelSurgeAt(p:BreakProfile,q:number){
  while(i<surges.length-1&&q>=surges[i].end)i++;
  // Each join eases over `ease` metres centred on it, from both sides.
  const s=surges[i],previous=i>0?surges[i-1].pace:1,next=i<surges.length-1?surges[i+1].pace:s.pace;
- if(q<s.start+ease*.5)return previous+(s.pace-previous)*smooth(s.start-ease*.5,s.start+ease*.5,q);
- if(q>s.end-ease*.5)return s.pace+(next-s.pace)*smooth(s.end-ease*.5,s.end+ease*.5,q);
- return s.pace;
+ // Breaks with their own pacing (break-pacing.ts) keep a share of the surge.
+ const share=BREAK_PACING[p.id]?(BREAK_PACING[p.id]!.surges??PACING_DEFAULTS.surges):1;
+ let pace=s.pace;
+ if(q<s.start+ease*.5)pace=previous+(s.pace-previous)*smooth(s.start-ease*.5,s.start+ease*.5,q);
+ else if(q>s.end-ease*.5)pace=s.pace+(next-s.pace)*smooth(s.end-ease*.5,s.end+ease*.5,q);
+ return 1+(pace-1)*share;
 }
 /** Closeouts (user, 6 Oct 2026: "make Skeleton Bay harder with occasional
  * closeout sections"; "a closeout section means the wave is over and the
@@ -261,7 +278,7 @@ export function racingStretches(p:BreakProfile):{start:number;end:number}[]{
 }
 /** Authored section positions shared by the surface and its approach cues. */
 export function newBreakSections(p:BreakProfile){
- const hit=sectionLayouts.get(p);if(hit)return hit;
+ const variant=variants.get(p)??0,hit=sectionLayouts.get(p);if(hit&&hit.variant===variant)return hit.layout;
  const r=breakRecipe(p),shift=Math.sin(r.phase)*.012;
  const layout={
   snapperTubes:[.34+shift,.69-shift].filter((_,i)=>Math.sin(r.phase+i*2)>(i===0?-.35:.25)),
@@ -269,7 +286,7 @@ export function newBreakSections(p:BreakProfile){
   desertTurns:(r.singleTube?[.18,.37,.57,.76]:[.14,.29,.44,.60,.77]).map(q=>q+shift),
   growerHeight:1.35+.65*(.5+.5*Math.sin(r.phase)),
  };
- sectionLayouts.set(p,layout);return layout;
+ sectionLayouts.set(p,{variant,layout});return layout;
 }
 function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  const layout=newBreakSections(p);
@@ -320,7 +337,9 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
 export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  const r=breakRecipe(p),q=clamp(progress,-.5,1.1);
  let s:BreakSection;
- if(p.id==='cloudbreak'){
+ const pacing=breakPacingLayout(p);
+ if(pacing)s=samplePacing(p.id,BREAK_CONFIG[p.id].length,pacing,q);
+ else if(p.id==='cloudbreak'){
   const deep=shape(1.12,1.07,.87,.94,1.12,.9,.95,.6,'Second reef · deeper takeoff');
   const takeoff=shape(1,.98,.82,.86,r.takeoffTube?1.05:.69,r.takeoffTube?.82:.35,r.takeoffTube?.95:.36,.35,r.takeoffTube?'Takeoff tube':'Takeoff · speed turn');
   const turns=shape(.69,.96,.54,.66,.53,.22,.25,.1,'Slower wall · one or two bigger turns');
@@ -350,7 +369,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   s.label=q<0?deep.label:q<.35?turns.label:q<.7?link.label:q<.94?fast.label:'Final closeout opportunity';
  }else s=isInitialBreak(p.id)?sampleInitialBreak(p.id,q):sampleNewBreak(p,q);
  const flutter=1+.035*Math.sin(q*17+r.phase)+.018*Math.sin(q*39+r.phase*.6);
- s.pace*=r.pace*flutter;s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
+ // Authored pacing sizes and paces each wave itself (break-pacing.ts).
+ s.pace*=(pacing?1:r.pace)*flutter;if(!pacing)s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
  const authored=s.pace;
  const mood=waveMoodAt(p,q);
  if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}

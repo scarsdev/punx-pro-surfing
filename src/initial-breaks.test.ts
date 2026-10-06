@@ -40,8 +40,9 @@ test('wave identity changes skill rhythm, not just the name',()=>{
  const get=(id:typeof INITIAL_BREAK_IDS[number],q:number)=>sampleBreak(createBreakProfile(id),q);
  assert.ok(get('skeleton-bay',.7).pace>get('lowers',.7).pace*1.4);
  assert.ok(get('g-land',.8).hollow>get('g-land',.08).hollow*2);
- assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.4).hollow<.3);
- assert.ok(get('sunset',.75).hollow>get('sunset',.3).hollow*2);
+ // Pipeline's deep barrel; Waimea's whitewater stretch after its giant barrel (break-pacing.ts).
+ assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.2).hollow>.95&&get('waimea',.5).hollow<.3);
+ assert.ok(get('sunset',.75).hollow>get('sunset',.25).hollow*2);
  assert.ok(get('macaronis',.16).hollow>.9&&get('macaronis',.4).hollow<.4);
  assert.ok(breakOpportunities(createBreakProfile('duranbah')).filter(c=>c.kind==='air').length===2);
 });

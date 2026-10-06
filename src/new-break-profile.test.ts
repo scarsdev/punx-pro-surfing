@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,type BreakId} from './break-profile';
+import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,type BreakId} from './break-profile';
 import {breakOpportunities,breakCueAt} from './break-cues';
 import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
@@ -30,22 +30,31 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.equal(hasBreakFinale(undefined),false);
 });
 
-test('Snapper starts hollow behind the rock, opens for turns and varies later sandbank tubes by seed',()=>{
+test('Snapper follows its pacing: wide barrel, turns, shallow hollow, turns and small barrels, very slow, then bigger faster barrels',()=>{
  const layouts=new Set<string>();
- for(let seed=1;seed<=80;seed++){
-  const p=createBreakProfile('snapper',seed),opening=sampleBreak(p,.04),wall=sampleBreak(p,.2),layout=newBreakSections(p);
-  assert.ok(opening.hollow>.95&&opening.pitch>.95&&opening.projection>wall.projection*2);
-  assert.ok(wall.hollow<.35&&wall.pitch<.4&&wall.pace<opening.pace);
-  assert.match(opening.label,/Behind the rock/);assert.match(wall.label,/open expression wall/);
-  layouts.add(JSON.stringify(layout.snapperTubes));
-  assert.deepEqual(layout,newBreakSections(createBreakProfile('snapper',seed)));
-  for(const q of layout.snapperTubes){
-   assert.ok(q>.12&&q<.9);
-   assert.ok(sampleBreak(p,q).hollow>.85);
-   assert.ok(breakOpportunities(p).some(e=>e.kind==='barrel'&&e.progress===q));
-  }
+ for(let seed=1;seed<=40;seed++)for(const variant of [0,1,2,3]){
+  const p=createBreakProfile('snapper',seed);setBreakVariant(p,variant);
+  // Paces compared without this wave's peel surge (a gentle share rides on top of the script).
+  const at=(q:number)=>{const b=sampleBreak(p,q);return {...b,pace:b.pace/(b.surge??1)};};
+  const opening=at(.03),shallow=at(.25),slow=at(.7);
+  // The end stretch at its biggest (a patch of rolling whitewater may come through it).
+  const finish=Array.from({length:17},(_,i)=>at(.82+i*.01)).reduce((a,b)=>b.projection>a.projection?b:a);
+  // This wave's turn stretch (its bounds move wave to wave), open and slow
+  // away from its air ramp.
+  const stretch=breakPacingLayout(p)!.stretches[1],span=Array.from({length:21},(_,i)=>at(stretch.from+(stretch.to-stretch.from)*i/20));
+  const turns={hollow:Math.min(...span.map(o=>o.hollow)),pace:Math.min(...span.map(o=>o.pace)),projection:Math.min(...span.map(o=>o.projection)),height:Math.min(...span.map(o=>o.height))};
+  assert.ok(opening.hollow>.95&&opening.pitch>.95&&opening.projection>turns.projection*2,'a fast, huge, wide barrel behind the rock');
+  assert.ok(turns.hollow<.4&&turns.pace<opening.pace*.7,'it slows for turns');
+  assert.ok(shallow.hollow>.95&&shallow.box>.6,'then hollows out very shallow');
+  assert.ok(slow.pace<opening.pace*.5,'very slow before the end');
+  assert.ok(finish.height>turns.height*1.12&&finish.projection>1.6&&finish.pace>turns.pace*1.4,'then bigger, wider and faster');
+  assert.match(opening.label,/Behind the rock/);
+  // Barrel hints mark barrels; every wave lays its small barrels out anew.
+  for(const e of breakOpportunities(p))if(e.kind==='barrel')assert.ok(sampleBreak(p,e.progress).hollow>.8,`barrel hint at ${e.progress}`);
+  layouts.add(JSON.stringify(breakPacingLayout(p)!.pulses.map(o=>o.centre.toFixed(3))));
+  setBreakVariant(p,0);
  }
- assert.ok(layouts.size>2,'later tubes should vary across seeded rides');
+ assert.ok(layouts.size>20,'no two waves alike: small barrels move from wave to wave');
 });
 
 test('HTs maintains a hollow reef line, intensifies at the double-up and closes out at the end',()=>{
