@@ -8,12 +8,16 @@ export const SURFER_STATS=['Style','Control','Speed','Power','Barrel','Air','Big
 export type SurferStats=readonly [number,number,number,number,number,number,number,number,number,number];
 export interface SurferProfile {subtitle:string;stats:SurferStats;stance:SurferStance;id:SurferId;first:string;last:string;name:string;country:string;flag:string;accent:string;portrait:string;size:string;position:string;aspect:number;facesRight:boolean}
 const original='/assets/versus/slater-curren.png',newcomers='/assets/versus/surfer-roster.png';
+// Display names. The ids above stay as they were: saves, audio assignments
+// and assets are keyed by them.
 const people=[
- ['Kelly','Slater','United States','us','#72ede2'],['A','I','United States','us','#ff9970'],
- ['Gabriel','Medina','Brazil','br','#86e6ad'],['Barron','Mamiya','Hawaii','haw','#ffc471'],
- ['Ethan','Ewing','Australia','au','#81baf4'],['Dane','Henry','Australia','au','#ff9073'],
- ['Bobby','Martinez','United States','us','#82dddb'],['Harry','Bryant','Australia','au','#d7a2ed'],
+ ['Jimmy','Slade','United States','us','#72ede2'],['Randy','Bines','United States','us','#ff9970'],
+ ['Rabby','Mendia','Brazil','br','#86e6ad'],['BJ','Tamiya','Hawaii','haw','#ffc471'],
+ ['Eton','Yewling','Australia','au','#81baf4'],['Hane','Denry','Australia','au','#ff9073'],
+ ['Mobby','Bartinez','United States','us','#82dddb'],['Barry','Hyrant','Australia','au','#d7a2ed'],
 ];
+/** The names heats were saved under before the roster was renamed (Oct 2026), slot for slot. */
+const FORMER_NAMES=['Kelly Slater','A I','Gabriel Medina','Barron Mamiya','Ethan Ewing','Dane Henry','Bobby Martinez','Harry Bryant'];
 // Initial arcade profile ratings, out of five. Display only; these are game
 // design choices, not measured athlete statistics or hidden physics modifiers.
 const stats:SurferStats[]=[[5,5,4,4,5,4,5,4,5,5],[5,5,4,5,4,2,4,4,4,5],[4,4,5,4,5,5,4,5,5,5],[3,4,5,4,5,5,5,5,4,4],[5,5,4,5,4,3,4,4,4,4],[4,4,5,4,3,5,3,5,4,4],[5,5,4,4,4,3,4,4,4,5],[5,3,4,4,5,4,4,4,5,5]];
@@ -26,7 +30,7 @@ export const SURFERS:readonly SurferProfile[]=people.map(([first,last,country,fl
 }));
 export function isSurferId(value:unknown):value is SurferId{return typeof value==='string'&&(SURFER_IDS as readonly string[]).includes(value);}
 export function surferProfile(id:unknown):SurferProfile{return SURFERS.find(s=>s.id===id)??SURFERS[0];}
-export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find(s=>s.name===name);}
+export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find((s,i)=>s.name===name||FORMER_NAMES[i]===name);}
 export function heatRivals(player:SurferId,count:number){return SURFERS.filter(s=>s.id!==player).slice(0,count);}
 export const SELECTED_SURFER_KEY='breakwater-selected-surfer';
 export function readSelectedSurfer():SurferId{try{const value=localStorage.getItem(SELECTED_SURFER_KEY);return isSurferId(value)?value:SURFER_IDS[0];}catch{return SURFER_IDS[0];}}

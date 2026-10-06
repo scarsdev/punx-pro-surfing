@@ -18,6 +18,6 @@ test('intro clock pauses offscreen and completion does not touch the heat clock'
 });
 test('real heat names match the versus matchup while retaining up to four surfers',()=>{
  const heat=newSurfHeat('cloudbreak',3);
- assert.deepEqual(heat.entrants.slice(0,2).map(e=>e.name),['Kelly Slater','A I']);
+ assert.deepEqual(heat.entrants.slice(0,2).map(e=>e.name),['Jimmy Slade','Randy Bines']);
  assert.equal(heat.entrants.length,4);assert.equal(heat.entrants[0].computer,false);
 });
