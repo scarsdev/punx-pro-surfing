@@ -1,4 +1,4 @@
-import {breakPeelTime} from './break-profile';
+import {breakPeelTime,breakProgress,sampleBreak} from './break-profile';
 import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -73,17 +73,22 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
  }
 }
 
-/** Skeleton's continuous tube carries a released, aligned board at the local
- * peel pace. Apply after water drag, using a bounded acceleration from the
- * previous velocity; no position, barrel depth or collision is overridden.
- * Down and Up relinquish this trim so the player still chooses their depth. */
+/** Skeleton's continuous tube carries a released, aligned board at the wave's
+ * steady glide: the peel pace without this wave's surges (break-profile.ts
+ * peelSurges). It once matched the instantaneous peel, so a hands-off rider
+ * sat at one depth for the whole wave; now the lip races off and hangs back
+ * and the rider has to drive or stall to stay in. Apply after water drag,
+ * using a bounded acceleration from the previous velocity; no position, barrel
+ * depth or collision is overridden. Down and Up relinquish this trim. */
 export function stepBarrelTrim(m:DynamicRide,dt:number,time:number,s:WaveSettings,rail:number,alongBefore:number,
  alongX:number,acrossX:number,tx:number,faceScale:number,braking:boolean,driving:boolean){
  if(s.secret||s.profile?.id!=='skeleton-bay'||!m.barrel.inside||m.barrelLine.strength<=0||braking||driving||m.drive.push>.1||m.barrel.pumpBoost>0)return;
  const weight=m.barrelLine.strength*(1-smooth(.08,.35,Math.abs(rail)));
- const rate=(peelPosition(waveLifecycle(time+.04,s).peelTime,s)-peelPosition(waveLifecycle(time,s).peelTime,s))/.04;
+ const peel=peelPosition(waveLifecycle(time,s).peelTime,s);
+ const rate=(peelPosition(waveLifecycle(time+.04,s).peelTime,s)-peel)/.04;
+ const glide=rate/(sampleBreak(s.profile,breakProgress(s.profile,peel)).surge??1);
  const crossX=(acrossX-tx/faceScale)*m.velocityAcross;
- const targetAlong=clamp((rate-crossX)/Math.max(.4,alongX),0,24);
+ const targetAlong=clamp((glide-crossX)/Math.max(.4,alongX),0,24);
  const acceleration=clamp((targetAlong-alongBefore)*4,-6,8);
  m.velocityAlong+=(alongBefore+acceleration*dt-m.velocityAlong)*weight;
 }

@@ -134,6 +134,8 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  }
  if(b.inside){
   b.time+=dt;
+  // Peel speed 12 m down the line: what the lip is about to do.
+  const ahead=localWaveSettings(s,peelPosition(wave.peelTime,s)+12).speed;
   stepBarrelPump(b,m.compression??.65,dt);
   b.depth=clamp(d/Math.max(1,shape.closure));b.maxDepth=Math.max(b.maxDepth,b.depth);
   const deep=clamp((d-shape.closure)/Math.max(2,shape.closureLength*.35));
@@ -152,6 +154,10 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   if(b.stall>.08&&b.stall<.5&&b.depth>.25&&b.depth<.9&&b.foamDanger<.75&&alignment>.5)b.stallTime+=dt;
   if(b.foamPush>0)b.cue='Foamball burst! Drive through the opening';
   else if(b.foamDanger>.45||d>shape.closure-2)b.cue=b.skillLevel>=2?'Foam closing — compress, release, then drive':'Foam closing — release stall and pump toward the exit';
+  // The section ahead (peel surges, racing / slow sections): the lip about to
+  // run away from the rider's speed, or to hang back and spit them out.
+  else if(ahead>(m.speed??ahead)*1.15+.5)b.cue='Lip racing ahead — drive to keep up';
+  else if(ahead<(m.speed??ahead)*.8-.3&&d<shape.closure*.6)b.cue='Section slowing — stall to stay covered';
   else if(b.clearance<.3)b.cue='Lip close — stay compressed or ease down the face';
   else if(sideways>.3)b.cue='Turn toward the exit';
   else if(d<3)b.cue=b.time<TUBE_MIN_TIME?'Brief cover — stall gently to stay deeper':b.exitWindow>.5?'Exit open — point down the line and drive':'Exit narrowing — straighten your line';

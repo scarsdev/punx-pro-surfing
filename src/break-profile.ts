@@ -9,7 +9,8 @@ export type BreakId=typeof BREAK_IDS[number];
 export interface BreakProfile {readonly id:BreakId;readonly seed:number;readonly length:number;readonly start:number}
 export interface BreakSection {pace:number;height:number;wall:number;steepness:number;projection:number;hollow:number;pitch:number;box:number;label:string;
  /** 0-1: inside a fat section (less hollow, less vertical, tighter barrel). */fat?:number;
- /** 0-1: inside a racing section (the peel runs away). */race?:number}
+ /** 0-1: inside a racing section (the peel runs away). */race?:number;
+ /** Peel surge applied here (pace multiplier, 1 = none; see peelSurges). */surge?:number}
 export const BREAK_ORIGIN=20;
 export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
 export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
@@ -124,6 +125,75 @@ export function waveMoodAt(p:BreakProfile,q:number){
  }
  return {race,fat};
 }
+/** Peel surges (user brief, 6 Oct 2026; the "lip throwing speed" and "tube
+ * momentum" clips): a real wave never throws its lip down the line at one
+ * speed. It runs in stretches, fast then slow, e.g. 30 m faster, 20 m slower,
+ * 85 m fastest, 45 m slower, 25 m super slow, 75 m fastest. In the clips the
+ * tube's exit runs away for 2-4 s, then lets the rider catch it. So each wave
+ * (its variant) rolls its own run of peel speeds; a barrel is never a
+ * steady corridor to sit in. Strongest in the tube, softer on open walls;
+ * the takeoff keeps its authored timing. */
+export const PEEL_SURGES={
+ /** Pace levels: multiplier, stretch length range (m), how often it comes up. */
+ levels:[
+  {pace:.55,length:[15,30],weight:.12},
+  {pace:.75,length:[20,50],weight:.38},
+  {pace:1,length:[25,60],weight:.1},
+  {pace:1.25,length:[30,70],weight:.18},
+  {pace:1.5,length:[50,90],weight:.22},
+ ] as const,
+ /** Chance the next stretch turns the other way (fast after slow, slow after fast). */
+ turn:.8,
+ /** Break progress the surges begin at (past the takeoff), and the metres one stretch eases into the next. */
+ from:.12,ease:14,
+ /** Share of the surge an open wall gets (a formed tube gets all of it). */
+ wall:.35,
+ /** Share of a slowdown a section authored to race (pace 1.3 and up) gets:
+  * Teahupoʻo's slab still eases, but never turns sluggish. */
+ fastSlow:.65,
+ /** Bounds on the combined pace change (surges with racing / fat sections). */
+ min:.5,max:1.7,
+};
+export interface PeelSurge {start:number;end:number;pace:number}
+const surgeCache=new WeakMap<BreakProfile,{variant:number;surges:PeelSurge[]}>();
+/** This wave's stretches (break progress), end to end from PEEL_SURGES.from
+ * past the finish. None without a variant (tests, tools, demo rides). */
+export function peelSurges(p:BreakProfile):readonly PeelSurge[]{
+ const variant=variants.get(p)??0;if(!variant)return [];
+ const hit=surgeCache.get(p);if(hit&&hit.variant===variant)return hit.surges;
+ let idHash=17;for(let i=0;i<p.id.length;i++)idHash=Math.imul(idHash,31)+p.id.charCodeAt(i)|0;
+ const rng=random((p.seed*48271+variant*69621+idHash)>>>0),levels=PEEL_SURGES.levels,surges:PeelSurge[]=[];
+ const pick=(allowed:(pace:number)=>boolean)=>{
+  const pool=levels.filter(l=>allowed(l.pace)),total=pool.reduce((a,l)=>a+l.weight,0);
+  let r=rng()*total;for(const l of pool){r-=l.weight;if(r<=0)return l;}return pool[pool.length-1];
+ };
+ let q=PEEL_SURGES.from,last=1;
+ while(q<1.25){
+  const turn=rng()<PEEL_SURGES.turn;
+  const level=pick(pace=>pace!==last&&(!turn||last===1||(last>1?pace<1:pace>1)));
+  const len=(level.length[0]+rng()*(level.length[1]-level.length[0]))/p.length;
+  surges.push({start:q,end:q+len,pace:level.pace});q+=len;last=level.pace;
+ }
+ surgeCache.set(p,{variant,surges});return surges;
+}
+/** This wave's peel surge at a progress (1 = none), easing between stretches
+ * over PEEL_SURGES.ease metres and in from the takeoff. */
+export function peelSurgeAt(p:BreakProfile,q:number){
+ const surges=peelSurges(p);if(!surges.length||q<surges[0].start)return 1;
+ const ease=PEEL_SURGES.ease/p.length;let i=0;
+ while(i<surges.length-1&&q>=surges[i].end)i++;
+ // Each join eases over `ease` metres centred on it, from both sides.
+ const s=surges[i],previous=i>0?surges[i-1].pace:1,next=i<surges.length-1?surges[i+1].pace:s.pace;
+ if(q<s.start+ease*.5)return previous+(s.pace-previous)*smooth(s.start-ease*.5,s.start+ease*.5,q);
+ if(q>s.end-ease*.5)return s.pace+(next-s.pace)*smooth(s.end-ease*.5,s.end+ease*.5,q);
+ return s.pace;
+}
+/** Stretches where the lip runs away (break progress, in order): this wave's
+ * racing sections and its fastest peel surges. Their lip glistens ahead. */
+export function racingStretches(p:BreakProfile):{start:number;end:number}[]{
+ const fast=peelSurges(p).filter(s=>s.pace>=PEEL_SURGES.levels[PEEL_SURGES.levels.length-1].pace);
+ return [...waveMoods(p).filter(m=>m.kind==='race'),...fast].map(s=>({start:s.start,end:s.end})).sort((a,b)=>a.start-b.start);
+}
 /** Authored section positions shared by the surface and its approach cues. */
 export function newBreakSections(p:BreakProfile){
  const hit=sectionLayouts.get(p);if(hit)return hit;
@@ -216,9 +286,21 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }else s=isInitialBreak(p.id)?sampleInitialBreak(p.id,q):sampleNewBreak(p,q);
  const flutter=1+.035*Math.sin(q*17+r.phase)+.018*Math.sin(q*39+r.phase*.6);
  s.pace*=r.pace*flutter;s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
+ const authored=s.pace;
  const mood=waveMoodAt(p,q);
  if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}
  if(mood.fat>0){s.pace*=1-WAVE_MOODS.fatPace*mood.fat;s.fat=mood.fat;s.label=mood.fat>.5?'Fat section · softer face, tighter barrel':s.label;}
+ const surge=peelSurgeAt(p,q);
+ if(surge!==1){
+  const tube=clamp((s.hollow-.45)/.35,0,1)*clamp((s.pitch-.5)/.4,0,1);
+  const before=s.pace,racing=surge<1?mix(1,PEEL_SURGES.fastSlow,smooth(1.2,1.3,authored/r.pace)):1;
+  // Soft bounds on the combined change: a racing section running into a fast
+  // surge eases up to the top pace instead of slamming into a cap.
+  const change=s.pace*(1+(surge-1)*mix(PEEL_SURGES.wall,1,tube)*racing)/authored,{min,max}=PEEL_SURGES;
+  s.pace=authored*(change>=1?1+(max-1)*Math.tanh((change-1)/(max-1)):1-(1-min)*Math.tanh((1-change)/(1-min)));
+  s.surge=s.pace/before;
+  if(tube>.5&&!(mood.race>.5)&&!(mood.fat>.5))s.label=s.surge>1.3?'Racing tube · the lip throws ahead, drive to keep up':s.surge<.7?'Slow section · the lip hangs, stall to stay covered':s.label;
+ }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
  s.height*=1-.72*smooth(1,1.1,q);
@@ -227,7 +309,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
 
 // Integral of dx/pace, then its inverse: changing peel speed must not move
 // the pocket backwards, jump at a boundary, or depend on render frame rate.
-const N=640,MIN=-.6,MAX=1.6,STEP=(MAX-MIN)/N;
+// Fine enough (about 1 m on the longest breaks) that a peel surge eases smoothly rather than in steps.
+const N=2560,MIN=-.6,MAX=1.6,STEP=(MAX-MIN)/N;
 const travel=new WeakMap<BreakProfile,{times:Float64Array;cache:Map<number,number>}>();
 function table(p:BreakProfile){
  if(travelVersion.get(p)!==overrideVersion){travel.delete(p);travelVersion.set(p,overrideVersion);}

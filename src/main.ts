@@ -148,7 +148,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,waveMoods,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -1441,6 +1441,7 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
 /** Racing-section cue: the lip starts to glisten when the peel is this far (m)
  * before the section, and is at full glisten this far before it. */
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
+let raceStretches:{start:number;end:number}[]=[],raceStretchesFor:unknown,raceStretchesVariant=-1;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
 let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
@@ -2639,8 +2640,12 @@ function updateWave(updateRider=true){
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
  waveTubeView.value=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&camera.position.distanceTo(previousRider)<14?1:0;
  {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
-  const peel=lipState.value.x,races=settings.profile&&!settings.secret?waveMoods(settings.profile).filter(m=>m.kind==='race'):[];
-  raceSections.value.forEach((v,i)=>{const m=races[i];if(!m||!settings.profile){v.set(0,0,0,0);return;}
+  // (Racing sections and this wave's fastest peel surges: the three next to reach the peel.)
+  const peel=lipState.value.x;
+  if(settings.profile&&!settings.secret&&(raceStretchesFor!==settings.profile||raceStretchesVariant!==breakVariant(settings.profile))){raceStretchesFor=settings.profile;raceStretchesVariant=breakVariant(settings.profile);raceStretches=racingStretches(settings.profile);}
+  const peelQ=settings.profile?breakProgress(settings.profile,peel-6):0;let first=0;
+  if(settings.profile&&!settings.secret)while(first<raceStretches.length&&raceStretches[first].end<peelQ)first++;
+  raceSections.value.forEach((v,i)=>{const m=settings.profile&&!settings.secret?raceStretches[first+i]:undefined;if(!m||!settings.profile){v.set(0,0,0,0);return;}
    const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
    v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
  }
