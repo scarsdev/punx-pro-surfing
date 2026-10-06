@@ -3,13 +3,18 @@ import type {WindVector} from './wind';
 
 /**
  * Breaks whose open sea carries a trade-wind sea nearly every day, whatever the wind at the wave: out
- * behind Temae's reef the south-east trades keep the Pacific deep blue, steep and capped white. The sea
- * beyond the surf (water model D's NAGI ocean) is raised by the trade wind, or by the local wind when it
- * blows harder; inside the surf zone the water keeps the local wind's chop. Wave-local frame, as
- * windVector: x along the wave, +z shoreward.
+ * behind the reef the trades keep the Pacific deep blue, steep and capped white. The sea beyond the surf
+ * (water model D's NAGI ocean) is raised by the trade wind, or by the local wind when it blows harder;
+ * inside the surf zone the water keeps the local wind's chop. Wave-local frame, as windVector: x along
+ * the wave (+ the way it peels), +z shoreward. All at the 24 knots the user approved at Temae.
  */
 export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number}>>={
+ // Moorea's south-east trades, onto Temae's east-facing reef and up the line.
  temae:{knots:24,along:.5,onshore:.87},
+ // Fiji's south-east trades: side-offshore at Cloudbreak, blowing up the line of the left.
+ cloudbreak:{knots:24,along:.95,onshore:-.3},
+ // Oahu's north-east trades: side-offshore on the North Shore, down the line of Sunset's right.
+ sunset:{knots:24,along:.9,onshore:-.4},
 };
 const KNOT=1852/3600;
 

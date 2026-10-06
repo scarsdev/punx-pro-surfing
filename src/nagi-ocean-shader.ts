@@ -23,17 +23,18 @@ varying vec2 noRest;varying float noSwell,noHeight;
 `;
 // x: the long swell (geometry, its normals and whitecaps): deep open water
 // offshore of the surf sheet, as the distant-ocean trial (ooMask). y: the
-// short chop, everywhere, a little calmer over the shallows. z: off the reef,
-// in the deep water the wave stands up out of (a trade-wind sea's own: the
-// surf sheet's edge, noBoundary, is one line along the whole crest, far out
-// beside the rider where the reef curves). Pools: none.
+// short chop, everywhere, a little calmer over the shallows. z: a trade-wind
+// sea's own water: off the reef, deeper than the reef top the wave breaks on
+// (the takeoffs sit in 3-6 m; Cloudbreak's shelf up the point in 5-10 m is the
+// trades' too). Fixed to the seabed: the surf sheet's edge (noBoundary) moves
+// with each wave and jumps out with the hidden set. Pools: none.
 const mask=`
 vec3 noMask(vec2 p){
  vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
  float bed=mix(-40.,texture2D(reefMap,clamp(uv,0.,1.)).a*56.-40.,reefInside(uv)*reefShape.x);
  float open=noEnabled*(1.-step(.5,reefBottom.y));
  // (On the reef and inside it, against a trade sea outside, only the local wind's share of the chop.)
- float offReef=smoothstep(4.,12.,-bed);
+ float offReef=smoothstep(5.,9.,-bed);
  return open*vec3(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed))*mix(noInside,1.,offReef),offReef);
 }`;
 // NAGI's filtered field lookup (the long cascade's motion, on the sea only):
@@ -166,13 +167,18 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
    vec3 noM=noMask(noRest);
    float noW=noM.y*noFlat;
    // A trade-wind sea's rough reflection (cwSeaRough): on the open water and on the flat water either side
-   // of each wave sheet, so the two match; not the wave's own face.
-   float noSheetFlat=clamp(1.-smoothstep(.06,.12,vFlow.y)+smoothstep(.72,.82,vFlow.y),0.,1.);
-   float noTradeHere=noTrade*noM.z;
-   cwSeaRough=noTradeHere*mix(1.,noSheetFlat,smoothstep(.05,.3,vFlow.z));
-   if(noW>.001){
+   // of each wave sheet, so the two match; not the wave's own face. Its chop runs up the back of each wave
+   // too (from just behind the lip, u .58-.72): seen from the takeoff, a glassy back read as calm water.
+   // (Normals only: no whitecaps there, whose faint average lace would net the swell's back.)
+   float noSheet=smoothstep(.05,.3,vFlow.z),noSheetFlat=clamp(1.-smoothstep(.06,.12,vFlow.y)+smoothstep(.72,.82,vFlow.y),0.,1.);
+   float noTradeHere=noTrade*noM.z,noBack=noTradeHere*smoothstep(.58,.72,vFlow.y)*noSheet;
+   cwSeaRough=noTradeHere*mix(1.,max(noSheetFlat,smoothstep(.58,.72,vFlow.y)),noSheet);
+   float noWn=max(noW,noBack*noM.y);
+   if(noWn>.001){
     vec4 noS=noSurface(noRest,max(length(dFdx(noRest)),length(dFdy(noRest))),noSwell);
-    cwMicro=mix(cwMicro,noS.xyz,noW);
+    cwMicro=mix(cwMicro,noS.xyz,noWn);
+   }
+   if(noW>.001){
     // A trade-wind sea offshore caps white far more often than the measured average (TRADE_CAPS), and
     // its caps are distinct and bright, not a veil of faint foam.
     float noCap=noWhitecapCover(noRest,1.+TRADE_CAPS*noTradeHere);
