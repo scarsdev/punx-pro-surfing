@@ -38,18 +38,19 @@ def ease(t):return t*t*(3-2*t)
 REO=[
  (0.00,[-.01,.54,.05],[ .20,.90,.28],[ .15, .00,1],[-.35,.40,.45],[ .45,.78,.42],0),
  (0.12,[ .05,.43,.06],[ .45,.72,.42],[-.30,-.15,1],[-.42,.78,-.02],[ .62,.30,.60],.45),
- (0.28,[ .12,.37,.07],[ .66,.52,.42],[-.15,-.30,1],[-.25,.55,-.10],[ .85,.15,.52],.8),
- (0.40,[ .17,.34,.07],[ .78,.44,.40],[ .05,-.45,1],[-.08,.46,-.14],[ .95,.08,.45],1),
+ (0.28,[ .20,.48,.07],[ .68,.50,.42],[-.15,-.30,1],[-.10,.58,-.12],[ .90,.12,.50],.8),
+ (0.40,[ .30,.58,.08],[ .78,.40,.40],[ .08,-.48,1],[ .08,.60,-.15],[1.05,.08,.45],1),
  (0.62,[ .08,.36,.06],[ .52,.64,.40],[ .20,-.35,1],[-.20,.42,.30],[ .75,.22,.50],.3),
  (0.85,[-.02,.56,.05],[ .12,.92,.30],[ .15,-.10,1],[-.45,.55,.35],[ .60,.60,.40],0),
 ]
-# Hung in the lip: compressed over the front half of the board, chest over the
-# front knee and head low, front hand reaching toward the nose, back arm low
-# behind for balance, the back leg extending on the tail as it flares out the
-# top (user's reo photos).
+# Hung in the lip through the fin release, until the hang lets go: the hips
+# up a little and right over the front foot, so the back leg runs near
+# straight to the tail (knee ~155 deg) while the front knee folds deep (~75
+# deg); the chest folded right over the front knee and the nose, head low,
+# front hand reaching toward the nose, back arm low behind (user, 6 Oct 2026).
 SLIDE=[
- (0.00,[ .19,.33,.08],[ .82,.40,.40],[ .10,-.50,1],[-.05,.44,-.16],[ 1.0,.05,.45],1),
- (0.10,[ .19,.33,.08],[ .82,.40,.40],[ .10,-.50,1],[-.05,.44,-.16],[ 1.0,.05,.45],1),
+ (0.00,[ .33,.62,.08],[ .82,.37,.40],[ .10,-.50,1],[ .12,.62,-.15],[1.10,.08,.45],1),
+ (0.10,[ .33,.62,.08],[ .82,.37,.40],[ .10,-.50,1],[ .12,.62,-.15],[1.10,.08,.45],1),
 ]
 KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else REO
 def sample(t):
