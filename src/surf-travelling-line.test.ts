@@ -36,8 +36,10 @@ test('Skeleton Bay neutral takeoff settles into a rideable barrel line; rails re
   const entryLine=m.u;
   for(let i=0;i<180&&!m.reason;i++)stepDynamicRide(m,0,1/120,time+m.age,s,0,0,0,0,0,undefined,{stall:0,drive:0,armDrag:0});
   assert.equal(m.reason,'');assert.ok(Math.abs(m.u-entryLine)<.006,'coasting keeps the chosen face line even when the board slows');
-  stepDynamicRide(m,1,1/120,time+m.age,s,0,0,0,0,0,undefined,{stall:0,drive:0,armDrag:0});
-  assert.equal(m.barrelLine.strength,0,'deliberate rail immediately releases trim');
+  // In the tube the rail steers the trim line (it once let go, and the slow board slid onto the lip).
+  const line=m.barrelLine.u!;
+  for(let i=0;i<36&&!m.reason;i++)stepDynamicRide(m,1,1/120,time+m.age,s,0,0,0,0,0,undefined,{stall:0,drive:0,armDrag:0});
+  assert.equal(m.reason,'');assert.ok(m.barrelLine.strength>.9&&m.barrelLine.u!>line+.01,'the rail raises the trim line');
  }
 });
 test('Skeleton Bay has a thicker folded lip without closing its inner cavity',()=>{

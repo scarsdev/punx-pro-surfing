@@ -8,6 +8,7 @@ import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {startPaddleEntry,stepPaddleEntry} from './surf-takeoff';
 import {entryZone} from './surf-entry-zones';
 import {createSurfScoring} from './surf-scoring';
+import {TUBE_LINE_MIN} from './surf-barrel-line';
 
 function paddleIn(height=6,seed=1,hz=120,flow=false){
  const s={...ridingDefaults,height,profile:createBreakProfile('skeleton-bay',seed,undefined,0)};
@@ -83,14 +84,18 @@ test('Down chooses a deeper line, release sustains it, and Up exits and banks th
  assert.ok(f.m.barrel.distance<distance,'no recapture after the exit');
  f.score.finishRide();assert.ok(f.score.byKind.barrel>0);
 });
-test('holding Down still wipes out and cannot bank the tube; either rail releases line support',()=>{
+test('holding Down still wipes out and cannot bank the tube; either rail steers the held line',()=>{
  const held=paddleIn();stallIntoTube(held);
  for(let n=0;n<15*120&&!held.m.reason;n++)held.tick(1);
  assert.match(held.m.reason,/lip|foamball/);held.score.finishRide();assert.equal(held.score.byKind.barrel,0);
+ // In the tube the rail raises or lowers the line (surf-barrel-line.ts TUBE_LINE_RATE) rather than letting go.
  for(const rail of [-1,1]){
-  const f=paddleIn();stallIntoTube(f);coastCovered(f,2);const u=f.m.u;
-  for(let n=0;n<30&&!f.m.reason;n++)f.tick(0,0,rail);
-  assert.equal(f.m.barrelLine.strength,0);assert.ok(Math.abs(f.m.u-u)>.0001);
+  const f=paddleIn();stallIntoTube(f);coastCovered(f,2);const u=f.m.u,line=f.m.barrelLine.u!;
+  for(let n=0;n<60&&!f.m.reason;n++)f.tick(0,0,rail);
+  assert.equal(f.m.reason,'');assert.ok(f.m.barrelLine.strength>.9);
+  // (Skeleton's trim line sits low already: down takes it to the floor of the band.)
+  const target=rail<0?Math.max(TUBE_LINE_MIN,line-.01):line+.01;
+  assert.ok((f.m.barrelLine.u!-target)*rail>=-1e-9&&(f.m.u-u)*rail>.002,`rail ${rail}: line ${line} -> ${f.m.barrelLine.u}, u ${u} -> ${f.m.u}`);
  }
 });
 

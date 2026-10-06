@@ -4,7 +4,7 @@ import {createBreakProfile,breakPosition,breakPeelTime} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,type WaveSettings} from './wave';
 import {startV4Ride} from './surf-line-demo';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
-import {barrelEntryTime} from './surf-barrel-line';
+import {barrelEntryTime,TUBE_LINE_MIN,TUBE_LINE_MAX} from './surf-barrel-line';
 function fixture(id:'teahupoo'|'desert-point'|'jbay'='teahupoo',seed=2,start=0){
  const s={...ridingDefaults,profile:createBreakProfile(id,seed,undefined,start)};
  const origin=40/(s.waveSpeed/3.6)+29/s.speed,m=startV4Ride(origin,s),time=barrelEntryTime(origin,s);
@@ -86,4 +86,23 @@ test('offshore, other breaks, flat apron, backward riding and airborne states ge
 test('30, 60 and 120 Hz preserve entry timing and the same line',()=>{
  const runs=[30,60,120].map(hz=>{const f=fixture();advance(f,4,0,0,0,hz);return f.m;});
  for(const m of runs){assert.equal(m.reason,'');assert.ok(Math.abs(m.u-runs[2].u)<.002);assert.ok(Math.abs(m.barrel.distance-runs[2].barrel.distance)<.4);}
+});
+test('in the tube the rail moves the held line up or down the face instead of dropping the rider onto the lip',()=>{
+ // Snapper's tube runs at the peel's ~4 m/s: too slow for the rail to climb, so releasing the line let
+ // gravity take every steering rider down the face onto the landing lip. Pigdog (hand drag) and frontside.
+ const s={...ridingDefaults,height:4,profile:createBreakProfile('snapper',1)},x=breakPosition(s.profile,.15);
+ const start=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x+5,s.speed);
+ const ride=(rail:number,pigdog:boolean,drive=0,hz=60,seconds=2.5)=>{
+  const m=startDynamicRide(start,s);Object.assign(m,{x,u:.195,heading:0,course:0,velocityAlong:4.3,velocityAcross:0,pigdog});
+  for(let n=0;n<seconds*hz&&!m.reason&&!m.barrel.completed;n++)stepDynamicRide(m,rail,1/hz,start+n/hz,s,0,0,0,pigdog?1:0,0,undefined,{stall:0,drive,armDrag:0,handContact:1});
+  return m;
+ };
+ const held=ride(0,true),down=ride(-1,true),up=ride(1,true);
+ for(const m of [held,down,up]){assert.equal(m.reason,'');assert.ok(m.barrel.inside);}
+ assert.ok(Math.abs(held.u-.195)<.002,'hands off holds the line');
+ assert.ok(down.u<.175&&down.u>=TUBE_LINE_MIN-.002,`rail down lowers it: ${down.u}`);
+ assert.ok(up.u>.23&&up.u<=TUBE_LINE_MAX+.002,`rail up raises it: ${up.u}`);
+ for(const hz of [30,120])assert.ok(Math.abs(ride(-1,true,0,hz).u-down.u)<.004,`${hz} Hz`);
+ // Steering with drive carries the rider out of the tube, either stance.
+ for(const pigdog of [true,false])for(const rail of [-1,1]){const m=ride(rail,pigdog,1,60,4);assert.equal(m.reason,'');assert.equal(m.barrel.completed,1,`${pigdog} ${rail}`);}
 });
