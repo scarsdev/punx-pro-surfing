@@ -2,7 +2,7 @@
  * A folded cross-section, not a heightfield or a fluid simulation.
  * The same evaluator drives geometry and any future surface queries.
  */
-import {breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
+import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
@@ -89,6 +89,9 @@ function localSection(s:WaveSettings,x:number){
  if(fat>0){const v=value.shape;v.hollow*=1-FAT_SECTION.hollow*fat;v.steepness*=1-FAT_SECTION.steepness*fat;v.incomingSteepness*=1-FAT_SECTION.steepness*.6*fat;v.throw*=1-FAT_SECTION.throw*fat;}
  const change=section.peelChange??1;
  if(change!==1){const v=value.shape,k=peelThrowScale(change);v.throw*=k;v.thickness*=peelThicknessScale(change);if(k<1)v.tubeWidth=k;}
+ // A closeout section (break-profile.ts CLOSEOUTS) dumps a thick, short lip.
+ const close=section.closeout??0;
+ if(close>0){const v=value.shape;v.throw*=1+(CLOSEOUTS.throw-1)*close;v.thickness*=1+(CLOSEOUTS.thickness-1)*close;}
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */

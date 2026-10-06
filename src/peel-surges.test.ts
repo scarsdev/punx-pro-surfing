@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
+import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
 import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 
@@ -51,7 +51,9 @@ test('the lip races off and hangs back, at least two to one through a barrel, ne
    const x=breakPeelPosition(p,t,speed),rate=(x-last)/.1;
    assert.ok(rate>0,'the peel never runs backwards');
    // Speeding up from a slow stretch into the fastest one takes about a second, never a step.
-   if(Number.isFinite(lastRate))assert.ok(Math.abs(rate-lastRate)<1.5,`${id} v${v}: the peel speed eases (${lastRate.toFixed(2)} → ${rate.toFixed(2)} m/s at ${t.toFixed(1)} s)`);
+   // (Skeleton Bay's closeout sections shut down near-instantly by design: closeouts.test.ts.)
+   const closing=closeoutAt(p,breakProgress(p,x+20))>0||closeoutAt(p,breakProgress(p,last-20))>0;
+   if(Number.isFinite(lastRate)&&!closing)assert.ok(Math.abs(rate-lastRate)<1.5,`${id} v${v}: the peel speed eases (${lastRate.toFixed(2)} → ${rate.toFixed(2)} m/s at ${t.toFixed(1)} s)`);
    if(x>breakPosition(p,.15)){fast=Math.max(fast,rate);slow=Math.min(slow,rate);}
    last=x;lastRate=rate;if(x>breakPosition(p,.85))break;
   }
@@ -114,7 +116,8 @@ test('the lip throws longer and thinner where the peel races; where it slows the
     const x=breakPosition(p,(r.start+r.end)/2),change=sampleBreak(p,(r.start+r.end)/2).peelChange??1;
     const with_=lip(x);setBreakVariant(p,0);const authored=lip(x);setBreakVariant(p,v);
     // (A fat section shapes its own softer, narrower throw.)
-    if(with_.curl<.9||waveMoodAt(p,r.start).fat>0||waveMoodAt(p,(r.start+r.end)/2).fat>0||waveMoodAt(p,r.end).fat>0)continue;
+    // (A closeout section dumps its own thick, short lip.)
+    if(with_.curl<.9||[r.start,(r.start+r.end)/2,r.end].some(q=>waveMoodAt(p,q).fat>0||closeoutAt(p,q)>0||closeoutAt(p,q+10/p.length)>0||closeoutAt(p,q-10/p.length)>0))continue;
     if(change>1.2){racing++;assert.ok(with_.reach>authored.reach*1.08&&with_.th<authored.th*.92,`${id} v${v}: a racing lip throws further and thinner (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m, ${authored.th.toFixed(2)}→${with_.th.toFixed(2)} m)`);}
     if(change<.92){slowing++;assert.ok(with_.reach<authored.reach*.93,`${id} v${v}: a slowing lip throws shorter (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m)`);
      assert.ok(with_.reach-with_.floor>=Math.min(.3,authored.reach-authored.floor),`${id} v${v}: the narrowed lip still lands in front of the face (${(with_.reach-with_.floor).toFixed(2)} m)`);}

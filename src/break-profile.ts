@@ -10,6 +10,7 @@ export interface BreakProfile {readonly id:BreakId;readonly seed:number;readonly
 export interface BreakSection {pace:number;height:number;wall:number;steepness:number;projection:number;hollow:number;pitch:number;box:number;label:string;
  /** 0-1: inside a fat section (less hollow, less vertical, tighter barrel). */fat?:number;
  /** 0-1: inside a racing section (the peel runs away). */race?:number;
+ /** 0-1: inside a closeout section (closeoutSections: the wave shuts down). */closeout?:number;
  /** Peel surge applied here (pace multiplier, 1 = none; see peelSurges). */surge?:number;
  /** This wave's peel speed against the authored one here, from racing sections and surges (a fat section's slowdown
   * is left out: it shapes its own softer throw); 1 = as authored. */peelChange?:number}
@@ -72,7 +73,7 @@ const sectionLayouts=new WeakMap<BreakProfile,SectionLayout>();
  * session (its variant) rolls its own racing and fat sections on top of the
  * break's authored ones, then returns to the break's normal shape between them.
  * Without a variant (tests, tools) the break is exactly as authored. */
-export type WaveMoodKind='race'|'fat';
+export type WaveMoodKind='race'|'fat'|'closeout';
 export interface WaveMood {kind:WaveMoodKind;start:number;end:number}
 /** Tuning shared by every break until location-specific tables replace it. */
 export const WAVE_MOODS={
@@ -98,7 +99,7 @@ let moodOverride:WaveMood[]|undefined;
 export function setWaveMoodOverride(moods:WaveMood[]|undefined){moodOverride=moods;overrideVersion++;}
 let overrideVersion=0;const travelVersion=new WeakMap<BreakProfile,number>();
 export function parseWaveMoods(text:string):WaveMood[]{
- return text.split(',').map(t=>/^(race|fat):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
+ return text.split(',').map(t=>/^(race|fat|closeout):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
 }
 export function waveMoods(p:BreakProfile):readonly WaveMood[]{
  if(moodOverride)return moodOverride;
@@ -123,7 +124,7 @@ export function waveMoodAt(p:BreakProfile,q:number){
  let race=0,fat=0;const edge=8/p.length;
  for(const m of waveMoods(p)){
   const w=smooth(m.start-edge,m.start+edge,q)*(1-smooth(m.end-edge,m.end+edge,q));
-  if(m.kind==='race')race=Math.max(race,w);else fat=Math.max(fat,w);
+  if(m.kind==='race')race=Math.max(race,w);else if(m.kind==='fat')fat=Math.max(fat,w);
  }
  return {race,fat};
 }
@@ -189,6 +190,60 @@ export function peelSurgeAt(p:BreakProfile,q:number){
  if(q<s.start+ease*.5)return previous+(s.pace-previous)*smooth(s.start-ease*.5,s.start+ease*.5,q);
  if(q>s.end-ease*.5)return s.pace+(next-s.pace)*smooth(s.end-ease*.5,s.end+ease*.5,q);
  return s.pace;
+}
+/** Closeout sections (user, 6 Oct 2026: "make Skeleton Bay harder with
+ * occasional closeout sections"). Where the sandbank shuts down, a stretch of
+ * the wave stands up as one tall vertical wall and its lip comes down along
+ * the whole stretch almost at once: the peel runs through it in about a
+ * second. A rider still in the tube when it arrives is swallowed by the
+ * foamball; one who reads the wall standing up ahead kicks out, straightens
+ * or hits it. The sandbank reforms beyond it and the wave peels on. */
+export const CLOSEOUTS={
+ /** Breaks that roll them, per wave (a review override can put one anywhere). */
+ breaks:['skeleton-bay'] as readonly BreakId[],
+ /** Chance a wave has a closeout, and then a second one. */
+ chance:.6,second:.3,
+ /** Length (m), the ride window it falls in (break progress) and the clear
+  * gap kept before a second one (m). */
+ length:[25,45] as const,window:[.25,.88] as const,gap:120,
+ /** Peel pace through it (x the wave's own) and the metres it takes to shut down. */
+ pace:4,ease:8,
+ /** The shut-down wall: taller, fully vertical, a thick short dumping lip. */
+ height:1.12,throw:.8,thickness:1.5,
+ /** How far ahead of the peel (m) the rider is warned. */
+ warn:45,
+};
+const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
+/** This wave's closeout sections (break progress, in order). None without a variant. */
+export function closeoutSections(p:BreakProfile):readonly {start:number;end:number}[]{
+ if(moodOverride)return moodOverride.filter(m=>m.kind==='closeout');
+ const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
+ const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
+ const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];
+ const [w0,w1]=CLOSEOUTS.window;
+ const roll=()=>{const len=(CLOSEOUTS.length[0]+rng()*(CLOSEOUTS.length[1]-CLOSEOUTS.length[0]))/p.length;const start=w0+rng()*Math.max(0,w1-w0-len);return {start,end:start+len};};
+ if(rng()<CLOSEOUTS.chance){
+  sections.push(roll());
+  if(rng()<CLOSEOUTS.second)for(let tries=0;tries<20;tries++){
+   const c=roll(),gap=CLOSEOUTS.gap/p.length;
+   if(c.start<sections[0].end+gap&&c.end>sections[0].start-gap)continue;
+   sections.push(c);break;
+  }
+ }
+ sections.sort((a,b)=>a.start-b.start);
+ closeoutCache.set(p,{variant,sections});return sections;
+}
+/** 0-1 closeout at a progress: it shuts down over CLOSEOUTS.ease metres at its start. */
+export function closeoutAt(p:BreakProfile,q:number){
+ let w=0;const ease=CLOSEOUTS.ease/p.length;
+ for(const c of closeoutSections(p))w=Math.max(w,smooth(c.start-ease,c.start,q)*(1-smooth(c.end,c.end+ease,q)));
+ return w;
+}
+/** Metres from x down the line to the next closeout section starting ahead (Infinity if none). */
+export function closeoutAhead(p:BreakProfile,x:number){
+ const q=breakProgress(p,x);let best=Infinity;
+ for(const c of closeoutSections(p))if(c.end>q)best=Math.min(best,Math.max(0,(c.start-q)*p.length));
+ return best;
 }
 /** Stretches where the lip runs away (break progress, in order): this wave's
  * racing sections and its fastest peel surges. Their lip glistens ahead. */
@@ -305,6 +360,14 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }
  const change=s.pace/authored/(1-WAVE_MOODS.fatPace*mood.fat);
  if(Math.abs(change-1)>1e-9)s.peelChange=change;
+ // A closeout shuts the wave down through its stretch: after the surges'
+ // soft bounds and outside peelChange (it shapes its own thick, dumping lip).
+ const close=closeoutAt(p,q);
+ if(close>0){
+  s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;s.height*=mix(1,CLOSEOUTS.height,close);
+  s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
+  if(close>.5)s.label='Closeout section · the sandbank shuts down — kick out or straighten';
+ }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
  s.height*=1-.72*smooth(1,1.1,q);

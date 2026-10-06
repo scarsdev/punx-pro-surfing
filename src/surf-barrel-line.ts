@@ -1,4 +1,4 @@
-import {breakPeelTime,breakProgress,sampleBreak} from './break-profile';
+import {CLOSEOUTS,breakPeelTime,breakProgress,sampleBreak} from './break-profile';
 import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -86,7 +86,9 @@ export function stepBarrelTrim(m:DynamicRide,dt:number,time:number,s:WaveSetting
  const weight=m.barrelLine.strength*(1-smooth(.08,.35,Math.abs(rail)));
  const peel=peelPosition(waveLifecycle(time,s).peelTime,s);
  const rate=(peelPosition(waveLifecycle(time+.04,s).peelTime,s)-peel)/.04;
- const glide=rate/(sampleBreak(s.profile,breakProgress(s.profile,peel)).surge??1);
+ // (A closeout shutting down at the peel is no speed to carry the rider at either.)
+ const section=sampleBreak(s.profile,breakProgress(s.profile,peel));
+ const glide=rate/((section.surge??1)*(1+(CLOSEOUTS.pace-1)*(section.closeout??0)));
  const crossX=(acrossX-tx/faceScale)*m.velocityAcross;
  const targetAlong=clamp((glide-crossX)/Math.max(.4,alongX),0,24);
  const acceleration=clamp((targetAlong-alongBefore)*4,-6,8);
