@@ -15,6 +15,10 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  cloudbreak:{knots:24,along:.95,onshore:-.3},
  // Oahu's north-east trades: side-offshore on the North Shore, down the line of Sunset's right.
  sunset:{knots:24,along:.9,onshore:-.4},
+ // Java's south-east trades in the dry season: offshore at G-Land, a little down the line of the left.
+ 'g-land':{knots:24,along:.5,onshore:-.87},
+ // The Mentawais' south-east trades: side-offshore at Macaronis, down the line of the left.
+ macaronis:{knots:24,along:.6,onshore:-.8},
 };
 const KNOT=1852/3600;
 

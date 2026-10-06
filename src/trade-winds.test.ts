@@ -4,10 +4,10 @@ import {TRADE_WINDS,seaWind} from './trade-winds';
 import {BREAK_IDS} from './break-profile';
 import {nagiParametersForWind,nagiWhitecapGain} from './nagi-ocean-spectrum';
 
-test('Temae, Cloudbreak and Sunset run a trade-wind sea whatever the wind at the wave; other breaks keep their own',()=>{
+test('Temae, Cloudbreak, Sunset, G-Land and Macaronis run a trade-wind sea whatever the wind at the wave; other breaks keep their own',()=>{
  const knots=(w:readonly [number,number])=>Math.hypot(w[0],w[1])*3600/1852;
- assert.deepEqual(Object.keys(TRADE_WINDS).sort(),['cloudbreak','sunset','temae']);
- for(const id of ['temae','cloudbreak','sunset'] as const)for(const local of [[0,0],[1.5,0],[0,-1.5],[0,5.14]] as const){
+ assert.deepEqual(Object.keys(TRADE_WINDS).sort(),['cloudbreak','g-land','macaronis','sunset','temae']);
+ for(const id of ['temae','cloudbreak','sunset','g-land','macaronis'] as const)for(const local of [[0,0],[1.5,0],[0,-1.5],[0,5.14]] as const){
   const sea=seaWind(id,local);
   assert.equal(sea.trade,1);
   assert.ok(Math.abs(knots(sea.wind)-TRADE_WINDS[id]!.knots)<1e-9,`${id}: the trades raise the sea behind the reef`);
