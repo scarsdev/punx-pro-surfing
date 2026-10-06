@@ -1632,7 +1632,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * seconds to hold the push (0: just the flick). */
  /** Out on the face going along the line, press Circle: a cutback (dev). */
  cutback(fromFoam?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=.25,v=Math.max(11,m.speed);
-  // Optionally this far (m) down the line from the breaking part, so the rebound has foam to hit.
+  // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
   Object.assign(m,{u:.222,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devCutback=true;return true;},

@@ -64,8 +64,8 @@ export function scoreTailFlair(f:TailFlairState):TrickScore{
    detail:`${(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='release')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:f.release===false?`${f.backside?'Backside':'Frontside'} re-entry`:(f.extra??0)>.3?'Frontside snap to tail release':'Frontside snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
    detail:`${f.release===false?'Hit the lip, straight back down':(f.extra??0)>.3?'Tail released past 180':'Snapped off the top'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
- if(f.mode==='cutback')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} ${f.rebound?'roundhouse cutback':'cutback'}`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
-   detail:`${f.rebound?'Rebounded off the foam':'Carved back to the curl'} · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
+ if(f.mode==='cutback')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} cutback`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`Carved back to the curl · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
    detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){

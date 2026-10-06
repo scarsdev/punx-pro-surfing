@@ -94,6 +94,15 @@ export function waveDrive(vForward:number,vSide:number,uphill:number,slope:numbe
 /** Seconds after touching down from an air during which turns bite harder. */
 export const LANDING_SNAP_SECONDS=1.1;
 const landingWindow=new WeakMap<object,number>();
+/** Out of a cutback, handed back in the pocket pointing at the curl, the turn
+ * back down the line bites as hard as the bottom turn out of an air (the same
+ * fading window), so the redirect is quick and tight, the rider's own. */
+const redirectArmed=new WeakMap<object,number>();
+export function armCutbackRedirect(m:DynamicRide){
+ const f=m.tailFlair;
+ if(f.mode!=='cutback'||f.phase!=='landed'||redirectArmed.get(m)===f.id)return false;
+ redirectArmed.set(m,f.id);landingWindow.set(m,LANDING_SNAP_SECONDS);return true;
+}
 /** 0-1 landing-snap strength: full while the landing settles, fading to 0
  * LANDING_SNAP_SECONDS after it (only for rides that just landed an air). */
 export function landingSnap(m:{aerial:{phase:string}},dt:number){
@@ -109,6 +118,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
+ armCutbackRedirect(m);
  const local=localWaveSettings(s,m.x);
  const grounded=m.aerial.phase==='grounded';
  if(!grounded){m.barrelLine.strength=0;m.barrelLine.u=null;resetLipCarve(m.lipCarve);}
@@ -334,8 +344,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(lipApproach&&m.triangle){
   if(m.backside?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
  }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
- // A Circle press out on the face going along the line: a roundhouse cutback
- // back to the curl (surf-cutback.ts).
+ // A Circle press out on the face going along the line: a cutback round to
+ // pointing back at the curl (surf-cutback.ts).
  if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&cutbackEligible(m,time,s)&&startCutbackMove(m,time,s)){m.circleBuffer=0;return;}
  if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
   &&rail>REO_RAIL&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}

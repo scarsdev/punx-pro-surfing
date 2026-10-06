@@ -25,8 +25,8 @@ export interface TailFlairState {
   * slide the hang in the lip, reentry the drop.
   * 'release': the frontside snap to tail release (surf-frontside-snap.ts):
   * pivot is the snap, slide the released tail, reentry the fins biting.
-  * 'cutback': a roundhouse cutback, frontside or backside (surf-cutback.ts):
-  * pivot is the arc, slide the drive at the foam, reentry the rebound. */
+  * 'cutback': a cutback, frontside or backside (surf-cutback.ts): pivot is
+  * the arc round to pointing back at the curl, slide the drive back toward it. */
  mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback';yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
@@ -38,11 +38,11 @@ export interface TailFlairState {
   * snap (0-1); the crest height it is thrown at (u); the climb's speed into it (m/s). */
  pushMax?:number;peakU?:number;startSpeed?:number;
  /** Snap to tail release: the face heights (u) it falls to, hung, dropping and
-  * riding out. Cutback: the arc's bottom, the drive, up the foam. */
+  * riding out. Cutback: where the arc comes round, where the drive sinks to (the third unused). */
  pathU?:[number,number,number];
- /** Cutback: rebounding off the whitewater (rather than riding out pointing
-  * back); ridden backside (toes on the rail) rather than frontside. */
- rebound?:boolean;backside?:boolean;
+ /** Cutback: how far (m) the drive back toward the curl has left to run;
+  * ridden backside (toes on the rail) rather than frontside. */
+ driveLeft?:number;backside?:boolean;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
@@ -197,8 +197,8 @@ export function startFrontsideSnapRelease(m:DynamicRide,release=true){
  if(!startSnapRelease(m,createTailFlair(),release))return false;
  m.tailFlair.backside=!!m.backside;return true;
 }
-/** Cutback: out on the face going along the line, steering hard into the top
- * turn, a roundhouse back to the curl (surf-cutback.ts). */
+/** Cutback: out on the face going along the line, a carve round to pointing
+ * back at the curl (surf-cutback.ts). */
 export function startCutbackMove(m:DynamicRide,time:number,s:WaveSettings){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
  return startCutback(m,createTailFlair(),time,s);
