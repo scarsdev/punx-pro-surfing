@@ -39,18 +39,20 @@ REO=[
  (0.00,[-.01,.54,.05],[ .20,.90,.28],[ .15, .00,1],[-.35,.40,.45],[ .45,.78,.42],0),
  (0.12,[ .05,.43,.06],[ .45,.72,.42],[-.30,-.15,1],[-.42,.78,-.02],[ .62,.30,.60],.45),
  (0.28,[ .20,.48,.07],[ .68,.50,.42],[-.15,-.30,1],[-.10,.58,-.12],[ .90,.12,.50],.8),
- (0.40,[ .30,.58,.08],[ .78,.40,.40],[ .08,-.48,1],[ .08,.60,-.15],[1.05,.08,.45],1),
+ (0.40,[ .42,.40,.08],[ .86,.10,.30],[ .10,-.50,1],[ .00,.50,-.18],[1.05,.06,.42],1),
  (0.62,[ .08,.36,.06],[ .52,.64,.40],[ .20,-.35,1],[-.20,.42,.30],[ .75,.22,.50],.3),
  (0.85,[-.02,.56,.05],[ .12,.92,.30],[ .15,-.10,1],[-.45,.55,.35],[ .60,.60,.40],0),
 ]
-# Hung in the lip through the fin release, until the hang lets go: the hips
-# up a little and right over the front foot, so the back leg runs near
-# straight to the tail (knee ~155 deg) while the front knee folds deep (~75
-# deg); the chest folded right over the front knee and the nose, head low,
-# front hand reaching toward the nose, back arm low behind (user, 6 Oct 2026).
+# Hung in the lip through the fin release, until the hang lets go (user, 6
+# Oct 2026): the back leg dead straight to the tail (knee ~175 deg) and the
+# front leg fully folded (~50 deg, the knee tucked out to the toe side, clear
+# of the chest), the hips low just ahead of the front foot (the only way both
+# fit the fixed stance), the torso pitched down along the board so his face
+# almost touches the deck at the nose; front hand on the rail by the nose,
+# back arm low behind.
 SLIDE=[
- (0.00,[ .33,.62,.08],[ .82,.37,.40],[ .10,-.50,1],[ .12,.62,-.15],[1.10,.08,.45],1),
- (0.10,[ .33,.62,.08],[ .82,.37,.40],[ .10,-.50,1],[ .12,.62,-.15],[1.10,.08,.45],1),
+ (0.00,[ .56,.32,.05],[ .90,-.30,-.06],[ .10,-.60,1],[ .20,.36,-.25],[1.00,.04,.38],1),
+ (0.10,[ .56,.32,.05],[ .90,-.30,-.06],[ .10,-.60,1],[ .20,.36,-.25],[1.00,.04,.38],1),
 ]
 KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else REO
 def sample(t):
@@ -66,18 +68,34 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
 surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
+# Which way the shoulders lie. Pitched right down along the board the old
+# fixed check flipped them mid-move (an arm whipped 58 deg in a frame), so
+# each frame keeps the side of the one before; the held hang pose starts from
+# the reo's own side at the end of the hit (0.40 s), so the two blend.
+def side_of(keys_t,prev):
+ _,tor,face,*_r=keys_t;up=n(tor);fc=n(face-up*np.dot(face,up));side=n(np.cross(up,fc))
+ if prev is None:
+  if np.dot(side,n([1,0,.6]))<0:side=-side
+ elif np.dot(side,prev)<0:side=-side
+ return side
+prev_side=None
+if KEYS is SLIDE:
+ _keys=KEYS;KEYS=REO
+ for f in range(int(round(.40*FPS))+1):prev_side=side_of(sample(f/FPS),prev_side)
+ KEYS=_keys
 for f in range(T):
  t=f/FPS;pel,tor,face,hb,hf,push=sample(t);push=float(push);up=n(tor);fc=n(face-up*np.dot(face,up))
- side=n(np.cross(up,fc))
- if np.dot(side,n([1,0,.6]))<0:side=-side
+ side=prev_side=side_of((pel,tor,face),prev_side)
  hx=n(np.array([1,0,0])-up*up[0]*.5);lhip,rhip=pel+hx*.10,pel-hx*.10
  sp1,sp2,sp3=pel+up*.12,pel+up*.25,pel+up*.38;neck=pel+up*.52
- head=neck+up*.10
+ # Pitched below level along the board, the head drops toward the deck: the
+ # face almost touching it at the nose in the hang.
+ head=neck+n(up*(1-.6*min(1,max(0,-up[1])/.3))+np.array([0,-1,0])*.6*min(1,max(0,-up[1])/.3))*.10
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
  # Front knee folds over the toes; the back knee drives in and, pushing the
  # tail, opens out behind.
- lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
+ lknee,lank=two_bone(lhip,lank,THIGH,SHIN,n(np.array([.15,0,1])*(1-push)+np.array([.1,.5,1])*push))
  rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  lpole=n(-WATER_N*.5+np.array([.3,0,.6]))   # front elbow out over the toe rail
