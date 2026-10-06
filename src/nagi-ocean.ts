@@ -21,6 +21,11 @@ export function createNagiOceanUniforms(){
   noWind:{value:new T.Vector2(0,1)},noWindSpeed:{value:7},
   /** Whitecap strength for the local wind (nagiWhitecapGain). */
   noWhitecaps:{value:0},
+  /** 1 where a trade-wind sea runs offshore (trade-winds.ts): more whitecaps, and the rough sea's
+   * darker, bluer reflection. */
+  noTrade:{value:0},
+  /** Share of the open sea's chop inside the surf zone (1, or less where a trade sea runs outside it). */
+  noInside:{value:1},
   /** World z of the surf sheet's seaward edge: the long swell builds offshore of it (as ooBoundary). */
   noBoundary:{value:-100}};
 }

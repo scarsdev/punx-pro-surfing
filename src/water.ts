@@ -431,6 +431,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float pathWide=pow(sunAlign,22.),pathCore=pow(sunAlign,60.);
     float chop=noise(waterWorld.xz*vec2(6.1,8.3)+vec2(waveTime*1.4,-waveTime*1.9))*noise(waterWorld.xz*vec2(13.7,10.9)-waveTime*1.6);
     float sparkle=smoothstep(.34,.6,chop);
+    // Only far out toward the sun: on the wave and the water near the camera the flecks made the wave busy.
+    sparkle*=min(mix(.12,1.,smoothstep(60.,220.,length(cameraPosition-waterWorld))),1.-.88*smoothstep(.3,.7,vFlow.z));
     // Artistic, as in Kelly's: the glitter column under the sun continues on
     // up the wave face toward the camera, whichever way the face is tilted.
     vec2 viewXZ=normalize(-toEye.xz+vec2(1e-5,0.)),sunXZ=normalize(skySun.xz+vec2(1e-5,0.));

@@ -1,5 +1,8 @@
 import type {IUniform,Material} from 'three';
 import {NAGI_FOAM_MEAN,NAGI_LAYER_SWELL,type NagiOceanUniforms} from './nagi-ocean';
+/** How much more a trade-wind sea's whitecap events stand out from the average (scales the history's
+ * departure from its mean by 1 + this). */
+export const NAGI_TRADE_CAPS=9;
 import {reefOpticsDeclarations} from './reef-optics';
 
 /** Water model D on the game's water materials: NAGI ocean study's open-ocean
@@ -15,18 +18,23 @@ import {reefOpticsDeclarations} from './reef-optics';
  * cascades and, on the sea only, the whitecap history: at 16 a shadow map
  * stopped the water compiling, which left bare seabed (Skeleton Bay's pale
  * sand). Its code is compiled only while D is chosen (createNagiPrograms). */
-const declarations=`uniform highp sampler2DArray noCascades;uniform sampler2D noFoam;uniform float noEnabled,noBoundary,noFoamReady,noWindSpeed,noWhitecaps;uniform vec2 noWind,noFoamAnchor;
+const declarations=`uniform highp sampler2DArray noCascades;uniform sampler2D noFoam;uniform float noEnabled,noBoundary,noFoamReady,noWindSpeed,noWhitecaps,noTrade,noInside;uniform vec2 noWind,noFoamAnchor;
 varying vec2 noRest;varying float noSwell,noHeight;
 `;
 // x: the long swell (geometry, its normals and whitecaps): deep open water
 // offshore of the surf sheet, as the distant-ocean trial (ooMask). y: the
-// short chop, everywhere, a little calmer over the shallows. Pools: none.
+// short chop, everywhere, a little calmer over the shallows. z: off the reef,
+// in the deep water the wave stands up out of (a trade-wind sea's own: the
+// surf sheet's edge, noBoundary, is one line along the whole crest, far out
+// beside the rider where the reef curves). Pools: none.
 const mask=`
-vec2 noMask(vec2 p){
+vec3 noMask(vec2 p){
  vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
  float bed=mix(-40.,texture2D(reefMap,clamp(uv,0.,1.)).a*56.-40.,reefInside(uv)*reefShape.x);
  float open=noEnabled*(1.-step(.5,reefBottom.y));
- return open*vec2(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed)));
+ // (On the reef and inside it, against a trade sea outside, only the local wind's share of the chop.)
+ float offReef=smoothstep(4.,12.,-bed);
+ return open*vec3(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed))*mix(noInside,1.,offReef),offReef);
 }`;
 // NAGI's filtered field lookup (the long cascade's motion, on the sea only):
 // bicubic when the texel is larger than the pixel, mip-filtered otherwise.
@@ -97,11 +105,14 @@ float noLace(vec2 uv,float footprint,float wall){
 // grey camouflage); past the history's window, and on a wave sheet's flat
 // water (texture budget), that average. Scaled by the local wind, cut into
 // lace; plus old foam streaks once the wind is up.
+const float TRADE_CAPS=${NAGI_TRADE_CAPS.toFixed(2)};
 const float NO_FOAM_MEAN=${NAGI_FOAM_MEAN.toFixed(2)};
-float noWhitecapCover(vec2 rest){
+float noWhitecapCover(vec2 rest,float boost){
  vec2 crossWind=vec2(-noWind.y,noWind.x);
  ${displace?`vec2 window=1.-smoothstep(vec2(152.),vec2(200.),abs(rest-noFoamAnchor));
  float history=mix(NO_FOAM_MEAN,texture2D(noFoam,clamp((rest-noFoamAnchor)/400.+.5,.001,.999)).r,window.x*window.y*noFoamReady)*noWhitecaps;`:`float history=NO_FOAM_MEAN*noWhitecaps;`}
+ // (A boost sharpens the events, not the average: far off, past the history's window, it stays put.)
+ float mean=NO_FOAM_MEAN*noWhitecaps;history=mean+(history-mean)*boost;
  float breaking=0.;
  if(history>.05){
   vec2 uv=(noWind*dot(rest,noWind)*.53+crossWind*dot(rest,crossWind))/9.1*20.93;float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
@@ -140,7 +151,8 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
   ${displace?`if(noEnabled>.5){
    // 10 m mesh spacing: the long cascade's waves above ~20 m are geometry,
    // the rest are normals. Fade before the sparse horizon rows.
-   noSwell=noMask(waterWorld.xz).x*(1.-smoothstep(650.,950.,max(abs(position.x),abs(position.z))));
+   // (A trade-wind sea runs right in behind the surf, over the reef's outer slope too.)
+   vec3 noMv=noMask(waterWorld.xz);noSwell=max(noMv.x,noTrade*noMv.z)*(1.-smoothstep(650.,950.,max(abs(position.x),abs(position.z))));
    if(noSwell>.001){vec4 a=noSwellAt(waterWorld.xz/1024.+.5,1024.,10.);vec3 d=vec3(a.y,a.x,a.z)*noSwell;transformed+=d;waterWorld+=d;noHeight=d.y;}
   }`:''}
   ${project}`);
@@ -151,12 +163,23 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
   if(noEnabled>.5){
    // Flat water only: the folded wave face keeps C's unwrapped ripples.
    float noFlat=1.-smoothstep(.05,.6,vFlow.z);
-   vec2 noM=noMask(noRest);
+   vec3 noM=noMask(noRest);
    float noW=noM.y*noFlat;
+   // A trade-wind sea's rough reflection (cwSeaRough): on the open water and on the flat water either side
+   // of each wave sheet, so the two match; not the wave's own face.
+   float noSheetFlat=clamp(1.-smoothstep(.06,.12,vFlow.y)+smoothstep(.72,.82,vFlow.y),0.,1.);
+   float noTradeHere=noTrade*noM.z;
+   cwSeaRough=noTradeHere*mix(1.,noSheetFlat,smoothstep(.05,.3,vFlow.z));
    if(noW>.001){
     vec4 noS=noSurface(noRest,max(length(dFdx(noRest)),length(dFdy(noRest))),noSwell);
     cwMicro=mix(cwMicro,noS.xyz,noW);
-    foam=max(foam,noWhitecapCover(noRest)*noW*mix(.25,1.,noM.x));
+    // A trade-wind sea offshore caps white far more often than the measured average (TRADE_CAPS), and
+    // its caps are distinct and bright, not a veil of faint foam.
+    float noCap=noWhitecapCover(noRest,1.+TRADE_CAPS*noTradeHere);
+    // (Only on the sea, which has the whitecap history: on a wave sheet's flat water, which has only its
+    // average, sharpening it would turn the faint lace into a white net.)
+    ${displace?'noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);':''}
+    foam=max(foam,noCap*noW*mix(.25,1.,max(noM.x,noTradeHere)));
     noCrest=smoothstep(-.30,.85,noHeight)*noW;
    }
   }

@@ -49,6 +49,7 @@ import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createLineupWaves} from './lineup-waves';
+import {seaWind} from './trade-winds';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -723,7 +724,7 @@ const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms,nagiWater)
 breakEnvironment.bind(hiddenVisual.water.reef);
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.trail]);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial,.4);
@@ -2604,8 +2605,9 @@ function updateWave(updateRider=true){
  const reefText=reefControls.querySelector('#reef-description')!;if(reefText.textContent!==reefDescription)reefText.textContent=reefDescription;
 
  const updateStart=performance.now();
- const wind=weatherWind(weatherSelection,handedness);
- openOceanWind.set(wind[0]*handedness,wind[1]);
+ const wind=weatherWind(weatherSelection,handedness),sea=seaWind(settings.profile?.id,wind);
+ // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
+ openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;
  surferLab.wind=wind;
  const v5=surfaceStyle.value===3,enhancedWhitewater=enhancedWhitewaterForStyle(surfaceStyle.value),gust=v5?visualWindGust(time):1;
  const visualWind:readonly [number,number]=v5?[wind[0]*gust,wind[1]*gust]:wind;

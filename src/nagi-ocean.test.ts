@@ -122,8 +122,8 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  assert.deepEqual([...sampled(b.fragmentShader)].sort(),['noCascades','noFoam'],'the sea adds two, and drops the trial while D runs');
  for(const s of [a,b]){
   assert.ok(!s.fragmentShader.includes('const float PI='),'avoid Three shader macro collisions');
-  assert.ok(s.fragmentShader.indexOf('vec2 noMask(')>s.fragmentShader.indexOf('vec2 reefUV('),'reef helpers precede the mask');
-  assert.ok(s.vertexShader.indexOf('vec2 noMask(')>s.vertexShader.indexOf('vec2 reefUV('));
+  assert.ok(s.fragmentShader.indexOf('vec3 noMask(')>s.fragmentShader.indexOf('vec2 reefUV('),'reef helpers precede the mask');
+  assert.ok(s.vertexShader.indexOf('vec3 noMask(')>s.vertexShader.indexOf('vec2 reefUV('));
   assert.equal(s.vertexShader.split('uniform sampler2D reefMap;').length,2,'reef uniforms declared once');
   assert.equal(s.uniforms.noEnabled,no.noEnabled);
  }

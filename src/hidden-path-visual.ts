@@ -7,7 +7,6 @@ import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
 import {updateWaveSurfaceDistance} from './wave-surface-distance';
-import {createHiddenFoamTrail} from './hidden-foam-trail';
 import {HIDDEN_ENTRY_RADIUS,type HiddenPath} from './surf-hidden-path';
 import {deformLipSurface,refineLipSampleX,type LipDeformationImpact} from './surf-lip-deformation';
 import {computeVertexNormalsFast} from './fast-normals';
@@ -65,7 +64,6 @@ export function createHiddenPathVisual(lighting:ReturnType<typeof createLighting
  g.setAttribute('surfaceDistance',new THREE.BufferAttribute(surfaceDistance,1));
  g.setAttribute('foamWeight',new THREE.BufferAttribute(foamWeights,1));g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3));
  const mesh=new THREE.Mesh(g,water.material);mesh.frustumCulled=false;root.add(mesh);
- const trail=createHiddenFoamTrail(lighting);root.add(trail.root);
  // Three chevrons lie on the actual upper face where the charged air can
  // launch. The marker disappears at takeoff; no new ramp or collision mesh.
  const markerGeometry=new THREE.BufferGeometry(),markerPositions=new Float32Array(3*12*3);
@@ -74,7 +72,7 @@ export function createHiddenPathVisual(lighting:ReturnType<typeof createLighting
  const marker=new THREE.Mesh(markerGeometry,markerMaterial);marker.name='Secret transfer · gold lip arrows';marker.frustumCulled=false;root.add(marker);
  const arrow=[[-1.5,.231],[0,.248],[1.5,.231],[1.15,.227],[0,.240],[-1.15,.227]];
  const arrowTriangles=[0,1,4,0,4,5,1,2,3,1,3,4];
- return {root,water,trail:trail.root,marker,
+ return {root,water,marker,
   update(t:number,path:HiddenPath,riderX:number,main?:WaveSettings,lipImpact?:LipDeformationImpact){
    const s=path.branch;root.visible=!!s&&path.visibility>0;if(!s||!root.visible)return;
    marker.visible=!!main&&(path.phase==='forming'||path.phase==='open');
@@ -90,7 +88,6 @@ export function createHiddenPathVisual(lighting:ReturnType<typeof createLighting
    const pocket=peelPosition(waveLifecycle(t,s).peelTime,s);
    const focus=path.phase==='riding'||path.phase==='returning'||path.phase==='failed'?riderX:path.entrance;
    const center=(pocket+focus)*.5,visibility=smooth(0,1,path.visibility);
-   trail.update(t,s,focus,visibility);
    water.clock.value=t;water.lipState.value.set(pocket,1);water.barrelBounds.value.set(...barrelOpticsBounds({...localWaveSettings(s,pocket),secret:s.secret}));
    const frameState=waveLifecycle(t,s);
    for(let i=0;i<=nx;i++){
@@ -110,6 +107,6 @@ export function createHiddenPathVisual(lighting:ReturnType<typeof createLighting
    updateWaveSurfaceDistance(p,surfaceDistance,nx,nu);g.attributes.surfaceDistance.needsUpdate=true;
    g.attributes.foamWeight.needsUpdate=true;g.attributes.surfaceFlow.needsUpdate=true;g.attributes.position.needsUpdate=true;computeVertexNormalsFast(g);
   },
-  dispose(){trail.dispose();g.dispose();water.material.dispose();markerGeometry.dispose();markerMaterial.dispose();root.removeFromParent();}
+  dispose(){g.dispose();water.material.dispose();markerGeometry.dispose();markerMaterial.dispose();root.removeFromParent();}
  };
 }

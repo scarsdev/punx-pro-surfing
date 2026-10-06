@@ -40,6 +40,14 @@ float cwFresnel(float ci){
  float rs=(ci-n*ct)/(ci+n*ct),rp=(n*ci-ct)/(n*ci+ct);
  return .5*(rs*rs+rp*rp);
 }
+/** A rough sea's mean reflectance over its visible facets (Bruneton, Neyret and Holzschuch 2010): the
+ * facets that would mirror the pale sky at a low angle are the ones hidden behind the chop, so a wind sea
+ * reads deep blue, not silver. sigma: the slopes' spread. */
+float cwMeanFresnel(float ci,float sigma){
+ return pow(1.-clamp(ci,0.,1.),5.*exp(-2.69*sigma))/(1.+22.7*pow(sigma,1.5));
+}
+/** 0-1: how far the open sea here is a rough wind sea (water model D's trade sea sets it). */
+float cwSeaRough=0.;
 vec3 cwNormal(vec3 N,vec3 P,vec2 uv,vec2 slope){
  vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);
  float det=dot(sx,r1);if(abs(det)<1e-20)return N;
@@ -258,6 +266,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   under=floorLight*Tv+column*(1.-Tv*exp(-extinction*depth/sunCos));
  }
  float F=cwFresnel(max(0.,dot(N,V)));
+ // A trade-wind sea: the slopes the pixel averages over, plus a 24-knot wind sea's own spread (Cox and
+ // Munk: .003 + .00512 U).
+ if(cwSeaRough>0.)F=mix(F,cwMeanFresnel(max(0.,dot(N,V)),sqrt(variance+.066)),cwSeaRough);
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
  // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
