@@ -22,8 +22,9 @@ from PIL import Image
 # massifs filling cells no tile covers (lat, lon, radius north-south and
 # east-west in km, summit metres).
 FAR={
- # (Tahiti Nui's north-east, round the Papenoo valley, has no cached tile: it lies on the far side
- # from Temae, behind the 2000 m central massif, so a lower ridged fill only peeks over it.)
+ # (All of Tahiti is cached: tiles 173-175 x 1125-1128, Temae's and Teahupo'o's, plus Tahiti Nui's
+ # north-east round the Papenoo valley, 174/175_1125, fetched Oct 2026. The fill covers a fresh setup
+ # missing any of them: Tahiti Nui's far side from Temae, behind its central massif.)
  'temae':dict(name='Tahiti',lat=(-17.92,-17.46),lon=(-149.65,-149.10),step=140,summit=2241,
   fill=[(-17.64,-149.43,13.5,15.5,1250),(-17.79,-149.23,6.5,9,1000)]),
 }

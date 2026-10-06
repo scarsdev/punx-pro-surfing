@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {farIslandClouds,farIslandGeometry} from './far-island';
+import {farIslandClouds,farIslandGeometry,farIslandPresence} from './far-island';
+import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
 import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
@@ -20,8 +21,12 @@ import {FEATURE_PROFILES} from './coast-profiles';
 export interface RealCoastLook {
  /** Top of the beach (m): sand below, vegetation above. */
  sandTop:number;
- /** A distant island on the horizon (tools/terrain/build_far.py, far-island.ts): its name and its own haze density. */
- far?:{name:string;haze:number};
+ /** A distant island on the horizon (tools/terrain/build_far.py, far-island.ts): its name, its own haze
+  * density, and its presence: relief raised by `lift` and the island brought `nearer` (m) toward the
+  * break, so it looms as it does in photographs (a long lens's view of it). */
+ far?:{name:string;haze:number;lift:number;nearer:number};
+ /** Placed along the reef (realCoastReefPlacement): the shoreline this far (m) shoreward of the reef the wave breaks on. */
+ alongReef?:number;
  /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
  rockSlope:number;
  sand:string;rock:string;veg:string;ground:string;
@@ -134,7 +139,8 @@ REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/24000}};
+// The beach ~110 m from where the wave breaks the whole ride, as in the photos (it sat ~370 m off).
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/24000,lift:1.35,nearer:6000},alongReef:100};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -187,6 +193,23 @@ export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Ma
  // (turn, radians: the swell turned from the build's shoreward; the coast turns the other way about the peak.)
  const phi=Math.atan2(Math.cos(f.th),-Math.sin(f.th))-Math.atan2(nz,nx)-turn;
  return new THREE.Matrix4().makeTranslation(peak.x,0,peak.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-real[0],0,-real[1]));
+}
+/**
+ * Placement along the reef (look.alongReef): the coast's shoreline laid
+ * parallel to the reef the wave breaks on, `gap` m shoreward of it, the land
+ * at its true size. The wave travels shoreward as it peels, so the ride fit
+ * slants the reef across the scene; a coast hung off the fit's stretched
+ * shoreline turns with it but stood far back from it (Temae: ~370 m, where
+ * it breaks close to its beach). Keep the gap clear of the ride's whitewater
+ * ride-in (ride-geography.ts: ~65 m past the reef at the end of a ride).
+ */
+export function realCoastReefPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,id:BreakId,rootMatrix:THREE.Matrix4,gap:number){
+ const x0=meta.xPeak,a=new THREE.Vector3(x0,0,reefLine(id,x0)).applyMatrix4(rootMatrix),b=new THREE.Vector3(x0+200,0,reefLine(id,x0+200)).applyMatrix4(rootMatrix);
+ const u=b.sub(a).setY(0).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
+ const target=a.addScaledVector(n,gap),[sa,sb]=meta.shore;
+ // The frame's shoreline (z = a + b x) turns to the reef's heading, its point at the peak onto the target.
+ const phi=Math.atan2(sb,1)-Math.atan2(u.z,u.x);
+ return new THREE.Matrix4().makeTranslation(target.x,0,target.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-x0,0,-(sa+sb*x0)));
 }
 /**
  * Rigid placement (local real-coast metres -> the break root's parent) for a
@@ -652,13 +675,14 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   // A distant island on the horizon (look.far): one coarse mesh in the same frame, its own lighter haze.
   if(look.far&&loader.far){const far=look.far;loader.far(id).then(island=>{
    if(disposed)return;
-   const geometry=farIslandGeometry(island.meta,island.heights);geometries.push(geometry);
+   const presence=farIslandPresence(island.meta,island.heights,[data.meta.xPeak,0],far.lift,far.nearer);
+   const geometry=farIslandGeometry(island.meta,island.heights,presence);geometries.push(geometry);
    // Its own aerial haze only: the weather's exponential-squared fog swallows land 30-40 km out
    // whole, even in clear weather (the haze takes the weather's colour, breakEnvironment.setHaze).
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,fog:false});materials.push(material);
    addHaze(material,{hazeColor:haze.hazeColor,hazeDensity:{value:style==='toon'?far.haze*.5:far.haze}},`far-island-${id}`);
    const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;root.add(island3d);
-   const clouds=farIslandClouds(island.meta,island.heights);root.add(clouds);
+   const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
   }).catch(error=>console.warn(`${id}: distant ${far.name} unavailable`,error));}
@@ -805,7 +829,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
   const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
-  root.matrix.copy(parentFit.matrix).invert().multiply(aligned??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
+  const alongReef=!aligned&&look?.alongReef!==undefined?realCoastReefPlacement(meta,id,parentFit.matrix,look.alongReef):undefined;
+  root.matrix.copy(parentFit.matrix).invert().multiply(aligned??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
   fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4,peakX?:number){parentFit={fit:{...fit},matrix:matrix.clone(),peakX};place();},

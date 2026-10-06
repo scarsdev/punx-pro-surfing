@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {farIslandGeometry,FAR_ISLAND} from './far-island';
-import {REAL_COASTS} from './real-coast';
+import * as THREE from 'three';
+import {REAL_COASTS,realCoastReefPlacement} from './real-coast';
+import {reefLine} from './reef-topography';
 
 test('a distant island is drawn as land only, its summit where the data puts it',()=>{
  // A 5x5 grid: one hill in the middle, sea all round.
@@ -24,4 +26,20 @@ test('Temae shows Tahiti across the channel: a real height grid with its summit,
  assert.ok(far.x1<0&&far.z0<-20000&&far.x0<-40000);
  const png=readFileSync(new URL('far.png',dir));assert.equal(png.readUInt32BE(16),far.nx);assert.equal(png.readUInt32BE(20),far.nz);
  assert.ok(coast.frame.zp>coast.shore[0]+coast.shore[1]*coast.frame.xp,'the beach just behind the game shoreline');
+});
+
+test('Temae\'s coast runs along the slanted reef the wave breaks on, its shoreline a set gap behind it all ride long',()=>{
+ const meta={shore:[224.9,.476] as [number,number],xPeak:40};
+ // A ride fit that stretches the break across 2.35x (as Temae's does) and lifts it 37 m.
+ const fit=new THREE.Matrix4().makeTranslation(0,0,37.5).multiply(new THREE.Matrix4().makeScale(1,1,2.35));
+ const place=realCoastReefPlacement(meta,'temae',fit,100);
+ const reef=(x:number)=>new THREE.Vector3(x,0,reefLine('temae',x)).applyMatrix4(fit);
+ const a=reef(40),b=reef(400),u=b.clone().sub(a).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
+ for(const x of [40,150,300]){
+  const p=new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x).applyMatrix4(place);
+  const d=p.clone().sub(a).dot(n);assert.ok(Math.abs(d-100)<1e-6,`shoreline ${d.toFixed(2)} m behind the reef at x ${x}`);
+ }
+ // Rigid: the land keeps its true size.
+ const p0=new THREE.Vector3(0,0,0).applyMatrix4(place),p1=new THREE.Vector3(100,0,0).applyMatrix4(place);assert.ok(Math.abs(p0.distanceTo(p1)-100)<1e-9);
+ assert.equal(REAL_COASTS.temae!.alongReef,100);
 });
