@@ -13,7 +13,8 @@ export interface WaveShapeSettings { height: number; steepness: number; incoming
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
-export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string}
+export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string;
+ /** This ride's wave (break-profile.ts setBreakVariant), kept so a replay rebuilds it. */waveVariant?:number}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
 // Shared riding pace: give linked turns time to reconnect with the pocket,
 // while the full wave travels faster toward shore. Shape-study defaults stay available.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,type BreakId} from './break-profile';
+import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,type BreakId} from './break-profile';
 import {BREAK_PACING,SHOREBREAK} from './break-pacing';
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
@@ -59,4 +59,31 @@ test('Waimea: a giant barrel, whitewater only, then a thick-lipped shorebreak ba
   assert.ok((sampleBreak(p,.99).closeout??0)>.99);
   setBreakVariant(p,0);
  }
+});
+
+test('each stretch rolls its own mix of sections from its pool, clear of air sections, never the same mix twice',()=>{
+ for(const id of ['snapper','jbay','sunset'] as const){
+  const kinds=new Set<string>(),mixes=new Set<string>();
+  for(let variant=1;variant<=40;variant++){
+   const p=createBreakProfile(id,1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!;
+   for(const ev of layout.events){
+    kinds.add(ev.kind);
+    const home=layout.stretches.find(s=>ev.centre>=s.from&&ev.centre<s.to)!;
+    assert.ok(home.stretch.events?.pool[ev.kind],`${id}: ${ev.kind} only where its stretch's pool has it`);
+    const shape=sampleBreak(p,ev.centre);assert.match(shape.label,/·/);
+   }
+   mixes.add(layout.events.map(e=>`${e.kind}@${e.centre.toFixed(2)}`).join(','));
+   setBreakVariant(p,0);
+  }
+  assert.ok(kinds.size>=5,`${id}: a wide variety of sections (${[...kinds].join(', ')})`);
+  assert.ok(mixes.size>=37,`${id}: forty waves, (nearly) forty different mixes (${mixes.size})`);
+ }
+});
+
+test('a fresh random wave on every takeoff; test rides as authored; an async heat shares wave N',()=>{
+ assert.equal(rideWaveVariant({test:true}),0);
+ assert.equal(rideWaveVariant({shared:true,waveIndex:4,seed:2001}),rideWaveVariant({shared:true,waveIndex:4,seed:2001}),'every player gets the same heat wave');
+ const seen=new Set(Array.from({length:50},()=>rideWaveVariant({})));
+ assert.ok(seen.size>=49&&[...seen].every(v=>v>=1&&v<0x7fffffff),'random, never the authored wave');
+ assert.equal(rideWaveVariant({},()=>0),1);assert.ok(rideWaveVariant({},()=>.999999999)<=0x7ffffffe);
 });

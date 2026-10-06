@@ -105,6 +105,14 @@ const variants=new WeakMap<BreakProfile,number>(),moodCache=new WeakMap<BreakPro
 export function setBreakVariant(p:BreakProfile,variant:number):void{
  if((variants.get(p)??0)===variant)return;variants.set(p,variant);travel.delete(p);
 }
+/** The wave a ride gets (user: a fresh wave every takeoff): none for test
+ * rides; in an async heat the shared wave N, so every player surfs the same
+ * one; otherwise a random one (the random source is swappable for tests). */
+export function rideWaveVariant(o:{test?:boolean;shared?:boolean;waveIndex?:number;seed?:number},random:()=>number=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296){
+ if(o.test)return 0;
+ if(o.shared)return (o.waveIndex??0)+1+((o.seed??0)%997)*1000;
+ return 1+Math.floor(random()*0x7ffffffe);
+}
 export const breakVariant=(p:BreakProfile)=>(variants.get(p)??0)+(moodOverride?1e6*overrideVersion:0);
 let moodOverride:WaveMood[]|undefined;
 /** Testing / review: force the sections on every wave (e.g. from ?sections=race:.2-.27). */

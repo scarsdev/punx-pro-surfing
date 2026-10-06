@@ -23,6 +23,10 @@ export interface PacingStretch {
   * and Snapper have many such moments), each followed, by this chance, by the
   * wave sucking up and barrelling again. */
  crumbles?:{count:readonly [number,number];width:readonly [number,number];reform:number};
+ /** More sections, rolled per wave from a pool (PACING_EVENTS): how many, and
+  * how often each kind comes up. The stretch's order and character stay; what
+  * happens inside it is never the same twice (user: keep it fresh). */
+ events?:{count:readonly [number,number];pool:Partial<Record<PacingEventKind,number>>};
  /** Sectiony: alternating stretches of its own shape and this one, each half a period (m) long. */
  alternate?:{period:readonly [number,number];shape:PacingShape;label:string};
  /** An uneven, wonky wall: share of correlated wobble in its height, face and lip. */
@@ -42,28 +46,45 @@ export interface BreakPacing {
  surges?:number;moods?:number;
 }
 const P=(...v:PacingShape)=>v;
+/** Section kinds a stretch's pool draws from: shape, length range (m), label and cue. */
+export const PACING_EVENTS={
+ narrow:{shape:P(1.02,1,.88,.92,.98,.84,.9,.05),width:[12,20],label:'Narrow barrel · quick tuck',cue:'barrel'},
+ barrel:{shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),width:[14,26],label:'Small barrel · tuck in',cue:'barrel'},
+ wide:{shape:P(1.18,1.15,1,1,1.7,1,1,.5),width:[20,34],label:'Big barrel · get deep',cue:'barrel'},
+ long:{shape:P(1.2,1.05,.98,1,1.5,1,1,.4),width:[35,60],label:'Long tube · stay in the pocket',cue:'barrel'},
+ ledge:{shape:P(1.05,1.15,1,1,1.3,.95,1,.9),width:[8,14],label:'Ledge · the face steps out, hold your rail',cue:'barrel'},
+ doubleUp:{shape:P(.9,1.35,1,1,1.6,.95,1,.6),width:[18,30],label:'Double-up · two swells merge and jack',cue:'barrel'},
+ wedge:{shape:P(1,1.28,1,1,1.05,.55,.85,.3),width:[12,22],label:'Wedge · it doubles up, hit the lip'},
+ mush:{shape:P(.62,.82,.45,.55,.45,.12,.2,0),width:[25,45],label:'Mushy · it backs off, pump or cut back'},
+ race:{shape:P(1.55,.95,.95,.98,.72,.3,.6,0),width:[25,45],label:'Racing wall · it runs off, pump to make it'},
+} as const satisfies Record<string,{shape:PacingShape;width:readonly [number,number];label:string;cue?:'barrel'|'air'}>;
+export type PacingEventKind=keyof typeof PACING_EVENTS;
 export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Snapper: fast huge wide barrel behind the rock (10%), slows for turns
  // (10%), hollows out very shallow (10%), turns and small barrels (35%), very
  // slow (10%), then jacks up 20% bigger, barrelling wider and faster to the end.
  snapper:{stretches:[
   {from:0,label:'Behind the rock · fast, huge, wide barrel',shape:P(1.42,1.16,1,1,1.9,1,1,.5),cue:'barrel'},
-  {from:.1,label:'Sand point · slows down for turns',shape:P(.8,1,.6,.72,.6,.24,.3,.04)},
+  {from:.1,label:'Sand point · slows down for turns',shape:P(.8,1,.6,.72,.6,.24,.3,.04),events:{count:[0,1],pool:{wedge:1,mush:1}}},
   {from:.2,label:'Shallow sandbank · hollow and sucky, thick lip',shape:P(1.18,.95,1,1,1.3,1,1,.82),cue:'barrel'},
   {from:.3,label:'Sand point · turns and small barrels',shape:P(.95,1,.66,.76,.7,.32,.46,.06),cue:'air',crumbles:{count:[1,2],width:[15,30],reform:.55},
-   pulses:{count:[2,3],width:[16,28],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Small sandbank barrel · tuck in',cue:'barrel'}},
+   events:{count:[1,3],pool:{wedge:2,mush:1.5,race:1.5,narrow:1,long:.7}},
+   pulses:{count:[1,2],width:[16,28],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Small sandbank barrel · tuck in',cue:'barrel'}},
   {from:.65,label:'Slow and fat · cut back to the power',shape:P(.56,.9,.5,.64,.5,.16,.24,0)},
-  {from:.75,label:'Jacks up · bigger, wider, faster barrels',shape:P(1.38,1.2,1,1,1.88,1,1,.55),cue:'barrel',crumbles:{count:[0,1],width:[12,22],reform:.9}},
+  {from:.75,label:'Jacks up · bigger, wider, faster barrels',shape:P(1.38,1.2,1,1,1.88,1,1,.55),cue:'barrel',crumbles:{count:[0,1],width:[12,22],reform:.9},events:{count:[0,2],pool:{long:2,wide:1.5,race:1}}},
  ]},
  // J-Bay: turns, airs and very narrow barrels (40%); the wave grows with
  // sectiony medium barrels, wide for ~10 m then narrow for ~10 m (40%); a
  // very, very fast finish with narrow barrels, turns or airs (20%).
  jbay:{stretches:[
   {from:0,label:'Open wall · turns, airs, narrow barrels',shape:P(.85,1,.62,.74,.62,.26,.46,0),cue:'air',airs:[.38,.82],crumbles:{count:[0,1],width:[15,28],reform:.5},
+   events:{count:[1,3],pool:{wedge:2,race:1.5,mush:1,narrow:1}},
    pulses:{count:[1,3],width:[12,20],shape:P(1.02,1,.88,.92,.98,.8,.9,.05),label:'Narrow barrel · quick tuck',cue:'barrel'}},
   {from:.4,label:'Growing walls · sectiony barrels',shape:P(1.12,1.02,.94,.97,1.42,.95,1,.2),grow:P(1.18,1.22,.97,1,1.5,.97,1,.25),cue:'barrel',crumbles:{count:[0,2],width:[15,30],reform:.8},
+   events:{count:[1,2],pool:{long:2,mush:1,ledge:1,wide:1}},
    alternate:{period:[18,24],shape:P(1.12,1.02,.9,.94,.92,.78,.9,.1),label:'Narrowing section · stay tight in the pocket'}},
   {from:.8,label:'Impossibles · very fast: narrow barrels, turns or airs',shape:P(1.62,1.08,.88,.94,.86,.6,.74,0),cue:'air',airs:[.875],
+   events:{count:[0,2],pool:{race:2,narrow:1.5,wedge:1}},
    pulses:{count:[1,3],width:[14,26],shape:P(1.6,1.08,.96,.98,1,.85,.95,.05),label:'Fast narrow barrel · keep pace',cue:'barrel',chance:.6}},
  ]},
  // Sunset: a huge barrel from the takeoff (10%); slows right down, big wonky
@@ -72,8 +93,9 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  sunset:{stretches:[
   {from:0,label:'West peak · huge barrel from the takeoff',shape:P(1.28,1.3,1,1,1.9,1,1,.6),cue:'barrel'},
   {from:.1,label:'Outside wall · very slow, big wonky turns',shape:P(.6,1.18,.6,.72,.62,.22,.46,.05),cue:'air',wonky:.14,crumbles:{count:[1,2],width:[20,40],reform:.6},
+   events:{count:[1,3],pool:{doubleUp:2,wedge:1.5,mush:1.5,wide:1}},
    pulses:{count:[1,2],width:[18,32],shape:P(.82,1.22,.95,.97,1.42,.92,.96,.3),label:'Random barrel · find the pocket',cue:'barrel'}},
-  {from:.5,label:'Inside bowl · jacks up, mega-wide barrels',shape:P(1.3,1.5,1,1,2.15,1,1,.7),cue:'barrel',crumbles:{count:[0,1],width:[15,30],reform:.85}},
+  {from:.5,label:'Inside bowl · jacks up, mega-wide barrels',shape:P(1.3,1.5,1,1,2.15,1,1,.7),cue:'barrel',crumbles:{count:[0,1],width:[15,30],reform:.85},events:{count:[1,2],pool:{ledge:1.5,long:1.5,doubleUp:1}}},
  ]},
  // Pipeline: one huge deep barrel off a drop most don't make (50%); slows
  // (10%); another huge wide barrel that forks into two paths to the end.
@@ -137,6 +159,7 @@ export interface PacingLayout {
  stretches:{from:number;to:number;stretch:PacingStretch;strength:number;phase:number;period:number}[];
  pulses:{centre:number;half:number;stretch:PacingStretch;shape?:PacingShape;label?:string}[];
  crumbles:{centre:number;half:number}[];
+ events:{centre:number;half:number;kind:PacingEventKind}[];
  size:number;
 }
 const layouts=new Map<string,PacingLayout>();
@@ -194,8 +217,27 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
    }
   }
  }
- pulses.sort((a,b)=>a.centre-b.centre);crumbles.sort((a,b)=>a.centre-b.centre);
- const layout={stretches,pulses,crumbles,size:live?s0+rng()*(s1-s0):1};
+ // The stretch's pool of further sections, each clear of the rest.
+ const events:PacingLayout['events']=[];
+ for(const s of stretches){
+  const e=s.stretch.events;if(!e)continue;
+  const kinds=Object.entries(e.pool) as [PacingEventKind,number][],total=kinds.reduce((t,[,w])=>t+w,0);
+  const count=live?e.count[0]+Math.floor(rng()*(e.count[1]-e.count[0]+1)):Math.round((e.count[0]+e.count[1])/2);
+  const lead=s.stretch.cue==='barrel'?PACING_DEFAULTS.barrelOpening/length:0;
+  const airs=s.stretch.cue==='air'?(s.stretch.airs??[.5]).map(at=>s.from+(s.to-s.from)*at):[];
+  for(let n=0,tries=0;n<count&&tries<40;tries++){
+   let pick=(live?rng():(n+.5)/count)*total,kind=kinds[0][0];
+   for(const [k,w] of kinds){if(pick<=w){kind=k;break;}pick-=w;}
+   const ev=PACING_EVENTS[kind],half=(ev.width[0]+(live?rng():.5)*(ev.width[1]-ev.width[0]))/2/length,span=s.to-s.from-lead-half*2;
+   if(span<=0){n++;continue;}
+   const centre=s.from+lead+half+(live?rng():(n+.5)/count)*span,gap=6/length;
+   const clash=[...pulses,...crumbles,...events].some(o=>Math.abs(o.centre-centre)<o.half+half+gap)||airs.some(a=>centre+half>a-(PACING_DEFAULTS.air.before+4)/length&&centre-half<a+PACING_DEFAULTS.air.after*.6/length);
+   if(clash){if(!live)n++;continue;}
+   events.push({centre,half,kind});n++;
+  }
+ }
+ pulses.sort((a,b)=>a.centre-b.centre);crumbles.sort((a,b)=>a.centre-b.centre);events.sort((a,b)=>a.centre-b.centre);
+ const layout={stretches,pulses,crumbles,events,size:live?s0+rng()*(s1-s0):1};
  if(layouts.size>256)layouts.clear();layouts.set(key,layout);return layout;
 }
 /** The break's shape at a share of the ride, for one wave's layout. */
@@ -240,6 +282,10 @@ export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:numb
   const w=1-smooth(Math.max(0,p.half-Math.max(p.half*.55,edge)),p.half,Math.abs(q-p.centre));if(w<=0)continue;
   s=blend(s,shapeOf(p.shape??p.stretch.pulses!.shape,p.label??p.stretch.pulses!.label),w);
  }
+ for(const ev of layout.events){
+  const w=1-smooth(Math.max(0,ev.half-Math.max(ev.half*.5,edge)),ev.half,Math.abs(q-ev.centre));if(w<=0)continue;
+  const kind=PACING_EVENTS[ev.kind];s=blend(s,shapeOf(kind.shape,kind.label),w);
+ }
  let rolling=0;
  for(const c of layout.crumbles){
   const w=1-smooth(Math.max(0,c.half-Math.max(c.half*.4,edge)),c.half,Math.abs(q-c.centre));if(w<=0)continue;
@@ -264,5 +310,6 @@ export function pacingOpportunities(layout:PacingLayout,length:number){
   else for(const at of s.stretch.airs??[.5])out.push({kind:cue,progress:s.from+(s.to-s.from)*at,radius:Math.min(9,span*.3),strength:.8});
  }
  for(const p of layout.pulses){const cue=p.shape?'barrel':p.stretch.pulses!.cue;if(cue)out.push({kind:cue,progress:p.centre,radius:Math.max(6,p.half*length*.8),strength:.85});}
+ for(const ev of layout.events){const cue=(PACING_EVENTS[ev.kind] as {cue?:'barrel'|'air'}).cue;if(cue)out.push({kind:cue,progress:ev.centre,radius:Math.max(6,ev.half*length*.8),strength:.85});}
  return out.sort((a,b)=>a.progress-b.progress);
 }
