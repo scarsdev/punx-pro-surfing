@@ -148,7 +148,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -1568,6 +1568,10 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
+ variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
+ /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
+ peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
  view(px:number,py:number,pz:number,tx:number,ty:number,tz:number,fov?:number){devFreeCam=true;cameraControl.value='overview';camera.clearViewOffset();surfCamera.reset();(document.getElementById('surfer-follow') as HTMLInputElement).checked=false;orbit.maxDistance=1e5;orbit.maxPolarAngle=Math.PI;devFov=fov??0;if(fov){camera.fov=fov;camera.updateProjectionMatrix();}camera.position.set(px,py,pz);orbit.target.set(tx,ty,tz);orbit.update();},
  /** The rider's spot on the face in world space (dev, for clip-matched cameras):

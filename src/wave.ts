@@ -54,6 +54,13 @@ export function resolveSessionWaveSettings(s:WaveSettings):WaveSettings{
 }
 /** How far a fat section softens the wave (share removed at full weight). */
 export const FAT_SECTION={hollow:.55,steepness:.3,throw:.45};
+/** The lip's throw follows the peel speed (user): where this wave peels faster
+ * than authored (break-profile.ts peelChange: racing sections, peel surges)
+ * the lip pitches out longer and thinner; where it slows the throw narrows and
+ * the lip hangs a little heavier. Share of the speed change, then bounds. */
+export const PEEL_THROW={throw:.5,throwSlow:1.2,thickness:.5,throwRange:[.72,1.28] as const,thicknessRange:[.75,1.15] as const};
+export const peelThrowScale=(change:number)=>Math.max(PEEL_THROW.throwRange[0],Math.min(PEEL_THROW.throwRange[1],1+(change>1?PEEL_THROW.throw:PEEL_THROW.throwSlow)*(change-1)));
+export const peelThicknessScale=(change:number)=>Math.max(PEEL_THROW.thicknessRange[0],Math.min(PEEL_THROW.thicknessRange[1],1-PEEL_THROW.thickness*(change-1)));
 const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
 function localSection(s:WaveSettings,x:number){
  const profile=s.profile!;let c=localCache.get(s);
@@ -78,6 +85,8 @@ function localSection(s:WaveSettings,x:number){
  // face, and a thinner, tighter throw.
  const fat=section.fat??0;
  if(fat>0){const v=value.shape;v.hollow*=1-FAT_SECTION.hollow*fat;v.steepness*=1-FAT_SECTION.steepness*fat;v.incomingSteepness*=1-FAT_SECTION.steepness*.6*fat;v.throw*=1-FAT_SECTION.throw*fat;}
+ const change=section.peelChange??1;
+ if(change!==1){const v=value.shape;v.throw*=peelThrowScale(change);v.thickness*=peelThicknessScale(change);}
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */
