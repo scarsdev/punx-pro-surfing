@@ -12,13 +12,12 @@ import type {WaveForkState} from './wave-fork';
 /** The inside branch of a forking wave (wave-fork.ts), drawn beside the main
  * wave with the same water: from the split it rises out of the main wave as
  * its crest bends away toward the beach, so the two read as one wave
- * splitting into two. Gameplay rides the same surface (sampleTravellingWave
- * with the branch's settings). */
+ * splitting into two. It shows for the whole wave: the swell's crest line
+ * splits ahead of the break, so the rider sees the fork coming. Gameplay rides
+ * the same surface (sampleTravellingWave with the branch's settings). */
 export const FORK_VISUAL={
  /** Metres past the split over which the branch rises out of the main wave, and its length drawn. */
  rise:30,length:320,
- /** How far before the split's break (m) the branch starts to show. */
- show:140,
 };
 export function createForkVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const root=new THREE.Group();root.name='Pipeline · the fork’s inside branch';root.visible=false;
@@ -36,7 +35,7 @@ export function createForkVisual(lighting:ReturnType<typeof createLightingUnifor
   update(t:number,fork:WaveForkState){
    const s=fork.branch,f=fork.fork;
    const pocket=s?peelPosition(waveLifecycle(t,s).peelTime,s):0;
-   root.visible=!!s&&!!f&&pocket>f.origin-FORK_VISUAL.show;if(!s||!f||!root.visible)return;
+   root.visible=!!s&&!!f;if(!s||!f)return;
    water.clock.value=t;water.lipState.value.set(pocket,1);
    water.barrelBounds.value.set(...barrelOpticsBounds(localWaveSettings(s,Math.max(pocket,f.origin))));
    const frameState=waveLifecycle(t,s);

@@ -37,7 +37,7 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -1691,7 +1691,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }else shoulderHold=0;
   // Dev (?autoPop=1): paddle hard and pop as soon as the wave allows, for headless takeoff review.
   const autoPop=import.meta.env.DEV&&routeQuery.get('autoPop')==='1';
-  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop||requestedPop&&!denied});
+  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&!denied});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
   if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}

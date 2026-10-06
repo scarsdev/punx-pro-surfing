@@ -134,6 +134,14 @@ export const HEAVY_TAKEOFF:Partial<Record<BreakId,{band:readonly [number,number]
  pipeline:{band:[.22,.62],suck:0,early:'Pitched on the drop — too early: Pipeline jacked up under you. Wait for the face to stand up, then pop',late:'Pitched on the drop — too late: the lip took you. Pop before you reach the top of the face',overFalls:''},
  waimea:{band:[.15,.7],suck:2.6,early:'Too early on the Waimea drop — it jacked up under you',late:'Too late on the Waimea drop — the lip took you',overFalls:'Sucked back up the face and over the falls — paddle harder and pop sooner, or ride a gun'},
 };
+/** Dev review (?autoPop=1): pop at the first chance, or on a heavy drop
+ * (HEAVY_TAKEOFF) once the board is mid-face, as a skilled player times it. */
+export function autoPopNow(m:DynamicRide,time:number,s:WaveSettings){
+ const heavy=s.profile?HEAVY_TAKEOFF[s.profile.id]:undefined,e=m.takeoff;if(!heavy)return true;
+ if(!e||e.worldZ===undefined)return false;
+ const local=paddleLocalWaveState(m.x,e.worldZ,time,s);
+ return local.wavePresent&&takeoffFaceShare(e.worldZ,local)<=(heavy.band[0]+heavy.band[1])/2;
+}
 /** Where a board sits on the face it is catching: 0 at the lip, 1 at its foot (1 before it is on the face). */
 export function takeoffFaceShare(worldZ:number,local:{wavePresent:boolean;faceMinZ:number;faceMaxZ:number}){
  return local.wavePresent?clamp((worldZ-local.faceMinZ)/Math.max(1e-6,local.faceMaxZ-local.faceMinZ),0,1):1;
