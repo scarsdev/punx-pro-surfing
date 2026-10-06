@@ -4,9 +4,9 @@ import {TRADE_DEEP,TRADE_WINDS,seaWind} from './trade-winds';
 import {BREAK_CONFIG,BREAK_IDS,type BreakId} from './break-profile';
 import {nagiParametersForWind,nagiWhitecapGain} from './nagi-ocean-spectrum';
 
-test('Temae, Cloudbreak, Sunset, G-Land, Macaronis, Waimea, Nias and J-Bay run a trade-wind sea whatever the wind at the wave; other breaks keep their own',()=>{
+test('Temae, Cloudbreak, Sunset, G-Land, Macaronis, Waimea, Nias, J-Bay, Pipeline and Teahupo\'o run a trade-wind sea whatever the wind at the wave; other breaks keep their own',()=>{
  const knots=(w:readonly [number,number])=>Math.hypot(w[0],w[1])*3600/1852;
- const ids=['cloudbreak','g-land','jbay','macaronis','nias','sunset','temae','waimea'] as const;
+ const ids=['cloudbreak','g-land','jbay','macaronis','nias','pipeline','sunset','teahupoo','temae','waimea'] as const;
  assert.deepEqual(Object.keys(TRADE_WINDS).sort(),ids);
  for(const id of ids)for(const local of [[0,0],[1.5,0],[0,-1.5],[0,5.14]] as const){
   const sea=seaWind(id,local);
@@ -25,13 +25,14 @@ test('Temae, Cloudbreak, Sunset, G-Land, Macaronis, Waimea, Nias and J-Bay run a
  assert.equal(seaWind('jbay',[0,0]).deep,12);assert.equal(seaWind('g-land',[0,0]).deep,7);
 });
 
-test('the trades cross the shore-side view, down the line and leaning offshore: G-Land\'s south-east trades blow from screen left to right',()=>{
+test('the trades cross the shore-side view, leaning offshore: south-east trades from screen left to right (G-Land), north-east from the right',()=>{
  // The camera looks out to sea (-z), so screen right is world +x: wave-local x times the hand (a left peels right).
+ const screen:Partial<Record<BreakId,1|-1>>={cloudbreak:1,'g-land':1,macaronis:1,teahupoo:1,sunset:-1,waimea:-1,pipeline:-1,nias:-1,jbay:-1};
  for(const [id,trade] of Object.entries(TRADE_WINDS) as [BreakId,{along:number;onshore:number}][]){
   if(id==='temae')continue; // Moorea's trades blow onto Temae's reef.
   const right=trade.along*BREAK_CONFIG[id].hand,away=-trade.onshore;
   assert.ok(away>0&&Math.abs(right)>away,`${id}: across the screen, not mostly away from it`);
-  assert.equal(Math.sign(right),BREAK_CONFIG[id].hand,`${id}: down the line`);
+  assert.equal(Math.sign(right),screen[id],`${id}: ${screen[id]===1?'left to right':'right to left'}`);
  }
- for(const id of ['g-land','macaronis'] as const)assert.ok(TRADE_WINDS[id]!.along*BREAK_CONFIG[id].hand>.9,`${id}: left to right`);
+ assert.ok(TRADE_WINDS['g-land']!.along*BREAK_CONFIG['g-land'].hand>.9,'G-Land: left to right');
 });

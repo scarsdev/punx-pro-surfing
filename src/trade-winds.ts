@@ -9,7 +9,8 @@ import type {WindVector} from './wind';
  * the wave (+ the way it peels), +z shoreward. The sea runs the way the wind blows. Seen from the
  * shore-side camera, which looks out at the swell, a left peels to the right of the screen and a right
  * to the left. The trades cross that view (a sea running mostly away read as the wrong wind), and lean
- * offshore where they are offshore. All at the 24 knots the user approved at Temae.
+ * offshore where they are offshore: south-east trades from the left of the screen, north-east trades
+ * (Hawaii's North Shore) from the right. All at the 24 knots the user approved at Temae.
  */
 export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number;deep?:number}>>={
  // Moorea's south-east trades, onto Temae's east-facing reef and up the line.
@@ -25,6 +26,10 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  macaronis:{knots:24,along:.95,onshore:-.3},
  // Oahu's north-east trades, as at Sunset: across the bay's mouth from the point, down the line of the right.
  waimea:{knots:24,along:.9,onshore:-.4},
+ // Oahu's north-east trades, offshore at Pipeline: as at Sunset, screen right to left, so up the line of the left.
+ pipeline:{knots:24,along:-.9,onshore:-.4},
+ // Tahiti's south-east trades, side-offshore at Teahupo'o: as at G-Land, screen left to right, down the line.
+ teahupoo:{knots:24,along:.95,onshore:-.3},
  // Nias in the dry season: a steady wind off the land, side-offshore down the line of The Point's right.
  nias:{knots:24,along:.85,onshore:-.5},
  // Not a trade: the Cape's west to south-west wind, J-Bay's offshore, blowing down the line of the right.
