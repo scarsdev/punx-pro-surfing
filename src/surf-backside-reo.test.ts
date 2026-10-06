@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {reoUprightShare} from './surf-backside-reo-frame';
 import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
@@ -139,4 +140,12 @@ test('swing and clip timeline are continuous',()=>{
  assert.equal(endHit.time,hangStart.time);assert.equal(hangStart.slide,0);
  const hung=backsideReoClip({...f,phase:'slide',slideTime:.3,extra:REO.extraMax}),dropStart=backsideReoClip({...f,phase:'reentry',time:0,slideTime:.3,extra:REO.extraMax,hangPose:hung.slide});
  assert.equal(hung.slide,dropStart.slide);assert.equal(hung.time,dropStart.time);
+});
+
+test('the reo straightens him toward world up only on the stab: hung with the tail flaring up he stays compressed over the front half',()=>{
+ // World up along the board's nose: +1 nose up the face (the stab), -1 nose down, tail up (the hang).
+ assert.ok(reoUprightShare(.9)>.99,'nose up the face: the full correction');
+ assert.ok(reoUprightShare(0)<.05,'along the lip: almost none');
+ for(const noseUp of [-.3,-.9])assert.equal(reoUprightShare(noseUp),0,'tail flaring up: none (it stood him up tall and stiff, leaning back)');
+ for(let n=-1;n<1;n+=.05)assert.ok(reoUprightShare(n+.05)>=reoUprightShare(n),'it eases in as the nose comes up');
 });

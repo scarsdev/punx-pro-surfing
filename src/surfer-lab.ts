@@ -12,7 +12,9 @@ import {loadSurferAsset} from './surfer-asset-load';
 import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-clothing';
 import {isLipBlast,isShapedLipMove,tailFlairActive,tailBlastProgress} from './surf-tail-flair';
 import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
-import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY} from './surf-backside-reo-frame';
+import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY,reoUprightShare} from './surf-backside-reo-frame';
+/** Scratch: the board's nose in world space (reoUprightShare). */
+const reoNose=new T.Vector3();
 import {cutbackClip,cutbackFan,cutbackFrameWeight,cutbackRail,CUTBACK_SPRAY} from './surf-cutback';
 import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
 import {tailFlairFrame} from './surf-tail-flair-frame';
@@ -721,7 +723,9 @@ export function createSurferLab(nativeModelUrl?:string){
     // round a near-vertical wall, so bend him at the hips back toward upright
     // over it rather than lying flat off the face (REO_BODY.upright of the way).
     // None for a cutback: its key poses are posed against world up already.
-    const reoUpright=reoMove&&!cutbackMove?(frontsideRelease?REO_BODY.releaseUpright:REO_BODY.upright)*reoWeight:0;
+    // The backside reo only while the nose points up the face (reoUprightShare): with the tail
+    // flaring up, world up pulled him back upright where he is compressed over the front half.
+    const reoUpright=reoMove&&!cutbackMove?(frontsideRelease?REO_BODY.releaseUpright:REO_BODY.upright*reoUprightShare(reoNose.set(1,0,0).applyQuaternion(boardGroup.quaternion).y))*reoWeight:0;
     if(reoUpright>0&&spine&&spine.parent){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);

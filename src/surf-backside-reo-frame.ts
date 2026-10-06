@@ -28,11 +28,19 @@ export const REO_FRAME={
  lipTop:0,
 };
 /** The rider through a shaped lip move: the share of the way his torso bends
- * from the board's up back toward world up (at the hips; feet stay on the deck). */
+ * from the board's up back toward world up (at the hips; feet stay on the deck).
+ * The backside reo gets it only while the nose points up the face (the stab):
+ * once the board comes round, world up points toward the flaring tail and it
+ * stood him up tall and stiff, leaning back, where he should be compressed
+ * over the front half of the board (user's reo photos; reoUprightShare). */
 export const REO_BODY={upright:.55,
  /** The snap to tail release hardly at all: the correction straightens the
   * fold, and he stays folded right down through the control phase. */
  releaseUpright:.12};
+/** Share of REO_BODY.upright for the backside reo, from `noseUp`, the world-up
+ * component along the board's nose: all of it with the nose pointing up the
+ * face, none once it points along the lip or down, tail flaring up. */
+export function reoUprightShare(noseUp:number){return smooth((noseUp+.05)/.55);}
 /** 0-1: how fully the reo frame owns the board (eased in off the lip, handed
  * back to the ride frame through the end of the recovery). */
 export function backsideReoFrameWeight(f:TailFlairState){

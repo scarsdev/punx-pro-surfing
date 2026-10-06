@@ -6,11 +6,15 @@ drop and landing 0.40-0.85 s.
 
   stab   compact crouch under the vertical board, front arm reaching up the
          board at the lip, back arm low behind
-  rip    the shoulders lead the pivot: chest twisting round toward the tail,
-         back arm thrown up high behind (backside-4), front arm reaching down
-         the face where the nose is going
-  round  board pointing down, weight over the front foot, chest over the toe
-         rail, back arm still high for balance
+  rip    the shoulders lead the pivot, compressing hard: hips sinking and
+         sliding over the front foot, chest folding toward the nose
+  round  board pointing down, deep in the crouch with the weight over the
+         front half of the board, chest over the front knee, head low, front
+         hand reaching toward the nose, back leg driving the tail
+  hang   (the held slide pose) hung in the lip the same way: compressed over
+         the front half while the tail flares out the top and the back leg
+         extends to control its release (user's reo photos, 6 Oct 2026: he
+         stood too erect, tall and stiff)
   land   folded deep to absorb the drop, arms coming down and forward
   exit   rising out of it, ready to set the next bottom turn
 
@@ -32,18 +36,20 @@ def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def ease(t):return t*t*(3-2*t)
 # time, pelvis, torso direction, chest facing, back hand, front hand, back-knee push (0 tucked - 1 driving the tail)
 REO=[
- (0.00,[-.02,.58,.05],[ .12,.92,.25],[ .15, .00,1],[-.35,.40,.45],[ .45,.78,.42],0),
- (0.12,[ .00,.48,.06],[ .05,.86,.45],[-.35,-.10,1],[-.55,1.12,-.05],[ .55,.38,.62],.3),
- (0.28,[ .03,.46,.07],[ .18,.80,.45],[-.25,-.25,1],[-.60,1.02,-.12],[ .75,.30,.55],.5),
- (0.40,[ .06,.47,.07],[ .30,.78,.45],[ .05,-.30,1],[-.50,.95,-.08],[ .80,.35,.45],.4),
- (0.62,[ .02,.40,.06],[ .25,.75,.40],[ .20,-.35,1],[-.35,.45,.40],[ .70,.30,.50],0),
- (0.85,[-.02,.58,.05],[ .10,.92,.30],[ .15,-.10,1],[-.45,.55,.35],[ .60,.60,.40],0),
+ (0.00,[-.01,.54,.05],[ .20,.90,.28],[ .15, .00,1],[-.35,.40,.45],[ .45,.78,.42],0),
+ (0.12,[ .05,.43,.06],[ .45,.72,.42],[-.30,-.15,1],[-.42,.78,-.02],[ .62,.30,.60],.45),
+ (0.28,[ .12,.37,.07],[ .66,.52,.42],[-.15,-.30,1],[-.25,.55,-.10],[ .85,.15,.52],.8),
+ (0.40,[ .17,.34,.07],[ .78,.44,.40],[ .05,-.45,1],[-.08,.46,-.14],[ .95,.08,.45],1),
+ (0.62,[ .08,.36,.06],[ .52,.64,.40],[ .20,-.35,1],[-.20,.42,.30],[ .75,.22,.50],.3),
+ (0.85,[-.02,.56,.05],[ .12,.92,.30],[ .15,-.10,1],[-.45,.55,.35],[ .60,.60,.40],0),
 ]
-# The tailslide push: weight on the front foot, hips over the toe rail, the
-# back leg driving the tail on round, front hand low toward the face.
+# Hung in the lip: compressed over the front half of the board, chest over the
+# front knee and head low, front hand reaching toward the nose, back arm low
+# behind for balance, the back leg extending on the tail as it flares out the
+# top (user's reo photos).
 SLIDE=[
- (0.00,[ .10,.44,.10],[ .35,.70,.55],[ .10,-.40,1],[-.45,.85,.20],[ .85,.22,.55],1),
- (0.10,[ .10,.44,.10],[ .35,.70,.55],[ .10,-.40,1],[-.45,.85,.20],[ .85,.22,.55],1),
+ (0.00,[ .19,.33,.08],[ .82,.40,.40],[ .10,-.50,1],[-.05,.44,-.16],[ 1.0,.05,.45],1),
+ (0.10,[ .19,.33,.08],[ .82,.40,.40],[ .10,-.50,1],[-.05,.44,-.16],[ 1.0,.05,.45],1),
 ]
 KEYS=SLIDE if len(sys.argv)>2 and sys.argv[2]=='slide' else REO
 def sample(t):
