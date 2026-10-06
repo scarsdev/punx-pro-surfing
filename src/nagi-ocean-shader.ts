@@ -18,7 +18,7 @@ import {reefOpticsDeclarations} from './reef-optics';
  * cascades and, on the sea only, the whitecap history: at 16 a shadow map
  * stopped the water compiling, which left bare seabed (Skeleton Bay's pale
  * sand). Its code is compiled only while D is chosen (createNagiPrograms). */
-const declarations=`uniform highp sampler2DArray noCascades;uniform sampler2D noFoam;uniform float noEnabled,noBoundary,noFoamReady,noWindSpeed,noWhitecaps,noTrade,noInside;uniform vec2 noWind,noFoamAnchor;
+const declarations=`uniform highp sampler2DArray noCascades;uniform sampler2D noFoam;uniform float noEnabled,noBoundary,noFoamReady,noWindSpeed,noWhitecaps,noTrade,noInside,noTradeDeep;uniform vec2 noWind,noFoamAnchor;
 varying vec2 noRest;varying float noSwell,noHeight;
 `;
 // x: the long swell (geometry, its normals and whitecaps): deep open water
@@ -26,15 +26,17 @@ varying vec2 noRest;varying float noSwell,noHeight;
 // short chop, everywhere, a little calmer over the shallows. z: a trade-wind
 // sea's own water: off the reef, deeper than the reef top the wave breaks on
 // (the takeoffs sit in 3-6 m; Cloudbreak's shelf up the point in 5-10 m is the
-// trades' too). Fixed to the seabed: the surf sheet's edge (noBoundary) moves
-// with each wave and jumps out with the hidden set. Pools: none.
+// trades' too): from 5-9 m down, or deeper where a patchy shelf would break the
+// sea into islands (noTradeDeep: J-Bay's rocks). Fixed to the seabed: the surf
+// sheet's edge (noBoundary) moves with each wave and jumps out with the hidden
+// set. Pools: none.
 const mask=`
 vec3 noMask(vec2 p){
  vec2 uv=reefUV(vec2(p.x*reefShape.z,p.y));
  float bed=mix(-40.,texture2D(reefMap,clamp(uv,0.,1.)).a*56.-40.,reefInside(uv)*reefShape.x);
  float open=noEnabled*(1.-step(.5,reefBottom.y));
  // (On the reef and inside it, against a trade sea outside, only the local wind's share of the chop.)
- float offReef=smoothstep(5.,9.,-bed);
+ float offReef=smoothstep(noTradeDeep-2.,noTradeDeep+2.,-bed);
  return open*vec3(smoothstep(6.,20.,-bed)*smoothstep(25.,125.,noBoundary-p.y),mix(.45,1.,smoothstep(.5,4.,-bed))*mix(noInside,1.,offReef),offReef);
 }`;
 // NAGI's filtered field lookup (the long cascade's motion, on the sea only):

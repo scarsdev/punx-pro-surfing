@@ -26,6 +26,8 @@ export function createNagiOceanUniforms(){
   noTrade:{value:0},
   /** Share of the open sea's chop inside the surf zone (1, or less where a trade sea runs outside it). */
   noInside:{value:1},
+  /** Seabed depth (m) where the trade sea takes over, over 4 m (trade-winds.ts). */
+  noTradeDeep:{value:7},
   /** World z of the surf sheet's seaward edge: the long swell builds offshore of it (as ooBoundary). */
   noBoundary:{value:-100}};
 }

@@ -6,20 +6,33 @@ import type {WindVector} from './wind';
  * behind the reef the trades keep the Pacific deep blue, steep and capped white. The sea beyond the surf
  * (water model D's NAGI ocean) is raised by the trade wind, or by the local wind when it blows harder;
  * inside the surf zone the water keeps the local wind's chop. Wave-local frame, as windVector: x along
- * the wave (+ the way it peels), +z shoreward. All at the 24 knots the user approved at Temae.
+ * the wave (+ the way it peels), +z shoreward. The sea runs the way the wind blows. Seen from the
+ * shore-side camera, which looks out at the swell, a left peels to the right of the screen and a right
+ * to the left. The trades cross that view (a sea running mostly away read as the wrong wind), and lean
+ * offshore where they are offshore. All at the 24 knots the user approved at Temae.
  */
-export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number}>>={
+export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number;deep?:number}>>={
  // Moorea's south-east trades, onto Temae's east-facing reef and up the line.
  temae:{knots:24,along:.5,onshore:.87},
- // Fiji's south-east trades: side-offshore at Cloudbreak, blowing up the line of the left.
+ // Fiji's south-east trades: side-offshore at Cloudbreak, down the line of the left (screen left to right).
  cloudbreak:{knots:24,along:.95,onshore:-.3},
  // Oahu's north-east trades: side-offshore on the North Shore, down the line of Sunset's right.
  sunset:{knots:24,along:.9,onshore:-.4},
- // Java's south-east trades in the dry season: offshore at G-Land, a little down the line of the left.
- 'g-land':{knots:24,along:.5,onshore:-.87},
- // The Mentawais' south-east trades: side-offshore at Macaronis, down the line of the left.
- macaronis:{knots:24,along:.6,onshore:-.8},
+ // Java's south-east trades in the dry season: from the south-east, the left of the screen as you face
+ // the swell, across to the right; side-offshore, down the line of the left.
+ 'g-land':{knots:24,along:.95,onshore:-.3},
+ // The Mentawais' south-east trades, as at G-Land: screen left to right, side-offshore, down the line.
+ macaronis:{knots:24,along:.95,onshore:-.3},
+ // Oahu's north-east trades, as at Sunset: across the bay's mouth from the point, down the line of the right.
+ waimea:{knots:24,along:.9,onshore:-.4},
+ // Nias in the dry season: a steady wind off the land, side-offshore down the line of The Point's right.
+ nias:{knots:24,along:.85,onshore:-.5},
+ // Not a trade: the Cape's west to south-west wind, J-Bay's offshore, blowing down the line of the right.
+ // From 12 m down: in 5-9 m its rock patches broke the sea into islands of whitecaps over the shelf.
+ jbay:{knots:24,along:.8,onshore:-.6,deep:12},
 };
+/** Seabed depth (m) where a trade sea takes over from the surf zone's water, over 4 m. */
+export const TRADE_DEEP=7;
 const KNOT=1852/3600;
 
 export interface SeaWind {
@@ -29,13 +42,15 @@ export interface SeaWind {
  trade:number;
  /** Share of the open sea's chop inside the surf zone (the local wind's own, against the trades). */
  inside:number;
+ /** Seabed depth (m) where the trade sea begins. */
+ deep:number;
 }
 
 export function seaWind(id:BreakId|undefined,local:WindVector):SeaWind{
  const trade=id===undefined?undefined:TRADE_WINDS[id];
- if(!trade)return {wind:local,trade:0,inside:1};
- const speed=trade.knots*KNOT,localSpeed=Math.hypot(local[0],local[1]);
- if(localSpeed>=speed)return {wind:local,trade:1,inside:1};
+ if(!trade)return {wind:local,trade:0,inside:1,deep:TRADE_DEEP};
+ const speed=trade.knots*KNOT,localSpeed=Math.hypot(local[0],local[1]),deep=trade.deep??TRADE_DEEP;
+ if(localSpeed>=speed)return {wind:local,trade:1,inside:1,deep};
  const n=Math.hypot(trade.along,trade.onshore)||1;
- return {wind:[trade.along/n*speed,trade.onshore/n*speed],trade:1,inside:Math.max(.35,localSpeed/speed)};
+ return {wind:[trade.along/n*speed,trade.onshore/n*speed],trade:1,inside:Math.max(.35,localSpeed/speed),deep};
 }

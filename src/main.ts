@@ -2627,7 +2627,7 @@ function updateWave(updateRider=true){
  const updateStart=performance.now();
  const wind=weatherWind(weatherSelection,handedness),sea=seaWind(settings.profile?.id,wind);
  // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
- openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;
+ openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;nagiOceanUniforms.noTradeDeep.value=sea.deep;
  surferLab.wind=wind;
  const v5=surfaceStyle.value===3,enhancedWhitewater=enhancedWhitewaterForStyle(surfaceStyle.value),gust=v5?visualWindGust(time):1;
  const visualWind:readonly [number,number]=v5?[wind[0]*gust,wind[1]*gust]:wind;
