@@ -7,13 +7,24 @@ import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
 import {SURFERS,surferProfile,type SurferId} from './surf-roster';
 import {selectionStanceSign} from './surfer-stance';
-import {fitBoardshorts} from './select-boardshorts';
+import {fitBoardshorts,printBoardshortPanel,type BoardshortPanel} from './select-boardshorts';
 
 /** The roster's real hair: the CC0 Quaternius beach crowd's, fitted to the
  * same base body as the roster, in place of a code-built scalp cap. */
 const SELECT_KIT_URL='/assets/tavarua-cc/crowd-male.glb';
-/** Per roster slot: boardshort colour and hair colour (Kelly keeps his own hair). */
-const SHORTS=[0x2a2d31,0x6d1f24,0x123c3d,0x24272c,0x1c3a66,0x5a3b20,0x16181c,0x2e4258];
+/** Black boardshorts for everyone (Kelly keeps his own hair). */
+const SHORTS=0x141518;
+/** Per roster slot: his side panel down the outside of each leg, 10-15 cm wide. */
+const PANELS:BoardshortPanel[]=[
+ {style:'solid',width:.11,color:0xf2f2ee,color2:0x141518},
+ {style:'chevron',width:.13,color:0xff6a2a,color2:0},
+ {style:'twin',width:.12,color:0x1fb35a,color2:0xffd23a},
+ {style:'diagonal',width:.14,color:0xffb21f,color2:0},
+ {style:'pinstripes',width:.11,color:0x3d9bff,color2:0},
+ {style:'check',width:.13,color:0xe8352b,color2:0xf2f2ee},
+ {style:'dots',width:.12,color:0x22c7c2,color2:0},
+ {style:'zigzag',width:.15,color:0xa86cff,color2:0xf2f2ee},
+];
 const HAIR=[0x231b13,0x33261b,0x171b17,0x201914,0x786042,0x59402b,0x1c1714,0x392b20];
 
 /** A fine woven-fabric normal map, drawn once (tiles over any UV layout). */
@@ -64,7 +75,7 @@ export function createSelectPreview(host:HTMLElement){
   const index=SURFERS.findIndex(s=>s.id===id),profile=SURFERS[index];
   // Only a hint of the surfer's colour in the rim and the ring.
   rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);(ring.material as T.MeshBasicMaterial).color.set(profile.accent);
-  if(kit){kit.shorts.color.set(SHORTS[index]);kit.shorts.sheenColor.set(SHORTS[index]).lerp(new T.Color(0xffffff),.35);}
+  kit?.print.set(PANELS[index]);
   if(id==='kelly-slater'){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
   key.intensity=2.6;hemisphere.intensity=.55;rim.intensity=2.2;fill.intensity=.7;scene.environmentIntensity=.55;
   if(kit?.hair&&kit.hairMesh){
@@ -75,15 +86,15 @@ export function createSelectPreview(host:HTMLElement){
   }
   const brows=model.getObjectByName('Eyebrows') as T.Mesh|undefined;if(brows){for(const m of Array.isArray(brows.material)?brows.material:[brows.material])if(m instanceof T.MeshStandardMaterial)m.color.set(HAIR[index]);}
  }
- type Kit={shorts:T.MeshPhysicalMaterial;cloth:ReturnType<typeof fitBoardshorts>;hair?:T.MeshStandardMaterial;hairMesh?:T.Mesh};
+ type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hair?:T.MeshStandardMaterial;hairMesh?:T.Mesh};
  type Asset={root:T.Group;model:T.Group;pose:ReturnType<typeof createSelectPose>;kit?:Kit};
  let kitSource:Promise<T.Group>|undefined;
  const loadKit=()=>kitSource??=new GLTFLoader().loadAsync(SELECT_KIT_URL).then(g=>g.scene);
  /** Loose boardshorts in a woven fabric, cut to the body and bound to its skeleton. */
  function boardshorts(body:T.SkinnedMesh,under:T.SkinnedMesh[]=[]){
   // Matte polyester: little sky in it (glossier, it read as plastic).
-  const material=new T.MeshPhysicalMaterial({color:SHORTS[0],roughness:.93,sheen:.45,sheenRoughness:.8,envMapIntensity:.5,normalMap:weave,normalScale:new T.Vector2(.35,.35),vertexColors:true,side:T.DoubleSide});
-  return {shorts:material,cloth:fitBoardshorts(body,material,under)};
+  const material=new T.MeshPhysicalMaterial({color:SHORTS,sheenColor:new T.Color(SHORTS).lerp(new T.Color(0xffffff),.35),roughness:.93,sheen:.45,sheenRoughness:.8,envMapIntensity:.5,normalMap:weave,normalScale:new T.Vector2(.35,.35),vertexColors:true,side:T.DoubleSide});
+  return {shorts:material,print:printBoardshortPanel(material),cloth:fitBoardshorts(body,material,under)};
  }
  /** Dress a roster body in loose boardshorts and the kit's hair. */
  function dress(model:T.Group,body:T.SkinnedMesh,source:T.Group):Kit{

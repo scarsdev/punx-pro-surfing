@@ -209,6 +209,17 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
  const ringCount=points/N,rendered=ringCount*(N+1),renderIndex:number[]=[],renderUv:number[]=[],renderColour:number[]=[];
  const unique=(r:number)=>Math.floor(r/(N+1))*N+(r%(N+1))%N;
  for(let r=0;r<rendered;r++){const u=unique(r),j=r%(N+1),c=colours[u];renderColour.push(c,c,c);renderUv.push(j/N*2,(waistY-rest[u*3+1])/(waistY-hemY)*1.6);}
+ // Where each point lies on the side panel's fabric (m, at rest): round
+ // the ring from the outside line (+ toward the front), and down from the
+ // waistband's lower edge. It travels with the cloth, so the print folds
+ // and swings with it.
+ const bandY=levels[1],panel:number[]=[];
+ for(let ring=0;ring<ringCount;ring++){
+  const at0=ring*N,across=new Array<number>(N).fill(0),gap=(a:number,b:number)=>Math.hypot(rest[b*3]-rest[a*3],rest[b*3+1]-rest[a*3+1],rest[b*3+2]-rest[a*3+2]);
+  for(let j=1;j<=N/2;j++)across[j]=across[j-1]+gap(at0+j-1,at0+j);
+  for(let j=N-1;j>N/2;j--)across[j]=(j===N-1?0:across[j+1])-gap(at0+(j+1)%N,at0+j);
+  for(let j=0;j<=N;j++)panel.push(j===N?0:across[j],bandY-rest[(at0+j%N)*3+1]);
+ }
  for(let t=0;t<index.length;t+=3){
   // Map each triangle onto the rendered ring copies, using the seam copy on the far side.
   const tri=[index[t],index[t+1],index[t+2]].map(u=>({ring:Math.floor(u/N),j:u%N}));
@@ -216,7 +227,7 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
   for(const o of tri)renderIndex.push(o.ring*(N+1)+(wraps&&o.j===0?N:o.j));
  }
  const shorts=new T.BufferGeometry(),position=new T.Float32BufferAttribute(new Float32Array(rendered*3),3);
- shorts.setAttribute('position',position);shorts.setAttribute('uv',new T.Float32BufferAttribute(renderUv,2));shorts.setAttribute('color',new T.Float32BufferAttribute(renderColour,3));shorts.setIndex(renderIndex);
+ shorts.setAttribute('position',position);shorts.setAttribute('uv',new T.Float32BufferAttribute(renderUv,2));shorts.setAttribute('color',new T.Float32BufferAttribute(renderColour,3));shorts.setAttribute('panel',new T.Float32BufferAttribute(panel,2));shorts.setIndex(renderIndex);
  const mesh=new T.Mesh(shorts,material);mesh.name='Boardshorts';mesh.frustumCulled=false;top.add(mesh);
  const toLocal=new T.Matrix4(),w=new T.Vector3(),q=new T.Vector3();
  const capsule=limbs.map(()=>({a:new T.Vector3(),ab:new T.Vector3(),length2:1}));
@@ -335,4 +346,39 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
  }
  track();from.set(target);settle(.01);
  return {mesh,update,settle,waistY,hemY,kneeY,hipY};
+}
+
+/** Side-panel prints, down the outside of each leg from the waistband to the
+ * hem, centred a little forward of the outside line (as on the real thing;
+ * on the line, the select camera only saw them edge-on). */
+export const PANEL_FORWARD=.05;
+export const PANEL_STYLES=['solid','twin','pinstripes','chevron','check','diagonal','dots','zigzag'] as const;
+export type BoardshortPanel={style:typeof PANEL_STYLES[number];/** Across the leg (m). */width:number;color:T.ColorRepresentation;color2:T.ColorRepresentation};
+/** Print the side panel on a boardshorts material (the geometry's `panel`
+ * attribute from fitBoardshorts); `set` changes the design, not the shader. */
+export function printBoardshortPanel(material:T.MeshStandardMaterial){
+ const uniforms={panelColor:{value:new T.Color()},panelColor2:{value:new T.Color()},panelWidth:{value:.12},panelStyle:{value:0}};
+ material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,uniforms);
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 panel;varying vec2 vPanel;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPanel=panel;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+uniform vec3 panelColor,panelColor2;uniform float panelWidth,panelStyle;varying vec2 vPanel;
+float panelBar(float x,float centre,float half_,float aa){return 1.-smoothstep(half_-aa,half_+aa,abs(x-centre));}`).replace('#include <color_fragment>',`#include <color_fragment>
+{
+ // x: -1..1 across the panel; d: metres down from the waistband.
+ float x=(vPanel.x-${PANEL_FORWARD.toFixed(3)})/(panelWidth*.5),d=vPanel.y,aa=max(fwidth(x),.002),da=max(fwidth(d),.0005);
+ float band=panelBar(x,0.,1.,aa)*smoothstep(-da,da,d),m=0.;vec3 col=panelColor;int style=int(panelStyle+.5);
+ if(style==0){m=band;col=mix(panelColor,panelColor2,panelBar(abs(x),.8,.05,aa));}
+ else if(style==1){m=band*max(panelBar(x,-.52,.3,aa),panelBar(x,.52,.3,aa));col=x<0.?panelColor:panelColor2;}
+ else if(style==2){float f=abs(fract((x+1.)*2.5)-.5);m=band*(1.-smoothstep(.2-aa*2.5,.2+aa*2.5,f));}
+ else if(style==3){float c=fract((d+abs(x)*panelWidth*.45)/.055);m=band*(1.-smoothstep(.5-da*20.,.5+da*20.,c));}
+ else if(style==4){float cell=panelWidth/3.;vec2 g=floor(vec2((x+1.)*1.5,d/cell));m=band;col=mod(g.x+g.y,2.)<1.?panelColor:panelColor2;}
+ else if(style==5){float c=fract((d+x*panelWidth*.5)/.045);m=band*(1.-smoothstep(.5-da*20.,.5+da*20.,c));}
+ else if(style==6){float cell=panelWidth*.42;vec2 q=vec2(x*panelWidth*.5,d)/cell;q.x+=mod(floor(q.y),2.)*.5;vec2 f=fract(q)-.5;m=band*(1.-smoothstep(.3-aa,.3+aa,length(f)));}
+ else{float z=abs(fract(d/.07)-.5)*4.-1.;m=band*max(panelBar(x,z*.5,.22,aa),max(panelBar(x,-.93,.05,aa),panelBar(x,.93,.05,aa)));col=abs(x)>.85?panelColor2:panelColor;}
+ diffuseColor.rgb=mix(diffuseColor.rgb,col,m);
+}`);
+ };
+ material.customProgramCacheKey=()=>'boardshorts-panel';
+ return {set(panel:BoardshortPanel){uniforms.panelColor.value.set(panel.color);uniforms.panelColor2.value.set(panel.color2);uniforms.panelWidth.value=panel.width;uniforms.panelStyle.value=PANEL_STYLES.indexOf(panel.style);}};
 }
