@@ -55,6 +55,13 @@ test('initial scenic meshes and finish points are finite and retain their own pl
   const shore=coastalShoreOffset(id,100,p.length);assert.ok(sampleReef(id,100,reefLine(id,100)+shore-50,p.length).height<0);
  }
 });
-test('original initial overview plates have working animated routes on water',()=>{
- for(const id of INITIAL_BREAK_IDS){assert.match(ATLAS_AERIAL_PLATE_URLS[id],/^data:image\/svg\+xml/);for(const route of ATLAS_AERIAL_WAVE_ROUTES[id]){for(const [x,y] of route.points)assert.ok(atlasAerialWaterMask(id,x,y)>.95);assert.equal(Math.sign(route.points.at(-1)![1]-route.points[0][1]),['skeleton-bay','g-land','pipeline','macaronis'].includes(id)?1:-1);}}
+test('initial breaks show real aerial plates with animated routes on their water, peeling the way the break does',()=>{
+ // North-up plates (atlas-initial-aerial.ts): each main route runs the way its wave peels on the map.
+ const heading:Record<string,[number,number]>={pipeline:[1,-1],sunset:[-1,1],waimea:[1,1],lowers:[1,1],duranbah:[-1,-1],'skeleton-bay':[1,-1],'g-land':[1,-1],nias:[-1,-1],macaronis:[1,-1],temae:[1,-1]};
+ for(const id of INITIAL_BREAK_IDS){
+  assert.match(ATLAS_AERIAL_PLATE_URLS[id],/^\/assets\/atlas\/.+\.jpg$/,id);
+  for(const route of ATLAS_AERIAL_WAVE_ROUTES[id])for(const [x,y] of route.points)assert.ok(atlasAerialWaterMask(id,x,y)>.95,`${id} ${x},${y}`);
+  const main=ATLAS_AERIAL_WAVE_ROUTES[id][0].points,[first,last]=[main[0],main.at(-1)!];
+  assert.deepEqual([Math.sign(last[0]-first[0]),Math.sign(last[1]-first[1])],heading[id],id);
+ }
 });

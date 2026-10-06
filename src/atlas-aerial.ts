@@ -1,5 +1,5 @@
-import {isInitialBreak,initialBreakRecord} from './initial-breaks';
-import {INITIAL_ATLAS_PLATES,INITIAL_ATLAS_ROUTES,initialAtlasShore} from './initial-break-atlas';
+import {isInitialBreak} from './initial-breaks';
+import {INITIAL_AERIAL_MASK_SIZE,INITIAL_AERIAL_NOTES,INITIAL_AERIAL_PLATE_URLS,INITIAL_AERIAL_ROUTES,initialAerialWater,initialAerialWaterData} from './atlas-initial-aerial';
 import * as THREE from 'three';
 import {BREAK_IDS,type BreakId} from './break-profile';
 import {SNAPPER_AERIAL_WAVE_ROUTES} from './atlas-snapper-aerial';
@@ -15,7 +15,8 @@ export {cloudbreakRefractedTravel as cloudbreakNorthwestSetTravel} from './atlas
  */
 export type AtlasAerialBreakId=Exclude<BreakId,'snapper'>;
 export const ATLAS_AERIAL_PLATE_URLS:Readonly<Record<AtlasAerialBreakId,string>>=Object.freeze({
- ...INITIAL_ATLAS_PLATES,
+ // The initial breaks' real aerials (atlas-initial-aerial.ts).
+ ...INITIAL_AERIAL_PLATE_URLS,
  cloudbreak:'/assets/atlas/cloudbreak-full-reef-clean-v1.png',
  jbay:'/assets/atlas/jeffreys-bay-supertubes-clean.png',
  hts:'/assets/atlas/hts-hollow-trees-katiet-deep-v2.png',
@@ -50,7 +51,7 @@ export interface AtlasAerialWaveRoute {
  * water-pass guides, not new geography or a replacement for the plates.
  */
 export const ATLAS_AERIAL_WAVE_ROUTES:Readonly<Record<BreakId,readonly AtlasAerialWaveRoute[]>>={
- ...INITIAL_ATLAS_ROUTES,
+ ...INITIAL_AERIAL_ROUTES,
  cloudbreak:[
   // Registered to the user's Google swell reference and full north-up plate:
   // wrap the northern lip, the NW bend, and the entire western inside rim.
@@ -94,7 +95,7 @@ export const ATLAS_AERIAL_WAVE_ROUTES:Readonly<Record<BreakId,readonly AtlasAeri
 };
 
 export const ATLAS_AERIAL_WAVE_NOTES:Readonly<Record<BreakId,string>>=Object.freeze({
- ...initialBreakRecord((_,d)=>d.description+' Initial illustrated layout; not a geographic survey.'),
+ ...INITIAL_AERIAL_NOTES,
  cloudbreak:'Curved S–SW swell refracts over the reef approaches; breaking water wraps the northern corner and western inside edge, fading into the channel.',
  jbay:'Sets wrap onto the coastal reef, peel north along Supertubes, and soften into whitewater toward the beach.',
  snapper:'Existing Snapper candidate routes retained for the clean plate.',
@@ -103,10 +104,10 @@ export const ATLAS_AERIAL_WAVE_NOTES:Readonly<Record<BreakId,string>>=Object.fre
  teahupoo:"South swell enters from the bottom of the plate; every visible reef edge breaks, while only Hava'e on the large bottom-right reef peels left/up from the southern rim.",
 });
 
-/** Static aerial plates are only the five new locations; Snapper's existing
- * procedural view and explicit candidate query keep their prior ownership. */
+/** Static aerial plates are every break but Snapper (the tour's five, the initial breaks' real
+ * aerials); Snapper's existing procedural view and explicit candidate query keep their ownership. */
 export function atlasAerialIsStatic(id:BreakId,mode:string,entryMode:boolean,candidateActive:boolean){
- return !entryMode&&mode==='aerial'&&id!=='snapper'&&!isInitialBreak(id)&&!candidateActive;
+ return !entryMode&&mode==='aerial'&&id!=='snapper'&&!candidateActive;
 }
 
 const clamp01=(value:number)=>Math.max(0,Math.min(1,value));
@@ -192,7 +193,7 @@ const cloudbreakSurfRim=(x:number,y:number)=>{
  */
 export function atlasAerialWaterMask(id:BreakId,x:number,y:number){
  const pX=clamp01(x),pY=clamp01(y);
- if(isInitialBreak(id))return 1-smoothstep(initialAtlasShore(pY)-.05,initialAtlasShore(pY),pX);
+ if(isInitialBreak(id))return initialAerialWater(id,pX,pY);
  if(id==='cloudbreak'){
   const reefCoverage=cloudbreakMasses.reduce((coverage,mass)=>coverage+rotatedEllipseMask(pX,pY,mass.center[0],mass.center[1],mass.radius[0],mass.radius[1],mass.angle),0);
   return Math.max(clamp01(1-Math.min(1,reefCoverage)),cloudbreakSurfRim(pX,pY));
@@ -429,7 +430,7 @@ const maskShader=`
   float smallReefs=max(max(ellipse(p,vec2(.523,.504),vec2(.038,.026)),ellipse(p,vec2(.462,.45),vec2(.030,.020))),ellipse(p,vec2(.50,.49),vec2(.07,.05)));
   return clamp(max(ocean*(1.-max(lagoonVillage*.96,eastPass*.96)),smallReefs),0.,1.);
  }
- float waterForBreak(vec2 p){if(breakIndex>=6)return 1.-smoothstep(.65+.035*sin(p.y*6.283185),.70+.035*sin(p.y*6.283185),p.x);if(breakIndex==0)return cloudbreakMask(p);if(breakIndex==1)return jbayMask(p);if(breakIndex==2)return snapperMask(p);if(breakIndex==3)return htsMask(p);if(breakIndex==4)return desertMask(p);return teahupooMask(p);}
+ float waterForBreak(vec2 p){if(breakIndex>=6)return texture2D(initialWaterField,p).r;if(breakIndex==0)return cloudbreakMask(p);if(breakIndex==1)return jbayMask(p);if(breakIndex==2)return snapperMask(p);if(breakIndex==3)return htsMask(p);if(breakIndex==4)return desertMask(p);return teahupooMask(p);}
 `;
 
 const teahupooIncomingShader=`
@@ -565,7 +566,7 @@ const cloudbreakNeighborShader=`
 `;
 
 const aerialFragmentShader=`
- uniform float aerialTime;uniform int breakIndex;uniform sampler2D cloudbreakTravelField;varying vec2 vUv;
+ uniform float aerialTime;uniform int breakIndex;uniform sampler2D cloudbreakTravelField,initialWaterField,plateMap;varying vec2 vUv;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
  ${jbayAerialShader}${htsAerialShader}${routeSegmentShader}${routeFunctions}${maskShader}${cloudbreakIncomingShader}${teahupooIncomingShader}${cloudbreakNorthwestSetShader}${cloudbreakNeighborShader}
@@ -603,6 +604,9 @@ const aerialFragmentShader=`
   float foamOpacity=breakIndex==0?1.3+.3*mist:.52+.38*mist;
   float faceOpacity=breakIndex==0?.48:.06*breaking;
   float alpha=water*(swell*swellOpacity+foam*foamOpacity+spray*faceOpacity);
+  // The initial breaks' photographs were taken in surf: over their own whitewater only the breaking crest
+  // shows, never the dark face (it greyed the foam).
+  if(breakIndex>=6)alpha*=mix(1.,breaking,smoothstep(.3,.55,dot(texture2D(plateMap,vUv).rgb,vec3(.2126,.7152,.0722))));
   if(alpha<.012)discard;
   vec3 swellColor=vec3(.001,.009,.019);
   vec3 foamColor=mix(vec3(.02,.38,.46),vec3(.98,1.,.98),breaking);
@@ -646,13 +650,21 @@ export function createAtlasAerialPlate(initial:AtlasAerialBreakId='cloudbreak'){
   texture.generateMipmaps=false;texture.flipY=false;texture.needsUpdate=true;return texture;
  };
  const jbayTravelTexture=jbayTexture(jbayField.travelData),jbayWaterTexture=jbayTexture(jbayField.maskData);
- const waveMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.NormalBlending,uniforms:{aerialTime:{value:0},breakIndex:{value:BREAK_IDS.indexOf(initial)},cloudbreakTravelField:{value:refractionTexture},jbayTravelField:{value:jbayTravelTexture},jbayWaterField:{value:jbayWaterTexture},jbayArrivalStart:{value:jbayField.start},jbayArrivalScale:{value:jbayField.scale},htsTravelField:{value:htsTravelTexture},htsWaterField:{value:htsWaterTexture},htsArrivalStart:{value:htsField.start},htsArrivalScale:{value:htsField.scale}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:aerialFragmentShader});
+ const waveMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.NormalBlending,uniforms:{aerialTime:{value:0},breakIndex:{value:BREAK_IDS.indexOf(initial)},cloudbreakTravelField:{value:refractionTexture},jbayTravelField:{value:jbayTravelTexture},jbayWaterField:{value:jbayWaterTexture},jbayArrivalStart:{value:jbayField.start},jbayArrivalScale:{value:jbayField.scale},htsTravelField:{value:htsTravelTexture},htsWaterField:{value:htsWaterTexture},htsArrivalStart:{value:htsField.start},htsArrivalScale:{value:htsField.scale},initialWaterField:{value:null as THREE.Texture|null},plateMap:{value:null as THREE.Texture|null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:aerialFragmentShader});
  const waves=new THREE.Mesh(waveGeometry,waveMaterial);waves.name='Break-specific animated aerial swell';waves.position.y=.004;waves.renderOrder=2;root.add(waves);
  const loader=new THREE.TextureLoader(),textures=new Map<BreakId,THREE.Texture>(),readyIds=new Set<BreakId>(),errors=new Map<BreakId,string>();
  let activeBreak:AtlasAerialBreakId=initial,disposed=false;
 
- function applyTexture(id:BreakId,texture:THREE.Texture){if(disposed)return;material.map=texture;material.color.set(readyIds.has(id)?0xffffff:0x173b4b);material.needsUpdate=true;}
- function setBreak(id:AtlasAerialBreakId){activeBreak=id;waveMaterial.uniforms.breakIndex.value=BREAK_IDS.indexOf(id);const cached=textures.get(id);if(cached){applyTexture(id,cached);return;}try{const texture=loader.load(ATLAS_AERIAL_PLATE_URLS[id],loaded=>{if(disposed){loaded.dispose();return;}loaded.colorSpace=THREE.SRGBColorSpace;loaded.wrapS=THREE.ClampToEdgeWrapping;loaded.wrapT=THREE.ClampToEdgeWrapping;loaded.anisotropy=4;readyIds.add(id);errors.delete(id);if(activeBreak===id)applyTexture(id,loaded);},undefined,error=>{if(!disposed)errors.set(id,error instanceof Error?error.message:'aerial plate unavailable');});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;textures.set(id,texture);applyTexture(id,texture);}catch(error){if(!disposed)errors.set(id,error instanceof Error?error.message:'aerial plate unavailable');}}
+ function applyTexture(id:BreakId,texture:THREE.Texture){if(disposed)return;material.map=texture;waveMaterial.uniforms.plateMap.value=texture;material.color.set(readyIds.has(id)?0xffffff:0x173b4b);material.needsUpdate=true;}
+ // The initial breaks' OSM water masks, one small texture each, made when first shown.
+ const initialWater=new Map<BreakId,THREE.DataTexture>();
+ function initialWaterTexture(id:BreakId){
+  let texture=initialWater.get(id);if(texture||!isInitialBreak(id))return texture;
+  texture=new THREE.DataTexture(initialAerialWaterData(id),INITIAL_AERIAL_MASK_SIZE,INITIAL_AERIAL_MASK_SIZE,THREE.RGBAFormat,THREE.UnsignedByteType);
+  texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.wrapS=texture.wrapT=THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps=false;texture.flipY=false;texture.needsUpdate=true;initialWater.set(id,texture);return texture;
+ }
+ function setBreak(id:AtlasAerialBreakId){activeBreak=id;waveMaterial.uniforms.breakIndex.value=BREAK_IDS.indexOf(id);if(isInitialBreak(id))waveMaterial.uniforms.initialWaterField.value=initialWaterTexture(id)??null;const cached=textures.get(id);if(cached){applyTexture(id,cached);return;}try{const texture=loader.load(ATLAS_AERIAL_PLATE_URLS[id],loaded=>{if(disposed){loaded.dispose();return;}loaded.colorSpace=THREE.SRGBColorSpace;loaded.wrapS=THREE.ClampToEdgeWrapping;loaded.wrapT=THREE.ClampToEdgeWrapping;loaded.anisotropy=4;readyIds.add(id);errors.delete(id);if(activeBreak===id)applyTexture(id,loaded);},undefined,error=>{if(!disposed)errors.set(id,error instanceof Error?error.message:'aerial plate unavailable');});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;textures.set(id,texture);applyTexture(id,texture);}catch(error){if(!disposed)errors.set(id,error instanceof Error?error.message:'aerial plate unavailable');}}
  setBreak(initial);
 
  return {
@@ -665,7 +677,7 @@ export function createAtlasAerialPlate(initial:AtlasAerialBreakId='cloudbreak'){
   setWavesVisible(visible:boolean){waves.visible=visible;},
   fitCamera(camera:THREE.PerspectiveCamera,orbit:AtlasAerialOrbit,aspect=innerWidth/innerHeight){camera.near=.01;camera.far=20;camera.position.set(0,atlasAerialCameraDistance(aspect,camera.fov),.001);camera.up.set(0,0,-1);camera.updateProjectionMatrix();orbit.target.set(0,0,0);orbit.update();},
   setVisible(visible:boolean){root.visible=visible;},
-  dispose(){if(disposed)return;disposed=true;root.remove(image,waves);geometry.dispose();waveGeometry.dispose();material.dispose();waveMaterial.dispose();refractionTexture.dispose();jbayTravelTexture.dispose();jbayWaterTexture.dispose();htsTravelTexture.dispose();htsWaterTexture.dispose();for(const texture of textures.values())texture.dispose();textures.clear();readyIds.clear();errors.clear();},
+  dispose(){if(disposed)return;disposed=true;for(const texture of initialWater.values())texture.dispose();root.remove(image,waves);geometry.dispose();waveGeometry.dispose();material.dispose();waveMaterial.dispose();refractionTexture.dispose();jbayTravelTexture.dispose();jbayWaterTexture.dispose();htsTravelTexture.dispose();htsWaterTexture.dispose();for(const texture of textures.values())texture.dispose();textures.clear();readyIds.clear();errors.clear();},
  };
 }
 

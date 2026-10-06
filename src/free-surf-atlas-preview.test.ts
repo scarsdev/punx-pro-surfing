@@ -7,7 +7,8 @@ import {FREE_SURF_PREVIEW_IDS,freeSurfPreviewKind,freeSurfPreviewSource} from '.
 test('animated Free Surf preview maps every destination to a real source and renderer',()=>{
  assert.deepEqual(FREE_SURF_PREVIEW_IDS,[...BREAK_IDS,'wave-pool']);
  for(const id of FREE_SURF_PREVIEW_IDS){
-  assert.match(freeSurfPreviewSource(id),isInitialBreak(id)?/^data:image\/svg\+xml/:/^\/assets\//,id);
+  // (The initial breaks' illustrated layouts gave way to real aerials: atlas-initial-aerial.ts.)
+  assert.match(freeSurfPreviewSource(id),/^\/assets\//,id);
   assert.equal(freeSurfPreviewKind(id),id==='snapper'?'snapper-candidate':id==='wave-pool'?'wave-pool':'atlas',id);
  }
  assert.match(freeSurfPreviewSource('snapper'),/snapper-aerial-calm-v1\.png$/);
