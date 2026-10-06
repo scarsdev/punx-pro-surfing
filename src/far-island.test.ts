@@ -41,5 +41,8 @@ test('Temae\'s coast runs along the slanted reef the wave breaks on, its shoreli
  }
  // Rigid: the land keeps its true size.
  const p0=new THREE.Vector3(0,0,0).applyMatrix4(place),p1=new THREE.Vector3(100,0,0).applyMatrix4(place);assert.ok(Math.abs(p0.distanceTo(p1)-100)<1e-9);
- assert.equal(REAL_COASTS.temae!.alongReef,100);
+ assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:100,at:-520});
+ // Anchored elsewhere along the coast: that coast point lands beside the takeoff, the same gap behind the reef.
+ const tip=realCoastReefPlacement(meta,'temae',fit,100,-520),q=new THREE.Vector3(-520,0,meta.shore[0]+meta.shore[1]*-520).applyMatrix4(tip);
+ assert.ok(Math.abs(q.clone().sub(a).dot(n)-100)<1e-6&&Math.abs(q.clone().sub(a).dot(u))<1e-6);
 });

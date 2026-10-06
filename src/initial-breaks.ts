@@ -41,7 +41,8 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Outside ledge · commit to the drop',[1.02,1.06,.89,.96,1.27,.83,.91,.4]),section(.2,'Main bowl · deep right tube',[1.17,1.13,1,1,1.65,1,1,.78],'barrel'),section(.54,'Almond wall · keep the high line',[1.15,1.02,.94,.94,1.34,.89,.94,.31],'barrel'),section(.8,'Bay shoulder · power turn',[.87,.94,.65,.74,.65,.3,.37,.06]),section(.96,'Inside finish · release',[.94,.84,.73,.82,.82,.4,.48,.08],'air')],
  },
  temae:{
-  name:'Temae',region:'Moorea',country:'French Polynesia',hand:-1,archetype:'reef',substrate:'coral',length:338,minLength:150,maxLength:624,recommendedHeight:3,
+  // Taking off at the tip of the point for a longer ride down the length of Temae beach (user, Oct 2026; was 338 m).
+  name:'Temae',region:'Moorea',country:'French Polynesia',hand:-1,archetype:'reef',substrate:'coral',length:520,minLength:150,maxLength:832,recommendedHeight:3,
   intent:'A compact right reef: make the ledge, tuck into the sprint, then find the exit.',lon:210.24,lat:-17.49,offset:[70,-26],swell:'S–SE swell · provisional tuning',
   description:'White coral shore, exposed reef flats and coastal trees. A distant Tahiti silhouette sits across the channel, as in the supplied photographs.',source:'https://www.youtube.com/watch?v=Bf43ycNWaKE',clarity:.95,fog:0x337c8d,
   coast:{shore:220,curve:12,slope:.48,beach:35,hill:18,vegetation:.55,palms:.18,houses:3,seed:1904,sand:0xd4cfb3,green:0x3e5633},

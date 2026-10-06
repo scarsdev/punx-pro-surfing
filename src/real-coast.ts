@@ -25,8 +25,9 @@ export interface RealCoastLook {
   * density, and its presence: relief raised by `lift` and the island brought `nearer` (m) toward the
   * break, so it looms as it does in photographs (a long lens's view of it). */
  far?:{name:string;haze:number;lift:number;nearer:number};
- /** Placed along the reef (realCoastReefPlacement): the shoreline this far (m) shoreward of the reef the wave breaks on. */
- alongReef?:number;
+ /** Placed along the reef (realCoastReefPlacement): the shoreline `gap` m shoreward of the reef the wave
+  * breaks on, the coast's own x `at` (its frame, m) beside the takeoff. */
+ alongReef?:{gap:number;at:number};
  /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
  rockSlope:number;
  sand:string;rock:string;veg:string;ground:string;
@@ -139,8 +140,10 @@ REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
-// The beach ~110 m from where the wave breaks the whole ride, as in the photos (it sat ~370 m off).
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/24000,lift:1.35,nearer:6000},alongReef:100};
+// The beach ~110 m from where the wave breaks the whole ride, as in the photos (it sat ~370 m off),
+// and the takeoff at the tip of the point (the coast's x -520: up the line of it the shore turns away,
+// down the line Temae beach runs ~900 m before the airport's land juts out).
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/24000,lift:1.35,nearer:6000},alongReef:{gap:100,at:-520}};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -203,13 +206,13 @@ export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Ma
  * it breaks close to its beach). Keep the gap clear of the ride's whitewater
  * ride-in (ride-geography.ts: ~65 m past the reef at the end of a ride).
  */
-export function realCoastReefPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,id:BreakId,rootMatrix:THREE.Matrix4,gap:number){
+export function realCoastReefPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,id:BreakId,rootMatrix:THREE.Matrix4,gap:number,at=meta.xPeak){
  const x0=meta.xPeak,a=new THREE.Vector3(x0,0,reefLine(id,x0)).applyMatrix4(rootMatrix),b=new THREE.Vector3(x0+200,0,reefLine(id,x0+200)).applyMatrix4(rootMatrix);
  const u=b.sub(a).setY(0).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
  const target=a.addScaledVector(n,gap),[sa,sb]=meta.shore;
- // The frame's shoreline (z = a + b x) turns to the reef's heading, its point at the peak onto the target.
+ // The frame's shoreline (z = a + b x) turns to the reef's heading, its point at `at` onto the target beside the peak.
  const phi=Math.atan2(sb,1)-Math.atan2(u.z,u.x);
- return new THREE.Matrix4().makeTranslation(target.x,0,target.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-x0,0,-(sa+sb*x0)));
+ return new THREE.Matrix4().makeTranslation(target.x,0,target.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-at,0,-(sa+sb*at)));
 }
 /**
  * Rigid placement (local real-coast metres -> the break root's parent) for a
@@ -829,7 +832,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
   const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
-  const alongReef=!aligned&&look?.alongReef!==undefined?realCoastReefPlacement(meta,id,parentFit.matrix,look.alongReef):undefined;
+  const alongReef=!aligned&&look?.alongReef?realCoastReefPlacement(meta,id,parentFit.matrix,look.alongReef.gap,look.alongReef.at):undefined;
   root.matrix.copy(parentFit.matrix).invert().multiply(aligned??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
