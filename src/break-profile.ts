@@ -11,7 +11,8 @@ export interface BreakSection {pace:number;height:number;wall:number;steepness:n
  /** 0-1: inside a fat section (less hollow, less vertical, tighter barrel). */fat?:number;
  /** 0-1: inside a racing section (the peel runs away). */race?:number;
  /** Peel surge applied here (pace multiplier, 1 = none; see peelSurges). */surge?:number;
- /** This wave's peel speed against the authored one here (racing / fat sections and surges; 1 = as authored). */peelChange?:number}
+ /** This wave's peel speed against the authored one here, from racing sections and surges (a fat section's slowdown
+  * is left out: it shapes its own softer throw); 1 = as authored. */peelChange?:number}
 export const BREAK_ORIGIN=20;
 export const SECOND_REEF_HEIGHT=4.5; // User: approximately 4-5 m on the game's scale.
 export const BREAK_NAMES:Record<BreakId,string>={...initialBreakRecord((_,d)=>`${d.name} · ${d.region}`),cloudbreak:'Cloudbreak · Fiji',jbay:'J-Bay · South Africa',snapper:'Snapper Rocks · Australia',hts:"HT’s · Mentawai",'desert-point':'Desert Point · Lombok',teahupoo:'Teahupoʻo · Tahiti'};
@@ -302,7 +303,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   s.surge=s.pace/before;
   if(tube>.5&&!(mood.race>.5)&&!(mood.fat>.5))s.label=s.surge>1.3?'Racing tube · the lip throws ahead, drive to keep up':s.surge<.7?'Slow section · the lip hangs, stall to stay covered':s.label;
  }
- if(s.pace!==authored)s.peelChange=s.pace/authored;
+ const change=s.pace/authored/(1-WAVE_MOODS.fatPace*mood.fat);
+ if(Math.abs(change-1)>1e-9)s.peelChange=change;
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
  s.height*=1-.72*smooth(1,1.1,q);

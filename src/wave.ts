@@ -8,7 +8,9 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
-export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number }
+export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
+ /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
+ tubeWidth?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
 export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
@@ -74,7 +76,7 @@ function localSection(s:WaveSettings,x:number){
  const sectionX=s.secret?s.secret.origin+(x-s.secret.origin)*(s.secret.sectionScale??1):x;
  const section=sampleBreak(profile,breakProgress(profile,sectionX));
  // Skeleton Bay carries a heavier outer sheet; the inner riding corridor stays unchanged.
- const value={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
+ const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
   // Sections may strengthen the authored tube, never flatten it for turns/airs.
   steepness:Math.max(s.steepness,Math.min(1,s.steepness+section.steepness-.75)),
   incomingSteepness:Math.max(s.incomingSteepness,Math.min(1,s.incomingSteepness+section.wall-.75)),
@@ -86,11 +88,11 @@ function localSection(s:WaveSettings,x:number){
  const fat=section.fat??0;
  if(fat>0){const v=value.shape;v.hollow*=1-FAT_SECTION.hollow*fat;v.steepness*=1-FAT_SECTION.steepness*fat;v.incomingSteepness*=1-FAT_SECTION.steepness*.6*fat;v.throw*=1-FAT_SECTION.throw*fat;}
  const change=section.peelChange??1;
- if(change!==1){const v=value.shape;v.throw*=peelThrowScale(change);v.thickness*=peelThicknessScale(change);}
+ if(change!==1){const v=value.shape,k=peelThrowScale(change);v.throw*=k;v.thickness*=peelThicknessScale(change);if(k<1)v.tubeWidth=k;}
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */
-export function localWaveSettings(s:WaveSettings,x:number):WaveShapeSettings{s=resolveSessionWaveSettings(s);const shape=s.profile?localSection(s,x).shape:s;if(!s.conditions)return shape;const local=conditionLocalShape(shape,x,s.conditions);return {height:local.height,steepness:local.steepness,incomingSteepness:local.incomingSteepness,throw:local.throw,thickness:local.thickness,speed:local.speed,hollow:local.hollow,waveSpeed:local.waveSpeed,barrelRoundness:local.barrelRoundness,wallVariance:local.wallVariance};}
+export function localWaveSettings(s:WaveSettings,x:number):WaveShapeSettings{s=resolveSessionWaveSettings(s);const shape=s.profile?localSection(s,x).shape:s;if(!s.conditions)return shape;const local=conditionLocalShape(shape,x,s.conditions);return {height:local.height,steepness:local.steepness,incomingSteepness:local.incomingSteepness,throw:local.throw,thickness:local.thickness,speed:local.speed,hollow:local.hollow,waveSpeed:local.waveSpeed,barrelRoundness:local.barrelRoundness,wallVariance:local.wallVariance,tubeWidth:local.tubeWidth};}
 export function localWavePitch(s:WaveSettings,x:number){return 1;}
 export function waveOpportunity(x:number,time:number,s:WaveSettings){
  if(!s.profile)return {kind:undefined,strength:0};
@@ -231,7 +233,13 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const th=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2))*(1+REEF_DRAW_LIP*draw);
   // Inner face -> roof -> rounded free lip -> outer roof -> offshore shoulder.
   const crownY=h;
-  const trough:P=[mix(7*incomingScale,Math.min(7,reach+h*.2),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
+  // A slowing peel's shorter throw brings the floor in with it (tubeWidth), so
+  // the lip still lands just in front of the face: the authored tube lands only
+  // ~.5 m clear of this floor (small throws land on the face's base by design),
+  // and a narrowed lip came down on the face as a loose flap. Eased in over the
+  // first 10% of narrowing, so a stretch's edge leaves no seam.
+  const narrow=s.tubeWidth??1,narrowing=Math.min(1,(1-narrow)/.1);
+  const trough:P=[mix(7*incomingScale,Math.min(7*narrow,reach+h*.2-narrowing*(h*.2+.3)),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
   const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,crownY+th];
   // Matched inner/outer control polygons form a thinning sheet, rather than
   // giving the outside an independent inflated dome. Carry the rising face

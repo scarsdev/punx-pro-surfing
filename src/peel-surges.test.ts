@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,type BreakId} from './break-profile';
-import {barrelDimensions,ridingDefaults} from './wave';
+import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
+import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 
 test('without a variant (tests, tools, demo rides) the peel is exactly as authored',()=>{
@@ -100,4 +100,27 @@ test('Skeleton Bay: a hands-off rider no longer sits in the tube all wave; a rid
   if(r.time>=12)held++;
  }
  assert.ok(held>=4,`driving out of the deep and stalling in the shallows holds the tube (${held}/6 waves for 12 s or more)`);
+});
+
+test('the lip throws longer and thinner where the peel races; where it slows the throw narrows and still lands in front of the face',()=>{
+ for(const id of ['teahupoo','skeleton-bay'] as BreakId[]){
+  const p=createBreakProfile(id,1),s={...ridingDefaults,profile:p},start=40/(s.waveSpeed/3.6)+29/s.speed;
+  // The column 5 m behind the peel, where the lip comes down: [reach, thickness, floor].
+  const lip=(x:number)=>{const t=start+breakPeelTime(p,x+5,s.speed),st=waveLifecycle(t,s),c=waveColumn(x,st.peelTime,s,st.breaking,st.reef);return {reach:c.reach,th:c.th,floor:c.trough[0],curl:c.curl};};
+  let racing=0,slowing=0;
+  for(let v=1;v<=12;v++){
+   setBreakVariant(p,v);
+   for(const r of peelSurges(p).filter(r=>r.start>.15&&r.end<.85&&(r.end-r.start)*p.length>=20)){
+    const x=breakPosition(p,(r.start+r.end)/2),change=sampleBreak(p,(r.start+r.end)/2).peelChange??1;
+    const with_=lip(x);setBreakVariant(p,0);const authored=lip(x);setBreakVariant(p,v);
+    // (A fat section shapes its own softer, narrower throw.)
+    if(with_.curl<.9||waveMoodAt(p,r.start).fat>0||waveMoodAt(p,(r.start+r.end)/2).fat>0||waveMoodAt(p,r.end).fat>0)continue;
+    if(change>1.2){racing++;assert.ok(with_.reach>authored.reach*1.08&&with_.th<authored.th*.92,`${id} v${v}: a racing lip throws further and thinner (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m, ${authored.th.toFixed(2)}→${with_.th.toFixed(2)} m)`);}
+    if(change<.92){slowing++;assert.ok(with_.reach<authored.reach*.93,`${id} v${v}: a slowing lip throws shorter (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m)`);
+     assert.ok(with_.reach-with_.floor>=Math.min(.3,authored.reach-authored.floor),`${id} v${v}: the narrowed lip still lands in front of the face (${(with_.reach-with_.floor).toFixed(2)} m)`);}
+   }
+  }
+  setBreakVariant(p,0);
+  assert.ok(racing>2&&slowing>2,`${id}: both kinds were checked (${racing} racing, ${slowing} slowing)`);
+ }
 });
