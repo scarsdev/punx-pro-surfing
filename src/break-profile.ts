@@ -73,7 +73,7 @@ const sectionLayouts=new WeakMap<BreakProfile,SectionLayout>();
  * session (its variant) rolls its own racing and fat sections on top of the
  * break's authored ones, then returns to the break's normal shape between them.
  * Without a variant (tests, tools) the break is exactly as authored. */
-export type WaveMoodKind='race'|'fat'|'closeout';
+export type WaveMoodKind='race'|'fat';
 export interface WaveMood {kind:WaveMoodKind;start:number;end:number}
 /** Tuning shared by every break until location-specific tables replace it. */
 export const WAVE_MOODS={
@@ -99,7 +99,7 @@ let moodOverride:WaveMood[]|undefined;
 export function setWaveMoodOverride(moods:WaveMood[]|undefined){moodOverride=moods;overrideVersion++;}
 let overrideVersion=0;const travelVersion=new WeakMap<BreakProfile,number>();
 export function parseWaveMoods(text:string):WaveMood[]{
- return text.split(',').map(t=>/^(race|fat|closeout):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
+ return text.split(',').map(t=>/^(race|fat):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
 }
 export function waveMoods(p:BreakProfile):readonly WaveMood[]{
  if(moodOverride)return moodOverride;
@@ -124,7 +124,7 @@ export function waveMoodAt(p:BreakProfile,q:number){
  let race=0,fat=0;const edge=8/p.length;
  for(const m of waveMoods(p)){
   const w=smooth(m.start-edge,m.start+edge,q)*(1-smooth(m.end-edge,m.end+edge,q));
-  if(m.kind==='race')race=Math.max(race,w);else if(m.kind==='fat')fat=Math.max(fat,w);
+  if(m.kind==='race')race=Math.max(race,w);else fat=Math.max(fat,w);
  }
  return {race,fat};
 }
@@ -199,7 +199,8 @@ export function peelSurgeAt(p:BreakProfile,q:number){
  * foamball; one who reads the wall standing up ahead kicks out, straightens
  * or hits it. The sandbank reforms beyond it and the wave peels on. */
 export const CLOSEOUTS={
- /** Breaks that roll them, per wave (a review override can put one anywhere). */
+ /** Breaks that roll them, per wave. A closeout only ever comes from this roll:
+  * nothing forces one onto a wave (user), not even a review override. */
  breaks:['skeleton-bay'] as readonly BreakId[],
  /** Chance a wave has a closeout, and then a second one. */
  chance:.6,second:.3,
@@ -216,7 +217,6 @@ export const CLOSEOUTS={
 const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
 /** This wave's closeout sections (break progress, in order). None without a variant. */
 export function closeoutSections(p:BreakProfile):readonly {start:number;end:number}[]{
- if(moodOverride)return moodOverride.filter(m=>m.kind==='closeout');
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
  const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
  const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];

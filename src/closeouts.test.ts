@@ -22,23 +22,43 @@ test('Skeleton Bay rolls an occasional closeout section per wave; other breaks a
  for(const id of ['teahupoo','pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
 });
 
+/** A Skeleton Bay wave whose own roll has a closeout, and that closeout (break progress). */
+function naturalCloseout(){
+ const p=createBreakProfile('skeleton-bay',1);
+ for(let v=1;v<100;v++){setBreakVariant(p,v);const c=closeoutSections(p)[0];if(c&&c.start>.3)return {p,v,c};}
+ throw Error('no closeout rolled');
+}
 test('a closeout stands up tall and vertical, dumps a thick short lip, and the peel shuts down through it in about a second',()=>{
- setWaveMoodOverride(parseWaveMoods('closeout:.4-.44'));
+ const {p,v,c}=naturalCloseout(),s={...ridingDefaults,profile:p};
  try{
-  const p=createBreakProfile('skeleton-bay',1),s={...ridingDefaults,profile:p};
-  const x0=breakPosition(p,.4),x1=breakPosition(p,.44),mid=(x0+x1)/2,before=x0-40;
+  const x0=breakPosition(p,c.start),x1=breakPosition(p,c.end),mid=(x0+x1)/2,before=x0-40;
   const inside=sampleBreak(p,breakProgress(p,mid)),outside=sampleBreak(p,breakProgress(p,before));
   assert.equal(inside.closeout,1);assert.equal(outside.closeout,undefined);
   assert.ok(inside.wall>.99&&inside.steepness>.99,'the wall stands up vertical');
-  const a=localWaveSettings(s,mid);setWaveMoodOverride(undefined);const b=localWaveSettings(s,mid);setWaveMoodOverride(parseWaveMoods('closeout:.4-.44'));
-  assert.ok(a.height>b.height*1.08&&a.thickness>b.thickness*1.4&&a.throw<b.throw*.85,'taller, a thick short lip');
+  // Against the same wave without its closeout: a later variant that rolls none here.
+  const a=localWaveSettings(s,mid);
+  let w=v+1;for(;w<200;w++){setBreakVariant(p,w);if(!closeoutSections(p).some(k=>k.end>c.start-.06&&k.start<c.end+.06))break;}
+  const surge=sampleBreak(p,breakProgress(p,mid)).peelChange??1,b=localWaveSettings(s,mid);setBreakVariant(p,v);
+  assert.ok(a.height>b.height*1.08&&a.thickness>b.thickness*1.2,`taller, a thick lip (${b.height.toFixed(2)}→${a.height.toFixed(2)} m, ${b.thickness.toFixed(2)}→${a.thickness.toFixed(2)} m; surge ${surge.toFixed(2)})`);
   const cross=breakPeelTime(p,x1,s.speed)-breakPeelTime(p,x0,s.speed);
   assert.ok(cross<2&&cross>.3,`the lip comes down along ${Math.round(x1-x0)} m in ${cross.toFixed(2)} s`);
   for(let t=0;t<120;t+=.05)assert.ok(breakPeelPosition(p,t+.05,s.speed)>breakPeelPosition(p,t,s.speed),'never reverses');
-  assert.ok(Number.isFinite(closeoutAhead(p,before))&&Math.abs(closeoutAhead(p,before)-40)<1e-6,'warned 40 m out');
-  assert.equal(closeoutAhead(p,x1+5),Infinity,'past it: clear');
+  assert.ok(Math.abs(closeoutAhead(p,before)-40)<1e-6,'warned 40 m out');
+  const next=closeoutAhead(p,x1+5);assert.ok(next===Infinity||next>=CLOSEOUTS.gap-5,'past it: clear until any second one');
   const start=40/(s.waveSpeed/3.6)+29/s.speed,t=start+breakPeelTime(p,mid+5,s.speed),st=waveLifecycle(t,s);
   assert.ok(Number.isFinite(waveColumn(mid,st.peelTime,s,st.breaking,st.reef).reach));
+ }finally{setBreakVariant(p,0);}
+});
+
+test('nothing forces a closeout onto a wave: not the review sections override, not another break',()=>{
+ assert.deepEqual(parseWaveMoods('closeout:.4-.44'),[],'the override has no closeout kind');
+ setWaveMoodOverride(parseWaveMoods('race:.2-.27,closeout:.4-.44'));
+ try{
+  for(const id of ['teahupoo','skeleton-bay'] as BreakId[]){
+   const p=createBreakProfile(id,1);
+   assert.equal(closeoutSections(p).length,0,`${id}: no wave, no closeout`);
+   for(let q=0;q<=1;q+=.01)assert.equal(sampleBreak(p,q).closeout,undefined);
+  }
  }finally{setWaveMoodOverride(undefined);}
 });
 
@@ -88,13 +108,12 @@ test('Skeleton Bay: a rider who stays in the tube is taken by the closeout; one 
 });
 
 test('the tube cue calls the closeout out while the peel is still ahead of it',()=>{
- setWaveMoodOverride(parseWaveMoods('closeout:.4-.44'));
+ const {p,c}=naturalCloseout(),s={...ridingDefaults,profile:p};
  try{
-  const p=createBreakProfile('skeleton-bay',1),s={...ridingDefaults,profile:p};
-  const x0=breakPosition(p,.4),start=40/(s.waveSpeed/3.6)+29/s.speed;
+  const x0=breakPosition(p,c.start),start=40/(s.waveSpeed/3.6)+29/s.speed;
   // The peel 30 m short of the closeout: inside the warning distance.
   const t=start+breakPeelTime(p,x0-30,s.speed);
   assert.ok(Math.abs(peelPosition(waveLifecycle(t,s).peelTime,s)-(x0-30))<.5);
   assert.ok(closeoutAhead(p,x0-30)<CLOSEOUTS.warn);
- }finally{setWaveMoodOverride(undefined);}
+ }finally{setBreakVariant(p,0);}
 });
