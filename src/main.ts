@@ -272,7 +272,8 @@ if(isFreeSurf&&!isWavePool&&!careerSession&&!settings.profile){
  settings.profile=createBreakProfile(freeSurfBreak,Number(breakQuery.get('seed')??1),breakQuery.has('rideLength')?Number(breakQuery.get('rideLength')):undefined,Number(breakQuery.get('start')??0)/100);
 }
 let careerEntryPending=(!!careerEventId||!!careerSession?.heat)&&!isFreeSurf&&!invalidTourRoute;
-const careerDrawUrl=()=>isTourMode?careerHubUrl():`/results/event/?surferId=${heat.entrants[0].surferId}${careerEventId?`&eventId=${careerEventId}`:''}`;
+// After a World Tour heat's result: the live rankings, then on to the tour hub.
+const careerDrawUrl=()=>isTourMode?`/?screen=rankings&surferId=${careerSurfer}&circuit=${routeCircuit}&after=heat`:`/results/event/?surferId=${heat.entrants[0].surferId}${careerEventId?`&eventId=${careerEventId}`:''}`;
 const heatStorageKey=careerRequested?'breakwater-goal-tape-heat-v1':'breakwater-competition-heat-v2';
 let heat=(()=>{if(isFreeSurf)return null;try{return restoreSurfHeat(sessionStorage.getItem(heatStorageKey));}catch{return null;}})()??newSurfHeat(settings.profile?.id??'jbay',1,crypto.getRandomValues(new Uint32Array(1))[0],careerSurfer);
 // Current competition format is head-to-head. Keep the player's saved rides

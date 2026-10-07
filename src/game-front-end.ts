@@ -48,6 +48,8 @@ const JUDGES_WORDS:Record<FreeVenue,string>={
 const query=new URLSearchParams(location.search),host=document.querySelector<HTMLElement>('#app')!;
 const requested=query.get('surferId');let player:SurferId=isSurferId(requested)?requested:readSelectedSurfer();
 let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='tour'?'tour':query.get('screen')==='rankings'?'rankings':'home';
+// Arrived from a World Tour heat's result: the rankings lead on to the tour hub.
+const afterHeat=query.get('after')==='heat';
 let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',mapPaths='',notice='',disposed=false;
 const storage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
 const customMenuCue=createAssignedCues();
@@ -226,7 +228,7 @@ function render(){
   content=`${mast('WORLD TOUR / FREE SURF')}<section class="title-stage"><div class="title-art" aria-hidden="true"></div><div class="title-wash" aria-hidden="true"></div><div class="title-copy"><span class="front-eyebrow">SIX BREAKS. ONE ENDLESS SUMMER.</span><h1 aria-label="Wave Warriors">WAVE<span>WARRIORS</span></h1><p>GO BIG.<br>STAY ON TOUR.</p><div class="title-actions"><button class="mode-button mode-tour" id="go-tour"><span>01</span><div>GO ON TOUR<small>Eight surfers. Three lives. Make your name.</small></div><b>↗</b></button><button class="mode-button" id="go-free"><span>02</span><div>FREE SURF<small>Pick a break. Draw your own line.</small></div><b>→</b></button></div></div><div class="title-stamp"><span>NO SAFE LINES</span><b>ALL<br>COMMITMENT</b><span>EST. 2026</span></div></section>${footer()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
-  content=`${mast(circuit==='challenger'?'CHALLENGER SERIES / LIVE RANKINGS':'WORLD TOUR / LIVE RANKINGS')}<section class="tour-front-head"><a class="front-back" href="${hubLink()}">← ${circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'}</a></section>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${footer()}`;
+  content=`${mast(circuit==='challenger'?'CHALLENGER SERIES / LIVE RANKINGS':'WORLD TOUR / LIVE RANKINGS')}<section class="tour-front-head"><a class="front-back" href="${hubLink()}">← ${circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'}</a></section>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<div class="lr-continue"><a class="front-primary" href="${hubLink()}">CONTINUE <b>↗</b></a></div>`:''}${footer()}`;
  }else if(screen==='freesurf'){
   content=`${mast('FREE SURF / WORLD ATLAS')}<section class="map-heading"><a class="front-back" href="${homeLink}">← MAIN MENU</a><h1><span>CHASE THE</span> <em>SWELL.</em></h1><p>${FREE_VENUES.length} destinations. Choose a break, then drop in.</p></section>${map()}${footer()}`;
  }else{
