@@ -26,6 +26,8 @@ import {audioEventOffset} from './audio-allocations';
 import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clothing';
 import {createAirLens} from './air-lens';
 import {SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
+import {createRockSurge} from './rock-surge';
+import {REAL_COASTS} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
@@ -154,7 +156,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -841,6 +843,16 @@ const renderedWaterContact=createRenderedFaceProjector(geometry,nx,nu);
 const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;
 // Wipeouts thrown up the beach land on the real coast's sand (surf-wipeout.ts).
 surferLab.wipeout.setGround((x,z)=>breakEnvironment.groundAt(x,z));
+// One surge field per rock the coast stands in the surf, rebuilt when the coast's rocks change.
+let rockSurges:ReturnType<typeof createRockSurge>[]=[],rockSolids:unknown;
+function syncRockSurges(){
+ const solids=breakEnvironment.solids;if(solids===rockSolids)return;rockSolids=solids;
+ for(const r of rockSurges)r.dispose();
+ // The coast's own shorebreak drives the water round them between the main waves.
+ const look=settings.profile?REAL_COASTS[settings.profile.id]?.shore:undefined;
+ rockSurges=solids.map(s=>{const r=createRockSurge({poly:s.poly,bounds:s.bounds,ground:(x,z)=>breakEnvironment.groundAt(x,z)},look?{period:look.period??14,height:look.breaker??1,root:s.root,seaward:s.axis,p:s.shoreP}:undefined);waveWorld.add(r.root);return r;});
+}
+if(import.meta.hot)import.meta.hot.dispose(()=>{for(const r of rockSurges)r.dispose();});
 const airLens=createAirLens(renderer,scene,camera,surferLab.focusSubjects),airLensFocus=new THREE.Vector3();
 airLens.enabled=new URLSearchParams(location.search).get('airDof')!=='0';
 // Motion blur on the rider through tricks (src/trick-motion-blur.ts): on unless switched off in the pause menu.
@@ -1630,6 +1642,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
  meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
+ /** The water round rocks in the surf (rock-surge.ts), each with the rock's wave-local box. */
+ rockSurge(){return rockSurges.map((r,i)=>({...r.stats,bounds:breakEnvironment.solids[i]?.bounds}));},
+ /** Where the wave meets land (sand or a rock) at x along the ride (break-profile.ts breakShoreZ). */
+ shoreline(x:number){return settings.profile?breakShoreZ(settings.profile,x):null;},
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
@@ -3035,6 +3051,8 @@ function frame(now:number){
   // The resort has its own animated lagoon. Do not rebuild hidden gameplay
   // waves and spray while the broadcast camera is on the island ceremony.
   if(!(rideFinish.active&&rideFinish.id==='cloudbreak'))updateWave(false);
+  // The water's play round rocks standing in the surf (Waimea's Rock; rock-surge.ts).
+  syncRockSurges();for(const r of rockSurges)r.update(advance,time,settings,camera);
   // Board contact, its balance frame and the skeleton consume the same state.
   // Water and rider now consume the same render-frame time; no 30 Hz stepping.
   updateSurfer();

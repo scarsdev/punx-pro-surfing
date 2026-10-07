@@ -123,6 +123,17 @@ export function seaWall(material:MaterialFor,geometries:THREE.BufferGeometry[],o
  return group;
 }
 
+/** The Rock's outline along its length (as a share of it): the edges across it (m, + toward the bay's
+ * north) and its top's height above the sea; shared with the environment, which makes it solid to the wave. */
+export const WAIMEA_ROCK={
+ lo:[[0,-3.5],[.09,-4.8],[.2,-6.8],[.38,-9.5],[.5,-8.8],[.56,-8.3],[.65,-5.8],[.75,-4.2],[.84,-2.8],[.93,-1.5],[1,-.6]],
+ hi:[[0,.6],[.09,4.1],[.2,5.5],[.38,5.6],[.5,4],[.56,3.6],[.65,3.2],[.75,1.6],[.84,1.6],[.93,1.9],[1,1]],
+ crest:[[0,2.6],[.1,4.6],[.24,7.4],[.42,9],[.58,9.5],[.7,8.6],[.8,6.4],[.88,4.6],[.95,3.1],[1,1.8]],
+} as const;
+/** A rock table at t (share of the length), eased between its stations. */
+export function rockTableAt(table:readonly (readonly number[])[],t:number){let i=0;while(i<table.length-2&&t>table[i+1][0])i++;const [t0,a]=table[i],[t1,b]=table[i+1],k=Math.min(1,Math.max(0,(t-t0)/(t1-t0))),s=k*k*(3-2*k);return a+(b-a)*s;}
+/** A landmark standing in the surf: its outline tables (as WAIMEA_ROCK's) along its local +x for `length` m. */
+export interface LandmarkSolid {length:number;lo:readonly (readonly number[])[];hi:readonly (readonly number[])[];crest:readonly (readonly number[])[]}
 /** Waimea Bay's jump rock, "the Rock": a ~44 m outcrop of black lava running from the south-west end
  * of the beach straight out into the bay, ~15 m across, its top ~9.5 m above the sea where the
  * jumpers stand (a little seaward of its middle), stepping down to the sand at its root and to a low
@@ -132,12 +143,8 @@ export function seaWall(material:MaterialFor,geometries:THREE.BufferGeometry[],o
 export function waimeaRock(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
  const group=new THREE.Group();group.name='Landmark: the Rock (Waimea Bay jump rock)';
  const L=o?.length??44.3,foot=o?.foot??0,sink=-5; // (heights below are above the sea; the group stands at the foot)
- // Outline along the rock (x as a share of its length): the edges across it (m, + toward the bay's north),
- // and the height of its top above the sea.
- const at=(table:readonly number[][],t:number)=>{let i=0;while(i<table.length-2&&t>table[i+1][0])i++;const [t0,a]=table[i],[t1,b]=table[i+1],k=Math.min(1,Math.max(0,(t-t0)/(t1-t0))),s=k*k*(3-2*k);return a+(b-a)*s;};
- const lo=[[0,-3.5],[.09,-4.8],[.2,-6.8],[.38,-9.5],[.5,-8.8],[.56,-8.3],[.65,-5.8],[.75,-4.2],[.84,-2.8],[.93,-1.5],[1,-.6]];
- const hi=[[0,.6],[.09,4.1],[.2,5.5],[.38,5.6],[.5,4],[.56,3.6],[.65,3.2],[.75,1.6],[.84,1.6],[.93,1.9],[1,1]];
- const crest=[[0,2.6],[.1,4.6],[.24,7.4],[.42,9],[.58,9.5],[.7,8.6],[.8,6.4],[.88,4.6],[.95,3.1],[1,1.8]];
+ group.userData.solid={length:L,...WAIMEA_ROCK} satisfies LandmarkSolid;
+ const at=rockTableAt,{lo,hi,crest}=WAIMEA_ROCK;
  // Weathered lava: lumps, ledges and cracks (deterministic).
  const hash=(a:number,b:number)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
  const noise=(a:number,b:number)=>{const i=Math.floor(a),j=Math.floor(b),fa=a-i,fb=b-j,u=fa*fa*(3-2*fa),v=fb*fb*(3-2*fb);

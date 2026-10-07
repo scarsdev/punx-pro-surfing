@@ -16,6 +16,7 @@ import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,pocketArrivalTime,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
 import {COAST_PARALLAX} from './coast-parallax';
+import {rockTableAt,type LandmarkSolid} from './coast-landmarks';
 import type {WaveSettings} from './wave';
 
 type WaterReef=ReturnType<typeof createReefUniforms>;
@@ -237,6 +238,38 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  }
  /** Height (m above the sea) of the real coast's ground that counts as dry sand. */
  const DRY_SAND=.3;let landMarked='';
+ /** Landmarks standing in the surf (the Rock), wave-local and unmirrored: outline (x, z pairs), the
+  * root and unit axis of its length, its top along it. The wave meets them as it meets the sand. */
+ interface SurfSolid {poly:Float32Array;root:[number,number];axis:[number,number];length:number;crest:LandmarkSolid['crest'];bounds:[number,number,number,number];
+  /** The root in the real coast's own frame, where its shore clock times the beach's waves (shore-water.ts). */shoreP:[number,number]}
+ let solids:SurfSolid[]=[];
+ const solidPoint=new THREE.Vector3(),toWave=new THREE.Matrix4();
+ function collectSolids(){
+  solids=[];if(!real||real.status!=='ready'||!real.root.visible||!root.parent)return;
+  root.parent.updateWorldMatrix(true,true);real.root.updateWorldMatrix(false,true);toWave.copy(root.parent.matrixWorld).invert();
+  const coast=real;
+  coast.root.traverse(o=>{
+   const sd=o.userData.solid as LandmarkSolid|undefined;if(!sd)return;
+   const at=(x:number,z:number):[number,number]=>{solidPoint.set(x,0,z).applyMatrix4(o.matrixWorld).applyMatrix4(toWave);return [solidPoint.x,solidPoint.z];};
+   const S=32,pts:[number,number][]=[];
+   for(let i=0;i<=S;i++)pts.push(at(i/S*sd.length,rockTableAt(sd.lo,i/S)));
+   for(let i=S;i>=0;i--)pts.push(at(i/S*sd.length,rockTableAt(sd.hi,i/S)));
+   const root_=at(0,0),tip=at(sd.length,0),len=Math.hypot(tip[0]-root_[0],tip[1]-root_[1])||1;
+   const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]),shoreP=coast.root.worldToLocal(o.localToWorld(solidPoint.set(0,0,0)));
+   solids.push({poly:Float32Array.from(pts.flat()),root:root_,axis:[(tip[0]-root_[0])/len,(tip[1]-root_[1])/len],length:len,crest:sd.crest,
+    bounds:[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)],shoreP:[shoreP.x,shoreP.z]});
+  });
+ }
+ /** A surf solid's top (m above the sea) at a wave-local point inside it, else undefined. */
+ function solidTop(x:number,z:number){
+  for(const s of solids){
+   const [x0,x1,z0,z1]=s.bounds;if(x<x0||x>x1||z<z0||z>z1)continue;
+   let inside=false;const p=s.poly,n=p.length/2;
+   for(let i=0,j=n-1;i<n;j=i++){const xi=p[2*i],zi=p[2*i+1],xj=p[2*j],zj=p[2*j+1];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)inside=!inside;}
+   if(inside)return rockTableAt(s.crest,Math.min(1,Math.max(0,((x-s.root[0])*s.axis[0]+(z-s.root[1])*s.axis[1])/s.length)));
+  }
+  return undefined;
+ }
  const realInverse=new THREE.Matrix4();let realInverseKey='';
  /** Where the shown real coast's dry sand begins along the ride, every few metres (break-profile.ts
   * setBreakShoreline: the wave dies as it reaches it), and where the ride's breaking line (the pocket's
@@ -245,16 +278,19 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  function markLandEnd(){
   const p=breakRide?.profile;if(!p||!breakRide)return;
   // (Not where the coast moves during the ride, an A-frame's mirrored shoulder or Duranbah's false travel distance.)
-  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';setBreakLandEnd(p,undefined);setBreakShoreline(p,undefined);}return;}
+  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';solids=[];setBreakLandEnd(p,undefined);setBreakShoreline(p,undefined);}return;}
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(landMarked===k)return;landMarked=k;
   // Measured on the wave's own timing: the dump the land end moves earlier quickens the peel there,
   // which would move where the line meets the sand.
-  setBreakLandEnd(p,undefined);
+  setBreakLandEnd(p,undefined);collectSolids();
   const e=real.root.matrix.clone().invert().elements,travel=breakRide.waveSpeed/3.6,ride={...breakRide},coast=real;
-  const dry=(x:number,zParent:number)=>{const z=geographyReferenceZ(fit,x,zParent),h=coast.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);return h!==undefined&&h>DRY_SAND;};
-  // From the open sea in, the first ground that stays dry (a lone rock does not stop the wave).
-  const step=4,x0=Math.floor(breakPosition(p,0))-80,x1=Math.ceil(breakPosition(p,1))+160,n=Math.ceil((x1-x0)/step)+1,line=new Float32Array(n).fill(Infinity);
-  for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=1200;z+=2)if(dry(x,z)&&dry(x,z+3)&&dry(x,z+6)){line[i]=z;break;}}
+  // Dry sand, or a solid standing in the surf (the Rock): the wave meets both.
+  const dry=(x:number,zParent:number)=>{if(solidTop(x,zParent)!==undefined)return true;const z=geographyReferenceZ(fit,x,zParent),h=coast.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);return h!==undefined&&h>DRY_SAND;};
+  const ground=(x:number,z:number)=>dry(x,z)&&(solidTop(x,z)!==undefined||dry(x,z+3)&&dry(x,z+6));
+  // From the open sea in, the first ground that stays dry (a lone hump of the bed does not stop the wave;
+  // a mapped solid does): coarse steps, then to half a metre.
+  const step=2,x0=Math.floor(breakPosition(p,0))-80,x1=Math.ceil(breakPosition(p,1))+160,n=Math.ceil((x1-x0)/step)+1,line=new Float32Array(n).fill(Infinity);
+  for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=1200;z+=4)if(ground(x,z)){let zz=z-4;while(zz<z&&!ground(x,zz))zz+=.5;line[i]=zz;break;}}
   setBreakShoreline(p,{x0,step,z:line});
   let land:number|undefined;
   for(let x=entryZone(p,'peak').x;x<=breakPosition(p,1)+40;x+=2)if(dry(x,-48+travel*pocketArrivalTime(p,x,ride))){land=breakProgress(p,x);break;}
@@ -328,9 +364,11 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   groundAt(x:number,z:number){
    if(!real||real.status!=='ready'||!real.root.visible||mirrorAt!==undefined||parallax.x!==0||parallax.y!==0)return undefined;
    if(realInverseKey!==landMarked||!landMarked){realInverse.copy(real.root.matrix).invert();realInverseKey=landMarked;}
-   const e=realInverse.elements,zr=geographyReferenceZ(fit,x,z);
-   return real.heightAt(e[0]*x+e[8]*zr+e[12],e[2]*x+e[10]*zr+e[14]);
+   const e=realInverse.elements,zr=geographyReferenceZ(fit,x,z),h=real.heightAt(e[0]*x+e[8]*zr+e[12],e[2]*x+e[10]*zr+e[14]),top=solidTop(x,z);
+   return top!==undefined?Math.max(h??-Infinity,top):h;
   },
+  /** Landmarks standing in the surf (the Rock), wave-local: for the water's play round them (rock-surge.ts). */
+  get solids(){return solids as readonly {poly:Float32Array;root:[number,number];axis:[number,number];length:number;bounds:[number,number,number,number];shoreP:[number,number]}[];},
   get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
    return {ahead:r.filmFrom,lens:r.filmLens,blur:r.filmBlur,beach:(x:number,z:number)=>r.beach(x,z),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;

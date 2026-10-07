@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {SAND_SLAM_REASON,SAND_THROW,createSurfWipeout} from './surf-wipeout';
+import {SAND_SLAM_REASON,SAND_THROW,WALL_STEP,createSurfWipeout} from './surf-wipeout';
 import {defaults} from './wave';
 for(const height of [.05,6])test(`wipeout from ${height}m separates board, impacts once and recovers`,()=>{
  const w=createSurfWipeout();w.start(new T.Vector3(100,height,-100),new T.Quaternion(),8,1,defaults);
@@ -35,6 +35,23 @@ test('thrown by the shorebreak, the surfer is carried in and lies on the dry san
  const sea=createSurfWipeout();sea.start(new T.Vector3(100,.2,-100),new T.Quaternion(),8,1,defaults);
  for(let i=0;i<1200&&!sea.finished;i++)sea.step(1/120,26+i/120,defaults);
  assert.equal(sea.onSand,false);assert.equal(sea.phase,'Back on board');
+});
+// The player (Oct 2026): the Rock is solid. Carried at it, the surfer stops against its face.
+test('carried at a rock the surfer is held against its face, never lifted onto its top',()=>{
+ const rock=(_x:number,z:number)=>z>-90&&z<-60?9:undefined;
+ for(const reason of [SAND_SLAM_REASON,'Caught inside']){
+  const w=createSurfWipeout();w.setGround(rock);w.start(new T.Vector3(100,.2,-100),new T.Quaternion(),8,1,defaults,reason);
+  let closest=-Infinity;
+  for(let i=0;i<120*(SAND_THROW.carry+1)&&!w.finished;i++){
+   w.step(1/120,26+i/120,defaults);closest=Math.max(closest,w.boardPosition.z);
+   assert(w.boardPosition.z<-90&&w.riderPosition.z<-89,`held off the face (${reason}: board ${w.boardPosition.z.toFixed(2)}, rider ${w.riderPosition.z.toFixed(2)})`);
+   assert(w.riderPosition.y<4&&w.boardPosition.y<4,`never on its top (${reason})`);
+   assert([...w.riderPosition,...w.boardPosition].every(Number.isFinite));
+  }
+  assert(w.finished,reason);assert(closest>-91,`carried right up to it (${closest.toFixed(2)})`);
+ }
+ // A beach's step up out of the water is no wall: the earlier test's throw still lands on the sand.
+ assert(WALL_STEP>.9);
 });
 test('pause does not move the fall and restarting clears old impact',()=>{
  const w=createSurfWipeout(),p=new T.Vector3(100,.05,-100),q=new T.Quaternion();w.start(p,q,8,-1,defaults);

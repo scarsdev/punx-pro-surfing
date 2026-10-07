@@ -13,6 +13,9 @@ const SAND_SLAM=/onto the (dry )?sand/i;
 export const SAND_THROW={up:3.4,shoreward:5.5,friction:3.5,settle:2.4,carry:9};
 /** Metres before the sand within which the shorebreak's dump throws the rider up it (main.ts). */
 export const SAND_SLAM_ZONE=46;
+/** Ground this far above a body (or the water it is in) is a face it cannot be carried up (the Rock):
+ * it stops against it (m). A beach's step up out of the water is less. */
+export const WALL_STEP=1.2;
 /** Deterministic visual fall. Existing ride failure rules remain authoritative.
  * The rider and board travel separately; the first body/water crossing is latched. */
 export function createSurfWipeout(){
@@ -27,6 +30,9 @@ export function createSurfWipeout(){
  /** The water, or the beach where it stands above it: a wipeout thrown up onto the sand lands on it. */
  const surface=(p:T.Vector3,time:number,s:WaveSettings)=>{const w=water(p,time,s),g=ground?.(p.x,p.z);return g!==undefined&&g>w?g:w;};
  const sandAt=(p:T.Vector3,time:number,s:WaveSettings)=>{const g=ground?.(p.x,p.z);return g!==undefined&&g>water(p,time,s);};
+ /** Moves a body across the ground by (dx, dz) unless a face too high to climb stands there; true when it stopped. */
+ const across=(p:T.Vector3,dx:number,dz:number,time:number,s:WaveSettings)=>{const g=ground?.(p.x+dx,p.z+dz);
+  if(g!==undefined&&g>Math.max(p.y,surface(p,time,s))+WALL_STEP)return true;p.x+=dx;p.z+=dz;return false;};
  function clear(){active=false;elapsed=0;impactAt=null;done=false;hold=0;breath=0;breathing=false;thrown=false;onSand=false;sandSince=0;}
  function start(p:T.Vector3,q:T.Quaternion,speed:number,side:number,s:WaveSettings,failure=''){
   clear();active=true;reason=failure;severity=T.MathUtils.clamp((s.height-2)/6+(speed-8)/28+(/lip|falls|inside|roof/i.test(failure)?.2:0),0,1);hold=severity>.55?.8+severity:0;initialQ.copy(q);boardPosition.copy(p);boardQuaternion.copy(q);
@@ -50,13 +56,15 @@ export function createSurfWipeout(){
   // On the sand nothing carries it on: it skids to a stop.
   if(boardOnSand){const k=Math.exp(-dt*SAND_THROW.friction);boardVelocity.x*=k;boardVelocity.z*=k;}
   else {boardVelocity.x*=Math.exp(-dt*.75);boardVelocity.z=waterSpeed+3.5+(boardVelocity.z-waterSpeed-3.5)*Math.exp(-dt*.75);}
-  boardVelocity.y-=9.81*dt;boardPosition.addScaledVector(boardVelocity,dt);
+  boardVelocity.y-=9.81*dt;boardPosition.y+=boardVelocity.y*dt;
+  if(across(boardPosition,boardVelocity.x*dt,boardVelocity.z*dt,time,s)){boardVelocity.x*=-.2;boardVelocity.z*=-.2;}
   const boardWater=surface(boardPosition,time,s)+.045;
   if(boardPosition.y<boardWater){boardPosition.y=boardWater;boardVelocity.y=0;}
   boardQuaternion.copy(initialQ).slerp(levelQ,ramp(elapsed,.12,1.6));
   boardQuaternion.multiply(rotation.setFromAxisAngle(X,boardRoll*.75*Math.sin(Math.min(1,elapsed/1.6)*Math.PI)));
   if(impactAt===null){
-   const previous=center.clone();velocity.y-=9.81*dt;center.addScaledVector(velocity,dt);
+   const previous=center.clone();velocity.y-=9.81*dt;
+   if(across(center,velocity.x*dt,velocity.z*dt,time,s)){velocity.x*=-.2;velocity.z*=-.2;}center.y+=velocity.y*dt;
    const water=surface(center,time,s);
    // Torso-sized contact proxy: splash fires on the first downward crossing.
    if(elapsed>.10&&center.y-.42<=water&&velocity.y<0){
@@ -84,9 +92,10 @@ export function createSurfWipeout(){
   if(impactAt!==null&&onSand){
    // Skidding up the sand to a stop, lying on it.
    const slide=Math.exp(-(elapsed-sandSince)*SAND_THROW.friction);
-   center.x+=velocity.x*dt*slide;center.z+=velocity.z*dt*slide;center.y=surface(center,time,s)+.2;
+   if(across(center,velocity.x*dt*slide,velocity.z*dt*slide,time,s)){velocity.x=0;velocity.z=0;}center.y=surface(center,time,s)+.2;
   }else if(impactAt!==null){
-   center.x+=velocity.x*dt*Math.exp(-wet*2);center.z+=(waterSpeed+2.5)*dt+(velocity.z-waterSpeed-2.5)*dt*Math.exp(-wet*2);
+   // Washed on by the whitewater, but not up a rock's face: he is pinned against it.
+   if(across(center,velocity.x*dt*Math.exp(-wet*2),(waterSpeed+2.5)*dt+(velocity.z-waterSpeed-2.5)*dt*Math.exp(-wet*2),time,s)){velocity.x=0;velocity.z=Math.min(velocity.z,0);}
    center.y=surface(center,time,s)-.25-(.72+severity*.85)*Math.sin(Math.PI*Math.min(1,wet/(2.1+extra)));
   }
   // A tension-only leash impulse keeps board and rider connected without a teleport.
