@@ -324,7 +324,8 @@ export function closeoutAhead(p:BreakProfile,x:number){
 /** Stretches where the lip runs away (break progress, in order): this wave's
  * racing sections and its fastest peel surges. Their lip glistens ahead. */
 export function racingStretches(p:BreakProfile):{start:number;end:number}[]{
- const fast=peelSurges(p).filter(s=>s.pace>=PEEL_SURGES.levels[PEEL_SURGES.levels.length-1].pace);
+ // (A perfect wave's surges are evened out: none of them races.)
+ const fast=breakPacingLayout(p)?.perfect?[]:peelSurges(p).filter(s=>s.pace>=PEEL_SURGES.levels[PEEL_SURGES.levels.length-1].pace);
  return [...waveMoods(p).filter(m=>m.kind==='race'),...fast].map(s=>({start:s.start,end:s.end})).sort((a,b)=>a.start-b.start);
 }
 /** Authored section positions shared by the surface and its approach cues. */
@@ -426,7 +427,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  const mood=waveMoodAt(p,q);
  if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}
  if(mood.fat>0){s.pace*=1-WAVE_MOODS.fatPace*mood.fat;s.fat=mood.fat;s.label=mood.fat>.5?'Fat section · softer face, tighter barrel':s.label;}
- const surge=peelSurgeAt(p,q);
+ // A perfect wave (break-pacing.ts) peels more evenly.
+ const surge=pacing?.perfect?1+(peelSurgeAt(p,q)-1)*PACING_DEFAULTS.perfect.surges:peelSurgeAt(p,q);
  if(surge!==1){
   const tube=clamp((s.hollow-.45)/.35,0,1)*clamp((s.pitch-.5)/.4,0,1);
   const before=s.pace,racing=surge<1?mix(1,PEEL_SURGES.fastSlow,smooth(1.2,1.3,authored/r.pace)):1;

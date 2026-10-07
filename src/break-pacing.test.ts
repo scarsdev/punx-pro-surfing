@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,type BreakId} from './break-profile';
-import {BREAK_PACING,SHOREBREAK} from './break-pacing';
+import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
+import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
@@ -116,4 +116,26 @@ test('a backdoor barrel banks at twice the points, named for it; other barrels a
  assert.equal(back.points,Math.round(barrel.points*BACKDOOR_BONUS));assert.equal(back.backdoor,true);assert.match(back.name,/^Backdoor /);assert.match(back.detail,/Backdoor ×2/);
  assert.deepEqual(backdoorScore(barrel,false),barrel);
  assert.deepEqual(backdoorScore({...barrel,kind:'air'} as typeof barrel,true),{...barrel,kind:'air'});
+});
+
+test('Macaronis: some waves are perfect, the rest roll wedges, double-ups, slow and fast hollow sections as they are surfed',()=>{
+ const named={wedge:['wedge'],doubleUp:['doubleUp','double'],slow:['mush','shrink'],fastHollow:['speed']} as const;
+ let perfect=0;const seen=new Set<string>(),mixes=new Set<string>();
+ for(let variant=1;variant<=60;variant++){
+  const p=createBreakProfile('macaronis',1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!,tube=layout.stretches[1];
+  assert.ok(sampleBreak(p,tube.from+26/416).hollow>.9,`wave ${variant}: a tube off the takeoff`);
+  if(layout.perfect){
+   perfect++;
+   assert.equal(layout.crumbles.length,0,'a perfect wave has no rolling whitewater');
+   assert.ok(layout.events.every(e=>PACING_DEFAULTS.perfect.kinds.includes(e.kind)),'nor any flaw: only tube sections');
+   assert.ok(layout.stretches.every(s=>s.strength>=1),'and nothing weaker than authored');
+   assert.deepEqual(racingStretches(p),[],'its peel never races');
+   for(let q=.12;q<=1;q+=.01)assert.ok(Math.abs((sampleBreak(p,q).surge??1)-1)<.1,'it peels evenly');
+  }else for(const [name,kinds] of Object.entries(named))if(layout.events.some(e=>(kinds as readonly string[]).includes(e.kind)))seen.add(name);
+  mixes.add(layout.events.map(e=>`${e.kind}@${e.centre.toFixed(2)}`).join(','));
+  setBreakVariant(p,0);
+ }
+ assert.ok(perfect>=10&&perfect<=30,`some waves are perfect, most aren't (${perfect}/60)`);
+ assert.deepEqual([...seen].sort(),['doubleUp','fastHollow','slow','wedge'],'the others roll every kind of section');
+ assert.ok(mixes.size>=55,`never the same wave twice (${mixes.size}/60)`);
 });

@@ -45,6 +45,10 @@ export interface BreakPacing {
  jitter?:number;strength?:number;size?:readonly [number,number];
  /** Share of the generic peel surges and per-wave fat/racing sections it keeps (its own pacing carries the speed changes). */
  surges?:number;moods?:number;
+ /** Chance a wave is perfect (user: "some waves are perfect, some waves aren't"): it peels clean down the
+  * whole line, at least as strong as authored, its stretches' own barrels and only the tube kinds of their
+  * pools (PACING_DEFAULTS.perfect), no rolling whitewater, and an evener peel. */
+ perfect?:number;
 }
 const P=(...v:PacingShape)=>v;
 /** Section kinds a stretch's pool draws from: shape, length range (m), label and cue. */
@@ -58,6 +62,8 @@ export const PACING_EVENTS={
  wedge:{shape:P(1,1.28,1,1,1.05,.55,.85,.3),width:[12,22],label:'Wedge · it doubles up, hit the lip'},
  mush:{shape:P(.62,.82,.45,.55,.45,.12,.2,0),width:[25,45],label:'Mushy · it backs off, pump or cut back'},
  race:{shape:P(1.55,.95,.95,.98,.72,.3,.6,0),width:[25,45],label:'Racing wall · it runs off, pump to make it'},
+ // A faster hollow section (user, Oct 2026): the peel quickens and the lip throws.
+ speed:{shape:P(1.42,1.04,.98,.99,1.32,.95,1,.35),width:[20,36],label:'Speed section · it runs and goes hollow, drive through',cue:'barrel'},
  // Size (user: waves shrink for upcoming sections, or double up to twice the size).
  shrink:{shape:P(.85,.6,.5,.6,.5,.2,.3,0),width:[25,45],label:'Shrinking · the wave backs off small, find the next section'},
  /** Two swells merge into one twice the size: a giant wide barrel, entered
@@ -121,6 +127,23 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
   {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,.7,.4,.5,.4,0,.2,0),whitewater:true},
   {from:.6,label:'Shorebreak · another giant barrel, then dry sand',shape:P(1.3,1.35,1,1,1.9,1,1,.85),cue:'barrel',shorebreak:true},
  ]},
+ // Macaronis (user, Oct 2026: it felt like "the same long boring section over and over"; give it
+ // "wedges, double up sections, slow sections, faster hollow sections, some waves are perfect, some
+ // waves aren't"). The surf guides' super mechanical left: a ledgy takeoff into a 4-6 s tube, a long
+ // wally outside with the odd barrel, then an inside shoulder for re-entries, floaters and airs. A
+ // third of the waves are perfect; the rest roll the reef's flaws as they're surfed.
+ macaronis:{perfect:.33,stretches:[
+  {from:0,label:'Macas peak · ledgy drop, set up the tube',shape:P(.96,1.04,.9,.95,1.28,.86,.94,.4)},
+  {from:.12,label:'Opening tube · 4-6 seconds in the pocket',shape:P(1.1,1.04,.97,.98,1.46,.96,1,.55),cue:'barrel',
+   events:{count:[0,2],pool:{long:1.5,narrow:1,wide:.8,ledge:1,speed:1,mush:.6}}},
+  {from:.36,label:'Macas wall · rail, re-entries and the odd barrel',shape:P(.84,1,.62,.74,.64,.26,.36,.04),cue:'air',airs:[.82],
+   crumbles:{count:[0,1],width:[12,22],reform:.6},
+   events:{count:[1,3],pool:{wedge:1.5,doubleUp:1.4,mush:1.5,speed:1.5,race:.6,shrink:.8,double:.7,barrel:1}},
+   pulses:{count:[0,2],width:[14,24],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Wall barrel · it stands up and throws, tuck in',cue:'barrel',chance:.7}},
+  {from:.7,label:'Inside shoulder · re-entries, floaters, airs',shape:P(.88,.97,.7,.8,.78,.34,.46,.08),cue:'air',airs:[.8],
+   events:{count:[1,2],pool:{wedge:1.5,speed:1.3,mush:1.2,doubleUp:1,narrow:.8,ledge:.5}},
+   pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside dredger · a quick shallow tube',cue:'barrel',chance:.45}},
+ ]},
 };
 export const PACING_DEFAULTS={
  /** Boundaries move up to this far (m) per wave, never more than this share of a neighbouring stretch. */
@@ -148,6 +171,9 @@ export const PACING_DEFAULTS={
   * the script carries the speed changes, and a random racing section could
   * land on a stretch the user wants very slow. */
  surges:.45,moods:0,
+ /** A perfect wave (BreakPacing.perfect): the pool sections it may still roll (its tubes), and the share of
+  * the break's peel surges it keeps (a perfect wave peels evenly; no racing glisten from them). */
+ perfect:{kinds:['narrow','barrel','wide','long'] as readonly PacingEventKind[],surges:.4},
 };
 /** The shorebreak (Waimea's last third, from the user's photos): a giant,
  * round barrel with a very thick lip over shallow water, ending dumping onto
@@ -172,12 +198,16 @@ export interface PacingLayout {
  crumbles:{centre:number;half:number}[];
  events:{centre:number;half:number;kind:PacingEventKind}[];
  size:number;
+ /** A perfect wave (BreakPacing.perfect). */
+ perfect:boolean;
 }
 const layouts=new Map<string,PacingLayout>();
 export function pacingLayout(id:BreakId,length:number,seed:number,variant:number):PacingLayout{
  const pacing=BREAK_PACING[id]!,key=`${id}|${length}|${seed}|${variant}`,hit=layouts.get(key);if(hit)return hit;
  const rng=random((seed*2654435761+variant*40503+id.length*977)>>>0),D=PACING_DEFAULTS,list=pacing.stretches;
  const live=variant!==0,jitter=(pacing.jitter??D.jitter)/length,strengthRange=pacing.strength??D.strength,[s0,s1]=pacing.size??D.size;
+ // (Rolled only where the break has perfect waves: the others' waves stay as they were.)
+ const perfect=live&&pacing.perfect!==undefined&&rng()<pacing.perfect;
  // Boundaries move, each no further than a share of the stretches either side.
  const bounds=list.map(s=>s.from);bounds.push(1);
  if(live)for(let i=1;i<list.length;i++){
@@ -185,7 +215,7 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
   bounds[i]+=(rng()*2-1)*Math.min(jitter,room);
  }
  const stretches=list.map((stretch,i)=>({from:bounds[i],to:bounds[i+1],stretch,
-  strength:live?1+(rng()*2-1)*strengthRange:1,phase:live?rng()*Math.PI*2:0,
+  strength:live?1+(perfect?Math.abs(rng()*2-1):rng()*2-1)*strengthRange:1,phase:live?rng()*Math.PI*2:0,
   period:stretch.alternate?(stretch.alternate.period[0]+(live?rng():.5)*(stretch.alternate.period[1]-stretch.alternate.period[0]))/length:0}));
  // Each stretch's barrels, scattered apart from one another and clear of
  // its air sections' launch and landing (a barrel there took the air away).
@@ -210,7 +240,7 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
  // Rolling whitewater, each perhaps sucking up into a barrel straight after.
  const crumbles:PacingLayout['crumbles']=[];
  for(const s of stretches){
-  const c=s.stretch.crumbles;if(!c)continue;
+  const c=s.stretch.crumbles;if(!c||perfect)continue;
   const count=live?c.count[0]+Math.floor(rng()*(c.count[1]-c.count[0]+1)):Math.round((c.count[0]+c.count[1])/2);
   const airs=s.stretch.cue==='air'?(s.stretch.airs??[.5]).map(at=>s.from+(s.to-s.from)*at):[];
   for(let n=0,tries=0;n<count&&tries<40;tries++){
@@ -232,7 +262,8 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
  const events:PacingLayout['events']=[];
  for(const s of stretches){
   const e=s.stretch.events;if(!e)continue;
-  const kinds=Object.entries(e.pool) as [PacingEventKind,number][],total=kinds.reduce((t,[,w])=>t+w,0);
+  const kinds=(Object.entries(e.pool) as [PacingEventKind,number][]).filter(([k])=>!perfect||D.perfect.kinds.includes(k)),total=kinds.reduce((t,[,w])=>t+w,0);
+  if(!kinds.length)continue;
   const count=live?e.count[0]+Math.floor(rng()*(e.count[1]-e.count[0]+1)):Math.round((e.count[0]+e.count[1])/2);
   const lead=s.stretch.cue==='barrel'?PACING_DEFAULTS.barrelOpening/length:0;
   const airs=s.stretch.cue==='air'?(s.stretch.airs??[.5]).map(at=>s.from+(s.to-s.from)*at):[];
@@ -257,7 +288,7 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
   }
  }
  pulses.sort((a,b)=>a.centre-b.centre);crumbles.sort((a,b)=>a.centre-b.centre);events.sort((a,b)=>a.centre-b.centre);
- const layout={stretches,pulses,crumbles,events,size:live?s0+rng()*(s1-s0):1};
+ const layout={stretches,pulses,crumbles,events,size:live?s0+rng()*(s1-s0):1,perfect};
  if(layouts.size>256)layouts.clear();layouts.set(key,layout);return layout;
 }
 /** Where this wave splits (share of the ride), if its break forks (wave-fork.ts). */
