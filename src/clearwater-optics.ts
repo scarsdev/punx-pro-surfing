@@ -245,6 +245,10 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // Fine sand held in the water (reefSilt, Snapper's): it scatters blue-green light back and dims the bed.
   absorption=vec3(.30,.064,.045)+cwChurn*vec3(.02,.04,.08)+reefSilt*vec3(.15,.14,.115);
   scatter=vec3(.004,.0045,.0085)+cwChurn*.1+reefSilt*vec3(.01,.036,.082);
+  // A Pacific reef's white coral sand held in its shallow water (reefTurquoise, Temae's): green-blue light
+  // scattered back where the bed is near, the shallows and the faces standing over the reef turquoise.
+  float cwTurq=reefTurquoise*smoothstep(24.,4.,depth);
+  absorption.r+=cwTurq*.04;scatter+=cwTurq*vec3(.004,.04,.046);
  }
  vec3 extinction=absorption+scatter;
  vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);

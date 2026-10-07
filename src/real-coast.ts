@@ -90,6 +90,9 @@ export interface RealCoastLook {
  /** How much fine sand the water carries (0: clear ocean water; 1: Snapper's, blue-green, the bed hidden past
   * a few metres, as in photographs of its lineup). */
  silt?:number;
+ /** White coral sand held in the shallow reef water (0-1): Clearwater scatters green-blue light back where
+  * the reef is shallow, turquoise shallows and wave faces, the deep ocean beyond still navy (Temae). */
+ turquoise?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -160,7 +163,7 @@ REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // right on the sand (15 m: the ride stays ~80 m off the land, the whitewater finish ~30 m). The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:380,at:-520,end:15},filmFrom:240,filmLens:5,filmBlur:.09};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:380,at:-520,end:15},turquoise:.85,filmFrom:240,filmLens:5,filmBlur:.09};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -891,6 +894,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   get superbank(){return look?.superbank;},
   /** How much fine sand the water carries (look.silt). */
   get silt(){return look?.silt??0;},
+  get turquoise(){return look?.turquoise??0;},
   /** Placed along the reef (look.alongReef), where someone filming stands on the real beach: from the
    * reef at (x, z) (the break root's parent space, as the cameras' points) straight in to the waterline,
    * then `inland` m on (negative: standing in the shallows at the water's edge, clear of the beachfront
