@@ -20,12 +20,17 @@ export const FAR_ISLAND={
   * cell, at most `max`; footprints and storeys (m) for houses and for the waterfront blocks (the most built
   * cells below `tall.below` m, `tall.share` of them), all `scale`d; their walls (white: they read as pale
   * specks against the dark hills through the haze). */
- buildings:{perCell:3.5,max:20000,scale:1,house:{width:[5,10] as const,height:[3.5,6.5] as const},
-  tall:{below:30,built:.6,share:.15,width:[10,22] as const,height:[9,22] as const},
+ buildings:{perCell:3.5,max:20000,scale:1,house:{width:[6,11] as const,height:[3,5.5] as const},
+  /** Hotels and apartment blocks (flat roofs, balconies) on the most built low ground: footprint, depth, height. */
+  tall:{below:30,built:.6,share:.18,width:[14,40] as const,depth:[10,16] as const,height:[9,24] as const},
   /** Up the hills (above `plain` m) houses only to `top` m, in clusters (`clusters` of the ground, at
    * ~`cluster` cells across), and none on slopes steeper than `steep` (rise per metre, as drawn). */
   hills:{plain:40,top:320,cluster:3,clusters:.3,steep:.9},
-  walls:[0xf7f5ef,0xefebe2,0xe6e3dc,0xdfe5e8,0xeee4d2,0xd6d8d2,0xc9cdc8,0xe2d6c4].map(c=>new THREE.Color(c))},
+  walls:[0xf7f5ef,0xefebe2,0xe6e3dc,0xdfe5e8,0xeee4d2,0xd6d8d2,0xc9cdc8,0xe2d6c4,0xf0e2b8,0xd8e4ec,0xf0d8d0].map(c=>new THREE.Color(c)),
+  /** Tin roofs (red, rust, green, grey, blue) and the blocks' concrete. */
+  roofs:[0x8c2f24,0x6e2a22,0x9a4b32,0x3f5a48,0x5a6068,0x37506b,0x7d3a2a].map(c=>new THREE.Color(c)),slab:new THREE.Color(0x8a8a84),
+  /** Storey height (m), window spacing along a wall (m), and the windows' and glass's colour. */
+  storey:3,bay:2.8,glass:new THREE.Color(0x1d2328)},
 };
 export interface FarIslandGrid {x0:number;z0:number;step:number;nx:number;nz:number}
 /** How the island is drawn: relief raised by `lift`, the whole island moved by `shift` (m, x and z). */
@@ -118,7 +123,7 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
  const cell=(i:number,j:number)=>{const q=Math.sin(i*127.1+j*311.7)*43758.5453;return q-Math.floor(q);};
  const cluster=(i:number,j:number)=>{const c=B.hills.cluster,fi=i/c,fj=j/c,a=Math.floor(fi),b=Math.floor(fj),u=fi-a,v=fj-b,su=u*u*(3-2*u),sv=v*v*(3-2*v);
   return (cell(a,b)*(1-su)+cell(a+1,b)*su)*(1-sv)+(cell(a,b+1)*(1-su)+cell(a+1,b+1)*su)*sv;};
- const list:{x:number;z:number;y:number;sink:number;w:number;d:number;t:number;yaw:number;c:number}[]=[];
+ const list:{x:number;z:number;y:number;sink:number;w:number;d:number;t:number;yaw:number;c:number;roof:number;block:boolean}[]=[];
  for(let j=1;j<nz-1&&list.length<B.max;j++)for(let i=1;i<nx-1&&list.length<B.max;i++){
   const k=j*nx+i,b=built[k],y=heights[k];if(b<=0||y<=FAR_ISLAND.sea)continue;
   const cx=meta.x0+i*step,cz=meta.z0+j*step;
@@ -129,24 +134,81 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
   if(y>B.hills.plain&&(y>B.hills.top||cluster(i,j)<1-B.hills.clusters))continue;
   for(let n=Math.floor(b*B.perCell+rng());n>0;n--){
    const x=cx+(rng()-.5)*step,z=cz+(rng()-.5)*step,g=ground(x,z);if(g.raw<=FAR_ISLAND.sea||g.slope>B.hills.steep)continue;
-   const tall=y<B.tall.below&&b>B.tall.built&&rng()<B.tall.share,size=tall?B.tall:B.house;
-   const w=(size.width[0]+rng()*(size.width[1]-size.width[0]))*B.scale,d=w*(.6+.4*rng()),t=(size.height[0]+rng()*(size.height[1]-size.height[0]))*B.scale;
+   const block=y<B.tall.below&&b>B.tall.built&&rng()<B.tall.share,size=block?B.tall:B.house,pick=(r:readonly [number,number])=>r[0]+rng()*(r[1]-r[0]);
+   const w=pick(size.width)*B.scale,d=(block?pick(B.tall.depth):w*(.6+.4*rng()))*B.scale,t=pick(size.height)*B.scale;
    // Its foot reaches the ground on the downhill side: sunk by the slope across half its footprint.
-   list.push({x,z,y:g.y,sink:g.slope*Math.hypot(w,d)/2+.5,w,d,t,yaw:rng()*Math.PI,c:Math.floor(rng()*B.walls.length)});
+   list.push({x,z,y:g.y,sink:g.slope*Math.hypot(w,d)/2+.5,w,d,t,yaw:rng()*Math.PI,c:Math.floor(rng()*B.walls.length),roof:Math.floor(rng()*B.roofs.length),block});
   }
  }
- const geometry=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
- // (A little of their own light: white walls in the shade still read pale across the channel, as in the photos.)
- const material=new THREE.MeshStandardMaterial({roughness:.85,metalness:0,fog:false,emissive:0xffffff,emissiveIntensity:.07});
- const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,list.length));mesh.count=list.length;
- mesh.name='Distant island towns';mesh.frustumCulled=false;
- const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),p=new THREE.Vector3(),sc=new THREE.Vector3();
- list.forEach((o,n)=>{
-  p.set(o.x+presence.shift[0],o.y-o.sink,o.z+presence.shift[1]);q.setFromAxisAngle(up,o.yaw);sc.set(o.w,o.t+o.sink,o.d);
-  mesh.setMatrixAt(n,m.compose(p,q,sc));mesh.setColorAt(n,B.walls[o.c]);
- });
- mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
- return mesh;
+ // Two kinds: houses (pitched tin roofs) and blocks (hotels and flats: flat roofs, balconies).
+ const group=new THREE.Group();group.name='Distant island towns';
+ for(const block of [false,true]){
+  const items=list.filter(o=>o.block===block),geometry=block?blockGeometry():houseGeometry();
+  // (A little of their own light: white walls in the shade still read pale across the channel, as in the photos.)
+  const material=new THREE.MeshStandardMaterial({roughness:.85,metalness:0,fog:false,emissive:0xffffff,emissiveIntensity:.07});
+  material.userData.townShader=farIslandTownShader;
+  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));mesh.count=items.length;
+  mesh.name=block?'Distant island towns: hotels and flats':'Distant island towns: houses';mesh.frustumCulled=false;
+  // Per building: its size (m: width, wall height, depth, how far its foot reaches below the ground) and roof colour.
+  const info=new Float32Array(Math.max(1,items.length)*4),roof=new Float32Array(Math.max(1,items.length)*3);
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),p=new THREE.Vector3(),sc=new THREE.Vector3();
+  items.forEach((o,n)=>{
+   p.set(o.x+presence.shift[0],o.y,o.z+presence.shift[1]);q.setFromAxisAngle(up,o.yaw);sc.set(o.w,o.t,o.d);
+   mesh.setMatrixAt(n,m.compose(p,q,sc));mesh.setColorAt(n,B.walls[o.c]);
+   info.set([o.w,o.t,o.d,o.sink],n*4);(block?B.slab:B.roofs[o.roof]).toArray(roof,n*3);
+  });
+  geometry.setAttribute('townInfo',new THREE.InstancedBufferAttribute(info,4));geometry.setAttribute('townRoof',new THREE.InstancedBufferAttribute(roof,3));
+  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  group.add(mesh);
+ }
+ return group;
+}
+
+/** A house as a unit: walls 0-1 high over a unit footprint, a gable roof half as high again along x with a
+ * little overhang; `townPart` 1 on the roof. (No floor: it stands in the ground.) */
+function houseGeometry(){
+ const pos:number[]=[],part:number[]=[];
+ const tri=(a:number[],b:number[],c:number[],k:number)=>{pos.push(...a,...b,...c);part.push(k,k,k);};
+ const quad=(a:number[],b:number[],c:number[],d:number[],k:number)=>{tri(a,b,c,k);tri(a,c,d,k);};
+ const h=.5,r=1.5,ex=.56,ez=.6,eave=.94;
+ quad([-h,0,h],[h,0,h],[h,1,h],[-h,1,h],0);quad([h,0,-h],[-h,0,-h],[-h,1,-h],[h,1,-h],0);
+ quad([h,0,h],[h,0,-h],[h,1,-h],[h,1,h],0);quad([-h,0,-h],[-h,0,h],[-h,1,h],[-h,1,-h],0);
+ tri([h,1,h],[h,1,-h],[h,r,0],0);tri([-h,1,-h],[-h,1,h],[-h,r,0],0);
+ quad([-ex,eave,ez],[ex,eave,ez],[ex,r,0],[-ex,r,0],1);quad([ex,eave,-ez],[-ex,eave,-ez],[-ex,r,0],[ex,r,0],1);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('townPart',new THREE.Float32BufferAttribute(part,1));
+ g.computeVertexNormals();return g;
+}
+/** A block (hotel, flats) as a unit box, its flat roof `townPart` 1. */
+function blockGeometry(){
+ const g=new THREE.BoxGeometry(1,1,1).translate(0,.5,0).toNonIndexed(),n=g.getAttribute('normal'),part=new Float32Array(n.count);
+ for(let i=0;i<n.count;i++)part[i]=n.getY(i)>.5?1:0;
+ g.setAttribute('townPart',new THREE.BufferAttribute(part,1));return g;
+}
+/** The buildings' look (a shader patch, with real-coast.ts addHaze's `extra`): tin roofs; on houses rows of
+ * windows, on blocks a white balcony slab and dark glass every storey, with the columns between. Box-filtered
+ * against the pixel's footprint, so across the channel they settle to their average tone instead of shimmering.
+ * Their feet reach `townInfo.w` m below the ground (down a slope) without the roofs growing. */
+export function farIslandTownShader(shader:{vertexShader:string;fragmentShader:string},block:boolean){
+ const B=FAR_ISLAND.buildings,g=B.glass,f=(v:number)=>v.toFixed(4);
+ shader.vertexShader='attribute vec4 townInfo;attribute vec3 townRoof;attribute float townPart;varying vec3 tLocal,tNormal,tRoof;varying vec4 tInfo;varying float tPart;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ if(transformed.y<.001)transformed.y-=townInfo.w/max(townInfo.y,.1);
+ tLocal=transformed;tNormal=normal;tRoof=townRoof;tInfo=townInfo;tPart=townPart;`);
+ shader.fragmentShader=`varying vec3 tLocal,tNormal,tRoof;varying vec4 tInfo;varying float tPart;
+// The share of [x-w/2, x+w/2] inside the periodic (period 1) band [a, b].
+float tBand(float x,float a,float b,float w){w=max(w,1e-4);float x0=x-w*.5,x1=x+w*.5;
+ return ((floor(x1)*(b-a)+clamp(fract(x1),a,b)-a)-(floor(x0)*(b-a)+clamp(fract(x0),a,b)-a))/w;}
+`+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ if(tPart>.5)diffuseColor.rgb=tRoof;
+ else if(abs(tNormal.y)<.5){
+  float along=(abs(tNormal.x)>.5?tLocal.z*tInfo.z:tLocal.x*tInfo.x)/${f(block?3.6:B.bay)},up=tLocal.y*tInfo.y/${f(B.storey)};
+  float wa=fwidth(along),wu=fwidth(up);
+  vec3 glass=vec3(${f(g.r)},${f(g.g)},${f(g.b)});
+  ${block?`// Balcony slab, then the glass behind it, between the columns; the top storey's parapet stays white.
+  float open=tBand(up,.22,.86,wu)*(1.-tBand(along,0.,.1,wa))*step(.5,tInfo.y/${f(B.storey)}-up);
+  diffuseColor.rgb=mix(diffuseColor.rgb,glass,open*.85);`:`// Windows: one row a storey, one a bay, clear of the ground.
+  float win=tBand(up,.38,.78,wu)*tBand(along,.3,.7,wa)*step(.2,up);
+  diffuseColor.rgb=mix(diffuseColor.rgb,glass,win*.8);`}
+ }`);
 }
 
 /** Canopy mottling for the island's material (a shader patch, with real-coast.ts addHaze's `extra`): the

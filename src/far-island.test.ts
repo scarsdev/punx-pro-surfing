@@ -53,15 +53,18 @@ test('the distant island\'s towns stand on its built-up ground facing the break,
  // a ridge whose far side faces away.
  const nx=9,nz=9,meta={x0:0,z0:0,step:100,nx,nz},heights=new Float32Array(nx*nz),built=new Float32Array(nx*nz);
  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i;heights[k]=j===0?-1:j<6?j*20:200-(j-6)*80;built[k]=j>0&&j<4?1:j===7?1:0;}
- const presence={lift:1.5,shift:[0,0] as [number,number]},towns=farIslandBuildings(meta,heights,built,presence,[400,-5000]);
- assert.ok(towns.count>20&&towns.count<=FAR_ISLAND.buildings.max);
+ const presence={lift:1.5,shift:[0,0] as [number,number]},group=farIslandBuildings(meta,heights,built,presence,[400,-5000]);
+ const meshes=group.children as THREE.InstancedMesh[],count=meshes.reduce((n,m)=>n+m.count,0);
+ assert.ok(count>20&&count<=FAR_ISLAND.buildings.max);
+ assert.ok(meshes.some(m=>/houses/.test(m.name)&&m.count>0)&&meshes.some(m=>/hotels/.test(m.name)),'houses, and hotels and flats');
  const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),sc=new THREE.Vector3();
- for(let n=0;n<towns.count;n++){
+ for(const towns of meshes)for(let n=0;n<towns.count;n++){
   towns.getMatrixAt(n,m);m.decompose(p,q,sc);
+  const info=towns.geometry.getAttribute('townInfo') as THREE.InstancedBufferAttribute,sink=info.getW(n);
   const j=Math.round(p.z/100);
   assert.ok(j>=1&&j<=3,`on the town's cells (row ${j}), not the bush or the ridge's far side`);
-  // Its base below the drawn (lifted) slope under it, its walls standing a storey or more above it.
-  const ground=p.z/100*20*presence.lift;
-  assert.ok(p.y<ground&&p.y+sc.y>ground+3,`base ${p.y.toFixed(1)}, top ${(p.y+sc.y).toFixed(1)}, ground ${ground.toFixed(1)}`);
+  // On the drawn (lifted) slope, its foot reaching below it, its walls standing a storey or more above it.
+  const r=p.z/100,j0=Math.floor(r),ground=(heights[j0*nx]+(heights[(j0+1)*nx]-heights[j0*nx])*(r-j0))*presence.lift;
+  assert.ok(Math.abs(p.y-ground)<1e-3&&sink>.5&&sc.y>=FAR_ISLAND.buildings.house.height[0],`base ${p.y.toFixed(1)}, ground ${ground.toFixed(1)}, sink ${sink}`);
  }
 });

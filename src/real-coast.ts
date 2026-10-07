@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPresence} from './far-island';
+import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPresence,farIslandTownShader} from './far-island';
 import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
@@ -707,8 +707,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;root.add(island3d);
    if(island.built){
     const towns=farIslandBuildings(island.meta,island.heights,island.built,presence,[data.meta.xPeak,0]);
-    geometries.push(towns.geometry);materials.push(towns.material as THREE.MeshStandardMaterial);
-    addHaze(towns.material as THREE.MeshStandardMaterial,farHaze,`far-island-towns-${id}`);
+    for(const mesh of towns.children as THREE.InstancedMesh[]){
+     const material=mesh.material as THREE.MeshStandardMaterial,block=/hotels/.test(mesh.name);geometries.push(mesh.geometry);materials.push(material);
+     addHaze(material,farHaze,`far-island-towns-${block?'blocks':'houses'}-${id}`,shader=>farIslandTownShader(shader,block));
+    }
     root.add(towns);
    }
    const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);
