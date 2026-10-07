@@ -36,6 +36,9 @@ export interface RealCoastLook {
  filmFrom?:number;
  /** With filmFrom, the beach camera's narrowest lens (degrees): the photos' long lens, never tighter. */
  filmLens?:number;
+ /** With filmFrom, the beach camera's depth of field (air-lens.ts strength, 0-1): focused on the rider,
+  * the far shore soft as through a long lens. */
+ filmBlur?:number;
  /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
  rockSlope:number;
  sand:string;rock:string;veg:string;ground:string;
@@ -153,7 +156,7 @@ REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // ride (34 m in) and the whitewater finish (59 m). The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:5};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:5,filmBlur:.09};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -897,6 +900,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** How far down the line of the rider the beach camera stands on this coast (look.filmFrom). */
   get filmFrom(){return look?.alongReef?look.filmFrom:undefined;},
   get filmLens(){return look?.alongReef?look.filmLens:undefined;},
+  get filmBlur(){return look?.alongReef?look.filmBlur:undefined;},
   /** Whether `to` is in sight from `from` (both in the break root's parent space) over water: once the
    * sightline leaves the filmer's own sand it stays over the water, with no ground above the waterline
    * (a curve of the beach with its palms and houses) between. True when not loaded. */

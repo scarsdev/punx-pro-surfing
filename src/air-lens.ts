@@ -2,7 +2,9 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {AIR_LENS,airLensTarget,advanceAirLens} from './air-lens-optics';
 
-/** Event-driven, depth-aware thin-lens aperture gather. Camera framing is untouched. */
+/** Event-driven, depth-aware thin-lens aperture gather. Camera framing is untouched. Also held at a steady
+ * strength by a long-lens camera (Temae's beach cam: render's `steady`), focused on the rider: the far
+ * background goes soft as through a real long lens, and the scene is drawn antialiased (4x MSAA). */
 export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,subjects:T.Object3D[]){
  const color=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),samples:4});
  const mask=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
@@ -73,24 +75,25 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
     #include <colorspace_fragment>
    }`});
  const quad=new FullScreenQuad(material);
- let strength=0,enabled=true;
+ let strength=0,enabled=true,applied=0;
  return {
   set enabled(value:boolean){enabled=value;},
   get enabled(){return enabled;},
   get strength(){return strength;},
-  get depthTexture(){return enabled&&strength>0?color.depthTexture??undefined:undefined;},
-  render(dt:number,height:number,phase:string,focusPoint:T.Vector3,eligible:boolean,haze=0,time=0){
+  get depthTexture(){return enabled&&applied>0?color.depthTexture??undefined:undefined;},
+  render(dt:number,height:number,phase:string,focusPoint:T.Vector3,eligible:boolean,haze=0,time=0,steady=0){
    strength=eligible?advanceAirLens(strength,airLensTarget(height,phase),dt):0;
+   applied=Math.max(strength,steady);
    const hazeNow=eligible?haze:0;
-   renderer.domElement.dataset.airLens=(enabled?strength:0).toFixed(3);
+   renderer.domElement.dataset.airLens=(enabled?applied:0).toFixed(3);
    renderer.domElement.dataset.airHaze=(enabled?hazeNow:0).toFixed(3);
-   if(strength===0&&hazeNow<=0||!enabled){renderer.render(scene,camera);return;}
+   if(applied===0&&hazeNow<=0||!enabled){renderer.render(scene,camera);return;}
    uniforms.haze.value=hazeNow;uniforms.hazeTime.value=time;
    {const p=focusPoint.clone().project(camera);uniforms.hazeCentre.value.set(p.x*.5+.5,p.y*.5+.5);}
    renderer.getDrawingBufferSize(size);
    if(color.width!==size.x||color.height!==size.y){color.setSize(size.x,size.y);mask.setSize(size.x,size.y);}
    viewFocus.copy(focusPoint).applyMatrix4(camera.matrixWorldInverse);
-   uniforms.focus.value=Math.max(.2,-viewFocus.z);uniforms.strength.value=strength;
+   uniforms.focus.value=Math.max(.2,-viewFocus.z);uniforms.strength.value=applied;
    uniforms.near.value=camera.near;uniforms.far.value=camera.far;
    renderer.domElement.dataset.airLensFocus=uniforms.focus.value.toFixed(2);
    const target=renderer.getRenderTarget(),layers=camera.layers.mask,override=scene.overrideMaterial,background=scene.background,fog=scene.fog,shadow=renderer.shadowMap.autoUpdate;

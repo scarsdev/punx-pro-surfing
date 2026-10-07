@@ -221,6 +221,8 @@ export function farIslandCanopy(shader:{vertexShader:string;fragmentShader:strin
 float fiHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float fiNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(fiHash(i),fiHash(i+vec2(1,0)),f.x),mix(fiHash(i+vec2(0,1)),fiHash(i+vec2(1,1)),f.x),f.y);}
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
- float fiCanopy=.55*fiNoise(fiPos.xz/30.)+.3*fiNoise(fiPos.xz/11.)+.15*fiNoise(fiPos.xz/4.);
+ // (Each octave settles to its mean once its blotches are under ~2 px: finer ones sparkle as the camera sways.)
+ float fiPx=length(fwidth(fiPos.xz));
+ float fiCanopy=.55*mix(fiNoise(fiPos.xz/30.),.5,smoothstep(7.,15.,fiPx))+.3*mix(fiNoise(fiPos.xz/11.),.5,smoothstep(2.5,5.5,fiPx))+.15*mix(fiNoise(fiPos.xz/4.),.5,smoothstep(1.,2.,fiPx));
  diffuseColor.rgb*=.55+.9*fiCanopy;`);
 }

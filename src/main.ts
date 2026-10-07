@@ -518,7 +518,7 @@ const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.V
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
 let povActive=false,povTube=0;
 const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
-const beachFilm=createBeachFilm();
+const beachFilm=createBeachFilm();let beachLensBlur=0;
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -2410,6 +2410,7 @@ function bigAirDrama(){
 }
 const cameraLift=createCameraLift();
 function updateSurfCamera(dt:number,snap=false){
+ beachLensBlur=0;
  // POV tilts the camera's up vector and shifts its lens; every other view starts level and centred.
  if(povActive){camera.clearViewOffset();camera.updateProjectionMatrix();}
  povActive=false;camera.up.set(0,1,0);
@@ -2535,6 +2536,8 @@ function updateSurfCamera(dt:number,snap=false){
   const shoreZ=profile?breakEnvironment.worldZ(shoreX,reefLine(profile.id,shoreX)+coastalShoreOffset(profile.id,shoreX,profile.length)+4):p.z+75;
   // On a real coast laid along the reef (Temae), film from its real sand, in sight of the rider (beach-film.ts).
   const film=profile?breakEnvironment.realFilm:undefined;
+  // Its long lens focused on the rider: the far shore soft, the scene antialiased (air-lens.ts steady).
+  if(preset==='beach-follow')beachLensBlur=film?.blur??0;
   const beach=film&&profile?beachFilm.update(p.x,[p.x,p.y,p.z],film,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
@@ -3165,7 +3168,7 @@ function frame(now:number){
   // Blur the rider through flips, and a touch through other airs and lip moves; the lens pass and its depth sit inside it.
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
   clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
-   (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture);
+   (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
    moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
