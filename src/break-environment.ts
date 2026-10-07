@@ -294,6 +294,10 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   setParallax(dx:number,dz:number){if(parallax.x===dx&&parallax.y===dz)return;parallax.set(dx,dz);applyParallax();},
   /** A landmark's top (world) for the cameras to frame, at a location that has one. */
   frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
+  /** The shown real coast's beach for the shoreline cameras, when it has one (laid along the reef: its sand,
+   * the rider's sightline over the water, how far down the line to film from; beach-film.ts). */
+  get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
+   return {ahead:r.filmFrom,lens:r.filmLens,beach:(x:number,z:number)=>r.beach(x,z),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
    if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
   dispose(){clear();fallbackMap.dispose();}};

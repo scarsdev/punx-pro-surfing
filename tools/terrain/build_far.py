@@ -9,7 +9,9 @@ tile covers take a smooth fill of the island's massifs (FILL), blended into
 the real data, so a missing tile leaves no gap in the skyline.
 
 Writes public/assets/terrain/<id>/far.png (RGB like height.png: v=R*256+G,
-metres = v/65535*range+min) and far.json (grid extents). Usage:
+metres = v/65535*range+min; B the share of the cell built on, 0-255: the towns
+(TOWNS) with houses climbing the hills behind them, and the houses along the
+coast road everywhere else) and far.json (grid extents). Usage:
   python tools/terrain/build_far.py temae <dem_dir> [<dem_dir> ...]
 """
 import sys,json,math,os,glob
@@ -18,15 +20,21 @@ from PIL import Image
 
 # Per break: the islands' bounding box (lat, lon), grid spacing (m), the real
 # summit (m: zoom-11 tiles average sharp peaks down, Orohena's 2241 m to ~1700),
-# and the
-# massifs filling cells no tile covers (lat, lon, radius north-south and
-# east-west in km, summit metres).
+# the massifs filling cells no tile covers (lat, lon, radius north-south and
+# east-west in km, summit metres), land west of `west` dropped (the break's own
+# island, drawn by its coast grid), and the towns (lat, lon, radius km, density).
 FAR={
  # (All of Tahiti is cached: tiles 173-175 x 1125-1128, Temae's and Teahupo'o's, plus Tahiti Nui's
  # north-east round the Papenoo valley, 174/175_1125, fetched Oct 2026. The fill covers a fresh setup
  # missing any of them: Tahiti Nui's far side from Temae, behind its central massif.)
- 'temae':dict(name='Tahiti',lat=(-17.92,-17.46),lon=(-149.65,-149.10),step=140,summit=2241,
-  fill=[(-17.64,-149.43,13.5,15.5,1250),(-17.79,-149.23,6.5,9,1000)]),
+ 'temae':dict(name='Tahiti',lat=(-17.92,-17.46),lon=(-149.65,-149.10),step=100,summit=2241,
+  fill=[(-17.64,-149.43,13.5,15.5,1250),(-17.79,-149.23,6.5,9,1000)],west=-149.69,
+  # Papeete to Mahina face Moorea across the channel (the user's long-lens photos: white blocks along
+  # the waterfront, houses up the hills behind); Faa'a and Punaauia down the west coast; the villages
+  # round the coast road.
+  towns=[(-17.537,-149.566,2.0,1),(-17.535,-149.541,1.6,.9),(-17.523,-149.514,1.5,.75),(-17.505,-149.485,1.4,.6),
+   (-17.553,-149.597,1.8,.8),(-17.612,-149.607,2.2,.6),(-17.690,-149.585,1.4,.35),(-17.750,-149.520,1.4,.3),
+   (-17.505,-149.420,.9,.3),(-17.530,-149.350,.8,.25),(-17.735,-149.310,1.4,.35)]),
 }
 Z=11
 
@@ -93,16 +101,30 @@ def main(bid,*dirs):
   H=np.where(missing,fill,H*(1-w)+fill*w)
   print(f'{bid}: {missing.mean()*100:.1f}% of the far grid had no tile: filled from {len(F["fill"])} massifs')
  H=np.maximum(H,-1)
- # Nothing where the break's own coast grid already draws the land (Moorea, at Temae).
+ # Nothing where the break's own coast grid already draws the land (Moorea, at Temae), nor anywhere
+ # else on that island (its far side reached into this grid, and moved with the island, `nearer`).
  H[(Xg>=meta['x0'])&(Xg<=meta['x1'])&(Zg>=meta['z0'])&(Zg<=meta['z1'])]=-1
+ if F.get('west') is not None:H[lon<F['west']]=-1
+ # Built-up share: the towns, their houses climbing the hills (to ~450 m, in clusters), and a band of
+ # houses along the coast road (within ~500 m of the sea, below 40 m) round the rest of the island.
+ land=H>.5;town=np.zeros(H.shape)
+ for tlat,tlon,rk,w in F.get('towns',[]):
+  q=np.hypot((lat-tlat)*111.32,(lon-tlon)*111.32*math.cos(math.radians(tlat)))/rk
+  town=np.maximum(town,w*np.exp(-q*q))
+ hills=np.clip((450-H)/410,0,1)**1.5*(.45+.9*value_noise(700))
+ near=~land
+ for _ in range(int(500/step)):near=near|np.roll(near,1,0)|np.roll(near,-1,0)|np.roll(near,1,1)|np.roll(near,-1,1)
+ road=.22*(near&(H<40))*(.5+value_noise(400))
+ built=np.clip(np.maximum(town*np.where(H<40,1,hills),road),0,1)*land
  # Only the land and a margin of sea around it.
  land=np.argwhere(H>1);r0,c0=np.maximum(land.min(0)-6,0);r1,c1=np.minimum(land.max(0)+6,np.array(H.shape)-1)
  H=H[r0:r1+1,c0:c1+1];gx=gx[c0:c1+1];gz=gz[r0:r1+1];X0,X1,Z0,Z1=float(gx[0]),float(gx[-1]),float(gz[0]),float(gz[-1])
  lo,hi=float(H.min()),float(H.max());v=np.round((H-lo)/(hi-lo)*65535).astype(np.uint32)
- img=np.zeros(H.shape+(3,),np.uint8);img[...,0]=v>>8;img[...,1]=v&255
+ built=built[r0:r1+1,c0:c1+1]
+ img=np.zeros(H.shape+(3,),np.uint8);img[...,0]=v>>8;img[...,1]=v&255;img[...,2]=np.round(built*255)
  Image.fromarray(img,'RGB').save(f'{out}/far.png',optimize=True)
  json.dump({'id':bid,'name':F['name'],'x0':X0,'x1':X1,'z0':Z0,'z1':Z1,'step':step,'nx':len(gx),'nz':len(gz),'min':lo,'max':hi,
   'source':'AWS Terrain Tiles (Mapzen terrarium), open data','frame':'meta.json'},open(f'{out}/far.json','w'),indent=1)
- print(f'{bid}: {F["name"]} grid {len(gx)}x{len(gz)} at {step} m, x {X0}..{X1}, z {Z0}..{Z1}, heights {lo:.0f}..{hi:.0f} m')
+ print(f'{bid}: {F["name"]} grid {len(gx)}x{len(gz)} at {step} m, x {X0}..{X1}, z {Z0}..{Z1}, heights {lo:.0f}..{hi:.0f} m, built-up cells {int((built>.05).sum())}')
 
 if __name__=='__main__':main(*sys.argv[1:])

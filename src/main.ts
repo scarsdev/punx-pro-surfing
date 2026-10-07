@@ -48,6 +48,7 @@ import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile} from './
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
+import {createBeachFilm} from './beach-film';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
@@ -516,6 +517,7 @@ const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.V
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
 let povActive=false,povTube=0;
 const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
+const beachFilm=createBeachFilm();
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -2525,7 +2527,10 @@ function updateSurfCamera(dt:number,snap=false){
   const shoreX=p.x+24;
   const profile=settings.profile;
   const shoreZ=profile?breakEnvironment.worldZ(shoreX,reefLine(profile.id,shoreX)+coastalShoreOffset(profile.id,shoreX,profile.length)+4):p.z+75;
-  gameCameraShore.set(shoreX,5,shoreZ);
+  // On a real coast laid along the reef (Temae), film from its real sand, in sight of the rider (beach-film.ts).
+  const film=profile?breakEnvironment.realFilm:undefined;
+  const beach=film&&profile?beachFilm.update(p.x,[p.x,p.y,p.z],film,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
+  if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The apex: just ahead of the peel, where the lip starts to pitch into the barrel.
   gameCameraApex.fromArray(sampleTravellingWave(peelPosition(waveLifecycle(time,rideWave).peelTime,rideWave)+2,3/7,time,rideWave));
@@ -2535,7 +2540,7 @@ function updateSurfCamera(dt:number,snap=false){
   const carveFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'?Math.max(smooth(.15,.5,Math.abs(surfMotion.bank)),smooth(.35,.8,surfMotion.power)):0;
   // (A landmark the jetski frames: world, as wave-local before mirroring.)
   const landmark=breakEnvironment.frameLandmark(gameCameraLandmark);if(landmark)landmark.x*=handedness;
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,apex:gameCameraApex,time,lipFocus,carveFocus,landmark}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

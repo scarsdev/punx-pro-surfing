@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {farIslandGeometry,FAR_ISLAND} from './far-island';
+import {farIslandBuildings,farIslandGeometry,FAR_ISLAND} from './far-island';
 import * as THREE from 'three';
 import {REAL_COASTS,realCoastReefPlacement} from './real-coast';
 import {reefLine} from './reef-topography';
@@ -22,8 +22,9 @@ test('Temae shows Tahiti across the channel: a real height grid with its summit,
  const look=REAL_COASTS.temae!;assert.equal(look.far?.name,'Tahiti');
  const dir=new URL('../public/assets/terrain/temae/',import.meta.url),far=JSON.parse(readFileSync(new URL('far.json',dir),'utf8')),coast=JSON.parse(readFileSync(new URL('meta.json',dir),'utf8'));
  assert.equal(far.max,2241,'Orohena');
- // Up the line (-x) and out to sea (-z) of the break, kilometres away, clear of the coast's own grid.
- assert.ok(far.x1<0&&far.z0<-20000&&far.x0<-40000);
+ // Up the line (-x) and out to sea (-z) of the break, over 10 km away: only Tahiti (Moorea's far side,
+ // which reached into this grid and moved with the island, is left to the coast's own grid).
+ assert.ok(far.x1<-10000&&far.z0<-20000&&far.x0<-40000);
  const png=readFileSync(new URL('far.png',dir));assert.equal(png.readUInt32BE(16),far.nx);assert.equal(png.readUInt32BE(20),far.nz);
  assert.ok(coast.frame.zp>coast.shore[0]+coast.shore[1]*coast.frame.xp,'the beach just behind the game shoreline');
 });
@@ -41,8 +42,26 @@ test('Temae\'s coast runs along the slanted reef the wave breaks on, its shoreli
  }
  // Rigid: the land keeps its true size.
  const p0=new THREE.Vector3(0,0,0).applyMatrix4(place),p1=new THREE.Vector3(100,0,0).applyMatrix4(place);assert.ok(Math.abs(p0.distanceTo(p1)-100)<1e-9);
- assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:100,at:-520});
+ assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:40,at:-520});
  // Anchored elsewhere along the coast: that coast point lands beside the takeoff, the same gap behind the reef.
  const tip=realCoastReefPlacement(meta,'temae',fit,100,-520),q=new THREE.Vector3(-520,0,meta.shore[0]+meta.shore[1]*-520).applyMatrix4(tip);
  assert.ok(Math.abs(q.clone().sub(a).dot(n)-100)<1e-6&&Math.abs(q.clone().sub(a).dot(u))<1e-6);
+});
+
+test('the distant island\'s towns stand on its built-up ground facing the break, set into the slope',()=>{
+ // A 9x9 grid sloping up away from the break (at -z): a town on the low ground, bush on the high ground,
+ // a ridge whose far side faces away.
+ const nx=9,nz=9,meta={x0:0,z0:0,step:100,nx,nz},heights=new Float32Array(nx*nz),built=new Float32Array(nx*nz);
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i;heights[k]=j===0?-1:j<6?j*20:200-(j-6)*80;built[k]=j>0&&j<4?1:j===7?1:0;}
+ const presence={lift:1.5,shift:[0,0] as [number,number]},towns=farIslandBuildings(meta,heights,built,presence,[400,-5000]);
+ assert.ok(towns.count>20&&towns.count<=FAR_ISLAND.buildings.max);
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),sc=new THREE.Vector3();
+ for(let n=0;n<towns.count;n++){
+  towns.getMatrixAt(n,m);m.decompose(p,q,sc);
+  const j=Math.round(p.z/100);
+  assert.ok(j>=1&&j<=3,`on the town's cells (row ${j}), not the bush or the ridge's far side`);
+  // Its base below the lifted ground under it, its roof above.
+  const ground=Math.min(...[Math.floor(p.z/100),Math.ceil(p.z/100)].map(r=>heights[Math.max(1,r)*nx]))*presence.lift;
+  assert.ok(p.y<=ground+1e-6&&p.y+sc.y>ground);
+ }
 });

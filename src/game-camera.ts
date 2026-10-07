@@ -30,6 +30,8 @@ export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||valu
 export interface GameCameraInput extends SurfCameraInput {
  /** Fixed world geography and a sampled flat-water shoulder, before mirroring. */
  shore:Vector3;shoulder:Vector3;time:number;
+ /** The shoreline cameras' narrowest lens (degrees), if the coast sets one (Temae: the photos' long lens). */
+ lensFloor?:number;
  /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
  lipFocus?:number;
  /** A landmark the jetski frames behind the barrel (Waimea's church), before mirroring. */
@@ -42,6 +44,9 @@ export interface GameCameraInput extends SurfCameraInput {
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
+/** A shore point further than this (m) from the last one is a new beach (the real coast loaded under the
+ * camera, as at Temae, or a new wave far back up the line): the tripod sets up there instead of walking. */
+const BEACH_JUMP=120;
 
 /** Optional player-selected views. The established cinematic rig stays separate. */
 export class GameCameraRig {
@@ -54,7 +59,7 @@ export class GameCameraRig {
  private kellyOpen=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
- private beach=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
+ private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
  private mark=new Vector3();
  reset(){this.initialized=false;}
  /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
@@ -93,11 +98,13 @@ export class GameCameraRig {
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
-  let lens=48;
+  let lens=48,recut=false;
   if(tripod){
    // A shoreline tripod pans and zooms, but never travels with the wave.
    // Paddling out sits halfway between the shore and the rider, just above the water.
-   if(first){
+   recut=!first&&this.point.set(input.shore.x*h,input.shore.y,input.shore.z).distanceTo(this.lastShore)>BEACH_JUMP;
+   this.lastShore.set(input.shore.x*h,input.shore.y,input.shore.z);
+   if(first||recut){
     this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
     if(preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;this.riderStart.copy(this.point);}
    }
@@ -119,7 +126,7 @@ export class GameCameraRig {
     // Someone filming from the sand: they stand and pan while the surfer is
     // near, and only walk (a person's pace, never the surfer's) once the ride
     // is well past them, so a long ride isn't filmed back through whitewater.
-    if(first)this.walker.copy(this.beach);
+    if(first||recut)this.walker.copy(this.beach);
     this.step.set(input.shore.x*h,input.shore.y,input.shore.z).sub(this.walker);
     const gap=this.step.length();
     if(gap>BEACH_STAND)this.walker.addScaledVector(this.step,Math.min(gap-BEACH_STAND,BEACH_WALK_SPEED*clamp(dt,0,.1))/gap);
@@ -127,7 +134,7 @@ export class GameCameraRig {
    }
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
-   lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,.2,65);
+   lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,input.lensFloor??.2,65);
   }else if(preset==='shore-drone'){
    // Flies the shoreline 2 m above the water, keeping pace just behind the
    // rider and filming the ride side-on from the beach side.
@@ -242,7 +249,7 @@ export class GameCameraRig {
    const safe=radius/Math.sin(half);
    if(safe>distance){this.desiredPosition.sub(this.desiredTarget).multiplyScalar(safe/distance).add(this.desiredTarget);distance=safe;}
   }
-  if(first||snap){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.fov=lens;}
+  if(first||snap||recut){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.fov=lens;}
   else{
    // Translate with the rider first; only damp reframing, never lag behind a fast wave.
    if(!tripod){
