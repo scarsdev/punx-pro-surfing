@@ -60,8 +60,8 @@ test('the distant island\'s towns stand on its built-up ground facing the break,
   towns.getMatrixAt(n,m);m.decompose(p,q,sc);
   const j=Math.round(p.z/100);
   assert.ok(j>=1&&j<=3,`on the town's cells (row ${j}), not the bush or the ridge's far side`);
-  // Its base below the lifted ground under it, its roof above.
-  const ground=Math.min(...[Math.floor(p.z/100),Math.ceil(p.z/100)].map(r=>heights[Math.max(1,r)*nx]))*presence.lift;
-  assert.ok(p.y<=ground+1e-6&&p.y+sc.y>ground);
+  // Its base below the drawn (lifted) slope under it, its walls standing a storey or more above it.
+  const ground=p.z/100*20*presence.lift;
+  assert.ok(p.y<ground&&p.y+sc.y>ground+3,`base ${p.y.toFixed(1)}, top ${(p.y+sc.y).toFixed(1)}, ground ${ground.toFixed(1)}`);
  }
 });

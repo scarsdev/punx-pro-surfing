@@ -20,9 +20,12 @@ export const FAR_ISLAND={
   * cell, at most `max`; footprints and storeys (m) for houses and for the waterfront blocks (the most built
   * cells below `tall.below` m, `tall.share` of them), all `scale`d; their walls (white: they read as pale
   * specks against the dark hills through the haze). */
- buildings:{perCell:3.5,max:20000,scale:1,house:{width:[7,15] as const,height:[4,8] as const},
-  tall:{below:30,built:.6,share:.12,width:[14,26] as const,height:[12,26] as const},
-  walls:[0xfbfaf6,0xf5f2ea,0xefece4,0xe8eef0,0xf4ecdc,0xe2e4de].map(c=>new THREE.Color(c))},
+ buildings:{perCell:3.5,max:20000,scale:1,house:{width:[5,10] as const,height:[3.5,6.5] as const},
+  tall:{below:30,built:.6,share:.15,width:[10,22] as const,height:[9,22] as const},
+  /** Up the hills (above `plain` m) houses only to `top` m, in clusters (`clusters` of the ground, at
+   * ~`cluster` cells across), and none on slopes steeper than `steep` (rise per metre, as drawn). */
+  hills:{plain:40,top:320,cluster:3,clusters:.3,steep:.9},
+  walls:[0xf7f5ef,0xefebe2,0xe6e3dc,0xdfe5e8,0xeee4d2,0xd6d8d2,0xc9cdc8,0xe2d6c4].map(c=>new THREE.Color(c))},
 };
 export interface FarIslandGrid {x0:number;z0:number;step:number;nx:number;nz:number}
 /** How the island is drawn: relief raised by `lift`, the whole island moved by `shift` (m, x and z). */
@@ -103,8 +106,19 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
  const B=FAR_ISLAND.buildings,{nx,nz,step}=meta;
  let s=seed;const rng=()=>{s=(s*16807)%2147483647;return s/2147483647;};
  const h=(i:number,j:number)=>heights[Math.min(nz-1,Math.max(0,j))*nx+Math.min(nx-1,Math.max(0,i))];
- const ground=(x:number,z:number)=>{const fx=(x-meta.x0)/step,fz=(z-meta.z0)/step,i=Math.floor(fx),j=Math.floor(fz);return Math.min(h(i,j),h(i+1,j),h(i,j+1),h(i+1,j+1));};
- const list:{x:number;z:number;y:number;w:number;d:number;t:number;yaw:number;c:number}[]=[];
+ // The drawn ground at (x, z): the height on the mesh's own triangle (a d b | b d e, as farIslandGeometry
+ // indexes it), lifted, and its slope (rise per metre).
+ const ground=(x:number,z:number)=>{
+  const fx=(x-meta.x0)/step,fz=(z-meta.z0)/step,i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,L=presence.lift;
+  const a=h(i,j)*L,b=h(i+1,j)*L,d=h(i,j+1)*L,e=h(i+1,j+1)*L;
+  const [y,gx,gz]=u+v<=1?[a+(b-a)*u+(d-a)*v,b-a,d-a]:[e+(d-e)*(1-u)+(b-e)*(1-v),e-d,e-b];
+  return {y,slope:Math.hypot(gx,gz)/step,raw:y/L};
+ };
+ // Houses up the hills come in clusters (value noise over cells).
+ const cell=(i:number,j:number)=>{const q=Math.sin(i*127.1+j*311.7)*43758.5453;return q-Math.floor(q);};
+ const cluster=(i:number,j:number)=>{const c=B.hills.cluster,fi=i/c,fj=j/c,a=Math.floor(fi),b=Math.floor(fj),u=fi-a,v=fj-b,su=u*u*(3-2*u),sv=v*v*(3-2*v);
+  return (cell(a,b)*(1-su)+cell(a+1,b)*su)*(1-sv)+(cell(a,b+1)*(1-su)+cell(a+1,b+1)*su)*sv;};
+ const list:{x:number;z:number;y:number;sink:number;w:number;d:number;t:number;yaw:number;c:number}[]=[];
  for(let j=1;j<nz-1&&list.length<B.max;j++)for(let i=1;i<nx-1&&list.length<B.max;i++){
   const k=j*nx+i,b=built[k],y=heights[k];if(b<=0||y<=FAR_ISLAND.sea)continue;
   const cx=meta.x0+i*step,cz=meta.z0+j*step;
@@ -112,22 +126,23 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
   const tx=from[0]-(cx+presence.shift[0]),tz=from[1]-(cz+presence.shift[1]),tl=Math.hypot(tx,tz)||1;
   const facing=-((h(i+1,j)-h(i-1,j))*tx/tl+(h(i,j+1)-h(i,j-1))*tz/tl)/(2*step);
   if(facing<-.08)continue;
+  if(y>B.hills.plain&&(y>B.hills.top||cluster(i,j)<1-B.hills.clusters))continue;
   for(let n=Math.floor(b*B.perCell+rng());n>0;n--){
-   const x=cx+(rng()-.5)*step,z=cz+(rng()-.5)*step,g=ground(x,z);if(g<=FAR_ISLAND.sea)continue;
+   const x=cx+(rng()-.5)*step,z=cz+(rng()-.5)*step,g=ground(x,z);if(g.raw<=FAR_ISLAND.sea||g.slope>B.hills.steep)continue;
    const tall=y<B.tall.below&&b>B.tall.built&&rng()<B.tall.share,size=tall?B.tall:B.house;
-   const w=size.width[0]+rng()*(size.width[1]-size.width[0]),t=size.height[0]+rng()*(size.height[1]-size.height[0]);
-   list.push({x,z,y:g*presence.lift,w,d:w*(.6+.4*rng()),t,yaw:rng()*Math.PI,c:Math.floor(rng()*B.walls.length)});
+   const w=(size.width[0]+rng()*(size.width[1]-size.width[0]))*B.scale,d=w*(.6+.4*rng()),t=(size.height[0]+rng()*(size.height[1]-size.height[0]))*B.scale;
+   // Its foot reaches the ground on the downhill side: sunk by the slope across half its footprint.
+   list.push({x,z,y:g.y,sink:g.slope*Math.hypot(w,d)/2+.5,w,d,t,yaw:rng()*Math.PI,c:Math.floor(rng()*B.walls.length)});
   }
  }
  const geometry=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
  // (A little of their own light: white walls in the shade still read pale across the channel, as in the photos.)
- const material=new THREE.MeshStandardMaterial({roughness:.85,metalness:0,fog:false,emissive:0xffffff,emissiveIntensity:.16});
+ const material=new THREE.MeshStandardMaterial({roughness:.85,metalness:0,fog:false,emissive:0xffffff,emissiveIntensity:.07});
  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,list.length));mesh.count=list.length;
  mesh.name='Distant island towns';mesh.frustumCulled=false;
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),p=new THREE.Vector3(),sc=new THREE.Vector3();
  list.forEach((o,n)=>{
-  // Sunk 3 m (x scale) so a building on a slope keeps its base in the hill.
-  p.set(o.x+presence.shift[0],o.y-3*B.scale,o.z+presence.shift[1]);q.setFromAxisAngle(up,o.yaw);sc.set(o.w*B.scale,(o.t+3)*B.scale,o.d*B.scale);
+  p.set(o.x+presence.shift[0],o.y-o.sink,o.z+presence.shift[1]);q.setFromAxisAngle(up,o.yaw);sc.set(o.w,o.t+o.sink,o.d);
   mesh.setMatrixAt(n,m.compose(p,q,sc));mesh.setColorAt(n,B.walls[o.c]);
  });
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
@@ -135,14 +150,15 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
 }
 
 /** Canopy mottling for the island's material (a shader patch, with real-coast.ts addHaze's `extra`): the
- * coarse grid's smooth colours broken into tree crowns and clearings at ~25 m, so a long lens doesn't show
- * flat slopes. */
+ * coarse grid's smooth colours broken into tree crowns and clearings at 4-30 m, so a long lens doesn't show
+ * flat slopes. (Its hash has no sin: tens of kilometres from the origin, sin's large arguments lose their
+ * precision on the GPU and the mottling vanished.) */
 export function farIslandCanopy(shader:{vertexShader:string;fragmentShader:string}){
  shader.vertexShader='varying vec3 fiPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfiPos=position;');
  shader.fragmentShader=`varying vec3 fiPos;
-float fiHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float fiHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float fiNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(fiHash(i),fiHash(i+vec2(1,0)),f.x),mix(fiHash(i+vec2(0,1)),fiHash(i+vec2(1,1)),f.x),f.y);}
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
- float fiCanopy=.6*fiNoise(fiPos.xz/26.)+.4*fiNoise(fiPos.xz/9.);
- diffuseColor.rgb*=.72+.56*fiCanopy;`);
+ float fiCanopy=.55*fiNoise(fiPos.xz/30.)+.3*fiNoise(fiPos.xz/11.)+.15*fiNoise(fiPos.xz/4.);
+ diffuseColor.rgb*=.55+.9*fiCanopy;`);
 }

@@ -153,7 +153,7 @@ REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // ride (34 m in) and the whitewater finish (59 m). The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/22000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:3.5};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:5};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -699,7 +699,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const geometry=farIslandGeometry(island.meta,island.heights,presence,island.built);geometries.push(geometry);
    // Its own aerial haze only: the weather's exponential-squared fog swallows land 30-40 km out
    // whole, even in clear weather (the haze takes the weather's colour, breakEnvironment.setHaze).
-   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,fog:false});materials.push(material);
+   // (Less of the flat sky panorama's light, as addHaze's coast light gives the near land: shaded valleys,
+   // not a pale wash, so its white towns stand out.)
+   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,fog:false,envMapIntensity:.4});materials.push(material);
    const farHaze={hazeColor:far.hazeTint?farHazeColor:haze.hazeColor,hazeDensity:{value:style==='toon'?far.haze*.5:far.haze}};
    addHaze(material,farHaze,`far-island-canopy-${id}`,style==='toon'?undefined:farIslandCanopy);
    const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;root.add(island3d);
