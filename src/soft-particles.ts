@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {nameRenderTarget} from './render-pass-stats';
 
 // Perspective depth, in camera-space metres. Keep CPU tests and GLSL equivalent.
 export function linearDepth(depth:number,near:number,far:number){return near*far/(far-depth*(far-near));}
@@ -15,7 +16,7 @@ float softContact(){
 const CLIP_LAYER=31;
 export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,excluded:THREE.Object3D[]){
  excluded=[...excluded];
- const target=new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType),stencilBuffer:false});
+ const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType),stencilBuffer:false}),'Soft-particle depth');
  const depthMaterial=new THREE.MeshDepthMaterial({side:THREE.DoubleSide});
  depthMaterial.colorWrite=false;
  const uniforms={softDepth:{value:target.depthTexture},softResolution:{value:new THREE.Vector2()},softNear:{value:camera.near},softFar:{value:camera.far},softDistance:{value:.3},softEnabled:{value:1}};

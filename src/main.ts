@@ -127,6 +127,7 @@ import {createOceanControls} from './open-ocean-controls';
 import {createClearwaterGlare} from './clearwater-glare';
 import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
+import {createRenderPassStats} from './render-pass-stats';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
@@ -771,6 +772,9 @@ softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWa
 const diagnostics=document.createElement('details');
 diagnostics.innerHTML='<summary>Render diagnostics</summary><label><input id="soft-particles" type="checkbox" checked> Soft foam intersections</label><pre id="frame-profile">Collecting timings…</pre><small>CPU timings, not GPU time. Soft blending adds one depth pass. Recent 120 samples.</small>';
 document.querySelector('aside')!.append(diagnostics);
+// Draws, triangles and CPU time per render pass while the panel is open (render-pass-stats.ts).
+const passProfile=document.createElement('pre');passProfile.id='render-pass-profile';diagnostics.querySelector('#frame-profile')!.after(passProfile);
+const renderPasses=createRenderPassStats(renderer,()=>diagnostics.open,passProfile);
 document.getElementById('soft-particles')!.addEventListener('change',e=>{softParticles.enabled=(e.target as HTMLInputElement).checked;});
 let barrelAerosolLayer='all';
 if(import.meta.env.DEV){
@@ -3141,6 +3145,7 @@ function frame(now:number){
   // The reo's lip impact: a short hard jolt as the tail rips through.
   if(reoShake>0){const k=reoShake*.016;camera.rotateX(Math.sin(shakeTime*71)*k);camera.rotateY(Math.sin(shakeTime*53+1)*k*.7);camera.rotateZ(Math.sin(shakeTime*59+2)*k*.5);}
   if(blowoutShake>0){const k=blowoutShake*.022;camera.rotateX(Math.sin(shakeTime*61)*k);camera.rotateY(Math.sin(shakeTime*47+1)*k);camera.rotateZ(Math.sin(shakeTime*53+2)*k*.6);}}renderer.info.reset();
+ renderPasses.frameStart();
  updateCoastParallax();
  const natureStart=performance.now();updateNature(gameDt,impactDt); // visuals on game time (slow motion), sound on wall time
  profiler.record('Nature mode',performance.now()-natureStart);
@@ -3290,7 +3295,7 @@ function frame(now:number){
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
- profiler.record('Color submit',performance.now()-renderStart);
+ profiler.record('Color submit',performance.now()-renderStart);renderPasses.frameEnd(now);
  setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
  if(now-profileStamp>500&&diagnostics.open){
   profileStamp=now;

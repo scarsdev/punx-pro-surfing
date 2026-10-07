@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {shadowsPending} from './water-probe';
+import {nameRenderTarget} from './render-pass-stats';
 
 /** The surfer reflected in the water (user, Oct 2026: "will our surfer reflect on the water?"):
  * each frame the surfer and board alone are drawn from the camera mirrored about the water's
@@ -17,7 +18,7 @@ export const SURFER_MIRROR={
  near:5,far:14,
 };
 export function createSurferMirror(renderer:THREE.WebGLRenderer){
- const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
+ const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType}),'Surfer mirror');
  const virtual=new THREE.PerspectiveCamera(),matrix=new THREE.Matrix4(),center=new THREE.Vector3();
  const size=new THREE.Vector2(),view=new THREE.Vector3(),look=new THREE.Vector3(),aim=new THREE.Vector3(),eye=new THREE.Vector3();
  const rotation=new THREE.Matrix4(),plane=new THREE.Plane(),clip=new THREE.Vector4(),q=new THREE.Vector4(),clear=new THREE.Color();

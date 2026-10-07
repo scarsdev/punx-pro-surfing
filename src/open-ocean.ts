@@ -1,5 +1,6 @@
 import {DEFAULT_OCEAN_TUNING,sanitizeOceanTuning,type OceanTuning} from './open-ocean-settings';
 import * as T from 'three';
+import {nameRenderTarget} from './render-pass-stats';
 import {OCEAN_BANDS,OCEAN_SIZE as N,openOceanSpectrum,type DistantOcean} from './open-ocean-spectrum';
 
 export function createOpenOceanUniforms(){
@@ -20,7 +21,7 @@ export function createOpenOcean(renderer:T.WebGLRenderer,u:OpenOceanUniforms){
   const own=<V extends {dispose():void}>(v:V):V=>{owned.push(v);return v;};
   try{
    const target=(mips=false)=>{
-    const rt=own(new T.WebGLRenderTarget(N,N,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false}));
+    const rt=own(nameRenderTarget(new T.WebGLRenderTarget(N,N,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false}),'Open ocean sim'));
     rt.texture.minFilter=mips?T.LinearMipmapLinearFilter:T.NearestFilter;rt.texture.magFilter=mips?T.LinearFilter:T.NearestFilter;
     rt.texture.anisotropy=mips?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;rt.texture.generateMipmaps=mips;rt.texture.wrapS=rt.texture.wrapT=T.RepeatWrapping;return rt;
    };

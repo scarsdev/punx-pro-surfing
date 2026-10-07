@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {nameRenderTarget} from './render-pass-stats';
 import {weatherPanoramaGLSL} from './weather-sky';
 import type {createLightingUniforms} from './water';
 
@@ -207,7 +208,7 @@ export function createWeatherClouds(lighting:LightingUniforms,{width=4096,height
  noise.format=THREE.RGBAFormat;noise.type=THREE.UnsignedByteType;noise.minFilter=noise.magFilter=THREE.LinearFilter;
  noise.wrapS=noise.wrapT=noise.wrapR=THREE.RepeatWrapping;noise.unpackAlignment=1;noise.needsUpdate=true;
  const columns=Math.ceil(width/strips);
- const target=(w:number)=>{const t=new THREE.WebGLRenderTarget(w,height,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false});t.texture.wrapS=THREE.RepeatWrapping;t.texture.wrapT=THREE.ClampToEdgeWrapping;return t;};
+ const target=(w:number)=>{const t=nameRenderTarget(new THREE.WebGLRenderTarget(w,height,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false}),'Clouds');t.texture.wrapS=THREE.RepeatWrapping;t.texture.wrapT=THREE.ClampToEdgeWrapping;return t;};
  const targets=[target(width),target(width),target(width)],stripTarget=target(columns);
  const material=new THREE.ShaderMaterial({uniforms:{...lighting,cloudNoise:{value:noise},cloudSize:{value:new THREE.Vector2(width,height)},cloudOffset:{value:new THREE.Vector2()},cloudHistory:{value:targets[0].texture as THREE.Texture},cloudKeep:{value:0},cloudSeed:{value:0}},
   vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:cloudPanoramaGLSL,depthTest:false,depthWrite:false});

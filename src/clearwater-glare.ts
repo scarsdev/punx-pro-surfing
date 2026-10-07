@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+import {nameRenderTarget} from './render-pass-stats';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -74,8 +75,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    if(disposed||!enabled){if(targets)release();draw();return;}
    renderer.getDrawingBufferSize(size);
    if(!targets){
-    const small=()=>new T.WebGLRenderTarget(Math.ceil(size.x/4),Math.ceil(size.y/4),{type:T.HalfFloatType,depthBuffer:false});
-    targets={scene:new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),bright:small(),blur:small()};
+    const small=()=>nameRenderTarget(new T.WebGLRenderTarget(Math.ceil(size.x/4),Math.ceil(size.y/4),{type:T.HalfFloatType,depthBuffer:false}),'Glare');
+    targets={scene:nameRenderTarget(new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),'Main scene'),bright:small(),blur:small()};
     uniforms.tScene.value=targets.scene.texture;uniforms.tBright.value=targets.bright.texture;uniforms.tBlur.value=targets.blur.texture;
    }else if(targets.scene.width!==size.x||targets.scene.height!==size.y){targets.scene.setSize(size.x,size.y);targets.bright.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));targets.blur.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));}
    uniforms.texel.value.set(1/size.x,1/size.y);uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);

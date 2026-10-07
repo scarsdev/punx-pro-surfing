@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {nameRenderTarget} from './render-pass-stats';
 import {createReefUniforms,reefOpticsDeclarations} from './reef-optics';
 import {CLEARWATER_SIZE as N,CLEARWATER_PATCH,clearwaterSpectrum,type WaterModel} from './clearwater-spectrum';
 
@@ -20,7 +21,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
   const own=<V extends {dispose():void}>(v:V):V=>{owned.push(v);return v;};
   try{
    const target=(size:number,mip=false)=>{
-    const rt=own(new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType,format:T.RGBAFormat,depthBuffer:false,stencilBuffer:false}));
+    const rt=own(nameRenderTarget(new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType,format:T.RGBAFormat,depthBuffer:false,stencilBuffer:false}),'Clearwater sim'));
     rt.texture.minFilter=mip?T.LinearMipmapLinearFilter:T.NearestFilter;rt.texture.magFilter=mip?T.LinearFilter:T.NearestFilter;
     rt.texture.generateMipmaps=mip;rt.texture.wrapS=rt.texture.wrapT=T.RepeatWrapping;return rt;
    };

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+import {nameRenderTarget} from './render-pass-stats';
 import type {AirTrickId,AirTrickState} from './surf-air-tricks';
 
 /** Motion blur on the rider and board through tricks: a fast flip reads as a
@@ -239,6 +240,7 @@ export function createTrickMotionBlur(renderer:T.WebGLRenderer,camera:T.Perspect
    targets={scene:new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),
     velocity:new T.WebGLRenderTarget(size.x,size.y,{...halfFloat,depthBuffer:true}),rows:new T.WebGLRenderTarget(tw,size.y,halfFloat),
     tiles:new T.WebGLRenderTarget(tw,th,halfFloat),neighbours:new T.WebGLRenderTarget(tw,th,halfFloat)};
+   nameRenderTarget(targets.scene,'Main scene');for(const t of [targets.velocity,targets.rows,targets.tiles,targets.neighbours])nameRenderTarget(t,'Trick blur');
   }else if(targets.scene.width!==size.x||targets.scene.height!==size.y||targets.tiles.width!==tw||targets.tiles.height!==th){
    targets.scene.setSize(size.x,size.y);targets.velocity.setSize(size.x,size.y);targets.rows.setSize(tw,size.y);targets.tiles.setSize(tw,th);targets.neighbours.setSize(tw,th);
   }

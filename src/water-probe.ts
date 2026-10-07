@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {nameRenderTarget} from './render-pass-stats';
 
 /** Reflections of the scene on the water (the user's reference, Oct 2026: a three.js
  * ocean mirroring its sunset clouds): a cube map of the sky and the coast (its hills,
@@ -19,7 +20,7 @@ export const WATER_PROBE={
  * (PMREM) into the water materials' own environment map: the water shaders sit at the GPU's 16 texture units,
  * and a sampler of its own pushed them over (the wave stopped drawing). */
 export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene){
- const target=new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType});
+ const target=nameRenderTarget(new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType}),'Water probe');
  const pmrem=new THREE.PMREMGenerator(renderer);let prefiltered:THREE.WebGLRenderTarget|null=null,version=0;
  const camera=new THREE.CubeCamera(WATER_PROBE.near,WATER_PROBE.far,target);
  const at=new THREE.Vector3(1e9,0,0);let last=-Infinity,ready=false,cost=0,face=-1;
