@@ -54,6 +54,7 @@ import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hid
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm} from './beach-film';
 import {createWaterProbe} from './water-probe';
+import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
@@ -681,6 +682,9 @@ window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
 // The scene's reflection on the water (water-probe.ts): only the sky, the lights and the coast are in the capture.
 const waterProbe=createWaterProbe(renderer,scene);clearwaterUniforms.cwProbe.value=waterProbe.texture;
+// The surfer's own reflection (surfer-mirror.ts): mirrored about the face at the board each frame.
+const surferMirror=createSurferMirror(renderer),mirrorPoint=new THREE.Vector3(),mirrorNormal=new THREE.Vector3();
+clearwaterUniforms.cwMirror.value=surferMirror.texture;clearwaterUniforms.cwMirrorMatrix.value=surferMirror.matrix;clearwaterUniforms.cwMirrorCenter.value=surferMirror.center;
 const isolateWaterProbe=()=>{
  const saved:[THREE.Object3D,boolean][]=[],hide=(o:THREE.Object3D)=>{saved.push([o,o.visible]);o.visible=false;};
  for(const o of scene.children)if(o!==sky&&o!==waveWorld&&!(o as THREE.Light).isLight)hide(o);
@@ -3210,6 +3214,14 @@ function frame(now:number){
   airLensFocus.copy(surferLab.position);airLensFocus.y+=.65;surferLab.root.localToWorld(airLensFocus);
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
   updateAFrame();breakEnvironment.followCamera(camera);
+  {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;clearwaterUniforms.cwMirrorOn.value=0;
+   if(m&&surferLab.enabled&&clearwaterUniforms.cwEnabled.value>.5){
+    const c=faceContact(m.x,m.u,surfStartTime+m.age,settings);
+    mirrorPoint.set(c.position.x*handedness,c.position.y,c.position.z);mirrorNormal.set(c.normal.x*handedness,c.normal.y,c.normal.z).normalize();
+    // (The surfer and the lights on the mirror's layer: only they are drawn for it.)
+    surferLab.root.traverse(o=>o.layers.enable(SURFER_MIRROR.layer));for(const o of scene.children)if((o as THREE.Light).isLight)o.layers.enable(SURFER_MIRROR.layer);
+    if(surferMirror.render(scene,camera,mirrorPoint,mirrorNormal))clearwaterUniforms.cwMirrorOn.value=1;
+   }}
   if(clearwaterUniforms.cwEnabled.value>.5){waterProbe.update(performance.now()/1000,camera.position,isolateWaterProbe);clearwaterUniforms.cwProbeOn.value=waterProbe.ready?1:0;renderer.domElement.dataset.waterProbe=waterProbe.cost.toFixed(1);}
   const riderLive=!!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic;
   // Blur the rider through flips, and a touch through other airs and lip moves; the lens pass and its depth sit inside it.

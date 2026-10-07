@@ -35,6 +35,8 @@ uniform float cwEnabled;
 uniform sampler2D cwCaustics,cwFarCaustics;
 // The scene's own reflection (water-probe.ts): its sky and clouds, the coast and the distant islands.
 uniform samplerCube cwProbe;uniform float cwProbeOn;
+// The surfer mirrored about the water's plane at the board (surfer-mirror.ts).
+uniform sampler2D cwMirror;uniform float cwMirrorOn;uniform mat4 cwMirrorMatrix;uniform vec3 cwMirrorCenter;
 uniform vec3 cwSunDirection;
 uniform vec3 cwRegion;
 float cwFresnel(float ci){
@@ -287,6 +289,12 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // (Its sun disc held down: the glitter below is the sun's reflection.)
   vec3 probe=min(textureLod(cwProbe,reflectedRay,clamp(.4+3.*sqrt(variance),0.,4.)).rgb,vec3(5.));
   reflection=mix(reflection,probe*1.25,cwProbeOn);
+ }
+ if(cwMirrorOn>0.){
+  // The surfer in the water: their mirror image, rippled by the surface, only near them (the plane is the face at the board).
+  vec4 mc=cwMirrorMatrix*vec4(P,1.);
+  vec4 mirror=texture2D(cwMirror,mc.xy/mc.w+N.xz*.035);
+  reflection=mix(reflection,mirror.rgb,clamp(mirror.a,0.,1.)*(1.-smoothstep(5.,14.,distance(P,cwMirrorCenter)))*cwMirrorOn);
  }
  // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
  vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,variance+1.6*skyDisc.x*skyDisc.x); // moonlight glitter stays gold, not white
