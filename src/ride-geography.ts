@@ -54,7 +54,8 @@ export function fitRideGeography(s:WaveSettings):RideGeography{
   for(const dx of [-BOARD_MARGIN,0,BOARD_MARGIN]){
    const xx=x+dx,z=geographyReferenceZ(fit,xx,shoreward);
    let needed=clearance;
-   while(sampleReef(p.id,xx,z-needed,p.length).height>-RIDE_GEOGRAPHY_DEPTH)needed+=2;
+   const bed=(zz:number)=>{const s=sampleReef(p.id,xx,zz,p.length);return s.floor??s.height;}; // (the flat, not coral heads)
+   while(bed(z-needed)>-RIDE_GEOGRAPHY_DEPTH)needed+=2;
    clearance=Math.max(clearance,needed);
   }
  }

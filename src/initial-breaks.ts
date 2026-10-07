@@ -58,7 +58,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   reefEnd:-10,
   // Super shallow across the last half of the wave, the light aqua water of the photos (user, Oct 2026).
   // The last quarter very shallow, the wave standing on the coral (user, Oct 2026: "feels way too deep").
-  shoal:{from:.5,depth:1.6,inside:{from:.75,depth:1.15,out:90}},
+  shoal:{from:.5,depth:1.6,inside:{from:.75,depth:.95,out:110}},
   intent:'A compact right reef: make the ledge, tuck into the sprint, then find the exit.',lon:210.24,lat:-17.49,offset:[70,-26],swell:'S–SE swell · provisional tuning',
   description:'White coral shore, exposed reef flats and coastal trees. A distant Tahiti silhouette sits across the channel, as in the supplied photographs.',source:'https://www.youtube.com/watch?v=Bf43ycNWaKE',clarity:.95,fog:0x337c8d,
   coast:{shore:220,curve:12,slope:.48,beach:35,hill:18,vegetation:.55,palms:.18,houses:3,seed:1904,sand:0xd4cfb3,green:0x3e5633},

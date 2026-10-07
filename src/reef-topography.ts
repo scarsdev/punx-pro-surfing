@@ -65,7 +65,10 @@ const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a));return t*
 function hash(x:number,y:number){let n=Math.imul(x,374761393)+Math.imul(y,668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
 export function reefNoise(x:number,y:number){const ix=Math.floor(x),iy=Math.floor(y);let fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);return mix(mix(hash(ix,iy),hash(ix+1,iy),fx),mix(hash(ix,iy+1),hash(ix+1,iy+1),fx),fy);}
 const fbm=(x:number,y:number)=>reefNoise(x,y)*.57+reefNoise(x*2.07+19,y*2.07+7)*.28+reefNoise(x*4.13+41,y*4.13)*.15;
-export interface ReefSample {height:number;hard:number;r:number;g:number;b:number}
+export interface ReefSample {height:number;hard:number;r:number;g:number;b:number;
+ /** The reef's flat beneath any coral heads standing up off it (when it differs): what the wave and the ride
+  * read (reef-draw.ts, ride-geography.ts), so the heads show without printing into the trough. */
+ floor?:number}
 // Components are linear-light reflectances, not display sRGB.
 /** Visual treatment only: preserve all authored depths, channels and coastline. */
 // sand 0, boulders .7, rock 1, rock with sand patches 1.3 (J-Bay), coral 2 (seabed-glsl.ts).
@@ -97,8 +100,10 @@ export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
   // Keep the authored reef/channel depths; only their reflectance changes.
   const colony=[mix(.065,.14,n),mix(.10,.14,n),mix(.075,.105,n)];
   // A shoaling reef's flat is paler: bleached coral heads and white coral sand between them.
-  const pale=reefShoal(id,x,length)*clamp(1-Math.max(0,-bed.height-1)/4)*.55;
-  color=colony.map((c,i)=>mix(c*(.68+.32*patch),[.62,.64,.56][i]*(.8+.2*patch),pale));
+  // (Coral heads standing up off it stay dark living coral: brown heads on white sand, the shallows' contrast.)
+  const head=bed.floor!==undefined?clamp((bed.height-bed.floor)/.4):0;
+  const pale=reefShoal(id,x,length)*clamp(1-Math.max(0,-bed.height-1)/4)*.55*(1-head);
+  color=colony.map((c,i)=>mix(mix(c*(.68+.32*patch),[.62,.64,.56][i]*(.8+.2*patch),pale),[.085,.06,.045][i]*(.8+.4*patch),head*.85));
  }
  return {...bed,r:mix(bed.r,color[0],submerged),g:mix(bed.g,color[1],submerged),b:mix(bed.b,color[2],submerged)};
 }
@@ -241,6 +246,10 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  height=mix(height,dune+ridge*valley,smooth(7,c.beach+20,inland));
  const sand=[((c.sand>>16)&255)/255,((c.sand>>8)&255)/255,(c.sand&255)/255].map(v=>v*v*.7);
  const plant=[((c.green>>16)&255)/255,((c.green>>8)&255)/255,(c.green&255)/255].map(v=>v*v);
+ // A very shallow inside (shoal.inside) grows coral heads off its flat to ~0.35-0.5 m under the surface,
+ // in clusters: the reef right there under the wave and the board.
+ const floor=height,heads=inside>0?smooth(.64,.8,fbm(x*.055+13,bank*.055+5))*inside*(1-offshore):0;
+ if(heads>0)height=Math.max(height,mix(height,-.35-.15*fine,heads));
  const hard=rock*(1-land),lit=.85+.15*fine;
- return {height,hard,r:mix(mix(sand[0],.10,hard),plant[0],vegetation)*lit,g:mix(mix(sand[1],.14,hard),plant[1],vegetation)*lit,b:mix(mix(sand[2],.11,hard),plant[2],vegetation)*lit};
+ return {height,...(heads>0?{floor}:{}),hard,r:mix(mix(sand[0],.10,hard),plant[0],vegetation)*lit,g:mix(mix(sand[1],.14,hard),plant[1],vegetation)*lit,b:mix(mix(sand[2],.11,hard),plant[2],vegetation)*lit};
 }

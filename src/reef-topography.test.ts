@@ -68,12 +68,17 @@ test('Temae\'s reef ends just up the line of the takeoff: deep water beyond, the
  for(const x of [end-120,end-250,-420])for(const inside of [0,30,90])assert.ok(depth(x,inside)<-20,`deep at ${x}, ${inside} in: ${depth(x,inside)}`);
 });
 
-test('Temae shoals down the ride: 1.6-1.9 m from halfway, 1.15-1.45 m on the inside, its coral running out under the wave',()=>{
+test('Temae shoals down the ride: 1.6-1.9 m from halfway, 0.95-1.25 m on the inside, its coral running out under the wave',()=>{
  const length=INITIAL_BREAKS.temae.length,at=(x:number,v=30)=>sampleReef('temae',x,reefLine('temae',x)+v,length);
  const early=at(20+length*.2),mid=at(20+length*.62),late=at(20+length*.9);
  assert.ok(early.height<-2.7,`deep flat early: ${early.height}`);
  assert.ok(mid.height<=-1.6&&mid.height>=-1.9,`shallow flat from halfway: ${mid.height}`);
- assert.ok(late.height<=-1.15&&late.height>=-1.45,`very shallow inside: ${late.height}`);
+ const flat=late.floor??late.height;
+ assert.ok(flat<=-.95&&flat>=-1.25,`very shallow inside: ${flat}`);
+ // Coral heads stand up off the inside's flat to ~0.35-0.5 m under the surface, the flat beneath kept as its floor.
+ let heads=0,shallowest=-9;
+ for(let x=20+length*.82;x<20+length;x+=3)for(let v=-40;v<60;v+=3){const r=at(x,v);if(r.floor!==undefined&&r.height>r.floor+.3)heads++;shallowest=Math.max(shallowest,r.height);}
+ assert.ok(heads>20,`coral heads on the inside: ${heads}`);assert.ok(shallowest<-.3&&shallowest>-.6,`never above ~0.35 m under: ${shallowest}`);
  // 60 m seaward of the reef line: open ocean early on, still coral under the wave on the inside.
  assert.ok(at(20+length*.3,-60).height<-10&&at(20+length*.95,-60).height>-2,'the inside reef reaches out under the wave');
  const lum=(s:{r:number;g:number;b:number})=>.3*s.r+.55*s.g+.15*s.b;

@@ -6,7 +6,7 @@
  * heavier lip. Art-directed values, not a fluid solver.
  */
 import {BREAK_ORIGIN,type BreakId,type BreakProfile} from './break-profile';
-import {reefSlope,sampleReef} from './reef-topography';
+import {reefInside,reefSlope,sampleReef} from './reef-topography';
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
 
 /** 0-1 per break: how hard the reef sucks. The order follows the user's
@@ -124,12 +124,17 @@ export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE){
 /** Water always left over the reef at the deepest draw (m): the reef draws
  * thin, but there is always water — it never shows dry reef (user note). */
 export const REEF_DRAW_FILM=.8;
+/** Over a very shallow inside (reef-topography.ts reefInside, Temae's) the trough drains to a thinner sheet
+ * over the coral: the reef right under it (user, Oct 2026: make the last section feel shallow). */
+export const REEF_DRAW_FILM_INSIDE=.3;
+const drawFilm=(profile:BreakProfile,x:number)=>{const k=reefInside(profile.id,x,profile.length);return k>0?REEF_DRAW_FILM+(REEF_DRAW_FILM_INSIDE-REEF_DRAW_FILM)*k:REEF_DRAW_FILM;};
 let bedProfile:BreakProfile|undefined;
 const bedCache=new Map<number,number>();
 function seabedAt(profile:BreakProfile,x:number,z:number){
  if(profile!==bedProfile){bedProfile=profile;bedCache.clear();}
  const key=(x+8192)*16384+(z+8192);let v=bedCache.get(key);
- if(v===undefined){if(bedCache.size>=1<<17)bedCache.clear();v=sampleReef(profile.id,x,z,profile.length).height;bedCache.set(key,v);}
+ // (The reef's flat, not the coral heads standing up off it: the trough stays one even drop.)
+ if(v===undefined){if(bedCache.size>=1<<17)bedCache.clear();const s=sampleReef(profile.id,x,z,profile.length);v=s.floor??s.height;bedCache.set(key,v);}
  return v;
 }
 /** Bilinear seabed height on a 1 m lattice: smooth as the packet moves, cheap on repeat queries. */
@@ -152,10 +157,10 @@ const capMemo=Array.from({length:16},()=>({profile:undefined as BreakProfile|und
 let capNext=0;
 export function reefDrawSeabedCap(profile:BreakProfile,x:number,troughZ:number,zScale:number,slope=REEF_DRAW_SLOPE){
  for(const m of capMemo)if(m.x===x&&m.z===troughZ&&m.scale===zScale&&m.profile===profile)return m.cap;
- let cap=Infinity;
+ let cap=Infinity;const film=drawFilm(profile,x);
  for(const ahead of CAP_AHEAD){
   const share=reefForewaterDraw(ahead,slope);if(share<=.05)continue;
-  for(const dx of CAP_DX)cap=Math.min(cap,Math.max(0,-seabed(profile,x+dx,troughZ+ahead*zScale)-REEF_DRAW_FILM)/share);
+  for(const dx of CAP_DX)cap=Math.min(cap,Math.max(0,-seabed(profile,x+dx,troughZ+ahead*zScale)-film)/share);
  }
  const slot=capMemo[capNext];capNext=(capNext+1)%capMemo.length;
  slot.profile=profile;slot.x=x;slot.z=troughZ;slot.scale=zScale;slot.cap=cap;

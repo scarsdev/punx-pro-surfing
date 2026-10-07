@@ -204,8 +204,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // A shoaling reef's pale flat (the reef map brighter than living coral there: reef-topography.ts reefShoal):
   // bleached coral heads with white coral sand between them, the light aqua of a Pacific reef gone shallow.
   float paleFlat=smoothstep(.2,.36,dot(bed.rgb,vec3(.3,.55,.15)));
-  reef=mix(reef,vec3(dot(reef,vec3(.3,.55,.15)))*vec3(1.08,1.,.86)*1.35,paleFlat*.6);
-  float pocketLo=.70+.12*(1.-reefCoral.y)-.16*paleFlat;
+  // (Only a little bleached: dark heads on white sand give the shallows their contrast.)
+  reef=mix(reef,vec3(dot(reef,vec3(.3,.55,.15)))*vec3(1.08,1.,.86)*1.35,paleFlat*.22);
+  float pocketLo=.70+.12*(1.-reefCoral.y)-.24*paleFlat;
   float pocket=smoothstep(pocketLo,pocketLo+.12,fbm(rq*.11+3.))*(1.-smoothstep(.45+.15*paleFlat,.6+.15*paleFlat,relief));
   float sandRelief;vec3 pocketSand=cwSandBed(rq,sandRelief);
   albedo=mix(reef*(.88+.24*broad),pocketSand,pocket*.75);h=mix(h,sandRelief,pocket*.75);
