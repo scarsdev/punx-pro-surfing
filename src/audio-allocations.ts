@@ -1,4 +1,5 @@
 import {MAP_ANNOUNCEMENT_EVENTS} from './map-announcement-events';
+import {SECTION_CALL_EVENTS} from './section-call-events';
 import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {MusicMix} from './music-mix';
 import {audioTiming,playTimedMedia,validAudioOffset} from './audio-timing';
@@ -23,6 +24,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...Object.entries({'main-menu':'Main menu music playlist','free-surf':'Map / Free Surf menu music playlist','tour-menu':'World Tour menu music playlist','character-select':'Character selection music playlist','session-desk':'Session desk music playlist','replay-studio':'Surf edit studio music playlist','super-air-replay':'Super Air replay music playlist','gameplay':'Surfing a stage music playlist','pause':'Pause screen music playlist','pause-relax':'Relax & Watch PVM music playlist','versus':'Versus screen music playlist','versus-finals':'Finals versus music playlist','judges':'Judge reveal music playlist','results':'Results screen music playlist','winner':'Winner screen music playlist','loser':'Loser screen music playlist','continue':'Continue screen music playlist','game-over':'Game over music playlist','tour-standings':'Tour standings music playlist','event-draw':'Event draw music playlist'}).map(([id,name])=>({id:'screen:'+id,name,category:'Screen playlists',playlist:true,note:(id==='pause-relax'?'While watching the pause-menu PVM. Defaults to your Pause playlist; music pauses when the video sound is on. ':id==='pause'?'While gameplay is paused. Stage music resumes from its previous position on unpause. ':id==='continue'||id==='game-over'?'Reserved: audio hooks are ready; the screen is not built yet. ':id==='winner'||id==='loser'?'Plays on the completed heat report for this outcome. ':id==='versus-finals'?'Falls back to the Versus playlist if unassigned. ':'')+'Add songs below. Shuffle plays every song once before repeating; otherwise songs play in list order. This screen playlist takes priority over individual music replacements.'})),
  ...SCORE_VOICE_EVENTS,
  ...MAP_ANNOUNCEMENT_EVENTS,
+ ...SECTION_CALL_EVENTS,
  {id:'ui:wave-height-confirm',name:'Wave Height Selection Confirmed',category:'Menus & buttons',note:'When you confirm your chosen wave height with mouse, keyboard or controller.'},
  {id:'ui:wave-height-up',name:'Wave Height Up',category:'Menus & buttons',note:'When the Free Surf wave height increases. Mouse, keyboard and controller; silent at the upper limit.'},
  {id:'ui:wave-height-down',name:'Wave Height Down',category:'Menus & buttons',note:'When the Free Surf wave height decreases. Mouse, keyboard and controller; silent at the lower limit.'},

@@ -18,7 +18,8 @@ export interface PacingStretch {
  airs?:readonly number[];
  /** Barrels scattered through it, rolled per wave: how many, how long (m), and their shape. */
  pulses?:{count:readonly [number,number];width:readonly [number,number];shape:PacingShape;label:string;cue?:'barrel'|'air';
-  /** Chance a wave gets any. */chance?:number};
+  /** Chance a wave gets any. */chance?:number;
+  /** The kind of section its commentator call names (section-call-events.ts; a barrel unless set). */call?:PacingEventKind};
  /** Rolling whitewater, rolled per wave: stretches where the wave isn't
   * barrelling at all, only spilling foam down the face (user: J-Bay, Sunset
   * and Snapper have many such moments), each followed, by this chance, by the
@@ -94,13 +95,13 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  jbay:{stretches:[
   {from:0,label:'Open wall · turns, airs, narrow barrels',shape:P(.85,1,.62,.74,.62,.26,.46,0),cue:'air',airs:[.38,.82],crumbles:{count:[0,1],width:[15,28],reform:.5},
    events:{count:[1,3],pool:{wedge:2,race:1.5,mush:1,narrow:1,shrink:1.5}},
-   pulses:{count:[1,3],width:[12,20],shape:P(1.02,1,.88,.92,.98,.8,.9,.05),label:'Narrow barrel · quick tuck',cue:'barrel'}},
+   pulses:{count:[1,3],width:[12,20],shape:P(1.02,1,.88,.92,.98,.8,.9,.05),label:'Narrow barrel · quick tuck',cue:'barrel',call:'narrow'}},
   {from:.4,label:'Growing walls · sectiony barrels',shape:P(1.12,1.02,.94,.97,1.42,.95,1,.2),grow:P(1.18,1.22,.97,1,1.5,.97,1,.25),cue:'barrel',crumbles:{count:[0,2],width:[15,30],reform:.8},
    events:{count:[1,2],pool:{long:2,mush:1,ledge:1,wide:1,double:1,shrink:1.2}},
    alternate:{period:[18,24],shape:P(1.12,1.02,.9,.94,.92,.78,.9,.1),label:'Narrowing section · stay tight in the pocket'}},
   {from:.8,label:'Impossibles · very fast: narrow barrels, turns or airs',shape:P(1.62,1.08,.88,.94,.86,.6,.74,0),cue:'air',airs:[.875],
    events:{count:[0,2],pool:{race:2,narrow:1.5,wedge:1}},
-   pulses:{count:[1,3],width:[14,26],shape:P(1.6,1.08,.96,.98,1,.85,.95,.05),label:'Fast narrow barrel · keep pace',cue:'barrel',chance:.6}},
+   pulses:{count:[1,3],width:[14,26],shape:P(1.6,1.08,.96,.98,1,.85,.95,.05),label:'Fast narrow barrel · keep pace',cue:'barrel',chance:.6,call:'speed'}},
  ]},
  // Sunset: a huge barrel from the takeoff (10%); slows right down, big wonky
  // turn sections with random barrels (40%); then it jacks up 30% and throws
@@ -142,7 +143,7 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
    pulses:{count:[0,2],width:[14,24],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Wall barrel · it stands up and throws, tuck in',cue:'barrel',chance:.7}},
   {from:.7,label:'Inside shoulder · re-entries, floaters, airs',shape:P(.88,.97,.7,.8,.78,.34,.46,.08),cue:'air',airs:[.8],
    events:{count:[1,2],pool:{wedge:1.5,speed:1.3,mush:1.2,doubleUp:1,narrow:.8,ledge:.5}},
-   pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside dredger · a quick shallow tube',cue:'barrel',chance:.45}},
+   pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside dredger · a quick shallow tube',cue:'barrel',chance:.45,call:'narrow'}},
  ]},
 };
 export const PACING_DEFAULTS={

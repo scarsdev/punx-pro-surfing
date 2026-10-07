@@ -139,6 +139,7 @@ import {isAirborne,tryAerialLaunch} from './surf-aerial';
 import {superAirAirtimeScale} from './surf-super-air';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirApproachCue,superAirOpportunity} from './surf-super-air-approach';
+import {createSectionCaller} from './section-callouts';
 import {AIR_TRICKS,keyboardAirTrick,airTrickTargetTurns,airTrickName,airTrickLastChance,airMoveLabel,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
 import {airSequenceDemoInput,type AirSequencePlan} from './surf-air-sequence-demo';
 import {airTrickCue,paintAirTrickMeter} from './surf-air-trick-cue';
@@ -250,6 +251,8 @@ document.querySelector('#app')!.append(labToggle);
 if(minimalGameMode){labPanel.hidden=true;labToggle.hidden=true;document.body.dataset.gameMode=gameMode;document.body.classList.add('lab-panel-hidden');document.querySelectorAll<HTMLElement>('#app > header, #app > footer').forEach(el=>el.hidden=true);}
 const actionAudio=createSurfActionAudio(crypto.getRandomValues(new Uint32Array(1))[0]);
 const superAirApproachCue=createSuperAirApproachCue();
+// The commentator calls each section forming at random ahead of the rider (section-callouts.ts).
+const sectionCaller=createSectionCaller();
 const rideFinish=createRideFinish();
 const waveCloseout=createWaveCloseout();
 const closeoutStart=new THREE.Vector3(),closeoutPosition=new THREE.Vector3(),closeoutCamera=new THREE.Vector3(),closeoutTarget=new THREE.Vector3(),closeoutDelta=new THREE.Vector3(),closeoutSurfaceOffset=new THREE.Vector3();
@@ -1789,6 +1792,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   prepareFork();waveFork.step(m);
   s=rideWaveSettings();
   if(superAirApproachCue.step(m,t,s,flowmeter.ready&&surferLab.visual==='authored'&&!carvingTest&&!hiddenReplay&&!hiddenPath.cinematic))actionAudio.cue('superAirApproach');
+  const sectionCall=sectionCaller.step(m,t,s,(!m.takeoff||m.takeoff.phase==='riding')&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!hiddenPath.cinematic);if(sectionCall)actionAudio.sectionCall(sectionCall);
   const secretDemo=hiddenReplay;
   const secretInput=hiddenPreviewInput(m,hiddenPath,t,s);
   const demo:{rail:number;crouch:number;foreAft:number;grab?:number;power?:number}|undefined=superAirDemo?{rail:0,crouch:0,foreAft:0,grab:0,power:0}:carvingTest?(lineDemo?.update(m,dt)??dynamicDemoInput(m)):undefined;
@@ -2018,7 +2022,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  heatVersus.cancel();playerSelect.cancel();
  competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=true;
  secretInspect=false;clearRideFinish();
- superAirApproachCue.reset();
+ superAirApproachCue.reset();sectionCaller.reset();
  mermaidRewards.reset();
  hiddenPath.reset();hiddenReplay=false;waveFork.reset();
  breakComplete=false;superAirDemo=false;
