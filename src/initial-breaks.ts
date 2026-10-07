@@ -58,7 +58,10 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   intent:'A compact right reef: make the ledge, tuck into the sprint, then find the exit.',lon:210.24,lat:-17.49,offset:[70,-26],swell:'S–SE swell · provisional tuning',
   description:'White coral shore, exposed reef flats and coastal trees. A distant Tahiti silhouette sits across the channel, as in the supplied photographs.',source:'https://www.youtube.com/watch?v=Bf43ycNWaKE',clarity:.95,fog:0x337c8d,
   coast:{shore:220,curve:12,slope:.48,beach:35,hill:18,vegetation:.55,palms:.18,houses:3,seed:1904,sand:0xd4cfb3,green:0x3e5633},
-  sections:[section(0,'Temae ledge · angle into the right',[1.06,1.02,.90,.96,1.33,.88,.94,.45]),section(.22,'Hollow reef sprint · tuck and drive',[1.25,1.07,1,1,1.60,1,1,.67],'barrel'),section(.51,'Reef shoulder · quick release',[1.02,.94,.71,.82,.81,.46,.56,.12]),section(.69,'Inside pocket · reconnect',[1.23,1.02,.95,.98,1.43,.95,1,.45],'barrel'),section(.94,'Reef exit · make the opening',[.95,.85,.65,.74,.62,.26,.36,.02])],
+  // Refracting (user, Oct 2026: "start more open and then square up"): an open face off the point that
+  // wraps in and squares up to the beach, the peel quickening down the line (the crest's angle to the reef
+  // is the wave's speed against the peel's), the inside section racing and barrelling just off the sand.
+  sections:[section(0,'Temae ledge · open face off the point',[.86,1.02,.90,.96,1.30,.86,.92,.42]),section(.22,'Hollow reef sprint · tuck and drive',[1.02,1.07,1,1,1.58,1,1,.66],'barrel'),section(.51,'Reef shoulder · wrapping in',[1.14,.96,.76,.85,.92,.52,.6,.18]),section(.69,'Inside pocket · squaring up',[1.42,1.04,1,1,1.6,1.02,1.04,.7],'barrel'),section(.94,'Inside close-out · on the sand',[1.6,.9,.78,.9,1.05,.55,.68,.2])],
  },
  sunset:{
   name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:520,minLength:220,maxLength:832,recommendedHeight:5,

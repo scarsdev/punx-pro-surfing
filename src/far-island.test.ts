@@ -42,7 +42,15 @@ test('Temae\'s coast runs along the slanted reef the wave breaks on, its shoreli
  }
  // Rigid: the land keeps its true size.
  const p0=new THREE.Vector3(0,0,0).applyMatrix4(place),p1=new THREE.Vector3(100,0,0).applyMatrix4(place);assert.ok(Math.abs(p0.distanceTo(p1)-100)<1e-9);
- assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:40,at:-520});
+ assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:380,at:-520,end:15});
+ // Converging (a refracting wave): the shoreline `gap` behind the reef beside the takeoff, `end.gap` beside it
+ // `end.over` m down the line, so the crest meets the beach squarer than a shoreline parallel to the reef.
+ const conv=realCoastReefPlacement(meta,'temae',fit,380,-520,{gap:15,over:520}),shoreAt=(x:number)=>new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x).applyMatrix4(conv);
+ const d=shoreAt(1).sub(shoreAt(0)),c=reef(40+520);
+ assert.ok(Math.abs(shoreAt(-520).sub(a).dot(n)-380)<1e-6,'380 m off at the takeoff');
+ const off=(p:THREE.Vector3)=>{const t=new THREE.Vector3(-d.z,0,d.x).normalize();return Math.abs(p.clone().sub(shoreAt(-520)).dot(t));};
+ assert.ok(Math.abs(off(c)-15*Math.cos(Math.atan2(d.z,d.x)-Math.atan2(u.z,u.x)))<1,`~15 m off at the end: ${off(c).toFixed(1)}`);
+ assert.ok(Math.abs(Math.atan2(d.z,d.x))<Math.abs(Math.atan2(u.z,u.x)),'squarer to the crest (world x) than the reef is');
  // Anchored elsewhere along the coast: that coast point lands beside the takeoff, the same gap behind the reef.
  const tip=realCoastReefPlacement(meta,'temae',fit,100,-520),q=new THREE.Vector3(-520,0,meta.shore[0]+meta.shore[1]*-520).applyMatrix4(tip);
  assert.ok(Math.abs(q.clone().sub(a).dot(n)-100)<1e-6&&Math.abs(q.clone().sub(a).dot(u))<1e-6);

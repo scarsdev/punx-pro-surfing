@@ -154,14 +154,13 @@ REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
-// The beach right behind where the wave breaks, closer than the real ~150 m (user, Oct 2026: "even
-// closer than real life"): the waterline 55-80 m in along the ride, its sand shelf just clear of the
-// ride (34 m in) and the whitewater finish (59 m). (alongReef.end can converge it on the wave down the
-// line instead, the crest meeting it squarer, but this ride's 48 deg pocket path then puts the line-up
-// hundreds of metres off the beach: 360 m for a 25 deg crest, with the finish kept clear.) The takeoff at the tip of the point (the coast's
+// A refracting wave (user, Oct 2026: "start more open and then square up"): the line-up well out off
+// the point (the shoreline 380 m behind the reef there), the wave wrapping in to the beach as its peel
+// quickens (initial-breaks.ts paces), the inside section squared up ~25 deg off the beach and breaking
+// right on the sand (15 m: the ride stays ~80 m off the land, the whitewater finish ~30 m). The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:5,filmBlur:.09};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:380,at:-520,end:15},filmFrom:240,filmLens:5,filmBlur:.09};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
