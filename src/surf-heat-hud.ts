@@ -1,14 +1,18 @@
 import {HEAT_SECONDS,HEAT_WAVE_LIMIT,heatStandings,scoreNeededToLead,type HeatState} from './surf-heat';
+import {eventTopWaves,heatBoardName,heatRoundLabel,type HeatBoardEvent} from './heat-board';
 import './surf-heat-hud.css';
 
 export function heatSurferColor(id:string){return ({player:'#ef615b','cpu-0':'#59b4ed','cpu-1':'#f4ca60','cpu-2':'#e9f1ef'} as Record<string,string>)[id]??'#b9e9e0';}
 
-/** A compact broadcast strip in the style of the WSL's: colour, name, total, best two and what each
- * surfer needs, with priority on the colour (P, then 2, 3…) and a status bar beneath when there is news.
+const TOP_WAVES_MS=9000;
+
+/** The WSL's broadcast board: colour, name, total, best two and what each surfer needs, with priority on
+ * the colour (P, then 2, 3…) and a status bar beneath when there is news. While the player rides it folds
+ * to colour, name and total; between rides the event's top five waves show beneath it after they change.
  * Driven by the same standings as the final report. */
 export function createSurfHeatHud(){
  const root=document.createElement('section');root.id='heat-clock';root.hidden=true;root.setAttribute('aria-label','Heat clock and live standings');
- root.innerHTML=`<table><colgroup><col class="heat-name-col"><col class="heat-total-col"><col class="heat-pair-col"><col class="heat-needs-col"></colgroup><thead><tr><th colspan="2" scope="colgroup"><div class="heat-heading"><span class="heat-brand" aria-label="Breakwater"><svg viewBox="0 0 30 24" aria-hidden="true"><path d="M27 15C19 23 5 21 4 13C3 6 13 2 19 7C11 5 8 13 15 15C13 11 19 9 22 13M3 21H27"/></svg>BW</span><strong class="heat-time">3:00</strong><span class="heat-round">HEAT</span></div><span class="heat-sr-only">Surfer and total out of 20</span></th><th scope="col">BEST 2 <span>SCORES</span><span class="heat-sr-only">out of 10</span></th><th scope="col">NEEDS</th></tr></thead><tbody></tbody></table><p class="heat-status" hidden></p>`;
+ root.innerHTML=`<table><colgroup><col class="heat-name-col"><col class="heat-total-col"><col class="heat-pair-col"><col class="heat-needs-col"></colgroup><thead><tr><th colspan="2" scope="colgroup"><div class="heat-heading"><span class="heat-brand" aria-label="Breakwater"><svg viewBox="0 0 30 24" aria-hidden="true"><path d="M27 15C19 23 5 21 4 13C3 6 13 2 19 7C11 5 8 13 15 15C13 11 19 9 22 13M3 21H27"/></svg>BW</span><strong class="heat-time">3:00</strong><span class="heat-round"><b>R1</b><b>H1</b></span></div><span class="heat-sr-only">Surfer and total out of 20</span></th><th scope="col" class="heat-detail">BEST 2 <span>SCORES</span><span class="heat-sr-only">out of 10</span></th><th scope="col" class="heat-detail">NEEDS</th></tr></thead><tbody></tbody></table><p class="heat-status" hidden></p><section class="heat-top" hidden aria-label="Event's top five waves"><h2>EVENT’S TOP 5 WAVES</h2><ol></ol></section>`;
  document.body.append(root);
  // Share the rendered boundary with the left gauge, including extra entrants
  // and narrow-screen footer wrapping. Observe layout, never poll each frame.
@@ -16,17 +20,30 @@ export function createSurfHeatHud(){
  const layout=new ResizeObserver(placeGauge);layout.observe(root);
  window.addEventListener('resize',placeGauge);
  const clock=root.querySelector('.heat-time')!,state=root.querySelector<HTMLElement>('.heat-status')!,body=root.querySelector('tbody')!;
- let previous='',previousSecond=-1,previousStatus='';const waveKeys=new Map<string,string>();
- return {update(heat:HeatState,active:boolean,paused:boolean,waveComplete=false){
+ const round=root.querySelectorAll<HTMLElement>('.heat-round b'),top=root.querySelector<HTMLElement>('.heat-top')!,topList=top.querySelector('ol')!;
+ let previous='',previousSecond=-1,previousStatus='',previousTop='',topPending=false,topUntil=0,event:HeatBoardEvent={};const waveKeys=new Map<string,string>();
+ const setEvent=(next:HeatBoardEvent)=>{event=next;const [a,b]=heatRoundLabel(next);round[0].textContent=a;round[1].textContent=b;previous='';previousTop='';};
+ return {setEvent,update(heat:HeatState,active:boolean,paused:boolean,waveComplete=false,riding=false){
   root.hidden=!active;if(!active)return;
   const seconds=Math.ceil(Math.max(0,HEAT_SECONDS-heat.elapsed)),priority=heat.priority;
   // News only, as on the broadcast: the clock and the board say the rest.
   const status=heat.finished?'Heat complete':heat.entrants[0].waves.length>=HEAT_WAVE_LIMIT?'Wave limit · best two count':seconds===0?(waveComplete?'Horn · whitewater run-out':'Last wave · finish your ride'):paused?'Paused':priority?.queue[0]==='player'&&priority.queue.length>1?'Your priority · P to pass':'';
   if(seconds!==previousSecond){clock.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;root.dataset.urgent=String(seconds<=30);previousSecond=seconds;}
   if(status!==previousStatus){state.textContent=status;state.hidden=!status;previousStatus=status;}
+  const compact=String(riding&&!heat.finished);if(root.dataset.compact!==compact)root.dataset.compact=compact;
+  // The top five shows for a few seconds once it changes, between rides only.
+  const now=performance.now();
+  if(topPending&&!riding){topUntil=now+TOP_WAVES_MS;topPending=false;}
+  const showTop=!riding&&now<topUntil;if(top.hidden===showTop)top.hidden=!showTop;
   const signature=`${heat.breakId}:${heat.finished}:${priority?.queue.join(',')??''}:${heat.entrants.map(e=>`${e.id}:${e.name}:${e.waves.map(w=>`${w.id}:${w.score}`).join(',')}`).join('|')}`;
   if(signature===previous)return;previous=signature;
-  const snapshot=heatStandings(heat);body.replaceChildren();
+  const best=eventTopWaves(heat,event.heats),bestKey=best.map(w=>`${w.name}:${w.score}`).join('|');
+  if(bestKey!==previousTop){
+   previousTop=bestKey;topPending=best.length>0;
+   topList.replaceChildren(...best.map(w=>{const item=document.createElement('li'),name=document.createElement('b'),score=document.createElement('span');
+    name.textContent=w.name;score.textContent=w.score.toFixed(2);if(w.inHeat)item.className='is-in-heat';item.append(name,score);return item;}));
+  }
+  const snapshot=heatStandings(heat),advance=snapshot.standings.length===2?'To Adv':'To 1st';body.replaceChildren();
   for(const e of snapshot.standings){
    const row=document.createElement('tr');row.className=e.computer?'':'is-player';row.style.setProperty('--surfer-color',heatSurferColor(e.id));
    const waveKey=e.waves.map(w=>`${w.id}:${w.score}`).join(',');
@@ -37,15 +54,15 @@ export function createSurfHeatHud(){
    const order=priority?priority.queue.indexOf(e.id):-1;
    const mark=document.createElement('i');mark.textContent=order<0?'':order===0?'P':String(order+1);
    mark.setAttribute('aria-label',order<0?'No priority':order===0?'Priority':`Priority ${order+1}`);
-   const label=document.createElement('b');label.textContent=e.name;label.title=e.computer?e.name:`${e.name} (you)`;
+   const label=document.createElement('b');label.textContent=heatBoardName(e.name);label.title=e.computer?e.name:`${e.name} (you)`;
    line.append(mark,label);name.append(line);
    const total=document.createElement('td');total.className='heat-total';total.textContent=e.total.toFixed(2);
-   const pair=document.createElement('td');pair.className='heat-counting';
+   const pair=document.createElement('td');pair.className='heat-counting heat-detail';
    for(let i=0;i<2;i++){const mark=document.createElement('span');mark.textContent=e.best[i]?.score.toFixed(2)??'';pair.append(mark);}
-   const needs=document.createElement('td');needs.className='heat-needs';
+   const needs=document.createElement('td');needs.className='heat-needs heat-detail';
    const target=scoreNeededToLead(snapshot,e.id);needs.dataset.kind=target.kind;
    if(target.kind==='one-wave'){
-    const score=document.createElement('b'),caption=document.createElement('span');score.textContent=target.score!.toFixed(2);caption.textContent='to 1st';needs.append(score,caption);
+    const score=document.createElement('b'),caption=document.createElement('span');score.textContent=target.score!.toFixed(2);caption.textContent=advance;needs.append(score,caption);
     needs.setAttribute('aria-label',`${target.score!.toFixed(2)} on the next wave to take first place`);
    }else{
     // (The leader's needs stay blank, as on the broadcast; two waves is a combination.)

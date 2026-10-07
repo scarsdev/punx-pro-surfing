@@ -1872,9 +1872,9 @@ function chooseCompetitionSurfer(withEntry=false){
 function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  if(isFreeSurf){startFreeSurfRide();return;}
  const breakId=settings.profile?.id;
- let finals=false;
+ let finals=false,draw:ReturnType<typeof currentDraw>;
  if(careerEventId){
-  const draw=currentDraw();if(!draw||draw.event.breakId!==breakId){location.href=isTourMode?careerHubUrl():`/results/event/?surferId=${careerSurfer}`;return;}
+  draw=currentDraw();if(!draw||draw.event.breakId!==breakId){location.href=isTourMode?careerHubUrl():`/results/event/?surferId=${careerSurfer}`;return;}
   finals=draw.match.round===2;
   const expected=createDrawHeat(draw.event,draw.match,careerSurfer);
   if(heat.finished||heat.seed!==expected.seed||heat.breakId!==expected.breakId||heat.entrants.map(e=>e.surferId).join()!==expected.entrants.map(e=>e.surferId).join())heat=expected;
@@ -1886,6 +1886,9 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  if(competitionActive&&!judgedRide&&surfMotion&&surfMotion.age>1)submitCompetitionWave();
  const id=settings.profile?.id;if(id&&(heat.breakId!==id||heat.finished))heat=newSurfHeat(id,1,crypto.getRandomValues(new Uint32Array(1))[0],readSelectedSurfer());
  const showVersus=!!id&&heatVersusGate.claim(heat);
+ // The board's round label, and the event's other heats for its top five waves.
+ const match=draw?.match;
+ heatHud.setEvent(match&&draw?{round:match.round,heat:match.slot+1,heats:draw.event.matches.filter(m=>m!==match&&m.heat).map(m=>m.heat!)}:{});
  startRide(false,0,withEntry);competitionActive=!!id;competitionWaveId=crypto.randomUUID();if(id&&withEntry)enableHeatPriority(heat);saveHeat();
  if(showVersus)heatVersus.start(heat,()=>{clearRideKeys();frameClock.reset();},{finals});
 }
@@ -3089,7 +3092,8 @@ function frame(now:number){
  profiler.record('Nature mode',performance.now()-natureStart);
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
- heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing);
+ heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing,
+  !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active);
  finishScene.update(rideFinish);finishHud.update(rideFinish);
  if(rideFinish.active){
   const end=rideFinish.target,island=rideFinish.id==='cloudbreak',venueShot=finishVenueShot(rideFinish.id,end);
