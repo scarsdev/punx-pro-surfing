@@ -30,6 +30,8 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  pipeline:{knots:24,along:-.9,onshore:-.4},
  // Tahiti's south-east trades, side-offshore at Teahupo'o: as at G-Land, screen left to right, down the line.
  teahupoo:{knots:24,along:.95,onshore:-.3},
+ // Lombok's south-east trades, offshore at Desert Point: as at G-Land, screen left to right, leaning further out.
+ 'desert-point':{knots:24,along:.85,onshore:-.5},
  // Nias in the dry season: a steady wind off the land, side-offshore down the line of The Point's right.
  nias:{knots:24,along:.85,onshore:-.5},
  // Not a trade: the Cape's west to south-west wind, J-Bay's offshore, blowing down the line of the right.
