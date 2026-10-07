@@ -1,8 +1,8 @@
-/* Floating readout, no card: angled toward the centre like the takeoff coaching,
-   shadowed text that reads on day, sunset and night water. A dark scrim appears
+/* Floating readout, no card: angled like the combo readout opposite it, its inner
+   edge receding as on a curved HUD; shadowed text that reads on day, sunset and night water. A dark scrim appears
    only when the breakdown is opened. */
 #surf-judging-hud{position:fixed;right:24px;bottom:92px;z-index:38;width:292px;max-width:calc(100vw - 32px);color:#fff;font:12px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:auto;
- transform:perspective(900px) rotateY(12deg) rotateZ(1.5deg);transform-origin:100% 100%;text-shadow:0 1px 2px #000c,0 0 10px #0009}
+ transform:perspective(900px) rotateY(-12deg) rotateZ(1.5deg);transform-origin:100% 100%;text-shadow:0 1px 2px #000c,0 0 10px #0009}
 #surf-judging-hud[open]{background:linear-gradient(100deg,#05090bd9,#05090bb3);text-shadow:none}
 #surf-judging-hud[hidden],#surf-judging-hud [hidden]{display:none}
 #surf-judging-hud summary{padding:6px 12px;cursor:pointer;display:flex;align-items:baseline;justify-content:flex-end;gap:12px;font-size:10px;font-weight:800;letter-spacing:.14em;color:#ffe45c;list-style:none}

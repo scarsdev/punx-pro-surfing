@@ -19,3 +19,9 @@ body:has(#heat-clock:not([hidden])) .surf-score-total{display:flex;align-items:c
 /* Full competitor names remain readable in the compact broadcast strip. */
 #heat-clock .heat-surfer b{font-size:13px;letter-spacing:-.035em}
 @media(max-width:700px){#heat-clock .heat-surfer{gap:4px}#heat-clock .heat-surfer b{font-size:11px}#heat-clock .heat-surfer small{display:none}}
+/* The lineup notice (priority, heat status) docks under the scoreboard rather than behind it, and the
+   left gauge steps down to make room. */
+body:not(.ride-finale):has(#heat-clock:not([hidden])) .session-lineup{left:32px;top:calc(var(--heat-hud-bottom,0px) + 8px);max-width:min(520px,calc(100vw - 48px));box-sizing:border-box}
+body:not(.ride-finale):has(#heat-clock:not([hidden])):has(.session-lineup:not(:empty)) #flowmeter-hud{--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 72px))}
+@media(max-width:700px){body:not(.ride-finale):has(#heat-clock:not([hidden])) .session-lineup{left:16px;max-width:calc(100vw - 32px)}}
+@media(max-width:650px){body:not(.ride-finale):has(#heat-clock:not([hidden])):has(.session-lineup:not(:empty)) #flowmeter-hud{--flow-top:max(110px,12vh,calc(var(--heat-hud-bottom,0px) + 72px))}}
