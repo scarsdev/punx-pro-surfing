@@ -34,8 +34,8 @@ export interface RealCoastLook {
   /** The shoreline's gap at the end of the ride instead (m): the beach converging on the wave down the line,
    * the crest meeting it squarer (Temae: the line-up well out off the point, the end section right on the sand). */
   end?:number};
- /** With alongReef, the beach camera stands this far (m) down the line of the rider (Temae: looking back up
-  * the line, Tahiti behind the surfer as in the user's long-lens photos); default the game's 24 m. */
+ /** With alongReef, the beach camera stands this far (m) down the line of the rider (Temae: close, looking
+  * back up the line at the wave as in the user's photos); default the game's 24 m. */
  filmFrom?:number;
  /** With filmFrom, the beach camera's narrowest lens (degrees): the photos' long lens, never tighter. */
  filmLens?:number;
@@ -157,17 +157,15 @@ REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
-// A refracting wave (user, Oct 2026: "start more open and then square up", the swell turning from the
-// south toward the north-east down the line): the wave can't bend (its crest runs along one axis), so the
-// real coast turns against it instead. The ride runs down Temae beach (the takeoff off its x 293, ~900 m
-// from the point's tip) into where the shoreline swings ~40 deg seaward round the airport point: the coast
-// ~55 deg off the crest at the takeoff (an open face, the swell running along the beach) and ~20 deg off it
-// on the inside (squared up), with the peel quickening too (initial-breaks.ts paces). The takeoff ~330 m
-// off the sand, the inside ~160-190 m (the whitewater finish runs on toward the airport point: ~50 m to
-// spare), the ride ~100 m off the land at its closest. The takeoff at the tip of the point (the coast's
+// Close to the point's land on takeoff and super close at the end in the coral shallows (user, Oct 2026):
+// the takeoff beside the point's tip, the beach converging on the wave down the line (90 m behind the reef
+// there, 35 m inside it at the end), so the wave runs ~100 m off the sand a quarter of the way, 50-60 m
+// through the middle and ~55 m at the end; its whitewater finish runs up into the shallows at the beach's
+// edge. (Running down the beach into the airport corner squared the inside up more, but put the takeoff
+// ~330 m off the sand.) The peel quickens down the line (initial-breaks.ts paces): open, then squared up. The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:260,at:293,end:400},turquoise:.85,filmFrom:240,filmLens:5,filmBlur:.09};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:90,at:-520,end:-35},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.09};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.

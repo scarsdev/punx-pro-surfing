@@ -18,7 +18,10 @@ export interface InitialBreak {
  /** The reef shoals down the line: from `from` of the ride on, its flat sits only `depth` m down (to ~0.3 m
   * deeper), its coral paler: the light aqua water of a Pacific reef going super shallow. Keep it below the
   * trough's draw-down (reef-draw.ts: ~1.1 m under a 4 m wave at Temae). */
- shoal?:{from:number;depth:number};
+ shoal?:{from:number;depth:number;
+  /** The inside: from `from` of the ride the flat rises to `depth` m and runs `out` m further seaward, under
+   * the wave itself (the trough draws over coral, reef-draw.ts keeping 0.8 m of water on it). */
+  inside?:{from:number;depth:number;out:number}};
  length:number;minLength:number;maxLength:number;recommendedHeight:number;intent:string;lon:number;lat:number;offset:[number,number];
  swell:string;description:string;source:string;clarity:number;fog:number;
  coast:{shore:number;curve:number;slope:number;beach:number;hill:number;vegetation:number;palms:number;houses:number;seed:number;sand:number;green:number};
@@ -54,7 +57,8 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   // shelf ran on ~450 m up the line to a straight cut, a fake-looking A-frame of reef).
   reefEnd:-10,
   // Super shallow across the last half of the wave, the light aqua water of the photos (user, Oct 2026).
-  shoal:{from:.5,depth:1.6},
+  // The last quarter very shallow, the wave standing on the coral (user, Oct 2026: "feels way too deep").
+  shoal:{from:.5,depth:1.6,inside:{from:.75,depth:1.15,out:90}},
   intent:'A compact right reef: make the ledge, tuck into the sprint, then find the exit.',lon:210.24,lat:-17.49,offset:[70,-26],swell:'S–SE swell · provisional tuning',
   description:'White coral shore, exposed reef flats and coastal trees. A distant Tahiti silhouette sits across the channel, as in the supplied photographs.',source:'https://www.youtube.com/watch?v=Bf43ycNWaKE',clarity:.95,fog:0x337c8d,
   coast:{shore:220,curve:12,slope:.48,beach:35,hill:18,vegetation:.55,palms:.18,houses:3,seed:1904,sand:0xd4cfb3,green:0x3e5633},

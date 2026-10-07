@@ -42,7 +42,7 @@ test('Temae\'s coast runs along the slanted reef the wave breaks on, its shoreli
  }
  // Rigid: the land keeps its true size.
  const p0=new THREE.Vector3(0,0,0).applyMatrix4(place),p1=new THREE.Vector3(100,0,0).applyMatrix4(place);assert.ok(Math.abs(p0.distanceTo(p1)-100)<1e-9);
- assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:260,at:293,end:400});
+ assert.deepEqual(REAL_COASTS.temae!.alongReef,{gap:90,at:-520,end:-35});
  // Converging (a refracting wave): the shoreline `gap` behind the reef beside the takeoff, `end.gap` beside it
  // `end.over` m down the line, so the crest meets the beach squarer than a shoreline parallel to the reef.
  const conv=realCoastReefPlacement(meta,'temae',fit,380,-520,{gap:15,over:520}),shoreAt=(x:number)=>new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x).applyMatrix4(conv);

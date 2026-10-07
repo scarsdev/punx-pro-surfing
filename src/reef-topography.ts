@@ -27,6 +27,8 @@ export const bankAcross=(id:BreakId,x:number,z:number)=>z-reefLine(id,aFrameFold
 /** 0-1: how far the reef has shoaled at x (INITIAL_BREAKS shoal: over ~100 m around `from` of the ride,
  * which starts at wave x 20). */
 export const reefShoal=(id:BreakId,x:number,length=480)=>{const s=isInitialBreak(id)?INITIAL_BREAKS[id].shoal:undefined;return s?smooth(20+s.from*length-50,20+s.from*length+50,x):0;};
+/** 0-1: how far the reef's inside has come up under the wave at x (INITIAL_BREAKS shoal.inside). */
+export const reefInside=(id:BreakId,x:number,length=480)=>{const s=isInitialBreak(id)?INITIAL_BREAKS[id].shoal?.inside:undefined;return s?smooth(20+s.from*length-40,20+s.from*length+40,x):0;};
 export const reefShoreOffset=(x:number)=>104+17*Math.sin(x*.0055)+5*Math.sin(x*.023)+.000045*(x-370)*(x-370);
 const hill=(x:number,center:number,width:number)=>Math.exp(-(((x-center)/width)**2));
 /** Shoreward offsets fitted to game coordinates. Not a geographic survey. */
@@ -226,10 +228,11 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  // (Such a reef's drop-off wanders ~25 m either way along the line and round its end: a coral edge, not a
  // ruled line across the lagoon's light water.)
  const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd+(fbm(bank*.008+3,x*.002+11)-.5)*90-x)**2/40:0,wander=d.reefEnd!==undefined?(fbm(x*.009+31,bank*.004+7)-.5)*70+(reefNoise(x*.05+9,bank*.05)-.5)*12:0;
- const offshore=1-smooth(-75,-12,bank-end+wander);
+ const inside=d.shoal?.inside?reefInside(id,x,length):0;
+ const offshore=1-smooth(-75,-12,bank-end+wander+inside*(d.shoal?.inside?.out??0));
  const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
  const shoal=d.shoal?reefShoal(id,x,length):0;
- let height=mix(-2.8-.8*n,-(d.shoal?.depth??2.8)-.3*n,shoal)-outerDepth*offshore;
+ let height=mix(-2.8-.8*n,-mix(d.shoal?.depth??2.8,d.shoal?.inside?.depth??2.8,inside)-.3*n,shoal)-outerDepth*offshore;
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));
  const dune=2.5+Math.max(0,inland)*.028+Math.sin(x*.009+inland*.018)*1.3;
  const ridge=c.hill*(.35+.65*hill(x,length*.5,length*.65))*(.35+.65*n)*smooth(c.beach+30,c.beach+160,inland);
