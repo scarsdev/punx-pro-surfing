@@ -110,6 +110,18 @@ export function recordCareerHeat(career:Career,heat:HeatState,eventId?:string,ma
  }
  career.heats.push(normalized);return 'recorded';
 }
+/** The losers of one decided round, in placing order: heat total, then best wave, then roster order. */
+function roundLosers(event:TourEvent,round:0|1):SurferId[]{
+ type Loser={id:SurferId;total:number;best:number;roster:number};
+ const stats=(match:DrawMatch,id:SurferId):Loser=>{
+  let total=0,best=0;
+  if(match.heat){try{const standing=heatStandings(match.heat).standings.find(row=>row.surferId===id);total=standing?.total??0;best=standing?.best[0]?.score??0;}catch{}}
+  return {id,total,best,roster:Math.max(0,SURFER_IDS.indexOf(id))};
+ };
+ const losers=event.matches.filter(match=>match.round===round&&match.winner).flatMap(match=>match.surfers.filter(id=>id!==match.winner).map(id=>stats(match,id)));
+ losers.sort((a,b)=>b.total-a.total||b.best-a.best||a.roster-b.roster);
+ return losers.map(loser=>loser.id);
+}
 export function eventPlacings(event:TourEvent):Partial<Record<SurferId,Placing>>{
  if(!event.complete)return {};
  const places:Partial<Record<SurferId,Placing>>={};
@@ -117,19 +129,43 @@ export function eventPlacings(event:TourEvent):Partial<Record<SurferId,Placing>>
  if(!finalWinner)return {};
  places[finalWinner]=1;
  if(final){for(const id of final.surfers)if(id!==finalWinner)places[id]=2;}
- type Loser={id:SurferId;total:number;best:number;roster:number};
- const stats=(match:DrawMatch,id:SurferId):Loser=>{
-  let total=0,best=0;
-  if(match.heat){try{const standing=heatStandings(match.heat).standings.find(row=>row.surferId===id);total=standing?.total??0;best=standing?.best[0]?.score??0;}catch{}}
-  return {id,total,best,roster:Math.max(0,SURFER_IDS.indexOf(id))};
- };
- for(const round of [1,0] as const){
-  const losers=event.matches.filter(match=>match.round===round).flatMap(match=>match.surfers.filter(id=>id!==match.winner).map(id=>stats(match,id)));
-  losers.sort((a,b)=>b.total-a.total||b.best-a.best||a.roster-b.roster);
-  const first=round===1?3:5;
-  losers.forEach((loser,index)=>{places[loser.id]=(first+index) as Placing;});
- }
+ for(const round of [1,0] as const){const first=round===1?3:5;roundLosers(event,round).forEach((id,index)=>{places[id]=(first+index) as Placing;});}
  return places;
+}
+/** Each surfer's place in an event as it stands: the final places once it is complete; while it runs, an
+ * eliminated surfer's place (exact once their whole round is decided, else the lowest it can be) and, for a
+ * surfer still in, the lowest place they can now finish. `alive` lists the surfers still in. */
+export function provisionalPlacings(event:TourEvent):{places:Partial<Record<SurferId,Placing>>;alive:SurferId[]}{
+ if(event.complete)return {places:eventPlacings(event),alive:[]};
+ const places:Partial<Record<SurferId,Placing>>={},alive:SurferId[]=[];
+ const band={0:{first:5,count:4},1:{first:3,count:2},2:{first:1,count:2}} as const;
+ const lowest=(round:0|1|2)=>(band[round].first+band[round].count-1) as Placing;
+ for(const id of event.matches.filter(m=>m.round===0).flatMap(m=>m.surfers)){
+  const last=event.matches.filter(m=>m.surfers.includes(id)).sort((a,b)=>b.round-a.round)[0];
+  if(!last)continue;
+  if(last.winner&&last.winner!==id){
+   const round=last.round;
+   if(round<2&&event.matches.filter(m=>m.round===round).every(m=>m.winner)){const order=roundLosers(event,round as 0|1);places[id]=(band[round].first+order.indexOf(id)) as Placing;}
+   else places[id]=lowest(round);
+  }else{alive.push(id);places[id]=last.winner===id?lowest(Math.min(2,last.round+1) as 0|1|2):lowest(last.round);}
+ }
+ return {places,alive};
+}
+export interface LiveRanking {id:SurferId;name:string;points:number;rank:number;/** Places up (+) or down (−) since the standings before the latest event. */move:number;/** Still in the event under way (undefined when none is). */alive?:boolean}
+/** The live tour rankings: completed events plus each surfer's guaranteed result in the event under way,
+ * with movement against the standings before that event (or before the last event, between events). */
+export function liveRankings(career:Career):LiveRanking[]{
+ const live=career.events.find(e=>!e.complete),done=career.events.filter(e=>e.complete);
+ const before=seasonStandings({...career,events:live?done:done.slice(0,-1)});
+ const now=seasonStandings({...career,events:done});
+ const current=live?provisionalPlacings(live):undefined;
+ if(current){
+  for(const [id,place] of Object.entries(current.places) as [SurferId,Placing][]){const row=now.find(r=>r.id===id)!;row.points+=EVENT_POINTS[place];row.events++;}
+  now.sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
+  now.forEach((row,i)=>row.rank=row.events?(i&&row.points===now[i-1].points?now[i-1].rank:i+1):0);
+ }
+ const hadRank=before.some(r=>r.rank>0);
+ return now.map(row=>{const prior=before.find(r=>r.id===row.id)!;return {id:row.id,name:row.name,points:row.points,rank:row.rank,move:hadRank&&prior.rank&&row.rank?prior.rank-row.rank:0,alive:current?current.alive.includes(row.id):undefined};});
 }
 export interface TourStatus {lives:number;losses:number;division:CareerCircuit;complete:boolean}
 /** Derive the Tour gate from completed event placings. Heat ties and

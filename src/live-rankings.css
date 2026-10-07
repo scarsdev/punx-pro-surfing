@@ -1,0 +1,28 @@
+/* Live rankings, after the WSL's broadcast graphic: over the live beach, a heavy italic title and white
+   rows of rank, movement, name, country and points; surfers out of the event under way are translucent. */
+.game-front.screen-rankings{background:#07152b url('/assets/beach-stage/beach-plate.png') center 47%/cover no-repeat}
+body[data-home-backdrop=loading] .game-front.screen-rankings,body[data-home-backdrop=animated] .game-front.screen-rankings{background:transparent}
+/* Dark washes top and bottom keep the menu bar, back link and footer legible over a bright beach. */
+.game-front.screen-rankings::before,.game-front.screen-rankings::after{content:'';position:fixed;left:0;right:0;z-index:0;pointer-events:none}
+.game-front.screen-rankings::before{top:0;height:min(220px,26vh);background:linear-gradient(#061226d9,#06122600)}
+.game-front.screen-rankings::after{bottom:0;height:min(140px,16vh);background:linear-gradient(#06122600,#061226b3)}
+.screen-rankings :is(.front-mast,.tour-front-head,.front-footer){position:relative;z-index:1}
+.screen-rankings .live-rankings{position:relative;z-index:1;width:min(1500px,92vw);margin:2vh auto 0;color:#fff;font:500 clamp(16px,2.2vw,34px)/1.1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.lr-head{display:flex;align-items:center;gap:clamp(14px,2.4vw,44px);text-shadow:0 2px 12px #0006}
+.lr-brand{display:flex;align-items:center;gap:4px;font-size:clamp(34px,4.6vw,76px);font-weight:800;font-style:italic;letter-spacing:-.03em}
+.lr-brand svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lr-head h1{margin:0;display:grid;line-height:.95}
+.lr-head h1 span{font-size:clamp(30px,4.1vw,68px);font-weight:800;font-style:italic;letter-spacing:-.01em;transform:skewX(-6deg);transform-origin:left bottom}
+.lr-head h1 small{font-size:clamp(20px,2.6vw,44px);font-weight:500;letter-spacing:.03em}
+.lr-columns{display:flex;justify-content:flex-end;padding:0 3% .35em 0;font-size:.72em;letter-spacing:.06em;text-shadow:0 1px 8px #0008}
+.lr-list{margin:0;padding:0;list-style:none;display:grid;gap:clamp(5px,.9vh,14px)}
+.lr-list li{display:grid;grid-template-columns:5% 6% 1fr 14% 18%;align-items:center;height:clamp(34px,5.4vh,62px);padding:0 2.4% 0 1.6%;background:#fffffff2;color:#18212b}
+.lr-list li.is-out{background:#ffffff8c;color:#16202a}
+.lr-list li.is-player{box-shadow:inset .32em 0 0 #ef615b}
+.lr-rank{text-align:center}
+.lr-move{font-size:.62em;white-space:nowrap}.lr-move.is-up{color:#25c64a}.lr-move.is-down{color:#e0292c}
+.lr-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr-country{display:flex;align-items:center;justify-content:flex-end;gap:.55em;font-size:.72em;letter-spacing:.04em}
+.lr-country img{width:2.4em;height:1.6em;object-fit:cover;box-shadow:0 0 0 1px #0002}
+.lr-points{text-align:right}
+@media(max-width:700px){.lr-list li{grid-template-columns:9% 11% 1fr 22% 20%;padding:0 3% 0 2%}.lr-country img{width:1.9em;height:1.3em}.lr-head{gap:10px}}
