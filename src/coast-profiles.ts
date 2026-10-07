@@ -172,7 +172,9 @@ const waimea:CoastFeatureProfile={...pipeline,seed:1911,waterline:true,
  heightCap:{area:{x:[-280,160],z:[30,250]},max:10}, // (not the hill behind it: bare, it stood up as a green cone)
  boulders:{count:1200,size:3.4,albedo:pipeline.boulders!.albedo,x:[-800,70],band:[0,0],area:{x:[-800,70],z:[-300,330]}},
  lifeguard:{color:0xf2c230,x:260,inland:26},
- landmarks:[{kind:'waimea-church',lat:21.64364,lon:-158.0636,bearing:107.5,frame:true}],
+ // The church on the point; the Rock at the beach's south-west end, from its root on the sand out to its tip.
+ landmarks:[{kind:'waimea-church',lat:21.64364,lon:-158.0636,bearing:107.5,frame:true},
+  {kind:'waimea-rock',lat:21.638574,lon:-158.065144,bearing:0,to:[21.638835,-158.065467]}],
 };
 
 /** Lower Trestles: Camp Pendleton coastal sage scrub, sycamores in the creek, San

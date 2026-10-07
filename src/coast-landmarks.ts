@@ -12,7 +12,7 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall';
+export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall'|'waimea-rock';
 /** Placement facts a landmark's builder may need: its length (a line landmark) and its foot's ground height. */
 export interface LandmarkPlace {length:number;foot:number}
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
@@ -123,11 +123,66 @@ export function seaWall(material:MaterialFor,geometries:THREE.BufferGeometry[],o
  return group;
 }
 
+/** Waimea Bay's jump rock, "the Rock": a ~44 m outcrop of black lava running from the south-west end
+ * of the beach straight out into the bay, ~15 m across, its top ~9.5 m above the sea where the
+ * jumpers stand (a little seaward of its middle), stepping down to the sand at its root and to a low
+ * knob at its tip. Its outline is OpenStreetMap's cliff ring round it (12 m terrain smooths it away).
+ * Built along +x from its root on the beach (the foot) to the tip, its base sunk under the sand and
+ * the seabed; weathered, faceted basalt, darker and wet along the waterline. */
+export function waimeaRock(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
+ const group=new THREE.Group();group.name='Landmark: the Rock (Waimea Bay jump rock)';
+ const L=o?.length??44.3,foot=o?.foot??0,sink=-5; // (heights below are above the sea; the group stands at the foot)
+ // Outline along the rock (x as a share of its length): the edges across it (m, + toward the bay's north),
+ // and the height of its top above the sea.
+ const at=(table:readonly number[][],t:number)=>{let i=0;while(i<table.length-2&&t>table[i+1][0])i++;const [t0,a]=table[i],[t1,b]=table[i+1],k=Math.min(1,Math.max(0,(t-t0)/(t1-t0))),s=k*k*(3-2*k);return a+(b-a)*s;};
+ const lo=[[0,-3.5],[.09,-4.8],[.2,-6.8],[.38,-9.5],[.5,-8.8],[.56,-8.3],[.65,-5.8],[.75,-4.2],[.84,-2.8],[.93,-1.5],[1,-.6]];
+ const hi=[[0,.6],[.09,4.1],[.2,5.5],[.38,5.6],[.5,4],[.56,3.6],[.65,3.2],[.75,1.6],[.84,1.6],[.93,1.9],[1,1]];
+ const crest=[[0,2.6],[.1,4.6],[.24,7.4],[.42,9],[.58,9.5],[.7,8.6],[.8,6.4],[.88,4.6],[.95,3.1],[1,1.8]];
+ // Weathered lava: lumps, ledges and cracks (deterministic).
+ const hash=(a:number,b:number)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
+ const noise=(a:number,b:number)=>{const i=Math.floor(a),j=Math.floor(b),fa=a-i,fb=b-j,u=fa*fa*(3-2*fa),v=fb*fb*(3-2*fb);
+  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v;};
+ const rough=(x:number,z:number)=>noise(x*.16,z*.16)*2.4+noise(x*.42+7,z*.42+3)*1.4+noise(x*1.1+11,z*1.1+5)*.6+noise(x*2.6+19,z*2.6+2)*.22-2.3;
+ // Blocky ledges on its top and flanks (jointed lava breaks into steps, not a smooth dome).
+ const ledge=(x:number,z:number)=>{const v=noise(x*.3+31,z*.3+17)*3;return (Math.floor(v)-1)*.9+(v-Math.floor(v))*.25;};
+ const NX=88,NA=36,pos:number[]=[],col:number[]=[],idx:number[]=[];
+ // (Dark grey in the sun, as in the photos; pitch dark it read as a black cut-out.)
+ const basalt=new THREE.Color(0x4a4743),weathered=new THREE.Color(0x766c60),wet=new THREE.Color(0x2a2826),c=new THREE.Color();
+ for(let i=0;i<=NX;i++){
+  const t=i/NX,x=t*L,z0=at(lo,t),z1=at(hi,t),zc=(z0+z1)/2,hw=Math.max(.6,(z1-z0)/2),top=at(crest,t);
+  for(let j=0;j<=NA;j++){
+   // Round the cross-section from the foot of one side, over the top, to the other's: steep sides, a broken top.
+   const phi=Math.PI*j/NA,cz=-Math.cos(phi),cy=Math.sin(phi),side=Math.sign(cz)*Math.pow(Math.abs(cz),.32),lift=Math.pow(cy,.28);
+   let z=zc+hw*side,y=sink+(top-sink)*lift;
+   const r=rough(x,z+y*.6);y+=(r+ledge(x,z)*cy)*lift*(.45+.55*cy);z+=(r*.55+ledge(x+5,y)*.6)*(1-cy)*Math.sign(cz||1);
+   const xx=x+(noise(x*.4+3,y*.5)-.5)*1.2*(i>0&&i<NX?1:0);
+   pos.push(xx,y-foot,z);
+   // Wet and darker along the waterline, weathered brown-grey patches up top, deep cracks darker.
+   const crack=noise(x*.9+z*.4,y*.7+5);
+   c.copy(basalt).lerp(weathered,Math.max(0,noise(x*.13+2,z*.13+9)-.35)*1.3*Math.min(1,Math.max(0,(y-1.5)/4)));
+   if(y<1.2)c.lerp(wet,Math.min(1,(1.2-y)/1.4)*.85);
+   c.multiplyScalar(.82+.36*crack);col.push(c.r,c.g,c.b);
+  }
+ }
+ const ring=NA+1;
+ // (Wound so the faces look out: x runs root to tip, the section from one side over the top to the other.)
+ for(let i=0;i<NX;i++)for(let j=0;j<NA;j++){const a=i*ring+j,b=a+ring;idx.push(a,a+1,b,a+1,b+1,b);}
+ // Close the root and the tip.
+ for(const i of [0,NX]){const centre=pos.length/3;let sx=0,sy=0,sz=0;for(let j=0;j<=NA;j++){const k=(i*ring+j)*3;sx+=pos[k];sy+=pos[k+1];sz+=pos[k+2];}
+  pos.push(sx/ring,(sy/ring+sink-foot)/2,sz/ring);col.push(wet.r,wet.g,wet.b);
+  for(let j=0;j<NA;j++){const a=i*ring+j;if(i===0)idx.push(centre,a+1,a);else idx.push(centre,a,a+1);}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+ g.setIndex(idx);g.computeVertexNormals();geometries.push(g);
+ const m=new THREE.Mesh(g,material({color:0xffffff,vertexColors:true,flatShading:true,roughness:.96},'landmark-waimea-rock'));
+ m.name=group.name;m.castShadow=true;m.receiveShadow=true;group.add(m);
+ return group;
+}
+
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]}};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-rock':{x:[-2,46],z:[-10,6]},'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]}};
 /** How far round a landmark's foot nothing is planted (m): it stands clear (the sea wall's knoll keeps its pandanus). */
-export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0};
+export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-rock':10,'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0};
 /** Height of a landmark's top above its foot (m). */
-export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5};
-export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall};
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-rock':9.5,'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5};
+export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-rock':waimeaRock,'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall};
