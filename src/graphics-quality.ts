@@ -1,0 +1,99 @@
+// The Graphics setting (pause menu): how many pixels the game renders and which extra passes run, so slower machines
+// stay smooth. HIGH is the game as it was. MEDIUM and LOW render fewer pixels (the browser scales the canvas up) and
+// make the lip's see-through cheaper; LOW also drops the soft foam edges and freezes the water's reflections.
+// AUTO keeps MEDIUM's passes and moves the pixel ratio between LOW's and HIGH's to hold 60 fps.
+
+export type GraphicsQuality='auto'|'high'|'medium'|'low';
+export const GRAPHICS_QUALITIES:readonly GraphicsQuality[]=['auto','high','medium','low'];
+export const GRAPHICS_STORAGE='breakwater.graphics';
+
+export type GraphicsTier={
+ /** Rendered pixels per CSS pixel, at most: the screen's own density caps it. */
+ pixelRatio:number;
+ /** three's transmission pass (what shows through the lip), as a share of the frame's resolution. */
+ transmission:number;
+ /** The soft fade where spray and foam meet a surface: one extra depth pass a frame. */
+ softParticles:boolean;
+ /** Live reflections: the water probe's captures and the rider's mirror image. Off, the last capture stays. */
+ liveReflections:boolean;
+};
+export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
+ high:{pixelRatio:1.5,transmission:1,softParticles:true,liveReflections:true},
+ medium:{pixelRatio:1,transmission:.5,softParticles:true,liveReflections:true},
+ low:{pixelRatio:.75,transmission:.5,softParticles:false,liveReflections:false},
+};
+export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
+
+type Store=Pick<Storage,'getItem'|'setItem'>|undefined;
+const isQuality=(v:unknown):v is GraphicsQuality=>GRAPHICS_QUALITIES.includes(v as GraphicsQuality);
+/** The default until the owner picks one: HIGH, the game as it was. */
+export const GRAPHICS_DEFAULT:GraphicsQuality='high';
+/** The player's remembered choice, else GRAPHICS_DEFAULT; `?quality=low` (etc.) overrides it for one visit. */
+export function readGraphicsQuality(storage:Store,query:URLSearchParams):GraphicsQuality{
+ const requested=query.get('quality');if(isQuality(requested))return requested;
+ try{const saved=storage?.getItem(GRAPHICS_STORAGE);return isQuality(saved)?saved:GRAPHICS_DEFAULT;}catch{return GRAPHICS_DEFAULT;}
+}
+export function saveGraphicsQuality(storage:Store,quality:GraphicsQuality){
+ try{storage?.setItem(GRAPHICS_STORAGE,quality);}catch{/* Storage is optional. */}
+}
+
+export const AUTO_RESOLUTION={
+ /** The frame time AUTO holds (60 fps). */budget:1000/60,
+ /** How often it judges, over the frames since (ms). */interval:1500,
+ /** Each change of pixel ratio, as a share. */step:.12,
+ /** Too slow: the median frame interval over the budget by this much. */slow:1.12,
+ /** Room to spare: the median time spent in a frame under this share of the budget, while keeping pace. */spare:.6,
+ /** After lowering the ratio didn't speed frames up (the CPU sets the pace), how long it leaves it (ms). */hold:20000,
+};
+
+/** AUTO's pixel ratio between `min` and `max`. Feed it every active frame: when the frame started (rAF time) and
+ * how long the frame's work took. Frame intervals say when it's too slow; on a 60 Hz screen they can't show room to
+ * spare, so the time spent in the frame (which includes waiting on the GPU) says when to go back up. */
+export function createAutoResolution(min:number,maxRatio:()=>number,start=1,o=AUTO_RESOLUTION){
+ let ratio=Math.min(maxRatio(),Math.max(min,start)),from=NaN,prev=NaN,settleUntil=0,holdUntil=0,lowered:{pace:number;work:number}|undefined;
+ const intervals:number[]=[],busy:number[]=[];
+ const median=(a:number[])=>{const v=[...a].sort((x,y)=>x-y);return v[v.length>>1];};
+ return {
+  get ratio(){return ratio;},
+  /** Returns true when the ratio changed. */
+  frame(now:number,busyMs:number){
+   const dt=now-prev;prev=now;
+   if(now<settleUntil||!(dt>0&&dt<250)){if(Number.isNaN(from)||now<settleUntil)from=now;return false;} // (a resize hitch, a pause, a hidden tab)
+   intervals.push(dt);busy.push(busyMs);
+   if(now-from<o.interval||intervals.length<10)return false;
+   const pace=median(intervals),work=median(busy),max=Math.max(min,maxRatio());intervals.length=busy.length=0;from=now;
+   let next=Math.min(ratio,max);
+   // Lowering didn't help (neither the pace nor the time in the frame improved: the CPU sets it): undo, and hold.
+   // (The time in a frame counts: on a 60 Hz screen 30 ms of GPU work and 24 ms both show as 33 ms frames.)
+   if(lowered&&pace>lowered.pace*.97&&work>lowered.work*.92){next=Math.min(max,ratio/(1-o.step));holdUntil=now+o.hold;}
+   else if(pace>o.budget*o.slow&&ratio>min&&now>=holdUntil)next=Math.max(min,ratio*(1-o.step));
+   else if(work<o.budget*o.spare&&pace<o.budget*1.05&&ratio<max)next=Math.min(max,ratio/(1-o.step));
+   lowered=next<ratio?{pace,work}:undefined;
+   if(Math.abs(next-ratio)<1e-6)return false;
+   ratio=next;settleUntil=now+500;return true;
+  },
+ };
+}
+
+/** The setting as the game applies it: the tier for its passes and the pixel ratio to render at. */
+export function createGraphicsQuality(initial:GraphicsQuality,screenRatio:()=>number){
+ const {low,medium,high}=GRAPHICS_TIERS;
+ // (AUTO goes no higher than the screen can show: past that a lower ratio wouldn't change a pixel.)
+ const auto=createAutoResolution(low.pixelRatio,()=>Math.min(high.pixelRatio,screenRatio()));
+ let quality=initial;const tier:GraphicsTier={...medium};
+ function update(){
+  if(quality!=='auto')Object.assign(tier,GRAPHICS_TIERS[quality]);
+  // (Near the top of its range AUTO draws the lip's see-through at full resolution, as HIGH does.)
+  else Object.assign(tier,medium,{pixelRatio:auto.ratio,transmission:auto.ratio>=high.pixelRatio*.9?high.transmission:medium.transmission});
+ }
+ update();
+ return {
+  get quality(){return quality;},
+  set quality(q:GraphicsQuality){quality=q;update();},
+  /** The current tier (one object, updated in place). */
+  tier:tier as Readonly<GraphicsTier>,
+  pixelRatio(){return Math.min(screenRatio(),tier.pixelRatio);},
+  /** Feed each active frame; true when AUTO moved the pixel ratio and it should be applied. */
+  frame(now:number,busyMs:number){if(quality!=='auto'||!auto.frame(now,busyMs))return false;update();return true;},
+ };
+}

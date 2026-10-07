@@ -129,6 +129,7 @@ import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,
 import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
+import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
@@ -513,7 +514,10 @@ windControl.querySelector('select')!.addEventListener('change',e=>{
  setWeather({...weatherSelection,wind:(e.target as HTMLSelectElement).value as WindPreset});
 });
 const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+// The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
+const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
+const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
+renderer.setPixelRatio(graphics.pixelRatio());renderer.transmissionResolutionScale=graphics.tier.transmission;
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -693,6 +697,9 @@ window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
 // The scene's reflection on the water (water-probe.ts): only the sky, the lights and the coast are in the capture.
 const waterProbe=createWaterProbe(renderer,scene),waterProbeOff=new URLSearchParams(location.search).get('probe')==='0';let waterProbeVersion=0;
+// LOW holds the water's reflections: the probe makes its first capture and keeps it; no mirror image of the rider.
+const liveReflections=()=>!waterProbeOff&&graphics.tier.liveReflections;
+const probeCaptures=()=>!waterProbeOff&&(graphics.tier.liveReflections||!waterProbe.ready);
 // The surfer's own reflection (surfer-mirror.ts): mirrored about the face at the board each frame.
 const surferMirror=createSurferMirror(renderer),mirrorPoint=new THREE.Vector3(),mirrorNormal=new THREE.Vector3();
 clearwaterUniforms.cwMirror.value=surferMirror.texture;clearwaterUniforms.cwMirrorMatrix.value=surferMirror.matrix;clearwaterUniforms.cwMirrorCenter.value=surferMirror.center;
@@ -780,6 +787,14 @@ document.querySelector('aside')!.append(diagnostics);
 const passProfile=document.createElement('pre');passProfile.id='render-pass-profile';diagnostics.querySelector('#frame-profile')!.after(passProfile);
 const renderPasses=createRenderPassStats(renderer,()=>diagnostics.open,passProfile);
 document.getElementById('soft-particles')!.addEventListener('change',e=>{softParticles.enabled=(e.target as HTMLInputElement).checked;});
+/** Applies the Graphics setting's pixel ratio and passes (on a change, and as AUTO moves). */
+function applyGraphics(){
+ if(renderer.getPixelRatio()!==graphics.pixelRatio())renderer.setPixelRatio(graphics.pixelRatio());
+ renderer.transmissionResolutionScale=graphics.tier.transmission;
+ if(softParticles.enabled!==graphics.tier.softParticles){softParticles.enabled=graphics.tier.softParticles;(document.getElementById('soft-particles') as HTMLInputElement).checked=softParticles.enabled;}
+}
+applyGraphics();
+const setGraphics=(quality:GraphicsQuality)=>{graphics.quality=quality;saveGraphicsQuality(graphicsStorage,quality);applyGraphics();};
 let barrelAerosolLayer='all';
 if(import.meta.env.DEV){
  const layerControl=document.createElement('label');layerControl.textContent='Barrel aerosol inspection';
@@ -1648,6 +1663,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   return {point:w(c.position),normal:w(c.normal),along:w(c.along),foot:+faceContact(m.x,1/7,t,settings).position.y.toFixed(3),crest:+faceContact(m.x,2/7,t,settings).position.y.toFixed(3)};},
  rider(){return previousRider.toArray();},
  /** The camera's world position and where it looks (dev). */
+ graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio()};},
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
@@ -2943,7 +2959,7 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();});
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics});
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -2961,7 +2977,7 @@ function catchNextWave(){
 function reset(){stopRide();time=0;Object.assign(settings,initialSettings);delete settings.conditionRecipe;delete settings.conditionKey;syncShapeControls();saveShapeUrl();updateWave();}
 document.getElementById('pause')!.addEventListener('click',()=>paused?togglePause():togglePause(true));document.getElementById('reset')!.addEventListener('click',reset);
 window.addEventListener('keydown',e=>{if((e.target as HTMLElement).matches('input,select,button'))return;if(!e.repeat&&(e.code==='Space'||e.code==='Escape')){e.preventDefault();if(paused)togglePause();else openPauseMenu();}if(!e.repeat&&e.code==='KeyR'){e.preventDefault();if(surfMotion||isFreeSurf||isTourMode)catchNextWave();else reset();}});
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyGraphics();});
 const requestedCamera=new URLSearchParams(location.search).get('camera');
 cameraControl.value=requestedCamera==='open-ocean'?'open-ocean':isPlayerCameraView(requestedCamera)?requestedCamera:new URLSearchParams(location.search).get('camera')==='legacy'?'overview':new URLSearchParams(location.search).get('camera')==='planning'?'planning':new URLSearchParams(location.search).get('camera')==='coastal'?'coastal':'surf';
 setCamera('overview');updateWave();
@@ -3265,14 +3281,14 @@ function frame(now:number){
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
   updateAFrame();breakEnvironment.followCamera(camera);
   {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;clearwaterUniforms.cwMirrorOn.value=0;
-   if(m&&surferLab.enabled&&clearwaterUniforms.cwEnabled.value>.5&&!waterProbeOff){
+   if(m&&surferLab.enabled&&clearwaterUniforms.cwEnabled.value>.5&&liveReflections()){
     const c=faceContact(m.x,m.u,surfStartTime+m.age,settings);
     mirrorPoint.set(c.position.x*handedness,c.position.y,c.position.z);mirrorNormal.set(c.normal.x*handedness,c.normal.y,c.normal.z).normalize();
     // (The surfer and the lights on the mirror's layer: only they are drawn for it.)
     surferLab.root.traverse(o=>o.layers.enable(SURFER_MIRROR.layer));for(const o of scene.children)if((o as THREE.Light).isLight)o.layers.enable(SURFER_MIRROR.layer);
     if(surferMirror.render(scene,camera,mirrorPoint,mirrorNormal))clearwaterUniforms.cwMirrorOn.value=1;
    }}
-  if(clearwaterUniforms.cwEnabled.value>.5&&!waterProbeOff){waterProbe.update(performance.now()/1000,camera.position,isolateWaterProbe);clearwaterUniforms.cwProbeOn.value=waterProbe.ready?1:0;
+  if(clearwaterUniforms.cwEnabled.value>.5&&probeCaptures()){waterProbe.update(performance.now()/1000,camera.position,isolateWaterProbe);clearwaterUniforms.cwProbeOn.value=waterProbe.ready?1:0;
    // Each new capture goes into the water's own environment maps (every water sheet carries surfaceFlow).
    if(waterProbe.version!==waterProbeVersion&&waterProbe.environment){waterProbeVersion=waterProbe.version;const env=waterProbe.environment;waveWorld.traverse(o=>{const w=o as THREE.Mesh;if(w.isMesh&&w.geometry?.attributes.surfaceFlow&&(w.material as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial)(w.material as THREE.MeshPhysicalMaterial).envMap=env;});}renderer.domElement.dataset.waterProbe=waterProbe.cost.toFixed(1);}
   const riderLive=!!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic;
@@ -3318,6 +3334,7 @@ function frame(now:number){
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
  profiler.record('Color submit',performance.now()-renderStart);renderPasses.frameEnd(now);
+ if(!paused&&!document.hidden&&graphics.frame(now,performance.now()-now))applyGraphics();
  setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
  if(now-profileStamp>500&&diagnostics.open){
   profileStamp=now;

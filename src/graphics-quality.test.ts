@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {AUTO_RESOLUTION,GRAPHICS_DEFAULT,GRAPHICS_STORAGE,GRAPHICS_TIERS,createAutoResolution,createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality} from './graphics-quality';
+
+test('lower settings never draw more, or run more passes, than higher ones',()=>{
+ const {low,medium,high}=GRAPHICS_TIERS;
+ for(const [lo,hi] of [[low,medium],[medium,high]]){
+  assert.ok(lo.pixelRatio<=hi.pixelRatio&&lo.transmission<=hi.transmission);
+  assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);
+ }
+ assert.deepEqual(high,{pixelRatio:1.5,transmission:1,softParticles:true,liveReflections:true},'HIGH is the game as it was');
+});
+
+test('the choice is remembered; ?quality= overrides it for one visit; the default otherwise',()=>{
+ const store=new Map<string,string>(),storage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>void store.set(k,v)};
+ assert.equal(readGraphicsQuality(storage,new URLSearchParams()),GRAPHICS_DEFAULT);
+ saveGraphicsQuality(storage,'low');assert.equal(store.get(GRAPHICS_STORAGE),'low');
+ assert.equal(readGraphicsQuality(storage,new URLSearchParams()),'low');
+ assert.equal(readGraphicsQuality(storage,new URLSearchParams('quality=high')),'high');
+ assert.equal(readGraphicsQuality(storage,new URLSearchParams('quality=ultra')),'low','unknown values are ignored');
+ assert.equal(readGraphicsQuality(undefined,new URLSearchParams()),GRAPHICS_DEFAULT);
+});
+
+/** Runs AUTO for `seconds` of frames whose interval and busy time follow from its ratio. */
+function run(auto:ReturnType<typeof createAutoResolution>,seconds:number,cost:(ratio:number)=>{interval:number;busy:number},t0=0){
+ let t=t0;const end=t0+seconds*1000;
+ while(t<end){const {interval,busy}=cost(auto.ratio);t+=interval;auto.frame(t,busy);}
+ return t;
+}
+const vsync=(ms:number)=>Math.ceil(ms/(1000/60)-1e-9)*(1000/60); // a 60 Hz screen
+
+test('AUTO lowers the pixel ratio while the GPU is behind, and settles where it keeps 60 fps',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,1.5);
+ // GPU time grows with pixels: 30 ms at ratio 1.5 (3 ms fixed + 12 ms per unit of ratio squared).
+ run(auto,30,r=>{const gpu=3+12*r*r;return {interval:vsync(gpu),busy:gpu*.9};});
+ assert.ok(auto.ratio<1.1&&auto.ratio>=.75,`settled at ${auto.ratio}`);
+ assert.ok(3+12*auto.ratio**2<=1000/60*AUTO_RESOLUTION.slow,'fast enough');
+});
+
+test('AUTO goes back up when frames have room to spare',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,.75);
+ run(auto,30,r=>({interval:vsync(4+2*r),busy:4+2*r}));
+ assert.equal(auto.ratio,1.5);
+});
+
+test('when the CPU sets the pace, AUTO undoes a lowering that did not help instead of blurring the game',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,1.5);
+ run(auto,15,()=>({interval:28,busy:27})); // 28 ms whatever the ratio
+ assert.ok(auto.ratio>=1.5*(1-AUTO_RESOLUTION.step)-1e-9,`ratio ${auto.ratio}`);
+});
+
+test('AUTO stays within what the screen shows, and skips pauses and hidden-tab gaps',()=>{
+ let screen=1;const auto=createAutoResolution(.75,()=>Math.min(1.5,screen),1);
+ let t=run(auto,10,()=>({interval:5,busy:3}));
+ assert.equal(auto.ratio,1,'a lower-density screen caps it');
+ const before=auto.ratio;auto.frame(t+5000,3);auto.frame(t+5005,3);assert.equal(auto.ratio,before);
+ screen=2;t=run(auto,10,()=>({interval:5,busy:3}),t+5005);
+ assert.equal(auto.ratio,1.5);
+});
+
+test('the applied pixel ratio never exceeds the screen\'s; HIGH, MEDIUM and LOW are fixed',()=>{
+ let screen=2;const g=createGraphicsQuality('high',()=>screen);
+ assert.equal(g.pixelRatio(),1.5);screen=1;assert.equal(g.pixelRatio(),1);
+ g.quality='low';assert.equal(g.pixelRatio(),.75);assert.equal(g.tier.softParticles,false);
+ assert.equal(g.frame(100,40),false,'only AUTO adapts');
+ g.quality='auto';assert.equal(g.tier.softParticles,true);assert.equal(g.tier.transmission,GRAPHICS_TIERS.medium.transmission);
+});
