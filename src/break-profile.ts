@@ -113,23 +113,35 @@ export function setBreakVariant(p:BreakProfile,variant:number):void{
 }
 const landEnds=new WeakMap<BreakProfile,number>(),shapeVersions=new WeakMap<BreakProfile,number>();
 /** Where the ride's breaking line first runs onto the shown coast's dry sand
- * (break progress; set by the environment once the real coast is in). The
- * ride ends there and the wave dies on the beach instead of breaking on
- * across the sand (the player at Waimea, Oct 2026). Undefined: its own end. */
+ * (break progress; set by the environment once the real coast is in): a
+ * shorebreak dumps just before it, rather than breaking on across the sand
+ * (the player at Waimea, Oct 2026). Undefined: its own end. */
 export function setBreakLandEnd(p:BreakProfile,q:number|undefined){
  const next=q!==undefined&&Number.isFinite(q)&&q<1?q:undefined;
  if(landEnds.get(p)===next)return;
  if(next===undefined)landEnds.delete(p);else landEnds.set(p,next);
  travel.delete(p);shapeVersions.set(p,(shapeVersions.get(p)??0)+1);
 }
-/** The ride's end (break progress): its own, or sooner where it runs onto the sand. */
+/** Where the ride's breaking line runs onto the sand (break progress), or its own end. */
 export const breakRideEnd=(p:BreakProfile)=>landEnds.get(p)??1;
 /** Bumped when the break's shape changes outside its variant (the land end), for caches of its sections. */
 export const breakShapeVersion=(p:BreakProfile)=>shapeVersions.get(p)??0;
-/** Metres over which the wave dies out where the ride runs onto the sand, and
- * what is left of it (a wave flattened to nothing samples to NaN; this is a
- * few centimetres, under the sand). */
-export const LAND_END_FADE=16,LAND_END_FLOOR=.02;
+const shorelines=new WeakMap<BreakProfile,BreakShoreline>();
+/** Where the shown coast's dry sand begins along the ride: wave-local z of the
+ * sand at x0, x0+step... (Infinity where there is none). Set by the environment
+ * once the real coast is in; the wave dies as it reaches it (wave.ts LANDFALL). */
+export interface BreakShoreline {x0:number;step:number;z:Float32Array}
+export function setBreakShoreline(p:BreakProfile,line:BreakShoreline|undefined){
+ if(shorelines.get(p)===line)return;
+ if(line)shorelines.set(p,line);else shorelines.delete(p);
+ shapeVersions.set(p,(shapeVersions.get(p)??0)+1);
+}
+/** The wave-local z where dry sand begins at x (Infinity where there is none). */
+export function breakShoreZ(p:BreakProfile,x:number){
+ const l=shorelines.get(p);if(!l)return Infinity;
+ const f=(x-l.x0)/l.step,i=Math.floor(f);if(!(i>=0&&i<l.z.length-1))return Infinity;
+ const a=l.z[i],b=l.z[i+1];return Number.isFinite(a)&&Number.isFinite(b)?a+(b-a)*(f-i):Infinity;
+}
 /** The wave a ride gets (user: a fresh wave every takeoff): none for test
  * rides; in an async heat the shared wave N, so every player surfs the same
  * one; otherwise a random one (the random source is swappable for tests). */
@@ -437,9 +449,7 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
- // Where it runs onto the sand first, it is gone by the beach.
- const land=landEnds.get(p);
- s.height*=land!==undefined?1-(1-LAND_END_FLOOR)*smooth(land,land+LAND_END_FADE/p.length,q):1-.72*smooth(1,1.1,q);
+ s.height*=1-.72*smooth(1,1.1,q);
  return s;
 }
 

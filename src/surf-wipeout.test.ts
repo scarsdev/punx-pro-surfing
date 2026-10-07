@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {createSurfWipeout} from './surf-wipeout';
+import {SAND_SLAM_REASON,SAND_THROW,createSurfWipeout} from './surf-wipeout';
 import {defaults} from './wave';
 for(const height of [.05,6])test(`wipeout from ${height}m separates board, impacts once and recovers`,()=>{
  const w=createSurfWipeout();w.start(new T.Vector3(100,height,-100),new T.Quaternion(),8,1,defaults);
@@ -16,6 +16,25 @@ for(const height of [.05,6])test(`wipeout from ${height}m separates board, impac
  assert(w.riderPosition.distanceTo(w.boardPosition)<1e-8);assert(w.riderQuaternion.angleTo(w.boardQuaternion)<1e-8);
  assert.equal(w.clipTime,3.2);assert.equal(w.phase,'Back on board');
  w.clear();assert.equal(w.active,false);assert.equal(w.impact,false);assert.equal(w.finished,false);
+});
+// The player (Oct 2026): ridden into the beach, the shorebreak throws the surfer up onto the dry sand.
+test('thrown by the shorebreak, the surfer is carried in and lies on the dry sand, not under it',()=>{
+ const w=createSurfWipeout(),beach=(x:number,z:number)=>z>-80?.9+(z+80)*.05:undefined;
+ w.setGround(beach);w.start(new T.Vector3(100,.2,-100),new T.Quaternion(),8,1,defaults,SAND_SLAM_REASON);
+ let landedOnSand=false;
+ for(let i=0;i<120*(SAND_THROW.carry+1)&&!w.finished;i++){
+  w.step(1/120,26+i/120,defaults);landedOnSand||=w.onSand;
+  assert([...w.riderPosition,...w.boardPosition].every(Number.isFinite));
+ }
+ assert(landedOnSand,'washed up onto the sand');assert(w.finished);assert.equal(w.phase,'Thrown up the beach');
+ const ground=beach(w.riderPosition.x,w.riderPosition.z)!;
+ assert(w.riderPosition.y>ground-1,`on the sand, not buried in it (${w.riderPosition.y.toFixed(2)} vs ${ground.toFixed(2)})`);
+ assert(w.boardPosition.y>=beach(w.boardPosition.x,w.boardPosition.z)!-.01,'the board lies on it too');
+ assert(w.riderPosition.distanceTo(w.boardPosition)>.3,'sprawled, not back on the board');
+ // Without a beach the same throw is an ordinary wipeout in the water.
+ const sea=createSurfWipeout();sea.start(new T.Vector3(100,.2,-100),new T.Quaternion(),8,1,defaults);
+ for(let i=0;i<1200&&!sea.finished;i++)sea.step(1/120,26+i/120,defaults);
+ assert.equal(sea.onSand,false);assert.equal(sea.phase,'Back on board');
 });
 test('pause does not move the fall and restarting clears old impact',()=>{
  const w=createSurfWipeout(),p=new T.Vector3(100,.05,-100),q=new T.Quaternion();w.start(p,q,8,-1,defaults);

@@ -4,7 +4,7 @@
  */
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion} from './break-profile';
+import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
@@ -596,17 +596,33 @@ export function impactRidges(x:number,shoreDistance:number,age:number,height:num
  }
  return height*.075*life*ridges*smooth(0,1,shoreDistance)*(1-smooth(17,22,shoreDistance));
 }
+/** The wave dying on the beach (the player, Oct 2026: it loses all its power
+ * once it hits the sand). Where the shown coast's dry sand begins
+ * (break-profile.ts setBreakShoreline), the wave's height goes from this far
+ * (m) before its front reaches the sand to this far after; `lead` is its front
+ * ahead of the travelling packet; what is left is a few centimetres (a wave
+ * flattened to nothing samples to NaN), under the sand. */
+export const LANDFALL={before:12,after:6,lead:6,floor:.02};
+/** 0-1 how far the wave at x has died on the sand at this time. */
+export function waveLandfall(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
+ s=resolveSessionWaveSettings(s);
+ if(!s.profile||s.secret)return 0;
+ const shore=breakShoreZ(s.profile,x);if(shore===Infinity)return 0;
+ state??=waveLifecycle(time,s);
+ return smooth(shore-LANDFALL.before,shore+LANDFALL.after,state.z+LANDFALL.lead);
+}
 /** One crest column of the travelling wave. Pass a frame's waveLifecycle
  * state to share it across columns; results match sampleTravellingWave exactly. */
 export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:ReturnType<typeof waveLifecycle>){
  s=resolveSessionWaveSettings(s);state??=waveLifecycle(time,s);
  const column=waveColumn(x,state.peelTime,s,state.breaking,state.reef);
+ const alive=1-(1-LANDFALL.floor)*waveLandfall(x,time,s,state);
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
   column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+column.drawTrough*zScale,zScale,column.drawSlope)/yScale);
  }
- return {x,time,s,state,column};
+ return {x,time,s,state,column,alive};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
 export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
@@ -617,7 +633,7 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
- return [x,(p[1]-localRipple)*mix(.24,1,state.build)+oceanSwell(x,z,time)*.5,z];
+ return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];
 }
 /** World-space height (<=0) that the reef draw-down removes from the
  * forewater (u < 1/7) of a travelling column. The renderer feathers the sheet

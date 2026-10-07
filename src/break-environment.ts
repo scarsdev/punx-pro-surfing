@@ -8,7 +8,7 @@ import {createRealCoast,REAL_COASTS} from './real-coast';
 import type {CoastScenery} from './photographic-coast-profile';
 import {palmGeometry} from './coastal-palms';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,setBreakLandEnd,type BreakId} from './break-profile';
+import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,setBreakLandEnd,setBreakShoreline,type BreakId} from './break-profile';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
@@ -237,24 +237,27 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  }
  /** Height (m above the sea) of the real coast's ground that counts as dry sand. */
  const DRY_SAND=.3;let landMarked='';
- /** Where the ride's breaking line (the pocket's path) first runs onto the shown real coast's dry sand:
-  * the ride ends there and the wave dies on the beach (break-profile.ts setBreakLandEnd), rather than
-  * breaking on across the sand (the player at Waimea, Oct 2026). Cleared without a real coast shown. */
+ const realInverse=new THREE.Matrix4();let realInverseKey='';
+ /** Where the shown real coast's dry sand begins along the ride, every few metres (break-profile.ts
+  * setBreakShoreline: the wave dies as it reaches it), and where the ride's breaking line (the pocket's
+  * path) first runs onto it (setBreakLandEnd: a shorebreak dumps just before it). The player at Waimea,
+  * Oct 2026: the wave broke on across the dry sand. Cleared without a real coast shown. */
  function markLandEnd(){
   const p=breakRide?.profile;if(!p||!breakRide)return;
   // (Not where the coast moves during the ride, an A-frame's mirrored shoulder or Duranbah's false travel distance.)
-  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';setBreakLandEnd(p,undefined);}return;}
+  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';setBreakLandEnd(p,undefined);setBreakShoreline(p,undefined);}return;}
   const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(landMarked===k)return;landMarked=k;
   // Measured on the wave's own timing: the dump the land end moves earlier quickens the peel there,
   // which would move where the line meets the sand.
   setBreakLandEnd(p,undefined);
-  const e=real.root.matrix.clone().invert().elements,travel=breakRide.waveSpeed/3.6,ride={...breakRide};
-  const from=entryZone(p,'peak').x,to=breakPosition(p,1)+40;let land:number|undefined;
-  for(let x=from;x<=to;x+=2){
-   const z=geographyReferenceZ(fit,x,-48+travel*pocketArrivalTime(p,x,ride));
-   const h=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
-   if(h!==undefined&&h>DRY_SAND){land=breakProgress(p,x);break;}
-  }
+  const e=real.root.matrix.clone().invert().elements,travel=breakRide.waveSpeed/3.6,ride={...breakRide},coast=real;
+  const dry=(x:number,zParent:number)=>{const z=geographyReferenceZ(fit,x,zParent),h=coast.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);return h!==undefined&&h>DRY_SAND;};
+  // From the open sea in, the first ground that stays dry (a lone rock does not stop the wave).
+  const step=4,x0=Math.floor(breakPosition(p,0))-80,x1=Math.ceil(breakPosition(p,1))+160,n=Math.ceil((x1-x0)/step)+1,line=new Float32Array(n).fill(Infinity);
+  for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=1200;z+=2)if(dry(x,z)&&dry(x,z+3)&&dry(x,z+6)){line[i]=z;break;}}
+  setBreakShoreline(p,{x0,step,z:line});
+  let land:number|undefined;
+  for(let x=entryZone(p,'peak').x;x<=breakPosition(p,1)+40;x+=2)if(dry(x,-48+travel*pocketArrivalTime(p,x,ride))){land=breakProgress(p,x);break;}
   setBreakLandEnd(p,land);
  }
  function syncPhoto(){
@@ -320,6 +323,14 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
   /** The shown real coast's beach for the shoreline cameras, when it has one (laid along the reef: its sand,
    * the rider's sightline over the water, how far down the line to film from; beach-film.ts). */
+  /** The shown real coast's ground height (m) at a wave-local point (unmirrored), where it has one:
+   * the beach for a wipeout thrown up onto the sand to land on. */
+  groundAt(x:number,z:number){
+   if(!real||real.status!=='ready'||!real.root.visible||mirrorAt!==undefined||parallax.x!==0||parallax.y!==0)return undefined;
+   if(realInverseKey!==landMarked||!landMarked){realInverse.copy(real.root.matrix).invert();realInverseKey=landMarked;}
+   const e=realInverse.elements,zr=geographyReferenceZ(fit,x,z);
+   return real.heightAt(e[0]*x+e[8]*zr+e[12],e[2]*x+e[10]*zr+e[14]);
+  },
   get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
    return {ahead:r.filmFrom,lens:r.filmLens,blur:r.filmBlur,beach:(x:number,z:number)=>r.beach(x,z),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;

@@ -7,7 +7,7 @@ import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} f
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {resolveSessionWaveSettings} from './wave';
+import {resolveSessionWaveSettings,waveLandfall} from './wave';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
 import {resolveCareerSession,careerSessionUrl,goalTapeTourStorage,careerWaveRecipe,CAREER_BEACH_SHOULDER_OFFSET} from './surf-career-session';
 import {reviewSponsorFilm} from './surf-career-film';
@@ -25,6 +25,7 @@ import {createSuperAirReplayView} from './super-air-replay-view';
 import {audioEventOffset} from './audio-allocations';
 import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clothing';
 import {createAirLens} from './air-lens';
+import {SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
@@ -838,6 +839,8 @@ const renderedWaterContact=createRenderedFaceProjector(geometry,nx,nu);
 // Gameplay always uses the previous slimmer body and its refined V4 motion.
 // Old bookmarked Tripo query parameters must not reload the muscular surface.
 const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;
+// Wipeouts thrown up the beach land on the real coast's sand (surf-wipeout.ts).
+surferLab.wipeout.setGround((x,z)=>breakEnvironment.groundAt(x,z));
 const airLens=createAirLens(renderer,scene,camera,surferLab.focusSubjects),airLensFocus=new THREE.Vector3();
 airLens.enabled=new URLSearchParams(location.search).get('airDof')!=='0';
 // Motion blur on the rider through tricks (src/trick-motion-blur.ts): on unless switched off in the pause menu.
@@ -3039,11 +3042,18 @@ function frame(now:number){
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
    // A closeout ends the wave (break-profile.ts closeoutFinish): once it reaches a riding surfer
    // the wave is over; still in the tube they are swallowed, otherwise they ride it out clean.
-   const closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+   // Ridden in until the wave dies on the sand under them (wave.ts waveLandfall): it throws
+   // the rider up onto the dry sand, like the real thing.
+   const landX=settings.profile&&!settings.secret&&breakRideEnd(settings.profile)<1?breakPosition(settings.profile,breakRideEnd(settings.profile)):Infinity;
+   if(isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5)surfMotion.reason=SAND_SLAM_REASON;
+   let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
    if(closeout==='swallowed'&&isDynamic(surfMotion))surfMotion.reason='Closed out — the wave shut down with you in the tube.';
+   // The shorebreak dumping by the beach slams the rider and throws them up the sand,
+   // rather than letting them ride the whitewater in across it.
+   if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakRideEnd(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){
