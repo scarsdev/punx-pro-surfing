@@ -30,7 +30,7 @@ test('the visible channel never changes the main ridden face, roof or out-of-ran
  assert.ok(hiddenBackwashCut(100,.75,100,.5)>0&&hiddenBackwashCut(100,.75,100,.5)<1);
 });
 function fixture(id:BreakId='jbay',seed=1,height=ridingDefaults.height){
- const settings={...ridingDefaults,height,profile:createBreakProfile(id,seed)},setup=hiddenPracticeSetup(settings)!,m=startDynamicRide(setup.time,settings),path=createHiddenPath();
+ const settings={...ridingDefaults,height,profile:createBreakProfile(id,seed)},setup=hiddenPracticeSetup(settings)!,m=startDynamicRide(setup.time,settings),path=createHiddenPath({enabled:true});
  const {time,...start}=setup;Object.assign(m,start);
  let discoveries=0;
  function step(toward=true,spin=0){
@@ -133,7 +133,7 @@ test('12 metre sets keep the location profile and reserve faster board drive abo
  for(const speed of [5,8.4,10.5,14]){
   const settings={...ridingDefaults,speed,profile:createBreakProfile('jbay',2)},setup=hiddenPracticeSetup(settings)!;
   const m=startDynamicRide(setup.time,settings);Object.assign(m,setup);
-  const path=createHiddenPath();path.before(m,dt,setup.time,settings);
+  const path=createHiddenPath({enabled:true});path.before(m,dt,setup.time,settings);
   assert.ok(path.branch);assert.equal(path.branch.height,HIDDEN_WAVE_HEIGHT);
   assert.equal(path.branch.profile,settings.profile);
   const scale=path.branch.secret!.boardSpeedScale!;

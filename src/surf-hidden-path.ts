@@ -38,7 +38,12 @@ export function hiddenPracticeSetup(s:WaveSettings){
 }
 /** Separate, immutable branch settings preserve the main wave clock and ridden
  * face. Transfer flight uses the existing swept landing and angle checks. */
-export function createHiddenPath(){
+/** The secret wave (a side wave forming behind the main lip, reached by a split-lip transfer) is out of
+ * the game: the user didn't like it and it was resource heavy (Oct 2026). It never forms unless a caller
+ * turns it on (the tests still exercise its mechanics with `enabled: true`). */
+export const HIDDEN_WAVE={enabled:false};
+export function createHiddenPath(options:{enabled?:boolean}={}){
+ const enabled=options.enabled??HIDDEN_WAVE.enabled;
  let phase:HiddenPhase='dormant',branch:WaveSettings|undefined,entry=0,formation=0,remaining=HIDDEN_RIDE_SECONDS,fade=0;
  let failureOnBranch=false,crossing=false,discovered=false,entryCount=0,returnCount=0,returnX=0;
  const reset=()=>{phase='dormant';failureOnBranch=false;branch=undefined;formation=0;remaining=HIDDEN_RIDE_SECONDS;fade=0;crossing=discovered=false;entryCount=returnCount=returnX=0;};
@@ -109,7 +114,7 @@ export function createHiddenPath(){
   settings(main:WaveSettings){return branch&&(phase==='transfer'||phase==='riding'||phase==='failed'&&failureOnBranch)?branch:main;},
   /** Called once per fixed physics step. The returned discovery edge owns audio. */
   before(m:DynamicRide,dt:number,t:number,s:WaveSettings){
-   if(dt<=0||!Number.isFinite(dt))return false;
+   if(!enabled||dt<=0||!Number.isFinite(dt))return false;
    const wasDiscovered=discovered,location=hiddenEntrance(s);
    if(location===null)return false;
    entry=location;

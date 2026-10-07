@@ -51,7 +51,7 @@ import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinish
 import {createPlayerSelect} from './player-select';
 import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile} from './surf-roster';
 import {hiddenPreviewInput} from './hidden-path-preview';
-import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
+import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm} from './beach-film';
 import {createWaterProbe} from './water-probe';
@@ -2234,7 +2234,7 @@ function startSuperAirPractice(replay:boolean,approachSpeed=12,repeat=false){
 }
 const hiddenControls=document.createElement('details');hiddenControls.id='hidden-path-controls';
 hiddenControls.innerHTML='<summary>Secret wave · split-lip transfer</summary><p>The discovery sound warns of a wedge behind the main lip. Steer up the face toward the split with speed. Hold Cross and left-stick Up (keyboard Shift + W), then release Cross at the gold arrows on the marked lip. Release spin to catch the receiving face. Made moves earn ×3 for 30 seconds, then a quick return air brings you back in under two seconds. Ordinary airs without Up stay on the main wave.</p><button id="hidden-path-practice">Practice secret transfer · paused approach</button><button id="hidden-path-demo">Watch scripted secret-wave encounter</button><button id="hidden-path-inspect">Inspect secret wave · mid-ride</button><small id="hidden-path-help">A 12 metre set at your current break, with faster board drive.</small>';
-superAirControls.after(hiddenControls);
+superAirControls.after(hiddenControls);hiddenControls.hidden=!HIDDEN_WAVE.enabled; // (the secret wave is out of the game)
 function startHiddenPractice(replay:boolean){
  secretInspect=false;
  const setup=hiddenPracticeSetup(settings);if(!setup){document.getElementById('hidden-path-help')!.textContent='Choose a surf break first.';return;}
@@ -2765,6 +2765,7 @@ function updateWave(updateRider=true){
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
  const hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
+ const hiddenVisibility=studioWorld?0:hiddenPath.visibility; // (none while there's no secret wave: the per-vertex cut is skipped)
  const xStart=crestSampleX(0,nx,pocket),xEnd=crestSampleX(nx,nx,pocket);
  const mainLipImpact=effectsWave.secret?undefined:lipImpact;
  let offshoreEdge=Infinity;
@@ -2780,7 +2781,7 @@ function updateWave(updateRider=true){
    const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
    if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
    offshoreEdge=Math.min(offshoreEdge,p[2]);
-   const visible=1-hiddenBackwashCut(x,u,hiddenFocus,studioWorld?0:hiddenPath.visibility),visibleWaveY=p[1]*visible;
+   const visible=hiddenVisibility>0?1-hiddenBackwashCut(x,u,hiddenFocus,hiddenVisibility):1,visibleWaveY=p[1]*visible;
    const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd)*point,seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
    // A heavy reef's drained forewater stays out of the edge feather (it is
    // already level with the sea at the sheet edge), so it is drawn where a
