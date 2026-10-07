@@ -24,6 +24,9 @@ export const A_FRAME_AXIS=-26;
 export const aFrameFold=(id:BreakId,x:number)=>isInitialBreak(id)&&INITIAL_BREAKS[id].aFrame&&x<A_FRAME_AXIS?2*A_FRAME_AXIS-x:x;
 /** Across-shore distance from the bank edge (equals z - reefLine except on the mirrored side of an A-frame). */
 export const bankAcross=(id:BreakId,x:number,z:number)=>z-reefLine(id,aFrameFold(id,x));
+/** 0-1: how far the reef has shoaled at x (INITIAL_BREAKS shoal: over ~100 m around `from` of the ride,
+ * which starts at wave x 20). */
+export const reefShoal=(id:BreakId,x:number,length=480)=>{const s=isInitialBreak(id)?INITIAL_BREAKS[id].shoal:undefined;return s?smooth(20+s.from*length-50,20+s.from*length+50,x):0;};
 export const reefShoreOffset=(x:number)=>104+17*Math.sin(x*.0055)+5*Math.sin(x*.023)+.000045*(x-370)*(x-370);
 const hill=(x:number,center:number,width:number)=>Math.exp(-(((x-center)/width)**2));
 /** Shoreward offsets fitted to game coordinates. Not a geographic survey. */
@@ -91,7 +94,9 @@ export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{
   // Continuous coral substrate, including the low areas between colonies.
   // Keep the authored reef/channel depths; only their reflectance changes.
   const colony=[mix(.065,.14,n),mix(.10,.14,n),mix(.075,.105,n)];
-  color=colony.map(c=>c*(.68+.32*patch));
+  // A shoaling reef's flat is paler: bleached coral heads and white coral sand between them.
+  const pale=reefShoal(id,x,length)*clamp(1-Math.max(0,-bed.height-1)/4)*.55;
+  color=colony.map((c,i)=>mix(c*(.68+.32*patch),[.62,.64,.56][i]*(.8+.2*patch),pale));
  }
  return {...bed,r:mix(bed.r,color[0],submerged),g:mix(bed.g,color[1],submerged),b:mix(bed.b,color[2],submerged)};
 }
@@ -221,7 +226,8 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd-x)**2/40:0;
  const offshore=1-smooth(-75,-12,bank-end);
  const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
- let height=-2.8-.8*n-outerDepth*offshore;
+ const shoal=d.shoal?reefShoal(id,x,length):0;
+ let height=mix(-2.8-.8*n,-(d.shoal?.depth??2.8)-.3*n,shoal)-outerDepth*offshore;
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));
  const dune=2.5+Math.max(0,inland)*.028+Math.sin(x*.009+inland*.018)*1.3;
  const ridge=c.hill*(.35+.65*hill(x,length*.5,length*.65))*(.35+.65*n)*smooth(c.beach+30,c.beach+160,inland);

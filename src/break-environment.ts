@@ -251,7 +251,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  function ensurePhoto(){
   if(!options.atlas&&id&&view()==='photo'&&!photo&&COAST_PHOTOS[id]){photo=createPhotographicCoast(id,length,syncPhoto);photo.setLighting(photoDark);root.add(photo.root);}
   if(real&&real.style!==realStyle()){root.remove(real.root);real.dispose();real=undefined;}
-  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,baseMatrix,peakX);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
+  if(!options.atlas&&id&&view()==='real'&&!real){real=createRealCoast(id,syncPhoto,undefined,realStyle());real.fitTo(fit,baseMatrix,peakX,length);real.setLighting(photoDark);real.setHaze(haze);real.setShallows(shallowsOn);root.add(real.root);}
   syncPhoto();
  }
  function configure(next:BreakId|undefined,rideLength=480,handedness=-1,ride?:WaveSettings){
@@ -263,7 +263,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    // (Where the ride's wave first breaks: a real coast placed by its peak puts the real peak there.)
    peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;breakRide=active?{...active,secret:undefined}:undefined;
    baseMatrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);applyParallax();
-   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX);patchReefFromCoast();
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX,rideLength);patchReefFromCoast();
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);

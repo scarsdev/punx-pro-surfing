@@ -30,7 +30,10 @@ export interface RealCoastLook {
   hazeTint?:[number,number,number]};
  /** Placed along the reef (realCoastReefPlacement): the shoreline `gap` m shoreward of the reef the wave
   * breaks on, the coast's own x `at` (its frame, m) beside the takeoff. */
- alongReef?:{gap:number;at:number};
+ alongReef?:{gap:number;at:number;
+  /** The shoreline's gap at the end of the ride instead (m): the beach converging on the wave down the line,
+   * the crest meeting it squarer (Temae: the line-up well out off the point, the end section right on the sand). */
+  end?:number};
  /** With alongReef, the beach camera stands this far (m) down the line of the rider (Temae: looking back up
   * the line, Tahiti behind the surfer as in the user's long-lens photos); default the game's 24 m. */
  filmFrom?:number;
@@ -153,7 +156,9 @@ REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
 // The beach right behind where the wave breaks, closer than the real ~150 m (user, Oct 2026: "even
 // closer than real life"): the waterline 55-80 m in along the ride, its sand shelf just clear of the
-// ride (34 m in) and the whitewater finish (59 m). The takeoff at the tip of the point (the coast's
+// ride (34 m in) and the whitewater finish (59 m). (alongReef.end can converge it on the wave down the
+// line instead, the crest meeting it squarer, but this ride's 48 deg pocket path then puts the line-up
+// hundreds of metres off the beach: 360 m for a 25 deg crest, with the finish kept clear.) The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
 REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:40,at:-520},filmFrom:240,filmLens:5,filmBlur:.09};
@@ -219,10 +224,12 @@ export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Ma
  * it breaks close to its beach). Keep the gap clear of the ride's whitewater
  * ride-in (ride-geography.ts: ~65 m past the reef at the end of a ride).
  */
-export function realCoastReefPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,id:BreakId,rootMatrix:THREE.Matrix4,gap:number,at=meta.xPeak){
+export function realCoastReefPlacement(meta:Pick<RealCoastMeta,'shore'|'xPeak'>,id:BreakId,rootMatrix:THREE.Matrix4,gap:number,at=meta.xPeak,end?:{gap:number;over:number}){
  const x0=meta.xPeak,a=new THREE.Vector3(x0,0,reefLine(id,x0)).applyMatrix4(rootMatrix),b=new THREE.Vector3(x0+200,0,reefLine(id,x0+200)).applyMatrix4(rootMatrix);
- const u=b.sub(a).setY(0).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
- const target=a.addScaledVector(n,gap),[sa,sb]=meta.shore;
+ const u=b.clone().sub(a).setY(0).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
+ const target=a.clone().addScaledVector(n,gap),[sa,sb]=meta.shore;
+ // Converging: the shoreline runs from `gap` beside the takeoff to `end.gap` beside the reef `end.over` m down the line.
+ if(end){const c=new THREE.Vector3(x0+end.over,0,reefLine(id,x0+end.over)).applyMatrix4(rootMatrix).addScaledVector(n,end.gap);u.copy(c.sub(target).setY(0).normalize());}
  // The frame's shoreline (z = a + b x) turns to the reef's heading, its point at `at` onto the target beside the peak.
  const phi=Math.atan2(sb,1)-Math.atan2(u.z,u.x);
  return new THREE.Matrix4().makeTranslation(target.x,0,target.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-at,0,-(sa+sb*at)));
@@ -859,17 +866,17 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }finally{baking=false;}
  }
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
- root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number}|undefined;
+ root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number;length?:number}|undefined;
  const placement=new THREE.Matrix4(),unplace=new THREE.Matrix4(),beachAt=new THREE.Vector3();
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
   const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
-  const alongReef=!aligned&&look?.alongReef?realCoastReefPlacement(meta,id,parentFit.matrix,look.alongReef.gap,look.alongReef.at):undefined;
+  const reef=look?.alongReef,alongReef=!aligned&&reef?realCoastReefPlacement(meta,id,parentFit.matrix,reef.gap,reef.at,reef.end!==undefined?{gap:reef.end,over:parentFit.length??500}:undefined):undefined;
   placement.copy(aligned??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));unplace.copy(placement).invert();
   root.matrix.copy(parentFit.matrix).invert().multiply(placement);root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
-  fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4,peakX?:number){parentFit={fit:{...fit},matrix:matrix.clone(),peakX};place();},
+  fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4,peakX?:number,length?:number){parentFit={fit:{...fit},matrix:matrix.clone(),peakX,length};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
   setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);const t=look?.far?.hazeTint;if(t)farHazeColor.value.copy(color).multiply(farTint.setRGB(...t));},
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
@@ -887,8 +894,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   get silt(){return look?.silt??0;},
   /** Placed along the reef (look.alongReef), where someone filming stands on the real beach: from the
    * reef at (x, z) (the break root's parent space, as the cameras' points) straight in to the waterline,
-   * then `inland` m up the sand, at eye height; undefined until loaded, or for a coast placed otherwise. */
-  beach(x:number,z:number,inland=8):[number,number,number]|undefined{
+   * then `inland` m on (negative: standing in the shallows at the water's edge, clear of the beachfront
+   * houses and palms, which stand right at the waterline at Temae), at eye height; undefined until loaded,
+   * or for a coast placed otherwise. */
+  beach(x:number,z:number,inland=-3):[number,number,number]|undefined{
    const d=loaded;if(!d||!meta||!look?.alongReef||!parentFit)return undefined;
    const [,b]=meta.shore,l=Math.hypot(1,b),nx=-b/l,nz=1/l,p=beachAt.set(x,0,z).applyMatrix4(unplace),x0=p.x,z0=p.z;
    for(let s=0;s<900;s+=2){

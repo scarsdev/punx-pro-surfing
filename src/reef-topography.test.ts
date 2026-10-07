@@ -67,3 +67,12 @@ test('Temae\'s reef ends just up the line of the takeoff: deep water beyond, the
  // Up the line of its end, open ocean right in toward the beach.
  for(const x of [end-120,end-250,-420])for(const inside of [0,30,90])assert.ok(depth(x,inside)<-20,`deep at ${x}, ${inside} in: ${depth(x,inside)}`);
 });
+
+test('Temae shoals over the last half of the ride: a paler flat under 1.6-1.9 m of water, below the draw-down',()=>{
+ const length=INITIAL_BREAKS.temae.length,at=(x:number)=>sampleReef('temae',x,reefLine('temae',x)+30,length);
+ const early=at(20+length*.2),late=at(20+length*.85);
+ assert.ok(early.height<-2.7,`deep flat early: ${early.height}`);
+ assert.ok(late.height<=-1.6&&late.height>=-1.9,`shallow flat late: ${late.height}`);
+ const lum=(s:{r:number;g:number;b:number})=>.3*s.r+.55*s.g+.15*s.b;
+ assert.ok(lum(late)>lum(early)+.1,`paler late: ${lum(late).toFixed(2)} vs ${lum(early).toFixed(2)}`);
+});
