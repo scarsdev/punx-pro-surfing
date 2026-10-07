@@ -122,7 +122,7 @@ import {createClearwaterGlare} from './clearwater-glare';
 import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -517,7 +517,7 @@ const gameCamera=new GameCameraRig(),barrelCamera=new BarrelCameraRig();
 const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.Vector3(),povNose=new THREE.Vector3(),povDeck=new THREE.Vector3(),povGlance=new THREE.Vector3(),povExit=new THREE.Vector3();
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
 let povActive=false,povTube=0;
-const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
+const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
 const beachFilm=createBeachFilm();
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
@@ -1538,7 +1538,7 @@ function updateNature(dt:number,realDt:number){
  natureCentre.copy(surferLab.position);natureCentre.x*=handedness;natureCentre.y+=radius*.85;
  natureAxis.set(handedness,0,0);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
  const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
- barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&cameraControl.value!=='jetski'?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
+ barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!filmsFromWater(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
 // False travel distance (coast-parallax.ts): at Duranbah the coast recedes with
 // the ride, so the beach and Point Danger's hill draw closer by only part of the
@@ -2423,7 +2423,7 @@ function updateSurfCamera(dt:number,snap=false){
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&cameraControl.value!=='jetski'&&cameraControl.value!==POV_CAMERA&&!devFreeCam){
+ if(inBarrel&&surferLab.enabled&&!filmsFromWater(cameraControl.value)&&cameraControl.value!==POV_CAMERA&&!devFreeCam){
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
@@ -2538,6 +2538,8 @@ function updateSurfCamera(dt:number,snap=false){
   const beach=film&&profile?beachFilm.update(p.x,[p.x,p.y,p.z],film,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
+  // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
+  if(preset==='shoulder-jetski')gameCameraShoulderFace.fromArray(sampleTravellingWave(p.x+Math.max(SHOULDER_JETSKI.ahead,input.height*SHOULDER_JETSKI.aheadHeights),SHOULDER_JETSKI.u,time,rideWave));
   // The apex: just ahead of the peel, where the lip starts to pitch into the barrel.
   gameCameraApex.fromArray(sampleTravellingWave(peelPosition(waveLifecycle(time,rideWave).peelTime,rideWave)+2,3/7,time,rideWave));
   // Bottom turn toward the lip: low on the face with the rail loaded, or climbing.
@@ -2546,7 +2548,7 @@ function updateSurfCamera(dt:number,snap=false){
   const carveFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'?Math.max(smooth(.15,.5,Math.abs(surfMotion.bank)),smooth(.35,.8,surfMotion.power)):0;
   // (A landmark the jetski frames: world, as wave-local before mirroring.)
   const landmark=breakEnvironment.frameLandmark(gameCameraLandmark);if(landmark)landmark.x*=handedness;
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

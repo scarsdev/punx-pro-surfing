@@ -12,7 +12,14 @@ export const GAME_CAMERA_PRESETS=[
  {value:'drone-follow',label:'Drone follow from above'},
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
+ {value:'shoulder-jetski',label:'Shoulder jetski'},
 ] as const;
+/** Shoulder jetski: further onto the shoulder than the jetski, up on the wave's
+ * unbroken face ahead of the surfer (at least `ahead` m down the line, or this
+ * many wave heights; this far up the face, u), eye height above the water there
+ * (m), a wider lens (deg) and the aim swung this share of the half frame toward
+ * the shore, so the beach and the coast behind it fill the background. */
+export const SHOULDER_JETSKI={ahead:16,aheadHeights:3.5,u:.2,eye:2.2,fov:48,shoreward:.4};
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
@@ -25,6 +32,8 @@ export const KELLY_EASE_IN=.55,KELLY_EASE_OUT=.8,KELLY_REFRAME=3.2;
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL}] as const;
+/** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
+export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
 export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||value===POV_CAMERA;
 export interface GameCameraInput extends SurfCameraInput {
@@ -36,6 +45,8 @@ export interface GameCameraInput extends SurfCameraInput {
  lipFocus?:number;
  /** A landmark the jetski frames behind the barrel (Waimea's church), before mirroring. */
  landmark?:Vector3;
+ /** The wave's own shoulder ahead, on its unbroken face (SHOULDER_JETSKI), before mirroring. */
+ shoulderFace?:Vector3;
  /** Where the lip first pitches to form the barrel (wave-local): the pro's
   * target for the hardest turn or the launch. */
  apex?:Vector3;
@@ -94,7 +105,8 @@ export class GameCameraRig {
   // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
   const tripod=preset==='beach-follow'||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
-  const zoomLens=tripod||preset==='jetski'||preset==='shore-drone';
+  const shoulderJetski=preset==='shoulder-jetski';
+  const zoomLens=tripod||preset==='jetski'||shoulderJetski||preset==='shore-drone';
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
@@ -200,6 +212,19 @@ export class GameCameraRig {
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
    if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
+  }else if(shoulderJetski){
+   // Up on the shoulder ahead, riding it like the jetski rides the flats.
+   const s=input.shoulderFace??input.shoulder;
+   this.desiredPosition.set(s.x*h,s.y+SHOULDER_JETSKI.eye+Math.sin(input.time*1.8)*.08,s.z);
+   this.anchor.copy(s);this.anchor.x*=h;
+   lens=SHOULDER_JETSKI.fov;
+   // Swing the aim toward the shore (wave-local +z, never mirrored): the surfer
+   // sits to the sea side of frame and the beach takes the rest.
+   this.step.subVectors(this.desiredTarget,this.desiredPosition);
+   const distance=this.step.length();
+   this.offset.set(-this.step.z,0,this.step.x).normalize(); // screen right, level
+   const shore=Math.sign(this.offset.z)||1,halfWidth=distance*Math.tan(lens*Math.PI/360)*Math.max(.45,input.aspect);
+   this.desiredTarget.addScaledVector(this.offset,shore*SHOULDER_JETSKI.shoreward*halfWidth);
   }else{
    if(preset==='follow-close'||kelly)this.offset.set(-6.8*h,2.7,5.5);
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);

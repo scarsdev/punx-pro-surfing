@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,handheldSway,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -11,15 +11,15 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  const c=new PerspectiveCamera(rig.fov,i.aspect,.1,10000);c.position.copy(rig.position);c.lookAt(rig.target);c.updateMatrixWorld();
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
-test('nine distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,9); // + Paddling out, Shoreline drone, Kelly followassert(!isGameCameraPreset('invalid'));
+test('ten distinct selectable views mirror across left and right breaks',()=>{
+ assert.equal(GAME_CAMERA_PRESETS.length,10); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski (Oct 2026)assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
   const a=new GameCameraRig(),b=new GameCameraRig();a.update(value,input(1),0);b.update(value,input(-1),0);
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,9);
+ assert.equal(positions.size,10);
 });
 test('follow views stay behind, drones stay overhead, jetski looks back from the shoulder',()=>{
  const i=input();const poses=Object.fromEntries(GAME_CAMERA_PRESETS.map(({value})=>{const r=new GameCameraRig();r.update(value,i,0);return [value,r];}));
@@ -44,7 +44,8 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   const points=[];for(let n=0;n<8;n++)points.push(new Vector3(n&1?i.airBounds.max.x:i.airBounds.min.x,n&2?i.airBounds.max.y:i.airBounds.min.y,n&4?i.airBounds.max.z:i.airBounds.min.z));
   visible(r,i,points);
   // Both tripods (beach, paddling out) stay put and zoom; they do not rise with the air.
-  if(value==='jetski'||value==='beach-follow'||value==='paddle-out')assert.deepEqual(r.position,original);
+  // The jetskis stay on the water too (the shoulder jetski joined them, Oct 2026).
+  if(filmsFromWater(value)||value==='beach-follow'||value==='paddle-out')assert.deepEqual(r.position,original);
   else if(value==='shore-drone')assert(r.position.y<4,'stays low over the shoreline; zooms instead');
   else assert(r.position.y>i.rider.y);
  }
@@ -170,4 +171,23 @@ test('the surfer POV is offered with the views, without joining the framed third
  assert.ok(!GAME_CAMERA_PRESETS.some(p=>(p.value as string)===POV_CAMERA));
  assert.ok(isPlayerCameraView(POV_CAMERA)&&GAME_CAMERA_PRESETS.every(p=>isPlayerCameraView(p.value)));
  assert.ok(!isPlayerCameraView('surf')&&!isPlayerCameraView('overview'));
+});
+
+test('the shoulder jetski rides up the shoulder ahead and swings shoreward, so the beach fills the background',()=>{
+ for(const h of [-1,1])for(const aspect of [.55,16/9]){
+  const i:GameCameraInput={...input(h,aspect),shoulderFace:new Vector3(56,2,54)},shoulder=new GameCameraRig(),jetski=new GameCameraRig();
+  shoulder.update('shoulder-jetski',i,0);jetski.update('jetski',i,0);
+  assert(shoulder.position.x*h>i.rider.x+10,'ahead, down the line');
+  assert(Math.abs(shoulder.position.y-(i.shoulderFace!.y+SHOULDER_JETSKI.eye))<.1,'eye height above the shoulder\'s face');
+  assert(shoulder.position.y>jetski.position.y+1,'up on the shoulder, above the jetski on the flats');
+  const look=(r:GameCameraRig)=>r.target.clone().sub(r.position).normalize().z;
+  assert(look(shoulder)>look(jetski)+.1,'looks further toward the shore');
+  // The surfer to the sea side of frame, well inside it; shoreward of him is toward the middle.
+  const c=new PerspectiveCamera(shoulder.fov,aspect,.1,10000);c.position.copy(shoulder.position);c.lookAt(shoulder.target);c.updateMatrixWorld();
+  const at=(p:Vector3)=>p.clone().setX(p.x*h).project(c);
+  const rider=at(i.rider),inshore=at(i.rider.clone().add(new Vector3(0,0,3)));
+  assert(Math.abs(rider.x)>.25&&Math.abs(rider.x)<.6,String(rider.x));
+  assert(Math.abs(inshore.x)<Math.abs(rider.x),'the beach side is the open side');
+ }
+ assert(filmsFromWater('shoulder-jetski')&&filmsFromWater('jetski')&&!filmsFromWater('follow-close'));
 });
