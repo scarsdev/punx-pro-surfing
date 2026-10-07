@@ -43,7 +43,7 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  let refreshTrickBlur=()=>{};
  if(trickBlurControl){
   const control=document.createElement('button');control.id='pause-trick-blur';control.type='button';
-  control.title='Motion blur on the rider and board through airs, flips, spins and lip moves. Your choice is remembered.';
+  control.title='Motion blur on the rider and board: full through flips, a touch through other airs and lip moves. Your choice is remembered.';
   const refresh=refreshTrickBlur=()=>{const enabled=trickBlurControl.get();control.textContent=`TRICK BLUR: ${enabled?'ON':'OFF'} · CHANGE`;control.setAttribute('aria-pressed',String(enabled));control.setAttribute('aria-label',`Trick motion blur ${enabled?'on':'off'}. Change.`);};
   control.onclick=()=>{trickBlurControl.set(!trickBlurControl.get());refresh();};root.querySelector('nav')!.append(control);refresh();
  }

@@ -1,12 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {TRICK_BLUR,TRICK_BLUR_STORAGE,advanceTrickBlur,readTrickBlur,saveTrickBlur,trickBlurCut,trickBlurTarget,trickBlurTile} from './trick-motion-blur';
+import {AIR_TRICKS,type AirTrickId} from './surf-air-tricks';
+import {TRICK_BLUR,TRICK_BLUR_FLIPS,TRICK_BLUR_STORAGE,advanceTrickBlur,readTrickBlur,saveTrickBlur,trickBlurCut,trickBlurTarget,trickBlurTile} from './trick-motion-blur';
 
-test('blur only through tricks: in the air or a lip move',()=>{
- assert.equal(trickBlurTarget({airborne:true,lipMove:false}),1);
- assert.equal(trickBlurTarget({airborne:false,lipMove:true}),1);
- assert.equal(trickBlurTarget({airborne:false,lipMove:false}),0,'ordinary riding stays sharp');
+test('full blur while a flip turns over; a quarter through other airs and lip moves; none riding',()=>{
+ // The player's split (Oct 2026): the flips need the help, the rest only a touch.
+ const air={airborne:true,lipMove:false};
+ for(const id of ['backflip','rodeo','mctwist','miller-flip','kickflip-indy','varial-sexchange'] as AirTrickId[]){
+  assert.equal(trickBlurTarget({...air,trick:{id,phase:'executing'}}),1,id);
+  assert.equal(trickBlurTarget({...air,trick:{id,phase:'recovering'}}),1,id);
+  assert.equal(trickBlurTarget({...air,trick:{id,phase:'caught'}}),TRICK_BLUR.others,`${id} caught: back to a touch`);
+ }
+ for(const id of ['alley-oop','sean-penn','madonna','varial','shoveit','christ','superman','judo'] as AirTrickId[])
+  assert.equal(trickBlurTarget({...air,trick:{id,phase:'executing'}}),TRICK_BLUR.others,id);
+ assert.equal(trickBlurTarget({...air,trick:{id:null,phase:'idle'}}),TRICK_BLUR.others,'a straight air');
+ assert.equal(trickBlurTarget({airborne:false,lipMove:true}),TRICK_BLUR.others,'a lip move');
+ assert.equal(trickBlurTarget({airborne:false,lipMove:false,trick:{id:'backflip',phase:'executing'}}),0,'riding: none');
+ assert.equal(TRICK_BLUR.others,.25);
+ for(const id of TRICK_BLUR_FLIPS)assert.ok(id in AIR_TRICKS);
+});
+
+test('35% lighter than the whole frame\'s motion',()=>{
+ assert.equal(TRICK_BLUR.shutter,.65);
 });
 
 test('the fade is time based: quick in at the start of a trick, gentler out, frozen while paused',()=>{

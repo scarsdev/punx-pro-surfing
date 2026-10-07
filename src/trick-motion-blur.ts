@@ -1,9 +1,12 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+import type {AirTrickId,AirTrickState} from './surf-air-tricks';
 
-/** Motion blur on the rider and board through tricks (airs, flips, spins and
- * the lip moves): a fast flip reads as a camera sees it, a blurred sweep,
- * rather than a few crisp poses a frame apart. Only the rider and board blur;
+/** Motion blur on the rider and board through tricks: a fast flip reads as a
+ * camera sees it, a blurred sweep, rather than a few crisp poses a frame apart.
+ * The flips have it fully, where the animation most needs the help; the other
+ * airs (spins, grabs, signature poses, straight airs) and the lip moves have a
+ * touch of it (the player's split, Oct 2026). Only the rider and board blur;
  * the wave, sky and spray stay as they are.
  *
  * A velocity buffer of the rider alone (each vertex where it is now against
@@ -14,7 +17,9 @@ import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
  * aware gather that smears the rider over the background and lets the
  * background show through his own blur. */
 export const TRICK_BLUR={
- /** Share of each frame's motion the blur spans (1: all of it, so the gaps between frames close up). */shutter:1,
+ /** Share of each frame's motion the blur spans (1: all of it, so the gaps
+  * between frames close up). The player had it 35% lighter than that. */shutter:.65,
+ /** The other airs and the lip moves: this share of the flips' blur. */others:.25,
  /** Longest blur radius as a share of the screen's height (also the tile size). */maxRadius:1/30,
  /** Gather taps per pixel: about one per this many pixels of blur, within these (odd: the middle one is the pixel itself). */samplesPerPixel:1.5,samples:[9,31] as readonly [number,number],
  /** Depth (m) over which "in front of" fades to "behind" in the gather. */softDepth:.12,
@@ -34,8 +39,17 @@ export function readTrickBlur(storage:Store,query:URLSearchParams){
 export function saveTrickBlur(storage:Store,enabled:boolean){
  try{storage?.setItem(TRICK_BLUR_STORAGE,enabled?'on':'off');}catch{/* Storage is optional. */}
 }
-/** 1 while the rider is in the air or through a lip move, else 0. */
-export function trickBlurTarget(state:{airborne:boolean;lipMove:boolean}){return state.airborne||state.lipMove?1:0;}
+/** The flips: the inverting ones (backflip, rodeo, McTwist, Miller flip) and
+ * the board's (kickflip Indy, varial sexchange). Spins, grabs and signature
+ * poses are not blurred. */
+export const TRICK_BLUR_FLIPS:ReadonlySet<AirTrickId>=new Set<AirTrickId>(['backflip','rodeo','mctwist','miller-flip','kickflip-indy','varial-sexchange']);
+/** Blur strength: 1 while a flip turns over in the air; a touch (TRICK_BLUR.others)
+ * through any other air or a lip move; else none. */
+export function trickBlurTarget(state:{trick?:Pick<AirTrickState,'id'|'phase'>;airborne:boolean;lipMove:boolean}){
+ const t=state.trick;
+ if(state.airborne&&t?.id&&TRICK_BLUR_FLIPS.has(t.id)&&(t.phase==='executing'||t.phase==='recovering'||t.phase==='retry'))return 1;
+ return state.airborne||state.lipMove?TRICK_BLUR.others:0;
+}
 /** Time-based fade toward the target: quick in, gentler out; frozen while paused (dt 0). */
 export function advanceTrickBlur(current:number,target:number,dt:number){
  if(!(dt>0))return current;
@@ -170,7 +184,9 @@ export function createTrickMotionBlur(renderer:T.WebGLRenderer,camera:T.Perspect
  const meshes=new WeakMap<T.Object3D,MeshTrack>(),skeletons=new WeakMap<T.Skeleton,SkeletonTrack>();
  const seen:T.Mesh[]=[],hidden:T.Object3D[]=[],swapped:T.Mesh[]=[],originals:(T.Material|T.Material[])[]=[];
  const camPosition=new T.Vector3(),camForward=new T.Vector3(),lastPosition=new T.Vector3(),lastForward=new T.Vector3(),viewProjection=new T.Matrix4();
- let frame=0,cameraFrame=-1,enabled=true,disposed=false,active=false;
+ let frame=0,cameraFrame=-1,enabled=true,disposed=false,active=false,shown=-1;
+ /** The blur's strength on the canvas (data-trick-blur), for diagnostics; written only when it changes. */
+ const show=(value:number)=>{const v=Math.round(value*100);if(v!==shown){shown=v;renderer.domElement.dataset.trickBlur=String(v/100);}};
  const collect=(object:T.Object3D)=>{
   const o=object as T.Mesh&T.Points&T.Line&T.Sprite;
   if(o.isMesh)seen.push(o);else if(o.isPoints||o.isLine||o.isSprite)hidden.push(o);
@@ -248,9 +264,10 @@ export function createTrickMotionBlur(renderer:T.WebGLRenderer,camera:T.Perspect
   /** Draw the frame (`draw` renders into the current target); blur the rider by `strength` (0-1). */
   render(draw:()=>void,strength:number,depthOverride?:()=>T.DepthTexture|undefined){
    frame++;
-   if(disposed||!enabled){active=false;draw();return;}
+   if(disposed||!enabled){active=false;show(0);draw();return;}
    gatherSubjects();
-   if(!(strength>0)){active=false;draw();record();return;}
+   if(!(strength>0)){active=false;show(0);draw();record();return;}
+   show(Math.min(1,strength));
    const t=ensureTargets(),outer=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
    const autoClear=renderer.autoClear,alpha=renderer.getClearAlpha();renderer.getClearColor(clear);
    try{
