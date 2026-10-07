@@ -1,7 +1,11 @@
 import type {HighlightKind,SessionReplayFrame} from './session-replay';
 import {replayFrameBytes} from './session-replay';
-export type ReplayCameraMode='drone'|'water'|'jetski'|'free';
-export interface ReplayCameraOptions {mode:ReplayCameraMode;fov:number;shake:number;yaw:number;pitch:number;distance:number;pan:[number,number,number]}
+export type ReplayCameraMode='drone'|'water'|'jetski'|'free'|'fly';
+/** The fly camera's shot (the player, Oct 2026: fly around in the replays for promo angles): where it stands and
+ * looks (world x, y, z, yaw, pitch), the move recorded as it flew (flat keys of clip time, x, y, z, yaw, pitch),
+ * and whether it keeps the rider in the middle of the frame wherever it is. */
+export interface ReplayFlyCamera {pose:[number,number,number,number,number];path?:number[];track:boolean}
+export interface ReplayCameraOptions {mode:ReplayCameraMode;fov:number;shake:number;yaw:number;pitch:number;distance:number;pan:[number,number,number];fly?:ReplayFlyCamera}
 export const DEFAULT_REPLAY_CAMERA:ReplayCameraOptions={mode:'jetski',fov:48,shake:0,yaw:.55,pitch:.25,distance:10,pan:[0,0,0]};
 export interface StoredClip {id:string;created:number;label:string;kind:HighlightKind;frames:SessionReplayFrame[];in:number;out:number;thumbnail?:string;bytes:number}
 export interface EditShot {id:string;clipId:string;in:number;out:number;speed:number;camera:ReplayCameraOptions}
@@ -15,7 +19,10 @@ export function normalizeShot(shot:EditShot,clip:StoredClip):EditShot {
  const start=clamp(Number.isFinite(shot.in)?shot.in:first,first,Math.max(first,last-.1));
  const end=clamp(Number.isFinite(shot.out)?shot.out:last,Math.min(last,start+.1),last);
  const c=shot.camera??DEFAULT_REPLAY_CAMERA;
- return {...shot,clipId:clip.id,in:start,out:end,speed:clamp(Number.isFinite(shot.speed)?shot.speed:1,.25,2),camera:{...DEFAULT_REPLAY_CAMERA,...c,fov:clamp(c.fov||48,22,95),shake:clamp(c.shake||0,0,1),pan:[...(c.pan??[0,0,0])]}};
+ const fly=c.fly&&c.fly.pose?.length===5&&c.fly.pose.every(Number.isFinite)?{pose:[...c.fly.pose] as ReplayFlyCamera['pose'],track:!!c.fly.track,
+  ...(c.fly.path&&c.fly.path.length>=12&&c.fly.path.length%6===0&&c.fly.path.every(Number.isFinite)?{path:[...c.fly.path]}:{})}:undefined;
+ return {...shot,clipId:clip.id,in:start,out:end,speed:clamp(Number.isFinite(shot.speed)?shot.speed:1,.25,2),camera:{...DEFAULT_REPLAY_CAMERA,...c,fov:clamp(c.fov||48,22,95),shake:clamp(c.shake||0,0,1),pan:[...(c.pan??[0,0,0])],fly,
+  ...(c.mode==='fly'&&!fly?{mode:DEFAULT_REPLAY_CAMERA.mode}:{})}};
 }
 export function shotDuration(shot:EditShot){return Math.max(0,shot.out-shot.in)/shot.speed;}
 export function projectDuration(project:EditProject){return project.shots.reduce((n,s)=>n+shotDuration(s),0);}

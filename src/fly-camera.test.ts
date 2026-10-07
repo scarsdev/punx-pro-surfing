@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {FLY,flyLook,stepFly,stick,type FlyInput,type FlyPose} from './fly-camera';
+import {FLY,createFlyControls,flyLook,stepFly,stick,type FlyInput,type FlyPose} from './fly-camera';
 
 const still:FlyInput={forward:0,right:0,up:0,yaw:0,pitch:0,boost:1};
 const pose=(yaw=0,pitch=0):FlyPose=>({position:new THREE.Vector3(0,10,0),velocity:new THREE.Vector3(),yaw,pitch});
@@ -45,4 +45,22 @@ test('turning: yaw all the way round, pitch held short of straight up or down; n
 test('stick deadzone: nothing near centre, still full at full throw',()=>{
  assert.equal(stick(.1),0);assert.equal(stick(-.14),0);assert.equal(stick(1),1);assert.equal(stick(-1),-1);
  assert.ok(stick(.5)>0&&stick(.5)<.5);
+});
+
+// The same controls fly the replay studio's camera (replay-studio.ts).
+test('fly controls: keys and the pad fly it, a drag turns it, the wheel sets the speed, held buttons wait',()=>{
+ const controls=createFlyControls(),p=pose(0,0);
+ assert.equal(controls.keydown('KeyW'),true);assert.equal(controls.keydown('KeyR'),false,'not a fly key');
+ for(let i=0;i<120;i++)controls.fly(p,1/60);controls.keyup('KeyW');
+ assert.ok(p.position.z< -FLY.speed*1.2,'W flew it forward (-z at yaw 0)');
+ controls.drag(100,0);const turned=controls.fly(p,1/60);assert.ok(Math.abs(p.yaw+100*FLY.drag)<1e-9);assert.equal(turned.asked,true);
+ assert.equal(controls.fly(p,1/60).asked,false,'nothing asked once let go');
+ const wheel=createFlyControls();for(let i=0;i<40;i++)wheel.wheel(-1);assert.equal(wheel.speed,FLY.speeds[1]);for(let i=0;i<80;i++)wheel.wheel(1);assert.equal(wheel.speed,FLY.speeds[0]);
+ // Tracking (look off): turning is left to the caller.
+ const q=pose(.4,.1);controls.drag(50,50);controls.fly(q,1/60,undefined,false);assert.equal(q.yaw,.4);assert.equal(q.pitch,.1);
+ // A pad: left stick flies; a button held from the menu counts only once it is let go, then once a press.
+ const pad=(buttons:Record<number,number>={},axes=[0,0,0,0])=>({axes,buttons:Array.from({length:17},(_,i)=>({pressed:!!buttons[i],value:buttons[i]??0}))});
+ const held=createFlyControls();held.hold(pad({1:1}));
+ assert.equal(held.pressed(pad({1:1}),1),false);assert.equal(held.pressed(pad(),1),false);assert.equal(held.pressed(pad({1:1}),1),true);assert.equal(held.pressed(pad({1:1}),1),false);
+ const r=pose();for(let i=0;i<60;i++)held.fly(r,1/60,pad({7:1},[0,-1,0,0]));assert.ok(r.position.z<-5&&r.position.y>11,'stick forward and R2 up');
 });

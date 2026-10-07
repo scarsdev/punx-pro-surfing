@@ -17,3 +17,19 @@ body.replay-studio-active>#app>:not(#viewport),body.replay-studio-active>:not(#a
 #replay-studio [data-role=download]{color:var(--studio-ink);background:var(--studio-paper);padding:8px 12px;font-weight:800;text-decoration:none;white-space:nowrap}#replay-studio [data-role=download][hidden]{display:none}
 
 .studio-sponsor{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 12px;color:#ffeaa8;background:#112f3bd9;font-size:12px}.studio-sponsor output{max-width:75ch}.studio-sponsor button{white-space:nowrap}
+/* The fly camera (replay-studio.ts): its controls, the recording light and the clean frame for capture. */
+#replay-studio .studio-fly{display:flex;flex-direction:column;gap:7px;padding:9px;border:1px solid #9de2de40;background:#0a2f3a8c}
+#replay-studio .studio-fly[hidden]{display:none}
+#replay-studio .studio-inspector .studio-check{justify-content:flex-start;align-items:center;gap:8px;cursor:pointer}
+#replay-studio .studio-inspector .studio-check input{width:auto;margin:0}
+#replay-studio .studio-record{border-color:var(--studio-coral);color:#ffd2c9}
+#replay-studio[data-recording="true"] .studio-record{background:var(--studio-coral);color:var(--studio-ink)}
+#replay-studio [data-role="fly-status"]{margin:0;font-size:10px;color:#a9c9c4;font-variant-numeric:tabular-nums}
+#replay-studio[data-recording="true"] .studio-view-label span:first-child{color:#ff8f7a}
+#replay-studio[data-fly="true"] .studio-view{cursor:crosshair}
+#replay-studio .studio-clean-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:8px 14px;border-radius:999px;background:#02111ac0;font-size:10px;font-weight:900;letter-spacing:.1em;pointer-events:none}
+#replay-studio .studio-clean-hint[hidden]{display:none}
+/* Clean frame: only the replay (the panels, labels and tips hide; H, Circle or Esc brings them back). */
+#replay-studio[data-clean="true"] .studio-header,#replay-studio[data-clean="true"] .studio-library,#replay-studio[data-clean="true"] .studio-inspector,#replay-studio[data-clean="true"] .studio-editor,
+#replay-studio[data-clean="true"] .studio-view-label,#replay-studio[data-clean="true"] .studio-camera-tip,#replay-studio[data-clean="true"] .studio-crosshair{visibility:hidden}
+#replay-studio[data-clean="true"] .studio-view{position:fixed;inset:0;z-index:1}
