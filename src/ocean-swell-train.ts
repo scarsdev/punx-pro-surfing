@@ -84,6 +84,10 @@ export function nextSetWaveEta(f:SwellTrainFrame,startZ:number,s:WaveSettings){
  * inside, or a wipeout before or just after standing. Like a real session,
  * the next wave in the set is the second chance. */
 export const TAKEOFF_GRACE_SECONDS=3;
+/** Seconds a blown takeoff holds still, its reason on screen, before the next
+ * wave of the set (the player, Oct 2026: an instant cut read as the wave
+ * resetting for no reason). A wipeout plays out first. */
+export const STUFFED_TAKEOFF_HOLD=1.5;
 export function takeoffStuffed(phase:'paddling'|'popup'|'riding'|'missed'|undefined,reason:string,ridingFor:number){
  if(!reason||!phase)return false;
  return phase!=='riding'||ridingFor<TAKEOFF_GRACE_SECONDS;

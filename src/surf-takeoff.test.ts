@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
@@ -173,6 +173,9 @@ test('Pipeline: a pop mid-face makes the drop; too early or too late is pitched 
  const made=go('pipeline',.42);assert.equal(made.m.reason,'');assert.equal(made.m.takeoff!.phase,'riding');
  const early=go('pipeline');assert.match(early.m.reason,/too early/);
  const late=go('pipeline',.05);assert.match(late.m.reason,/too late/);
+ // He takes off either way: a mistimed drop plays out as a wipeout, never a calm reset
+ // (the player, Oct 2026: the wave seemed to reset whenever they stood up).
+ for(const f of [early,late]){assert.equal(f.m.takeoff!.wipedOut,true);assert.equal(calmTakeoffMiss(f.m.takeoff),false);}
  // Elsewhere the same early pop still rides.
  assert.equal(go('cloudbreak').m.reason,'');
 });
@@ -185,6 +188,7 @@ test('Waimea draws a waiting shortboard up the face and over the falls; a gun pa
  const short=wait('shortboard'),gun=wait('gun');
  assert.ok(short.suck>gun.suck*2,'the face pulls hardest on a short board');
  assert.match(short.f.m.reason,/over the falls/,'a shortboard that never pops is sucked over');
+ assert.equal(calmTakeoffMiss(short.f.m.takeoff),false,'and that is a wipeout, played out');
  assert.doesNotMatch(gun.f.m.reason,/over the falls/,'a gun paddles through the suck');
  // A shortboard that pops mid-face before the suck wins still makes the drop.
  const f=fixture('waimea',1);let popped=false;
@@ -194,4 +198,27 @@ test('Waimea draws a waiting shortboard up the face and over the falls; a gun pa
   stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/120;
  }
  assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');
+});
+
+test('a heavy drop reads out its timing: wait while low on the face, pop in the band, too late past it',()=>{
+ const band=HEAVY_TAKEOFF.waimea!.band;
+ assert.match(heavyTakeoffCue(.95,band),/^Wait/);
+ assert.match(heavyTakeoffCue((band[0]+band[1])/2,band),/^POP NOW/);
+ assert.match(heavyTakeoffCue(band[0]*.5,band),/^Too late/);
+ // Paddling into Waimea, the first catchable moment says wait, not "catch the peak".
+ const f=fixture('waimea',1);let first='';
+ for(let i=0;i<120*20&&!f.m.reason&&!first;i++){
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop:false});f.time+=1/120;
+  const e=f.m.takeoff!,local=paddleLocalWaveState(f.m.x,e.worldZ!,f.time,f.s);
+  if(local.catchable&&e.speed>=2.3&&/^(Wait|POP NOW|Too late)/.test(e.message))first=e.message;
+ }
+ assert.match(first,/^Wait/);
+});
+
+test('only a wave that simply passed is a calm retry; a takeoff wipeout plays out',()=>{
+ const e=createPaddleEntry();e.phase='missed';
+ assert.equal(calmTakeoffMiss(e),true,'the wave passed');
+ e.wipedOut=true;assert.equal(calmTakeoffMiss(e),false);
+ assert.equal(calmTakeoffMiss(undefined),false);
+ e.phase='riding';e.wipedOut=false;assert.equal(calmTakeoffMiss(e),false);
 });

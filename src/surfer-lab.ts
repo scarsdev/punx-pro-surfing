@@ -1,5 +1,5 @@
 import {ensurePovClip,povClipRadius,POV_CLIP_RADIUS} from './pov-body-clip';
-import {TAKEOFF_DURATION,takeoffApexGap} from './surf-takeoff';
+import {TAKEOFF_DURATION,takeoffApexGap,calmTakeoffMiss} from './surf-takeoff';
 import {travellingBoardForward} from './surf-travelling-line';
 import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
 import {createTailStallPose} from './surf-tail-stall-pose';
@@ -244,7 +244,7 @@ export function createSurferLab(nativeModelUrl?:string){
   airTrickPose?.restore();
   airGrab?.restore();railGrab?.restore();superAirBody?.restore();takeoffPose?.restore();bottomTurnPose?.restore();secondaryPose?.restore();backsideTurn?.restore();drivePose?.restore();
   const dynamic=motion&&isDynamic(motion)?motion:undefined;
-  const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
+  const calmEntryMiss=calmTakeoffMiss(motion?.takeoff);
   // A tail blast is an over-committed power carve, not the balanced flair:
   // the body stays in the loaded carve instead of the perched flair pose.
   const blast=!!dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode);
@@ -573,7 +573,7 @@ export function createSurferLab(nativeModelUrl?:string){
    const course=motion?.course??heading;clothFlow.set(effectWind[0]-clothSpeed*Math.cos(course),0,effectWind[1]-clothSpeed*Math.sin(course));
    if(motion&&isDynamic(motion)&&isAirborne(motion.aerial))clothFlow.set(effectWind[0]-motion.aerial.velocity[0],-motion.aerial.velocity[1],effectWind[1]-motion.aerial.velocity[2]);
    clothSpeed=clothFlow.length();
-   const calmEntryMiss=!!motion?.takeoff&&motion.takeoff.phase==='missed'&&!motion.takeoff.message.startsWith('Caught inside');
+   const calmEntryMiss=calmTakeoffMiss(motion?.takeoff);
    const failed=motion&&(!!motion.reason&&!calmEntryMiss||(isDynamic(motion)&&motion.aerial.phase==='wipeout'));
    if(failed&&visual==='authored'&&v4&&!wipeout.active){
     wipeout.start(boardGroup.position,boardGroup.quaternion,motion.speed,motion.lean||1,s,motion.reason||(isDynamic(motion)?motion.aerial.failure:''));wipeoutJoints?.reset();wipeoutAge=motion.age;

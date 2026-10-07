@@ -38,7 +38,7 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -165,7 +165,7 @@ import {AIR_PUNCH_DEGREES,airHaze,airPunch,createCameraLift} from './air-drama';
 import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 import {setRidePace} from './ride-pace';
 import {cameraShake} from './camera-shake';
-import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame} from './ocean-swell-train';
+import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame,STUFFED_TAKEOFF_HOLD} from './ocean-swell-train';
 import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
@@ -2828,6 +2828,7 @@ document.getElementById('rate')!.addEventListener('change',e=>{rate=Number((e.ta
 /** Blew the takeoff: under a quick fade the surfer is back at the paddle-in
  * spot, while the next line of the set, still out the back, becomes the wave
  * to catch. It arrives one set period after the last, like a real session. */
+let stuffedRide:SurfMotion|undefined,stuffedHold=0;
 function startNextSetWave(f:SwellTrainFrame){
  const lineZ=f.crestZ-f.spacing;
  clearRideKeys();startFreeSurfRide();
@@ -3001,8 +3002,12 @@ function frame(now:number){
  if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active){
   updateSeaSurface(true);
   // Blew the takeoff in free surf: the next wave of the set is the second
-  // chance, arriving when the next swell line reaches the lineup.
-  if(isFreeSurf&&!competitionActive&&lastSwellFrame&&takeoffStuffed(surfMotion.takeoff?.phase,surfMotion.reason,surfMotion.age-ridingSince))startNextSetWave(lastSwellFrame);
+  // chance, arriving when the next swell line reaches the lineup. Held a
+  // moment first so the reason reads.
+  if(isFreeSurf&&!competitionActive&&lastSwellFrame&&takeoffStuffed(surfMotion.takeoff?.phase,surfMotion.reason,surfMotion.age-ridingSince)){
+   if(stuffedRide!==surfMotion){stuffedRide=surfMotion;stuffedHold=0;}
+   stuffedHold+=impactDt;if(stuffedHold>=STUFFED_TAKEOFF_HOLD)startNextSetWave(lastSwellFrame);
+  }
  }
  if(!paused&&!heatVersus.active&&!playerSelect.active){
   const heatTakeoffPhase=surfMotion?.takeoff?.phase;
@@ -3017,7 +3022,7 @@ function frame(now:number){
   // A wave that simply passes the stationary rider is a calm retry state. It
   // must not enter the authored ragdoll timeline, which is reserved for a
   // caught-inside impact and real riding/aerial failures.
-  const calmEntryMiss=!!surfMotion?.takeoff&&surfMotion.takeoff.phase==='missed'&&!surfMotion.takeoff.message.startsWith('Caught inside');
+  const calmEntryMiss=calmTakeoffMiss(surfMotion?.takeoff);
   const animateFailure=surferLab.visual==='authored'&&surferLab.animationReady&&!calmEntryMiss;
   if(surfMotion?.reason&&animateFailure&&!surferLab.wipeout.finished)surfMotion.age+=advance;
   if(surfMotion&&surferLab.visual==='authored')time=surfStartTime+surfMotion.age;else time+=advance;
