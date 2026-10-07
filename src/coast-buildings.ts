@@ -224,7 +224,7 @@ function railMaterial(){
 }
 
 export function buildHouses(houses:HouseSpec[],tex:Tex,style:HouseStyle,geometries:THREE.BufferGeometry[],materials:THREE.Material[]){
- const group=new THREE.Group();group.name='Houses (OSM footprints)';
+ const group=new THREE.Group();group.name='Houses (OSM footprints)';group.userData.dryLand=true; // (no spray reaches it: left out of the soft-particle depth pass)
  if(!houses.length)return group;
  const box=new THREE.BoxGeometry(1,1,1).translate(0,.5,0),roofG=gableRoof(),post=new THREE.CylinderGeometry(.5,.5,1,6).translate(0,.5,0);geometries.push(box,roofG,post);
  // Standing-seam metal and solar panels on some shingle roofs; thatch and corrugated iron stay as they are.

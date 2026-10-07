@@ -139,7 +139,7 @@ export function createImpostors(haze:HazeUniforms){
   /** Instanced cards for a kind's plants (positions in the parent's space), in strips along the
    * shore with their own bounds, so the strips out of view are left out (coast-tiles.ts). */
   mesh(k:Kind,plants:ImpostorPlant[],name:string){
-   const group=new THREE.Group();group.name=name;
+   const group=new THREE.Group();group.name=name;group.userData.dryLand=true;
    for(const ids of strips(plants.map(p=>p.x))){
     const g=new THREE.InstancedBufferGeometry();g.index=quad.index;g.setAttribute('position',quad.attributes.position);
     const a=new Float32Array(ids.length*4),b=new Float32Array(ids.length*4);

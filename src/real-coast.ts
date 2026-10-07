@@ -719,14 +719,14 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,fog:false,envMapIntensity:.4});materials.push(material);
    const farHaze={hazeColor:far.hazeTint?farHazeColor:haze.hazeColor,hazeDensity:{value:style==='toon'?far.haze*.5:far.haze}};
    addHaze(material,farHaze,`far-island-canopy-${id}`,style==='toon'?undefined:farIslandCanopy);
-   const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;root.add(island3d);
+   const island3d=new THREE.Mesh(geometry,material);island3d.name=`Distant ${far.name} (open elevation data)`;island3d.frustumCulled=false;island3d.userData.dryLand=true;root.add(island3d);
    if(island.built){
     const towns=farIslandBuildings(island.meta,island.heights,island.built,presence,[data.meta.xPeak,0]);
     for(const mesh of towns.children as THREE.InstancedMesh[]){
      const material=mesh.material as THREE.MeshStandardMaterial,block=/hotels/.test(mesh.name);geometries.push(mesh.geometry);materials.push(material);
      addHaze(material,farHaze,`far-island-towns-${block?'blocks':'houses'}-${id}`,shader=>farIslandTownShader(shader,block));
     }
-    root.add(towns);
+    towns.userData.dryLand=true;root.add(towns);
    }
    const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
@@ -744,7 +744,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});material.userData.foliage=foliageFromBounds(geometry,{density:2.4});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
-   const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;
+   const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;mesh.userData.dryLand=true;
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
    root.add(mesh);
   }
@@ -761,7 +761,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    {const n=crown.attributes.normal;for(let i=0;i<n.count;i++){const v=new THREE.Vector3(cp.getX(i),cp.getY(i)+1.4,cp.getZ(i)).normalize();n.setXYZ(i,v.x,v.y,v.z);}}
    geometries.push(crown);
    const material=style==='toon'?arcadeToon({},'jungle'):new THREE.MeshStandardMaterial({roughness:.95});materials.push(material);if(material instanceof THREE.MeshStandardMaterial)addHaze(material,haze,'real-coast-jungle-v1');
-   const mesh=new THREE.InstancedMesh(crown,material,jungle.length);mesh.name='Real coastline rainforest canopy';mesh.frustumCulled=false;
+   const mesh=new THREE.InstancedMesh(crown,material,jungle.length);mesh.name='Real coastline rainforest canopy';mesh.frustumCulled=false;mesh.userData.dryLand=true;
    jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,style==='toon'?c.setHex(p.color).offsetHSL(0,.35,.12):c.setHex(p.color));});
    root.add(mesh);
   }
@@ -772,7 +772,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }else if(forest.length){
    const geometry=lightPalmGeometry();geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,side:THREE.DoubleSide});material.userData.foliage=foliageFromBounds(geometry,{density:2,trans:.45,crownBottom:.75});materials.push(material);addHaze(material,haze,'real-coast-palm-forest-v1');
-   const mesh=new THREE.InstancedMesh(geometry,material,forest.length);mesh.name='Real coastline palm forest';mesh.frustumCulled=false;
+   const mesh=new THREE.InstancedMesh(geometry,material,forest.length);mesh.name='Real coastline palm forest';mesh.frustumCulled=false;mesh.userData.dryLand=true;
    forest.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h,p.h,p.h));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setScalar(p.tint));});
    root.add(mesh);
   }
@@ -782,7 +782,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    for(let k=0;k<7;k++){const y=.22+k*.11,r=.2*(1-k/8);parts.push(new THREE.ConeGeometry(r,.12,7,1,true).translate(0,y,0));}
    const geometry=mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g))!;parts.forEach(g=>g.dispose());geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({color:0x2c4a2a,roughness:.9,side:THREE.DoubleSide});materials.push(material);addHaze(material,haze,'real-coast-pines-v1');
-   const mesh=new THREE.InstancedMesh(geometry,material,pines.length);mesh.name='Real coastline Norfolk pines';mesh.frustumCulled=false;
+   const mesh=new THREE.InstancedMesh(geometry,material,pines.length);mesh.name='Real coastline Norfolk pines';mesh.frustumCulled=false;mesh.userData.dryLand=true;
    pines.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.scale,p.scale,p.scale));mesh.setMatrixAt(i,m);});
    root.add(mesh);
   }
@@ -792,7 +792,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    leafMaterial.userData.foliage=foliageFromBounds(palm.fronds,{density:2,trans:.45,crownBottom:.6});
    addHaze(trunkMaterial,haze,'real-coast-palm-trunk-v1');addHaze(leafMaterial,haze,'real-coast-palm-leaf-v1');
    for(const [geometry,material] of [[palm.trunk,trunkMaterial],[palm.fronds,leafMaterial],[palm.coconuts,trunkMaterial]] as const){
-    const mesh=new THREE.InstancedMesh(geometry,material,palms.length);mesh.name='Real coastline palms';mesh.frustumCulled=false;
+    const mesh=new THREE.InstancedMesh(geometry,material,palms.length);mesh.name='Real coastline palms';mesh.frustumCulled=false;mesh.userData.dryLand=true;
     palms.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.scale,p.scale,p.scale));mesh.setMatrixAt(i,m);});
     root.add(mesh);
    }
@@ -820,7 +820,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
       if(rtN.y>.3&&vColor.r<.58)diffuseColor.rgb*=vec3(.75,.55,.5)/max(vColor.r,.01)*.55; // terracotta and grey roofs
      `);
     });
-    const mesh=new THREE.InstancedMesh(geometry,material,list.length);mesh.name='Real coastline town';mesh.frustumCulled=false;
+    const mesh=new THREE.InstancedMesh(geometry,material,list.length);mesh.name='Real coastline town';mesh.frustumCulled=false;mesh.userData.dryLand=true;
     list.forEach((b,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),-b.rot);m.compose(new THREE.Vector3(b.x,b.y,b.z),q,new THREE.Vector3(b.w,b.h,b.d));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(b.color));});
     root.add(mesh);
    }

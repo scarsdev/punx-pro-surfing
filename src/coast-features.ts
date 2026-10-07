@@ -417,7 +417,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
     const mats=new Float32Array(sub.length*16),cols=new Float32Array(sub.length*3);
     sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const w=wideOf(p);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*w,p.h,p.h*w)).toArray(mats,i*16);
      plantTint(p.tint*2-1,col);if(s==='palm')col.setRGB(col.r*.82,col.g*.88,col.b*.74);col.toArray(cols,i*3);});
-    const mesh=new THREE.InstancedMesh(m.geometry,mat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;
+    const mesh=new THREE.InstancedMesh(m.geometry,mat,sub.length);mesh.name=`Plants (grown ${s})`;mesh.frustumCulled=false;mesh.userData.dryLand=true;
     mesh.instanceMatrix.array.set(mats);mesh.instanceColor=new THREE.InstancedBufferAttribute(cols.slice(),3);group.add(mesh);
     if(!cards)continue;
     mesh.name=`Plants (grown ${s}, shadow caster)`;mesh.visible=false;mesh.userData.shadowOnly=true;
@@ -426,9 +426,9 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
      const n=ids.length,ps=ids.map(i=>sub[i]),imp=ps.map(p=>({x:p.x,y:p.y,z:p.z,h:p.h,w:wideOf(p),rot:p.rot,tint:p.tint}));
      const bounds=plantsSphere(imp.map(p=>({...p,h:p.h*Math.max(1,p.w)})));
      const near=new THREE.InstancedMesh(m.geometry,mat,n);near.name=`Plants (grown ${s})`;near.count=0;near.visible=false;near.boundingSphere=bounds;
-     near.userData.untiled=true;near.userData.noCoastShadow=true;near.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+     near.userData.untiled=true;near.userData.noCoastShadow=true;near.userData.dryLand=true;near.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
      near.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage);
-     const far=cards.dynamic(k,n,`Plants (impostor ${s} ${v})`,bounds);far.mesh.userData.noCoastShadow=true;far.set(imp);
+     const far=cards.dynamic(k,n,`Plants (impostor ${s} ${v})`,bounds);far.mesh.userData.noCoastShadow=true;far.mesh.userData.dryLand=true;far.set(imp);
      // (A palm's fronds are fine lines a card loses soonest, so palms stay 3D further off.)
      const out=imp.map(p=>s==='palm'?THREE.MathUtils.clamp(14*p.h,60,260):THREE.MathUtils.clamp(10*p.h*Math.max(1,p.w),30,180));
      lods.push({ps,imp,mats:Float32Array.from(ids.flatMap(i=>Array.from(mats.subarray(i*16,i*16+16)))),cols:Float32Array.from(ids.flatMap(i=>Array.from(cols.subarray(i*3,i*3+3)))),
@@ -467,7 +467,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    for(let v=0;v<2;v++){
     const sub=nearList.filter((_,i)=>i%2===v);if(!sub.length)continue;const model=ez(es,v);
     for(const [g,m,label] of [[model.branches,model.bark,'bark'],[model.leaves,model.leaf,'leaves']] as const){
-     const mesh=new THREE.InstancedMesh(g,m,sub.length);mesh.name=`Trees (ez-tree ${es} ${label})`;mesh.frustumCulled=false;
+     const mesh=new THREE.InstancedMesh(g,m,sub.length);mesh.name=`Trees (ez-tree ${es} ${label})`;mesh.frustumCulled=false;mesh.userData.dryLand=true;
      sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=.85+.3*((p.tint*5)%1);mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*wide,p.h,p.h*wide));mesh.setMatrixAt(i,mtx);
       // The scan's own leaf colour, shifted per tree as Kelingking's plants are (the card tints are for the pale card atlas).
       if(label==='leaves')mesh.setColorAt(i,plantTint(p.tint*2-1,col).multiplyScalar(es==='ironwood'?.92:.95));});
@@ -486,7 +486,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(sp==='grass')break; // dune grass is only grown near; far off it is the terrain's paint
    const sub=list.filter((_,i)=>i%3===v);if(!sub.length)continue;
    const g=geomFor(sp,v);ctx.geometries.push(g);
-   const mesh=new THREE.InstancedMesh(g,fmatFor(sp,g),sub.length);mesh.name=`Plants: ${sp} ${v}`;mesh.frustumCulled=false;const cols=tints(sp);
+   const mesh=new THREE.InstancedMesh(g,fmatFor(sp,g),sub.length);mesh.name=`Plants: ${sp} ${v}`;mesh.frustumCulled=false;mesh.userData.dryLand=true;const cols=tints(sp);
    sub.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=sp==='palm'||sp==='ironwood'?1:sp==='shrub'||sp==='mound'?p.w*.6:p.w*.75;
     mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.h*wide,p.h,p.h*wide));mesh.setMatrixAt(i,mtx);
     mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.88+.24*((p.tint*7)%1)));});
@@ -499,7 +499,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   for(const [sp,list] of plants){
    const g=shape[sp]();ctx.geometries.push(g);
    const mat=material({vertexColors:true},'toon-plants-'+sp);
-   const mesh=new THREE.InstancedMesh(g,mat,list.length);mesh.name=`Plants: ${sp}`;mesh.frustumCulled=false;const cols=palette[sp]??[0x46d850];
+   const mesh=new THREE.InstancedMesh(g,mat,list.length);mesh.name=`Plants: ${sp}`;mesh.frustumCulled=false;mesh.userData.dryLand=true;const cols=palette[sp]??[0x46d850];
    list.forEach((p,i)=>{q.setFromAxisAngle(Y,p.rot);const wide=sp==='palm'||sp==='ironwood'?1:sp==='shrub'||sp==='mound'?p.w*.7:p.w*.8,hh=sp==='shrub'||sp==='mound'?p.h*1.2:p.h;
     mtx.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(hh*wide,hh,hh*wide));mesh.setMatrixAt(i,mtx);
     mesh.setColorAt(i,col.setHex(cols[Math.floor(p.tint*cols.length)%cols.length]).multiplyScalar(.92+.16*((p.tint*7)%1)));});

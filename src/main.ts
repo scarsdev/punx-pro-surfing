@@ -769,6 +769,7 @@ softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial,.4);
 softParticles.attach(mainWaveExterior.material,.4);
 softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWaves.whitewater.material,.6);
+softParticles.leaveOutDryLand(breakEnvironment.root);
 const diagnostics=document.createElement('details');
 diagnostics.innerHTML='<summary>Render diagnostics</summary><label><input id="soft-particles" type="checkbox" checked> Soft foam intersections</label><pre id="frame-profile">Collecting timings…</pre><small>CPU timings, not GPU time. Soft blending adds one depth pass. Recent 120 samples.</small>';
 document.querySelector('aside')!.append(diagnostics);
