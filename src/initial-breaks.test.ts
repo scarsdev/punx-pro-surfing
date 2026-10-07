@@ -39,7 +39,8 @@ for(const id of INITIAL_BREAK_IDS)test(`${id}: continuous finite profile, shared
 test('wave identity changes skill rhythm, not just the name',()=>{
  const get=(id:typeof INITIAL_BREAK_IDS[number],q:number)=>sampleBreak(createBreakProfile(id),q);
  assert.ok(get('skeleton-bay',.7).pace>get('lowers',.7).pace*1.4);
- assert.ok(get('g-land',.8).hollow>get('g-land',.08).hollow*2);
+ // G-Land (user, Oct 2026): freight-train barrels and super-slow stalls in turn (break-pacing.ts), not an outside wall then Speedies.
+ const gStall=Math.min(...Array.from({length:30},(_,i)=>get('g-land',.11+i*.002).pace));assert.ok(get('g-land',.05).hollow>.95&&get('g-land',.05).pace>gStall*2.2);
  // Pipeline's deep barrel; Waimea's whitewater stretch after its giant barrel (break-pacing.ts).
  assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.2).hollow>.95&&get('waimea',.5).hollow<.3);
  assert.ok(get('sunset',.75).hollow>get('sunset',.25).hollow*2);

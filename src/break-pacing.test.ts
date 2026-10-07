@@ -4,6 +4,7 @@ import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPo
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
+import {breakOpportunities} from './break-cues';
 const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
@@ -157,4 +158,21 @@ test('Nias: a regular-size paddle-in, a huge double-up wedge 20 m in, the heavie
   setBreakVariant(p,0);
  }
  for(const k of ['wedge','mush','doubleUp','speed'])assert.ok(kinds.has(k),`${k} comes up after the barrel`);
+});
+
+test('G-Land: freight-train barrels, fast and heavy, and super-slow stalls in turn, over and over, with double-up wedges thrown in',()=>{
+ const L=780,kinds=new Set<string>();let events=0;
+ for(let variant=0;variant<=30;variant++){
+  const p=createBreakProfile('g-land',1);setBreakVariant(p,variant);
+  // Down the wave every 2 m: the freight trains and the stalls in turn.
+  const runs:string[]=[];
+  for(let m=0;m<=L;m+=2){const s=sampleBreak(p,m/L),kind=s.hollow>.9&&(s.heavy??1)>1.5?'train':s.pace<.7&&s.hollow<.35?'stall':'';if(kind&&runs.at(-1)!==kind)runs.push(kind);}
+  assert.ok(runs[0]==='train'&&runs.filter(k=>k==='train').length>=5&&runs.filter(k=>k==='stall').length>=5,`wave ${variant}: over and over (${runs.join(' ')})`);
+  // Each train's barrel opens fast (a double-up, slower and bigger, only comes later in it).
+  for(const o of breakOpportunities(p).filter(c=>c.kind==='barrel'&&c.strength===1))assert.ok(sampleBreak(p,o.progress).pace>1.25,`wave ${variant}: a fast freight train`);
+  for(const e of breakPacingLayout(p)!.events){kinds.add(e.kind);events++;}
+  setBreakVariant(p,0);
+ }
+ assert.deepEqual([...kinds].sort(),['doubleUp','wedge'],'double-ups and wedges thrown in');
+ assert.ok(events/31>=1.5,`some on every wave (${(events/31).toFixed(1)} a wave)`);
 });

@@ -28,7 +28,8 @@ export interface PacingStretch {
  /** More sections, rolled per wave from a pool (PACING_EVENTS): how many, and
   * how often each kind comes up. The stretch's order and character stay; what
   * happens inside it is never the same twice (user: keep it fresh). */
- events?:{count:readonly [number,number];pool:Partial<Record<PacingEventKind,number>>};
+ events?:{count:readonly [number,number];pool:Partial<Record<PacingEventKind,number>>;
+  /** Chance a wave gets any here (rolled only where set). */chance?:number};
  /** Sectiony: alternating stretches of its own shape and this one, each half a period (m) long. */
  alternate?:{period:readonly [number,number];shape:PacingShape;label:string};
  /** An uneven, wonky wall: share of correlated wobble in its height, face and lip. */
@@ -165,6 +166,16 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
    events:{count:[1,3],pool:{wedge:2,mush:1.8,speed:1.2,doubleUp:1,narrow:.8,ledge:.6,shrink:.8}},
    pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside bowl barrel · a quick, shallow tube',cue:'barrel',chance:.5,call:'narrow'}},
  ]},
+ // G-Land (user, Oct 2026): "a freight train fast heavy barrel then slows super slow then repeats the both
+ // cycles over and over and throw in some double up wedges also". Six cycles down Plengkung's 780 m reef: a
+ // freight-train barrel, fast and heavy, for ~75 m, then the wave stalls super slow (as slow as a break peels)
+ // for ~55 m. Now and then a train doubles up bigger, or a stall stands up a wedge to hit (~3 a wave). Named
+ // for the reef's sections as they come.
+ // (Its own rhythm carries the speed: the generic peel surges, slowing a train or racing a stall, mostly kept out.)
+ 'g-land':{jitter:12,surges:.15,stretches:(['Kongs','Kongs','Money Trees','Money Trees','Launching Pad','Speedies'] as const).flatMap((reef,i):PacingStretch[]=>[
+  {from:i*130/780,label:`${reef} · freight train: a fast, heavy barrel, hold your line`,shape:P(1.5,1.15,1,1,1.75,1,1,.6),cue:'barrel',heavy:1.7,events:{count:[1,1],pool:{doubleUp:1},chance:.25}},
+  {from:(i*130+75)/780,label:`${reef} · it stalls super slow: cut back to the power`,shape:P(.55,.95,.5,.62,.45,.14,.22,0),events:{count:[1,1],pool:{wedge:1},chance:.25}},
+ ])},
 };
 export const PACING_DEFAULTS={
  /** Boundaries move up to this far (m) per wave, never more than this share of a neighbouring stretch. */
@@ -283,6 +294,7 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
  const events:PacingLayout['events']=[];
  for(const s of stretches){
   const e=s.stretch.events;if(!e)continue;
+  if(live&&e.chance!==undefined&&rng()>=e.chance)continue;
   const kinds=(Object.entries(e.pool) as [PacingEventKind,number][]).filter(([k])=>!perfect||D.perfect.kinds.includes(k)),total=kinds.reduce((t,[,w])=>t+w,0);
   if(!kinds.length)continue;
   const count=live?e.count[0]+Math.floor(rng()*(e.count[1]-e.count[0]+1)):Math.round((e.count[0]+e.count[1])/2);
