@@ -223,8 +223,10 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  const land=smooth(-2,8,inland),vegetation=smooth(c.beach,c.beach+30,inland)*c.vegetation;
  const rock=d.substrate==='sand'?0:clamp(.58+.42*n);
  // Up the line of a reef's end its edge sweeps in toward the beach (~60 m in 50 m up the line, 250 m in 100).
- const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd-x)**2/40:0;
- const offshore=1-smooth(-75,-12,bank-end);
+ // (Such a reef's drop-off wanders ~25 m either way along the line and round its end: a coral edge, not a
+ // ruled line across the lagoon's light water.)
+ const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd+(fbm(bank*.008+3,x*.002+11)-.5)*90-x)**2/40:0,wander=d.reefEnd!==undefined?(fbm(x*.009+31,bank*.004+7)-.5)*70+(reefNoise(x*.05+9,bank*.05)-.5)*12:0;
+ const offshore=1-smooth(-75,-12,bank-end+wander);
  const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
  const shoal=d.shoal?reefShoal(id,x,length):0;
  let height=mix(-2.8-.8*n,-(d.shoal?.depth??2.8)-.3*n,shoal)-outerDepth*offshore;
