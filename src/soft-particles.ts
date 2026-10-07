@@ -23,6 +23,9 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
  // Surfaces whose own shaders clip them (A-frame halves) need a depth material
  // clipped the same way; they are drawn in a second pass with it.
  let clipped:THREE.Object3D[]=[],clippedMaterial:THREE.Material|undefined;const clippedVisible:boolean[]=[];
+ // What reads the depth is never drawn into it: sampling the target's own depth is a WebGL feedback loop
+ // (an error, the draw dropped). The surfer's spray keeps its own shader in the pass (allowOverride=false).
+ const readers:THREE.Material[]=[],readerVisible:boolean[]=[];
  return {
   enabled:true,
   /** Also hide these during the depth pass (e.g. mirrored copies of effects). */
@@ -33,7 +36,7 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
   attach(material:THREE.ShaderMaterial,distance=.3){
    Object.assign(material.uniforms,uniforms);material.uniforms.softDistance={value:distance};
    material.fragmentShader=declarations+'\n'+material.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.a *= softContact();\n#include <tonemapping_fragment>');
-   material.needsUpdate=true;
+   material.needsUpdate=true;readers.push(material);
   },
   renderDepth(){
    uniforms.softEnabled.value=this.enabled?1:0;if(!this.enabled)return;
@@ -45,6 +48,7 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
    const shadowAutoUpdate=renderer.shadowMap.autoUpdate;
    for(let i=0;i<excluded.length;i++){visible[i]=excluded[i].visible;excluded[i].visible=false;}
    for(let i=0;i<clipped.length;i++){clippedVisible[i]=clipped[i].visible;clipped[i].visible=false;}
+   for(let i=0;i<readers.length;i++){readerVisible[i]=readers[i].visible;readers[i].visible=false;}
    const autoClear=renderer.autoClear;
    try{renderer.shadowMap.autoUpdate=false;scene.overrideMaterial=depthMaterial;renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
     if(clipped.length&&clippedMaterial){
@@ -57,7 +61,7 @@ export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Sce
      finally{camera.layers.mask=layers;for(const o of clipped)o.traverse(c=>c.layers.disable(CLIP_LAYER));}
     }
    }
-   finally{renderer.autoClear=autoClear;for(let i=0;i<clipped.length;i++)clipped[i].visible=clippedVisible[i];renderer.shadowMap.autoUpdate=shadowAutoUpdate;scene.overrideMaterial=oldOverride;renderer.setRenderTarget(oldTarget);for(let i=0;i<excluded.length;i++)excluded[i].visible=visible[i];}
+   finally{renderer.autoClear=autoClear;for(let i=0;i<clipped.length;i++)clipped[i].visible=clippedVisible[i];renderer.shadowMap.autoUpdate=shadowAutoUpdate;scene.overrideMaterial=oldOverride;renderer.setRenderTarget(oldTarget);for(let i=0;i<excluded.length;i++)excluded[i].visible=visible[i];for(let i=0;i<readers.length;i++)readers[i].visible=readerVisible[i];}
   },
   dispose(){target.dispose();depthMaterial.dispose();},
  };
