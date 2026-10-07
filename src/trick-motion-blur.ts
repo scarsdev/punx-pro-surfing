@@ -18,8 +18,9 @@ import type {AirTrickId,AirTrickState} from './surf-air-tricks';
  * background show through his own blur. */
 export const TRICK_BLUR={
  /** Share of each frame's motion the blur spans (1: all of it, so the gaps
-  * between frames close up). The player had it 35% lighter than that. */shutter:.65,
- /** The other airs and the lip moves: this share of the flips' blur. */others:.25,
+  * between frames close up): the full strength, which the player tried first. */shutter:1,
+ /** The player's strengths, as shares of that: the flips 35% lighter, the
+  * other airs and the lip moves a quarter of it. */flips:.65,others:.25,
  /** Longest blur radius as a share of the screen's height (also the tile size). */maxRadius:1/30,
  /** Gather taps per pixel: about one per this many pixels of blur, within these (odd: the middle one is the pixel itself). */samplesPerPixel:1.5,samples:[9,31] as readonly [number,number],
  /** Depth (m) over which "in front of" fades to "behind" in the gather. */softDepth:.12,
@@ -43,11 +44,11 @@ export function saveTrickBlur(storage:Store,enabled:boolean){
  * the board's (kickflip Indy, varial sexchange). Spins, grabs and signature
  * poses are not blurred. */
 export const TRICK_BLUR_FLIPS:ReadonlySet<AirTrickId>=new Set<AirTrickId>(['backflip','rodeo','mctwist','miller-flip','kickflip-indy','varial-sexchange']);
-/** Blur strength: 1 while a flip turns over in the air; a touch (TRICK_BLUR.others)
- * through any other air or a lip move; else none. */
+/** Blur strength (share of the full shutter): TRICK_BLUR.flips while a flip turns
+ * over in the air; TRICK_BLUR.others through any other air or a lip move; else none. */
 export function trickBlurTarget(state:{trick?:Pick<AirTrickState,'id'|'phase'>;airborne:boolean;lipMove:boolean}){
  const t=state.trick;
- if(state.airborne&&t?.id&&TRICK_BLUR_FLIPS.has(t.id)&&(t.phase==='executing'||t.phase==='recovering'||t.phase==='retry'))return 1;
+ if(state.airborne&&t?.id&&TRICK_BLUR_FLIPS.has(t.id)&&(t.phase==='executing'||t.phase==='recovering'||t.phase==='retry'))return TRICK_BLUR.flips;
  return state.airborne||state.lipMove?TRICK_BLUR.others:0;
 }
 /** Time-based fade toward the target: quick in, gentler out; frozen while paused (dt 0). */
