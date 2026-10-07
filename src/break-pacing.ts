@@ -39,6 +39,8 @@ export interface PacingStretch {
  fork?:boolean;
  /** It ends breaking onto dry sand. */
  shorebreak?:boolean;
+ /** A heavy wave here: its lip this many times its usual thickness (Waimea's shorebreak: SHOREBREAK.thickness). */
+ heavy?:number;
 }
 export interface BreakPacing {
  stretches:readonly PacingStretch[];
@@ -144,6 +146,24 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
   {from:.7,label:'Inside shoulder · re-entries, floaters, airs',shape:P(.88,.97,.7,.8,.78,.34,.46,.08),cue:'air',airs:[.8],
    events:{count:[1,2],pool:{wedge:1.5,speed:1.3,mush:1.2,doubleUp:1,narrow:.8,ledge:.5}},
    pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside dredger · a quick shallow tube',cue:'barrel',chance:.45,call:'narrow'}},
+ ]},
+ // Nias (user, Oct 2026): "regular size paddle in to huge upcoming double up wedge after the first 20m
+ // turning it into a huge barrel, heavy as they get, for 100m and then you can add your random wedges and
+ // slow downs and craziness after that for the remainder". A regular-size takeoff; 20 m in, the next swell
+ // merges and the wedge jacks to nearly twice the size, pitching into the heaviest barrel in the game (its
+ // lip twice as thick) to 140 m; then the almond wall and the inside bowl roll their own sections every wave.
+ nias:{jitter:8,stretches:[
+  {from:0,label:'Nias takeoff · regular-size paddle-in, set your line',shape:P(.98,1,.88,.94,1.15,.75,.88,.3)},
+  // (20 m, 40 m and 140 m of its 364.)
+  {from:.055,label:'Double-up wedge · the next swell merges and jacks: get under it',shape:P(1.06,1.75,1,1,1.45,.85,1,.6),heavy:1.6},
+  {from:.11,label:'The Nias barrel · huge and heavy as they get: stay deep',shape:P(1.18,1.9,1,1,2.1,1,1,.9),cue:'barrel',heavy:2},
+  {from:.385,label:'Almond wall · whatever the reef throws at you',shape:P(1.05,1.02,.82,.88,.95,.55,.7,.12),
+   crumbles:{count:[0,1],width:[12,24],reform:.6},
+   events:{count:[2,4],pool:{wedge:2.5,mush:2.2,doubleUp:1.5,speed:1.4,shrink:1.2,race:1,double:.8,narrow:.8,ledge:.6,long:.4}},
+   pulses:{count:[0,1],width:[14,24],shape:P(1.1,1.05,.95,.97,1.3,.92,.98,.3),label:'Reef barrel · it throws again, tuck in',cue:'barrel',chance:.6}},
+  {from:.72,label:'Inside bowl · last sections, anything goes',shape:P(.95,.98,.75,.84,.85,.45,.6,.1),cue:'air',airs:[.82],
+   events:{count:[1,3],pool:{wedge:2,mush:1.8,speed:1.2,doubleUp:1,narrow:.8,ledge:.6,shrink:.8}},
+   pulses:{count:[0,1],width:[12,20],shape:P(1.12,.98,.95,.97,1.22,.92,.96,.3),label:'Inside bowl barrel · a quick, shallow tube',cue:'barrel',chance:.5,call:'narrow'}},
  ]},
 };
 export const PACING_DEFAULTS={
@@ -366,6 +386,10 @@ export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:numb
  if(split!==undefined&&q<=split&&q>=split-WAVE_FORK.warn/length)out.label=FORK_WARNING;
  const ww=Math.max(flag('whitewater'),rolling),fork=flag('fork'),shore=flag('shorebreak');
  if(ww>0)out.whitewater=ww;if(fork>0)out.fork=fork;if(shore>0)out.shorebreak=shore;if(backdoor>0)out.backdoor=backdoor;
+ // A heavy stretch's thick lip, eased in and out with the stretch.
+ let heavy=1;
+ for(const o of list){const h=o.stretch.heavy;if(!h)continue;heavy=Math.max(heavy,1+(h-1)*smooth(o.from-ease,o.from+ease,q)*(o===list[list.length-1]?1:1-smooth(o.to-ease,o.to+ease,q)));}
+ if(heavy>1)out.heavy=heavy;
  return out;
 }
 /** Barrel and air openings for one wave: each cued stretch near its start

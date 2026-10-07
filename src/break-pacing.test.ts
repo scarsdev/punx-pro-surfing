@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
+import {randomSections} from './section-callouts';
 const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
@@ -138,4 +139,22 @@ test('Macaronis: some waves are perfect, the rest roll wedges, double-ups, slow 
  assert.ok(perfect>=10&&perfect<=30,`some waves are perfect, most aren't (${perfect}/60)`);
  assert.deepEqual([...seen].sort(),['doubleUp','fastHollow','slow','wedge'],'the others roll every kind of section');
  assert.ok(mixes.size>=55,`never the same wave twice (${mixes.size}/60)`);
+});
+
+test('Nias: a regular-size paddle-in, a huge double-up wedge 20 m in, the heaviest barrel for ~100 m, then random wedges, slow-downs and craziness',()=>{
+ const L=364,kinds=new Set<string>();
+ for(let variant=0;variant<=30;variant++){
+  const p=createBreakProfile('nias',1);setBreakVariant(p,variant);const size=breakPacingLayout(p)!.size,s={...ridingDefaults,profile:p};
+  const at=(m:number)=>sampleBreak(p,m/L),lip=(m:number)=>localWaveSettings(s,breakPosition(p,m/L)).thickness;
+  assert.ok(at(5).height<1.1*size,`wave ${variant}: a regular-size paddle-in`);
+  assert.ok(at(30).height>1.4*size,`wave ${variant}: the double-up wedge jacks 20 m in`);
+  for(let m=55;m<=115;m+=10){const sec=at(m);
+   assert.ok(sec.height>1.75*size&&sec.hollow>.9&&(sec.heavy??1)>=1.9&&lip(m)>lip(5)*1.6,`wave ${variant}: a huge barrel with the heaviest lip at ${m} m`);}
+  const random=randomSections(p);
+  assert.ok(random.every(o=>o.start>breakPosition(p,.36)),'nothing random in the takeoff, the wedge or the barrel');
+  if(variant)assert.ok(random.length>=2,`wave ${variant}: random sections after the barrel (${random.length})`);
+  for(const o of random)kinds.add(o.kind);
+  setBreakVariant(p,0);
+ }
+ for(const k of ['wedge','mush','doubleUp','speed'])assert.ok(kinds.has(k),`${k} comes up after the barrel`);
 });

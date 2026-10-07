@@ -107,6 +107,8 @@ function localSection(s:WaveSettings,x:number){
   speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
  // The shorebreak's thick lip (break-pacing.ts SHOREBREAK).
  const shore=s.secret?0:section.shorebreak??0;if(shore>0)value.shape.thickness*=1+(SHOREBREAK.thickness-1)*shore;
+ // A heavy wave's lip (break-pacing.ts): the secret wave keeps it too, as it keeps every strengthening.
+ const heavy=section.heavy??1;if(heavy!==1)value.shape.thickness*=heavy;
  // A fork's inside branch: hollower, thicker and a little smaller past the split.
  const branch=s.fork?forkBranchWeight(s.fork,x):0;
  if(branch>0){const v=value.shape,b=WAVE_FORK.branch;v.height*=1+(b.height-1)*branch;v.hollow=Math.min(1,v.hollow+b.hollow*branch);v.throw*=1+(b.throw-1)*branch;v.thickness*=1+(b.thickness-1)*branch;}
