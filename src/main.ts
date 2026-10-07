@@ -17,7 +17,7 @@ import type {CommunityForecast} from './surf-community-types';
 import {createTubeDisciplineHud} from './surf-tube-hud';
 import {deformLipSurface,refineLipSampleX,type LipDeformationImpact} from './surf-lip-deformation';
 import {readTubeProgress,saveTubeProgress,recordTubeExit,barrelSkillLevel} from './surf-tube-progress';
-import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamBlend} from './wave-surface-distance';
+import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge} from './wave-surface-distance';
 import {lowerSeaUnderReefDraw} from './reef-sea';
 import {createSuperAirTape,readSuperAirReplays,saveSuperAirReplays,superAirFailureReason} from './super-air-replay';
 import {createReplayPose} from './super-air-replay-pose';
@@ -128,6 +128,7 @@ import {createClearwaterGlare} from './clearwater-glare';
 import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
+import {createWaveColumnCulling} from './wave-column-culling';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
@@ -654,6 +655,8 @@ updateTransmission();
 const clay=new THREE.MeshStandardMaterial({color:0xb6ccc5,roughness:0.9,side:THREE.DoubleSide});
 const wire=new THREE.MeshBasicMaterial({color:0x174d55,wireframe:true,side:THREE.DoubleSide});
 const nx=400,nu=280;
+// Per frame, only the wave columns in view are rebuilt; the rest in turn (wave-column-culling.ts).
+const waveColumns=createWaveColumnCulling(nx);let waveViews:THREE.Object3D[]|undefined;
 // Dense around the rideable pocket; coarser far along the uninterrupted crest.
 function crestX(i:number){return crestSampleX(i,nx,peelPosition(waveLifecycle(time,settings).peelTime,settings));}
 const geometry=new THREE.BufferGeometry();
@@ -2677,7 +2680,39 @@ function updateAFrame(){
  aFrameMirror.update(on,on?aFramePeak(settings):0);
 }
 const reefDrawSample:ReefDrawSample={draw:0};
-function updateWave(updateRider=true){
+// The wave sheet's inputs for this frame's rebuild (updateWave), so a column can be built again later in the frame.
+const sheet={stride:1,pocket:0,time:0,hiddenFocus:0,hiddenVisibility:0,xStart:0,xEnd:0,lipImpact:undefined as LipDeformationImpact|undefined,frame:undefined as ReturnType<typeof waveLifecycle>|undefined};
+/** Builds column i of the wave sheet (crest sample i, every row across the face) from this frame's inputs. */
+function buildWaveColumn(i:number){
+ const {stride,pocket,time,hiddenFocus,hiddenVisibility,xStart,xEnd,lipImpact:mainLipImpact}=sheet,frameState=sheet.frame!;
+ const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
+ const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
+ // (Up the point, behind the takeoff, the wave and its foam give way to the sea: upThePoint.)
+ const point=upThePoint(settings.secret?undefined:settings.profile?.id,x),seamAlong=waveSurfaceSeamAlong(x,xStart,xEnd);
+ for(let j=0;j<=nu;j+=stride){
+  const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
+  if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
+  const visible=hiddenVisibility>0?1-hiddenBackwashCut(x,u,hiddenFocus,hiddenVisibility):1,visibleWaveY=p[1]*visible;
+  // (The sheet takes the sea's swell only where it blends into the sea, toward its edges: where seamBlend<1.)
+  const seamBlend=waveSurfaceSeamEdge(u)*seamAlong*point,seaY=seamBlend<1?oceanSwell(x,p[2],time)*.5+ocean.position.y:0;
+  // A heavy reef's drained forewater stays out of the edge feather (it is
+  // already level with the sea at the sheet edge), so it is drawn where a
+  // waiting paddler rests on it; the crest ends still fade it out.
+  const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
+  foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u)*point;
+  positions[k]=p[0];positions[k+1]=(seamBlend<1?seaY+(visibleWaveY-reefDraw-seaY)*seamBlend:visibleWaveY-reefDraw)+reefDraw*seamAlong*point;positions[k+2]=p[2];
+  surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
+ }
+ waveColumns.record(i,positions,i*(nu+1)*3,(i*(nu+1)+nu+1)*3,3*stride);
+}
+/** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */
+function catchUpWaveSheet(){
+ if(!waveViews||!waveColumns.catchUp(camera,waveViews,buildWaveColumn,sheet.stride))return;
+ updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,sheet.stride);
+ const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceFlow.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=true;
+ computeVertexNormalsFast(geometry);
+}
+function updateWave(updateRider=true,cullOffscreen=false){
  const reefVisible=hasBreakScenery(settings.profile?.id)&&reefControls.querySelector<HTMLInputElement>('#reef-visible')!.checked;
  breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
  if(camera.far!==breakEnvironment.viewDistance){camera.far=breakEnvironment.viewDistance;camera.updateProjectionMatrix();}
@@ -2769,34 +2804,19 @@ function updateWave(updateRider=true){
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
- const hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
- const hiddenVisibility=studioWorld?0:hiddenPath.visibility; // (none while there's no secret wave: the per-vertex cut is skipped)
- const xStart=crestSampleX(0,nx,pocket),xEnd=crestSampleX(nx,nx,pocket);
- const mainLipImpact=effectsWave.secret?undefined:lipImpact;
- let offshoreEdge=Infinity;
+ // (This rebuild's inputs, kept for buildWaveColumn: a camera cut later in the frame builds what it brings into view.)
+ sheet.stride=stride;sheet.pocket=pocket;sheet.time=time;
+ sheet.hiddenFocus=['riding','returning','failed'].includes(hiddenPath.phase)?surfMotion?.x??hiddenPath.entrance:hiddenPath.entrance;
+ sheet.hiddenVisibility=studioWorld?0:hiddenPath.visibility; // (none while there's no secret wave: the per-vertex cut is skipped)
+ sheet.xStart=crestSampleX(0,nx,pocket);sheet.xEnd=crestSampleX(nx,nx,pocket);
+ sheet.lipImpact=effectsWave.secret?undefined:lipImpact;
  // Column-constant wave terms (section lookup, barrel size, lip timing, foam pulse) are
  // evaluated once per crest sample, not per vertex; output is bit-identical (bench/wave-frame.bench.ts).
- const frameState=waveLifecycle(time,settings);
- for(let i=0;i<=nx;i+=stride){
-  const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
-  const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
-  // (Up the point, behind the takeoff, the wave and its foam give way to the sea: upThePoint.)
-  const point=upThePoint(settings.secret?undefined:settings.profile?.id,x);
-  for(let j=0;j<=nu;j+=stride){
-   const u=j/nu,k=(i*(nu+1)+j)*3,p=sampleTravellingWaveAt(waveColumn,u,reefDrawSample);
-   if(mainLipImpact)deformLipSurface(p,u,mainLipImpact,p);
-   offshoreEdge=Math.min(offshoreEdge,p[2]);
-   const visible=hiddenVisibility>0?1-hiddenBackwashCut(x,u,hiddenFocus,hiddenVisibility):1,visibleWaveY=p[1]*visible;
-   const seamBlend=waveSurfaceSeamBlend(u,x,xStart,xEnd)*point,seaY=oceanSwell(x,p[2],time)*.5+ocean.position.y;
-   // A heavy reef's drained forewater stays out of the edge feather (it is
-   // already level with the sea at the sheet edge), so it is drawn where a
-   // waiting paddler rests on it; the crest ends still fade it out.
-   const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
-   foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u)*point;
-   positions[k]=p[0];positions[k+1]=seaY+(visibleWaveY-reefDraw-seaY)*seamBlend+reefDraw*waveSurfaceSeamAlong(x,xStart,xEnd)*point;positions[k+2]=p[2];
-   surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
-  }
- }
+ sheet.frame=waveLifecycle(time,settings);
+ if(cullOffscreen)waveViews??=[wave,aFrameMirror.copyOf(wave)!];
+ waveColumns.begin(camera,waveViews??[],time,cullOffscreen);
+ for(let i=0;i<=nx;i+=stride)if(waveColumns.due(i,stride))buildWaveColumn(i);
+ const offshoreEdge=waveColumns.minZ(stride); // (columns out of view keep their last extent)
  // Keep the larger hidden set and its landing zone inside the protected surf area.
  seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
  openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=openOceanUniforms.ooBoundary.value;
@@ -3090,7 +3110,7 @@ function frame(now:number){
   if(surfMotion&&surferLab.visual==='authored')time=surfStartTime+surfMotion.age;else time+=advance;
   // The resort has its own animated lagoon. Do not rebuild hidden gameplay
   // waves and spray while the broadcast camera is on the island ceremony.
-  if(!(rideFinish.active&&rideFinish.id==='cloudbreak'))updateWave(false);
+  if(!(rideFinish.active&&rideFinish.id==='cloudbreak'))updateWave(false,true);
   // The water's play round rocks standing in the surf (Waimea's Rock; rock-surge.ts).
   syncRockSurges();for(const r of rockSurges)r.update(advance,time,settings,camera);
   // Board contact, its balance frame and the skeleton consume the same state.
@@ -3230,6 +3250,7 @@ function frame(now:number){
  const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined;
  setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
+ catchUpWaveSheet();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);
  const renderStart=performance.now();
