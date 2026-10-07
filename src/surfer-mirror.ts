@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {shadowsPending} from './water-probe';
 
 /** The surfer reflected in the water (user, Oct 2026: "will our surfer reflect on the water?"):
  * each frame the surfer and board alone are drawn from the camera mirrored about the water's
@@ -31,6 +32,7 @@ export function createSurferMirror(renderer:THREE.WebGLRenderer){
   /** Mirror `camera` about the plane through `point` with `normal` (world) and draw the surfer's layer. */
   render(scene:THREE.Scene,camera:THREE.PerspectiveCamera,point:THREE.Vector3,normal:THREE.Vector3){
    active=false;
+   if(shadowsPending(renderer,scene))return false;
    camera.getWorldPosition(eye);view.subVectors(point,eye);
    if(view.dot(normal)>0)return false; // the camera is under the plane
    renderer.getDrawingBufferSize(size);

@@ -40,6 +40,7 @@ export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene)
     if(cube.coordinateSystem!==renderer.coordinateSystem){cube.coordinateSystem=renderer.coordinateSystem;cube.updateCoordinateSystem();}
     camera.position.set(from.x,WATER_PROBE.height,from.z);camera.updateMatrixWorld(true);at.copy(from);face=0;
    }
+   if(shadowsPending(renderer,scene))return false;
    const t0=performance.now(),restore=isolate(),shadow=renderer.shadowMap.autoUpdate,previous=renderer.getRenderTarget();
    try{
     renderer.shadowMap.autoUpdate=false;
@@ -52,4 +53,14 @@ export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene)
   },
   dispose(){target.dispose();prefiltered?.dispose();pmrem.dispose();},
  };
+}
+let pending=false;
+const findPending=(o:THREE.Object3D)=>{const l=o as THREE.Light&{shadow?:THREE.LightShadow};if(l.isLight&&l.castShadow&&l.shadow&&!l.shadow.map)pending=true;};
+/** A light casts shadows but three hasn't made its map yet (the first frame, or shadows just switched on). The main
+ * render's shadow pass makes it, after the capture and the surfer's mirror in a frame (they leave the maps alone: their
+ * cascades are fit to the game's camera). Drawn before then, every shadow sampler gets a stand-in that isn't a depth
+ * comparison texture and WebGL drops the draw (the coast, Tahiti, the sea, the board). So they wait for the map. */
+export function shadowsPending(renderer:THREE.WebGLRenderer,scene:THREE.Object3D){
+ if(!renderer.shadowMap.enabled)return false;
+ pending=false;scene.traverseVisible(findPending);return pending;
 }

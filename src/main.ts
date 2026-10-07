@@ -513,7 +513,9 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1;
 renderer.shadowMap.enabled=enhancedLighting;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+// (Not PCFSoftShadowMap: three r186 dropped it. Until the first shadow pass swapped it for PCF, shaders compiled with a
+// basic shadow lookup that WebGL won't draw with the PCF map; the water probe's capture compiled the coast's that way.)
+renderer.shadowMap.type=THREE.PCFShadowMap;
 document.querySelector('#viewport')!.append(renderer.domElement);
 renderer.domElement.setAttribute('aria-label','Interactive three-dimensional peeling wave');
 const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,0.1,2000);
