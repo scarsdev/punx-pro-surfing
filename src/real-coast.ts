@@ -728,7 +728,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     }
     root.add(towns);
    }
-   const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);
+   const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
   }).catch(error=>console.warn(`${id}: distant ${far.name} unavailable`,error));}
@@ -873,6 +873,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  // The parent (break root) is sheared and stretched by the ride fit: undo it here.
  root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number;length?:number}|undefined;
  const placement=new THREE.Matrix4(),unplace=new THREE.Matrix4(),beachAt=new THREE.Vector3();
+ // The distant island's cloud cap takes the sky's colour (white puffs read wrong at sunset).
+ let farCloudMaterial:THREE.SpriteMaterial|undefined;const tintFarClouds=()=>{farCloudMaterial?.color.setRGB(1,1,1).lerp(haze.hazeColor.value,.6);};
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
   const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
@@ -883,7 +885,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
   fitTo(fit:{shear:number;across:number;offset:number},matrix:THREE.Matrix4,peakX?:number,length?:number){parentFit={fit:{...fit},matrix:matrix.clone(),peakX,length};place();},
   setLighting(dark:number){const k=1-THREE.MathUtils.clamp(dark,0,1)*.62;for(const material of materials)if(material instanceof THREE.MeshStandardMaterial){material.userData.base??=material.color.clone();material.color.copy(material.userData.base).multiplyScalar(k);}},
-  setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);const t=look?.far?.hazeTint;if(t)farHazeColor.value.copy(color).multiply(farTint.setRGB(...t));},
+  setHaze(color:THREE.Color){haze.hazeColor.value.copy(color);const t=look?.far?.hazeTint;if(t)farHazeColor.value.copy(color).multiply(farTint.setRGB(...t));tintFarClouds();},
   /** Show the shallows tint: only for water model C without Clearwater's seabed optics (main.ts). */
   setShallows(on:boolean){shallowsOn=on;if(shallowsMesh)shallowsMesh.visible=on;},
   update(t:number){shore.swTime.value=t;featureUpdate(t);},

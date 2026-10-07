@@ -53,6 +53,7 @@ import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm} from './beach-film';
+import {createWaterProbe} from './water-probe';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
@@ -678,6 +679,14 @@ const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms,nagiW
 const contestScene=createContestScene(lighting);scene.add(contestScene.root);
 window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
+// The scene's reflection on the water (water-probe.ts): only the sky, the lights and the coast are in the capture.
+const waterProbe=createWaterProbe(renderer,scene);clearwaterUniforms.cwProbe.value=waterProbe.texture;
+const isolateWaterProbe=()=>{
+ const saved:[THREE.Object3D,boolean][]=[],hide=(o:THREE.Object3D)=>{saved.push([o,o.visible]);o.visible=false;};
+ for(const o of scene.children)if(o!==sky&&o!==waveWorld&&!(o as THREE.Light).isLight)hide(o);
+ for(const o of waveWorld.children)if(o!==breakEnvironment.root)hide(o);
+ return ()=>{for(const [o,v] of saved)o.visible=v;};
+};
 breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
 breakEnvironment.bind(waveReef);breakEnvironment.bind(oceanWater.reef);
 const reefControls=document.createElement('details');
@@ -3201,6 +3210,7 @@ function frame(now:number){
   airLensFocus.copy(surferLab.position);airLensFocus.y+=.65;surferLab.root.localToWorld(airLensFocus);
   const lensAerial=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial:undefined;
   updateAFrame();breakEnvironment.followCamera(camera);
+  if(clearwaterUniforms.cwEnabled.value>.5){waterProbe.update(performance.now()/1000,camera.position,isolateWaterProbe);clearwaterUniforms.cwProbeOn.value=waterProbe.ready?1:0;renderer.domElement.dataset.waterProbe=waterProbe.cost.toFixed(1);}
   const riderLive=!!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic;
   // Blur the rider through flips, and a touch through other airs and lip moves; the lens pass and its depth sit inside it.
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);

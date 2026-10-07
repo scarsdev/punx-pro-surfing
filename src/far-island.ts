@@ -90,7 +90,7 @@ export function farIslandClouds(meta:FarIslandGrid,heights:Float32Array,presence
  const highs:number[]=[];for(let k=0;k<heights.length;k++)if(heights[k]>C.above)highs.push(k);
  if(!highs.length)return group;
  const texture=puffTexture(),material=new THREE.SpriteMaterial({map:texture,transparent:true,opacity:C.opacity,depthWrite:false,fog:false});
- group.userData.dispose=()=>{texture.dispose();material.dispose();};
+ group.userData.dispose=()=>{texture.dispose();material.dispose();};group.userData.material=material;
  let s=seed;const rng=()=>{s=(s*16807)%2147483647;return s/2147483647;};
  const placed:THREE.Vector3[]=[];
  for(let tries=0;placed.length<C.count&&tries<C.count*20;tries++){

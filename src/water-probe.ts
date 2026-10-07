@@ -1,0 +1,51 @@
+import * as THREE from 'three';
+
+/** Reflections of the scene on the water (the user's reference, Oct 2026: a three.js
+ * ocean mirroring its sunset clouds): a cube map of the sky and the coast (its hills,
+ * beach, houses and the distant islands) seen from near the camera, a little above
+ * the sea, refreshed every few seconds or when the camera has moved on. Clearwater
+ * reflects it (clearwater-optics.ts cwWater), blurred by the slopes each pixel
+ * averages over. The water, the surfer, foam and spray are left out of it (`isolate`
+ * hides them for the capture), so nothing reflects itself. */
+export const WATER_PROBE={
+ /** Cube face size (px), and how high above the sea it looks from (m). */
+ size:256,height:2,
+ /** Refreshed after this many seconds, or once the camera is this far (m) from the last capture. */
+ every:4,moved:90,
+ /** Its view range (m): the distant islands are tens of kilometres out. */
+ near:1,far:90000,
+};
+/** Rendered one face a frame (a whole capture took ~8 ms at once): six frames to refresh it. */
+export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene){
+ const target=new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+ const camera=new THREE.CubeCamera(WATER_PROBE.near,WATER_PROBE.far,target);
+ const at=new THREE.Vector3(1e9,0,0);let last=-Infinity,ready=false,cost=0,face=-1;
+ return {
+  get texture(){return target.texture;},
+  /** A whole capture has been made. */
+  get ready(){return ready;},
+  /** ms the last face took. */
+  get cost(){return cost;},
+  /** Each frame: start a capture when due (`time` in seconds, `from` the camera's position), and draw its
+   * next face. `isolate` hides what mustn't be in it and returns how to put it back. */
+  update(time:number,from:THREE.Vector3,isolate:()=>()=>void){
+   if(face<0){
+    if(ready&&time-last<WATER_PROBE.every&&Math.hypot(from.x-at.x,from.z-at.z)<WATER_PROBE.moved)return false;
+    const cube=camera as unknown as {coordinateSystem:number;updateCoordinateSystem():void};
+    if(cube.coordinateSystem!==renderer.coordinateSystem){cube.coordinateSystem=renderer.coordinateSystem;cube.updateCoordinateSystem();}
+    camera.position.set(from.x,WATER_PROBE.height,from.z);camera.updateMatrixWorld(true);at.copy(from);face=0;
+   }
+   const t0=performance.now(),restore=isolate(),shadow=renderer.shadowMap.autoUpdate,previous=renderer.getRenderTarget();
+   try{
+    renderer.shadowMap.autoUpdate=false;
+    // (Mipmaps once the last face is in: the water blurs it by its roughness.)
+    target.texture.generateMipmaps=face===5;
+    renderer.setRenderTarget(target,face);renderer.render(scene,camera.children[face] as THREE.Camera);
+   }finally{renderer.setRenderTarget(previous);target.texture.generateMipmaps=true;restore();renderer.shadowMap.autoUpdate=shadow;}
+   cost=performance.now()-t0;
+   if(++face>5){face=-1;last=time;ready=true;}
+   return true;
+  },
+  dispose(){target.dispose();},
+ };
+}
