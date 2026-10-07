@@ -217,7 +217,9 @@ function sampleInitialCoast(id:InitialBreakId,x:number,v:number,length:number,n:
  const d=INITIAL_BREAKS[id],c=d.coast,shore=coastalShoreOffset(id,x,length),inland=v-shore;
  const land=smooth(-2,8,inland),vegetation=smooth(c.beach,c.beach+30,inland)*c.vegetation;
  const rock=d.substrate==='sand'?0:clamp(.58+.42*n);
- const offshore=1-smooth(-75,-12,bank);
+ // Up the line of a reef's end its edge sweeps in toward the beach (~60 m in 50 m up the line, 250 m in 100).
+ const end=d.reefEnd!==undefined?Math.max(0,d.reefEnd-x)**2/40:0;
+ const offshore=1-smooth(-75,-12,bank-end);
  const outerDepth=d.bankDepth??(d.substrate==='coral'?24:d.substrate==='sand'?16:30);
  let height=-2.8-.8*n-outerDepth*offshore;
  height=mix(height,-.2+inland*.06,smooth(-45,6,inland));

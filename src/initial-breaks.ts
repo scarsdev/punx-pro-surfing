@@ -12,6 +12,9 @@ export interface InitialBreak {
  name:string;region:string;country:string;hand:1|-1;archetype:'point'|'reef'|'beach'|'slab';substrate:'sand'|'rock'|'boulder'|'coral';
  /** Seaward bank depth in metres, when it differs from the substrate default. */
  bankDepth?:number;
+ /** Wave x up the line of which the reef ends: its edge sweeps in toward the beach, deep water beyond
+  * (no shelf stretching on up the line where nobody surfs). */
+ reefEnd?:number;
  length:number;minLength:number;maxLength:number;recommendedHeight:number;intent:string;lon:number;lat:number;offset:[number,number];
  swell:string;description:string;source:string;clarity:number;fog:number;
  coast:{shore:number;curve:number;slope:number;beach:number;hill:number;vegetation:number;palms:number;houses:number;seed:number;sand:number;green:number};
@@ -43,6 +46,9 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  temae:{
   // Taking off at the tip of the point for a longer ride down the length of Temae beach (user, Oct 2026; was 338 m).
   name:'Temae',region:'Moorea',country:'French Polynesia',hand:-1,archetype:'reef',substrate:'coral',length:520,minLength:150,maxLength:832,recommendedHeight:3,
+  // The reef ends just up the line of the takeoff at the point, deep water beyond (user, Oct 2026: the
+  // shelf ran on ~450 m up the line to a straight cut, a fake-looking A-frame of reef).
+  reefEnd:-10,
   intent:'A compact right reef: make the ledge, tuck into the sprint, then find the exit.',lon:210.24,lat:-17.49,offset:[70,-26],swell:'S–SE swell · provisional tuning',
   description:'White coral shore, exposed reef flats and coastal trees. A distant Tahiti silhouette sits across the channel, as in the supplied photographs.',source:'https://www.youtube.com/watch?v=Bf43ycNWaKE',clarity:.95,fog:0x337c8d,
   coast:{shore:220,curve:12,slope:.48,beach:35,hill:18,vegetation:.55,palms:.18,houses:3,seed:1904,sand:0xd4cfb3,green:0x3e5633},

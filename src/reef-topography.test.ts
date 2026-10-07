@@ -4,6 +4,7 @@ import {sampleReef,seabedKind,seabedSandColor,reefLine,reefShoreOffset,REEF_BOUN
 import {BREAK_IDS} from './break-profile';
 import {createBreakEnvironment} from './break-environment';
 import {createReefUniforms} from './reef-optics';
+import {INITIAL_BREAKS} from './initial-breaks';
 
 test('Cloudbreak has an underwater coral platform, steep fore-reef and deep exit channel',()=>{
  const at=(x:number,v:number)=>sampleReef('cloudbreak',x,v+reefLine('cloudbreak',x),360);
@@ -57,4 +58,12 @@ test('every location has its own underwater sand: white-yellow Snapper, golden D
  const env=createBreakEnvironment(),wave=createReefUniforms();env.bind(wave);
  for(const id of ['snapper','skeleton-bay','jbay','teahupoo'] as const){env.configure(id);assert.deepEqual(wave.reefSandColor.value.toArray(),[...seabedSandColor(id)]);}
  env.dispose();
+});
+
+test('Temae\'s reef ends just up the line of the takeoff: deep water beyond, the shelf the length of the ride',()=>{
+ const end=INITIAL_BREAKS.temae.reefEnd!,length=INITIAL_BREAKS.temae.length,depth=(x:number,inside:number)=>sampleReef('temae',x,reefLine('temae',x)+inside,length).height;
+ // Over the reef 30 m inside its edge at the takeoff (x 20) and all down the line.
+ for(const x of [20,120,300,length])assert.ok(depth(x,30)>-6,`reef at ${x}: ${depth(x,30)}`);
+ // Up the line of its end, open ocean right in toward the beach.
+ for(const x of [end-120,end-250,-420])for(const inside of [0,30,90])assert.ok(depth(x,inside)<-20,`deep at ${x}, ${inside} in: ${depth(x,inside)}`);
 });
