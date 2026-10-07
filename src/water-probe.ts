@@ -15,13 +15,18 @@ export const WATER_PROBE={
  /** Its view range (m): the distant islands are tens of kilometres out. */
  near:1,far:90000,
 };
-/** Rendered one face a frame (a whole capture took ~8 ms at once): six frames to refresh it. */
+/** Rendered one face a frame (a whole capture took ~8 ms at once): six frames to refresh it. Then prefiltered
+ * (PMREM) into the water materials' own environment map: the water shaders sit at the GPU's 16 texture units,
+ * and a sampler of its own pushed them over (the wave stopped drawing). */
 export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene){
- const target=new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+ const target=new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType});
+ const pmrem=new THREE.PMREMGenerator(renderer);let prefiltered:THREE.WebGLRenderTarget|null=null,version=0;
  const camera=new THREE.CubeCamera(WATER_PROBE.near,WATER_PROBE.far,target);
  const at=new THREE.Vector3(1e9,0,0);let last=-Infinity,ready=false,cost=0,face=-1;
  return {
-  get texture(){return target.texture;},
+  /** The prefiltered capture (three's CUBE_UV environment), once one is made; `version` counts them. */
+  get environment(){return prefiltered?.texture??null;},
+  get version(){return version;},
   /** A whole capture has been made. */
   get ready(){return ready;},
   /** ms the last face took. */
@@ -38,14 +43,13 @@ export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene)
    const t0=performance.now(),restore=isolate(),shadow=renderer.shadowMap.autoUpdate,previous=renderer.getRenderTarget();
    try{
     renderer.shadowMap.autoUpdate=false;
-    // (Mipmaps once the last face is in: the water blurs it by its roughness.)
-    target.texture.generateMipmaps=face===5;
     renderer.setRenderTarget(target,face);renderer.render(scene,camera.children[face] as THREE.Camera);
-   }finally{renderer.setRenderTarget(previous);target.texture.generateMipmaps=true;restore();renderer.shadowMap.autoUpdate=shadow;}
+   }finally{renderer.setRenderTarget(previous);restore();renderer.shadowMap.autoUpdate=shadow;}
+   if(face===5){prefiltered=pmrem.fromCubemap(target.texture,prefiltered);renderer.setRenderTarget(previous);version++;}
    cost=performance.now()-t0;
    if(++face>5){face=-1;last=time;ready=true;}
    return true;
   },
-  dispose(){target.dispose();},
+  dispose(){target.dispose();prefiltered?.dispose();pmrem.dispose();},
  };
 }

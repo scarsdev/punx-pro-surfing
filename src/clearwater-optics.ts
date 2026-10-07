@@ -33,8 +33,9 @@ vec3 cwDetail(vec2 p,float distanceToEye){
 export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
 uniform sampler2D cwCaustics,cwFarCaustics;
-// The scene's own reflection (water-probe.ts): its sky and clouds, the coast and the distant islands.
-uniform samplerCube cwProbe;uniform float cwProbeOn;
+// The scene's own reflection (water-probe.ts), in the material's own environment map: its sky and clouds, the
+// coast and the distant islands. (No sampler of its own: the water shaders sit at the 16 texture units.)
+uniform float cwProbeOn;
 // The surfer mirrored about the water's plane at the board (surfer-mirror.ts).
 uniform sampler2D cwMirror;uniform float cwMirrorOn;uniform mat4 cwMirrorMatrix;uniform vec3 cwMirrorCenter;
 uniform vec3 cwSunDirection;
@@ -284,12 +285,14 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  if(cwSeaRough>0.)F=mix(F,cwMeanFresnel(max(0.,dot(N,V)),sqrt(variance+.066)),cwSeaRough);
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
+ #ifdef ENVMAP_TYPE_CUBE_UV
  if(cwProbeOn>0.){
   // The scene mirrored (its clouds, hills, beach and islands), blurred by the slopes the pixel averages over.
   // (Its sun disc held down: the glitter below is the sun's reflection.)
-  vec3 probe=min(textureLod(cwProbe,reflectedRay,clamp(.4+3.*sqrt(variance),0.,4.)).rgb,vec3(5.));
+  vec3 probe=min(textureCubeUV(envMap,envMapRotation*reflectedRay,clamp(.05+.45*sqrt(variance),0.,1.)).rgb,vec3(5.));
   reflection=mix(reflection,probe*1.25,cwProbeOn);
  }
+ #endif
  if(cwMirrorOn>0.){
   // The surfer in the water: their mirror image, rippled by the surface, only near them (the plane is the face at the board).
   vec4 mc=cwMirrorMatrix*vec4(P,1.);
