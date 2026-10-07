@@ -153,7 +153,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -1627,7 +1627,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
  meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
- geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus};},
+ geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
   return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard};},
@@ -3043,7 +3043,7 @@ function frame(now:number){
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
    if(closeout==='swallowed'&&isDynamic(surfMotion))surfMotion.reason='Closed out — the wave shut down with you in the tube.';
    // (A closeout air lands first.)
-   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakRideEnd(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){

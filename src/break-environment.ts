@@ -8,13 +8,14 @@ import {createRealCoast,REAL_COASTS} from './real-coast';
 import type {CoastScenery} from './photographic-coast-profile';
 import {palmGeometry} from './coastal-palms';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BREAK_CONFIG,hasBreakScenery,isAFrameBreak,type BreakId} from './break-profile';
+import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,setBreakLandEnd,type BreakId} from './break-profile';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,pocketArrivalTime,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
+import {COAST_PARALLAX} from './coast-parallax';
 import type {WaveSettings} from './wave';
 
 type WaterReef=ReturnType<typeof createReefUniforms>;
@@ -234,6 +235,28 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
   texture.needsUpdate=true;
  }
+ /** Height (m above the sea) of the real coast's ground that counts as dry sand. */
+ const DRY_SAND=.3;let landMarked='';
+ /** Where the ride's breaking line (the pocket's path) first runs onto the shown real coast's dry sand:
+  * the ride ends there and the wave dies on the beach (break-profile.ts setBreakLandEnd), rather than
+  * breaking on across the sand (the player at Waimea, Oct 2026). Cleared without a real coast shown. */
+ function markLandEnd(){
+  const p=breakRide?.profile;if(!p||!breakRide)return;
+  // (Not where the coast moves during the ride, an A-frame's mirrored shoulder or Duranbah's false travel distance.)
+  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';setBreakLandEnd(p,undefined);}return;}
+  const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(landMarked===k)return;landMarked=k;
+  // Measured on the wave's own timing: the dump the land end moves earlier quickens the peel there,
+  // which would move where the line meets the sand.
+  setBreakLandEnd(p,undefined);
+  const e=real.root.matrix.clone().invert().elements,travel=breakRide.waveSpeed/3.6,ride={...breakRide};
+  const from=entryZone(p,'peak').x,to=breakPosition(p,1)+40;let land:number|undefined;
+  for(let x=from;x<=to;x+=2){
+   const z=geographyReferenceZ(fit,x,-48+travel*pocketArrivalTime(p,x,ride));
+   const h=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
+   if(h!==undefined&&h>DRY_SAND){land=breakProgress(p,x);break;}
+  }
+  setBreakLandEnd(p,land);
+ }
  function syncPhoto(){
   const realActive=view()==='real'&&real?.status==='ready',photoActive=view()==='photo'&&photo?.status==='ready',active=realActive||photoActive;
   photoLandHidden.value=active?1:0;
@@ -241,6 +264,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
   if(realActive)patchReefFromCoast();
+  markLandEnd();
   // Snapper's Superbank: sandy, disturbed water fixed in place by the rocks at the takeoff, reaching 40 m in.
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
   uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]:0,40,sand);
@@ -263,7 +287,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    // (Where the ride's wave first breaks: a real coast placed by its peak puts the real peak there.)
    peakX=active?.profile?entryZone(active.profile,'peak').x:undefined;breakRide=active?{...active,secret:undefined}:undefined;
    baseMatrix.set(1,0,0,0, 0,1,0,0, fit.shear,0,fit.across,fit.offset-20*fit.shear, 0,0,0,1);applyParallax();
-   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX,rideLength);patchReefFromCoast();
+   uniforms.reefDrift.value.set(fit.shear,fit.offset,fit.across);real?.fitTo(fit,baseMatrix,peakX,rideLength);patchReefFromCoast();markLandEnd();
   }
   const nextKey=next?`${next}:${rideLength}`:'';
   uniforms.reefBottom.value.set(next?seabedKind(next):0,0);

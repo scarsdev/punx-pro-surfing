@@ -4,7 +4,7 @@
  */
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection} from './break-profile';
+import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
@@ -82,12 +82,12 @@ export const WHITEWATER_FOAM={ahead:60,face:[.16,.24] as const};
 export const PEEL_THROW={throw:.5,throwSlow:1.2,thickness:.5,throwRange:[.72,1.28] as const,thicknessRange:[.75,1.15] as const};
 export const peelThrowScale=(change:number)=>Math.max(PEEL_THROW.throwRange[0],Math.min(PEEL_THROW.throwRange[1],1+(change>1?PEEL_THROW.throw:PEEL_THROW.throwSlow)*(change-1)));
 export const peelThicknessScale=(change:number)=>Math.max(PEEL_THROW.thicknessRange[0],Math.min(PEEL_THROW.thicknessRange[1],1-PEEL_THROW.thickness*(change-1)));
-const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
+const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;version:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
 function localSection(s:WaveSettings,x:number){
  const profile=s.profile!;let c=localCache.get(s);
- const variant=breakVariant(profile);
- if(!c||c.profile!==profile||c.variant!==variant||shapeKeys.some(k=>c!.base[k]!==s[k])){
-  c={profile,variant,base:{...s},values:new Map()};localCache.set(s,c);
+ const variant=breakVariant(profile),version=breakShapeVersion(profile);
+ if(!c||c.profile!==profile||c.variant!==variant||c.version!==version||shapeKeys.some(k=>c!.base[k]!==s[k])){
+  c={profile,variant,version,base:{...s},values:new Map()};localCache.set(s,c);
  }
  const hit=c.values.get(x);if(hit)return hit;
  // The bonus wave stretches the selected break's real authored sections,

@@ -111,6 +111,25 @@ const variants=new WeakMap<BreakProfile,number>(),moodCache=new WeakMap<BreakPro
 export function setBreakVariant(p:BreakProfile,variant:number):void{
  if((variants.get(p)??0)===variant)return;variants.set(p,variant);travel.delete(p);
 }
+const landEnds=new WeakMap<BreakProfile,number>(),shapeVersions=new WeakMap<BreakProfile,number>();
+/** Where the ride's breaking line first runs onto the shown coast's dry sand
+ * (break progress; set by the environment once the real coast is in). The
+ * ride ends there and the wave dies on the beach instead of breaking on
+ * across the sand (the player at Waimea, Oct 2026). Undefined: its own end. */
+export function setBreakLandEnd(p:BreakProfile,q:number|undefined){
+ const next=q!==undefined&&Number.isFinite(q)&&q<1?q:undefined;
+ if(landEnds.get(p)===next)return;
+ if(next===undefined)landEnds.delete(p);else landEnds.set(p,next);
+ travel.delete(p);shapeVersions.set(p,(shapeVersions.get(p)??0)+1);
+}
+/** The ride's end (break progress): its own, or sooner where it runs onto the sand. */
+export const breakRideEnd=(p:BreakProfile)=>landEnds.get(p)??1;
+/** Bumped when the break's shape changes outside its variant (the land end), for caches of its sections. */
+export const breakShapeVersion=(p:BreakProfile)=>shapeVersions.get(p)??0;
+/** Metres over which the wave dies out where the ride runs onto the sand, and
+ * what is left of it (a wave flattened to nothing samples to NaN; this is a
+ * few centimetres, under the sand). */
+export const LAND_END_FADE=16,LAND_END_FLOOR=.02;
 /** The wave a ride gets (user: a fresh wave every takeoff): none for test
  * rides; in an async heat the shared wave N, so every player surfs the same
  * one; otherwise a random one (the random source is swappable for tests). */
@@ -254,7 +273,8 @@ export function closeoutSections(p:BreakProfile):readonly {start:number;end:numb
  // A shorebreak (break-pacing.ts) always ends dumping onto the sand: on every
  // wave, authored, not rolled.
  const pacing=BREAK_PACING[p.id],shore=pacing?.stretches.at(-1)?.shorebreak;
- if(shore){const start=1-SHOREBREAK.dump/BREAK_CONFIG[p.id].length;return [{start,end:start+SHOREBREAK.ease/BREAK_CONFIG[p.id].length,ease:SHOREBREAK.ease}];}
+ // (Before the sand, where the ride runs onto it sooner than its own end.)
+ if(shore){const start=breakRideEnd(p)-SHOREBREAK.dump/BREAK_CONFIG[p.id].length;return [{start,end:start+SHOREBREAK.ease/BREAK_CONFIG[p.id].length,ease:SHOREBREAK.ease}];}
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
  const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
  const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];
@@ -417,7 +437,9 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass.
- s.height*=1-.72*smooth(1,1.1,q);
+ // Where it runs onto the sand first, it is gone by the beach.
+ const land=landEnds.get(p);
+ s.height*=land!==undefined?1-(1-LAND_END_FLOOR)*smooth(land,land+LAND_END_FADE/p.length,q):1-.72*smooth(1,1.1,q);
  return s;
 }
 
