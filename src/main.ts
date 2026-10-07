@@ -27,6 +27,7 @@ import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clot
 import {createAirLens} from './air-lens';
 import {SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
 import {createRockSurge} from './rock-surge';
+import {createFlyAround} from './fly-around';
 import {REAL_COASTS} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
@@ -1466,6 +1467,8 @@ function pollSurfGamepad(){
  catch{padInput=gamepad.read([]);padInput.status='Browser gamepad access unavailable. Keyboard remains available.';}
  if(inputBlocked){clearRideKeys();padSteering=false;return;}
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
+ // Flying around: the fly camera reads the controller itself (fly-around.ts).
+ if(flyAround.active){clearRideKeys();padSteering=false;return;}
  if(pauseMenu?.active){clearRideKeys();padSteering=false;pauseMenu.update(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(entryZonePickerOpen){
   if(padInput.entryLeft)moveEntryZone(-1);
@@ -1661,6 +1664,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  /** The water round rocks in the surf (rock-surge.ts), each with the rock's wave-local box. */
  rockSurge(){return rockSurges.map((r,i)=>({...r.stats,bounds:breakEnvironment.solids[i]?.bounds}));},
+ /** The fly-around camera while it is up: where it is and the way it looks (yaw, pitch; rad); `to` moves it there. */
+ fly(to?:{position?:[number,number,number];yaw?:number;pitch?:number}){const pose=flyAround.pose;if(!flyAround.active)return null;
+  if(to){if(to.position)pose.position.fromArray(to.position);if(to.yaw!==undefined)pose.yaw=to.yaw;if(to.pitch!==undefined)pose.pitch=to.pitch;pose.velocity.set(0,0,0);}
+  return {position:pose.position.toArray(),yaw:pose.yaw,pitch:pose.pitch};},
  /** Where the wave meets land (sand or a rock) at x along the ride (break-profile.ts breakShoreZ). */
  shoreline(x:number){return settings.profile?breakShoreZ(settings.profile,x):null;},
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
@@ -2900,7 +2907,10 @@ function togglePause(showMenu=false){frameClock.reset();paused=!paused;document.
 const sfxMixer=createSfxMixer();
 const sfxMixerButton=document.createElement('button');sfxMixerButton.id='sfx-mixer-open';sfxMixerButton.className='sfx-mixer-launch';sfxMixerButton.textContent='SFX mixer · individual volumes';sfxMixerButton.onclick=()=>{clearRideKeys();void sfxMixer.open();};rideControls.append(sfxMixerButton);
 if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButton.remove();});
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur});
+// Fly around from the pause menu: a free camera over the break and the coast, the game held still.
+const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
+if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();});
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -3037,8 +3047,8 @@ function frame(now:number){
   // Async assets need a complete contact/board refresh even with time frozen.
   if(paused)updateSurfer();
  }
- // The ride ended and the game held still: the set still rolls in (not in menus).
- if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active){
+ // The ride ended and the game held still: the set still rolls in (not in menus, nor flying around: that is still).
+ if(paused&&surfMotion?.reason&&!pauseMenu?.active&&!flyAround.active&&!document.hidden&&!heatVersus.active&&!playerSelect.active){
   updateSeaSurface(true);
   // Blew the takeoff in free surf: the next wave of the set is the second
   // chance, arriving when the next swell line reaches the lineup. Held a
@@ -3114,10 +3124,11 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);
- if(!povActive&&camera.near!==.1){camera.near=.1;camera.updateProjectionMatrix();}
+ updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
+ if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
+ if((!povActive||flyAround.active)&&camera.near!==.1){camera.near=.1;camera.updateProjectionMatrix();}
  // Candid, non-perfect framing on every camera (off with reduced motion).
- if(!reducedMotion.matches&&cameraShakeOn){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
+ if(!reducedMotion.matches&&cameraShakeOn&&!flyAround.active){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
   // The blowout's blast rattles the lens.
   // The reo's lip impact: a short hard jolt as the tail rips through.
   if(reoShake>0){const k=reoShake*.016;camera.rotateX(Math.sin(shakeTime*71)*k);camera.rotateY(Math.sin(shakeTime*53+1)*k*.7);camera.rotateZ(Math.sin(shakeTime*59+2)*k*.5);}
@@ -3130,7 +3141,7 @@ function frame(now:number){
  heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing,
   !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active);
  finishScene.update(rideFinish);finishHud.update(rideFinish);
- if(rideFinish.active){
+ if(rideFinish.active&&!flyAround.active){
   const end=rideFinish.target,island=rideFinish.id==='cloudbreak',venueShot=finishVenueShot(rideFinish.id,end);
   const desired=isNewFinish(rideFinish.id)?venueShot.position:end.clone().add(new THREE.Vector3(.4,3.8,island?9.5:-8));
   const focus=isNewFinish(rideFinish.id)?venueShot.focus:end.clone().add(new THREE.Vector3(0,2,island?-2.2:3));
@@ -3191,7 +3202,7 @@ function frame(now:number){
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
  // POV: the lens sits inside the head; hide it and the body against the eyes for this
  // frame's passes only (replays capture bone scale after rendering, so it is restored below).
- surferLab.setFirstPerson(povActive);
+ surferLab.setFirstPerson(povActive&&!flyAround.active);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
  lighting.realSea.value=usesRealSea(clearwater.model)?1:0; // water models C and D: photographic whitewater and sea

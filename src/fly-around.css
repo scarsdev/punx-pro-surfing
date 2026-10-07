@@ -1,0 +1,7 @@
+/* Fly around (fly-around.ts): only the scene and the controls strip show. */
+body.fly-around>#app>:not(#viewport),body.fly-around>:not(#app):not(.fly-around-help){visibility:hidden!important}
+.fly-around-help{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;max-width:calc(100% - 32px);box-sizing:border-box;padding:9px 16px;border-radius:999px;background:rgba(2,11,17,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#eef3e6;font:bold 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:1.5px;pointer-events:none;text-align:center}
+.fly-around-help[hidden]{display:none}
+.fly-around-help b{color:#e1f879;letter-spacing:3px}
+.fly-around-readout{color:#e1f879;font-variant-numeric:tabular-nums}
+@media(max-width:650px){.fly-around-help{border-radius:14px;font-size:9px;letter-spacing:1px}}

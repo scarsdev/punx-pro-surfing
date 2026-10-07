@@ -19,6 +19,8 @@ export const ROCK_SURGE={
  /** The field: cell size (m) and how far it reaches past the rock on every side (m). */cell:.8,margin:24,
  /** Shallow-water wave speed (m/s, about sqrt(g x 3 m)), damping (1/s), and the absorbing edge (cells). */speed:5.4,damp:.4,sponge:8,
  /** How much of the water rising against the rock piles up there (m per m of rise). */pile:.85,
+ /** The fastest the water rises against the rock (m/s, a big set breaking on it): faster is the main wave's
+  * plunging face read from its mesh, or the clock jumping to a new wave, not water. */riseCap:4.5,
  /** The surge up the face (thrown up it as spray): how high it runs for the water's height against it, and how
   * fast it climbs and drains (s). */runup:1.2,runupRise:.18,runupDrain:1.1,
  /** Foam from water rising against the rock (per m/s of rise past the first `foamFrom`: a swell sliding up the
@@ -27,7 +29,12 @@ export const ROCK_SURGE={
  /** A burst of spray where the water against the face rises faster than this (m/s: a wave breaking on the rock,
   * or a big set's swell; not every swell sliding past); its launch (m/s up per m/s of rise, out from the face),
   * the drops kept, each cell's rest between bursts (s) and the most new drops a frame. */
- splashRise:1.3,splashUp:2.6,splashOut:1.6,particles:1600,splashRest:.35,splashBudget:90,
+ splashRise:1.3,splashUp:2.6,splashOut:1.6,particles:2400,splashRest:.35,splashBudget:90,
+ /** The fastest any drop leaves the face (m/s): about 20 m up at most, off the biggest set. */splashTop:20,
+ /** The sets (the player, Oct 2026: "make the spray bigger on the big set waves"): a wave's size against the
+  * coast's average one (its breaker height's share `meanSet`) launches its spray faster by this power of it,
+  * throws more of it and bigger, longer-hanging mist. */
+ setLift:1.15,meanSet:.76,
  /** Of the spray, this share is mist (wide puffs, m, that billow and hang) and the rest drops (m) thrown higher. */
  mist:.4,mistSize:[2,3.4] as const,dropSize:[.25,.55] as const,
  /** The travelling wave is read every this many metres (the field interpolates it), across this many face samples. */sample:3,faceSamples:48,
@@ -55,8 +62,9 @@ const shoreJag=(x:number,z:number)=>swNoise(x*.012,z*.012)*.45+swNoise(x*.035,z*
  * (wave-local), and that root in the real coast's own frame (where the beach's waves are timed). */
 export interface RockShore {period:number;height:number;root:readonly [number,number];seaward:readonly [number,number];p:readonly [number,number]}
 /** One shore wave: seconds since its bore reached the waterline (negative: still coming), where its crest
- * is (m seaward of the root), its height (m) and the half-widths of its steep front and long back (m). */
-export interface ShoreWave {id:number;tau:number;crest:number;height:number;front:number;back:number}
+ * is (m seaward of the root), its height (m), the half-widths of its steep front and long back (m), and
+ * its size (its breaker height for the coast's: sets come bigger). */
+export interface ShoreWave {id:number;tau:number;crest:number;height:number;front:number;back:number;size:number}
 /** The shore waves in flight at this time, newest last. */
 export function shoreWaves(time:number,shore:RockShore,o=ROCK_SURGE.shore):ShoreWave[]{
  const [px,pz]=shore.p,clock=waveClock(time)/shore.period,jag=shoreJag(px,pz),rate=waveRate(time),i0=Math.floor(clock+jag),waves:ShoreWave[]=[];
@@ -67,13 +75,13 @@ export function shoreWaves(time:number,shore:RockShore,o=ROCK_SURGE.shore):Shore
   const wob=swNoise(px*.03+id*5.13,pz*.03+id*5.13)-.5,arrive=id-jag-.12*wob;
   let at=time-(clock-arrive)*shore.period/rate;for(let k=0;k<3;k++)at-=(waveClock(at)/shore.period-arrive)*shore.period/waveRate(at);
   const tau=time-at;
-  const H=shore.height*setSize(id)*(.75+.45*swNoise(px*.05+id*7.31,pz*.05+id*7.31)),dBreak=2+2.2*H,stage=1.14+tau/o.Tb*1.14;
+  const size=setSize(id)*(.75+.45*swNoise(px*.05+id*7.31,pz*.05+id*7.31)),H=shore.height*size,dBreak=2+2.2*H,stage=1.14+tau/o.Tb*1.14;
   let crest:number,height:number,front:number=o.front[0];
   if(stage<0){const s=-stage*o.Tb/1.14,from=o.approach/o.accel*(Math.exp(o.accel*s)-1),far=Math.min(1,from/o.shoal);
    crest=dBreak+from;height=H*(1-(1-o.far)*far);front=o.front[0]+(o.front[1]-o.front[0])*far;}
   else if(stage<=1.14){const k=stage/1.14;crest=dBreak+(.2-dBreak)*k;height=H*(1-(1-o.bore)*k);}
   else {crest=.2-tau*1.5;height=H*o.bore*Math.exp(-tau/o.boreFade);}
-  waves.push({id,tau,crest,height,front,back:o.back});
+  waves.push({id,tau,crest,height,front,back:o.back,size});
  }
  return waves;
 }
@@ -127,7 +135,7 @@ export function createRockField(rock:RockOutline,o=ROCK_SURGE){
   step(dt:number,incidentNow:Float32Array,incidentThen:Float32Array,burst?:(k:number,rate:number)=>void){
    if(!(dt>0))return;
    if(first){first=false;incidentThen=incidentNow;}
-   for(let k=0;k<n;k++)rise[k]=(incidentNow[k]-incidentThen[k])/dt;
+   for(let k=0;k<n;k++)rise[k]=Math.min(o.riseCap,(incidentNow[k]-incidentThen[k])/dt);
    const sub=Math.max(1,Math.ceil(dt/(.6*dx/o.speed))),h_=dt/sub,c2=o.speed*o.speed/(dx*dx);
    for(let s=0;s<sub;s++){
     for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(solid[k])continue;
@@ -162,7 +170,7 @@ export function createRockSurge(rock:RockOutline,shore?:RockShore,o=ROCK_SURGE){
  const root=new THREE.Group();root.name='Rock surge';
  // The travelling wave's water at every cell (what the game's sea shows there), and the water driving
  // the field (the shorebreak too), now and at the last step; the wave is read coarsely and interpolated.
- const wave=new Float32Array(n);let now=new Float32Array(n),then=new Float32Array(n);
+ const wave=new Float32Array(n),sets=new Float32Array(n).fill(1);let now=new Float32Array(n),then=new Float32Array(n),biggest=1;
  const cx=Math.max(2,Math.ceil((nx-1)*dx/o.sample)+1),cz=Math.max(2,Math.ceil((nz-1)*dx/o.sample)+1),coarse=new Float32Array(cx*cz);
  const faceZ=new Float32Array(o.faceSamples+1),faceY=new Float32Array(o.faceSamples+1);
  let waves:ShoreWave[]=[];
@@ -182,8 +190,12 @@ export function createRockSurge(rock:RockOutline,shore?:RockShore,o=ROCK_SURGE){
   for(let j=0;j<nz;j++){const fz=Math.min(cz-1.001,j*dx/o.sample),j0=Math.floor(fz),tz=fz-j0;
    for(let i=0;i<nx;i++){const fx=Math.min(cx-1.001,i*dx/o.sample),i0=Math.floor(fx),tx=fx-i0,a=j0*cx+i0,k=j*nx+i;
     wave[k]=(coarse[a]*(1-tx)+coarse[a+1]*tx)*(1-tz)+(coarse[a+cx]*(1-tx)+coarse[a+cx+1]*tx)*tz;now[k]=wave[k];}}
-  // The shorebreak running in on the beach's clock (the main wave's water stays where it is higher).
-  if(shore){waves=shoreWaves(time,shore);for(let k=0;k<n;k++){const s=shoreSwellAt(out[k],waves);if(s>now[k])now[k]=s;}}
+  // The shorebreak running in on the beach's clock (the main wave's water stays where it is higher), and
+  // how big the wave there is for the coast's average one (the main wave's counts as average).
+  sets.fill(1);biggest=1;
+  if(shore){waves=shoreWaves(time,shore);for(const w of waves)biggest=Math.max(biggest,w.size/o.meanSet);
+   for(let k=0;k<n;k++){let top=0,size=1;for(const w of waves){const d=out[k]-w.crest,s=1/Math.cosh(d/(d<0?w.front:w.back)),h=w.height*s*s;if(h>top){top=h;size=w.size/o.meanSet;}}
+    if(top>now[k]){now[k]=top;sets[k]=size;}}}
  }
  // Inside the rock, the sheet carries on from the nearest face cell, so the foam runs right up to the
  // rock's foot instead of thinning out beside it.
@@ -233,20 +245,24 @@ float rsN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(rsH(
  // Up the face and fanning out from it, carried on a little the way the wave runs.
  const inX=shore?-shore.seaward[0]:0,inZ=shore?-shore.seaward[1]:0;
  const burst=(k:number,rate:number)=>{
-  // From the water up the height the surge climbs the face.
-  const i=k%nx,j=Math.floor(k/nx),x=x0+i*dx,z=z0+j*dx,top=Math.max(field.h[k],run[k]),count=Math.min(budget,Math.min(40,10+Math.round(rate*8)));
+  // From the water up the height the surge climbs the face; a set wave throws it higher, thicker and wider.
+  const big=Math.max(.5,Math.min(2.2,sets[k])),lift=Math.pow(big,o.setLift);
+  const i=k%nx,j=Math.floor(k/nx),x=x0+i*dx,z=z0+j*dx,top=Math.max(field.h[k],run[k]),count=Math.min(budget,Math.round(Math.min(40,10+rate*8)*big));
   budget-=count;
-  for(let c=0;c<count;c++){const q=next,mist=rand()<o.mist;next=(next+1)%P;
+  // It fans out as wide as it is thrown high: off the face and along it (tx, tz).
+  const tx=-field.nzs[k],tz=field.nxs[k];
+  for(let c=0;c<count;c++){const q=next,mist=rand()<o.mist*(.8+.3*big);next=(next+1)%P;
    pp[q*3]=x+(rand()-.5)*dx;pp[q*3+1]=wave[k]+top*rand();pp[q*3+2]=z+(rand()-.5)*dx;
-   const up=(o.splashUp*rate*(.5+rand()*.8)+1.2)*(mist?.75:1),away=o.splashOut*(.2+rand()*.9),on=.8*rand();
-   pv[q*3]=field.nxs[k]*away+inX*on+(rand()-.5)*1.4;pv[q*3+1]=up;pv[q*3+2]=field.nzs[k]*away+inZ*on+(rand()-.5)*1.4;
+   const up=Math.min(o.splashTop,(o.splashUp*rate*(.5+rand()*.8)+1.2)*lift)*(mist?.75:1);
+   const away=o.splashOut*(.2+rand()*.9)*Math.sqrt(big)+up*(.1+.3*rand()),along=(rand()-.5)*(1.4+up*.5),on=.8*rand();
+   pv[q*3]=field.nxs[k]*away+tx*along+inX*on;pv[q*3+1]=up;pv[q*3+2]=field.nzs[k]*away+tz*along+inZ*on;
    pa[q]=0;
-   if(mist){pl[q]=1.4+rand()*1.2;size[q]=o.mistSize[0]+rand()*(o.mistSize[1]-o.mistSize[0]);most[q]=.3;drag[q]=1.6;}
-   else {pl[q]=.8+rand()*.9;size[q]=o.dropSize[0]+rand()*(o.dropSize[1]-o.dropSize[0]);most[q]=.85;drag[q]=.15;}}
+   if(mist){pl[q]=(1.4+rand()*1.2)*(.7+.3*big);size[q]=(o.mistSize[0]+rand()*(o.mistSize[1]-o.mistSize[0]))*(.6+.4*big);most[q]=.3;drag[q]=1.6;}
+   else {pl[q]=(.8+rand()*.9)*Math.sqrt(big);size[q]=o.dropSize[0]+rand()*(o.dropSize[1]-o.dropSize[0]);most[q]=.85;drag[q]=.15;}}
  };
  const centre=new THREE.Vector3(x0+(nx-1)*dx/2,0,z0+(nz-1)*dx/2),reach=Math.hypot((nx-1)*dx,(nz-1)*dx)/2+12;
  const sphere=new THREE.Sphere(),frustum=new THREE.Frustum(),viewProjection=new THREE.Matrix4(),eye=new THREE.Vector3();
- let quiet=0;
+ let quiet=0,clock=Number.NaN;
  return {root,field,
   /** Each frame: dt (s, 0 while paused), the wave's clock and settings, and the camera (it rests when out of view). */
   update(dt:number,time:number,s:WaveSettings,camera?:THREE.Camera){
@@ -257,8 +273,11 @@ float rsN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(rsH(
     root.visible=seen;if(!seen){quiet+=dt;if(quiet>4){field.reset();run.fill(0);quiet=0;}return;}quiet=0;
    }
    if(!(dt>0))return;
-   const step=Math.min(dt,1/20);budget=o.splashBudget;foamTime.value=time;
-   readIncident(time,s);field.step(step,now,then,burst);
+   const step=Math.min(dt,1/20);foamTime.value=time;
+   // A new wave restarts the game's clock: the water jumps to the new moment, it does not rise to it.
+   const cut=!(Math.abs(time-clock-dt)<.25);clock=time;
+   readIncident(time,s);if(cut)then.set(now);
+   budget=Math.round(o.splashBudget*Math.min(2.2,biggest));field.step(step,now,then,burst);
    const up=1-Math.exp(-step/o.runupRise),down=1-Math.exp(-step/o.runupDrain);
    for(let k=0;k<n;k++){
     if(solid[k]||land[k])continue;
@@ -292,12 +311,14 @@ float rsN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(rsH(
    (spray.attributes.position as THREE.BufferAttribute).needsUpdate=true;(spray.attributes.color as THREE.BufferAttribute).needsUpdate=true;(spray.attributes.aSize as THREE.BufferAttribute).needsUpdate=true;
   },
   /** For checking: the water driving the field at its highest, the field's own, the surge up the face, its foam,
-   * live spray, and the shore wave due next (s to its bore reaching the waterline). */
-  get stats(){let drive=-Infinity,pile=0,surge=0,whitest=0,live=0;
+   * live spray and its highest drop (m), and the shore wave due next (s to its bore reaching the waterline, and
+   * its size for the coast's average). */
+  get stats(){let drive=-Infinity,pile=0,surge=0,whitest=0,live=0,sprayTop=0;
    for(let k=0;k<n;k++){drive=Math.max(drive,now[k]);pile=Math.max(pile,Math.abs(field.h[k]));surge=Math.max(surge,run[k]);whitest=Math.max(whitest,field.foam[k]);}
-   for(let q=0;q<P;q++)if(pa[q]<pl[q])live++;
+   for(let q=0;q<P;q++)if(pa[q]<pl[q]){live++;sprayTop=Math.max(sprayTop,pp[q*3+1]);}
    const due=waves.find(w=>w.tau<0);
-   return {visible:root.visible,drive:+drive.toFixed(2),pile:+pile.toFixed(3),surge:+surge.toFixed(2),foam:+whitest.toFixed(2),spray:live,nextWave:due?+(-due.tau).toFixed(1):null};},
+   return {visible:root.visible,drive:+drive.toFixed(2),pile:+pile.toFixed(3),surge:+surge.toFixed(2),foam:+whitest.toFixed(2),spray:live,sprayTop:+sprayTop.toFixed(1),
+    nextWave:due?+(-due.tau).toFixed(1):null,nextSize:due?+(due.size/o.meanSet).toFixed(2):null};},
   dispose(){sheet.dispose();foamMaterial.dispose();spray.dispose();sprayMaterial.dispose();sprite?.dispose();root.removeFromParent();},
  };
 }

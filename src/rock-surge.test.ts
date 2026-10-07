@@ -111,3 +111,40 @@ test('rendered, the surge stays finite and bounded, throws spray when a wave hit
  assert.equal(surge.root.visible,false);assert.equal(surge.stats.pile,0);assert.equal(surge.stats.foam,0);
  surge.dispose();
 });
+
+// The player (Oct 2026): "make the spray bigger on the big set waves".
+test('a big set wave bursts far higher and thicker off the rock than an average one',()=>{
+ const p=createBreakProfile('waimea' as BreakId,1),s={...ridingDefaults,profile:p} as WaveSettings;
+ const shore={period:14,height:2.4,root:[2,-1] as const,seaward:[0,-1] as const,p:[120,340] as const};
+ const landed=new Map<number,{t:number;size:number}>();
+ for(let t=100;t<500;t+=.05)for(const w of shoreWaves(t,shore))if(w.tau>=0&&!landed.has(w.id))landed.set(w.id,{t,size:w.size/ROCK_SURGE.meanSet});
+ const waves=[...landed.values()],set=waves.reduce((a,b)=>b.size>a.size?b:a),usual=waves.reduce((a,b)=>Math.abs(b.size-1)<Math.abs(a.size-1)?b:a);
+ assert.ok(set.size>1.35&&Math.abs(usual.size-1)<.1,`a set (${set.size.toFixed(2)}) and an average wave (${usual.size.toFixed(2)})`);
+ // Each from before it reaches the rock's tip until it has swept in to the sand.
+ const burst=(t0:number)=>{const surge=createRockSurge({...rock,poly:Float32Array.from([0,-1,4,-1,4,-45,0,-45]),bounds:[0,4,-45,-1]},shore);let top=0,drops=0;
+  for(let t=t0-13;t<t0+1.5;t+=1/60){surge.update(1/60,t,s);const st=surge.stats;top=Math.max(top,st.sprayTop);drops=Math.max(drops,st.spray);}surge.dispose();return {top,drops};};
+ const big=burst(set.t),average=burst(usual.t);
+ assert.ok(average.top>1,`an average wave throws some (${average.top.toFixed(1)} m)`);
+ assert.ok(big.top>average.top*2.5,`the set throws it much higher (${big.top.toFixed(1)} m vs ${average.top.toFixed(1)} m)`);
+ assert.ok(big.drops>average.drops*2,`and much more of it (${big.drops} vs ${average.drops})`);
+ assert.ok(big.drops<=ROCK_SURGE.particles);
+});
+
+// In the game each new wave restarts the clock: the rock read the jump as water rising 100 m/s and threw
+// spray 111 m up. A jump is a cut, and no drop leaves the face faster than splashTop.
+test('a jump in the clock throws no spray, and none flies higher than the biggest set could throw it',()=>{
+ const p=createBreakProfile('waimea' as BreakId,1),s={...ridingDefaults,profile:p} as WaveSettings;
+ const shore={period:14,height:2.4,root:[2,-1] as const,seaward:[0,-1] as const,p:[120,340] as const};
+ const surge=createRockSurge({...rock,poly:Float32Array.from([0,-1,4,-1,4,-45,0,-45]),bounds:[0,4,-45,-1]},shore);
+ // A moment with a wave halfway along the rock, and one with none near it.
+ let full=0,calm=0;for(let t=100;t<160&&!(full&&calm);t+=.1){const h=shoreSwell(25,t,shore);if(!full&&h>1.6)full=t;if(!calm&&shoreSwell(25,t,shore)<.05&&shoreSwell(5,t,shore)<.05&&shoreSwell(44,t,shore)<.05)calm=t;}
+ assert.ok(full&&calm);
+ for(let i=0;i<60;i++)surge.update(1/60,calm+i/60,s);
+ const before=surge.stats.spray;
+ surge.update(1/60,full,s); // the clock jumps to the wave mid-sweep
+ assert.ok(surge.stats.spray<=before,`no burst off the jump (${before} -> ${surge.stats.spray})`);
+ let top=0;for(let i=1;i<60*20;i++){surge.update(1/60,full+i/60,s);top=Math.max(top,surge.stats.sprayTop);}
+ const most=ROCK_SURGE.splashTop**2/(2*9.81)+6;
+ assert.ok(top>0&&top<most,`spray within reach (${top.toFixed(1)} m, at most ${most.toFixed(1)})`);
+ surge.dispose();
+});
