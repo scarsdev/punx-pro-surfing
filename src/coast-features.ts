@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {sampleHeight,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,polylineDistance,type RealCoastHeights} from './real-coast';
+import {sampleHeight,terrainSurface,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,polylineDistance,type RealCoastHeights} from './real-coast';
 import {LANDMARKS,LANDMARK_CLEAR,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
 import {buildHouses,lifeguardTower,type HouseSpec} from './coast-buildings';
@@ -10,6 +10,7 @@ import {growPlant,grownPlantMaterial,grownSeed,plantTint,type GrownSpecies,type 
 import {plantsSphere,strips} from './coast-tiles';
 import {foliageFromBounds} from './coast-light';
 import type {Impostors,ImpostorPlant} from './coast-impostors';
+import {buildDeckGeometry,buildRoadGeometry,roadMaterial,roadVerge,waterTest} from './coast-roads';
 import type {HazeUniforms} from './real-coast';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
@@ -99,7 +100,10 @@ function coverMaps(ctx:FeatureCtx){
  // Trails, footpaths and tracks steer the planting but are not painted: thinner than a texel,
  // their overlapping round caps showed as rows of dots across the sand.
  for(const [p,w,t] of ctx.osm.roads){const trail=t==='path'||t==='footway'||t==='track'||t==='steps';
-  if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}else stroke(p,w,'road');}
+  if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();continue;}
+  // (Real roads are built as their own surface, coast-roads.ts: their verges are kept clear of plants and houses too.)
+  const verge=ctx.style==='real'?roadVerge(t):0;if(verge){path(kind,p,false);kind.lineWidth=(w+2*verge)/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}
+  stroke(p,w,'road');}
  for(const p of ctx.osm.rail)stroke(p,7,'rail');
  for(const [p] of ctx.osm.buildings){path(kind,p,true);kind.fillStyle=`rgb(${KIND.building},0,0)`;kind.fill();kind.lineWidth=3/COVER.res;kind.strokeStyle=kind.fillStyle;kind.stroke();}
  // Breakwalls (the Tweed's training wall): rubble flanks, a concrete path along the crest; nothing grows on them.
@@ -654,5 +658,16 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    L.mesh.count=k;L.mesh.visible=k>0;L.any=k>0;L.mesh.instanceMatrix.needsUpdate=true;L.mesh.instanceColor!.needsUpdate=true;L.cards.set(far);
   }
  };
+ // Roads as their own surface on the terrain (coast-roads.ts), over the ground paint that steers the planting.
+ if(ctx.style==='real'){
+  const r=buildRoadGeometry(ctx.osm.roads,{height:terrainSurface(ctx.data),water:waterTest(ctx.osm.areas)});
+  if(r.geometries.length){
+   const m=roadMaterial();addHaze(m,ctx.haze,'coast-road');ctx.materials.push(m);ctx.geometries.push(...r.geometries);
+   const roads=new THREE.Group();roads.name='Roads (OSM)';roads.userData.dryLand=true;group.add(roads);
+   for(const g of r.geometries){const strip=new THREE.Mesh(g,m);strip.name='Roads (OSM) strip';strip.receiveShadow=true;roads.add(strip);}
+   const deck=buildDeckGeometry(r.rails,r.piers);
+   if(deck){ctx.geometries.push(deck);const d=new THREE.Mesh(deck,material({color:0xb4afa3,roughness:.9},'bridge-concrete'));d.name='Bridges (OSM)';d.userData.dryLand=true;group.add(d);}
+  }
+ }
  return {group,coverTexture:tex,rockTexture:rockTex,update,lod};
 }

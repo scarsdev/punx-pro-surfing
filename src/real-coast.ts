@@ -3,6 +3,7 @@ import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,far
 import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
+import {roadCorridor} from './coast-roads';
 import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
@@ -346,6 +347,20 @@ export function bluffSculpt(data:RealCoastHeights,B:BluffLook){
  };
 }
 /** Grid lines: full DEM resolution near the ride, three times coarser out in the hills. */
+/** The height of the terrain mesh itself (realCoastGeometry) at break-frame (x, z): its flat triangles between the
+ * grid's samples, which on curved ground sit up to a metre off the smooth (bilinear) height. For things laid on the
+ * ground (roads). Where the ground is sculpted the mesh is refined to follow it closely: the sculpted height there. */
+export function terrainSurface(data:RealCoastHeights){
+ const {meta}=data,xs=terrainAxis(meta.x0,meta.x1,-1600,2600,meta.step),zs=terrainAxis(meta.z0,meta.z1,Math.max(meta.z0,-400),Math.min(meta.z1,3400),meta.step);
+ const find=(a:number[],v:number)=>{let lo=0,hi=a.length-2;if(v<=a[0])return 0;if(v>=a[hi+1])return hi;while(lo<hi){const m=(lo+hi+1)>>1;if(a[m]<=v)lo=m;else hi=m-1;}return lo;};
+ return (x:number,z:number)=>{
+  if(data.sculpt&&Math.abs(sampleHeight(data,x,z)-rawHeight(data,x,z))>.02)return sampleHeight(data,x,z);
+  const i=find(xs,x),j=find(zs,z),u=THREE.MathUtils.clamp((x-xs[i])/(xs[i+1]-xs[i]),0,1),v=THREE.MathUtils.clamp((z-zs[j])/(zs[j+1]-zs[j]),0,1);
+  const ha=sampleHeight(data,xs[i],zs[j]),hb=sampleHeight(data,xs[i+1],zs[j]),hc=sampleHeight(data,xs[i],zs[j+1]);
+  if(u+v<=1)return ha+(hb-ha)*u+(hc-ha)*v; // (cells split b-c, as the mesh: triangles a c b and b c d)
+  const hd=sampleHeight(data,xs[i+1],zs[j+1]);return hd+(hc-hd)*(1-u)+(hb-hd)*(1-v);
+ };
+}
 export function terrainAxis(a0:number,a1:number,near0:number,near1:number,fine:number){
  const out:number[]=[];let v=a0;
  while(v<a1){out.push(v);v+=v>=near0&&v<near1?fine:fine*3;}
@@ -698,6 +713,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let featureUpdate=(_t:number)=>{},featureLod=(_camera:THREE.Vector3)=>{};const lodAt=new THREE.Vector3();
  let framed:THREE.Object3D|undefined; // (the landmark the cameras frame, once the layout is in)
  let loaded:RealCoastHeights|undefined; // (its heights, sculpted, for the water's sea bed)
+ // (The map is fetched alongside the heights: the real style keeps its planting off the roads it draws.)
+ const osmLoad=look.features&&loader.osm?loader.osm(id):undefined;osmLoad?.catch(()=>{});
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
   loaded=data;
@@ -739,7 +756,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   // (From 300 m seaward of the game's shoreline: a real coast can reach out past it, D'Bah's river bank.)
   const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-300&&z-shoreZ(x)<650;
   const covered=(x:number,z:number)=>!!look.features&&x>COVER.x0&&x<COVER.x1&&z>COVER.z0&&z<COVER.z1;
-  const town=buildRealTown(data,look).filter(b=>!covered(b.x,b.z)),allPlants=plantRealCoast(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
+  // Roads and their verges (coast-roads.ts) stay clear: a tree's crown, r across, as well as its foot.
+  const roads=style==='real'?await osmLoad?.then(o=>roadCorridor(o.roads)).catch(()=>undefined):undefined;if(disposed)return;
+  const onRoad=(x:number,z:number,r=0)=>!!roads&&(roads(x,z)||r>0&&(roads(x+r*.5,z)||roads(x-r*.5,z)||roads(x,z+r*.5)||roads(x,z-r*.5)));
+  const town=buildRealTown(data,look).filter(b=>!covered(b.x,b.z)&&!onRoad(b.x,b.z,b.w)),allPlants=plantRealCoast(data,look).filter(p=>!featured(p.x,p.z)&&!onRoad(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+2&&Math.abs(p.z-b.z)<b.w*.7+2)),plants=allPlants,trees=plants.filter(p=>!p.palm&&!p.pine),palms=plants.filter(p=>p.palm),pines=plants.filter(p=>p.pine);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
@@ -748,7 +768,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
    root.add(mesh);
   }
-  const jungle=plantJungle(data,look);
+  const jungle=plantJungle(data,look).filter(p=>!onRoad(p.x,p.z,p.r));
   if(jungle.length&&impostors){
    // The forest on the hills: the grown broadleaf tree as impostors (one card each, lit like the near ones).
    const trees=jungle.map((p,i)=>({x:p.x,y:p.y-p.r*.15,z:p.z,h:p.r/.58,rot:p.rot,tint:(i*.618034)%1}));
@@ -765,7 +785,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    jungle.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.r,p.r,p.r));mesh.setMatrixAt(i,m);mesh.setColorAt(i,style==='toon'?c.setHex(p.color).offsetHSL(0,.35,.12):c.setHex(p.color));});
    root.add(mesh);
   }
-  const forest=plantPalmForest(data,look).filter(p=>!featured(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
+  const forest=plantPalmForest(data,look).filter(p=>!featured(p.x,p.z)&&!onRoad(p.x,p.z)&&!town.some(b=>Math.abs(p.x-b.x)<b.w*.7+3&&Math.abs(p.z-b.z)<b.w*.7+3));
   if(forest.length&&impostors){
    // The coastal palm forest: impostors of the grown coconut palm.
    for(let v=0;v<2;v++)root.add(impostors.mesh(impostors.kind('palm',v,160),forest.filter((_,i)=>i%2===v).map((p,i)=>({x:p.x,y:p.y,z:p.z,h:p.h,rot:p.rot,tint:(i*.618034)%1})),'Real coastline palm forest (impostors)'));
@@ -828,7 +848,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   // Every layer so far in strips with their own bounds, so the ones out of view are left out.
   tileInstances(root);
   if(look.features&&loader.osm){
-   const osm=await loader.osm(id);let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
+   const osm=await (osmLoad??loader.osm(id));let rocks:RockAssets|undefined;if(style==='real'){await (await import('./ez-forest')).loadEzTree();rocks=await loader.rocks?.().catch(()=>undefined);}if(disposed)return;
    // Building textures: colour maps sRGB, normal/roughness linear.
    const btex=(n:string)=>{const t=tex(n);if(!n.endsWith('_diff'))t.colorSpace=THREE.NoColorSpace;return t;};
    const f=buildCoastFeatures({rocks,tex:btex,data,osm,profile:look.features,style,shore:realShore(data.meta),haze,geometries,materials,textures,sandTop:look.sandTop,impostors,
