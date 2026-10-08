@@ -5,7 +5,7 @@ import {chromium} from '../../node_modules/playwright-core/index.mjs';
 // overcounts on Macs (ANGLE's Metal backend reports whole command buffers, and shares the GPU with other apps), so
 // judge GPU load by fps;
 // the game's own CPU profiler; and triangles drawn.
-// Usage: [PORT=5173] [DPR=2] [PASSES=1] node tools/perf/frame-cost.mjs <tag> [extra url params] [setup js run in the page first]
+// Usage: [PORT=5173] [BREAK=temae] [DPR=2] [PASSES=1] node tools/perf/frame-cost.mjs <tag> [extra url params] [setup js run in the page first]
 //  e.g. node tools/perf/frame-cost.mjs plants-off "" "const d=window.__breakwaterDev;for(const [id,n] of d.meshes())if(/Trees|forest|palm/i.test(n))d.show(id,false);"
 // Other sessions and the player share the GPU: repeat runs and compare medians; runs that reloaded are flagged.
 const tag=process.argv[2]??'base',extra=process.argv[3]??'',setup=process.argv[4]??'';
@@ -25,7 +25,7 @@ await page.addInitScript(()=>{
  });
 });
 let navs=0;page.on('framenavigated',f=>{if(f===page.mainFrame())navs++;});
-await page.goto(`http://127.0.0.1:${process.env.PORT??5173}/?graphics=4&character=legacy&look=r186&water=1&break=temae&seed=1&start=0&surferId=kelly-slater&mode=freesurf&height=4&autoPop=1${extra}`,{waitUntil:'load',timeout:120000});
+await page.goto(`http://127.0.0.1:${process.env.PORT??5173}/?graphics=4&character=legacy&look=r186&water=1&break=${process.env.BREAK??"temae"}&seed=1&start=0&surferId=kelly-slater&mode=freesurf&height=4&autoPop=1${extra}`,{waitUntil:'load',timeout:120000});
 await page.waitForFunction(()=>window.__breakwaterDev?.state?.(),null,{timeout:180000,polling:500});
 await page.waitForTimeout(5000);
 const back=page.getByText('BACK TO THE WAVES',{exact:false});if(await back.count()&&await back.first().isVisible().catch(()=>false)){await back.first().click().catch(()=>{});await page.waitForTimeout(500);}

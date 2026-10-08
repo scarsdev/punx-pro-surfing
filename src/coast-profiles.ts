@@ -61,6 +61,8 @@ export interface CoastFeatureProfile {
   /** Height as a share of the usual (flat shelf slabs: under 1). */
   flat?:number};
  cobbles?:boolean;
+ /** Wooden power poles and their lines along the highways, on the inland side (coast-power-lines.ts). */
+ powerLines?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
  train?:boolean;
  /** Paint mapped sand and beach only this far behind the game shoreline (m). */
@@ -109,7 +111,7 @@ const door='wooden_panels';
 /** Pipeline ('Ehukai): North Shore homes on the beachfront, a naupaka hedge with
  * coconut palms, hala and ironwoods over it, monkeypods inland, lava boulders. */
 const pipeline:CoastFeatureProfile={
- seed:1906,spacing:6.5,
+ seed:1906,spacing:6.5,powerLines:true, // (Kamehameha Highway's poles, Pipeline to Waimea)
  palette:{
   real:{paint:{grass:[0x56693e,.55],park:[0x52673c,.6],residential:[0x55663f,.45],farm:[0x7a8a4a,.5],scrub:[0x5d7040,.4],sand:[0xdcb98a,.9],beach:[0xdcb98a,.9],paved:[0x8b8a84,.85],road:[0x46464a,.92],rail:[0x6e6458,.85],water:[0x3a6f86,.8],wetland:[0x4f6e48,.6]},
    // Painted siding (whites, pale greys and blues, sage, tan, butter) and some natural cedar; metal and shingle roofs.

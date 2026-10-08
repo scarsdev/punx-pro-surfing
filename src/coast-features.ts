@@ -11,6 +11,7 @@ import {plantsSphere,strips} from './coast-tiles';
 import {foliageFromBounds} from './coast-light';
 import type {Impostors,ImpostorPlant} from './coast-impostors';
 import {buildDeckGeometry,buildRoadGeometry,roadMaterial,roadVerge,waterTest} from './coast-roads';
+import {buildLineGeometry,placePoles,poleGeometry,poleMatrix} from './coast-power-lines';
 import type {HazeUniforms} from './real-coast';
 import {arcadeToon,addInk,toonTree,toonPalm,toonRock} from './arcade-toon';
 
@@ -660,13 +661,26 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  };
  // Roads as their own surface on the terrain (coast-roads.ts), over the ground paint that steers the planting.
  if(ctx.style==='real'){
-  const r=buildRoadGeometry(ctx.osm.roads,{height:terrainSurface(ctx.data),water:waterTest(ctx.osm.areas)});
+  const ground={height:terrainSurface(ctx.data),water:waterTest(ctx.osm.areas)},r=buildRoadGeometry(ctx.osm.roads,ground);
   if(r.geometries.length){
    const m=roadMaterial();addHaze(m,ctx.haze,'coast-road');ctx.materials.push(m);ctx.geometries.push(...r.geometries);
    const roads=new THREE.Group();roads.name='Roads (OSM)';roads.userData.dryLand=true;group.add(roads);
    for(const g of r.geometries){const strip=new THREE.Mesh(g,m);strip.name='Roads (OSM) strip';strip.receiveShadow=true;roads.add(strip);}
    const deck=buildDeckGeometry(r.rails,r.piers);
    if(deck){ctx.geometries.push(deck);const d=new THREE.Mesh(deck,material({color:0xb4afa3,roughness:.9},'bridge-concrete'));d.name='Bridges (OSM)';d.userData.dryLand=true;group.add(d);}
+  }
+  // Power poles along the highways, on their inland side, and the lines between them (coast-power-lines.ts).
+  if(P.powerLines){
+   const {poles,spans}=placePoles(ctx.osm.roads,ground,(x,z)=>z-line(x));
+   const wood=material({vertexColors:true,roughness:.93},'power-pole'),m=new THREE.Matrix4();
+   for(const transformer of [false,true]){
+    const list=poles.filter(p=>p.transformer===transformer);if(!list.length)continue;
+    const g=poleGeometry(transformer);ctx.geometries.push(g);
+    const mesh=new THREE.InstancedMesh(g,wood,list.length);mesh.name='Power poles';mesh.userData.dryLand=true;
+    list.forEach((p,i)=>mesh.setMatrixAt(i,poleMatrix(p,m)));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
+   }
+   const wire=material({color:0x1c1c1c,roughness:.6},'power-line');
+   for(const g of buildLineGeometry(poles,spans)){ctx.geometries.push(g);const l=new THREE.Mesh(g,wire);l.name='Power lines';l.userData.dryLand=true;group.add(l);}
   }
  }
  return {group,coverTexture:tex,rockTexture:rockTex,update,lod};
