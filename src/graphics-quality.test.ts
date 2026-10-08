@@ -6,9 +6,11 @@ test('lower settings never draw more, or run more passes, than higher ones',()=>
  const {low,medium,high}=GRAPHICS_TIERS;
  for(const [lo,hi] of [[low,medium],[medium,high]]){
   assert.ok(lo.pixelRatio<=hi.pixelRatio&&lo.transmission<=hi.transmission);
+  assert.ok(lo.screenRefraction||!hi.screenRefraction,'never a second scene draw below a setting that skips it');
   assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);
  }
- assert.deepEqual(high,{pixelRatio:1.5,transmission:1,softParticles:true,liveReflections:true},'HIGH is the game as it was');
+ assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:false,transmission:1,softParticles:true,liveReflections:true},'HIGH is the game as it was');
+ assert.ok(medium.screenRefraction&&low.screenRefraction,'MEDIUM and LOW draw the scene once');
 });
 
 test('the choice is remembered; ?quality= overrides it for one visit; the default otherwise',()=>{

@@ -1,6 +1,7 @@
 // The Graphics setting (pause menu): how many pixels the game renders and which extra passes run, so slower machines
 // stay smooth. HIGH is the game as it was. MEDIUM and LOW render fewer pixels (the browser scales the canvas up) and
-// make the lip's see-through cheaper; LOW also drops the soft foam edges and freezes the water's reflections.
+// draw the lip's see-through from the frame itself instead of a second scene (screen-refraction.ts); LOW also drops
+// the soft foam edges and freezes the water's reflections.
 // AUTO keeps MEDIUM's passes and moves the pixel ratio between LOW's and HIGH's to hold 60 fps.
 
 export type GraphicsQuality='auto'|'high'|'medium'|'low';
@@ -10,7 +11,11 @@ export const GRAPHICS_STORAGE='breakwater.graphics';
 export type GraphicsTier={
  /** Rendered pixels per CSS pixel, at most: the screen's own density caps it. */
  pixelRatio:number;
- /** three's transmission pass (what shows through the lip), as a share of the frame's resolution. */
+ /** The see-through (what shows through the lip and face) refracts a copy of the frame drawn so far, instead of three's
+  * transmission pass drawing every solid object a second time (screen-refraction.ts). */
+ screenRefraction:boolean;
+ /** three's transmission pass, when it runs (screenRefraction off, or a frame drawn straight to the screen), as a
+  * share of the frame's resolution. */
  transmission:number;
  /** The soft fade where spray and foam meet a surface: one extra depth pass a frame. */
  softParticles:boolean;
@@ -18,9 +23,9 @@ export type GraphicsTier={
  liveReflections:boolean;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,transmission:1,softParticles:true,liveReflections:true},
- medium:{pixelRatio:1,transmission:.5,softParticles:true,liveReflections:true},
- low:{pixelRatio:.75,transmission:.5,softParticles:false,liveReflections:false},
+ high:{pixelRatio:1.5,screenRefraction:false,transmission:1,softParticles:true,liveReflections:true},
+ medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true},
+ low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false},
 };
 export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
 

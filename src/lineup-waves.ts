@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {createWater,type createLightingUniforms} from './water';
+import {createWater,setWaterSeeThrough,type createLightingUniforms,type SeeThroughMode} from './water';
+import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import type {NagiOceanUniforms} from './nagi-ocean';
 import type {NagiPrograms} from './nagi-ocean-shader';
@@ -35,7 +36,7 @@ export interface LineupWaveOptions {
  /** The group the waves are drawn in (mirrored for left-handers). */
  world:THREE.Object3D;seaLevel:number;
  /** As the ridden wave's water: surface style, lip clarity, wind, transmission, thickness. */
- style:number;clarity:number;wind:THREE.Vector2;transmission:number;thickness:number;
+ style:number;clarity:number;wind:THREE.Vector2;transmission:number;seeThrough:SeeThroughMode;thickness:number;
  /** Screen pixels per metre at 1 m away, as for the ridden wave's whitewater. */
  pixelScale:number;
  show:boolean;
@@ -56,7 +57,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
   const water=createWater(lighting,experiment,undefined,nagi);
-  const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.visible=false;root.add(mesh);
+  const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });
  const frustum=new THREE.Frustum(),viewProjection=new THREE.Matrix4(),box=new THREE.Box3(),eye=new THREE.Vector3();
@@ -117,7 +118,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     water.clock.value=t;water.lipState.value.set(pocket,smooth(.96,1,state.breaking));
     water.barrelBounds.value.set(...barrelOpticsBounds(localWaveSettings(s,pocket)));
     water.surfaceStyle.value=o.style;water.waveClarity.value=o.clarity;water.surfaceWind.value.copy(o.wind);
-    if(m.transmission!==o.transmission){if((m.transmission>0)!==(o.transmission>0))m.needsUpdate=true;m.transmission=o.transmission;}
+    setWaterSeeThrough(m,o.transmission,o.seeThrough);
     m.thickness=o.thickness;
    });
   },

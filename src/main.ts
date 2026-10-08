@@ -104,7 +104,8 @@ import {createHeatVersusGate} from './heat-versus-state';
 import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,type LightingPreset } from './water';
+import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
+import {createScreenRefraction,WATER_RENDER_ORDER} from './screen-refraction';
 import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, type ReefDrawSample, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
 import './takeoff-hud.css';
@@ -582,6 +583,8 @@ shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.nor
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
 const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+// How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
+let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
 // Without a choice in the URL the water follows the coast scenery (C with the realistic coast, A
 // otherwise): resolved once the scenery is known (followCoastWater below).
@@ -641,7 +644,7 @@ function prepareOpenWater(at:number,visible:boolean){
 }
 function updateTransmission(){
  const enabled=(document.getElementById('lip-transmission') as HTMLInputElement).checked;
- const next=enabled?.94:0;if(water.transmission!==next){water.transmission=next;water.needsUpdate=true;}
+ seeThroughAmount=enabled?.94:0;setWaterSeeThrough(water,seeThroughAmount,seeMode);
  waveClarity.value=Number((document.getElementById('wave-clarity') as HTMLInputElement).value);
  document.getElementById('wave-clarity-value')!.textContent=`${Math.round(waveClarity.value*100)}%`;
 }
@@ -681,7 +684,11 @@ const arcadeIndices:number[]=[];
 for(let i=0;i<nx;i+=2)for(let j=0;j<nu;j+=2){const a=i*(nu+1)+j,b=a+2*(nu+1);arcadeIndices.push(a,b,a+2,b,b+2,a+2);}
 const arcadeIndex=new THREE.BufferAttribute(new Uint32Array(arcadeIndices),1);
 if(surfaceStyle.value>=2)geometry.setIndex(arcadeIndex);
-const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);wave.frustumCulled=false;scene.add(wave);
+const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);wave.frustumCulled=false;wave.renderOrder=WATER_RENDER_ORDER;scene.add(wave);
+// The see-through: three's transmission pass (HIGH) or refraction from the frame drawn so far (screen-refraction.ts).
+// `?seeThrough=screen|three` overrides the Graphics setting's choice for one visit (for comparing the two).
+const seeThroughCopy=createScreenRefraction(renderer,camera);scene.add(seeThroughCopy.trigger);
+let seeThroughOverride=new URLSearchParams(location.search).get('seeThrough');
 const OCEAN_GRID=181;
 const oceanGeometry=new THREE.PlaneGeometry(1800,1800,OCEAN_GRID-1,OCEAN_GRID-1);oceanGeometry.rotateX(-Math.PI/2);
 // Keep the detailed sea around the ride, and extend its outer rows to the
@@ -811,6 +818,7 @@ renderer.info.autoReset=false;
 waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
 const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
+seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root,lineupWaves.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
@@ -1663,7 +1671,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   return {point:w(c.position),normal:w(c.normal),along:w(c.along),foot:+faceContact(m.x,1/7,t,settings).position.y.toFixed(3),crest:+faceContact(m.x,2/7,t,settings).position.y.toFixed(3)};},
  rider(){return previousRider.toArray();},
  /** The camera's world position and where it looks (dev). */
- graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio()};},
+ /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument). */
+ seeThrough(mode?:'screen'|'three',backFaces?:boolean){seeThroughOverride=mode??null;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
+ graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio(),seeThrough:seeMode,copies:seeThroughCopy.copies};},
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
@@ -1688,7 +1698,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
  placeReadout(){return placeReadout;},
  /** Wave surface experiments for the barrel-roof seam: transmission, faces drawn, wireframe. */
- wave(o:{transmission?:number;side?:'front'|'back'|'double';wireframe?:boolean}){const m=water as THREE.MeshPhysicalMaterial;if(o.transmission!==undefined)m.transmission=o.transmission;if(o.side)m.side=o.side==='front'?THREE.FrontSide:o.side==='back'?THREE.BackSide:THREE.DoubleSide;if(o.wireframe!==undefined)m.wireframe=o.wireframe;m.needsUpdate=true;return {transmission:m.transmission,side:m.side,wireframe:m.wireframe};},
+ wave(o:{transmission?:number;side?:'front'|'back'|'double';wireframe?:boolean}){const m=water as THREE.MeshPhysicalMaterial;if(o.transmission!==undefined){seeThroughAmount=o.transmission;setWaterSeeThrough(m,seeThroughAmount,seeMode);}if(o.side)m.side=o.side==='front'?THREE.FrontSide:o.side==='back'?THREE.BackSide:THREE.DoubleSide;if(o.wireframe!==undefined)m.wireframe=o.wireframe;m.needsUpdate=true;return {transmission:m.transmission,side:m.side,wireframe:m.wireframe};},
  /** Visible drawables, for bisecting visual artifacts: [id, name, type]. */
  meshes(){const out:[number,string,string,number?][]=[];scene.traverseVisible(o=>{if((o as THREE.Mesh).isMesh||(o as THREE.Points).isPoints||(o as THREE.Line).isLine)out.push([o.id,o.name||'(unnamed)',o.type,(o as THREE.InstancedMesh).count]);});return out;},
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
@@ -2721,6 +2731,14 @@ function buildWaveColumn(i:number){
  }
  waveColumns.record(i,positions,i*(nu+1)*3,(i*(nu+1)+nu+1)*3,3*stride);
 }
+/** Each frame before rendering: the see-through mode, and the copy sized to the frame. 'screen' needs the frame drawn into
+ * a texture, as it is while Clearwater's glare runs (else it goes straight to the screen and three's pass draws it). */
+function chooseSeeThrough(){
+ const wanted=seeThroughOverride==='screen'||seeThroughOverride==='three'?seeThroughOverride:graphics.tier.screenRefraction?'screen':'three';
+ const mode:SeeThroughMode=wanted==='screen'&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active?'screen':'three';
+ if(mode!==seeMode){seeMode=mode;setWaterSeeThrough(water,seeThroughAmount,seeMode);}
+ seeThroughCopy.prepare(seeMode==='screen');
+}
 /** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */
 function catchUpWaveSheet(){
  if(!waveViews||!waveColumns.catchUp(camera,waveViews,buildWaveColumn,sheet.stride))return;
@@ -2760,7 +2778,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  oceanWater.surfaceWind.value.copy(surfaceWind.value);
  hiddenVisual.water.surfaceStyle.value=surfaceStyle.value;
  hiddenVisual.water.waveClarity.value=waveClarity.value;
- if(hiddenVisual.water.material.transmission!==water.transmission){hiddenVisual.water.material.transmission=water.transmission;hiddenVisual.water.material.needsUpdate=true;}
+ setWaterSeeThrough(hiddenVisual.water.material,seeThroughAmount,seeMode);
  hiddenVisual.water.surfaceWind.value.copy(surfaceWind.value);
  const effectsWave=studioWorld?.settings??rideWaveSettings();
  const lipHit=studioWorld?studioWorld.lipHit:superAirReplay.active?superAirReplay.lipCrossing:surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined;
@@ -2772,7 +2790,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  }:undefined;
  if(!studioWorld)hiddenVisual.update(time,hiddenPath,surfMotion?.x??hiddenPath.entrance,settings,effectsWave.secret?lipImpact:undefined);else hiddenVisual.root.visible=false;
  forkVisual.water.surfaceStyle.value=surfaceStyle.value;forkVisual.water.waveClarity.value=waveClarity.value;forkVisual.water.surfaceWind.value.copy(surfaceWind.value);
- if(forkVisual.water.material.transmission!==water.transmission){forkVisual.water.material.transmission=water.transmission;forkVisual.water.material.needsUpdate=true;}
+ setWaterSeeThrough(forkVisual.water.material,seeThroughAmount,seeMode);
  if(!studioWorld){prepareFork();forkVisual.update(time,waveFork);}else forkVisual.root.visible=false;
  barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
@@ -2816,7 +2834,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
-  lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:water.transmission,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
+  lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
@@ -3266,7 +3284,7 @@ function frame(now:number){
  const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined;
  setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
- catchUpWaveSheet();
+ catchUpWaveSheet();chooseSeeThrough();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);
  const renderStart=performance.now();

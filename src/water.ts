@@ -11,6 +11,7 @@ import {weatherSkyGLSL} from './weather-sky';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import {addNagiOcean,type NagiPrograms} from './nagi-ocean-shader';
 import type {NagiOceanUniforms} from './nagi-ocean';
+import {sceneColor} from './screen-refraction';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
@@ -113,6 +114,37 @@ export function createSky(lighting:ReturnType<typeof createLightingUniforms>,exp
 /** `nagi`: water model D's open ocean (nagi-ocean-shader.ts), compiled in while
  * D is chosen; the material with `distant` is the flat sea, which also carries
  * its long swell and drops the distant-ocean trial meanwhile (texture units). */
+// The see-through in 'screen' mode (screen-refraction.ts): three's transmission is off (material.transmission 0, so it
+// draws no second scene), and the shader keeps its transmission code, refracting the copy of the frame instead.
+const SCREEN_TRANSMISSION=`#ifdef CW_SCREEN_TRANSMISSION
+#ifndef USE_TRANSMISSION
+#define USE_TRANSMISSION
+#endif
+#endif
+`;
+const SCREEN_TRANSMISSION_SAMPLER=`#ifdef CW_SCREEN_TRANSMISSION
+uniform sampler2D cwSceneColor;uniform vec2 cwSceneColorSize;
+#define CW_SEE_MAP cwSceneColor
+#define CW_SEE_SIZE cwSceneColorSize
+#else
+#define CW_SEE_MAP transmissionSamplerMap
+#define CW_SEE_SIZE transmissionSamplerSize
+#endif
+`;
+export type SeeThroughMode='three'|'screen';
+/** Sets how much the water shows through (0-1) and how it's drawn: 'three', three.js's transmission pass, or
+ * 'screen', refraction from the frame drawn so far (screen-refraction.ts; its meshes need WATER_RENDER_ORDER). */
+export function setWaterSeeThrough(material:THREE.MeshPhysicalMaterial,amount:number,mode:SeeThroughMode){
+ const screen=mode==='screen'&&amount>0,data=material.userData as {seeThrough?:number;screenSeeThrough?:boolean};
+ data.seeThrough=amount;
+ if(!!data.screenSeeThrough!==screen){
+  data.screenSeeThrough=screen;
+  if(screen)material.defines={...material.defines,CW_SCREEN_TRANSMISSION:''};else if(material.defines)delete material.defines.CW_SCREEN_TRANSMISSION;
+  material.needsUpdate=true;
+ }
+ const transmission=screen?0:amount;
+ if(material.transmission!==transmission){if((material.transmission>0)!==(transmission>0))material.needsUpdate=true;material.transmission=transmission;}
+}
 export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const clock={value:0};
  const reef=createReefUniforms();
@@ -128,7 +160,16 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // seen from in there, but past the lip fold they drew a straight-edged slab.
  const tubeView={value:0};
  const material=new THREE.MeshPhysicalMaterial({color:0x147b89,roughness:.15,ior:1.333,side:THREE.DoubleSide,envMapIntensity:1.1,thickness:.35,attenuationColor:0x83c8db,attenuationDistance:3});
+ // The transmission uniforms are the material's own objects: three fills them while its transmission is on, and in
+ // 'screen' mode (where three's is off) onBeforeRender fills them from the material.
+ const seeThrough={transmission:{value:0},thickness:{value:0},attenuationDistance:{value:0},attenuationColor:{value:new THREE.Color()}};
+ material.onBeforeRender=()=>{
+  if(!(material.userData as {screenSeeThrough?:boolean}).screenSeeThrough)return;
+  seeThrough.transmission.value=(material.userData as {seeThrough?:number}).seeThrough??0;seeThrough.thickness.value=material.thickness;
+  seeThrough.attenuationDistance.value=material.attenuationDistance;seeThrough.attenuationColor.value.copy(material.attenuationColor);
+ };
  material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,seeThrough,sceneColor);
   shader.uniforms.waveTime=clock;
   shader.uniforms.surfaceStyle=surfaceStyle;
   shader.uniforms.waveClarity=waveClarity;
@@ -137,11 +178,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.raceSection=raceSections;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
-  shader.vertexShader='attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
+  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
+  shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
    celestialReflection=1.; // every sky lookup below is a reflection

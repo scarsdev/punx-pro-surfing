@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createWater,type createLightingUniforms} from './water';
+import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import type {NagiOceanUniforms} from './nagi-ocean';
 import type {NagiPrograms} from './nagi-ocean-shader';
@@ -30,7 +31,7 @@ export function createForkVisual(lighting:ReturnType<typeof createLightingUnifor
  const foamWeights=new Float32Array((nx+1)*(nu+1)),flow=new Float32Array(p.length),surfaceDistance=new Float32Array(foamWeights.length);
  g.setAttribute('surfaceDistance',new THREE.BufferAttribute(surfaceDistance,1));
  g.setAttribute('foamWeight',new THREE.BufferAttribute(foamWeights,1));g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3));
- const mesh=new THREE.Mesh(g,water.material);mesh.frustumCulled=false;root.add(mesh);
+ const mesh=new THREE.Mesh(g,water.material);mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;root.add(mesh);
  return {root,water,
   update(t:number,fork:WaveForkState){
    const s=fork.branch,f=fork.fork;
