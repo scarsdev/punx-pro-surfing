@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPosition,breakPeelTime,BREAK_IDS,TEAHUPOO_FINISH} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {ridingDefaults} from './wave';
+import {breakTravel} from './break-pacing';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {airTrickDemoInput,createAirTrick} from './surf-air-tricks';
@@ -30,7 +31,7 @@ for(const hz of [30,60,120])for(const timing of ['perfect','clean','sloppy-early
  }
 });
 for(const id of BREAK_IDS)for(const hz of [30,60,120])test(`${id}: standing riders cross the end without a forced wipeout at ${hz}Hz`,()=>{
- const s={...ridingDefaults,profile:createBreakProfile(id)},end=breakPosition(s.profile,1);
+ const s={...ridingDefaults,profile:createBreakProfile(id),waveSpeed:breakTravel(id)??ridingDefaults.waveSpeed},end=breakPosition(s.profile,1);
  const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,end-6,s.speed);
  const m=startDynamicRide(time,s);
  Object.assign(m,{x:end-.12,u:.12,heading:0,course:0,speed:12,velocityAlong:12,velocityAcross:0});

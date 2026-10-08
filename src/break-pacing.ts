@@ -55,6 +55,10 @@ export interface BreakPacing {
  perfect?:number;
  /** The whole wave peels this much faster than its stretches say (Beran Island: "really really fast", user). */
  pace?:number;
+ /** The wave's travel speed toward shore on this break's rides (km/h; the riding default is 24, right for a ~2 m
+  * wave). A bigger, heavier wave breaks faster: about √(2.3 g H) at breaking, ~36 km/h for a 5 m face (user, Oct
+  * 2026: "is our wave speed high enough? wave travel speed"). */
+ travel?:number;
 }
 const P=(...v:PacingShape)=>v;
 /** Section kinds a stretch's pool draws from: shape, length range (m), label and cue. */
@@ -182,7 +186,8 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Really really fast, every stretch and section alike: 1.75x (user, Oct 2026: +40% on the peel, then "beran still
  // feels too slow" +25% more, after a game whose tube "feels like its forever peeling off nice and fast"). (A lip
  // throwing 40 m ahead of the curl was tried with it and taken out: it didn't help, and would cramp airs and turns.)
- beran:{pace:1.75,strength:.16,size:[.85,1.18],stretches:[
+ // Its sets come in at a 5 m wave's speed, not the 2 m default: travel 36 km/h (10 m/s).
+ beran:{pace:1.75,travel:36,strength:.16,size:[.85,1.18],stretches:[
   {from:0,label:'The pass · out of deep water it stands up thick and square: commit',shape:P(1.12,1.22,1,1,1.85,1,1,.85),cue:'barrel',heavy:1.8},
   {from:.12,label:'Running like Kirra · a long, fast tube in front of the island',shape:P(1.42,1.1,1,1,1.6,1,1,.6),cue:'barrel',heavy:1.4,
    events:{count:[0,2],pool:{long:2,speed:1.5,narrow:1,ledge:1}}},
@@ -237,6 +242,8 @@ export const PACING_DEFAULTS={
 export const SHOREBREAK={thickness:1.9,dump:26,
  /** Metres it shuts down over (fast, but the peel doesn't jump). */ease:20};
 export const hasBreakPacing=(id:BreakId)=>!!BREAK_PACING[id];
+/** The break's own wave travel speed (km/h), where it has one (BreakPacing.travel). */
+export const breakTravel=(id:BreakId|undefined)=>id?BREAK_PACING[id]?.travel:undefined;
 function random(seed:number){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};

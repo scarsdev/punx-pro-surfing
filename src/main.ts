@@ -4,6 +4,7 @@ import {createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
 import {createSessionCrowd} from './surf-session-hazards';
 import {createWaveCrowd} from './wave-crowd';
+import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
@@ -219,6 +220,14 @@ const baseSettings=v4Requested||isBreakId(initialBreak)?ridingDefaults:defaults;
 const readShapeControl=(key:string)=>{const raw=routeQuery.get(key),value=Number(raw);return raw!==null&&raw.trim()!==''&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):undefined;};
 const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance')};
 const settings:WaveSettings={...initialSettings};
+// A break's own wave travel speed (break-pacing.ts BreakPacing.travel: Beran's 5 m sets come in faster), set as its
+// wave loads; leaving it for a break without one goes back to the riding default.
+let breakTravelSet=false;
+function applyBreakTravel(){
+ const travel=breakTravel(settings.profile?.id);
+ if(travel!==undefined){settings.waveSpeed=travel;breakTravelSet=true;}
+ else if(breakTravelSet){settings.waveSpeed=ridingDefaults.waveSpeed;breakTravelSet=false;}
+}
 let sessionSetup=readSessionSetup(),sessionWaveIndex=0;
 if(careerSession){sessionSetup=careerSession.setup;Object.assign(settings,{height:careerSession.height});}
 let crowdWarning='',stylePunch=0;
@@ -281,6 +290,7 @@ if(isFreeSurf&&!isWavePool&&!careerSession&&!settings.profile){
  const freeSurfBreak=isBreakId(initialBreak)?initialBreak:'snapper';
  settings.profile=createBreakProfile(freeSurfBreak,Number(breakQuery.get('seed')??1),breakQuery.has('rideLength')?Number(breakQuery.get('rideLength')):undefined,Number(breakQuery.get('start')??0)/100);
 }
+applyBreakTravel();
 let careerEntryPending=(!!careerEventId||!!careerSession?.heat)&&!isFreeSurf&&!invalidTourRoute;
 // After a World Tour heat's result: the live rankings, then on to the tour hub.
 const careerDrawUrl=()=>isTourMode?`/?screen=rankings&surferId=${careerSurfer}&circuit=${routeCircuit}&after=heat`:`/results/event/?surferId=${heat.entrants[0].surferId}${careerEventId?`&eventId=${careerEventId}`:''}`;
@@ -475,6 +485,7 @@ function changeBreak(id:BreakId|'lab',seed=settings.profile?.seed??1,start=0,len
  stopRide();breakComplete=false;
  if(id==='lab')delete settings.profile;
  else settings.profile=createBreakProfile(id,seed,length,start);
+ applyBreakTravel();
  if(settings.profile)selectedEntryZoneId=validEntryZoneId(settings.profile,selectedEntryZoneId);
  const next=id==='lab'?handedness:breakHand(id);
  if(next!==handedness){handednessControl.querySelector('select')!.value=String(next);handednessControl.querySelector('select')!.dispatchEvent(new Event('change'));}

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {BREAK_IDS,breakPeelTime,breakProgress,createBreakProfile,type BreakId} from './break-profile';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
 import {ridingDefaults,type WaveSettings} from './wave';
+import {breakTravel} from './break-pacing';
 import {startV4Ride} from './surf-line-demo';
 import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry,takeoffFaceShare,HEAVY_TAKEOFF} from './surf-takeoff';
 
 function launch(id:BreakId|undefined,seed=1,zoneId?:EntryZoneId){
- const settings:WaveSettings={...ridingDefaults,...(id?{profile:createBreakProfile(id,seed)}:{})};
+ const settings:WaveSettings={...ridingDefaults,...(id?{profile:createBreakProfile(id,seed),waveSpeed:breakTravel(id)??ridingDefaults.waveSpeed}:{})};
  const zone=settings.profile?entryZone(settings.profile,zoneId):undefined;
  const origin=40/(settings.waveSpeed/3.6)+29/settings.speed;
  const entryClock=origin+(settings.profile&&zone?breakPeelTime(settings.profile,zone.x-16,settings.speed):0);
