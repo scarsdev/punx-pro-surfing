@@ -190,8 +190,13 @@ test('Beran Island: out of the pass thick and square, a long fast tube down the 
  assert.ok(doubles>=12&&doubles<=36,`double-sections on many waves, not all (${doubles}/41)`);
 });
 
+const medianPace=(id:BreakId)=>{const p=createBreakProfile(id,1),paces:number[]=[];for(let v=1;v<=12;v++){setBreakVariant(p,v);for(let q=.05;q<.95;q+=.05)paces.push(sampleBreak(p,q).pace);}setBreakVariant(p,0);paces.sort((a,b)=>a-b);return paces[paces.length>>1];};
 test('Beran Island peels faster than any other break (user: "really really fast")',()=>{
- const median=(id:BreakId)=>{const p=createBreakProfile(id,1),paces:number[]=[];for(let v=1;v<=12;v++){setBreakVariant(p,v);for(let q=.05;q<.95;q+=.05)paces.push(sampleBreak(p,q).pace);}setBreakVariant(p,0);paces.sort((a,b)=>a-b);return paces[paces.length>>1];};
- const beran=median('beran');
- for(const id of BREAK_IDS)if(id!=='beran')assert.ok(beran>median(id),`${id}: ${median(id).toFixed(2)} against Beran's ${beran.toFixed(2)}`);
+ const beran=medianPace('beran');
+ for(const id of BREAK_IDS)if(id!=='beran')assert.ok(beran>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Beran's ${beran.toFixed(2)}`);
+});
+test('Waimea peels like a huge big-wave spot: second only to Beran (user: 40% faster)',()=>{
+ const waimea=medianPace('waimea');
+ assert.ok(waimea>=1.7,`Waimea's median pace ${waimea.toFixed(2)} (was 1.26)`);
+ for(const id of BREAK_IDS)if(id!=='beran'&&id!=='waimea')assert.ok(waimea>medianPace(id),`${id}: ${medianPace(id).toFixed(2)} against Waimea's ${waimea.toFixed(2)}`);
 });
