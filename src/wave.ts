@@ -220,6 +220,19 @@ export function activeSectionWhitewater(time:number,s:WaveSettings){
  }
  return undefined;
 }
+/** The section down the line a rider at x is riding into (line-sections.ts): its shoal reaches back to within
+ * `ahead` m of them, and it is pitching or about to (within `soon` s). */
+export function sectionAhead(x:number,peelTime:number,s:WaveSettings,ahead=15,soon=2):LineSection|undefined{
+ for(const o of waveLineSections(s)){const [a,b]=shoalExtent(o.shoal);if(x>a-ahead&&x<b&&peelTime>o.onset-soon)return o;}
+ return undefined;
+}
+/** Where a section's arm running down the line has got to (its front: wave-local x), at peel time t. Its peak
+ * until it pitches; past its shoal, the open face beyond. */
+export function sectionFrontX(o:LineSection,peelTime:number,s:WaveSettings){
+ const [,end]=shoalExtent(o.shoal);let front=o.peak;
+ for(let x=o.peak;x<=end+20;x+=.5){if(breakDistance(x,peelTime,s)<0)break;front=x;}
+ return front;
+}
 /** The front breaking column x: the curl or a section's arm, its distance and its speed along the line. */
 export function breakFrontAt(x:number,time:number,s:WaveSettings):BreakFront{
  s=resolveSessionWaveSettings(s);const peel=peelPosition(time,s),rate=(peelPosition(time+.05,s)-peel)/.05;

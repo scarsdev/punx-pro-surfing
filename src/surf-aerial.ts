@@ -2,14 +2,15 @@ import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLaunchSpeed,stepAirVertical,t
 import {resolveSessionWaveSettings} from './wave';
 import {getBoardHandling} from './surf-quiver';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
-import {createAirCarry,beginAirCarry,airCarryVelocity,type AirCarryState} from './surf-air-carry';
+import {createAirCarry,beginAirCarry,airCarryVelocity,SECTION_LANDING,type AirCarryState} from './surf-air-carry';
+import {shoalExtent} from './line-sections';
 import {teahupooAirSection,perfectFinishCatch} from './surf-teahupoo-finish';
 import {authoredRideOrientation} from './surf-authored-frame';
 import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
 import {checkBarrelLipCollision} from './surf-barrel';
-import {sampleTravellingWave,barrelDimensions,breakDistance,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
 import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
@@ -96,6 +97,9 @@ export function aerialLipSurface(x:number,z:number,time:number,s:WaveSettings,li
  return fallback();
 }
 
+/** A section down the line pitching as you launch off it (line-sections.ts): how much more it projects you. */
+export const SECTION_AIR={lift:1.18,
+ /** The most down-line speed (m/s) its throw adds, to carry you over its whitewater onto the face beyond. */forward:6};
 export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number,s:WaveSettings,tilt?:Quat,spin=0){
  s=resolveSessionWaveSettings(s);
  const a=m.aerial;if(a.phase!=='grounded'||dt<=0||!Number.isFinite(dt))return false;
@@ -103,7 +107,10 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // current water before stepBarrel runs so a first covered frame is protected
  // even when the previous frame's inside flag is still false.
  const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),distance=breakDistance(m.x,wave.peelTime,s);
- const underRoof=wave.breaking>.96&&localWaveSettings(s,m.x).hollow>.15&&localWavePitch(s,m.x)>.7
+ // A section down the line pitching ahead of the curl (line-sections.ts): until its lip lands it is the ramp
+ // a rider hits to launch, not a roof over them.
+ const sectionLip=distance<shape.contact&&!s.secret&&breakFrontAt(m.x,wave.peelTime,s).front!=='curl';
+ const underRoof=!sectionLip&&wave.breaking>.96&&localWaveSettings(s,m.x).hollow>.15&&localWavePitch(s,m.x)>.7
   &&distance>=0&&distance<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(m.barrel.inside||underRoof){
   a.charge=0;a.releaseCharge=0;a.releaseBuffer=0;a.wasHeld=false;a.armed=false;resetAirWindup(a.windup);
@@ -135,7 +142,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Compare with the normal timed-release height for this same approach/load.
  // Ballistic rise is v² / (2g), so half height needs sqrt(0.5) launch speed.
  const launchCharge=heldLaunch?a.charge:a.releaseCharge;
- const timedLift=clamp(7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5,8.2,10.6);
+ // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air.
+ const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?SECTION_AIR.lift:1;
+ const timedLift=clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.
  if(heldLaunch)a.releaseCharge=a.superAirReady?launchCharge:0;
@@ -149,6 +158,12 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Same apex and airtime as the plain arc, launched faster for the rocket/hang/fall profile.
  a.airProfile=airProfile(carry.y+lift);
  const velocity=new Vector3(tangent.x,profiledLaunchSpeed(carry.y+lift,a.airProfile,superAirAirtimeScale(a.superAir)),(ahead[2]-behind[2])/.004);
+ // Off a section, its throw carries you down the line toward the open face past its whitewater.
+ if(section){
+  const flight=Math.max(.5,2*(carry.y+lift)/9.81),t=waveLifecycle(time+flight,s).peelTime;
+  const target=Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING;
+  velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));
+ }
  launchAirWindup(a.windup);
  a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
  const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
