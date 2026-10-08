@@ -132,8 +132,10 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Waimea: the steepest drop into a giant barrel (40%); the barrel goes and
  // it's whitewater only (20%); the shorebreak stands up into another giant
  // barrel and dumps on dry sand. Fast, as a huge big-wave spot is (user, Oct 2026: "too slow ... peel speed
- // needs to be 40% faster"): every stretch 1.4x.
- waimea:{pace:1.4,surges:.3,stretches:[
+ // needs to be 40% faster"): every stretch 1.4x. Its sets travel at 34 km/h (user's pick, Oct 2026; ~42 would
+ // be its size's real speed): the curved bay's beach then meets the wave at ~330 m of the 436 m ride, so it
+ // ends in the shorebreak a little sooner; at 42 the beach cut it at 252 m, before the shorebreak.
+ waimea:{pace:1.4,travel:34,surges:.3,stretches:[
   {from:0,label:'Waimea · the steepest drop, a giant barrel',shape:P(1.22,1.55,1,1,1.95,1,1,.7),cue:'barrel'},
   // (Full height: the bay's wall stands all the way across (wave.ts BAY_WALL), so its whitewater is huge.)
   {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},

@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import {createBreakProfile} from './break-profile';
 import {breakDistance,ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
 import {createWaveCrowd} from './wave-crowd';
+import {breakTravel} from './break-pacing';
 
 const counts=(root:THREE.Object3D)=>{const c:Record<string,number>={};root.traverse(o=>{if((o as THREE.InstancedMesh).isInstancedMesh)c[o.name]=(o as THREE.InstancedMesh).count;});return c;};
 
 test('Waimea\'s pack: some catch the wall well ahead of the curl and ride it, the rest scratch over',()=>{
- const crowd=createWaveCrowd(),s={...ridingDefaults,height:5,profile:createBreakProfile('waimea',1)} as WaveSettings;
+ const crowd=createWaveCrowd(),s={...ridingDefaults,height:5,profile:createBreakProfile('waimea',1),waveSpeed:breakTravel('waimea')!} as WaveSettings;
  let most=0,ahead=Infinity;
  for(let t=0;t<40;t+=1/30){
   crowd.update(s,t,undefined,true);
@@ -23,7 +24,7 @@ test('Waimea\'s pack: some catch the wall well ahead of the curl and ride it, th
 });
 
 test('the pack keeps clear of the player and stays home at breaks without one',()=>{
- const crowd=createWaveCrowd(),s={...ridingDefaults,height:5,profile:createBreakProfile('waimea',1)} as WaveSettings;
+ const crowd=createWaveCrowd(),s={...ridingDefaults,height:5,profile:createBreakProfile('waimea',1),waveSpeed:breakTravel('waimea')!} as WaveSettings;
  for(let t=0;t<30;t+=1/30){
   const player={x:40+t*3,u:.22};crowd.update(s,t,player,true);
   for(const f of crowd.surfers)if(f.mode==='ride')assert(Math.abs(f.px-player.x)>4||Math.abs(f.u-player.u)>.06,`rider on the player at ${t.toFixed(2)} s`);
