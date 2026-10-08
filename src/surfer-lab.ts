@@ -698,6 +698,7 @@ export function createSurferLab(nativeModelUrl?:string){
    // the face with its deck facing out, top-turn rail set, the hull kept clear
    // of the curling lip (surf-backside-reo-frame.ts).
    const reoMove=dynamic&&tailFlairActive(dynamic.tailFlair)&&isShapedLipMove(dynamic.tailFlair.mode)?dynamic.tailFlair:undefined;
+   const floaterMove=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='floater'?dynamic.tailFlair:undefined;
    const frontsideRelease=reoMove?.mode==='release',cutbackMove=reoMove?.mode==='cutback';
    const reoWeight=reoMove?cutbackMove?cutbackFrameWeight(reoMove):frontsideRelease?snapReleaseFrameWeight(reoMove):backsideReoFrameWeight(reoMove):0;
    reoBoard=undefined;
@@ -788,11 +789,13 @@ export function createSurferLab(nativeModelUrl?:string){
     // he is about to hit. Through a reo or snap to tail release: down the face.
     const climbing=!!dynamic&&!reoMove&&dynamic.tailFlair.phase!=='pivot'&&dynamic.velocityAcross>dynamic.speed*.55&&u<.26?1:0;
     // Otherwise look at the upcoming crest itself, not a fixed heading or the board.
-    // A cutback looks back over his shoulder at the curl it is carving back to.
+    // A cutback looks back over his shoulder at the curl it is carving back to. A floater looks ahead down the
+    // line (player, 8 Oct: not out to sea): along the section on its top, then at the landing ahead.
     const lip=new T.Vector3(...(reoMove?.mode==='cutback'?sampleTravellingWave(x-4,.17,time,s):reoMove?sampleTravellingWave(x+2.5,.14,time,s)
+     :floaterMove?sampleTravellingWave(x+Math.max(4,(motion?.speed??0)*.6),floaterMove.phase==='reentry'?.14:2/7,time,s)
      :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
      :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
-    turnGaze.update(dt,reoMove?1:Math.max(commitment,climbing),lip,eligible);
+    turnGaze.update(dt,reoMove||floaterMove?1:Math.max(commitment,climbing),lip,eligible);
    }
    const history=motion?.path??[];
    wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
