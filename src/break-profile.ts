@@ -266,9 +266,12 @@ export function peelSurgeAt(p:BreakProfile,q:number){
 export const CLOSEOUTS={
  /** Breaks that roll them, per wave. A closeout only ever comes from this roll:
   * nothing forces one onto a wave (user), not even a review override. */
- breaks:['skeleton-bay'] as readonly BreakId[],
+ breaks:['skeleton-bay','beran'] as readonly BreakId[],
  /** Chance a wave ends in one (it cuts the ride short, so only occasionally). */
  chance:.35,
+ /** A break's own chance and window where they differ: Beran Island's shallow coral closes out about one
+  * wave in ten (user, Oct 2026), only down the reef past the trench. */
+ per:{beran:{chance:.1,window:[.62,.9]}} as Partial<Record<BreakId,{chance:number;window:readonly [number,number]}>>,
  /** Length (m) of the shut-down wall at its start, and the ride window it
   * starts in (break progress): every wave gives a good ride first. */
  length:[25,45] as const,window:[.4,.9] as const,
@@ -291,8 +294,8 @@ export function closeoutSections(p:BreakProfile):readonly {start:number;end:numb
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
  const hit=closeoutCache.get(p);if(hit&&hit.variant===variant)return hit.sections;
  const rng=random((p.seed*16807+variant*92821+5)>>>0),sections:{start:number;end:number}[]=[];
- const [w0,w1]=CLOSEOUTS.window;
- if(rng()<CLOSEOUTS.chance){
+ const own=CLOSEOUTS.per[p.id],[w0,w1]=own?.window??CLOSEOUTS.window;
+ if(rng()<(own?.chance??CLOSEOUTS.chance)){
   const len=(CLOSEOUTS.length[0]+rng()*(CLOSEOUTS.length[1]-CLOSEOUTS.length[0]))/p.length,start=w0+rng()*(w1-w0);
   sections.push({start,end:start+len});
  }
