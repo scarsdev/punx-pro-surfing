@@ -22,5 +22,6 @@ export const SEABED_CORAL:Partial<Record<BreakId,SeabedCoral>>={
  sunset:[12,.45,.7,0],
  pipeline:[13.5,.3,.8,0],
  waimea:[15,.6,.65,0],
+ beran:[16.6,.45,0,.3],
 };
 export const seabedCoral=(id:BreakId|'wave-pool'|undefined):SeabedCoral=>id&&id!=='wave-pool'?SEABED_CORAL[id]??NEUTRAL_CORAL:NEUTRAL_CORAL;

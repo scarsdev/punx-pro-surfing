@@ -18,7 +18,7 @@ A U.S. Government work, in the public domain.
 `duranbah-point-danger-s2-v1.jpg` (S2A_56JNP_20230530), `skeleton-bay-pelican-point-s2-v1.jpg`
 (S2B_33KVQ_20260816), `g-land-plengkung-s2-v1.jpg` (S2B_49LHL_20230619), `nias-lagundri-s2-v1.jpg`
 (S2C_47NLA_20250624), `macaronis-pagai-s2-v1.jpg` (S2B_47MPS_20250527), `temae-moorea-s2-v1.jpg`
-(S2B_6KTF_20250531)
+(S2B_6KTF_20250531), `beran-island-ailinglaplap-s2-v1.jpg` (S2A_59NKJ_20211230, added 2026-10-08)
 
 Contains modified Copernicus Sentinel data 2023-2026. Sentinel-2 L2A true colour (TCI, 10 m),
 read from the Sentinel-2 COGs on AWS Open Data (Element 84 Earth Search). Free use, including
@@ -28,5 +28,7 @@ commercial, under the Copernicus data policy (Regulation (EU) No 1159/2013), wit
 
 The wave overlay's water masks are OpenStreetMap coastlines rasterised onto each plate:
 © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
+Beran Island's also counts OpenStreetMap's mapped reef (pulled in 230 m from its edges) as land, so the
+overlay stays off the reef flat behind the surf line.
 
 Google Earth and other proprietary imagery were not used for these plates.

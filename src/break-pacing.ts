@@ -172,6 +172,21 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // freight-train barrel, fast and heavy, for ~75 m, then the wave stalls super slow (as slow as a break peels)
  // for ~55 m. Now and then a train doubles up bigger, or a stall stands up a wedge to hit (~3 a wave). Named
  // for the reef's sections as they come.
+ // Beran Island (initial-breaks.ts; Natural Selection Surf's first stop, 2025): "drawing like Teahupoo and running
+ // like Kirra" (Soli Bailey). Out of the deep pass it stands up thick and square; then a long, fast tube runs down
+ // the rim in front of the islet; on many waves the next one stacks on, a double-section; then it keeps running
+ // over shallow coral, sectioning, racing and throwing again. Wind-ridden and erratic: each wave varies more.
+ beran:{strength:.16,size:[.85,1.18],stretches:[
+  {from:0,label:'The pass · out of deep water it stands up thick and square: commit',shape:P(1.12,1.22,1,1,1.85,1,1,.85),cue:'barrel',heavy:1.8},
+  {from:.12,label:'Running like Kirra · a long, fast tube in front of the island',shape:P(1.42,1.1,1,1,1.6,1,1,.6),cue:'barrel',heavy:1.4,
+   events:{count:[0,2],pool:{long:2,speed:1.5,narrow:1,ledge:1}}},
+  {from:.42,label:'The trench · the tube keeps running: watch for the next wave stacking on',shape:P(1.32,1.12,1,1,1.65,1,1,.6),cue:'barrel',heavy:1.5,
+   events:{count:[1,1],pool:{doubleUp:2,double:1},chance:.6}},
+  {from:.62,label:'Down the reef · it keeps running over shallow coral',shape:P(1.3,1.02,.95,.97,1.35,.9,.95,.35),cue:'barrel',
+   crumbles:{count:[0,1],width:[12,24],reform:.7},
+   events:{count:[1,3],pool:{speed:2,race:1.5,wedge:1.5,narrow:1.2,ledge:1,mush:.6,long:.8}},
+   pulses:{count:[0,2],width:[14,24],shape:P(1.25,1.02,.97,.98,1.4,.95,1,.45),label:'Reef tube · it throws again, tuck in',cue:'barrel',chance:.7}},
+ ]},
  // (Its own rhythm carries the speed: the generic peel surges, slowing a train or racing a stall, mostly kept out.)
  'g-land':{jitter:12,surges:.15,stretches:(['Kongs','Kongs','Money Trees','Money Trees','Launching Pad','Speedies'] as const).flatMap((reef,i):PacingStretch[]=>[
   {from:i*130/780,label:`${reef} · freight train: a fast, heavy barrel, hold your line`,shape:P(1.5,1.15,1,1,1.75,1,1,.6),cue:'barrel',heavy:1.7,events:{count:[1,1],pool:{doubleUp:1},chance:.25}},

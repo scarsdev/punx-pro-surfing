@@ -157,6 +157,8 @@ REAL_COASTS.hts=reefIsland({features:'hts',sand:0xe6dcc4});
 REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
+// Beran Island: a flat coral islet of coconut palms (no hills, no rainforest), white coral sand all round.
+REAL_COASTS.beran=reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,palmBand:[-80,3000],jungleBand:[6000,6100]});
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
 // Close to the point's land on takeoff and super close at the end in the coral shallows (user, Oct 2026):
 // the takeoff beside the point's tip, the beach converging on the wave down the line (60 m behind the reef

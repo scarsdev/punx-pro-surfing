@@ -2,7 +2,7 @@ import type {BreakSection} from './break-profile';
 
 /** First-pass game pacing and scenic proportions, not measured bathymetry.
  * Observed identity / sources: design/TEN-BREAKS-REFERENCES.md. */
-export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis'] as const;
+export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran'] as const;
 export type InitialBreakId=typeof INITIAL_BREAK_IDS[number];
 export const isInitialBreak=(id:unknown):id is InitialBreakId=>typeof id==='string'&&(INITIAL_BREAK_IDS as readonly string[]).includes(id);
 export interface InitialSection {at:number;shape:BreakSection;cue?:'barrel'|'air'}
@@ -111,6 +111,18 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   description:'A compact, consistent left over flat coral beside low palm-covered islands, a sheltered lagoon and sparse surf-camp buildings.',source:'https://www.macaronisresort.com/surf/',clarity:.92,fog:0x267e85,
   coast:{shore:166,curve:52,slope:.46,beach:25,hill:14,vegetation:.8,palms:.9,houses:7,seed:1910,sand:0xc1b997,green:0x335634},
   sections:[section(0,'Macas takeoff · set up the tube',[.94,1,.87,.92,1.19,.81,.9,.35]),section(.16,'Opening tube · hold the pocket',[1.10,1.03,.96,.97,1.42,.95,.99,.52],'barrel'),section(.37,'Mechanical wall · rail and flow',[.78,.97,.58,.7,.59,.23,.30,.04]),section(.57,'Lip section · project',[.96,1.02,.78,.87,.95,.44,.58,.12],'air'),section(.74,'Workable wall · link another turn',[.80,.95,.63,.75,.69,.29,.39,.07]),section(.96,'Inside ramp · finish clean',[1.02,.97,.83,.91,1.09,.53,.66,.2],'air')],
+ },
+ // Beran Island (user, Oct 2026: "a right hander in Micronesia ... natural selection did their season 1 surf tour
+ // there"). The resort islet on Ailinglaplap Atoll's north rim (OSM "Berangu", 7.473N 168.682E); the right comes
+ // out of the deep reef pass at the rim's corner and peels west along it, ~300 m off the islet (Sentinel-2,
+ // 2021-12-30). "Drawing like Teahupoo and running like Kirra" (Soli Bailey, 2025): thick, square, double
+ // sections, a long way down a shallow reef. Sections as authored; break-pacing.ts paces each wave.
+ beran:{
+  name:'Beran Island',region:'Ailinglaplap',country:'Marshall Islands',hand:-1,archetype:'reef',substrate:'coral',length:600,minLength:240,maxLength:900,recommendedHeight:5,
+  intent:'Out of the pass it stands up thick and square: draw like Teahupoʻo, then run the tube down the reef like Kirra.',lon:168.684,lat:7.476,offset:[52,-38],swell:'N–NE groundswell, trade winds',
+  description:'A private 45-acre islet of coconut palms on the north rim of Ailinglaplap Atoll: a heavy right out of a deep reef pass, running down the shallow rim, a wide reef flat and a calm lagoon behind. Natural Selection Surf’s first season stop (2025).',source:'https://www.beranisland.com/',clarity:.96,fog:0x2b6c93,
+  coast:{shore:270,curve:18,slope:.5,beach:22,hill:4,vegetation:.9,palms:1,houses:6,seed:1911,sand:0xe9e2cf,green:0x2c4f26},
+  sections:[section(0,'The pass · out of deep water it stands up square',[1.12,1.2,1,1,1.75,.98,1,.8],'barrel'),section(.14,'Running like Kirra · the long tube in front of the island',[1.38,1.1,1,1,1.6,1,1,.6],'barrel'),section(.5,'Double-section · a second barrel stacks up',[1.2,1.3,1,1,1.85,1,1,.75],'barrel'),section(.72,'Down the reef · it keeps running over shallow coral',[1.32,1,.95,.97,1.35,.9,.95,.4],'barrel'),section(.96,'Inside · it closes down on the flat',[1.4,.95,.85,.9,1.1,.6,.75,.2])],
  },
 };
 

@@ -45,6 +45,9 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  // Not a trade: the Cape's west to south-west wind, J-Bay's offshore, blowing down the line of the right.
  // From 12 m down: in 5-9 m its rock patches broke the sea into islands of whitecaps over the shelf.
  jbay:{knots:24,along:.8,onshore:-.6,deep:12},
+ // The Marshall Islands' east-north-east trades across Beran's north-facing rim: down the line of the right
+ // (screen right to left) and a little onshore, the wind-ridden lineup of the 2025 contest.
+ beran:{knots:24,along:.9,onshore:.35},
 };
 /** Seabed depth (m) where a trade sea takes over from the surf zone's water, over 4 m. */
 export const TRADE_DEEP=7;

@@ -47,7 +47,7 @@ test('all ten assigned names play once on arrival with their own volume and cach
    await h.audio.prepare(id);h.audio.arrive(id);assert.equal(h.sources.length,2);assert.equal(h.sources[0].stopped,true);
    h.audio.dispose();
   }
- });assert.equal(requests.length,10);assert.ok(requests.every(url=>url===clip));
+ });assert.equal(requests.length,11);assert.ok(requests.every(url=>url===clip));
 }));
 
 test('new names respect start offsets and live trim without changing the map envelope',()=>withFetch(async()=>{

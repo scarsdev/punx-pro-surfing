@@ -80,7 +80,7 @@ export const seabedKind=(id:BreakId|'wave-pool')=>isInitialBreak(id)?({sand:0,bo
 export const SEABED_SAND:Record<BreakId|'default',readonly [number,number,number]>={
  default:[.5,.45,.34],snapper:[.44,.43,.36],duranbah:[.5,.4,.24],'skeleton-bay':[.26,.19,.12],jbay:[.52,.42,.25],lowers:[.4,.36,.29],
  cloudbreak:[.62,.59,.49],teahupoo:[.6,.57,.47],hts:[.62,.59,.49],'desert-point':[.6,.56,.45],'g-land':[.62,.59,.49],nias:[.6,.57,.47],
- temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],
+ temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],beran:[.65,.62,.53],
 };
 export const seabedSandColor=(id:BreakId|'wave-pool'|undefined)=>id&&id!=='wave-pool'?SEABED_SAND[id]:SEABED_SAND.default;
 export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{

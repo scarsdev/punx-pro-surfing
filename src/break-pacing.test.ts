@@ -176,3 +176,16 @@ test('G-Land: freight-train barrels, fast and heavy, and super-slow stalls in tu
  assert.deepEqual([...kinds].sort(),['doubleUp','wedge'],'double-ups and wedges thrown in');
  assert.ok(events/31>=1.5,`some on every wave (${(events/31).toFixed(1)} a wave)`);
 });
+
+test('Beran Island: out of the pass thick and square, a long fast tube down the reef, double-sections on many waves',()=>{
+ const L=600;let doubles=0;
+ for(let variant=0;variant<=40;variant++){
+  const p=createBreakProfile('beran',1);setBreakVariant(p,variant);const layout=breakPacingLayout(p)!,size=layout.size,at=(m:number)=>sampleBreak(p,m/L);
+  const pass=at(30);assert.ok(pass.hollow>.9&&(pass.heavy??1)>1.6&&pass.height>1.1*size,`wave ${variant}: the pass stands up thick and square`);
+  const run=Array.from({length:16},(_,i)=>at(90+i*10)).map(s=>s.pace).sort((a,b)=>a-b);
+  assert.ok(run[8]>1.25,`wave ${variant}: running like Kirra (${run[8].toFixed(2)})`);
+  if(layout.events.some(e=>e.kind==='doubleUp'||e.kind==='double'))doubles++;
+  setBreakVariant(p,0);
+ }
+ assert.ok(doubles>=12&&doubles<=36,`double-sections on many waves, not all (${doubles}/41)`);
+});

@@ -11,7 +11,7 @@ import type {LandmarkKind} from './coast-landmarks';
  * rocks at the waterline and anything particular to the place.
  */
 export type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus'|'pine'|'grass';
-export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay';
+export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay'|'beran';
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
@@ -448,6 +448,8 @@ const nias=tropical({seed:572,sand:0xd8ccb0,walls:[0xe8e0d0,0xd8d0bc,0x8fb4a8,0x
  height:r=>r()<.7?3.4:6.2,boulders:{count:80,size:3.5,albedo:[[.09,.085,.078],[.11,.1,.092],[.075,.07,.066]],x:[-900,900],band:[-10,4]}});
 /** Cloudbreak: Tavarua's bures among the palms on a white sand cay, Viti Levu's mountains behind. */
 const cloudbreak=tropical({seed:1787,sand:0xece2cc,walls:[0xe8dcc4,0xd8c8a8,0xc4a47c],roofs:thatchRoofs,styles:[thatch({pitch:.55})],palms:.75,lanai:400});
+/** Beran Island (Ailinglaplap): a resort's thatched bures under coconut palms on a flat coral islet. */
+const beran=tropical({seed:1911,sand:0xeee8d6,walls:[0xe8dcc4,0xd8c8a8,0xc4a47c],roofs:thatchRoofs,styles:[thatch({pitch:.55}),thatch()],palms:.95,boulders:reefRock});
 /** Temae (Moorea): white sand under ironwoods and palms, fare and hotels, the island's peaks behind. */
 const temae=tropical({seed:1749,sand:0xece4d0,walls:[0xf0ece2,0xe6e2d4,0xbfd2cc,0xc9d8b4,0xe8c8b8],roofs:[0x8a3a2a,0x5a6e4a,0x3d5e78,0x9a9890,...thatchRoofs],
  styles:[iron({...PH.plaster,pitch:.28}),thatch({pitch:.5})],pick:(_h,r)=>r<.7?0:1});
@@ -479,4 +481,4 @@ const skeletonBay:CoastFeatureProfile={
  houses:{styles:[{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:0,door}],pick:()=>0,height:()=>3.4,lanai:()=>false,maxArea:1500},
  cards:{broadleaf:'broadleaf',shrub:'scrub'},tints:{},toon:{},ez:{},grown:{},impostor:{},
 };
-export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,duranbah,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay};
+export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,duranbah,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay,beran};
