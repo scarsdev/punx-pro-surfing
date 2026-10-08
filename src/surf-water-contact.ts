@@ -1,5 +1,5 @@
 import {Quaternion,Ray,Triangle,Vector3} from 'three';
-import {GIANT_LIP_LEAD,barrelDimensions,localWavePitch,localWaveSettings,peelPosition,waveLifecycle,oceanSwell,sampleTravellingWave,type WaveSettings} from './wave';
+import {GIANT_LIP_LEAD,barrelDimensions,breakDistance,localWavePitch,localWaveSettings,waveLifecycle,oceanSwell,sampleTravellingWave,type WaveSettings} from './wave';
 import type {FaceContact} from './surf-contact';
 import {BOARD,boardBottom,boardWidth} from './surf-board';
 
@@ -19,7 +19,7 @@ export function sweptBarrelLipContact(old:Vector3,next:Vector3,time:number,dt:nu
 }
 
 function formedBarrelLip(x:number,t:number,s:WaveSettings){
- const wave=waveLifecycle(t,s),shape=barrelDimensions(s,x),d=peelPosition(wave.peelTime,s)-x;
+ const wave=waveLifecycle(t,s),shape=barrelDimensions(s,x),d=breakDistance(x,wave.peelTime,s);
  return wave.breaking>.96&&localWaveSettings(s,x).hollow>.15&&localWavePitch(s,x)>.7&&d>-(s.secret?GIANT_LIP_LEAD:16)&&d<shape.closure+shape.closureLength*.45;
 }
 

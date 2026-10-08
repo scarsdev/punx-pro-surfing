@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {solveHinge,type createHumanoidPopup} from './humanoid-popup';
 import {nearestWater,handWetness} from './surf-water-contact';
-import {peelPosition,waveLifecycle,sampleTravellingWave,type WaveSettings} from './wave';
+import {breakDistance,waveLifecycle,sampleTravellingWave,type WaveSettings} from './wave';
 
 type Wall='inside'|'curtain';
 type Side='l'|'r';
@@ -156,7 +156,7 @@ export function createSurfArmDrag(rig:ReturnType<typeof createHumanoidPopup>,wav
     const tip=fingertip(side).applyMatrix4(toWave),[lo,hi]=dragWallBounds(wall);
     const gap=nearestWater(tip,time,s,lo,hi).distance;
     const formed=waveLifecycle(time,s).breaking>.96;
-    const d=peelPosition(waveLifecycle(time,s).peelTime,s)-tip.x;
+    const d=breakDistance(tip.x,waveLifecycle(time,s).peelTime,s);
     // No phantom contact against a future curtain on an unbroken shoulder.
     const wet=wall==='inside'||formed&&s.hollow>.15&&d>=0;
     result[wall==='inside'?'insideGap':'curtainGap']=gap;

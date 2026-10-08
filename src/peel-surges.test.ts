@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
-import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle} from './wave';
+import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle,waveLineSections} from './wave';
+import {lineSectionShapeAt} from './line-sections';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 
 test('without a variant (tests, tools, demo rides) the peel is exactly as authored',()=>{
@@ -117,6 +118,8 @@ test('the lip throws longer and thinner where the peel races; where it slows the
     const with_=lip(x);setBreakVariant(p,0);const authored=lip(x);setBreakVariant(p,v);
     // (A fat section shapes its own softer, narrower throw.)
     // (A closeout section dumps its own thick, short lip.)
+    // (A section down the line breaks off its own shoal, with its own breaker: line-sections.ts.)
+    if([-10,0,10].some(dx=>lineSectionShapeAt(waveLineSections(s),x+dx)))continue;
     if(with_.curl<.9||[r.start,(r.start+r.end)/2,r.end].some(q=>waveMoodAt(p,q).fat>0||closeoutAt(p,q)>0||closeoutAt(p,q+10/p.length)>0||closeoutAt(p,q-10/p.length)>0))continue;
     if(change>1.2){racing++;assert.ok(with_.reach>authored.reach*1.08&&with_.th<authored.th*.92,`${id} v${v}: a racing lip throws further and thinner (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m, ${authored.th.toFixed(2)}→${with_.th.toFixed(2)} m)`);}
     if(change<.92){slowing++;assert.ok(with_.reach<authored.reach*.93,`${id} v${v}: a slowing lip throws shorter (${authored.reach.toFixed(2)}→${with_.reach.toFixed(2)} m)`);

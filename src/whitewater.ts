@@ -27,18 +27,23 @@ export function impactFanProfile(behind:number,depth:number){
  return {strength,height,trail};
 }
 
+/** Where a whitewater pool's foam lands from (wave-local x), which way its broken water lies (1: up the
+ * line, behind the curl; -1: down the line, behind a section's arm thrown back toward the curl), seconds
+ * since that water first landed, and how far back it reaches (m). Default: the curl's landing edge. */
+export interface WhitewaterSource {edge:number;dir:1|-1;since:number;reach:number}
 // Follow the rendered landing edge, not a fixed Z plane or the rear closure.
-export function impactAnchor(behind:number,time:number,s:WaveSettings){
+export function impactAnchor(behind:number,time:number,s:WaveSettings,source?:WhitewaterSource){
  const state=waveLifecycle(time,s);
- const x=peelPosition(state.peelTime,s)-barrelDimensions(s).contact-behind,b=barrelDimensions(s,x);
+ const x=source?source.edge-source.dir*behind:peelPosition(state.peelTime,s)-barrelDimensions(s).contact-behind,b=barrelDimensions(s,x);
  const column=travellingWaveColumn(x,time,s,state),tip=sampleTravellingWaveAt(column,3/7),front=sampleTravellingWaveAt(column,.19);
  const collapsed=smooth(b.depth,b.depth+b.closureLength,behind);
  return [x,tip[1]+(front[1]-tip[1])*collapsed,tip[2]+(front[2]-tip[2])*collapsed] as const;
 }
 
 // Pooled, deterministic impact billows and ballistic spray, not a fluid solver.
-export function createWhitewater(){
- const count=24000,positions=new Float32Array(count*3),sizes=new Float32Array(count),alphas=new Float32Array(count);
+// (`count` and `exterior` let a section down the line run its own smaller pool, without the curl's exterior burst.)
+export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
+ const count=options.count??24000,positions=new Float32Array(count*3),sizes=new Float32Array(count),alphas=new Float32Array(count);
  const seeds=Float32Array.from({length:count},(_,i)=>(i*.61803398875)%1);
  const kinds=Float32Array.from({length:count},(_,i)=>i>=count*.65?(i%4===0?1:0):(i%3===0?0:1));
  const directions=new Float32Array(count*3);
@@ -85,30 +90,33 @@ export function createWhitewater(){
  #include <colorspace_fragment>
  }`});followLight(material);
  const mesh=new THREE.Points(geometry,material);mesh.frustumCulled=false;
- const exterior=createExteriorImpact(material.uniforms.foamTint);mesh.add(exterior.mesh);
+ const exterior=options.exterior===false?undefined:createExteriorImpact(material.uniforms.foamTint);if(exterior)mesh.add(exterior.mesh);
  const random=(n:number)=>{const v=Math.sin(n*127.1+17.7)*43758.5453;return v-Math.floor(v);};
  // Per-particle seeds never change; hashing four sines per particle per frame was a third of
  // this update's CPU time. Float64 storage keeps the values bit-identical.
  const hashes=new Float64Array(count*4);
  for(let i=0;i<count;i++){hashes[i*4]=random(i+1);hashes[i*4+1]=random(i+7001);hashes[i*4+2]=random(i+14001);hashes[i*4+3]=random(i+21001);}
- function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false){
+ function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false,source?:WhitewaterSource){
   material.uniforms.mistStyle.value=mistStyle;
   material.uniforms.enhanced.value=enhanced?1:0;
   // The secret set's impact must scale with its full face, not a 7 m cap.
   const effectHeight=s.height;
-  exterior.update(time,s,wind);
+  exterior?.update(time,s,wind);
+  const dir=source?.dir??1,reach=source?.reach??Infinity;
   const state=waveLifecycle(time,s),lead=splashLead(s),b=barrelDimensions(s);
   // Shared anchor samples avoid evaluating the folded surface per droplet.
-  const nearSteps=Math.ceil((80+lead)*2),nearEnd=nearSteps*.5-lead;
-  const anchorCount=nearSteps+Math.ceil((680-nearEnd)/4)+2;
+  // (A section's pool reaches only back to its peak: no anchors past it.)
+  const span=Math.min(680,reach+12),nearSteps=Math.ceil((Math.min(80,span)+lead)*2),nearEnd=nearSteps*.5-lead;
+  const anchorCount=nearSteps+Math.ceil(Math.max(0,span-nearEnd)/4)+2;
   const behindAt=(j:number)=>j<=nearSteps?j*.5-lead:nearEnd+(j-nearSteps)*4;
-  const anchors=Array.from({length:anchorCount},(_,j)=>impactAnchor(behindAt(j),time,s));
+  const anchors=Array.from({length:anchorCount},(_,j)=>impactAnchor(behindAt(j),time,s,source));
   // An open turning wall is not a landed curtain. Keep distant collapsed
   // whitewater, but don't explode billows from its still-elevated lip.
   // (None up the point behind the takeoff, where the wave has given way to the sea: upThePoint.)
   const aeration=anchors.map((a,j)=>(s.profile?Math.max(smooth(.64,.94,localWavePitch(s,a[0])),smooth(barrelDimensions(s,a[0]).depth,barrelDimensions(s,a[0]).depth+8,behindAt(j))):1)*upThePoint(s.secret?undefined:s.profile?.id,a[0]));
   // One wave column per anchor, shared by the seven body bands (bit-identical to sampling each band).
-  const bodyColumns=Array.from({length:anchorCount},(_,j)=>travellingWaveColumn(peelPosition(state.peelTime,s)-b.contact-behindAt(j),time,s,state));
+  const edge=source?source.edge:peelPosition(state.peelTime,s)-b.contact;
+  const bodyColumns=Array.from({length:anchorCount},(_,j)=>travellingWaveColumn(edge-dir*behindAt(j),time,s,state));
   const bodyAnchors=Array.from({length:7},(_,band)=>bodyColumns.map(column=>sampleTravellingWaveAt(column,.19+band*.075)));
   const landed=smooth(.96,1,state.breaking);
   mesh.visible=landed>0;material.uniforms.pixelScale.value=pixelScale;
@@ -120,12 +128,13 @@ export function createWhitewater(){
    // Peak at landing, a strong declining 20 m zone, then a long rolling wake.
    // Give the long interior fan a little more foam while preserving the
    // broad, low-density wake farther behind it.
-   const behind=enhanced?(i<count*.08?-lead+r*(lead+3):i<count*.33?r*b.depth*1.35:i<count*.76?b.depth*1.35+r*b.depth*6.8:80+r*600):
+   let behind=enhanced?(i<count*.08?-lead+r*(lead+3):i<count*.33?r*b.depth*1.35:i<count*.76?b.depth*1.35+r*b.depth*6.8:80+r*600):
     (i<count*.25?-lead+r*(lead+3):i<count*.65?r*80:80+r*600);
+   if(behind>reach)behind=reach*r;
    const impact=enhanced&&behind<80?impactFanProfile(Math.max(0,behind),b.depth):null;
    // The initial long section lands together: its age is not its distance
    // from the peeling pocket. Retain its rebound before gradual settling.
-   const sinceLanding=Math.max(0,time-43/(s.waveSpeed/3.6));
+   const sinceLanding=Math.max(0,source?source.since:time-43/(s.waveSpeed/3.6));
    const travelledSinceLanding=sinceLanding*s.waveSpeed/3.6;
    const energy=whitewaterEnergy(Math.min(Math.max(0,behind),travelledSinceLanding));
    // Dense aerated water rises with the landing jet; fine droplets alone
@@ -138,7 +147,7 @@ export function createWhitewater(){
    const onset=.2+.8*smooth(-lead,0,behind);
    const burst=.75+.25*Math.sin(Math.floor(behind*1.3)*2.7-time*4.1);
    const swell=(.65+.35*r)*burst*(spray?energy.spray:energy.roller);
-   const x=anchor[0]+(next[0]-anchor[0])*blend-age*effectHeight*.13;
+   const x=anchor[0]+(next[0]-anchor[0])*blend-dir*age*effectHeight*.13;
    const coating=(s.secret?closureBlend(behind,s):enhanced?smooth(1,Math.min(12,b.depth),behind):closureBlend(behind,s))*(i%4===0?0:1);
    const across=q*6,bandIndex=Math.min(5,Math.floor(across)),bandMix=across-bandIndex;
    const band=bodyAnchors[bandIndex],adjacent=bodyAnchors[bandIndex+1];
@@ -187,10 +196,10 @@ export function createWhitewater(){
      const up=(3.2+2*q)*speed*fan.height*(s.secret?1.5:1),gravity=5.4*speed;
      const fall=Math.max(0,up*age-gravity*.5*age*age);
      const launchY=landingY+effectHeight*.08;
-     positions[i*3]-=fury*age*(.6+1.6*q)*speed;
+     positions[i*3]-=dir*fury*age*(.6+1.6*q)*speed;
      positions[i*3+1]+=(launchY+fall-y)*fury;
      positions[i*3+2]+=(landingZ+.12+out*age-z)*fury;
-     directions[i*3]=-(.6+1.6*q)*speed;
+     directions[i*3]=-dir*(.6+1.6*q)*speed;
      directions[i*3+1]=up-gravity*age;
      directions[i*3+2]=out;
      sizes[i]*=1+fury*(spray?.4:.65);
@@ -204,6 +213,8 @@ export function createWhitewater(){
     alphas[i]*=.7;
    }
    alphas[i]*=aeration[index]+(aeration[index+1]-aeration[index])*blend;
+   // (A section's pool reaches only back to its peak.)
+   if(behind>reach)alphas[i]*=1-smooth(reach,reach+6,behind);
    // A minority of existing billows become entrained mist, expanding and
    // losing density as they leave impact; retain the dense rolling body.
    if(!spray&&seeds[i]>=(enhanced?.90:.76)&&mistStyle>0){
@@ -223,5 +234,5 @@ export function createWhitewater(){
   geometry.attributes.position.needsUpdate=true;geometry.attributes.foamSize.needsUpdate=true;geometry.attributes.foamAlpha.needsUpdate=true;
   geometry.attributes.foamKind.needsUpdate=true;geometry.attributes.foamDirection.needsUpdate=true;
  }
- return {mesh,update,exteriorMaterial:exterior.material,dispose(){exterior.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
+ return {mesh,update,material,exteriorMaterial:exterior?.material,dispose(){exterior?.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
 }

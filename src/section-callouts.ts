@@ -2,7 +2,8 @@ import {PACING_EVENTS} from './break-pacing';
 import {BREAK_CONFIG,CLOSEOUTS,breakPacingLayout,breakPosition,breakVariant,closeoutSections,waveMoods,type BreakProfile} from './break-profile';
 import type {SectionCall} from './section-call-events';
 import type {DynamicRide} from './surf-dynamics';
-import type {WaveSettings} from './wave';
+import {waveLineSections,type WaveSettings} from './wave';
+import {shoalExtent} from './line-sections';
 
 /** When a section is called (section-call-events.ts): `lead` seconds of the rider's travel down the line
  * before they reach it, as the Super Air approach cue; never later than `late` s (a call that close no longer
@@ -11,8 +12,10 @@ export const SECTION_CALL={lead:3,late:.6,gap:1.4};
 export interface CalledSection {kind:SectionCall;start:number;end:number}
 /** This wave's sections that formed at random, in order down the line (wave-space x): its pools' sections
  * (a giant double-up from its back door on), rolling whitewater, the barrels (one sucking up after the
- * whitewater is a reform), a closeout, and the racing and fat sections of the breaks without pacing. */
-export function randomSections(p:BreakProfile):CalledSection[]{
+ * whitewater is a reform), a closeout, the racing and fat sections of the breaks without pacing, and (given
+ * the wave's settings) the sections down the line that break ahead of the curl, called from 20 m before their
+ * peak. */
+export function randomSections(p:BreakProfile,s?:WaveSettings):CalledSection[]{
  const out:CalledSection[]=[],at=(q:number)=>breakPosition(p,q),layout=breakPacingLayout(p),length=BREAK_CONFIG[p.id].length;
  if(layout){
   for(const e of layout.events){const door=((PACING_EVENTS[e.kind] as {door?:{length:number}}).door?.length??0)/length;out.push({kind:e.kind,start:at(e.centre-e.half-door),end:at(e.centre+e.half)});}
@@ -22,6 +25,7 @@ export function randomSections(p:BreakProfile):CalledSection[]{
  // (A shorebreak's dump ends every wave there: it isn't rolled.)
  if(CLOSEOUTS.breaks.includes(p.id))for(const c of closeoutSections(p))out.push({kind:'closeout',start:at(c.start),end:at(c.end)});
  for(const m of waveMoods(p))out.push({kind:m.kind,start:at(m.start),end:at(m.end)});
+ if(s?.profile===p&&!s.secret)for(const o of waveLineSections(s))out.push({kind:o.kind==='backdoor'?'backdoorSection':'fastSection',start:o.peak-20,end:Math.max(o.peak-19,shoalExtent(o.shoal)[1])});
  return out.sort((a,b)=>a.start-b.start);
 }
 type Rider=Pick<DynamicRide,'x'|'velocityAlong'|'reason'>;
@@ -35,7 +39,7 @@ export function createSectionCaller(){
   step(m:Rider,time:number,s:WaveSettings,enabled=true):SectionCall|null{
    if(!enabled||s.secret||!s.profile)return null;
    const v=breakVariant(s.profile);
-   if(profile!==s.profile||variant!==v){profile=s.profile;variant=v;sections=randomSections(profile);next=0;}
+   if(profile!==s.profile||variant!==v){profile=s.profile;variant=v;sections=randomSections(profile,s);next=0;}
    // Only travelling down the line (a cutback or stall waits).
    if(m.reason||!Number.isFinite(m.x)||!(m.velocityAlong>.5))return null;
    while(next<sections.length){

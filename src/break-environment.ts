@@ -9,6 +9,7 @@ import type {CoastScenery} from './photographic-coast-profile';
 import {palmGeometry} from './coastal-palms';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,setBreakLandEnd,setBreakShoreline,type BreakId} from './break-profile';
+import {breakShoals,shoalExtent,shoalReachAt} from './line-sections';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
@@ -208,23 +209,30 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   * and only from 45 m shoreward of the reef line, so the surf zone's own bed (Snapper's shallow
   * Superbank) is the game's. */
  function patchReefFromCoast(){
-  if(!texture||!reefBase||!real||real.status!=='ready'||!real.alignPeak||reefBase.id!==id)return;
-  const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(reefPatched===k)return;reefPatched=k;
-  const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array,e=real.root.matrix.clone().invert().elements;out.set(base);
+  if(!texture||!reefBase||reefBase.id!==id)return;
+  const coast=!!real&&real.status==='ready'&&!!real.alignPeak;
+  const k=fitKey+'|'+(coast?real!.root.matrix.elements.map(v=>v.toFixed(3)).join(','):'');if(reefPatched===k)return;reefPatched=k;
+  const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array;out.set(base);
+  if(coast)patchCoastBed(out);
+  patchShoals(out);
+  texture.needsUpdate=true;
+ }
+ function patchCoastBed(out:Uint8Array){
+  const {bytes:base,w,h,x0,x1,v0,v1}=reefBase!,real_=real!,e=real_.root.matrix.clone().invert().elements;
   // Snapper's Superbank (look.superbank): a shallow sandbank along the point, bank.depth m deep, from just
   // outside the line the waves break along in to the beach, the length of the ride; deep, blue water outside it.
   // Its edge runs parallel to that line (the ride's pocket path: parent z = -48 + the travel speed x the time the
   // peel reaches x), bank.outside m out from it, widening at the point to take in the takeoff by the rocks. (The
   // ride fit puts the break frame's own reef line ~190 m inshore of the waves at Snapper, and on a diagonal, so
   // the bank is laid in the parent space.) It only raises deeper water.
-  const bank=breakRide?.profile?real.superbank:undefined,takeoffX=real.takeoff?.[0]??20,breakZ=new Float32Array(w);
+  const bank=breakRide?.profile?real_.superbank:undefined,takeoffX=real_.takeoff?.[0]??20,breakZ=new Float32Array(w);
   if(bank&&breakRide?.profile)for(let i=0;i<w;i++)breakZ[i]=-48+breakRide.waveSpeed/3.6*pocketArrivalTime(breakRide.profile,x0+(x1-x0)*i/(w-1),breakRide);
   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
    for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
     // left a straight edge), blended in from 20 to 60 m shoreward of the reef line; toward the map's edges
     // it falls away to the open sea's, as it is outside the map (no seam).
-    if(take>0){const hr=real.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
+    if(take>0){const hr=real_.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
      if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge;bed=hg+(real_-hg)*take;}}
     if(bank){const d=fit.across*z+fit.offset+fit.shear*(x-20)-breakZ[i],ss=THREE.MathUtils.smoothstep;
      // (Flat, with a short slope at its edge, steeper than one of the reef map's 22 cm height steps per 1.45 m
@@ -234,7 +242,41 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
      const wb=ss(d,-edge-35,-edge)*ss(x,-70+30*n,0)*(1-ss(x,length+60,length+200));
      bed+=(Math.max(bed,-bank.depth)-bed)*wb;}
     if(bed!==hg)out[q]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);}}
-  texture.needsUpdate=true;
+ }
+ /** The break's shoals down the line (line-sections.ts): shallower than where the waves break around them
+  * (that is why they break early), out to sea of the line the waves break along as far as each pushes the
+  * break (its reach), cresting SHOAL_RISE m above that line's depth, then falling away down their seaward
+  * face. Pale: a sandbank's sand, a reef's flat. They only raise the bed. */
+ function patchShoals(out:Uint8Array){
+  const ride=breakRide,p=ride?.profile;if(!p||!reefBase)return;
+  const {w,h,x0,x1,v0,v1}=reefBase,swell=ride.waveSpeed/3.6;
+  const shoals=breakShoals(p,ride.speed,swell);if(!shoals.length)return;
+  const across=(z:number,x:number)=>geographyReferenceZ(fit,x,z)-reefLine(p.id,x);
+  const texel=(x:number,v:number)=>{const i=Math.round((x-x0)/(x1-x0)*(w-1)),j=Math.round((v-v0)/(v1-v0)*(h-1));return i>=0&&i<w&&j>=0&&j<h?j*w+i:-1;};
+  const height=(q:number)=>out[q*4+3]/255*56-40;
+  const SHOAL_RISE=2;
+  for(const sh of shoals){
+   const [a,b]=shoalExtent(sh);
+   const i0=Math.max(0,Math.floor((a-4-x0)/(x1-x0)*(w-1))),i1=Math.min(w-1,Math.ceil((b+4-x0)/(x1-x0)*(w-1)));
+   for(let i=i0;i<=i1;i++){
+    // (Drawn a little broader along the line than its reach falls off, so its top reads as one patch.)
+    const x=x0+(x1-x0)*i/(w-1),reach=Math.max(shoalReachAt(sh,x),.6*shoalReachAt(sh,x+(sh.x-x)*.35));if(reach<=.5)continue;
+    // The break line here: where the pocket is as the curl reaches x (ride-geography.ts), and its depth.
+    const lineZ=-48+swell*pocketArrivalTime(p,x,ride),lineQ=texel(x,across(lineZ,x));if(lineQ<0)continue;
+    const lineBed=height(lineQ),c=lineQ*4,fall=Math.max(.04,sh.face);
+    for(let j=0;j<h;j++){
+     const v=v0+(v1-v0)*j/(h-1),z=geographyShift(fit,x)+fit.across*(v+reefLine(p.id,x)),out_=lineZ-z;
+     if(out_<-2||out_>reach+40)continue;
+     // Its crest over the whole reach (rounded over its top), then its face falling away to the sea.
+     const top=Math.min(1,Math.sin(Math.PI*THREE.MathUtils.clamp(out_/reach,0,1))*2.5),crest=lineBed+SHOAL_RISE*(.55+.45*top)*Math.min(1,reach/6);
+     const shoal=out_<=reach?crest:crest-fall*(out_-reach);
+     const q=(j*w+i)*4,bed=out[q+3]/255*56-40,inside=THREE.MathUtils.smoothstep(out_,-3,3);if(shoal<=bed||inside<=0)continue;
+     const k=THREE.MathUtils.clamp((shoal-bed)/1.2,0,1)*inside;
+     out[q+3]=Math.round(THREE.MathUtils.clamp((bed+(shoal-bed)*inside+40)/56,0,1)*255);
+     for(let ch=0;ch<3;ch++)out[q+ch]=Math.round(out[q+ch]+(Math.min(255,out[c+ch]*1.12+28)-out[q+ch])*k*.85);
+    }
+   }
+  }
  }
  /** Height (m above the sea) of the real coast's ground that counts as dry sand. */
  const DRY_SAND=.3;let landMarked='';
@@ -339,6 +381,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,mirrorAt===undefined?handedness:-handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
   if(!id)return;buildTerrain(id);
+  // (Its shoals, and a real coast's bed once that is in: the fit was set before this terrain existed.)
+  patchReefFromCoast();
   if(id==='cloudbreak')buildCoral();else if(id==='jbay')buildCoast();
   else if(isInitialBreak(id)){if(INITIAL_BREAKS[id].substrate==='coral')buildCoral(id);coastalScenery=createInitialBreakScenery(id,length);root.add(coastalScenery.root);}
   else {if(id!=='snapper')buildCoral(id);coastalScenery=createNewBreakScenery(id,length,options.atlas);root.add(coastalScenery.root);}

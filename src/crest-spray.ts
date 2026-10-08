@@ -3,13 +3,13 @@ import {followLight} from './effect-light';
 import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
-import {barrelDimensions,localWaveSettings,localWavePitch,peelPosition,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {upThePoint} from './break-profile';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
 export function crestEmission(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
- const state=waveLifecycle(time,s),d=peelPosition(state.peelTime,s)-x,b=barrelDimensions(s,x);
+ const state=waveLifecycle(time,s),d=breakDistance(x,state.peelTime,s),b=barrelDimensions(s,x);
  const settled=smooth(.96,1,state.breaking)*smooth(b.contact,b.closure,d);
  const column=travellingWaveColumn(x,time,s,state),tip=sampleTravellingWaveAt(column,4/7),roof=sampleTravellingWaveAt(column,5/7);
  // The first 30 m ahead of the pocket feathers gently from its leading edge.
@@ -29,7 +29,7 @@ export function lipSprayAnchor(x:number,time:number,s:WaveSettings){
 /** Round droplets/mist belong to breaking water only. The unbroken lead-in
  * uses feather ribbons, ragged mist veils and fine elongated spray instead. */
 export function lipDropletEmission(x:number,time:number,s:WaveSettings){
- const d=peelPosition(waveLifecycle(time,s).peelTime,s)-x;
+ const d=breakDistance(x,waveLifecycle(time,s).peelTime,s);
  return crestEmission(x,time,s)*smooth(0,2,d);
 }
 
@@ -78,7 +78,10 @@ export function createCrestSpray(){
    if(!launch||launch.cycle!==cycle){
     const birthState=waveLifecycle(birth,s),pocket=peelPosition(birthState.peelTime,s);
     const pocketShare=birthState.breaking<.98?.30:.65;
-    const x=i<count*pocketShare?pocket-18+random(i+29)*48:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
+    // A section down the line feathering and pitching ahead of the curl takes a share of the pocket's spray.
+    const section=s.secret?undefined:waveLineSections(s).find(o=>birthState.peelTime>o.onset-4&&pocket<o.peak+40);
+    const atSection=section&&i<count*pocketShare*.4;
+    const x=atSection?section.peak-24+random(i+29)*48:i<count*pocketShare?pocket-18+random(i+29)*48:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
     const strength=lipDropletEmission(x,birth,s)*upThePoint(s.secret?undefined:s.profile?.id,x),p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
     launch={cycle,p,strength,fall:Math.max(-4,Math.min(0,(p[1]-previous[1])/.04))};launches[i]=launch;
    }

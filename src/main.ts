@@ -7,7 +7,9 @@ import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} f
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {resolveSessionWaveSettings,waveLandfall} from './wave';
+import {activeSectionWhitewater,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals} from './line-sections';
+import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
 import {resolveCareerSession,careerSessionUrl,goalTapeTourStorage,careerWaveRecipe,CAREER_BEACH_SHOULDER_OFFSET} from './surf-career-session';
 import {reviewSponsorFilm} from './surf-career-film';
@@ -497,7 +499,10 @@ syncBreakControls();
 function updateBreakReadout(){
  const p=settings.profile;if(!p)return;
  const x=surfMotion?.x??peelPosition(waveLifecycle(time,settings).peelTime,settings)+Number((document.getElementById('surfer-offset') as HTMLInputElement)?.value??16);
- const progress=breakProgress(p,x),section=sampleBreak(p,progress),local=localWaveSettings(settings,x),r=breakRecipe(p);
+ const progress=breakProgress(p,x),local=localWaveSettings(settings,x),r=breakRecipe(p);
+ // A section down the line within 60 m ahead (line-sections.ts) is what the rider needs to know about.
+ const line=settings.secret?undefined:waveLineSections(settings).find(o=>o.peak>x-5&&o.peak-x<60);
+ const section=line?{...sampleBreak(p,progress),label:LINE_SECTIONS.kinds[line.kind].label}:sampleBreak(p,progress);
  breakInspect.value=String(progress*100);
  document.getElementById('break-inspect-value')!.textContent=`${Math.round(progress*100)}%`;
  breakReadout.textContent=`${BREAK_NAMES[p.id]} · ${Math.round(progress*100)}% · ${section.label}\nLocal peel ${local.speed.toFixed(1)} m/s · face ${local.height.toFixed(1)} m · wave seed ${p.seed}${p.id==='cloudbreak'?` · ${r.singleTube?'one connected main tube':'two linked main tubes'}`:''}${breakComplete?' · End of profiled ride — restart or choose New wave variation.':''}`;
@@ -582,7 +587,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
@@ -756,6 +761,9 @@ foamMaterial.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShade
 foamMaterial.customProgramCacheKey=()=> 'round-lip-droplets-v1';
 const foam=new THREE.Points(foamGeometry,foamMaterial);foam.frustumCulled=false;scene.add(foam);
 const impactWhitewater=createWhitewater();scene.add(impactWhitewater.mesh);
+// A section down the line (line-sections.ts): its two arms' whitewater, each from its own landing edge.
+const sectionWhitewater=[createWhitewater({count:2500,exterior:false}),createWhitewater({count:2500,exterior:false})];
+for(const w of sectionWhitewater)w.material.uniforms.foamTint=impactWhitewater.mesh.material.uniforms.foamTint;
 // The main wave remains visible while the rider visits the offshore secret set.
 const mainWaveExterior=createExteriorImpact(impactWhitewater.mesh.material.uniforms.foamTint);
 const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
@@ -780,10 +788,11 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
-softParticles.attach(impactWhitewater.exteriorMaterial,.4);
+softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
+for(const w of sectionWhitewater)softParticles.attach(w.material);
 softParticles.attach(mainWaveExterior.material,.4);
 softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWaves.whitewater.material,.6);
 softParticles.leaveOutDryLand(breakEnvironment.root);
@@ -815,14 +824,14 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
-const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
 seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root,lineupWaves.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
-softParticles.exclude(...[foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh].map(o=>aFrameMirror.copyOf(o)!));
 softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
@@ -1577,6 +1586,7 @@ function stepBlowoutVisuals(dt:number){
  blowoutWhiteout.style.opacity=String(Math.min(.92,blowoutMist.density(camera.position)*1.1));
  blowoutShake=m&&m.blowout.active&&m.blowout.age>=0?Math.max(0,1-m.blowout.age/2.2)*m.blowout.strength:0;
 }
+const natureSectionsLanded=new WeakSet<object>();
 const natureRight=new THREE.Vector3(),natureRel=new THREE.Vector3(),natureCurl=new THREE.Vector3(),natureCentre=new THREE.Vector3(),natureAxis=new THREE.Vector3(),natureCarry=new THREE.Vector3(),natureViewport=new THREE.Vector2();
 let natureWipeout=false,natureCloseout=false,natureSectionAt=0;
 /** Nature mode, after the camera has moved: the soundscape follows the ride
@@ -1592,7 +1602,18 @@ function updateNature(dt:number,realDt:number){
  const rideWave=rideWaveSettings(),life=waveLifecycle(time,rideWave),peel=peelPosition(life.peelTime,rideWave);
  natureCurl.set(peel*handedness,rideWave.height*.5,life.z);natureRel.subVectors(natureCurl,camera.position);
  const curlDistance=natureRel.length(),breaking=life.stage==='Peeling'||life.stage==='Whitewater'?1:life.breaking;
- const curl=inRide?breaking*Math.exp(-Math.max(0,curlDistance-6)/26):0,curlPan=natureRel.dot(natureRight)/Math.max(1,curlDistance);
+ let curl=inRide?breaking*Math.exp(-Math.max(0,curlDistance-6)/26):0,curlPan=natureRel.dot(natureRight)/Math.max(1,curlDistance);
+ // A section down the line (line-sections.ts) is heard as well as seen: it roars from where it breaks, rising as
+ // its peak stands up, and cracks as its lip lands (below), so a rider can read it coming.
+ let sectionLanded:{level:number;pan:number;distance:number}|undefined;
+ if(inRide)for(const o of rideWave.secret?[]:waveLineSections(rideWave)){
+  const age=life.peelTime-o.onset;if(age<-2||age>10)continue;
+  natureRel.set(o.peak*handedness,rideWave.height*.5,life.z).sub(camera.position);
+  const distance=natureRel.length(),near=Math.exp(-Math.max(0,distance-6)/26);
+  const level=near*(age<0?.6*(1+age/2):Math.exp(-age/6)),pan=natureRel.dot(natureRight)/Math.max(1,distance);
+  if(level>curl){curlPan=curl>0?(curlPan*curl+pan*level)/(curl+level):pan;curl=level;}
+  if(age>=.3&&!natureSectionsLanded.has(o)){natureSectionsLanded.add(o);sectionLanded={level:near,pan,distance};}
+ }
  const [wx,wz]=weatherWind(weatherSelection);
  natureSound.update({active:natureMode,suspended:document.hidden,speed:riding&&!paused?surfMotion!.speed:0,airborne:riding&&!paused&&!!m&&isAirMovePhase(m.aerial.phase),
   tube:paused?0:tube,curl:paused?curl*.4:curl,curlPan,wind:Math.hypot(wx,wz),pov:cameraControl.value===POV_CAMERA},realDt);
@@ -1602,6 +1623,8 @@ function updateNature(dt:number,realDt:number){
   const closing=waveCloseout.active;if(closing&&!natureCloseout&&!wiping)natureSound.crash(.85,curlPan,.3);natureCloseout=closing;
   // The pitching lip detonates section by section along the peel behind you.
   natureSectionAt-=dt;if(curl>.35&&!tubed&&natureSectionAt<=0){natureSound.crash(.55+.35*curl,curlPan,.6-.3*curl);natureSectionAt=2.6+Math.random()*3.2;}
+  // A section down the line landing.
+  if(sectionLanded&&sectionLanded.level>.05&&!wiping)natureSound.crash(.6+.35*sectionLanded.level,sectionLanded.pan,.65-.3*sectionLanded.level);
  }else{natureWipeout=surferLab.wipeout.active;natureCloseout=waveCloseout.active;}
  natureGulls.update(paused?0:dt,camera,{sheltered:tubed});
  for(const call of natureGulls.calls)natureSound.gull(call.pan,call.distance);
@@ -1661,6 +1684,16 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
  peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
+ /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
+  * the game time its peak pitches. */
+ sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
+  time:+(o.onset+40/(s.waveSpeed/3.6)+29/s.speed).toFixed(2),shoal:+o.shoal.x.toFixed(1)}));},
+ /** Review: the break's shoals (line-sections.ts) and the ride's speeds they are laid for. */
+ shoals(){const s=rideWaveSettings();return {speed:s.speed,waveSpeed:s.waveSpeed,variant:s.profile?breakVariant(s.profile):0,list:s.profile?breakShoals(s.profile,s.speed,s.waveSpeed/3.6).map(o=>({kind:o.kind,x:+o.x.toFixed(1),reach:+o.reach.toFixed(1)})):[]};},
+ /** Review: where the ride's waves break as the curl reaches wave-local x (world metres; the shoals lie out to sea of it). */
+ breakLine(x:number){const s=rideWaveSettings();if(!s.profile)return null;return [x*handedness,0,-48+s.waveSpeed/3.6*pocketArrivalTime(s.profile,x,s)];},
+ /** Review: the wave's surface at wave-local x and face position u now, in world metres. */
+ sample(x:number,u:number){const p=sampleTravellingWave(x,u,time,rideWaveSettings());return [p[0]*handedness,p[1],p[2]];},
  /** Review: this wave's fork (wave-fork.ts) — where it splits and the path taken, if any. */
  fork(){const f=waveFork.fork;return f?{origin:f.origin,path:waveFork.path??null,hand:handedness}:null;},
  /** Free camera for scenery checks: position and target in world metres (orbit stays on). */
@@ -1887,7 +1920,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  }else stepBaseline(m,rail,dt,t,s,crouch);
  const scored=[...sectionScores,...(hiddenPath.cinematic||isDynamic(m)&&m.aerial.transfer==='return'?[]:surfScoring.step(m,dt,hiddenPath.bonus,{stalled:flow&&isDynamic(m)&&m.barrel.stall>.1,squareHeld:squarePower>.35,intensity:Math.max(Math.abs(rail),squarePower,crouch),
    // In a double-up's barrel, got into through the back door (break-pacing.ts): a backdoor barrel.
-   backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&(sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5}))];
+   backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
+    // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
+    ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
  collectFlow();
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
@@ -2800,6 +2835,10 @@ function updateWave(updateRider=true,cullOffscreen=false){
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5);
  impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater);
  impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
+ {const arms=effectsWave.secret?undefined:activeSectionWhitewater(time,effectsWave);
+  sectionWhitewater.forEach((w,i)=>{const source=arms?(i===0?arms.down:arms.up):undefined;
+   if(source&&source.reach>.5){w.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater,source);w.mesh.visible=w.mesh.visible&&impactWhitewater.mesh.visible;}
+   else w.mesh.visible=false;});}
  // The shared impact layer covers ordinary surfing. Add the main wave's own
  // placement only when that shared layer moves onto the secret set.
  if(effectsWave.secret){
@@ -2816,6 +2855,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  profiler.record('Particles',performance.now()-updateStart);
  const state=waveLifecycle(time,settings);
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
+ lineShoalCount.value=settings.secret?0:packLineShoals(waveLineSections(settings),lineShoals.value);
  waveTubeView.value=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&camera.position.distanceTo(previousRider)<14?1:0;
  {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
   // (Racing sections and this wave's fastest peel surges: the three next to reach the peel.)

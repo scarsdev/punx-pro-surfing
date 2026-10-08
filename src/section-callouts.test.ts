@@ -29,7 +29,8 @@ test('each wave lists the sections that formed at random, in order down the line
 
 /** Ride a whole wave down the line at a steady speed, calling as the game does each step. */
 function ride(id:BreakId,variant:number,speed=10){
- const p=createBreakProfile(id,1);setBreakVariant(p,variant);const s={...ridingDefaults,profile:p},list=randomSections(p),caller=createSectionCaller();
+ // (The caller also lists the wave's sections down the line, off the seabed: given its settings.)
+ const p=createBreakProfile(id,1);setBreakVariant(p,variant);const s={...ridingDefaults,profile:p},list=randomSections(p,s),caller=createSectionCaller();
  const calls:{kind:SectionCall;x:number;time:number}[]=[],dt=1/60;
  for(let time=0,x=breakPosition(p,0);x<breakPosition(p,1);time+=dt,x+=speed*dt){const kind=caller.step({x,velocityAlong:speed,reason:''},time,s);if(kind)calls.push({kind,x,time});}
  setBreakVariant(p,0);return {list,calls};

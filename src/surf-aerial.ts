@@ -9,7 +9,7 @@ import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
 import {checkBarrelLipCollision} from './surf-barrel';
-import {sampleTravellingWave,barrelDimensions,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {sampleTravellingWave,barrelDimensions,breakDistance,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
 import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
@@ -102,7 +102,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Compression in a tube is a tuck/pump, never a roof launch. Query the
  // current water before stepBarrel runs so a first covered frame is protected
  // even when the previous frame's inside flag is still false.
- const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),distance=peelPosition(wave.peelTime,s)-m.x;
+ const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),distance=breakDistance(m.x,wave.peelTime,s);
  const underRoof=wave.breaking>.96&&localWaveSettings(s,m.x).hollow>.15&&localWavePitch(s,m.x)>.7
   &&distance>=0&&distance<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(m.barrel.inside||underRoof){

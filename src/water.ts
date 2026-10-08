@@ -152,6 +152,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  const waveClarity={value:.8};
  const surfaceWind={value:new THREE.Vector2()}; // World-space metres/second; visual only.
  const lipState={value:new THREE.Vector2()}; // peel position, breaking activation
+ // Sections down the line (line-sections.ts, at most 3): each column breaks `lead` metres early over a shoal.
+ // Per section: (kind 0 peak / 1 bank, x, reach x lead per metre out, width), (edge, lip x lead per metre, ramp, fall).
+ const lineShoals={value:Array.from({length:6},()=>new THREE.Vector4())},lineShoalCount={value:0};
  // Racing sections ahead (wave-local x start, end, glisten 0-1, unused): the
  // lip glistens there before the peel reaches it, so the rider can set a line.
  const raceSections={value:[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()]};
@@ -174,12 +177,12 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.surfaceStyle=surfaceStyle;
   shader.uniforms.waveClarity=waveClarity;
   shader.uniforms.surfaceWind=surfaceWind;
-  shader.uniforms.lipState=lipState;
+  shader.uniforms.lipState=lipState;shader.uniforms.lineShoals=lineShoals;shader.uniforms.lineShoalCount=lineShoalCount;
   shader.uniforms.raceSection=raceSections;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -193,7 +196,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // Break up only the feathered boundary; never punch dark holes in the
    // fully aerated landing edge beneath the airborne foam.
    float coverage=clamp(vFoam,0.,1.);
-   vec2 barrelZones=barrelOptics(lipState.x-vFlow.x,vFlow.y,barrelBounds)*lipState.y*vFlow.z;
+   vec2 barrelZones=barrelOptics(lipState.x-vFlow.x+lineLead(vFlow.x),vFlow.y,barrelBounds)*lipState.y*vFlow.z;
    if(surfaceStyle>2.5){
     // Leave a fine aerated free edge, not a white coat over the viewing window.
     coverage*=1.-barrelZones.x*.92;
@@ -219,7 +222,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // LV-inspired attached aeration: the cap is physically narrow although
    // it occupies a full parameter segment. Ragged fingers trail onto both
    // sides of the sheet, never across the untouched incoming shoulder.
-   float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x)*lipState.y;
+   float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x+lineLead(vFlow.x))*lipState.y;
    float edgeDistance=max(max(3./7.-vFlow.y,vFlow.y-4./7.),0.);
    float edgeNoise=noise(vec2(vFlow.x*2.2,waveTime*.7));
    float fringeWidth=mix(.008,.035,edgeNoise);
@@ -477,7 +480,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      glisten=max(glisten,r.z*inside);
     }
     if(glisten>0.){
-     float unbroken=smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x);
+     float unbroken=smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x-lineLead(vFlow.x));
      float lipBand=smoothstep(.34,.42,vFlow.y)*(1.-smoothstep(.62,.74,vFlow.y));
      float streak=noise(vec2(vFlow.x*1.7-waveTime*16.,vFlow.y*46.))*noise(vec2(vFlow.x*4.3-waveTime*23.,vFlow.y*90.+7.));
      float spark=smoothstep(.3,.55,streak);
@@ -498,5 +501,5 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  };
  material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
  if(experiment&&nagi)nagi.programs.add(material);
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,raceSections,barrelBounds,tubeView,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,barrelBounds,tubeView,reef};
 }

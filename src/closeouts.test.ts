@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAhead,closeoutAt,closeoutFinish,closeoutSections,closeoutStartX,createBreakProfile,parseWaveMoods,sampleBreak,setBreakVariant,setWaveMoodOverride,type BreakId} from './break-profile';
-import {barrelDimensions,localWaveSettings,peelPosition,ridingDefaults,waveColumn,waveLifecycle} from './wave';
+import {barrelDimensions,localWaveSettings,peelPosition,ridingDefaults,waveColumn,waveLifecycle,waveLineSections} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {shoalExtent} from './line-sections';
 
 test('Skeleton Bay occasionally ends a wave in a closeout, after a good ride; other breaks and unvaried waves never do',()=>{
  const p=createBreakProfile('skeleton-bay',3);let closed=0;
@@ -81,9 +82,12 @@ function closeoutRide(variant:number,escape:'stay'|'straighten'){
  const s={...ridingDefaults,height:4,profile:createBreakProfile('skeleton-bay',1+variant%2,undefined,0)};
  setBreakVariant(s.profile,variant);
  try{
-  // (Only waves whose closeout comes within the simulated ride: before 75% of the wave.)
- const closes=closeoutSections(s.profile).some(c=>c.start<.75);
+  // (Only waves whose closeout comes within the simulated ride: before 75% of the wave. A section down the
+  // line before it is its own test of the rider, line-sections.ts: those waves are left out here.)
+ const closes=closeoutSections(s.profile).some(c=>c.start<.75)&&!waveLineSections(s).some(o=>o.peak<closeoutStartX(s.profile));
   const x=breakPosition(s.profile,.14),start=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-8,s.speed);
+  // (Nor where a section down the line breaks over the tube it catches.)
+  if(waveLineSections(s).some(o=>{const [a,b]=shoalExtent(o.shoal);return a<x+60&&b>x-30;}))return {closes:false,reason:'',end:'riding',warnedAt:-1,age:0};
   const m=startDynamicRide(start,s);
   Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:13,velocityAcross:0,speed:13});
   let rail=0,stall=1,drive=0;
@@ -109,7 +113,8 @@ function closeoutRide(variant:number,escape:'stay'|'straighten'){
 }
 test('Skeleton Bay: stay in the tube and the closeout takes you; straighten out on the warning and the wave ends clean',()=>{
  let checked=0;
- for(let v=1;v<=40&&checked<5;v++){
+ // (Up to 100 waves: those with a section down the line before the closeout are left out.)
+ for(let v=1;v<=100&&checked<5;v++){
   const stay=closeoutRide(v,'stay');if(!stay.closes)continue;
   checked++;
   assert.ok(stay.warnedAt>0,`v${v}: the closeout is called out`);

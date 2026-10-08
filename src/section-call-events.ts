@@ -4,7 +4,8 @@ import type {AudioEvent} from './audio-allocations';
  * event so I can name these fun sections ... so they can anticipate what's ahead on the wave to prepare their
  * line"; "one event per section type and I'll record commentator names for them"). One per kind: the pools of
  * break-pacing.ts (PACING_EVENTS), rolling whitewater and the barrel sucking up after it, Skeleton Bay's
- * closeouts, and the racing and fat sections of the breaks without their own pacing. */
+ * closeouts, the racing and fat sections of the breaks without their own pacing, and the sections breaking
+ * down the line ahead of the curl (line-sections.ts). */
 export const SECTION_CALLS={
  wedge:{name:'Wedge',what:'a wedge (it doubles up: hit the lip)'},
  doubleUp:{name:'Double-up',what:'a double-up (two swells merge and jack)'},
@@ -22,6 +23,9 @@ export const SECTION_CALLS={
  reform:{name:'Sucking up',what:'the wave sucking up into a barrel again after whitewater'},
  closeout:{name:'Closeout',what:'a closeout (the wave shuts down: straighten out)'},
  fat:{name:'Fat section',what:'a fat section (softer face, tighter barrel)'},
+ // Sections breaking down the line ahead of the curl, off the seabed's shoals (line-sections.ts).
+ backdoorSection:{name:'Backdoor section',what:'a section peaking down the line ahead of the curl (drive to it and pull in under its lip from behind the peak)'},
+ fastSection:{name:'Fast section',what:'a fast section throwing ahead of the curl (float it or boost an air to link it)'},
 } as const;
 export type SectionCall=keyof typeof SECTION_CALLS;
 export const SECTION_CALL_CATEGORY='Commentator · wave sections';

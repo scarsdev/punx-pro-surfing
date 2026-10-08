@@ -1,0 +1,236 @@
+import {breakPacingLayout,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakRideEnd,breakVariant,closeoutSections,type BreakId,type BreakProfile} from './break-profile';
+import {BREAK_PACING} from './break-pacing';
+
+/** Sections that break down the line, ahead of the running curl, from the seabed (user, 8 Oct 2026).
+ * A wave breaks where the water gets too shallow for it. The curl peels along the line the wave's
+ * breaking depth follows. A shoal down the line, shallower than the reef around it, pushes that line
+ * out to sea over it. The swell, travelling in at `c` (WaveSettings.waveSpeed), reaches the
+ * breaking depth there `reach / c` seconds sooner, so the shoal breaks before the curl gets there.
+ * Each shoal is a ledge whose up-line edge stands out to sea, then reaches on further out down the line
+ * before it ends. Its breaking line angles out faster than the swell at the edge, so the edge pitches
+ * first and throws an arm back toward the curl. Along the shoal it angles out more slowly, so its barrel
+ * runs on down the line faster than the curl. Where the shoal ends the line falls back, the barrel
+ * pinches off and the curl takes over again.
+ * - A backdoor section: the barrel runs down the shoal at about a driving rider's speed. Drive flat out
+ *   down the line, pull in under the edge's lip from behind the peak (as deep as you dare: its arm thrown
+ *   back lands as turbulence behind), and keep driving through.
+ * - A fast section: the shoal lies nearly parallel to the incoming swell, so all of it throws almost at
+ *   once, thick and hard. Link it with a floater or an air.
+ * Each column of the wave breaks when the swell reaches its breaking depth: the curl's distance plus
+ * the shoal's lead there (breakDistance). The shoals are the seabed's, fixed for a break (its seed)
+ * and drawn into it (break-environment.ts). Each wave breaks on them or not by its size. A wave
+ * without a variant (tests, tools, demo rides) breaks on none. */
+export type LineSectionKind='backdoor'|'section';
+export interface Shoal {
+ kind:LineSectionKind;
+ /** Wave-local x (m) of its tip (a peak) or its down-line end (a bank). */
+ x:number;
+ /** How far seaward (m) it pushes the breaking line at its fullest, at its down-line end. */
+ reach:number;
+ /** Along-line extent (m): its up-line edge, out to `lip` m seaward; its ramp on out to its reach; its fall
+  * back at the down-line end. (`width`: the ramp as rolled.) */
+ width:number;edge:number;lip:number;ramp:number;fall:number;
+ /** Seaward face beyond its reach: metres of depth per metre out (steep: it plunges; gentle: it spills). */
+ face:number;
+}
+type Range=readonly [number,number];
+export interface LineSectionKindConfig {
+ /** How far out to sea its up-line edge stands (m), its ramp's length along the line (m), its seaward face
+  * slope, and how fast its lead climbs along the ramp (lead per metre: its barrel runs at the curl's speed
+  * over 1 - this; 1 would break all of it at once). */
+ reach:Range;width:Range;face:Range;ramp:number;
+ /** Its edge and its fall at the down-line end (m). */edge:number;fall:number;
+ /** Its breaker over the shoal, against the wave's own: lip throw, lip thickness, hollow added. */
+ throw:number;thickness:number;hollow:number;
+ label:string;
+}
+export interface LineSectionBreak {
+ /** Shoals along the ride, the kinds they are, and the chance each wave is big enough to break on one. */
+ shoals:Range;pool:Partial<Record<LineSectionKind,number>>;fire:number;
+}
+export const LINE_SECTIONS={
+ kinds:{
+  // A ledge with a steep face: its lip plunges round and hollow off the edge, both ways, and its barrel runs
+  // down the shoal at about two and a half times the curl's speed (a rider driving flat out keeps pace).
+  backdoor:{reach:[20,30],width:[22,34],face:[.18,.3],ramp:.6,edge:4,fall:10,throw:1.35,thickness:1.25,hollow:.3,
+   label:'Backdoor section · it peaks ahead: drive under the lip from behind the peak'},
+  // A long bank lined up with the swell, a gentler face: it throws thick and hard, too fast to make as a tube.
+  section:{reach:[24,32],width:[14,24],face:[.08,.14],ramp:.97,edge:5,fall:8,throw:.85,thickness:1.45,hollow:-.25,
+   label:'Fast section · it throws ahead: float it or boost an air'},
+ } satisfies Record<LineSectionKind,LineSectionKindConfig>,
+ default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
+ breaks:{
+  snapper:{shoals:[2,3],pool:{backdoor:1.3,section:.8},fire:.45},
+  jbay:{shoals:[3,4],pool:{backdoor:.8,section:1.3},fire:.4},
+  sunset:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.4},
+  pipeline:{shoals:[1,1],pool:{backdoor:1},fire:.35},
+  'g-land':{shoals:[3,5],pool:{backdoor:.8,section:1.2},fire:.3},
+  'desert-point':{shoals:[3,4],pool:{backdoor:.8,section:1.2},fire:.35},
+  'skeleton-bay':{shoals:[3,5],pool:{backdoor:.6,section:1.4},fire:.3},
+  lowers:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.45},
+  // Duranbah's coast recedes with the ride (coast-parallax.ts), so its seabed can't hold a fixed shoal.
+  duranbah:{shoals:[0,0],pool:{},fire:0},
+  // Waimea's big-wave peak and Teahupoʻo's single slab: no shoals down the line.
+  waimea:{shoals:[0,0],pool:{},fire:0},
+  teahupoo:{shoals:[0,0],pool:{},fire:0},
+ } as Partial<Record<BreakId,LineSectionBreak>>,
+ /** Where shoals may sit (break progress of their extent), the metres kept between them, and before the ride's end. */
+ window:[.14,.88] as Range,gap:55,end:25,
+ /** Each wave breaks on a shoal at this share of how far out its edge stands (its size: a bigger wave breaks
+  * further out), or not at all. The shoal's angle to the swell, which sets how fast it runs, stays. */
+ strength:[.75,1.15] as Range,
+};
+export const lineSectionConfig=(id:BreakId)=>LINE_SECTIONS.breaks[id]??LINE_SECTIONS.default;
+const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+function random(seed:number){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
+
+/** How far seaward (m) a shoal pushes the breaking line at x: a steep up-line edge out to `lip`, a ramp on
+ * out to its reach, then a fall back. */
+export function shoalReachAt(sh:Shoal,x:number){
+ const start=sh.x-sh.ramp;
+ if(x<=start-sh.edge||x>=sh.x+sh.fall)return 0;
+ if(x<start)return sh.lip*smooth(start-sh.edge,start,x);
+ if(x<sh.x)return sh.lip+(sh.reach-sh.lip)*(x-start)/sh.ramp;
+ return sh.reach*(1-smooth(sh.x,sh.x+sh.fall,x));
+}
+/** A shoal's along-line extent (m), up-line and down-line of where it breaks. */
+export function shoalExtent(sh:Shoal):[number,number]{
+ return [sh.x-sh.ramp-sh.edge,sh.x+sh.fall];
+}
+/** Whether the break can take a shoal over a stretch: a face to ride, not its authored whitewater, fork or
+ * shorebreak (break-pacing.ts; the seabed is the same under every wave, so not one wave's rolled sections). */
+function rideable(p:BreakProfile,x0:number,x1:number){
+ const list=BREAK_PACING[p.id]?.stretches;if(!list)return true;
+ const q0=breakProgress(p,x0),q1=breakProgress(p,x1),margin=30/p.length;
+ return !list.some((o,i)=>(o.whitewater||o.fork||o.shorebreak)&&q1>o.from-margin&&q0<(list[i+1]?.from??1.2)+margin);
+}
+const shoalCache=new WeakMap<BreakProfile,{key:string;list:readonly Shoal[]}>();
+/** The break's shoals down the line, in order: its seabed, fixed for the break and its seed. `base`/`swell`: the
+ * wave's peel speed (WaveSettings.speed) and its speed toward shore (m/s), which set how long a bank's ramp must
+ * be to throw almost at once. */
+export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Shoal[]{
+ const key=`${base}|${swell}`,hit=shoalCache.get(p);if(hit&&hit.key===key)return hit.list;
+ // The curl's speed at its authored pace (the seabed is the same whatever pace a wave peels at).
+ const curl=base;
+ const config=lineSectionConfig(p.id),rng=random((p.seed*2246822519+p.id.length*3266489917+p.id.charCodeAt(0)*7919)>>>0);
+ const kinds=(Object.keys(config.pool) as LineSectionKind[]).filter(k=>(config.pool[k]??0)>0),list:Shoal[]=[];
+ const total=kinds.reduce((a,k)=>a+config.pool[k]!,0),pick=()=>{let r=rng()*total;for(const k of kinds){r-=config.pool[k]!;if(r<=0)return k;}return kinds[kinds.length-1];};
+ const count=kinds.length?config.shoals[0]+Math.floor(rng()*(config.shoals[1]-config.shoals[0]+1)):0;
+ const [w0,w1]=LINE_SECTIONS.window,lo=breakPosition(p,w0),hi=breakPosition(p,Math.min(w1,breakRideEnd(p)))-LINE_SECTIONS.end;
+ for(let tries=0;list.length<count&&tries<80;tries++){
+  const kind=pick(),k=LINE_SECTIONS.kinds[kind],r=(range:Range)=>range[0]+rng()*(range[1]-range[0]);
+  const width=r(k.width),out=r(k.reach),face=r(k.face);
+  // Its edge stands `out` m out to sea; along its ramp it reaches on out so the lead (reach x curl / swell)
+  // climbs at the kind's ramp rate.
+  const ramp=width,reach=out+ramp*k.ramp*swell/curl;
+  const sh:Shoal={kind,x:lo+rng()*(hi-lo),reach,width,edge:k.edge,lip:out,ramp,fall:k.fall,face};
+  const [a,b]=shoalExtent(sh);
+  if(a<lo-30||b>hi)continue;
+  if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+LINE_SECTIONS.gap&&b>c-LINE_SECTIONS.gap;}))continue;
+  if(!rideable(p,a-40,b))continue;
+  list.push(sh);
+ }
+ list.sort((a,b)=>a.x-b.x);
+ shoalCache.set(p,{key,list});return list;
+}
+export interface LineSection {
+ shoal:Shoal;kind:LineSectionKind;
+ /** This wave's share of the shoal's reach (its size). */
+ strength:number;
+ /** Lead (m) per column: the curl is this far behind a column when it breaks, from x0 every `step` m. */
+ x0:number;step:number;lead:Float32Array;
+ /** Where it pitches first (m), the curl's lead there, and when (peel time, s). */
+ peak:number;peakLead:number;onset:number;
+}
+const STEP=.5;
+const sectionCache=new WeakMap<BreakProfile,{variant:number;base:number;swell:number;list:readonly LineSection[]}>();
+/** This wave's sections down the line (the shoals it breaks on), in order. `base`: its peel speed
+ * (WaveSettings.speed); `swell`: its speed toward shore (m/s, WaveSettings.waveSpeed / 3.6). */
+export function lineSections(p:BreakProfile,base:number,swell:number):readonly LineSection[]{
+ const variant=breakVariant(p);if(!variant||!(base>0)||!(swell>0))return [];
+ const hit=sectionCache.get(p);if(hit&&hit.variant===variant&&hit.base===base&&hit.swell===swell)return hit.list;
+ const list=rollSections(p,base,swell,variant);sectionCache.set(p,{variant,base,swell,list});return list;
+}
+function rollSections(p:BreakProfile,base:number,swell:number,variant:number):LineSection[]{
+ const config=lineSectionConfig(p.id),out:LineSection[]=[];
+ // A perfect wave (break-pacing.ts) peels clean down the whole line.
+ if(!(config.fire>0)||breakPacingLayout(p)?.perfect)return out;
+ const rng=random((p.seed*48271+variant*69621+p.id.length*131)>>>0);
+ const closeout=closeoutSections(p)[0],closeX=closeout?breakPosition(p,closeout.start):Infinity;
+ const shoals=breakShoals(p,base,swell);
+ for(const shoal of shoals){
+  const fires=rng()<config.fire,strength=LINE_SECTIONS.strength[0]+rng()*(LINE_SECTIONS.strength[1]-LINE_SECTIONS.strength[0]);
+  if(!fires)continue;
+  const [a,b]=shoalExtent(shoal);if(b>closeX-LINE_SECTIONS.gap)continue;
+  // Each column breaks when the swell reaches its breaking depth, reach / swell seconds before the
+  // curl would have got there: the curl is then `lead` metres behind it.
+  const n=Math.ceil((b-a)/STEP)+1,lead=new Float32Array(n);let peak=a,peakLead=0;
+  for(let i=0;i<n;i++){
+   const x=a+i*STEP,reach=shoalReachAt(shoal,x),early=(reach-(1-strength)*Math.min(reach,shoal.lip))/swell;
+   if(early<=0)continue;
+   const t=breakPeelTime(p,x,base)-early;lead[i]=Math.max(0,x-breakPeelPosition(p,t,base));
+  }
+  // Where it pitches first: the curl is at x - lead when x breaks, so walk up the line from the shoal's
+  // fullest lead while that falls; it stops where the breaking line turns back toward the curl. A shoal whose
+  // line never angles out faster than the swell (lead climbing under a metre per metre) has no peak of its
+  // own: the curl just runs on through it.
+  let top=0;for(let i=1;i<n;i++)if(lead[i]>lead[top])top=i;
+  let i=top;while(i>0&&a+(i-1)*STEP-lead[i-1]<a+i*STEP-lead[i])i--;
+  if(i===0||lead[i]<=1)continue;
+  peak=a+i*STEP;peakLead=lead[i];
+  out.push({shoal,kind:shoal.kind,strength,x0:a,step:STEP,lead,peak,peakLead,onset:breakPeelTime(p,peak-peakLead,base)});
+ }
+ return out;
+}
+/** Lead (m) a section gives column x: how far behind it the curl is when x breaks (0 outside the shoal). */
+export function sectionLeadAt(sec:LineSection,x:number){
+ const f=(x-sec.x0)/sec.step,i=Math.floor(f);if(i<0||i>=sec.lead.length-1)return 0;
+ return sec.lead[i]+(sec.lead[i+1]-sec.lead[i])*(f-i);
+}
+/** The most lead any of this wave's sections gives column x. */
+export function lineLeadAt(list:readonly LineSection[],x:number){
+ let lead=0;for(let i=0;i<list.length;i++){const l=sectionLeadAt(list[i],x);if(l>lead)lead=l;}return lead;
+}
+export interface BreakFront {
+ /** Metres past the breaking front at this column (the curl's `peel - x`, plus a section's lead). */
+ distance:number;
+ /** Which front breaks it: the curl, or a section's arm thrown back toward the curl (`up`) or on down the line (`down`). */
+ front:'curl'|'up'|'down';
+ /** The front's speed along the line (m/s; negative for an arm thrown back toward the curl). */
+ rate:number;
+ section?:LineSection;
+}
+/** The front that breaks column x, for a curl at `curl` moving at `curlRate` m/s. A section's
+ * front moves at curlRate / (1 - lead'): faster where the lead climbs along the line, back toward
+ * the curl where it climbs faster than one metre per metre, and slower where it falls away. */
+export function lineBreakFront(list:readonly LineSection[],curl:number,curlRate:number,x:number):BreakFront{
+ let best:LineSection|undefined,lead=0;
+ for(const sec of list){const l=sectionLeadAt(sec,x);if(l>lead){lead=l;best=sec;}}
+ if(!best)return {distance:curl-x,front:'curl',rate:curlRate};
+ const slope=(sectionLeadAt(best,x+.5)-sectionLeadAt(best,x-.5)),k=1-slope;
+ const rate=Math.abs(k)<.05?Math.sign(k||1)*curlRate*20:curlRate/k;
+ return {distance:curl-x+lead,front:k<0?'up':'down',rate,section:best};
+}
+/** 0-1 how much a section's breaker shapes column x, and which (over its shoal, as this wave breaks on it). */
+export function lineSectionShapeAt(list:readonly LineSection[],x:number):{weight:number;section:LineSection}|undefined{
+ let best:{weight:number;section:LineSection}|undefined;
+ for(const sec of list){
+  const reach=shoalReachAt(sec.shoal,x)/sec.shoal.reach,weight=smooth(.05,.45,reach)*Math.min(1,sec.strength);
+  if(weight>0&&(!best||weight>best.weight))best={weight,section:sec};
+ }
+ return best;
+}
+/** The water shader's view of up to 3 sections (water.ts lineLead): each as two vec4s, its shoal's reach in
+ * metres of lead (the lead it gives per metre out to sea, from its table at the peak). Returns how many. */
+export function packLineShoals(list:readonly LineSection[],out:{set(x:number,y:number,z:number,w:number):unknown}[]){
+ let n=0;
+ for(const sec of list){
+  if(n>=3||out.length<2*n+2)break;
+  const sh=sec.shoal,per=sec.peakLead/Math.max(1e-3,shoalReachAt(sh,sec.peak));
+  out[2*n].set(1,sh.x,sh.reach*per,sh.width);
+  out[2*n+1].set(sh.edge,sh.lip*per,Math.max(1e-3,sh.ramp),Math.max(1e-3,sh.fall));
+  n++;
+ }
+ return n;
+}

@@ -1,4 +1,4 @@
-import {barrelDimensions,localWaveSettings,peelPosition,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,localWaveSettings,peelPosition,sampleTravellingWaveAt,smooth,travellingWaveColumn,waveLifecycle,GIANT_LIP_LEAD,type WaveSettings} from './wave';
 import {REEF_DRAIN_SPEED,reefForewaterDraw} from './reef-draw';
 import type {DynamicRide} from './surf-dynamics';
 import type {EntryZoneId,SurfEntryZone} from './surf-entry-zones';
@@ -200,7 +200,7 @@ export interface PaddleLocalWaveState {
  * waits for the local cross-section to begin closing at the chosen X. */
 export function paddleLocalWaveState(x:number,worldZ:number,time:number,s:WaveSettings):PaddleLocalWaveState{
  const state=waveLifecycle(time,s),local=localWaveSettings(s,x),barrel=barrelDimensions(local);
- const localDistance=peelPosition(state.peelTime,s)-x;
+ const localDistance=breakDistance(x,state.peelTime,s);
  // Mirror the visible closure envelope in sampleWave. Local along-break
  // closure alone is not enough: before the packet is actually formed the
  // selected section must remain an unbroken face.

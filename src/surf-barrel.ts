@@ -1,5 +1,5 @@
 import {BARREL_LIP_TOLERANCE,FOAMBALL_WIPEOUT_PRESSURE,barrelDepthPressure,barrelRiskRate} from './barrel-risk';
-import {barrelDimensions,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,breakFrontAt,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
 import {CLOSEOUTS,closeoutAhead} from './break-profile';
 import {barrelBodyClearance} from './surf-water-contact';
 const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
@@ -12,8 +12,15 @@ export interface BarrelState {
  seed:number;foamRolled:boolean;foamPush:number;foamPushes:number;
  skillLevel:number;depth:number;maxDepth:number;stallTime:number;pumpQuality:number;pumpRequest:number;pumpCycles:number;pumpBoost:number;
  pumpPeak:number;pumpLoad:number;pumpLoaded:boolean;exitWindow:number;bestTime:number;totalTime:number;encounterId:number;lastExit:BarrelExit|null;
+ /** Floating over a fast section's whitewater (line-sections.ts). */
+ floating?:boolean;
 }
 export const TUBE_MIN_TIME=1.2;
+/** Floating over a fast section's whitewater (line-sections.ts) instead of running into it: up high on the face
+ * to get on top (`enter`; the crest line is 2/7, an air launches from .235), and staying above `stay` while
+ * over it. */
+export const SECTION_FLOAT={enter:.22,stay:.14,
+ /** The line it holds the board to on top of the whitewater, and how quickly (s). */line:.235,hold:.15};
 export const LIP_CONTACT_PENETRATION=BARREL_LIP_TOLERANCE; // Ignore skin-level grazing / proxy noise (metres).
 type LipRider={x:number;u:number;reason:string;compression?:number};
 function failLipContact(b:BarrelState,m:LipRider,body:{head:number;chest:number},dt:number){
@@ -27,9 +34,19 @@ function failLipContact(b:BarrelState,m:LipRider,body:{head:number;chest:number}
  * before launch/assistance too, so a button cannot rescue an existing overlap. */
 export function checkBarrelLipCollision(b:BarrelState,m:LipRider,dt:number,time:number,s:WaveSettings){
  if(dt<=0||m.reason||m.u<=1/7||m.u>=2/7)return false;
- const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),d=peelPosition(wave.peelTime,s)-m.x;
+ const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),d=breakDistance(m.x,wave.peelTime,s);
  if(wave.breaking<=.96||localWaveSettings(s,m.x).hollow<=.15||localWavePitch(s,m.x)<=.7||d<0||d>=shape.closure+shape.closureLength*.45)return false;
+ // (Floating over a fast section's top, not under its lip: stepBarrel.)
+ if(sectionFloat(b,m,wave.peelTime,s,true))return false;
  return failLipContact(b,m,barrelBodyClearance(m.x,m.u,time,s,m.compression),dt);
+}
+/** Whether the rider floats over a fast section's broken water now: on top of it high on the face, or still
+ * up on it since getting there. */
+function sectionFloat(b:BarrelState,m:{x:number;u:number},peelTime:number,s:WaveSettings,grounded:boolean){
+ if(!grounded||!s.profile||s.secret||m.u<SECTION_FLOAT.stay)return false;
+ const front=breakFrontAt(m.x,peelTime,s);
+ if(front.section?.kind!=='section'||front.distance<0)return false;
+ return m.u>=SECTION_FLOAT.enter||!!b.floating;
 }
 export const createBarrelState=(seed=1):BarrelState=>({stall:0,stallHold:0,drive:0,drag:0,dragRequest:0,curtainRequest:0,clearance:Infinity,headClearance:Infinity,inside:false,time:0,danger:0,lipContactTime:0,foamDanger:0,depthPressure:0,riskSeconds:0,riskPoints:0,score:0,completed:0,distance:0,cue:'Down: tail stall · Up in tube: drive · L1 / R1: walls',result:'',resultTime:0,release:0,seed:seed>>>0,foamRolled:false,foamPush:0,foamPushes:0,skillLevel:0,depth:0,maxDepth:0,stallTime:0,pumpQuality:0,pumpRequest:0,pumpCycles:0,pumpBoost:0,pumpPeak:0,pumpLoad:0,pumpLoaded:false,exitWindow:0,bestTime:0,totalTime:0,encounterId:0,lastExit:null});
 export function barrelStallStrength(heldSeconds:number){
@@ -114,11 +131,19 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  b.foamPush=Math.max(0,b.foamPush-dt);
  b.resultTime=Math.max(0,b.resultTime-dt);
  const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),local=localWaveSettings(s,m.x);
- const d=peelPosition(wave.peelTime,s)-m.x;b.distance=d;
+ b.floating=sectionFloat(b,m,wave.peelTime,s,grounded);
+ // Floating: up on top of the whitewater, not sliding down into it (the barrel line holds a tube line the same way).
+ if(b.floating)m.u+=(SECTION_FLOAT.line-m.u)*(1-Math.exp(-dt/SECTION_FLOAT.hold));
+ // (Metres past the front breaking the rider's column: the curl, or a section down the line breaking early.)
+ const d=breakDistance(m.x,wave.peelTime,s);b.distance=d;
  const formed=wave.breaking>.96&&local.hollow>.15&&localWavePitch(s,m.x)>.7;
  const body=barrelBodyClearance(m.x,m.u,time,s,m.compression);
  b.clearance=Math.min(body.head,body.chest);b.headClearance=body.head;
- const covered=formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
+ // High on a fast section's broken water (line-sections.ts) the rider floats over its top, not under its lip.
+ // A fast section is never a tube to make: it throws all at once and comes down on whoever is under it.
+ const floating=b.floating,front=s.profile&&!s.secret?breakFrontAt(m.x,wave.peelTime,s):undefined;
+ const fastSection=front?.front!=='curl'&&front?.section?.kind==='section';
+ const covered=!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
   b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;
@@ -127,11 +152,18 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  }
  // Proximity only warns; actual head/torso overlap ends the ride this step.
  // Keep the small geometric tolerance, but never grant a contact grace period.
- const contact=formed&&grounded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
+ const contact=!floating&&formed&&grounded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
  b.lipContactTime=contact?b.lipContactTime+dt:0;
  if(contact){
   failLipContact(b,m,body,dt);
   return;
+ }
+ // Riding into a section down the line once it has come down (line-sections.ts): its whitewater knocks a
+ // rider off low on the face. Float it over the top (high on it), boost an air over it, or get there first.
+ // (A fast section once its lip has landed; a backdoor section once it has closed up behind its barrel.)
+ if(grounded&&!b.inside&&!floating&&front&&front.front!=='curl'&&Math.cos(m.course)>.2&&d>(fastSection?shape.contact:shape.closure)){
+  m.reason=fastSection?'Ran into the section — float it or boost an air over it.':'The section closed on you — get under its lip sooner.';
+  b.cue=b.result=m.reason;b.resultTime=4;b.danger=1;return;
  }
  // Metres to the next closeout section ahead of the peel (break-profile.ts CLOSEOUTS).
  const closing=s.profile&&!s.secret?closeoutAhead(s.profile,peelPosition(wave.peelTime,s)):Infinity;

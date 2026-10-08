@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {followLight} from './effect-light';
-import {barrelDimensions,peelPosition,smooth,waveLifecycle,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,waveOpportunity,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,peelPosition,smooth,waveLifecycle,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,waveOpportunity,type WaveSettings} from './wave';
 import {CALM,type WindVector} from './wind';
 import {crestEmission,lipSprayAnchor} from './crest-spray';
 
@@ -29,7 +29,8 @@ export function featherHeightScale(aheadMetres:number){return .3+.7*Math.exp(-.0
  * while it is steep; only a rounding/flattening wall switches it off. */
 export function leadingLipActivity(x:number,time:number,s:WaveSettings){
  if(time<0)return 0;
- const state=waveLifecycle(time,s),ahead=x-peelPosition(state.peelTime,s);
+ // (Ahead of the front breaking it: the curl, or a section down the line feathering before it pitches.)
+ const state=waveLifecycle(time,s),ahead=-breakDistance(x,state.peelTime,s);
  const column=travellingWaveColumn(x,time,s,state),lower=sampleTravellingWaveAt(column,1.42/7),mid=sampleTravellingWaveAt(column,1.58/7),upper=sampleTravellingWaveAt(column,1.74/7);
  const slope=Math.max(Math.abs(mid[1]-lower[1])/Math.max(.001,Math.abs(mid[2]-lower[2])),
   Math.abs(upper[1]-mid[1])/Math.max(.001,Math.abs(upper[2]-mid[2])));
