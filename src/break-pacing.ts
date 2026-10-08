@@ -179,8 +179,10 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // like Kirra" (Soli Bailey). Out of the deep pass it stands up thick and square; then a long, fast tube runs down
  // the rim in front of the islet; on many waves the next one stacks on, a double-section; then it keeps running
  // over shallow coral, sectioning, racing and throwing again. Wind-ridden and erratic: each wave varies more.
- // Really really fast (user, Oct 2026: +40% on the peel), every stretch and section alike.
- beran:{pace:1.4,strength:.16,size:[.85,1.18],stretches:[
+ // Really really fast, every stretch and section alike: 1.75x (user, Oct 2026: +40% on the peel, then "beran still
+ // feels too slow" +25% more, after a game whose tube "feels like its forever peeling off nice and fast"). Its lip
+ // also throws far ahead of the curl (reef-draw.ts REEF_LIP_LEAD).
+ beran:{pace:1.75,strength:.16,size:[.85,1.18],stretches:[
   {from:0,label:'The pass · out of deep water it stands up thick and square: commit',shape:P(1.12,1.22,1,1,1.85,1,1,.85),cue:'barrel',heavy:1.8},
   {from:.12,label:'Running like Kirra · a long, fast tube in front of the island',shape:P(1.42,1.1,1,1,1.6,1,1,.6),cue:'barrel',heavy:1.4,
    events:{count:[0,2],pool:{long:2,speed:1.5,narrow:1,ledge:1}}},

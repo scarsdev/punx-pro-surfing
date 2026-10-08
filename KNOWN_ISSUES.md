@@ -62,8 +62,8 @@ minimum: the 3.3 carve leaves the upper face at 0.617 s, and the pose takes 0.43
 ## KI-8 Beran Island's and Waimea's fast peels outrun the air carry at first
 `surf-air-carry.test.ts` "vertical air keeps pace with beran…" and "…with waimea". The user asked for Beran's
 peel to be 40% faster ("really really fast", 8 Oct 2026), then Waimea's ("too slow for a huge big wave spot",
-9 Oct 2026). A straight-up air off the face now dips to 3.7 m ahead of the peel at Beran and 4.3 m at Waimea,
-against the test's 4.5 m.
+9 Oct 2026), then Beran's 25% more again (1.75x, 9 Oct 2026). A straight-up air off the face now dips to 2.5 m
+ahead of the peel at Beran and 4.3 m at Waimea, against the test's 4.5 m.
 - **Cause:** carry adds down-line speed with capped acceleration (20 m/s², eased over 0.14 s). From a
   vertical launch it takes about half a second to match a peel this fast, and the curl gains on the rider
   meanwhile. The rider still lands in front of the curl.

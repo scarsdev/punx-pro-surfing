@@ -39,7 +39,10 @@ export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BAC
  * Teahupoʻo and Skeleton Bay pitch a thick lip progressively down a long
  * section, so a really thick lip tapers off toward the shoulder over ~50 m
  * instead of ending within a couple of metres of the curl (user note). */
-export const REEF_LIP_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:50,'skeleton-bay':50};
+export const REEF_LIP_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:50,'skeleton-bay':50,
+ // Beran's lip keeps pitching well ahead of the curl, so from inside the tube it is forever peeling off down the
+ // line in front of the rider (user, Oct 2026, after another game's tube).
+ beran:40};
 export const reefLipLead=(profile:BreakProfile|undefined)=>profile?REEF_LIP_LEAD[profile.id]??16:16;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
