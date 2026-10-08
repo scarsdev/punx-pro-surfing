@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createBreakProfile,type BreakId} from './break-profile';
 import {RAGGED_LIP,peelPosition,ridingDefaults,sampleTravellingWave,sampleWaveAt,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
-import {chandelierStrength} from './chandeliers';
-import {crestFeatherEmission} from './crest-spray';
+import {CHANDELIER,chandelierStrength,createChandeliers} from './chandeliers';
+import {wallFeatherEmission} from './crest-spray';
 import {TRADE_WINDS,surfZoneChop,surfZoneWind} from './trade-winds';
 
 const ride=(id:BreakId)=>{
@@ -41,17 +41,27 @@ test('chandeliers pour off Beran\'s throwing lip around the curl, nowhere else a
  for(let d=-8;d<=2;d+=1)assert.equal(chandelierStrength(pipe.p-d,pipe.t,pipe.s),0);
 });
 
-test('Beran\'s trades blow at the wave: chop, and spray feathered off its crest ahead of the curl and off its lip',()=>{
+test('Beran\'s trades blow at the wave as chop; no spray floats up off its crest (user: "chandeliers floating up")',()=>{
  const calm=[0,0] as const,wind=surfZoneWind('beran',calm),knots=Math.hypot(...wind)*3600/1852;
  assert.ok(Math.abs(knots-TRADE_WINDS.beran!.knots)<1e-9,`Beran's wind at the wave: ${knots} kn`);
  assert.equal(surfZoneChop('beran',wind),1);
  // A stronger local wind (a storm) takes over; elsewhere the wave keeps the local wind and no chop.
  assert.deepEqual(surfZoneWind('beran',[0,-16]),[0,-16]);
  assert.deepEqual(surfZoneWind('temae',[1,0]),[1,0]);assert.equal(surfZoneChop('temae',[12,0]),0);
- const w=ride('beran'),pipe=ride('pipeline');
- let feather=0;
- for(let a=10;a<=80;a+=2){feather+=crestFeatherEmission(w.p+a,w.t,w.s);assert.equal(crestFeatherEmission(pipe.p+a,pipe.t,pipe.s),0);}
- assert.ok(feather>3,`spray off Beran's crest: ${feather.toFixed(2)}`);
- assert.ok(crestFeatherEmission(w.p-2,w.t,w.s)>0,'and off the throwing lip');
- assert.equal(crestFeatherEmission(w.p-12,w.t,w.s),0,'not behind it (the lip spray is there)');
+ const w=ride('beran');
+ for(let a=-4;a<=110;a+=2)assert.equal(wallFeatherEmission(w.p+a,w.t,w.s),0);
+});
+
+test('chandeliers fall: every piece hangs down from the lip and drops, none rises above where it tore off',()=>{
+ const w=ride('beran'),ch=createChandeliers(),rows=CHANDELIER.rows,ribbons=CHANDELIER.count*CHANDELIER.strands;
+ let seen=0;
+ for(let step=0;step<40;step++){
+  const time=w.t+step*.05;ch.update(time,w.s,surfZoneWind('beran',[0,0]));
+  const pos=ch.mesh.geometry.attributes.position.array as Float32Array,alpha=ch.mesh.geometry.attributes.chandelierAlpha.array as Float32Array;
+  for(let r=0;r<ribbons;r++){
+   const top=(r*rows)*2;if(alpha[top]<.01&&alpha[top+(rows-1)*2]<.01)continue;seen++;
+   for(let j=1;j<rows;j++)assert.ok(pos[(top+j*2)*3+1]<=pos[(top+(j-1)*2)*3+1]+1e-6,`strand ${r}: row ${j} is below row ${j-1}`);
+  }
+ }
+ assert.ok(seen>200,`visible strands over 2 s: ${seen}`);
 });

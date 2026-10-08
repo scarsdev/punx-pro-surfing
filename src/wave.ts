@@ -185,7 +185,7 @@ export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.i
 /** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
  * a nice smooth clean singular lip"). `teeth`: how far (wave heights) the torn lip's fingers hang below its edge.
- * The sheets that fall away are chandeliers.ts; the wind tearing spray off its crest, crest-spray.ts TRADE_FEATHER. */
+ * The pieces that fall away from it across the face are chandeliers.ts. */
 export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number}>>>={beran:{teeth:.07}};
 export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
