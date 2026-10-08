@@ -128,7 +128,8 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // barrel and dumps on dry sand.
  waimea:{surges:.3,stretches:[
   {from:0,label:'Waimea · the steepest drop, a giant barrel',shape:P(1.22,1.55,1,1,1.95,1,1,.7),cue:'barrel'},
-  {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,.7,.4,.5,.4,0,.2,0),whitewater:true},
+  // (Full height: the bay's wall stands all the way across (wave.ts BAY_WALL), so its whitewater is huge.)
+  {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},
   {from:.6,label:'Shorebreak · another giant barrel, then dry sand',shape:P(1.3,1.35,1,1,1.9,1,1,.85),cue:'barrel',shorebreak:true},
  ]},
  // Macaronis (user, Oct 2026: it felt like "the same long boring section over and over"; give it

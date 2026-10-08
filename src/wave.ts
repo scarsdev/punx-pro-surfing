@@ -175,6 +175,13 @@ export function giantShoulderScale(distance:number){
  const t=Math.max(0,Math.min(1,(-distance-20)/400));
  return 1-.7*t*t*t*(t*(t*6-15)+10);
 }
+/** Big-wave bays whose wall stands full height across the whole bay (Waimea, user Oct 2026: it read as a
+ * 4 ft wave, "Waimea bay walls stretch full height across the whole bay"). Ahead of the curl the unbroken
+ * shoulder keeps `floor` of its height out to `reach` m (elsewhere it eases to 30% within 130 m), and its
+ * face stands steep for `steep` m (elsewhere it rounds into a swell 12-70 m out). The curl and the lip's
+ * throw are untouched: the wall stands without folding until the curl arrives. */
+export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number}>>>={waimea:{reach:420,floor:.88,steep:110}};
+export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.id]:undefined;
 /** Broad, slow shoulder undulations; no short repeating ribs on the tube.
  * Shared by drawing and contact, so the board still follows the visible face. */
 export function giantShoulderDrift(x:number,distance:number,time:number,seed:number){
@@ -277,6 +284,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
   // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
   const lipLead=giant?1:reefLipLead(s.profile)/16;
+  const bay=bayWall(s);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
@@ -289,7 +297,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const collapse=smooth(barrel.closure,barrel.closure+barrel.closureLength,distance)*smooth(.96,1,breaking);
   // No two-ended mound: the broken side continues at full height. Only the
   // unbroken shoulder eases into a lower, still continuous offshore swell.
-  const endFade=mix(1,giant?giantShoulderScale(distance):.3+.7*smooth(-130,-20,distance),breaking);
+  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):.3+.7*smooth(-130,-20,distance),breaking);
   // Breaking folds the lip down; it must not erase the height of the bore
   // behind it. Retain the crown throughout closure, with only gentle taper.
   const h=s.height*(1+cue*.1)*endFade*(1-0.025*collapse);
@@ -303,13 +311,13 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // A broad incoming face must narrow gradually, before the lip folds. Using
   // the short curl interval for both made a lateral bulge beside the barrel.
   const softness=1-smooth(.25,.75,Math.min(s.incomingSteepness,s.steepness));
-  const faceBlend=smooth((-16-30*softness)*foldSpan*lipLead,0,distance)*breaking;
+  const faceBlend=smooth(-Math.max((16+30*softness)*foldSpan*lipLead,bay?.steep??0),0,distance)*breaking;
   const incomingScale=mix(Math.exp((.75-s.incomingSteepness)*1.8),1,faceBlend)*(1-cue*.18);
   const barrelWall=-mix(5,.4,Math.max(0,Math.min(1,(s.steepness-.25)/.75)))*(s.height/4.2);
   const wall=mix(.5*incomingScale,barrelWall,faceBlend);
   // Away from the pocket, widen the crest's front radius into a rounded
   // swell shoulder. Keep the throwing pocket and barrel face untouched.
-  const shoulderRound=1-smooth(-70*foldSpan,-12*foldSpan,distance);
+  const shoulderRound=bay?1-smooth(-bay.steep-60,-bay.steep,distance):1-smooth(-70*foldSpan,-12*foldSpan,distance);
   const incomingUpper=Math.min(-.25*incomingScale,mix(wall,3*incomingScale,shoulderRound*(1-faceBlend*softness)));
   const upperWall=mix(incomingUpper,-.25*incomingScale,softness*(1-smooth(0,.35,curl)));
   const deep=smooth(barrel.contact,barrel.closure,distance);
