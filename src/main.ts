@@ -3,11 +3,12 @@ import {createSurfJudgingHud} from './surf-judging-hud';
 import {createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
 import {createSessionCrowd} from './surf-session-hazards';
+import {createWaveCrowd} from './wave-crowd';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {activeSectionWhitewater,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,bayWall,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
@@ -790,6 +791,8 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
+// The pack on a big wall (wave-crowd.ts): Waimea's.
+const waveCrowd=createWaveCrowd();waveWorld.add(waveCrowd.root);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
@@ -2895,8 +2898,12 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
+  clearwaterUniforms.cwFaceLines.value=bayWall(settings)?1:0;
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
+ {const crowdStart=performance.now();
+  waveCrowd.update(settings,time,surfMotion&&isDynamic(surfMotion)?{x:surfMotion.x,u:surfMotion.u}:undefined,!rideFinish.active&&!studioWorld);
+  profiler.record('Wall crowd',performance.now()-crowdStart);}
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;
  // (This rebuild's inputs, kept for buildWaveColumn: a camera cut later in the frame builds what it brings into view.)

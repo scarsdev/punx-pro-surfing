@@ -23,6 +23,23 @@ export function addClearwaterOptics(shader:{vertexShader:string;fragmentShader:s
     // Keep the J-Bay face's accepted, restrained surface texture.
     if(reefShape.x>.5&&reefBottom.x>.5&&reefBottom.x<1.5)gain*=mix(1.,.55,vFlow.z);
     cwMicro*=vec3(gain,gain,gain*gain);
+    if(cwFaceLines>0.){
+     // A big wall's face carries lines down it (user, Oct 2026: Waimea's): low ridges a metre or two apart,
+     // running from the lip toward the trough and bending gently. They catch the light sideways; far off,
+     // where a pixel spans several of them, they become part of the slopes it averages over instead.
+     float face=cwFaceLines*vFlow.z*smoothstep(.1,.17,vFlow.y)*(1.-smoothstep(.37,.43,vFlow.y));
+     if(face>0.){
+      float bend=1.6*sin(cwCoord.y*.11+cwCoord.x*.013)+.8*sin(cwCoord.y*.23-cwCoord.x*.031);
+      vec2 L=vec2(cwCoord.x*.75+bend,cwCoord.y*.06),E=vec2(.07,0.);
+      float slope=(noise(L+E)-noise(L-E)+.5*(noise(L*vec2(2.3,1.7)+E*2.3+3.1)-noise(L*vec2(2.3,1.7)-E*2.3+3.1)))/(2.*E.x)*.75;
+      float resolved=1.-smoothstep(.3,.8,fwidth(cwCoord.x)*.75);
+      cwMicro.x+=face*resolved*slope*.18;
+      cwMicro.z+=face*(1.-resolved)*.004;
+      // (Its sun glints spread into a sheen: on a wall this tall and steep, sharp ones and the ridges stood in a
+      // band of bright flecks the length of the bay.)
+      cwMicro.z+=face*.08;
+     }
+    }
     vec3 N=transformNormalByInverseViewMatrix(normal,viewMatrix);
     normal=normalize(mat3(viewMatrix)*cwNormal(N,waterWorld,cwCoord,cwMicro.xy));
    }else{

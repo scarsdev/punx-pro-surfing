@@ -32,6 +32,8 @@ vec3 cwDetail(vec2 p,float distanceToEye){
 `;
 export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
+/** 0-1: lines down the wave's face (a big wall's: Waimea, wave.ts BAY_WALL). */
+uniform float cwFaceLines;
 uniform sampler2D cwCaustics,cwFarCaustics;
 // The scene's own reflection (water-probe.ts), in the material's own environment map: its sky and clouds, the
 // coast and the distant islands. (No sampler of its own: the water shaders sit at the 16 texture units.)
