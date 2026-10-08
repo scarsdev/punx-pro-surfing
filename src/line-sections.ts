@@ -56,7 +56,7 @@ export const LINE_SECTIONS={
    label:'Backdoor section · it peaks ahead: drive under the lip from behind the peak'},
   // A long bank lined up with the swell, a gentler face: it throws thick and hard, too fast to make as a tube.
   section:{reach:[24,32],width:[14,24],face:[.08,.14],ramp:.97,edge:5,fall:8,throw:.85,thickness:1.45,hollow:-.25,
-   label:'Fast section · it throws ahead: float it or boost an air'},
+   label:'Fast section · it throws ahead: △ float it or boost an air'},
  } satisfies Record<LineSectionKind,LineSectionKindConfig>,
  default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
  breaks:{

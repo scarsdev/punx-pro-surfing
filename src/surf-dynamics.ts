@@ -2,8 +2,9 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {cutbackEligible} from './surf-cutback';
+import {floaterEligible} from './surf-floater';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {snapReleaseU} from './surf-frontside-snap';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
@@ -33,7 +34,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -113,6 +114,7 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
 }
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
+ m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
@@ -339,6 +341,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  //   snap's hit, then straight back down the face (surf-frontside-snap.ts). The
  //   board's path is the wave's, so backside it is the same move, mirrored by
  //   the rider's stance.
+ // - Triangle held climbing at a section down the line about to throw (line-sections.ts): a floater, locking
+ //   onto its lip like a grind, along it while held and down with its lip (surf-floater.ts).
+ if(RIDE_PACE.snap&&m.triangle&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&floaterEligible(m,time,s)&&startFloaterMove(m))return;
  const lipApproach=RIDE_PACE.snap&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
  const reentryU=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004);
  if(lipApproach&&m.triangle){

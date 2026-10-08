@@ -6,6 +6,7 @@ import type {DynamicRide} from './surf-dynamics';
 import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
 import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
+import {startFloater,stepFloater} from './surf-floater';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -26,8 +27,10 @@ export interface TailFlairState {
   * 'release': the frontside snap to tail release (surf-frontside-snap.ts):
   * pivot is the snap, slide the released tail, reentry the fins biting.
   * 'cutback': a cutback, frontside or backside (surf-cutback.ts): pivot is
-  * the arc round to pointing back at the curl, slide the drive back toward it. */
- mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback';yawDir?:number;heading?:number;travel?:number;
+  * the arc round to pointing back at the curl, slide the drive back toward it.
+  * 'floater': up onto a section's roof, along it, down with its lip (surf-floater.ts): pivot is the climb on,
+  * slide the ride along the roof, reentry the way down with the lip and the absorb. */
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater';yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
  extra?:number;quality?:number;sweep?:number;
@@ -40,6 +43,10 @@ export interface TailFlairState {
  /** Snap to tail release: the face heights (u) it falls to, hung, dropping and
   * riding out. Cutback: where the arc comes round, where the drive sinks to (the third unused). */
  pathU?:[number,number,number];
+ /** Floater: how far out (m) toward the beach from the crest line the board is on the way down, its height (m)
+  * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
+  * over the absorb. */
+ out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
  /** Cutback: how far (m) the drive back toward the curl has left to run;
   * ridden backside (toes on the rail) rather than frontside. */
  driveLeft?:number;backside?:boolean;
@@ -50,7 +57,7 @@ export interface TailFlairState {
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
  * the snap, the carving 360, the backside reo and the frontside snap to tail release. */
-export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback';
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater';
 /** The moves with their own board frame, key-pose clip and spray (the reo,
  * the frontside snap to tail release and the cutbacks). */
 export const isShapedLipMove=(mode:TailFlairState['mode'])=>mode==='reo'||mode==='release'||mode==='cutback';
@@ -82,6 +89,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(f.mode==='reo')return stepBacksideReo(m,f,rail,dt,time,s);
  if(f.mode==='release')return stepSnapRelease(m,f,rail,dt,time,s);
  if(f.mode==='cutback')return stepCutback(m,f,rail,dt,time,s);
+ if(f.mode==='floater')return stepFloater(m,f,rail,dt,time,s);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
@@ -199,6 +207,10 @@ export function startFrontsideSnapRelease(m:DynamicRide,release=true){
 }
 /** Cutback: out on the face going along the line, a carve round to pointing
  * back at the curl (surf-cutback.ts). */
+export function startFloaterMove(m:DynamicRide){
+ if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ return startFloater(m,createTailFlair());
+}
 export function startCutbackMove(m:DynamicRide,time:number,s:WaveSettings){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
  return startCutback(m,createTailFlair(),time,s);

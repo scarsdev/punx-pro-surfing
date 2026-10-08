@@ -1,0 +1,146 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
+import {impactAge,peelPosition,ridingDefaults,sampleTravellingWave,sectionAhead,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
+import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {setRidePace} from './ride-pace';
+import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipReach} from './surf-floater';
+import {QUIVER} from './surf-quiver';
+import {SURFERS} from './surf-roster';
+import type {LineSection} from './line-sections';
+
+const ride=(id:BreakId):WaveSettings=>({...ridingDefaults,height:4,profile:createBreakProfile(id,1)});
+const dt=1/60;
+/** The first waves (from 1 up) with a fast section. */
+function sectionWaves(s:WaveSettings,n:number){
+ const out:{v:number;o:LineSection}[]=[];
+ for(let v=1;v<600&&out.length<n;v++){setBreakVariant(s.profile!,v);const o=waveLineSections(s).find(q=>q.kind==='section');if(o)out.push({v,o});}
+ return out;
+}
+const across=(x:number,u:number,t:number,s:WaveSettings)=>{
+ const c=sampleTravellingWave(x,2/7,t,s),f=sampleTravellingWave(x,FLOATER.exitU,t,s),p=sampleTravellingWave(x,u,t,s),L=Math.hypot(f[0]-c[0],f[2]-c[2]);
+ return ((p[0]-c[0])*(f[0]-c[0])+(p[2]-c[2])*(f[2]-c[2]))/L;
+};
+type Try={skill?:number;drive?:number;hold?:number;button?:'triangle'|'square'};
+/** A rider driving down the line low on the face, `gap` m ahead of the curl at peel time `start`, climbing at the
+ * section once it is near with the button held; on the lip, Triangle held `hold` s and drive held. */
+function attempt(s:WaveSettings,o:LineSection,start:number,gap:number,v0:number,{skill=0,drive=0,hold=0,button='triangle'}:Try={}){
+ const game=start+40/(s.waveSpeed/3.6)+29/s.speed,m=startDynamicRide(game,s);
+ Object.assign(m,{x:peelPosition(start,s)+gap,u:.2,heading:0,course:0,velocityAlong:v0,velocityAcross:0,speed:v0,floaterSkill:skill});
+ const r={started:false,reason:'',landed:false,roof:0,top:0,path:[] as {phase:string;sweep:number;ground:number[];crest:number;weight:number;clip:number}[],
+  landing:undefined as undefined|{out:number;reach:number;verdict:string},after:[] as {u:number;heading:number;speed:number}[]};
+ for(let n=0;n<60*12&&!m.reason&&r.after.length<120;n++){
+  const time=game+m.age,near=!!sectionAhead(m.x,waveLifecycle(time,s).peelTime,s,FLOATER.ahead,FLOATER.soon),f=m.tailFlair,on=f.mode==='floater'&&f.phase!=='idle';
+  m.triangle=button==='triangle'&&(on?f.phase==='pivot'||(f.phase==='slide'&&f.slideTime<hold):near);
+  m.square=button==='square'&&near;
+  const sweep=f.sweep??0,x0=m.x;
+  stepDynamicRide(m,Math.max(-1,Math.min(1,near||on?(.6-m.heading)*3:(.2-m.u)*30-m.heading*1.5)),dt,time,s,0,-1,1,0,0,undefined,{stall:0,drive:on?drive:1,armDrag:0});
+  if(f.mode!=='floater'||f.phase==='idle')continue;
+  r.started=true;const t=game+m.age;
+  if(f.phase==='landed'){r.landed=true;r.after.push({u:m.u,heading:m.heading,speed:m.speed});continue;}
+  if(f.phase==='slide'){r.roof=f.slideTime;r.top=Math.max(r.top,m.speed);}
+  // The moment it lands: where, against the lip.
+  if(f.phase==='reentry'&&f.sweep&&!sweep&&!f.release)r.landing={out:f.out??0,reach:lipReach(x0,time,s),verdict:floaterLanding(x0,f.out??0,time,s)};
+  const frame=floaterFrame(f,m.x,t,s);
+  r.path.push({phase:f.phase,sweep:f.sweep??0,ground:frame?frame.position.toArray():[],crest:sampleTravellingWave(m.x,2/7,t,s)[1],weight:frame?.weight??0,clip:floaterClip(f).time});
+ }
+ r.reason=m.reason;
+ return r;
+}
+function sessions(id:BreakId,opts:Try){
+ setRidePace('tight');
+ try{
+  const s=ride(id),runs:ReturnType<typeof attempt>[]=[];
+  for(const {v,o} of sectionWaves(s,2)){setBreakVariant(s.profile!,v);for(const after of [0,.6,1.2])for(const gap of [4,10])for(const v0 of [9,12])runs.push(attempt(s,o,o.onset-1.5+after,gap,v0,opts));}
+  setBreakVariant(s.profile!,0);
+  return runs.filter(r=>r.started);
+ }finally{setRidePace('classic');}
+}
+const skilled=sessions('jbay',{skill:1,drive:1,hold:9}),unskilled=sessions('jbay',{skill:0,drive:1,hold:9}),tapped=sessions('jbay',{hold:0});
+
+test('Triangle held climbing at a section locks onto its lip, like a grind; Square there, or Triangle with no section near, is not a floater',()=>{
+ assert.ok(skilled.length>=16&&tapped.length>=16,'Triangle starts it at the section');
+ assert.equal(sessions('jbay',{button:'square'}).length,0,'Square stays the re-entry');
+ setRidePace('tight');
+ try{
+  const s=ride('jbay'),[{v,o}]=sectionWaves(s,1);
+  setBreakVariant(s.profile!,v);
+  const game=(peel:number)=>peel+40/(s.waveSpeed/3.6)+29/s.speed;
+  const climber=(x:number,u:number,t:number)=>Object.assign(startDynamicRide(t,s),{x,u,heading:.7,course:.7,speed:12,velocityAlong:12*Math.cos(.7),velocityAcross:12*Math.sin(.7)});
+  const t=game(o.onset-.5),x=o.peak-6;
+  assert.ok(floaterEligible(climber(x,.235,t),t,s),'climbing at it as it is about to pitch');
+  assert.ok(!floaterEligible(climber(x,.15,t),t,s),'not low on the face');
+  assert.ok(!floaterEligible(climber(x-60,.235,t),t,s),'not with the section far down the line');
+  const late=game(o.onset+2);
+  assert.ok(!floaterEligible(climber(o.peak,.235,late),late,s),'not once its lip has landed: too late is too late');
+  setBreakVariant(s.profile!,0);
+  const plain={...ridingDefaults,height:4};
+  assert.ok(!floaterEligible(climber(peelPosition(o.onset,plain)+8,.235,t),t,plain),'not on a wave without sections');
+ }finally{setRidePace('classic');}
+});
+
+test('a made floater lands beach side of the lip, never inside it or in its explosion; anything else is a wipeout',()=>{
+ for(const r of [...skilled,...unskilled,...tapped]){
+  if(r.landed&&!r.reason){
+   if(!r.landing)continue; // (off the end of the section, down the open face)
+   assert.ok(r.landing.out>=r.landing.reach,`beach side of the lip (${r.landing.out.toFixed(2)} m out, the lip ${r.landing.reach.toFixed(2)} m)`);
+   assert.equal(r.landing.verdict,'clear','not in an explosion');
+   const out=r.after[0];
+   assert.ok(out.u<.2&&Math.cos(out.heading)>.8&&out.speed>=FLOATER.minExitSpeed-.5,'riding away low on the face, down the line, with speed');
+   assert.ok(r.after.length>=120,'and on, not knocked off by the whitewater behind');
+  }else assert.ok(Object.values(FLOATER_WIPEOUT).includes(r.reason)||r.reason.startsWith('Ran into'),`a wipeout says why (${r.reason})`);
+ }
+ assert.ok(skilled.filter(r=>r.landed&&!r.reason).length>=skilled.length*.8,'a good surfer holding on and pumping mostly makes it');
+});
+
+test('the lip\'s explosion: safe with the lip as it first connects or beach side; inside it, or in the explosion once it has started, is not',()=>{
+ const s=ride('jbay'),[{v,o}]=sectionWaves(s,1);
+ setBreakVariant(s.profile!,v);
+ const game=(peel:number)=>peel+40/(s.waveSpeed/3.6)+29/s.speed;
+ // When the lip connects at the peak, and half a second after.
+ let t=game(o.onset);while(impactAge(o.peak,t,s)<0)t+=.01;
+ const x=o.peak,reach=lipReach(x,t,s);
+ assert.equal(floaterLanding(x,reach+.2,t,s),'clear','with the lip as it connects, in front of it');
+ assert.equal(floaterLanding(x,reach-.5,t,s),'over','still up on it, inside it, as it connects');
+ const later=t+.5,lands=across(x,FLOATER.tipU,later,s),front=lands+LIP_IMPACT.reach+LIP_IMPACT.spread*(.5-LIP_IMPACT.delay);
+ assert.equal(floaterLanding(x,Math.max(lipReach(x,later,s),lands+.5),later,s),'explosion','into the explosion once it has started');
+ assert.equal(floaterLanding(x,Math.max(lipReach(x,later,s),front+.5),later,s),'clear','beach side of it');
+ setBreakVariant(s.profile!,0);
+});
+
+test('held, it rides the top of the section; a good surfer on a good board pumping it goes faster and up to twice as long',()=>{
+ const mean=(runs:typeof skilled,k:'roof'|'top')=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+ assert.ok(mean(tapped,'roof')<mean(unskilled,'roof'),'let go at once is the shortest');
+ assert.ok(mean(skilled,'roof')>mean(unskilled,'roof')*1.2,`the skilled ride longer (${mean(skilled,'roof').toFixed(2)} against ${mean(unskilled,'roof').toFixed(2)} s)`);
+ assert.ok(skilled.every(r=>r.roof<=FLOATER.roofMax*2+dt)&&unskilled.every(r=>r.roof<=FLOATER.roofMax+dt),'up to twice as long, no more');
+ assert.ok(mean(skilled,'top')>mean(unskilled,'top')+1,`and accelerate along it (${mean(skilled,'top').toFixed(1)} against ${mean(unskilled,'top').toFixed(1)} m/s)`);
+ // The roster's best on a fish or a log in full; a shortboard half way; the least skilled surfers far less.
+ const best=SURFERS.reduce((a,b)=>b.stats[1]+b.stats[7]>a.stats[1]+a.stats[7]?b:a);
+ assert.equal(floaterSkill(best.stats,QUIVER.fish),1);
+ assert.ok(floaterSkill(best.stats,QUIVER.shortboard)<floaterSkill(best.stats,QUIVER.fish));
+ assert.ok(SURFERS.every(p=>floaterSkill(p.stats,QUIVER.fish)<=1&&floaterSkill(p.stats,QUIVER.fish)>=0));
+});
+
+test('the board rides on top of the lip, comes down all the way, and never jumps',()=>{
+ for(const r of [...skilled,...tapped]){
+  // (Where the section has not pitched, or has gone to whitewater, its top is the crest line.)
+  for(const p of r.path.filter(p=>p.phase==='slide'))assert.ok(p.ground[1]>p.crest-.15,`up on top of the section, not on its face (${(p.ground[1]-p.crest).toFixed(2)} m)`);
+  for(let i=1;i<r.path.length;i++){
+   const a=r.path[i-1],b=r.path[i];if(!a.ground.length||!b.ground.length)continue;
+   const step=Math.hypot(b.ground[0]-a.ground[0],b.ground[1]-a.ground[1],b.ground[2]-a.ground[2]);
+   assert.ok(step<.6,`no jump (${step.toFixed(2)} m in a frame, ${a.phase}${a.sweep?'+':''} to ${b.phase}${b.sweep?'+':''})`);
+   assert.ok(Math.abs(b.weight-a.weight)<.25,'eased in and out of the ride\'s own frame');
+   assert.ok(b.clip>=a.clip-1e-9,'the clip runs forward');
+  }
+ }
+});
+
+test('the floater clips run the whole move, frontside and backside',()=>{
+ const {clips}=JSON.parse(readFileSync(new URL('../public/assets/surfer-moves/clips.json',import.meta.url),'utf8')) as {clips:{name:string;duration:number}[]};
+ for(const name of ['FrontsideFloater','BacksideFloater']){
+  const clip=clips.find(c=>c.name===name);
+  assert.ok(clip,`${name} is baked`);
+  assert.ok(Math.abs(clip!.duration-FLOATER_CLIP.end)<.05,`${name} runs climb to absorb (${clip!.duration} s)`);
+ }
+});

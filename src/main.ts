@@ -8,7 +8,7 @@ import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPar
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
 import {activeSectionWhitewater,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
-import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals} from './line-sections';
+import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
 import {resolveCareerSession,careerSessionUrl,goalTapeTourStorage,careerWaveRecipe,CAREER_BEACH_SHOULDER_OFFSET} from './surf-career-session';
@@ -34,7 +34,9 @@ import {REAL_COASTS} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
-import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast} from './surf-tail-flair';
+import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
+import {floaterSkill} from './surf-floater';
+import {getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
 import {snapReleaseImpact,snapReleaseSinceHit} from './surf-frontside-snap';
 import {faceContact} from './surf-contact';
@@ -1684,6 +1686,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
  peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
+ /** Review: a floater (surf-floater.ts) as the ridden wave's next section down the line starts to pitch, Triangle
+  * held `hold` s (riding its lip). */
+ floater(hold=.6){devFloater=true;devFloaterHold=hold;return true;},
  /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
   * the game time its peak pitches. */
  sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
@@ -1768,7 +1773,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
 };
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
+/** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
+let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback. */
 const MOVE_BUTTON_BUFFER=.3;let circleWasHeld=false;
 /** A Square press on the way up the face still counts at the lip (s). */
@@ -1835,6 +1842,14 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
  if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle')devCutback=false;}
+ // Dev (__breakwaterDev.floater): as the wave's next section down the line starts to pitch, climbing at it: a floater.
+ if(devFloater&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
+  const pt=waveLifecycle(t,s).peelTime,o=waveLineSections(s).find(q=>pt>q.onset-.5&&pt<q.onset+.4);
+  if(o){const [a]=shoalExtent(o.shoal),x=Math.max(a+2,o.peak-3),h=.75,v=12;
+   Object.assign(m,{x,u:.235,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});
+   startFloaterMove(m);devFloater=false;}
+ }
+ devFloaterHold=devFloater?devFloaterHold:Math.max(0,devFloaterHold-dt);
  if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
   // Flicked about where the player does (their recorded snaps start ~u .23, the clip's at ~.78 of the face).
   if(!devReo.started){rail=m.u>=.233?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
@@ -1883,13 +1898,16 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.backside=surferStanceSign(stance,handedness)===1;
   // Move buttons: at the lip Triangle is the snap to tail release (frontside)
   // or the fin blast and tailslide (backside), and Square the re-entry (either
-  // side; pressed on the way up or held). Neither while Cross loads an air
+  // side; pressed on the way up or held). Climbing at a section down the line,
+  // Triangle held is a floater: it locks onto the lip like a grind and rides it
+  // while held, drive pumping along it; let go to come down (surf-floater.ts). Neither while Cross loads an air
   // (Triangle + direction is a signature air there), and with no button the lip
   // stays free for the air. A Circle press on the face is a cutback, held good a
   // moment so a press just before the face qualifies still counts.
   const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
   const circleNow=!scripted&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
-  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  m.floaterSkill=rideFloaterSkill;
   m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
@@ -2116,6 +2134,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(dynamic&&checkpoint>0)checkpoint=checkpoint===2.4?1.25:checkpoint===5.4?3.0:2;
  bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;
  const entryClock=time;
+ rideFloaterSkill=floaterSkill(surferProfile(isSurferId(careerSurferParam)?careerSurferParam:readSelectedSurfer()).stats,getBoardHandling(settings.equipment));
  surfStartTime=entryClock;surfSettings=JSON.stringify(settings);carvingTest=test;surfMotion=dynamic?(surferLab.visual==='authored'?startV4Ride(entryClock,settings):startDynamicRide(entryClock,settings)):test?startCarvingTest(entryClock,settings):startSurf(entryClock,settings);surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;
  careerWaveStartX=surfMotion.x;
  if(withEntry&&isDynamic(surfMotion)){
@@ -2439,7 +2458,7 @@ document.getElementById('surfer-stop')!.addEventListener('click',()=>{stopRide()
 const onRideKeyDown=(e:KeyboardEvent)=>{
  if(!surfMotion||(e.target as HTMLElement).closest('input,select,button,textarea,[contenteditable="true"]'))return;
  if(activeControlPlan==='flow'&&['KeyV','KeyZ','KeyX'].includes(e.code)){e.preventDefault();padSteering=false;rideKeys.add(e.code);return;}
- if(['Digit0','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','AltLeft','AltRight','KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyF','KeyG','KeyB','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();carvingTest=false;superAirDemo=false;hiddenReplay=false;padSteering=false;rideKeys.add(e.code);}
+ if(['Digit0','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','AltLeft','AltRight','KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyT','KeyF','KeyG','KeyB','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();carvingTest=false;superAirDemo=false;hiddenReplay=false;padSteering=false;rideKeys.add(e.code);}
 };
 const onRideKeyUp=(e:KeyboardEvent)=>rideKeys.delete(e.code);
 const clearRideKeys=()=>{cancelFlowPump(flowPump);paddlePointer=popupPointer=false;rideKeys.clear();if(!superAirReplay.active&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'){surfMotion.aerial.charge=0;surfMotion.aerial.wasHeld=false;surfMotion.aerial.releaseBuffer=0;}};
