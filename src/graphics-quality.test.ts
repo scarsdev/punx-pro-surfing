@@ -9,8 +9,8 @@ test('lower settings never draw more, or run more passes, than higher ones',()=>
   assert.ok(lo.screenRefraction||!hi.screenRefraction,'never a second scene draw below a setting that skips it');
   assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);
  }
- assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:false,transmission:1,softParticles:true,liveReflections:true},'HIGH is the game as it was');
- assert.ok(medium.screenRefraction&&low.screenRefraction,'MEDIUM and LOW draw the scene once');
+ assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true},'HIGH: full density, every effect');
+ assert.ok(high.screenRefraction&&medium.screenRefraction&&low.screenRefraction,'every setting draws the scene once (the owner compared HIGH both ways)');
 });
 
 test('the choice is remembered; ?quality= overrides it for one visit; the default otherwise',()=>{

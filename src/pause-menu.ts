@@ -51,7 +51,7 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  let refreshGraphics=()=>{};
  if(graphicsControl){
   const control=document.createElement('button');control.id='pause-graphics';control.type='button';
-  control.title='How many pixels the game draws, and its extra effects. HIGH: full detail. AUTO: drops the resolution when frames run slow and brings it back when there is room. MEDIUM: fewer pixels, and the view through the lip taken from the picture itself instead of drawing the scene twice. LOW: fewer still, no soft foam edges, reflections held still. Your choice is remembered.';
+  control.title='How many pixels the game draws, and its extra effects. HIGH: full detail. AUTO: drops the resolution when frames run slow and brings it back when there is room. MEDIUM: fewer pixels. LOW: fewer still, no soft foam edges, reflections held still. Your choice is remembered.';
   const refresh=refreshGraphics=()=>{const label=GRAPHICS_LABELS[graphicsControl.get()];control.textContent=`GRAPHICS: ${label} · CHANGE`;control.setAttribute('aria-label',`Graphics: ${label}. Change`);};
   control.onclick=()=>{const all=GRAPHICS_QUALITIES;graphicsControl.set(all[(all.indexOf(graphicsControl.get())+1)%all.length]);refresh();};
   root.querySelector('nav')!.append(control);refresh();

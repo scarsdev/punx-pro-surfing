@@ -1,7 +1,8 @@
 // The Graphics setting (pause menu): how many pixels the game renders and which extra passes run, so slower machines
-// stay smooth. HIGH is the game as it was. MEDIUM and LOW render fewer pixels (the browser scales the canvas up) and
-// draw the lip's see-through from the frame itself instead of a second scene (screen-refraction.ts); LOW also drops
-// the soft foam edges and freezes the water's reflections.
+// stay smooth. Every setting draws the lip's see-through from the frame itself instead of a second scene
+// (screen-refraction.ts; HIGH since the owner compared the two). HIGH draws at up to 1.5x density with every effect.
+// MEDIUM and LOW render fewer pixels (the browser scales the canvas up); LOW also drops the soft foam edges and freezes
+// the water's reflections.
 // AUTO keeps MEDIUM's passes and moves the pixel ratio between LOW's and HIGH's to hold 60 fps.
 
 export type GraphicsQuality='auto'|'high'|'medium'|'low';
@@ -23,7 +24,7 @@ export type GraphicsTier={
  liveReflections:boolean;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,screenRefraction:false,transmission:1,softParticles:true,liveReflections:true},
+ high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true},
  medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true},
  low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false},
 };
