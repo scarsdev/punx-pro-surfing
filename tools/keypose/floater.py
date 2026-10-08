@@ -41,27 +41,36 @@ def keys(rail):
  # shoulders (m: his right, up, his front); back-knee push; the back elbow's pole (his right, up, his front),
  # kept off the reach so the arm never flips through. (rail: + toes down the face frontside, - backside.)
  climb=[
- (0.00,[ .30, .85, .40*rail],[ .00,.40,.30],[ 18,  8], -5,[ .30,-.25, .05],[-.30,-.05, .30],.45,[.15,.30,-.35]),
- (0.18,[ .18, .93, .30*rail],[ .02,.38,.30],[ 15,  5],  0,[ .45, .00, .00],[-.40, .10, .25],.40,[.15,.30,-.35]),
+ (0.00,[ .30, .85, .40*rail],[ .00,.40,.30],[ 18,  8], -5,[ .30,-.25, .05],[-.30,-.05, .30],.45,[.15,.30,-.35],[-1.0,-.30,-.35]),
+ (0.18,[ .18, .93, .30*rail],[ .02,.38,.30],[ 15,  5],  0,[ .45, .00, .00],[-.40, .10, .25],.40,[.15,.30,-.35],[-1.0,-.30,-.35]),
  ]
  # On the lip: sat deep and compact, torso upright and a touch back toward the tail, chest turned a little toward
- # the nose; the rear arm out to sea (frontside in front of him, backside behind), elbow out and up so the forearm
- # comes in toward the direction of travel; the front arm hanging relaxed by his side.
+ # the nose. The rear arm out to sea (frontside in front of him, backside behind): the upper arm raised forward,
+ # the elbow up at about his chin (forward, not out to the side: raised sideways the shoulder shrugs up into the
+ # neck), bent round so the forearm points the way he is travelling and the hand is in front of his face; seen
+ # from the beach behind him that is the photo's elbow up beside his head. Set by the bones' own directions
+ # (reachArm). The front arm hanging relaxed by his side, the hand just outside the leg, its elbow back.
  sea=1 if rail>0 else -1
+ def reachArm(upper,fore):
+  # (his right, up, his front) of the upper arm and forearm -> the hand from the shoulder, and the elbow's pole.
+  a=n(np.array(upper)*[1,1,sea]);b=n(np.array(fore)*[1,1,sea]);hand=a*UPPER+b*FORE
+  return [round(float(c),3) for c in hand],[round(float(c),3) for c in a]
+ hold=reachArm([.30,.55,.78],[-.85,.15,.40]);breathe=reachArm([.30,.58,.76],[-.84,.18,.42]);drop=reachArm([.35,.45,.80],[-.75,.05,.50])
+ relaxed=[-.30,.00,-1.0];side=[-1.0,-.30,-.35]
  lip=[
- (0.30,[ .02,1.00, .02*rail],[ .00,.36,.00],[  6, -2],  4,[ .22 if sea>0 else .32, .12, .22 if sea>0 else -.08],[-.22,-.22, .20],.25,[.40,.50,-.10] if sea>0 else [.10,.90,.10]),
- (0.55,[ .03,1.00, .00],[-.03,.30,.00],[  6, -5],  8,[-.08, .18, .40*sea],[-.04,-.48, .06],.15,[.70,.50,.10*sea]),
- (1.05,[ .02,1.00, .00],[-.02,.31,.00],[  8, -4], 10,[-.06, .20, .42*sea],[-.03,-.49, .05],.15,[.70,.50,.10*sea]),
- (1.40,[ .04,1.00, .00],[-.02,.31,.00],[  7, -5],  8,[-.08, .18, .40*sea],[-.04,-.48, .06],.15,[.70,.50,.10*sea]),
- (1.65,[ .10, .99, .00],[ .00,.40,.00],[  4, -2],  8,[-.04, .15, .38*sea],[-.10,-.40, .10],.15,[.70,.50,.10*sea]),
- (1.95,[ .10, .99, .00],[ .00,.46,.00],[  6,  0],  4,[ .25, .10, .20*sea],[-.35,-.05, .20],.20,[.10,1.0,.30]),
+ (0.30,[ .02,1.00, .02*rail],[ .00,.36,.00],[  6, -2],  4,[ .22 if sea>0 else .30, .12, .22 if sea>0 else -.25],[-.22,-.22, .20],.25,[.40,.50,-.10] if sea>0 else [.50,.50,-.40],side),
+ (0.55,[ .03,1.00, .00],[-.03,.30,.00],[  6, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
+ (1.05,[ .02,1.00, .00],[-.02,.31,.00],[  8, -4],  6,breathe[0],[-.09,-.47, .03],.15,breathe[1],relaxed),
+ (1.40,[ .04,1.00, .00],[-.02,.31,.00],[  7, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
+ (1.65,[ .10, .99, .00],[ .00,.40,.00],[  4, -2],  8,drop[0],[-.14,-.40, .08],.15,drop[1],relaxed),
+ (1.95,[ .10, .99, .00],[ .00,.46,.00],[  6,  0],  4,[ .25, .10, .20*sea],[-.35,-.05, .20],.20,[.10,1.0,.30],side),
  ]
  landing=[
  # (the arms swing down and forward to the landing, each on its own side: across, the elbow flipped through)
- (2.08,[ .04,1.00, .00],[ .01,.44,.00],[ 15,  6],  0,[ .40, .10, .05],[-.45, .12, .22],.30,[.15,.30,.80]),
- (2.20,[ .00,1.00, .00],[ .02,.30,.00],[ 35, 12],  0,[ .32,-.25, .12],[-.35,-.25, .30],.50,[.15,.30,.80]),
- (2.45,[ .00,1.00, .00],[ .02,.28,.00],[ 38, 10],  0,[ .30,-.28, .15],[-.35,-.25, .32],.55,[.15,.30,.80]),
- (2.70,[ .00,1.00, .00],[ .00,.42,.00],[ 18,  5],  0,[ .35,-.10, .00],[-.35, .00, .15],.35,[.15,.30,.80]),
+ (2.08,[ .04,1.00, .00],[ .01,.44,.00],[ 15,  6],  0,[ .40, .10, .05],[-.45, .12, .22],.30,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.20,[ .00,1.00, .00],[ .02,.30,.00],[ 35, 12],  0,[ .32,-.25, .12],[-.35,-.25, .30],.50,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.45,[ .00,1.00, .00],[ .02,.28,.00],[ 38, 10],  0,[ .30,-.28, .15],[-.35,-.25, .32],.55,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.70,[ .00,1.00, .00],[ .00,.42,.00],[ 18,  5],  0,[ .35,-.10, .00],[-.35, .00, .15],.35,[.15,.30,.80],[-1.0,-.30,-.35]),
  ]
  return climb+lip+landing
 RAIL=-1 if len(sys.argv)>2 and sys.argv[2]=='bs' else 1
@@ -80,7 +89,7 @@ Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push,rp=sample(t);U=n(U);push=float(push)
+ t=f/FPS;U,hip,lean,twist,hb,hf,push,rp,lp=sample(t);U=n(U);push=float(push)
  # His front: toward the toes, square to up, twisted about up toward the nose.
  toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
@@ -100,9 +109,9 @@ for f in range(T):
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
  hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
- # Front elbow out to his side and a little back, never along a reach (a pole along the arm flips the elbow
- # through); the back elbow's pole is keyed (rp).
- lpole=n(-R-F*.35-U*.3)
+ # The elbows' poles are keyed (his right, up, his front), never along a reach: a pole along the arm flips the
+ # elbow through.
+ lpole=n(R*lp[0]+U*lp[1]+F*lp[2])
  rpole=n(R*rp[0]+U*rp[1]+F*rp[2])
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
