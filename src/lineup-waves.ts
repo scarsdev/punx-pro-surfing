@@ -9,14 +9,15 @@ import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravelling
 import {crestSampleX} from './wave-detail';
 import {updateWaveSurfaceDistance,waveSurfaceSeamAlong} from './wave-surface-distance';
 import {computeVertexNormalsFast} from './fast-normals';
-import {breakPosition,upThePoint,type BreakId} from './break-profile';
+import {breakPosition,breakShoreZ,upThePoint,type BreakId} from './break-profile';
+import {breakArchetype} from './surf-session-conditions';
 import type {SwellTrainFrame} from './ocean-swell-train';
 import {createLineupWhitewater,ANCHOR_ROWS} from './lineup-whitewater';
 
 /**
- * A long point break's set, breaking (Snapper's lines stacked down the point). Besides the ridden wave, the
- * waves of the set ahead of it (already peeling down the line, inside) and behind it (out the back, then
- * standing up at the point and peeling behind the rider). Each is the ridden wave itself one or more set
+ * The rest of the set, breaking: at every break the ridden wave never comes alone. Besides it, the waves of the set
+ * ahead of it (already broken: peeling down the line inside, or rolling in to the beach as whitewater) and behind it
+ * (out the back, then standing up and peeling behind the rider). Snapper's lines stack four deep down the point. Each is the ridden wave itself one or more set
  * spacings earlier or later: it follows the ride's own path along the coast, and out the back it is one of
  * the open sea's swell lines (ocean-swell-train.ts), which make way for it as it stands up (`quiet`).
  * Visual only: a lighter mesh than the ridden wave's (2.7k vertices, not 112k; at 60 m and more away), each
@@ -25,6 +26,24 @@ import {createLineupWhitewater,ANCHOR_ROWS} from './lineup-whitewater';
  */
 /** Which waves of the set are drawn breaking, in set spacings from the ridden one: + ahead, - behind. */
 export const LINEUP_WAVES:Partial<Record<BreakId,readonly number[]>>={snapper:[1,2,3,4,-1,-2,-3,-4]};
+/** Elsewhere: the two waves of the set before the ridden one (the player sees them break and roll in while paddling
+ * for theirs; without them the lineup was a flat sea with one wave in it) and the next one standing up behind. */
+export const LINEUP_DEFAULT:readonly number[]=[1,2,-1];
+export const lineupFor=(id:BreakId)=>LINEUP_WAVES[id]??LINEUP_DEFAULT;
+/** Whether the set runs out past the end of the ride: down a point there is no more wave, and over a reef with no
+ * beach mapped behind it anywhere along the ride (breakShoreZ: none) the whitewater has nowhere to land. Elsewhere
+ * the waves ahead roll on as whitewater until they die on the sand (wave.ts waveLandfall), or, where the beach is
+ * out of their reach or not mapped (Sunset's and G-Land's are a kilometre in), in the deeper water inside
+ * (LINEUP_INSIDE). */
+export function lineupRunsOut(s:WaveSettings){
+ if(!s.profile)return true;
+ if(breakArchetype(s.profile.id)==='point')return true;
+ const end=breakPosition(s.profile,1);
+ for(let x=breakPosition(s.profile,0);x<=end;x+=20)if(breakShoreZ(s.profile,x)<Infinity)return false;
+ return true;
+}
+/** How far inside the break line (m of travel) a wave's whitewater dies short of the beach, and over how far. */
+export const LINEUP_INSIDE=[220,120] as const;
 // (Only the wave itself, from its trough's run-in to the foot of its back: the flat sea either side, which the
 // ridden wave's mesh carries 26 m and 30 m out, is the sea's. Close-set lines, 63 m apart at Snapper, would
 // overlap there.)
@@ -57,6 +76,8 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
   const water=createWater(lighting,experiment,undefined,nagi);
+  // (Its sun glints spread wide: seen from behind against the sun they stood in flecks and streaks down its back.)
+  water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15'};
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });
@@ -66,10 +87,10 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
  const quiet:number[]=[];let frameNo=0;
  return {root,waters:waves.map(w=>w.water),quiet,whitewater,
   update(s:WaveSettings,frame:SwellTrainFrame|undefined,o:LineupWaveOptions){
-   const list=o.show&&frame&&s.profile&&!s.secret?LINEUP_WAVES[s.profile.id]:undefined;
+   const list=o.show&&frame&&s.profile&&!s.secret?lineupFor(s.profile.id):undefined;
    quiet.length=0;root.visible=!!list;
    if(!list||!frame||!s.profile){for(const w of waves)w.mesh.visible=false;return;}
-   const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),id=s.profile.id,anchors=whitewater.anchors;frameNo++;
+   const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),id=s.profile.id,anchors=whitewater.anchors,runsOut=lineupRunsOut(s);frameNo++;
    whitewater.update(o.time,o.pixelScale);
    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse));
    o.world.worldToLocal(o.camera.getWorldPosition(eye));
@@ -79,8 +100,10 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const travel=frame.crestZ+n*frame.spacing,t=(travel+48)/c,state=waveLifecycle(t,s);
     if(n<0&&state.build>0)quiet.push(travel,Math.min(40,frame.spacing*.32),smooth(0,.35,state.build)); // (clear of the next line)
     const pocket=peelPosition(state.peelTime,s);
-    // Out the back it is still a swell line (the open sea's); past the end of the point it has run out.
-    const fade=smooth(.02,.25,state.build)*(1-smooth(end+40,end+160,pocket));
+    // Out the back it is still a swell line (the open sea's); past the end of a point it has run out.
+    const fade=smooth(.02,.25,state.build)*(runsOut?1-smooth(end+40,end+160,pocket):1);
+    const dies=runsOut?1:1-smooth(LINEUP_INSIDE[0],LINEUP_INSIDE[0]+LINEUP_INSIDE[1],state.travel);
+    const inside=(x:number)=>dies<1&&s.profile&&breakShoreZ(s.profile,x)>LINEUP_INSIDE[0]+LINEUP_INSIDE[1]?dies:1;
     if(fade<=0){w.mesh.visible=false;whitewater.show(k,false);return;}
     const xStart=crestSampleX(0,NX,pocket),xEnd=crestSampleX(NX,NX,pocket);
     box.min.set(xStart,-4,travel-70);box.max.set(xEnd,s.height*2.5+4,travel+60);box.applyMatrix4(o.world.matrixWorld);
@@ -94,13 +117,16 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     for(let i=0;i<=NX;i++){
      const x=crestSampleX(i,NX,pocket),column=travellingWaveColumn(x,t,s,state),foamColumn=travellingFoamColumn(x,t,s,state);
      // (Up the point, behind the takeoff, it gives way to the sea: upThePoint.)
-     const along=waveSurfaceSeamAlong(x,xStart,xEnd)*upThePoint(id,x);
+     const along=waveSurfaceSeamAlong(x,xStart,xEnd)*upThePoint(id,x)*inside(x);
      for(let j=0;j<=NU;j++){
       const r=j/NU,u=U0+(U1-U0)*r,v=i*(NU+1)+j,q=sampleTravellingWaveAt(column,u);
       // (Its edges meet the open sea as the ridden wave's do.)
       const seam=smooth(0,.12,Math.min(r,1-r))*along,seaY=oceanSwell(x,q[2],o.time)*.5+o.seaLevel;
       w.p[v*3]=q[0];w.p[v*3+1]=seaY+(q[1]*fade-seaY)*seam;w.p[v*3+2]=q[2];
-      w.foam[v]=travellingFoamAt(foamColumn,u)*fade*along;w.flow[v*3]=x;w.flow[v*3+2]=seam;
+      // (Its back is clear water below the lip's landing edge (u 4/7): seen from behind, as the player waiting
+      // outside sees the set ahead, the whitewater's foam run down the back stood in white streaks like a comb.)
+      const back=smooth(0,.1,r)*(1-smooth(.58,.68,u));
+      w.foam[v]=travellingFoamAt(foamColumn,u)*fade*along*back;w.flow[v*3]=x;w.flow[v*3+2]=seam;
      }
      // Its broken water, for the billows: the bore's front, top and back, the height of the wave, the
      // barrel's depth (where the lip's landing turns into the rolling bore) and how strongly it is breaking.

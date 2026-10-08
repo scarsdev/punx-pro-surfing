@@ -300,7 +300,12 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   reflection=mix(reflection,mirror.rgb,clamp(mirror.a,0.,1.)*(1.-smoothstep(5.,14.,distance(P,cwMirrorCenter)))*cwMirrorOn);
  }
  // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
- vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,variance+1.6*skyDisc.x*skyDisc.x); // moonlight glitter stays gold, not white
+ float glint=variance+1.6*skyDisc.x*skyDisc.x;
+ #ifdef CW_SOFT_GLINT
+ // (The lineup's far waves spread their glints into a sheen: lineup-waves.ts.)
+ glint+=CW_SOFT_GLINT;
+ #endif
+ vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,glint); // moonlight glitter stays gold, not white
  return mix(under,reflection,F*seabedLift.y)+spec;
 }
 `;
