@@ -180,8 +180,8 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // the rim in front of the islet; on many waves the next one stacks on, a double-section; then it keeps running
  // over shallow coral, sectioning, racing and throwing again. Wind-ridden and erratic: each wave varies more.
  // Really really fast, every stretch and section alike: 1.75x (user, Oct 2026: +40% on the peel, then "beran still
- // feels too slow" +25% more, after a game whose tube "feels like its forever peeling off nice and fast"). Its lip
- // also throws far ahead of the curl (reef-draw.ts REEF_LIP_LEAD).
+ // feels too slow" +25% more, after a game whose tube "feels like its forever peeling off nice and fast"). (A lip
+ // throwing 40 m ahead of the curl was tried with it and taken out: it didn't help, and would cramp airs and turns.)
  beran:{pace:1.75,strength:.16,size:[.85,1.18],stretches:[
   {from:0,label:'The pass · out of deep water it stands up thick and square: commit',shape:P(1.12,1.22,1,1,1.85,1,1,.85),cue:'barrel',heavy:1.8},
   {from:.12,label:'Running like Kirra · a long, fast tube in front of the island',shape:P(1.42,1.1,1,1,1.6,1,1,.6),cue:'barrel',heavy:1.4,
