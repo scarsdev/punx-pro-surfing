@@ -2,8 +2,9 @@
 ~/Downloads/floater example.mp4: a backside floater on a right) and, on the lip, to the player's style photo
 and notes (8 Oct 2026): sat deep and compact over the board, the rear arm extended out to sea with the elbow
 bent toward the direction of travel, the front arm relaxed beside his body, eyes ahead down the line (the
-game's gaze overlay aims the head; the chest turns a little toward the nose). Backside is the same, mirrored:
-he faces the beach, so out to sea is behind him. Timed to the game's floater contract
+game's gaze overlay aims the head; the chest turns a little toward the nose). Backside is the same pose in his
+own frame (the player: "near mirror the frontside but in reverse"): he faces the beach, and the rear arm still
+comes forward out of his chest, square to it, never back behind him (a shoulder can't). Timed to the game's floater contract
 (surf-floater.ts FLOATER_CLIP): up over the crest onto the roof 0-0.3 s, along the roof 0.3-1.4 s, down with
 the lip 1.4-2.2 s, the landing absorbed 2.2-2.7 s. Authored in the feet frame (x nose, y deck, z toes); the
 game mirrors the rig so a frontside rider faces the wave. On the roof and on the way down the board is flat
@@ -45,25 +46,25 @@ def keys(rail):
  (0.18,[ .18, .93, .30*rail],[ .02,.38,.30],[ 15,  5],  0,[ .45, .00, .00],[-.40, .10, .25],.40,[.15,.30,-.35],[-1.0,-.30,-.35]),
  ]
  # On the lip: sat deep and compact, torso upright and a touch back toward the tail, chest turned a little toward
- # the nose. The rear arm out to sea (frontside in front of him, backside behind): the upper arm raised forward,
+ # the nose. The rear arm forward out of his chest, square to it (frontside that is out to sea; backside, facing
+ # the beach, it is still in front of him, never back behind him): the upper arm raised forward,
  # the elbow up at about his chin (forward, not out to the side: raised sideways the shoulder shrugs up into the
  # neck), bent round so the forearm points the way he is travelling and the hand is in front of his face; seen
  # from the beach behind him that is the photo's elbow up beside his head. Set by the bones' own directions
  # (reachArm). The front arm hanging relaxed by his side, the hand just outside the leg, its elbow back.
- sea=1 if rail>0 else -1
  def reachArm(upper,fore):
   # (his right, up, his front) of the upper arm and forearm -> the hand from the shoulder, and the elbow's pole.
-  a=n(np.array(upper)*[1,1,sea]);b=n(np.array(fore)*[1,1,sea]);hand=a*UPPER+b*FORE
+  a=n(upper);b=n(fore);hand=a*UPPER+b*FORE
   return [round(float(c),3) for c in hand],[round(float(c),3) for c in a]
  hold=reachArm([.30,.55,.78],[-.85,.15,.40]);breathe=reachArm([.30,.58,.76],[-.84,.18,.42]);drop=reachArm([.35,.45,.80],[-.75,.05,.50])
  relaxed=[-.30,.00,-1.0];side=[-1.0,-.30,-.35]
  lip=[
- (0.30,[ .02,1.00, .02*rail],[ .00,.36,.00],[  6, -2],  4,[ .22 if sea>0 else .30, .12, .22 if sea>0 else -.25],[-.22,-.22, .20],.25,[.40,.50,-.10] if sea>0 else [.50,.50,-.40],side),
+ (0.30,[ .02,1.00, .02*rail],[ .00,.36,.00],[  6, -2],  4,[ .22, .12, .22],[-.22,-.22, .20],.25,[.40,.50,-.10],side),
  (0.55,[ .03,1.00, .00],[-.03,.30,.00],[  6, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
  (1.05,[ .02,1.00, .00],[-.02,.31,.00],[  8, -4],  6,breathe[0],[-.09,-.47, .03],.15,breathe[1],relaxed),
  (1.40,[ .04,1.00, .00],[-.02,.31,.00],[  7, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
  (1.65,[ .10, .99, .00],[ .00,.40,.00],[  4, -2],  8,drop[0],[-.14,-.40, .08],.15,drop[1],relaxed),
- (1.95,[ .10, .99, .00],[ .00,.46,.00],[  6,  0],  4,[ .25, .10, .20*sea],[-.35,-.05, .20],.20,[.10,1.0,.30],side),
+ (1.95,[ .10, .99, .00],[ .00,.46,.00],[  6,  0],  4,[ .25, .10, .20],[-.35,-.05, .20],.20,[.10,1.0,.30],side),
  ]
  landing=[
  # (the arms swing down and forward to the landing, each on its own side: across, the elbow flipped through)
