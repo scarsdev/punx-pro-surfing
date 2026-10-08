@@ -13,7 +13,9 @@ import type {WindVector} from './wind';
  * south-west swell, north-east trades (Hawaii's North Shore) and Snapper's south-east trades over Point
  * Danger from the right. All at the 24 knots the user approved at Temae.
  */
-export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number;deep?:number}>>={
+export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onshore:number;deep?:number;
+ /** The trades blow across the wave itself too, not only the sea beyond (surfZoneWind). */
+ atWave?:boolean}>>={
  // Moorea's south-east trades, onto Temae's east-facing reef and up the line.
  temae:{knots:24,along:.5,onshore:.87},
  // Fiji's south-east trades: side-offshore at Cloudbreak, down the line of the left (screen left to right).
@@ -46,8 +48,10 @@ export const TRADE_WINDS:Partial<Record<BreakId,{knots:number;along:number;onsho
  // From 12 m down: in 5-9 m its rock patches broke the sea into islands of whitecaps over the shelf.
  jbay:{knots:24,along:.8,onshore:-.6,deep:12},
  // The Marshall Islands' east-north-east trades across Beran's north-facing rim: down the line of the right
- // (screen right to left) and a little onshore, the wind-ridden lineup of the 2025 contest.
- beran:{knots:24,along:.9,onshore:.35},
+ // (screen right to left) and a little onshore, the wind-ridden lineup of the 2025 contest. Ever-present on the
+ // wave too (user, Oct 2026: "strong trade winds which seem ever-present there"): chop all over the face and the
+ // sea, the crest torn white and its spray blown off.
+ beran:{knots:24,along:.9,onshore:.35,atWave:true},
 };
 /** Seabed depth (m) where a trade sea takes over from the surf zone's water, over 4 m. */
 export const TRADE_DEEP=7;
@@ -71,4 +75,21 @@ export function seaWind(id:BreakId|undefined,local:WindVector):SeaWind{
  if(localSpeed>=speed)return {wind:local,trade:1,inside:1,deep};
  const n=Math.hypot(trade.along,trade.onshore)||1;
  return {wind:[trade.along/n*speed,trade.onshore/n*speed],trade:1,inside:Math.max(.35,localSpeed/speed),deep};
+}
+
+/** The wind at the wave (wave-local m/s): the local weather's, or a break's ever-present trades (`atWave`) when they
+ * blow harder. Visual only: the face's chop, spray, whitewater drift, cloth. */
+export function surfZoneWind(id:BreakId|undefined,local:WindVector):WindVector{
+ const trade=id===undefined?undefined:TRADE_WINDS[id];
+ if(!trade?.atWave)return local;
+ const speed=trade.knots*KNOT;
+ if(Math.hypot(local[0],local[1])>=speed)return local;
+ const n=Math.hypot(trade.along,trade.onshore)||1;
+ return [trade.along/n*speed,trade.onshore/n*speed];
+}
+/** 0-1: the trade-wind chop on the face and the sea around the wave (clearwater-shader.ts cwChop), at a break whose
+ * trades blow at the wave, by how hard the wind there blows against them. */
+export function surfZoneChop(id:BreakId|undefined,wind:WindVector){
+ const trade=id===undefined?undefined:TRADE_WINDS[id];
+ return trade?.atWave?Math.min(1.3,Math.hypot(wind[0],wind[1])/(trade.knots*KNOT)):0;
 }

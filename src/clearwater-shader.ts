@@ -23,6 +23,27 @@ export function addClearwaterOptics(shader:{vertexShader:string;fragmentShader:s
     // Keep the J-Bay face's accepted, restrained surface texture.
     if(reefShape.x>.5&&reefBottom.x>.5&&reefBottom.x<1.5)gain*=mix(1.,.55,vFlow.z);
     cwMicro*=vec3(gain,gain,gain*gain);
+    if(cwChop>0.){
+     // Trade-wind chop (Beran Island, user Oct 2026: "strong trade winds which seem ever-present there"): the ocean
+     // patch's own wavelets again at 2.6x and 1.7x their size (1-1.6 m long), turned to run downwind, over the face
+     // and the sea. (Read through cwSurface's existing sampler; filtered by footprint, so far off they become the
+     // roughness they average to. On the sheet its unwrapped coordinate runs up the face, against the shoreward z.)
+     vec2 cwW=surfaceWind*vec2(1.,1.-2.*vFlow.z);cwW=length(cwW)>.01?normalize(cwW):vec2(1.,0.);
+     float turn=.6435-atan(cwW.y,cwW.x);
+     mat2 R=mat2(cos(turn),sin(turn),-sin(turn),cos(turn)),R2=mat2(cos(turn+.35),sin(turn+.35),-sin(turn+.35),cos(turn+.35));
+     // (A slow warp keeps the repeating patches from lining up into a lattice across the sea.)
+     vec2 warp=vec2(noise(cwCoord*.043),noise(cwCoord*.043+7.1))-.5;
+     vec4 a=cwFiltered(R*cwCoord/(CW_PATCH*2.6)+.19+warp*.8),b=cwFiltered(R2*cwCoord/(CW_PATCH*1.7)+.53-warp*.6);
+     vec2 chop=transpose(R)*a.yz+.55*transpose(R2)*b.yz;
+     float chopVar=max(a.w-dot(a.yz,a.yz),0.)+.3*max(b.w-dot(b.yz,b.yz),0.);
+     // Beyond ~12-35 m the chop is the roughness it averages to, not a pattern repeating to the horizon.
+     float settle=1.-.75*clamp(foam,0.,1.),near=1.-smoothstep(12.,35.,length(cameraPosition-waterWorld));
+     cwMicro.xy+=cwChop*settle*near*chop*.8;
+     cwMicro.z+=cwChop*(near*chopVar*2.5+.006+(1.-near)*.012);
+     // A wind sea's rough reflection (as D's trade sea): the facets that would mirror the pale sky at a low angle
+     // hide behind the chop, so face and sea read deep blue rather than silver-streaked.
+     cwSeaRough=max(cwSeaRough,clamp(cwChop,0.,1.)*.85);
+    }
     if(cwFaceLines>0.){
      // A big wall's face carries lines down it (user, Oct 2026: Waimea's): low ridges a metre or two apart,
      // running from the lip toward the trough and bending gently. They catch the light sideways; far off,

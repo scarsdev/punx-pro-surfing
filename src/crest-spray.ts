@@ -3,7 +3,7 @@ import {followLight} from './effect-light';
 import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
-import {barrelDimensions,bayWall,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
+import {barrelDimensions,bayWall,breakDistance,raggedLip,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {upThePoint} from './break-profile';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
@@ -23,13 +23,22 @@ export function crestEmission(x:number,time:number,s:WaveSettings){
 /** A bay's standing wall (wave.ts BAY_WALL) feathers along its whole crest ahead of the curl: spray torn off
  * the top and blown back over it, as Waimea's walls show across the bay on a big day (user, Oct 2026). In
  * bursts along the wall, strongest where it stands tallest, none before the wave has stood up. */
-export const WALL_FEATHER={share:.3,ahead:[6,320] as const,life:[1.4,2.6] as const,blowBack:[3,7] as const,rise:[1.2,3.4] as const};
-export function wallFeatherEmission(x:number,time:number,s:WaveSettings){
- const bay=bayWall(s);if(!bay||time<0)return 0;
- const state=waveLifecycle(time,s),d=breakDistance(x,state.peelTime,s);
- if(d>-WALL_FEATHER.ahead[0])return 0;
+export const WALL_FEATHER={share:.3,ahead:[6,320] as const,life:[1.4,2.6] as const,blowBack:[3,7] as const,rise:[1.2,3.4] as const,wind:1,veil:2,drop:.18,alpha:1};
+/** A wind-torn crest (wave.ts RAGGED_LIP: Beran's trades) feathers the same way, from 4 m behind the curl (its
+ * throwing lip) to ~110 m ahead, blown up and back over the top (the user's photos) and away on the trades: finer
+ * and fainter veils than off a wall, so that from the face below they read as spray rather than puffs. */
+export const TRADE_FEATHER={share:.3,ahead:[-4,110] as const,life:[1,2.2] as const,blowBack:[5,9] as const,rise:[1.8,4.2] as const,wind:.35,veil:1.2,drop:.1,alpha:.7};
+/** This wave's feathering crest, and how far ahead of the curl it reaches. */
+export function crestFeather(s:WaveSettings){
+ const bay=bayWall(s);if(bay)return {spec:WALL_FEATHER,reach:bay.reach};
+ return raggedLip(s)?{spec:TRADE_FEATHER,reach:TRADE_FEATHER.ahead[1]}:undefined;
+}
+export function crestFeatherEmission(x:number,time:number,s:WaveSettings){
+ const feather=crestFeather(s);if(!feather||time<0)return 0;
+ const {spec,reach}=feather,state=waveLifecycle(time,s),d=breakDistance(x,state.peelTime,s);
+ if(d>-spec.ahead[0])return 0;
  const bursts=.55+.45*Math.sin(x*.07+time*.9)*Math.sin(x*.023-time*.4);
- return smooth(.55,.9,state.breaking)*smooth(-Math.min(bay.reach,WALL_FEATHER.ahead[1]),-bay.reach*.5,d)*Math.max(0,bursts);
+ return smooth(.55,.9,state.breaking)*smooth(-Math.min(reach,spec.ahead[1]),-reach*.5,d)*Math.max(0,bursts);
 }
 
 export function lipSprayAnchor(x:number,time:number,s:WaveSettings){
@@ -78,34 +87,34 @@ export function createCrestSpray(){
  let launchKey='';
  function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
   const key=JSON.stringify(s)+enhanced;if(key!==launchKey){launches.fill(undefined);launchKey=key;}
-  const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact,bay=bayWall(s);
+  const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact,crest=crestFeather(s)?.spec;
   material.uniforms.pixelScale.value=pixels;
   material.uniforms.v5.value=enhanced?1:0;
   material.uniforms.pointLimit.value=s.secret?12:enhanced?96:45;
   material.uniforms.tubeAerosol.value=s.secret?1:0;
   for(let i=0;i<count;i++){
    const layer=sprayLayers[i%3];
-   // (Off a bay's standing wall a share feathers along its crest ahead of the curl: WALL_FEATHER.)
-   const feather=!!bay&&i%10<WALL_FEATHER.share*10;
-   const life=feather?WALL_FEATHER.life[0]+random(i+4)*(WALL_FEATHER.life[1]-WALL_FEATHER.life[0]):enhanced?layer.life*(.8+random(i+4)*.4):.45+random(i+4)*.45,age=((time/life+random(i+11))%1)*life,birth=time-age;
+   // (Off a bay's standing wall or a wind-torn crest a share feathers along it ahead of the curl: crestFeather.)
+   const feather=!!crest&&i%10<crest.share*10;
+   const life=feather?crest.life[0]+random(i+4)*(crest.life[1]-crest.life[0]):enhanced?layer.life*(.8+random(i+4)*.4):.45+random(i+4)*.45,age=((time/life+random(i+11))%1)*life,birth=time-age;
    const cycle=Math.floor(time/life+random(i+11));let launch=launches[i];
    if(feather&&(!launch||launch.cycle!==cycle)){
-    const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket+WALL_FEATHER.ahead[0]+random(i+29)*(WALL_FEATHER.ahead[1]-WALL_FEATHER.ahead[0]);
+    const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket+crest!.ahead[0]+random(i+29)*(crest!.ahead[1]-crest!.ahead[0]);
     // (From the crest's top, just behind the roof: the wall hasn't thrown a lip yet.)
     const p=sampleTravellingWave(x,3/7+.02,Math.max(0,birth),s);
-    launch={cycle,p:[p[0],p[1],p[2]],strength:wallFeatherEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
+    launch={cycle,p:[p[0],p[1],p[2]],strength:crestFeatherEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
    }
    if(feather){
     const {p,strength}=launch!,a=age/life;
-    const back=WALL_FEATHER.blowBack[0]+random(i+83)*(WALL_FEATHER.blowBack[1]-WALL_FEATHER.blowBack[0]),rise=WALL_FEATHER.rise[0]+random(i+61)*(WALL_FEATHER.rise[1]-WALL_FEATHER.rise[0]);
+    const back=crest!.blowBack[0]+random(i+83)*(crest!.blowBack[1]-crest!.blowBack[0]),rise=crest!.rise[0]+random(i+61)*(crest!.rise[1]-crest!.rise[0]);
     // Torn off the top and blown back over it (seaward, against the wave's travel), rising as a veil.
     positions[i*3]=p[0]+age*((random(i+51)-.5)*1.6);
     positions[i*3+1]=p[1]+age*rise-.35*age*age;
     positions[i*3+2]=p[2]+age*(s.waveSpeed/3.6-back);
-    const drift=windDrift(age,1);positions[i*3]+=wind[0]*drift;positions[i*3+2]+=wind[1]*drift;
+    const drift=windDrift(age,crest!.wind);positions[i*3]+=wind[0]*drift;positions[i*3+2]+=wind[1]*drift;
     // (A veil, not puffs: broad faint mist overlapping, with fine droplets in it.)
-    sizes[i]=(i%3?2:.18)*(1+a*2.5)*Math.sqrt(s.height/4.2);
-    alpha[i]=Math.min(.75,strength*(i%3?.38:.9))*smooth(0,.08,a)*(1-smooth(.4,1,a));
+    sizes[i]=(i%3?crest!.veil:crest!.drop)*(1+a*2.5)*Math.sqrt(s.height/4.2);
+    alpha[i]=Math.min(.75,strength*(i%3?.38:.9))*crest!.alpha*smooth(0,.08,a)*(1-smooth(.4,1,a));
     continue;
    }
    if(!launch||launch.cycle!==cycle){

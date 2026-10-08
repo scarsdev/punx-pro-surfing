@@ -182,6 +182,19 @@ export function giantShoulderScale(distance:number){
  * throw are untouched: the wall stands without folding until the curl arrives. */
 export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number}>>>={waimea:{reach:420,floor:.88,steep:110}};
 export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.id]:undefined;
+/** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
+ * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
+ * a nice smooth clean singular lip"). `teeth`: how far (wave heights) the torn lip's fingers hang below its edge.
+ * The sheets that fall away are chandeliers.ts; the wind tearing spray off its crest, crest-spray.ts TRADE_FEATHER. */
+export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number}>>>={beran:{teeth:.07}};
+export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
+/** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
+export function lipTooth(x:number,time:number){
+ const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);
+ const t=smooth(-.15,.75,v);return t*Math.sqrt(t);
+}
+/** Lines down the face (clearwater-shader.ts cwFaceLines): a bay's wall, and the wind-blasted reefs. */
+export const faceLines=(s:WaveSettings)=>!!bayWall(s)||!!raggedLip(s);
 /** Broad, slow shoulder undulations; no short repeating ribs on the tube.
  * Shared by drawing and contact, so the board still follows the visible face. */
 export function giantShoulderDrift(x:number,distance:number,time:number,seed:number){
@@ -284,7 +297,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
   // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
   const lipLead=giant?1:reefLipLead(s.profile)/16;
-  const bay=bayWall(s);
+  const bay=bayWall(s),ragged=raggedLip(s);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
   // Stand up and project first; descend only after the lip has reached out.
@@ -370,7 +383,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const turbulence=barrelTurbulence(distance,s)*breaking;
   const roller=whitewaterEnergy(distance-barrel.contact).roller*collapse;
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
-  return {x,time,s,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,
+  // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
+  const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
+  return {x,time,s,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -467,6 +482,8 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
     p[0]+=fringe*h*.003*Math.sin(x*5.2-time*2.1);
    }
   }
+  // A torn lip's fingers: the free edge hangs lower where it tears, the face and roof untouched.
+  if(c.tear>0&&u>.37&&u<.63)p[1]-=smooth(.37,3/7,u)*(1-smooth(4/7,.63,u))*c.tear;
   // The same surface opens out from its crest; do not interpolate a second
   // offshore shoulder through the thrown sheet (that created self-intersections).
   // Once the curtain lands, replace the hollow fold with a broad, full-height

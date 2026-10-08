@@ -8,7 +8,7 @@ import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} f
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {activeSectionWhitewater,bayWall,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,faceLines,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
@@ -64,7 +64,8 @@ import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
-import {seaWind} from './trade-winds';
+import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
+import {createChandeliers} from './chandeliers';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -770,6 +771,8 @@ for(const w of sectionWhitewater)w.material.uniforms.foamTint=impactWhitewater.m
 // The main wave remains visible while the rider visits the offshore secret set.
 const mainWaveExterior=createExteriorImpact(impactWhitewater.mesh.material.uniforms.foamTint);
 const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
+// A torn lip's chandeliers (chandeliers.ts): Beran's.
+const chandeliers=createChandeliers();chandeliers.material.uniforms.spraySun=lighting.skySun;
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
 const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
@@ -793,8 +796,8 @@ const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 // The pack on a big wall (wave-crowd.ts): Waimea's.
 const waveCrowd=createWaveCrowd();waveWorld.add(waveCrowd.root);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);
-for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial])softParticles.attach(material);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh]);
+for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
 for(const w of sectionWhitewater)softParticles.attach(w.material);
@@ -829,16 +832,16 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
-const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh]);waveWorld.add(aFrameMirror.root);
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh]);waveWorld.add(aFrameMirror.root);
 // (Not the lineup's waves: seen from behind, the player's usual view of the set ahead, their whitewater faces showed
 // through their backs as a milky band. A broken wave's back is opaque with bubbles.)
 seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
-softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh].map(o=>aFrameMirror.copyOf(o)!));
 softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
@@ -2827,7 +2830,9 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const reefText=reefControls.querySelector('#reef-description')!;if(reefText.textContent!==reefDescription)reefText.textContent=reefDescription;
 
  const updateStart=performance.now();
- const wind=weatherWind(weatherSelection,handedness),sea=seaWind(settings.profile?.id,wind);
+ // The wind at the wave: the weather's, or a break's ever-present trades (trade-winds.ts surfZoneWind: Beran's).
+ const wind=surfZoneWind(settings.profile?.id,weatherWind(weatherSelection,handedness)),sea=seaWind(settings.profile?.id,wind);
+ clearwaterUniforms.cwChop.value=surfZoneChop(settings.profile?.id,wind);
  // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
  openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;nagiOceanUniforms.noTradeDeep.value=sea.deep;
  surferLab.wind=wind;
@@ -2855,6 +2860,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
  crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
+ chandeliers.update(time,effectsWave,visualWind);
+ chandeliers.mesh.visible&&=crestSpray.mesh.visible;
  arcadeCrest.mesh.visible=surfaceStyle.value>=2&&(byId('surface') as HTMLSelectElement).value==='water';
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5);
  impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater);
@@ -2898,7 +2905,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
-  clearwaterUniforms.cwFaceLines.value=bayWall(settings)?1:0;
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?1:0;
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  {const crowdStart=performance.now();

@@ -32,8 +32,10 @@ vec3 cwDetail(vec2 p,float distanceToEye){
 `;
 export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
-/** 0-1: lines down the wave's face (a big wall's: Waimea, wave.ts BAY_WALL). */
+/** 0-1: lines down the wave's face (wave.ts faceLines: a big wall's, Waimea's; Beran's wind-blasted reef). */
 uniform float cwFaceLines;
+/** 0-1+: trade-wind chop on the face and the sea (trade-winds.ts surfZoneChop: Beran's ever-present trades). */
+uniform float cwChop;
 uniform sampler2D cwCaustics,cwFarCaustics;
 // The scene's own reflection (water-probe.ts), in the material's own environment map: its sky and clouds, the
 // coast and the distant islands. (No sampler of its own: the water shaders sit at the 16 texture units.)

@@ -30,8 +30,10 @@ need about 70 m of forward travel with no backward movement. The best result fou
   can go a long way back into the whitewater without consequence.
 - **Options:** accept this and update the limits, or bring the peel pace or pocket pull back up.
 
-## KI-4 Hidden-wave practice starts inside the tube (Skeleton Bay, Temae)
+## KI-4 Hidden-wave practice starts inside the tube (Skeleton Bay, Temae, Beran Island)
 `surf-hidden-path.test.ts`: "skeleton-bay: lip air in…", and "5m parent…" for skeleton-bay and temae.
+Beran Island fails both since its peel became 40% faster (8 Oct 2026). (The hidden wave is switched off in
+the game, `HIDDEN_WAVE.enabled=false`; these tests exercise its practice path only.)
 - **Cause:** `hiddenPracticeSetup` starts the rider a fixed 3 s after the peel passes the entrance.
   At fast or hollow breaks the barrel reaches the launch point first. Holding launch under the
   roof disarms it, so no air happens. Starting 1–1.5 s earlier fixes both breaks, but it also
@@ -55,6 +57,16 @@ redesign. **Options:** retune its scripted inputs, accept the new range, or reti
 `surf-power-clip.test.ts`. At full stick the loaded pose shows for 0.183 s against a 0.2 s
 minimum: the 3.3 carve leaves the upper face at 0.617 s, and the pose takes 0.43 s to load.
 **Options:** load the pose faster, or accept the shorter pose.
+
+## KI-8 Beran Island's fast peel outruns the air carry at first
+`surf-air-carry.test.ts` "vertical air keeps pace with beran…". The user asked for Beran's peel to be 40%
+faster ("really really fast", 8 Oct 2026). A straight-up air off its face now dips to 3.7 m ahead of the
+peel against the test's 4.5 m.
+- **Cause:** carry adds down-line speed with capped acceleration (20 m/s², eased over 0.14 s). From a
+  vertical launch it takes about half a second to match a peel this fast, and the curl gains on the rider
+  meanwhile. The rider still lands in front of the curl.
+- **Options:** accept a smaller margin at the fastest break (an air there is meant to be harder), or let
+  the carry respond faster when the peel is fast (this would change every break's air feel).
 
 ## Other gameplay observations from the test repair (not failing)
 - **Stick-back brakes hard:** since 27 Sep, pulling the stick diagonally back while turning

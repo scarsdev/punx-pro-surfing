@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
+import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
@@ -188,4 +188,10 @@ test('Beran Island: out of the pass thick and square, a long fast tube down the 
   setBreakVariant(p,0);
  }
  assert.ok(doubles>=12&&doubles<=36,`double-sections on many waves, not all (${doubles}/41)`);
+});
+
+test('Beran Island peels faster than any other break (user: "really really fast")',()=>{
+ const median=(id:BreakId)=>{const p=createBreakProfile(id,1),paces:number[]=[];for(let v=1;v<=12;v++){setBreakVariant(p,v);for(let q=.05;q<.95;q+=.05)paces.push(sampleBreak(p,q).pace);}setBreakVariant(p,0);paces.sort((a,b)=>a-b);return paces[paces.length>>1];};
+ const beran=median('beran');
+ for(const id of BREAK_IDS)if(id!=='beran')assert.ok(beran>median(id),`${id}: ${median(id).toFixed(2)} against Beran's ${beran.toFixed(2)}`);
 });

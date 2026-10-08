@@ -53,6 +53,8 @@ export interface BreakPacing {
   * whole line, at least as strong as authored, its stretches' own barrels and only the tube kinds of their
   * pools (PACING_DEFAULTS.perfect), no rolling whitewater, and an evener peel. */
  perfect?:number;
+ /** The whole wave peels this much faster than its stretches say (Beran Island: "really really fast", user). */
+ pace?:number;
 }
 const P=(...v:PacingShape)=>v;
 /** Section kinds a stretch's pool draws from: shape, length range (m), label and cue. */
@@ -176,7 +178,8 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // like Kirra" (Soli Bailey). Out of the deep pass it stands up thick and square; then a long, fast tube runs down
  // the rim in front of the islet; on many waves the next one stacks on, a double-section; then it keeps running
  // over shallow coral, sectioning, racing and throwing again. Wind-ridden and erratic: each wave varies more.
- beran:{strength:.16,size:[.85,1.18],stretches:[
+ // Really really fast (user, Oct 2026: +40% on the peel), every stretch and section alike.
+ beran:{pace:1.4,strength:.16,size:[.85,1.18],stretches:[
   {from:0,label:'The pass · out of deep water it stands up thick and square: commit',shape:P(1.12,1.22,1,1,1.85,1,1,.85),cue:'barrel',heavy:1.8},
   {from:.12,label:'Running like Kirra · a long, fast tube in front of the island',shape:P(1.42,1.1,1,1,1.6,1,1,.6),cue:'barrel',heavy:1.4,
    events:{count:[0,2],pool:{long:2,speed:1.5,narrow:1,ledge:1}}},
@@ -404,7 +407,7 @@ export function samplePacing(id:BreakId,length:number,layout:PacingLayout,q:numb
   const w=1-smooth(Math.max(0,c.half-Math.max(c.half*.4,edge)),c.half,Math.abs(q-c.centre));if(w<=0)continue;
   rolling=Math.max(rolling,w);s=blend(s,shapeOf(PACING_DEFAULTS.crumble.shape,PACING_DEFAULTS.crumble.label),w);
  }
- s.height*=layout.size;
+ s.height*=layout.size;s.pace*=BREAK_PACING[id]!.pace??1;
  const flag=(f:keyof Pick<PacingStretch,'whitewater'|'fork'|'shorebreak'>)=>{
   let w=0;for(const o of list)if(o.stretch[f])w=Math.max(w,smooth(o.from-ease,o.from+ease,q)*(o===list[list.length-1]?1:1-smooth(o.to-ease,o.to+ease,q)));return w;
  };
