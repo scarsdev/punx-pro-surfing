@@ -65,7 +65,7 @@ import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
-import {createChandeliers} from './chandeliers';
+import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -1808,6 +1808,8 @@ function switchShoulder(){
  shoulderFade.style.transition='none';shoulderFade.style.opacity='.9';
  requestAnimationFrame(()=>requestAnimationFrame(()=>{shoulderFade.style.transition='opacity .35s ease-out';shoulderFade.style.opacity='0';}));
 }
+/** The last chandelier to hit the rider, so one clump counts once. */
+let chandelierHitBy:SurfMotion|undefined,chandelierHitId=-1;
 function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,crouch=0){
  if(breakComplete&&!carvingTest)return;
  if(surferLab.visual==='authored'&&!surferLab.animationReady&&surferLab.animationPending)return;
@@ -1838,6 +1840,15 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   return;
  }
  if(sessionSetup.crowds&&!tubePractice&&!m.reason&&sessionCrowd.collision){m.reason='Paddler collision';return;}
+ // A chandelier coming down on the rider (chandeliers.ts): square on it knocks them off; a glancing one costs speed.
+ if(isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')&&!isAirborne(m.aerial)){
+  const hit=chandelierHit(t,s,sampleTravellingWave(m.x,m.u,t,s));
+  if(hit&&(chandelierHitBy!==m||chandelierHitId!==hit.id)){
+   chandelierHitBy=m;chandelierHitId=hit.id;
+   if(hit.full){m.reason=CHANDELIER_WIPEOUT;return;}
+   m.speed*=.7;m.velocityAlong*=.7;m.velocityAcross*=.7;
+  }
+ }
  const popHeld=padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight');
  if(m.takeoff?.blockAir&&!popHeld)m.takeoff.blockAir=false;
  stepBoost(boost,boostPreview>0||(padSteering?padInput.boost:rideKeys.has('KeyB')&&!rideKeys.has('KeyF')&&!rideKeys.has('KeyG')),surfaceStyle.value>=2&&isDynamic(m)&&!carvingTest&&!superAirDemo&&!flow,dt);
@@ -2860,7 +2871,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
  crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
- chandeliers.update(time,effectsWave,visualWind);
+ chandeliers.update(time,effectsWave);
  chandeliers.mesh.visible&&=crestSpray.mesh.visible;
  arcadeCrest.mesh.visible=surfaceStyle.value>=2&&(byId('surface') as HTMLSelectElement).value==='water';
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5);
