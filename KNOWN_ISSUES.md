@@ -33,7 +33,8 @@ need about 70 m of forward travel with no backward movement. The best result fou
 ## KI-4 Hidden-wave practice starts inside the tube (Skeleton Bay, Temae, Beran Island, Waimea)
 `surf-hidden-path.test.ts`: "skeleton-bay: lip air in…", and "5m parent…" for skeleton-bay and temae.
 Beran Island fails both since its peel became 40% faster (8 Oct 2026). Waimea fails "5m parent…" since its peel
-became 40% faster too (9 Oct 2026: the foamball catches the scripted rider). (The hidden wave is switched off in
+became 40% faster too (9 Oct 2026: the foamball catches the scripted rider), and "lip air in…" since its
+backdoor ledge's long barrel (line-sections.ts, 9 Oct 2026) runs over the practice's launch spot. (The hidden wave is switched off in
 the game, `HIDDEN_WAVE.enabled=false`; these tests exercise its practice path only.)
 - **Cause:** `hiddenPracticeSetup` starts the rider a fixed 3 s after the peel passes the entrance.
   At fast or hollow breaks the barrel reaches the launch point first. Holding launch under the

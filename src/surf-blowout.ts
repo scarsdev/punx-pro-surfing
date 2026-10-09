@@ -22,7 +22,7 @@ export const BLOWOUT={
 
 /** Heavy reef tubes that blow out (Skeleton Bay's long sand-bottom glide stays clean). */
 export const BLOWOUT_BREAKS=new Set<string>(['teahupoo','desert-point','pipeline','cloudbreak','g-land','hts','macaronis','sunset','temae','beran',
- // Waimea's mega barrel ends in a huge blowout (user, Oct 2026).
+ // Waimea's mega barrel: "user battles the blowout and speed of the huge barrel" (user, Oct 2026).
  'waimea']);
 export interface Blowout {active:boolean;age:number;count:number;cooldown:number;strength:number;rng:number;id:number}
 export const createBlowout=(seed=1):Blowout=>({active:false,age:0,count:0,cooldown:0,strength:0,rng:(seed*2654435761)>>>0||1,id:0});

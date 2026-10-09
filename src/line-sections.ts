@@ -81,14 +81,15 @@ export const LINE_SECTIONS={
   // Duranbah's coast recedes with the ride (coast-parallax.ts), so its seabed can't hold a fixed shoal.
   duranbah:{shoals:[0,0],pool:{},fire:0},
   // Waimea (user, Oct 2026): "ideally the surfer wants to be taking off as the barrel is already begun 20m ahead
-  // of him so he can back door it and get propelled through it". A ledge just down the line of the peak breaks
-  // on every wave before the curl gets there: its lip is throwing ~20 m ahead as the rider stands, and its barrel
-  // pitches first at the ledge's down-line tip and throws its lip back up toward the rider, who drives under it
-  // from behind the peak; the curl comes through behind and carries them on into the mega barrel. At the pop it
-  // has begun 21-23 m ahead and the rider's spot is 10-13 m short of breaking (simulated over six waves). No
-  // random shoals.
-  // (Its edge 6 m up the line of the ride's start: the take-off spot sits 4 m up it, surf-takeoff.ts.)
-  waimea:{shoals:[0,0],pool:{},fire:0,fixed:[{kind:'backdoor',at:-6,out:28,width:26,face:.24}]},
+  // of him so he can back door it and get propelled through it"; then "the barrel ... is all over far too quick once
+  // the user makes the drop and gets inside"; "user battles the blowout and speed of the huge barrel for the whole
+  // first 40% of the wave". A long ledge just down the line of the peak, far out (54 m), breaks on every wave before
+  // the curl gets there: its edge has pitched ~18 m ahead of the rider at the pop (their own spot still a face to
+  // drop down), and its barrel runs on down ~165 m of ledge, to 40% of the ride, at ~16-18 m/s (`run`: a rider's
+  // speed off the drop, not the usual 2.5x the curl), a 40-50 m tube collapsing behind it: the mega barrel. A rider
+  // at 15 m/s stays covered ~7-10 s, at 18 ~7, at 21 ~4-5 unless they stall to stay deep (was ~2 s on a short
+  // ledge). No random shoals.
+  waimea:{shoals:[0,0],pool:{},fire:0,run:.18,fixed:[{kind:'backdoor',at:10,out:54,width:150,face:.24}]},
   // Teahupoʻo's single slab: no shoals down the line.
   teahupoo:{shoals:[0,0],pool:{},fire:0},
   // Beran's curl runs at ~12 m/s, about a rider's speed (break-pacing.ts pace 1.75): its banks stand 0.4 as far out,
