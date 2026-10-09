@@ -207,8 +207,9 @@ test('each hidden set samples its own break shape throughout the extended runout
     for(const k of ['hollow','steepness','incomingSteepness','throw','speed'] as const)assert.ok(shape[k]>=parentShape[k]-1e-12,`${id}: ${k} at ${distance}m`);
    }else assert.deepEqual(shape,parentShape,`${id}: section at ${distance}m`);
    assert.ok(Math.abs(thickness*(id==='skeleton-bay'?2.2:1)-parentThickness)<1e-12,`${id}: thickness at ${distance}m`);
-   // Waimea's middle stretch is whitewater only (break-pacing.ts): no face there, on any wave.
-   if(!sampleBreak(f.settings.profile!,breakProgress(f.settings.profile!,sourceX)).whitewater)assert.ok(expected.height>10,`${id}: must retain a big face all the way along the bonus ride`);
+   // Waimea's middle is whitewater, then its fat middle backs off (break-pacing.ts): no big face there, on any wave.
+   const section=sampleBreak(f.settings.profile!,breakProgress(f.settings.profile!,sourceX));
+   if(!section.whitewater&&section.height>=.9)assert.ok(expected.height>10,`${id}: must retain a big face all the way along the bonus ride`);
   }
  }
 });

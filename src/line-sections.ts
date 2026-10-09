@@ -23,6 +23,8 @@ import {BREAK_PACING} from './break-pacing';
 export type LineSectionKind='backdoor'|'section';
 export interface Shoal {
  kind:LineSectionKind;
+ /** Always there and breaking on every wave (LineSectionBreak.fixed). */
+ fixed?:boolean;
  /** Wave-local x (m) of its tip (a peak) or its down-line end (a bank). */
  x:number;
  /** How far seaward (m) it pushes the breaking line at its fullest, at its down-line end. */
@@ -52,6 +54,9 @@ export interface LineSectionBreak {
   * of it, or they have broken and closed before the rider gets there, and their barrels no faster than a rider
   * drives (the usual 2.5 times the curl is for a curl at a third of a rider's speed). */
  lead?:number;run?:number;
+ /** Shoals always there, breaking on every wave: `at` m down the line from the break's start (its peak) to where
+  * its edge pitches, how far out its edge stands (`out`, m), its ramp's length (`width`, m) and seaward face. */
+ fixed?:readonly {kind:LineSectionKind;at:number;out:number;width:number;face:number}[];
 }
 export const LINE_SECTIONS={
  kinds:{
@@ -75,8 +80,16 @@ export const LINE_SECTIONS={
   lowers:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.45},
   // Duranbah's coast recedes with the ride (coast-parallax.ts), so its seabed can't hold a fixed shoal.
   duranbah:{shoals:[0,0],pool:{},fire:0},
-  // Waimea's big-wave peak and Teahupoʻo's single slab: no shoals down the line.
-  waimea:{shoals:[0,0],pool:{},fire:0},
+  // Waimea (user, Oct 2026): "ideally the surfer wants to be taking off as the barrel is already begun 20m ahead
+  // of him so he can back door it and get propelled through it". A ledge just down the line of the peak breaks
+  // on every wave before the curl gets there: its lip is throwing ~20 m ahead as the rider stands, and its barrel
+  // pitches first at the ledge's down-line tip and throws its lip back up toward the rider, who drives under it
+  // from behind the peak; the curl comes through behind and carries them on into the mega barrel. At the pop it
+  // has begun 21-23 m ahead and the rider's spot is 10-13 m short of breaking (simulated over six waves). No
+  // random shoals.
+  // (Its edge 6 m up the line of the ride's start: the take-off spot sits 4 m up it, surf-takeoff.ts.)
+  waimea:{shoals:[0,0],pool:{},fire:0,fixed:[{kind:'backdoor',at:-6,out:28,width:26,face:.24}]},
+  // Teahupoʻo's single slab: no shoals down the line.
   teahupoo:{shoals:[0,0],pool:{},fire:0},
   // Beran's curl runs at ~12 m/s, about a rider's speed (break-pacing.ts pace 1.75): its banks stand 0.4 as far out,
   // so a backdoor section pitches just ahead of a rider racing the curl, and its barrel runs about as fast as the
@@ -129,6 +142,10 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
  const total=kinds.reduce((a,k)=>a+config.pool[k]!,0),pick=()=>{let r=rng()*total;for(const k of kinds){r-=config.pool[k]!;if(r<=0)return k;}return kinds[kinds.length-1];};
  const count=kinds.length?config.shoals[0]+Math.floor(rng()*(config.shoals[1]-config.shoals[0]+1)):0;
  const [w0,w1]=LINE_SECTIONS.window,lo=breakPosition(p,w0),hi=breakPosition(p,Math.min(w1,breakRideEnd(p)))-LINE_SECTIONS.end;
+ for(const f of config.fixed??[]){
+  const k=LINE_SECTIONS.kinds[f.kind],lead=config.lead??1,run=f.kind==='backdoor'?config.run??1:lead,ramp=f.width;
+  list.push({kind:f.kind,fixed:true,x:breakPosition(p,p.start)+f.at+ramp,reach:f.out*lead+ramp*k.ramp*swell/curl*run,width:f.width,edge:k.edge,lip:f.out*lead,ramp,fall:k.fall,face:f.face});
+ }
  for(let tries=0;list.length<count&&tries<80;tries++){
   const kind=pick(),k=LINE_SECTIONS.kinds[kind],r=(range:Range)=>range[0]+rng()*(range[1]-range[0]);
   const width=r(k.width),out=r(k.reach),face=r(k.face);
@@ -167,12 +184,12 @@ export function lineSections(p:BreakProfile,base:number,swell:number):readonly L
 function rollSections(p:BreakProfile,base:number,swell:number,variant:number):LineSection[]{
  const config=lineSectionConfig(p.id),out:LineSection[]=[];
  // A perfect wave (break-pacing.ts) peels clean down the whole line.
- if(!(config.fire>0)||breakPacingLayout(p)?.perfect)return out;
+ if(!(config.fire>0||config.fixed?.length)||breakPacingLayout(p)?.perfect)return out;
  const rng=random((p.seed*48271+variant*69621+p.id.length*131)>>>0);
  const closeout=closeoutSections(p)[0],closeX=closeout?breakPosition(p,closeout.start):Infinity;
  const shoals=breakShoals(p,base,swell);
  for(const shoal of shoals){
-  const fires=rng()<config.fire,strength=LINE_SECTIONS.strength[0]+rng()*(LINE_SECTIONS.strength[1]-LINE_SECTIONS.strength[0]);
+  const roll=rng()<config.fire,fires=shoal.fixed||roll,strength=shoal.fixed?1:LINE_SECTIONS.strength[0]+rng()*(LINE_SECTIONS.strength[1]-LINE_SECTIONS.strength[0]);
   if(!fires)continue;
   const [a,b]=shoalExtent(shoal);if(b>closeX-LINE_SECTIONS.gap)continue;
   // Each column breaks when the swell reaches its breaking depth, reach / swell seconds before the

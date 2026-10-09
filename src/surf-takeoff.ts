@@ -64,8 +64,18 @@ const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
 /** Teahupoo's takeoff sits up the reef at the peak, where the wave first heaves:
  * the paddler pops just as it starts to break and the lip pitches over them
  * (10 m: further and the swell has not broken yet when they stand). */
-export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:0;
-export const entryPeelLead=(s:WaveSettings)=>tubeTakeoff(s)?-4:16;
+export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
+/** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start
+ * with its backdoor ledge (line-sections.ts) moved up with it. */
+export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4};
+/** Waimea: the rider takes off with the barrel already begun ~20 m down the line, off its backdoor ledge
+ * (line-sections.ts), drives under it from behind the peak, and the curl comes through ~3.7 s after the pop to
+ * carry them on into the mega barrel (user, Oct 2026: "as user bottom turns they can just sneak in the barrel
+ * within a small window"; "taking off as the barrel is already begun 20m ahead of him so he can back door it";
+ * with the ordinary 16 m the barrel took ~15 s to catch even a stalling rider). The entry starts with the peel
+ * 25 m past the spot. */
+export const ENTRY_PEEL_LEAD:Readonly<Partial<Record<BreakId,number>>>={waimea:-25};
+export const entryPeelLead=(s:WaveSettings)=>tubeTakeoff(s)?-4:!s.secret&&s.profile?ENTRY_PEEL_LEAD[s.profile.id]??16:16;
 export const takeoffApexGap=(s:WaveSettings)=>(s.secret?GIANT_LIP_LEAD:tubeTakeoff(s)?TEAHUPOO_TUBE_TAKEOFF:16)+TAKEOFF_APEX_CLEARANCE;
 export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=false){
  const w=waveLifecycle(time,s);

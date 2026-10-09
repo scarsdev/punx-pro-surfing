@@ -18,7 +18,10 @@ test('sections down the line come off the seabed: fixed shoals per break, broken
  for(const id of BREAK_IDS){
   const s=ride(id),p=s.profile!,shoals=breakShoals(p,s.speed,swell(s));
   assert.equal(waveLineSections(s).length,0,`${id}: no wave (tests, tools, demo rides), no sections`);
-  if(!(lineSectionConfig(id).fire>0)){assert.equal(shoals.length,0,`${id}: no shoals`);continue;}
+  const fixed=lineSectionConfig(id).fixed??[];
+  if(!(lineSectionConfig(id).fire>0)&&!fixed.length){assert.equal(shoals.length,0,`${id}: no shoals`);continue;}
+  // Fixed shoals (Waimea's backdoor ledge) are always there and every wave breaks on them.
+  assert.equal(shoals.filter(o=>o.fixed).length,fixed.length,`${id}: its fixed shoals`);
   // The seabed doesn't change from wave to wave; which shoals a wave breaks on does.
   let any=0;
   for(let v=1;v<=30;v++){
@@ -27,6 +30,7 @@ test('sections down the line come off the seabed: fixed shoals per break, broken
    const list=waveLineSections(s);any+=list.length;
    assert.deepEqual(list.map(o=>o.peak),waveLineSections({...s}).map(o=>o.peak),`${id} wave ${v}: the same wave breaks the same way`);
    for(const o of list)assert.ok(shoals.includes(o.shoal),`${id}: a section breaks on one of the shoals`);
+   for(const o of shoals)if(o.fixed)assert.ok(list.some(l=>l.shoal===o),`${id} wave ${v}: it breaks on its fixed shoal`);
   }
   setBreakVariant(p,0);
   assert.ok(any>0,`${id}: some waves break on its shoals`);

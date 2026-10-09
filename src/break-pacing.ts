@@ -129,17 +129,22 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
   {from:.5,label:'Pipe shoulder · it slows',shape:P(.74,1.08,.7,.8,.85,.42,.55,.1)},
   {from:.6,label:'Second barrel · wide, then the fork: pick your path',shape:P(1.25,1.18,1,1,1.9,1,1,.8),cue:'barrel',fork:true},
  ]},
- // Waimea: the steepest drop into a giant barrel (40%); the barrel goes and
- // it's whitewater only (20%); the shorebreak stands up into another giant
- // barrel and dumps on dry sand. Fast, as a huge big-wave spot is (user, Oct 2026: "too slow ... peel speed
- // needs to be 40% faster"): every stretch 1.4x. Its sets travel at 34 km/h (user's pick, Oct 2026; ~42 would
- // be its size's real speed): the curved bay's beach then meets the wave at ~330 m of the 436 m ride, so it
- // ends in the shorebreak a little sooner; at 42 the beach cut it at 252 m, before the shorebreak.
- waimea:{pace:1.4,travel:34,surges:.3,stretches:[
-  {from:0,label:'Waimea · the steepest drop, a giant barrel',shape:P(1.22,1.55,1,1,1.95,1,1,.7),cue:'barrel'},
+ // Waimea (user, Oct 2026): "a huge takeoff to bottom just before the lip take you out into a mega barrel...
+ // then relax and wait for the fat middle section before one last hurrah on the shorebreak albeit a closeout tube
+ // or a mega trick". The peak races down to the rider as they drop, so the lip throws over them as they reach
+ // the bottom; a mega barrel (it can blow out: surf-blowout.ts); it rolls out into whitewater; over the deep
+ // middle of the bay the foam fades and the wave goes fat; then the shorebreak stands up into a big wedge that
+ // dumps on dry sand: pull into its closeout tube or launch off it. Fast, as a huge big-wave spot is ("too slow
+ // ... peel speed needs to be 40% faster"): every stretch 1.4x. Its sets travel at 34 km/h (user's pick; ~42
+ // would be its size's real speed): the curved bay's beach then meets the wave at ~330 m of the 436 m ride (~.74),
+ // in the shorebreak; at 42 the beach cut it at 252 m, before the shorebreak.
+ waimea:{pace:1.4,travel:34,surges:.2,stretches:[
+  {from:0,label:'Waimea · the HUGE drop: make the bottom before the lip lands',shape:P(1.9,1.6,1,1,2.1,1,1,.75),cue:'barrel',heavy:1.7},
+  {from:.08,label:'Mega barrel · pull in and stay deep',shape:P(1.25,1.55,1,1,2.05,1,1,.8),cue:'barrel',heavy:1.6},
   // (Full height: the bay's wall stands all the way across (wave.ts BAY_WALL), so its whitewater is huge.)
-  {from:.4,label:'Whitewater · the barrel is gone, ride the foam',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},
-  {from:.6,label:'Shorebreak · another giant barrel, then dry sand',shape:P(1.3,1.35,1,1,1.9,1,1,.85),cue:'barrel',shorebreak:true},
+  {from:.26,label:'Blowout · the barrel explodes and rolls out into whitewater',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},
+  {from:.44,label:'The fat middle · relax: the foam fades over the deep water',shape:P(.85,.8,.45,.55,.45,.1,.2,0)},
+  {from:.56,label:'Shorebreak · one last hurrah: pull into the closeout tube or launch a mega trick',shape:P(1.3,1.45,1,1,1.9,1,1,.85),cue:'air',airs:[.4],shorebreak:true,heavy:1.3},
  ]},
  // Macaronis (user, Oct 2026: it felt like "the same long boring section over and over"; give it
  // "wedges, double up sections, slow sections, faster hollow sections, some waves are perfect, some

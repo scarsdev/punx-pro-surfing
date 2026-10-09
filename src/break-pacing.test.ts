@@ -44,21 +44,22 @@ test('rolling whitewater spills foam down the face ahead of the break, where a b
  const p=createBreakProfile('waimea',1),s={...ridingDefaults,profile:p};
  // The wave's peel time when the break is `lead` metres behind x (foamColumn's clock).
  const when=(x:number,lead:number)=>{let lo=0,hi=400;for(let i=0;i<60;i++){const t=(lo+hi)/2;if(peelPosition(waveLifecycle(t,s).peelTime,s)<x-lead)lo=t;else hi=t;}return waveLifecycle((lo+hi)/2,s).peelTime;};
- // Waimea's middle third is whitewater: foam on the face ahead of the break.
- const white=breakPosition(p,.5),tube=breakPosition(p,.2);
+ // After Waimea's mega barrel it rolls out into whitewater: foam on the face ahead of the break.
+ const white=breakPosition(p,.35),tube=breakPosition(p,.15);
  assert.ok(surfaceFoamAt(foamColumn(white,when(white,20),s),.22)>.6,'the face is foam');
  assert.ok(surfaceFoamAt(foamColumn(tube,when(tube,20),s),.22)<.2,'the barrel stretch ahead of the break is clean water');
  assert.ok(localWaveSettings(s,white).hollow<.05&&localWaveSettings(s,tube).hollow>.9);
 });
 
-test('Waimea: a giant barrel, whitewater only, then a thick-lipped shorebreak barrel that dumps at the end of every wave',()=>{
+test('Waimea: the huge drop into a mega barrel, rolling whitewater, the fat middle, then a thick-lipped shorebreak wedge that dumps on the sand',()=>{
  for(const variant of [0,3,9]){
   const p=createBreakProfile('waimea',1);setBreakVariant(p,variant);const s={...ridingDefaults,profile:p};
-  const giant=sampleBreak(p,.2),white=sampleBreak(p,.5),shore=sampleBreak(p,.8);
-  assert.ok(giant.hollow>.95&&giant.height>1.3,'the steepest drop into a giant barrel');
-  assert.ok((white.whitewater??0)>.9&&white.hollow<.05,'then whitewater only');
-  assert.ok((shore.shorebreak??0)>.9&&shore.hollow>.95,'then the shorebreak barrel');
-  assert.ok(localWaveSettings(s,breakPosition(p,.8)).thickness>localWaveSettings(s,breakPosition(p,.2)).thickness*1.6,'with a far thicker lip');
+  const mega=sampleBreak(p,.15),white=sampleBreak(p,.35),fat=sampleBreak(p,.5),shore=sampleBreak(p,.65);
+  assert.ok(mega.hollow>.95&&mega.height>1.3,'the huge drop into a mega barrel');
+  assert.ok((white.whitewater??0)>.9&&white.hollow<.05,'then rolling whitewater');
+  assert.ok(!((fat.whitewater??0)>.1)&&fat.hollow<.2&&fat.height<mega.height*.7,'then the fat middle: the foam gone, the wave backed off');
+  assert.ok((shore.shorebreak??0)>.9&&shore.hollow>.95,'then the shorebreak wedge');
+  assert.ok(localWaveSettings(s,breakPosition(p,.65)).thickness>localWaveSettings(s,breakPosition(p,.15)).thickness*1.3,'with a thicker lip than even the mega barrel');
   const [dump]=closeoutSections(p);assert.ok(dump&&Math.abs((1-dump.start)*416-SHOREBREAK.dump)<1e-6,'it dumps on the sand at the end');
   assert.ok((sampleBreak(p,.99).closeout??0)>.99);
   setBreakVariant(p,0);
