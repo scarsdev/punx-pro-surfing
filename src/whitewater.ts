@@ -96,12 +96,14 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
  // this update's CPU time. Float64 storage keeps the values bit-identical.
  const hashes=new Float64Array(count*4);
  for(let i=0;i<count;i++){hashes[i*4]=random(i+1);hashes[i*4+1]=random(i+7001);hashes[i*4+2]=random(i+14001);hashes[i*4+3]=random(i+21001);}
- function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false,source?:WhitewaterSource){
+ /** `quiet` (0-1): the explosion behind the curl drawn by the impact wall instead (impact-wall.ts, option B): this pool's
+  * spray and billows fade out there, and its exterior strikes, leaving its wake farther back. */
+ function update(time:number,s:WaveSettings,pixelScale:number,wind:WindVector=CALM,mistStyle=0,enhanced=false,source?:WhitewaterSource,quiet=0){
   material.uniforms.mistStyle.value=mistStyle;
   material.uniforms.enhanced.value=enhanced?1:0;
   // The secret set's impact must scale with its full face, not a 7 m cap.
   const effectHeight=s.height;
-  exterior?.update(time,s,wind);
+  exterior?.update(time,s,wind);if(exterior&&quiet>=1)exterior.mesh.visible=false;
   const dir=source?.dir??1,reach=source?.reach??Infinity;
   const state=waveLifecycle(time,s),lead=splashLead(s),b=barrelDimensions(s);
   // Shared anchor samples avoid evaluating the folded surface per droplet.
@@ -215,6 +217,8 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
    alphas[i]*=aeration[index]+(aeration[index+1]-aeration[index])*blend;
    // (A section's pool reaches only back to its peak.)
    if(behind>reach)alphas[i]*=1-smooth(reach,reach+6,behind);
+   // (The impact wall stands there instead: option B.)
+   if(quiet>0)alphas[i]*=1-quiet*(1-smooth(45,70,behind));
    // A minority of existing billows become entrained mist, expanding and
    // losing density as they leave impact; retain the dense rolling body.
    if(!spray&&seeds[i]>=(enhanced?.90:.76)&&mistStyle>0){

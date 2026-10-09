@@ -67,6 +67,7 @@ import {createForkVisual} from './fork-visual';
 import {createLineupWaves} from './lineup-waves';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
+import {createImpactWall} from './impact-wall';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -194,6 +195,9 @@ import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,povEyeLine} from './pov-camer
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
+/** The explosion behind the curl (?explosion=a|b): A, the whitewater pool's spray and billows; B, the impact wall
+ * (impact-wall.ts), Beran's by default (the user kept A as an option, Oct 2026). */
+const explosionChoice=routeQuery.get('explosion');
 // Tight riding pace (Kelly Slater's-style cadence) unless ?pace=classic.
 setRidePace(routeQuery.get('pace')==='classic'?'classic':'tight');
 const requestedMode=routeQuery.get('mode');
@@ -784,6 +788,8 @@ const mainWaveExterior=createExteriorImpact(impactWhitewater.mesh.material.unifo
 const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 // A torn lip's chandeliers (chandeliers.ts): Beran's.
 const chandeliers=createChandeliers();chandeliers.material.uniforms.spraySun=lighting.skySun;
+// Explosion B: the big white wall behind the curl (impact-wall.ts).
+const impactWall=createImpactWall();impactWall.material.uniforms.spraySun=lighting.skySun;impactWall.material.uniforms.wallTint=impactWhitewater.mesh.material.uniforms.foamTint;
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
 const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
@@ -807,8 +813,8 @@ const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 // The pack on a big wall (wave-crowd.ts): Waimea's.
 const waveCrowd=createWaveCrowd();waveWorld.add(waveCrowd.root);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh]);
-for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material])softParticles.attach(material);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh]);
+for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material,impactWall.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
 for(const w of sectionWhitewater)softParticles.attach(w.material);
@@ -843,16 +849,16 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
-const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh]);waveWorld.add(aFrameMirror.root);
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
 // (Not the lineup's waves: seen from behind, the player's usual view of the set ahead, their whitewater faces showed
 // through their backs as a milky band. A broken wave's back is opaque with bubbles.)
 seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
-softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh].map(o=>aFrameMirror.copyOf(o)!));
 softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
@@ -2888,7 +2894,12 @@ function updateWave(updateRider=true,cullOffscreen=false){
  arcadeCrest.mesh.visible=(surfaceStyle.value>=2||!!raggedLip(effectsWave))&&(byId('surface') as HTMLSelectElement).value==='water';
  // (Beran's crest feathers in full: tall ribbons streaming off the whole leading crest, at any water style.)
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5||!!raggedLip(effectsWave),raggedLip(effectsWave)?2.2:1);
- impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater);
+ // The explosion behind the curl: B, the impact wall, at Beran or with ?explosion=b; A, the whitewater pool's own,
+ // elsewhere or with ?explosion=a (and on the secret set).
+ const wallExplosion=!effectsWave.secret&&(explosionChoice==='b'||explosionChoice!=='a'&&!!raggedLip(effectsWave));
+ impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater,undefined,wallExplosion?1:0);
+ if(wallExplosion){impactWall.update(time,effectsWave,wind);impactWall.mesh.visible&&=(byId('surface') as HTMLSelectElement).value==='water';}
+ else impactWall.mesh.visible=false;
  impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  {const arms=effectsWave.secret?undefined:activeSectionWhitewater(time,effectsWave);
   sectionWhitewater.forEach((w,i)=>{const source=arms?(i===0?arms.down:arms.up):undefined;
