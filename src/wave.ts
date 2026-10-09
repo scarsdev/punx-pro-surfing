@@ -187,11 +187,12 @@ export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.i
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
  * a nice smooth clean singular lip"). `teeth`: how far (wave heights) the torn lip's fingers hang below its edge.
  * `crumble`: how white the crest crumbles into lace ahead of the throw (water.ts reefCrumble: the user's clips, "our
- * wave is too clean"). `shoulder`: ahead of the throw the crest already leans over this far (as a share of the curl)
- * into a short lip `shoulderThick` times the lip's thickness, from 170 m ahead, fully from 60 m (the user: "our wave
- * has that thick lip curl area but then goes to a thin feel toward the shoulder ... waves in general dont do that").
+ * wave is too clean"). `lipThick`: the throwing lip is heavy (this many times the lip's thickness) from the moment it
+ * throws, so it doesn't thin as it starts to pitch; ahead of the throw the crest stays part of the face (the user, Oct
+ * 2026: a thick shoulder leaning over ahead of the curl overhung the face, "launching airs and doing re-entries not
+ * look right at all"; keep "that great looking thick demanding powerful lip curl" at the barrel).
  * The pieces that fall away from it are chandeliers.ts. */
-export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number;crumble:number;shoulder:number;shoulderThick:number}>>>={beran:{teeth:.07,crumble:1,shoulder:.15,shoulderThick:1.1}};
+export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number;crumble:number;lipThick:number}>>>={beran:{teeth:.07,crumble:1,lipThick:1.1}};
 export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
@@ -375,19 +376,12 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const arcEnd=Math.acos(Math.max(0,Math.min(1,1-(h-tipY)/arcDepth)));
   const arcRadius=reach/Math.max(.001,Math.sin(arcEnd));
   const arcRate=Math.min(Math.PI/2,arcEnd*1.4);
-  // The crest above the face (u > 2/7): a heavy shoulder (RAGGED_LIP) already leans over ahead of the throw into a
-  // short, thick lip. Only the crest and the back: the face below, where riders ride, keeps its own shape.
-  // (Its thickness carries on into the throw as a floor, so the crest never thins where the real lip takes over.)
-  const shoulder=ragged?ragged.shoulder*breaking*smooth(-170,-60,distance):0,crestCurl=Math.max(curl,shoulder);
-  const shoulderTh=ragged?ragged.shoulderThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*shoulder/ragged.shoulder:0;
+  // The crest above the face (u > 2/7): a heavy lip (RAGGED_LIP lipThick) is thick from the moment it throws, ramping
+  // in as it pitches; ahead of the throw the crest is the face's own. Only the lip and the back: the face below, where
+  // riders ride, keeps its own shape.
+  const lipFloor=ragged?ragged.lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):0;
   let crest={curl,reach,tipY,th,tip,outerTip,outerCrown:[0,crownY+th] as P,arcDepth,arcEnd,arcRadius,arcRate};
-  if(crestCurl>curl+1e-9||shoulderTh>th+1e-9){
-   const cReach=barrel.projection*crestCurl*(1+.28*bow)*(1+cue*.18),cTipY=h*(1-.84*(.4*crestCurl+.6*flight))*(1-.5*collapse)-h*.025*bow;
-   const cTh=Math.max(th,shoulderTh);
-   const cDepth=Math.max(h*.84,h-cTipY),cEnd=Math.acos(Math.max(0,Math.min(1,1-(h-cTipY)/cDepth)));
-   crest={curl:crestCurl,reach:cReach,tipY:cTipY,th:cTh,tip:[cReach,cTipY],outerTip:[cReach+cTh*.45*crestCurl,cTipY+cTh*(1-crestCurl)],
-    outerCrown:[0,crownY+cTh],arcDepth:cDepth,arcEnd:cEnd,arcRadius:cReach/Math.max(.001,Math.sin(cEnd)),arcRate:Math.min(Math.PI/2,cEnd*1.4)};
-  }
+  if(lipFloor>th+1e-9)crest={...crest,th:lipFloor,outerTip:[reach+lipFloor*.45*curl,tipY+lipFloor*(1-curl)],outerCrown:[0,crownY+lipFloor]};
   const ovalBarrel=giant||ovalWeight>0;
   // Oval cross-section terms are constant along u for this column.
   const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
