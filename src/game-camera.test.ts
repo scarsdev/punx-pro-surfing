@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -111,14 +111,42 @@ test('paddling out backs in ahead of the wave instead of letting it roll over th
  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
 });
 
-test('shoreline drone flies the shoreline at 2 m, keeps pace along the shore and frames the rider',()=>{
+// It used to hover 6 m off the sand: at Pipeline 320 m from the rider, behind the set rolling in (Oct 2026).
+test('shoreline drone hovers at 2 m in the flat water inshore of the ride, keeps pace along the shore and frames the rider',()=>{
  for(const h of [-1,1]){
   const i=input(h),r=new GameCameraRig();r.update('shore-drone',i,0);
-  assert(Math.abs(r.position.y-(i.shoulder.y+2))<1e-9);assert(Math.abs(r.position.z-(i.shore.z-6))<1e-9);
+  assert(Math.abs(r.position.y-(i.shoulder.y+2))<1e-9);assert(Math.abs(r.position.z-(Math.max(i.rider.z,i.crest.z)+SHORE_DRONE.standoff))<1e-9,String(r.position.z));
+  // Never further in than the beach; halfway to the next wave in when that is closer than the standoff.
+  const j={...input(h),shore:new Vector3(64,5,80)},near=new GameCameraRig();near.update('shore-drone',j,0);assert(Math.abs(near.position.z-74)<1e-9);
+  const k={...input(h),foreground:[110,3]},gap=new GameCameraRig();gap.update('shore-drone',k,0);assert(Math.abs(gap.position.z-80)<1e-9,String(gap.position.z));
   for(let n=0;n<600;n++){i.rider.x+=.2;i.shoulder.x+=.2;i.crest.x+=.2;i.time+=1/60;r.update('shore-drone',i,1/60);}
-  assert(Math.abs(r.position.x-(i.rider.x-8)*h)<1,String(r.position.x));
+  assert(Math.abs(r.position.x-(i.rider.x+SHORE_DRONE.ahead)*h)<1,String(r.position.x));
   visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
  }
+});
+test('shoreline drone climbs over the set rolling in between it and the rider, then settles back to the water',()=>{
+ // From 2 m up and 200 m off, any wave between was a wall in front of the rider (Oct 2026).
+ const sightlineClears=(r:GameCameraRig,crests:number[])=>{
+  for(let k=0;k<crests.length;k+=2){const f=(r.position.z-crests[k])/(r.position.z-r.target.z);
+   if(f>0&&f<.75)assert(r.position.y+(r.target.y-r.position.y)*f>crests[k+1]+SHORE_DRONE.clearance-1e-6,JSON.stringify({f,crest:crests[k+1],y:r.position.y}));}
+ };
+ for(const h of [-1,1]){
+  const i=input(h),r=new GameCameraRig();
+  // A tight set (Snapper's lines are 63 m apart): a 4 m wave rolling in 20 m off the drone, between it and the rider.
+  i.shore.z=95;const crests=[69,4];i.foreground=crests;r.update('shore-drone',i,0);
+  assert(r.position.y>i.shoulder.y+SHORE_DRONE.eye+1,String(r.position.y));sightlineClears(r,crests);
+  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,2,0))]);
+  // Right under the drone it has to clear the crest itself.
+  i.foreground=[r.position.z-1,3];r.update('shore-drone',i,0,true);assert(r.position.y>3+SHORE_DRONE.clearance,String(r.position.y));
+  // Passed beneath, toward the beach: it eases back down to 2 m (slowly, not in one frame).
+  i.foreground=[];r.update('shore-drone',i,1/60);const after=r.position.y;assert(after>i.shoulder.y+SHORE_DRONE.eye+1,'no drop in one frame');
+  for(let n=0;n<600;n++){i.time+=1/60;r.update('shore-drone',i,1/60);}
+  assert(Math.abs(r.position.y-(i.shoulder.y+SHORE_DRONE.eye))<.05,String(r.position.y));
+ }
+ // Waves in the last quarter of the way are the rider's own: no climb; the climb is capped.
+ assert.equal(shoreDroneClimb(2,244,2.85,50,4,[60,6]),0);
+ assert.equal(shoreDroneClimb(2,244,2.85,50,4,[243,40]),SHORE_DRONE.maxLiftHeights*4);
+ assert.equal(shoreDroneClimb(2,244,2.85,50,4,undefined),0);
 });
 test('beach camera sways like a handheld shot, gently and at any zoom; other views aim true',()=>{
  let peak=0,moved=0;

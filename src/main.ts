@@ -63,7 +63,7 @@ import {createWaterProbe} from './water-probe';
 import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
-import {createLineupWaves} from './lineup-waves';
+import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createImpactWall} from './impact-wall';
@@ -139,7 +139,7 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -562,6 +562,8 @@ const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.V
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
 let povActive=false,povTube=0;
 const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
+// The shoreline drone's foreground: crests of the set rolling in between it and the rider (reused buffers).
+const shoreDroneCrests:number[]=[],shoreDroneScratch:number[]=[],shoreDroneFront:[number,number]=[0,0];
 const beachFilm=createBeachFilm();let beachLensBlur=0;
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
@@ -2754,7 +2756,14 @@ function updateSurfCamera(dt:number,snap=false){
   const carveFocus=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.aerial.phase==='grounded'?Math.max(smooth(.15,.5,Math.abs(surfMotion.bank)),smooth(.35,.8,surfMotion.power)):0;
   // (A landmark the jetski frames: world, as wave-local before mirroring.)
   const landmark=breakEnvironment.frameLandmark(gameCameraLandmark);if(landmark)landmark.x*=handedness;
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens}) as GameCameraInput,dt,snap||paused);
+  // The shoreline drone climbs over the set's waves rolling in between it and the rider: their crests where
+  // its sightline crosses them (its own x, just down the line, and the rider's), now and 0.6 s on as they roll in.
+  shoreDroneCrests.length=0;
+  if(preset==='shore-drone')for(let k=0;k<4;k++){lineupCrestsAhead(settings,lastSwellFrame,k<2?p.x+SHORE_DRONE.ahead:p.x,k&1?.6:0,shoreDroneScratch);for(const v of shoreDroneScratch)shoreDroneCrests.push(v);}
+  // And the ridden wave's own crest where it hovers.
+  if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
+   for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

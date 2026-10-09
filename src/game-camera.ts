@@ -20,6 +20,16 @@ export const GAME_CAMERA_PRESETS=[
  * (m), a wider lens (deg) and the aim swung this share of the half frame toward
  * the shore, so the beach and the coast behind it fill the background. */
 export const SHOULDER_JETSKI={ahead:16,aheadHeights:3.5,u:.2,eye:2.2,fov:48,shoreward:.4};
+/** Shoreline drone: eye height over the water (m) with nothing in the way; how far its sightline to the
+ * rider keeps above a foreground crest (m, plus this share of the wave height); the most it climbs
+ * (wave heights above its eye); and how fast it climbs over a wave / settles back after (time constants, s). */
+export const SHORE_DRONE={eye:2,clearance:1.2,clearanceHeights:.15,maxLiftHeights:3,rise:.3,settle:1.8,
+ /** It hovers inshore of the ride (never further than the shore), this far (m) inside the wave's crest, or
+  * halfway to the next wave in when that is closer, and never nearer than `nearest` (m). */
+ standoff:55,nearest:22,
+ /** Down the line from the rider (m): side-on from the unbroken side, as behind the rider its own wave's
+  * whitewater rolls in between. */
+ ahead:6};
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
@@ -52,6 +62,12 @@ export interface GameCameraInput extends SurfCameraInput {
  apex?:Vector3;
  /** 0-1: how hard the rider is carving (camera pulls in during turns). */
  carveFocus?:number;
+ /** Crests between the beach and the rider (wave-local z, height pairs: the set's waves rolling in ahead
+  * of the ridden one, lineup-waves.ts lineupCrestsAhead). The shoreline drone climbs to see over them. */
+ foreground?:readonly number[];
+ /** The ridden wave's own crest where the shoreline drone hovers (wave-local z, height): it stays inshore
+  * of it and, once it has rolled past a rider waiting behind it, sees over it. */
+ waveFront?:readonly [number,number];
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -68,6 +84,8 @@ export class GameCameraRig {
  fov=48;
  private preset?:GameCameraPreset;
  private kellyOpen=0;
+ /** The shoreline drone's climb over foreground waves (m above its eye height), eased. */
+ private droneLift=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
@@ -148,9 +166,26 @@ export class GameCameraRig {
    const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,input.lensFloor??.2,65);
   }else if(preset==='shore-drone'){
-   // Flies the shoreline 2 m above the water, keeping pace just behind the
-   // rider and filming the ride side-on from the beach side.
-   this.desiredPosition.set((rider.x-8)*h,Math.max(input.shoulder.y,0)+2,input.shore.z-6);
+   // Flies 2 m above the water on the beach side of the ride, keeping pace just
+   // down the line from the rider and filming the ride side-on.
+   const eye=Math.max(input.shoulder.y,0)+SHORE_DRONE.eye;
+   // From the beach (hundreds of metres off at some breaks) the set rolling in hid the rider. It hovers in
+   // the flat water between the ridden wave and the next one in, backing in ahead of the ride.
+   const front=input.waveFront,inside=Math.max(rider.z,crest.z,front?front[0]:-Infinity);
+   let standoff=SHORE_DRONE.standoff;
+   const fg=input.foreground;
+   if(fg)for(let k=0;k+1<fg.length;k+=2)if(fg[k]>inside)standoff=Math.min(standoff,(fg[k]-inside)*.5);
+   const hover=Math.min(input.shore.z-6,inside+Math.max(SHORE_DRONE.nearest,standoff));
+   this.desiredPosition.set((rider.x+SHORE_DRONE.ahead)*h,eye,hover);
+   // From 2 m up a long way off, any wave rolling in between is a wall in front of the rider. Climb just
+   // enough that the sightline to the rider clears each crest between (a pilot hopping the drone over the
+   // set), then settle back down to the water once they have passed beneath.
+   let goal=shoreDroneClimb(eye,this.desiredPosition.z,this.desiredTarget.y,this.desiredTarget.z,height,input.foreground);
+   // A rider waiting behind their wave as it rolls past (missed, or not caught yet): it is in the way too.
+   if(front&&front[0]>rider.z+2)goal=Math.max(goal,shoreDroneClimb(eye,this.desiredPosition.z,this.desiredTarget.y,this.desiredTarget.z,height,front,.97));
+   const ease=first||snap?1:1-Math.exp(-clamp(dt,0,.1)/(goal>this.droneLift?SHORE_DRONE.rise:SHORE_DRONE.settle));
+   this.droneLift+=(goal-this.droneLift)*ease;
+   this.desiredPosition.y+=this.droneLift;
    // Zoom right in on the surfer (about 7 m of frame, wider on portrait);
    // the air-framing pass below still widens the lens for airs.
    const halfFrame=Math.max(3.5,height*.8,3/Math.max(.45,input.aspect));
@@ -311,6 +346,24 @@ export class GameCameraRig {
   }
   this.previous.copy(this.anchor);this.initialized=true;
  }
+}
+
+/** How far (m) the shoreline drone, at eye height `eye` and wave-local z `cameraZ`, must climb for its
+ * sightline to the rider's (targetY, targetZ) to pass SHORE_DRONE.clearance over every crest between
+ * (z, height pairs). Crests past `nearest` of the way are the rider's own wave: not in the way. */
+export function shoreDroneClimb(eye:number,cameraZ:number,targetY:number,targetZ:number,height:number,crests?:readonly number[],nearest=.75){
+ if(!crests?.length)return 0;
+ const span=cameraZ-targetZ,margin=SHORE_DRONE.clearance+SHORE_DRONE.clearanceHeights*height;
+ if(Math.abs(span)<1)return 0;
+ let need=eye;
+ for(let k=0;k+1<crests.length;k+=2){
+  // Share of the way from the camera to the rider; the line there is eye+(targetY-eye)*f.
+  const f=(cameraZ-crests[k])/span;
+  if(f<-.04||f>nearest)continue;
+  const g=Math.max(0,f);
+  need=Math.max(need,(crests[k+1]+margin-targetY*g)/(1-g));
+ }
+ return clamp(need-eye,0,SHORE_DRONE.maxLiftHeights*height);
 }
 
 /** Handheld sway as a fraction of the half frame [right, up]: breathing

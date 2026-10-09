@@ -13,3 +13,26 @@ test('every break draws the waves of the set ahead of the ridden one and the nex
  }
  assert.equal(lineupFor('snapper').length,8);
 });
+
+test('the set\'s waves ahead give the shoreline drone their crests: inshore of the ridden wave, wave-sized, rolling in',async()=>{
+ const {lineupCrestsAhead}=await import('./lineup-waves');
+ const {createBreakProfile,BREAK_IDS:ids}=await import('./break-profile');
+ const {ridingDefaults,waveLifecycle,peelPosition}=await import('./wave');
+ const {swellTrainFrame}=await import('./ocean-swell-train');
+ let seen=0;
+ for(const id of ids){
+  const s={...ridingDefaults,height:3,profile:createBreakProfile(id,1)},t=8,state=waveLifecycle(t,s),f=swellTrainFrame(state.z,s,-100);
+  const x=peelPosition(state.peelTime,s),now=lineupCrestsAhead(s,f,x,0),later=lineupCrestsAhead(s,f,x,3);
+  assert.equal(now.length%2,0);
+  for(let k=0;k<now.length;k+=2){
+   seen++;
+   assert(now[k]>state.z,`${id}: a wave ahead sits inshore of the ridden one (${now[k]} vs ${state.z})`);
+   assert(now[k+1]>-1&&now[k+1]<s.height*2.5,`${id}: crest ${now[k+1]} m`);
+  }
+  // Looking ahead, the lines have rolled shoreward (larger z); 3 s so the travel outweighs a pitching lip's
+  // highest point jumping about along the wave's face.
+  if(now.length&&now.length===later.length)assert(later[0]>now[0],`${id}: ${later[0]} after ${now[0]}`);
+ }
+ assert(seen>0,'some break has a wave ahead in view');
+ assert.deepEqual(lineupCrestsAhead({...ridingDefaults,profile:createBreakProfile('lowers',1)},undefined,0),[],'no swell frame yet: nothing');
+});

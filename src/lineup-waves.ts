@@ -44,6 +44,31 @@ export function lineupRunsOut(s:WaveSettings){
 }
 /** How far inside the break line (m of travel) a wave's whitewater dies short of the beach, and over how far. */
 export const LINEUP_INSIDE=[220,120] as const;
+
+/** The crests of the set's waves ahead of the ridden one (already broken, rolling in toward the beach) at x,
+ * as wave-local (z, height) pairs: what a camera on the beach side has to see over to film the rider
+ * (game-camera.ts, the shoreline drone). The same clock and fades as the drawn waves below; `ahead` (s)
+ * looks that far into the future, as the lines roll shoreward. */
+export function lineupCrestsAhead(s:WaveSettings,frame:SwellTrainFrame|undefined,x:number,ahead=0,out:number[]=[]):number[]{
+ out.length=0;
+ if(!frame||!s.profile||s.secret)return out;
+ const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),runsOut=lineupRunsOut(s),id=s.profile.id;
+ for(const n of lineupFor(id)){
+  if(n<=0)continue;
+  const travel=frame.crestZ+c*ahead+n*frame.spacing,t=(travel+48)/c,state=waveLifecycle(t,s),pocket=peelPosition(state.peelTime,s);
+  const fade=smooth(.02,.25,state.build)*(runsOut?1-smooth(end+40,end+160,pocket):1);
+  const dies=runsOut?1:1-smooth(LINEUP_INSIDE[0],LINEUP_INSIDE[0]+LINEUP_INSIDE[1],state.travel);
+  const along=upThePoint(id,x)*(dies<1&&breakShoreZ(s.profile,x)>LINEUP_INSIDE[0]+LINEUP_INSIDE[1]?dies:1);
+  // (Only where the wave is drawn: its mesh spans crestSampleX's range around its pocket.)
+  if(fade*along<=0||x<crestSampleX(0,NX,pocket)||x>crestSampleX(NX,NX,pocket))continue;
+  const column=travellingWaveColumn(x,t,s,state);
+  let top=-Infinity,z=0;
+  for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,U0+(U1-U0)*j/24);if(q[1]>top){top=q[1];z=q[2];}}
+  // Its broken water's billows stand above the surface (lineup-whitewater.ts): a quarter of the wave's height.
+  out.push(z,top*fade*along+.25*localWaveSettings(s,x).height*smooth(.96,1,state.breaking)*fade*along);
+ }
+ return out;
+}
 // (Only the wave itself, from its trough's run-in to the foot of its back: the flat sea either side, which the
 // ridden wave's mesh carries 26 m and 30 m out, is the sea's. Close-set lines, 63 m apart at Snapper, would
 // overlap there.)
