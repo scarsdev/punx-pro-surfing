@@ -8,7 +8,7 @@ import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} f
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {activeSectionWhitewater,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
@@ -3032,7 +3032,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;
+  // (A bay's set at half strength: at full they hung down its face like a curtain.)
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();

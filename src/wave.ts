@@ -176,12 +176,15 @@ export function giantShoulderScale(distance:number){
  const t=Math.max(0,Math.min(1,(-distance-20)/400));
  return 1-.7*t*t*t*(t*(t*6-15)+10);
 }
-/** Big-wave bays whose wall stands full height across the whole bay (Waimea, user Oct 2026: it read as a
- * 4 ft wave, "Waimea bay walls stretch full height across the whole bay"). Ahead of the curl the unbroken
- * shoulder keeps `floor` of its height out to `reach` m (elsewhere it eases to 30% within 130 m), and its
- * face stands steep for `steep` m (elsewhere it rounds into a swell 12-70 m out). The curl and the lip's
- * throw are untouched: the wall stands without folding until the curl arrives. */
-export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number}>>>={waimea:{reach:420,floor:.88,steep:110}};
+/** Big-wave bays whose set walls up across the whole bay (Waimea, user Oct 2026: it read as a 4 ft wave,
+ * "Waimea bay walls stretch full height across the whole bay"). Ahead of the curl the unbroken shoulder
+ * tapers to `floor` of its height by `reach` m (elsewhere it eases to 30% within 130 m), and its face stands
+ * steep for `steep` m ahead of the curl, then leans back into a sloping swell face over the next 60 m
+ * (elsewhere it rounds into a swell 12-70 m out): `lean` is that face's incoming scale at least (2 lays a 5 m
+ * Waimea's shoulder back to ~44° mid-face, 1 to ~63°; its curl stands ~65-68°). Not a cliff: 88% of the height held 420 m out, standing
+ * steep 110 m ahead, made "a vertical wall ... crazyville" (user, Oct 2026); a big Waimea set's face slopes,
+ * steep only near the curl and its top. The curl and the lip's throw are untouched. */
+export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number;lean:number}>>>={waimea:{reach:300,floor:.55,steep:40,lean:1.8}};
 export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.id]:undefined;
 /** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
@@ -331,7 +334,8 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // the short curl interval for both made a lateral bulge beside the barrel.
   const softness=1-smooth(.25,.75,Math.min(s.incomingSteepness,s.steepness));
   const faceBlend=smooth(-Math.max((16+30*softness)*foldSpan*lipLead,bay?.steep??0),0,distance)*breaking;
-  const incomingScale=mix(Math.exp((.75-s.incomingSteepness)*1.8),1,faceBlend)*(1-cue*.18);
+  // (A bay's shoulder leans back as a big set's face does, however steep the wave stands at its curl: BAY_WALL.)
+  const incomingScale=mix(Math.max(Math.exp((.75-s.incomingSteepness)*1.8),bay?.lean??0),1,faceBlend)*(1-cue*.18);
   const barrelWall=-mix(5,.4,Math.max(0,Math.min(1,(s.steepness-.25)/.75)))*(s.height/4.2);
   const wall=mix(.5*incomingScale,barrelWall,faceBlend);
   // Away from the pocket, widen the crest's front radius into a rounded
