@@ -9,7 +9,7 @@ import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} f
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
-import {activeSectionWhitewater,faceLines,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
@@ -2884,8 +2884,10 @@ function updateWave(updateRider=true,cullOffscreen=false){
  crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
  chandeliers.update(time,effectsWave);
  chandeliers.mesh.visible&&=crestSpray.mesh.visible;
- arcadeCrest.mesh.visible=surfaceStyle.value>=2&&(byId('surface') as HTMLSelectElement).value==='water';
- if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5);
+ // (A crumbling lip feathers at any water style: Beran's, wave.ts RAGGED_LIP; the user's photo of it.)
+ arcadeCrest.mesh.visible=(surfaceStyle.value>=2||!!raggedLip(effectsWave))&&(byId('surface') as HTMLSelectElement).value==='water';
+ // (Beran's crest feathers in full: tall ribbons streaming off the whole leading crest, at any water style.)
+ if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5||!!raggedLip(effectsWave),raggedLip(effectsWave)?2.2:1);
  impactWhitewater.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater);
  impactWhitewater.mesh.visible=impactWhitewater.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
  {const arms=effectsWave.secret?undefined:activeSectionWhitewater(time,effectsWave);
@@ -2927,7 +2929,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?1:0;
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  {const crowdStart=performance.now();

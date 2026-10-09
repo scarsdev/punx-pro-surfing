@@ -27,7 +27,8 @@ const shapeKeys=['height','steepness','incomingSteepness','throw','thickness','s
 export function waveBarrelRoundness(s:WaveSettings,sectionBox=1){
  if(s.secret)return 1;
  if(Number.isFinite(s.barrelRoundness))return Math.max(0,Math.min(1,s.barrelRoundness!));
- return s.profile?.id==='skeleton-bay'?1:s.profile?.id==='teahupoo'?smooth(.6,.85,sectionBox):0;
+ // (Beran "draws like Teahupoo": its boxy sections round into the same oval tube, the lip thrown wide.)
+ return s.profile?.id==='skeleton-bay'?1:s.profile?.id==='teahupoo'?smooth(.6,.85,sectionBox):s.profile?.id==='beran'?smooth(.3,.75,sectionBox):0;
 }
 /** 25% retains the original small surface variations; higher values add broad lumps. */
 export function waveWallVariance(s:WaveShapeSettings){
@@ -185,8 +186,12 @@ export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.i
 /** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
  * a nice smooth clean singular lip"). `teeth`: how far (wave heights) the torn lip's fingers hang below its edge.
- * The pieces that fall away from it across the face are chandeliers.ts. */
-export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number}>>>={beran:{teeth:.07}};
+ * `crumble`: how white the crest crumbles into lace ahead of the throw (water.ts reefCrumble: the user's clips, "our
+ * wave is too clean"). `shoulder`: ahead of the throw the crest already leans over this far (as a share of the curl)
+ * into a short lip `shoulderThick` times the lip's thickness, from 170 m ahead, fully from 60 m (the user: "our wave
+ * has that thick lip curl area but then goes to a thin feel toward the shoulder ... waves in general dont do that").
+ * The pieces that fall away from it are chandeliers.ts. */
+export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number;crumble:number;shoulder:number;shoulderThick:number}>>>={beran:{teeth:.07,crumble:1,shoulder:.15,shoulderThick:1.1}};
 export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
@@ -370,6 +375,19 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const arcEnd=Math.acos(Math.max(0,Math.min(1,1-(h-tipY)/arcDepth)));
   const arcRadius=reach/Math.max(.001,Math.sin(arcEnd));
   const arcRate=Math.min(Math.PI/2,arcEnd*1.4);
+  // The crest above the face (u > 2/7): a heavy shoulder (RAGGED_LIP) already leans over ahead of the throw into a
+  // short, thick lip. Only the crest and the back: the face below, where riders ride, keeps its own shape.
+  // (Its thickness carries on into the throw as a floor, so the crest never thins where the real lip takes over.)
+  const shoulder=ragged?ragged.shoulder*breaking*smooth(-170,-60,distance):0,crestCurl=Math.max(curl,shoulder);
+  const shoulderTh=ragged?ragged.shoulderThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*shoulder/ragged.shoulder:0;
+  let crest={curl,reach,tipY,th,tip,outerTip,outerCrown:[0,crownY+th] as P,arcDepth,arcEnd,arcRadius,arcRate};
+  if(crestCurl>curl+1e-9||shoulderTh>th+1e-9){
+   const cReach=barrel.projection*crestCurl*(1+.28*bow)*(1+cue*.18),cTipY=h*(1-.84*(.4*crestCurl+.6*flight))*(1-.5*collapse)-h*.025*bow;
+   const cTh=Math.max(th,shoulderTh);
+   const cDepth=Math.max(h*.84,h-cTipY),cEnd=Math.acos(Math.max(0,Math.min(1,1-(h-cTipY)/cDepth)));
+   crest={curl:crestCurl,reach:cReach,tipY:cTipY,th:cTh,tip:[cReach,cTipY],outerTip:[cReach+cTh*.45*crestCurl,cTipY+cTh*(1-crestCurl)],
+    outerCrown:[0,crownY+cTh],arcDepth:cDepth,arcEnd:cEnd,arcRadius:cReach/Math.max(.001,Math.sin(cEnd)),arcRate:Math.min(Math.PI/2,cEnd*1.4)};
+  }
   const ovalBarrel=giant||ovalWeight>0;
   // Oval cross-section terms are constant along u for this column.
   const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
@@ -393,7 +411,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
    // Heavy-reef back (reef-draw.ts REEF_BACK): where u=5/7 lands after the blends, how full
    // the back is (the same broken or not, so no step behind the bore; tapering off over 80 m
    // toward the unbroken shoulder) and how far behind it reaches sea level.
-   backStart:[mix(mix(0,centre,open),-3,collapse),mix(h+th,.99*h,collapse)] as P,
+   backStart:[mix(mix(0,centre,open),-3,collapse),mix(h+crest.th,.99*h,collapse)] as P,crest,
    backFull:reefBack*smooth(-REEF_BACK_SHOULDER_TAPER,0,distance),backReach:mix(15,REEF_BACK_REACH,reefBack),backPlateau:REEF_BACK_PLATEAU*reefBack};
 }
 export type WaveColumn=ReturnType<typeof waveColumn>;
@@ -403,6 +421,8 @@ export interface ReefDrawSample {draw:number}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
   const {x,time,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
   let s=c.s;
+  // (The crest above the face: its own lip, a heavy shoulder's, where it leans over ahead of the throw.)
+  const cr=c.crest;
   const v=Math.max(0,Math.min(1,u))*7;
   const i=Math.min(6,Math.floor(v)),t=v-i;
   // Sample only the requested segment. Constructing all seven control nets
@@ -410,8 +430,8 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
   let p:P;
   if(i===0)p=bezier([26+foreReach,0],[18+.6*foreReach,0],[trough[0]+4,-.18*endFade],trough,t);
   else if(i===1)p=bezier(trough,[wall,0],[upperWall,h],crown,t);
-  else if(i===3)p=bezier(tip,[reach,tipY-th*.225*curl],[outerTip[0],outerTip[1]-th*.225*curl],outerTip,t);
-  else if(i===5)p=bezier(outerCrown,[-Math.max(5,reach*1.3),h+th],[-Math.max(6,reach*1.6),0],[-15,0],t);
+  else if(i===3)p=bezier(cr.tip,[cr.reach,cr.tipY-cr.th*.225*cr.curl],[cr.outerTip[0],cr.outerTip[1]-cr.th*.225*cr.curl],cr.outerTip,t);
+  else if(i===5)p=bezier(cr.outerCrown,[-Math.max(5,cr.reach*1.3),h+cr.th],[-Math.max(6,cr.reach*1.6),0],[-15,0],t);
   else if(i===6)p=bezier([-15,0],[-20,0],[-24,0],[-30,0],t);
   else p=[0,0]; // Inner/outer roof is evaluated analytically below.
   if(i===1){
@@ -443,14 +463,14 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    }
   }
   if(i===2){
-   const t=v-i,angle=t*arcRate+(arcEnd-arcRate)*t*t*t;
-   p[0]=arcRadius*Math.sin(angle);p[1]=h-arcDepth*(1-Math.cos(angle));
+   const t=v-i,angle=t*cr.arcRate+(cr.arcEnd-cr.arcRate)*t*t*t;
+   p[0]=cr.arcRadius*Math.sin(angle);p[1]=h-cr.arcDepth*(1-Math.cos(angle));
   }
   if(i===4){
-   const t=1-(v-i),angle=t*arcRate+(arcEnd-arcRate)*t*t*t;
-   const fraction=Math.sin(angle)/Math.max(.001,Math.sin(arcEnd));
-   p[0]=arcRadius*Math.sin(angle)+th*.45*curl*fraction;
-   p[1]=h+th-arcDepth*(1-Math.cos(angle))-th*curl*t;
+   const t=1-(v-i),angle=t*cr.arcRate+(cr.arcEnd-cr.arcRate)*t*t*t;
+   const fraction=Math.sin(angle)/Math.max(.001,Math.sin(cr.arcEnd));
+   p[0]=cr.arcRadius*Math.sin(angle)+cr.th*.45*cr.curl*fraction;
+   p[1]=h+cr.th-cr.arcDepth*(1-Math.cos(angle))-cr.th*cr.curl*t;
   }
   // The shape control blends the entire almond cross-section into the
   // secret-wave oval. Face, apron, roof, curtain and back move together;

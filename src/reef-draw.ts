@@ -21,7 +21,8 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  * Heavy reef waves have no peaked crest on the back — the water behind the lip
  * stays up near its height and falls away slowly (user note and Surfline's
  * Teahupoʻo diagram: the face is 2-3 times the back). */
-export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45};
+// (Beran: a heavy wave's mass behind its thick crest, not a thin ridge: the user, Oct 2026, "theirs looks fierce".)
+export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45,beran:.85};
 /** A full back leaves the crown level for PLATEAU metres, then falls away
  * steadily to meet the sea at the wave sheet's edge REACH metres behind (an
  * ordinary wave reaches sea level within 15 m). No level apron and no step

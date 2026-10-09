@@ -246,6 +246,21 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     foam=max(rsFoam,art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
    }
+   if(reefCrumble>0.){
+    // A crumbling crest (reefCrumble, wave.ts RAGGED_LIP: Beran's, the user's clips): along its top ahead of the
+    // curl, until the lip throws, it breaks up into white lace, in torn pieces that keep breaking up and re-forming,
+    // ragged along both sides. (Not on the thrown lip: whitening its front read soft; it stays blue water.)
+    float behind=lipState.x-vFlow.x+lineLead(vFlow.x);
+    float pitching=reefCrumble*vFlow.z*lipState.y*smoothstep(-40.,-22.,behind)*(1.-smoothstep(-12.,-6.,behind));
+    if(pitching>0.){
+     float crumbleWidth=mix(.004,.03,noise(vec2(vFlow.x*1.7,waveTime*.8)));
+     float off=max(max(.46-vFlow.y,vFlow.y-.55),0.);
+     float lace=.6*smoothstep(.32,.6,noise(vec2(vFlow.x*4.3+warp*1.5,vFlow.y*120.-waveTime*1.7)))
+      +.4*smoothstep(.42,.68,noise(vec2(vFlow.x*9.7-warp,vFlow.y*240.+waveTime*2.3)));
+     float pieces=smoothstep(.22,.5,noise(vec2(vFlow.x*.8+3.,waveTime*.45)));
+     foam=max(foam,pitching*(1.-smoothstep(0.,crumbleWidth,off))*mix(lace,1.,.35*pieces)*(.55+.45*pieces));
+    }
+   }
    if(surfaceStyle>2.5){
     foam*=1.-barrelZones.x*.92;
     foam=max(foam,barrelZones.y*(.92+.08*cells));

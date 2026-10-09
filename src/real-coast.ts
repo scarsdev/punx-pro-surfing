@@ -94,6 +94,9 @@ export interface RealCoastLook {
  /** White coral sand held in the shallow reef water (0-1): Clearwater scatters green-blue light back where
   * the reef is shallow, turquoise shallows and wave faces, the deep ocean beyond still navy (Temae). */
  turquoise?:number;
+ /** Clear, deep blue ocean water (0-1): Clearwater scatters more blue light back, vivid royal-blue wave faces and
+  * sea, bright cyan where the light comes through the lip (Beran, the user's clips of it). */
+ ocean?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -158,7 +161,8 @@ REAL_COASTS.macaronis=reefIsland({features:'macaronis',sand:0xe8dec6});
 REAL_COASTS['g-land']=reefIsland({features:'g-land',sand:0xe2d6b8,palmBand:[-80,300],jungleBand:[150,3000]});
 REAL_COASTS.nias=reefIsland({features:'nias',sand:0xd8ccb0});
 // Beran Island: a flat coral islet of coconut palms (no hills, no rainforest), white coral sand all round.
-REAL_COASTS.beran=reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,palmBand:[-80,3000],jungleBand:[6000,6100]});
+// (Its water a vivid royal blue, cyan through the lip: the user's clips, Oct 2026: "feel like our colour is off".)
+REAL_COASTS.beran={...reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,palmBand:[-80,3000],jungleBand:[6000,6100]}),ocean:1};
 // Temae: Tahiti fills the horizon across the channel behind the wave (user's photos).
 // Close to the point's land on takeoff and super close at the end in the coral shallows (user, Oct 2026):
 // the takeoff beside the point's tip, the beach converging on the wave down the line (60 m behind the reef
@@ -922,6 +926,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** How much fine sand the water carries (look.silt). */
   get silt(){return look?.silt??0;},
   get turquoise(){return look?.turquoise??0;},
+  get ocean(){return look?.ocean??0;},
   /** Placed along the reef (look.alongReef), where someone filming stands on the real beach: from the
    * reef at (x, z) (the break root's parent space, as the cameras' points) straight in to the waterline,
    * then `inland` m on (negative: standing in the shallows at the water's edge, clear of the beachfront

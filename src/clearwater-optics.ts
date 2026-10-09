@@ -259,6 +259,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // scattered back where the bed is near, the shallows and the faces standing over the reef turquoise.
   float cwTurq=reefTurquoise*smoothstep(24.,4.,depth);
   absorption.r+=cwTurq*.04;scatter+=cwTurq*vec3(.004,.04,.046);
+  // Clear, deep blue ocean water (reefOcean, Beran's): more blue light scattered back, the faces and the sea a
+  // vivid royal blue rather than navy, cyan-turquoise where it is thin.
+  scatter+=reefOcean*vec3(.0004,.0065,.024);absorption.g-=reefOcean*.012;
  }
  vec3 extinction=absorption+scatter;
  vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);

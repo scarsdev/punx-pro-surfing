@@ -8,17 +8,19 @@ import {lipTooth,peelPosition,raggedLip,sampleTravellingWaveAt,smooth,travelling
  * surfer in the barrel would go through them"; "from the lip not the roof of the barrel ... right before the lip on the
  * peak of the wave face meeting the lip ... heavy chunks of water like a disintegration of the lip"; then "less cloudy
  * and round more like stalagmites falling from the roof of a cave and less frequent just every 1-4 seconds a clump
- * should fall ... big enough and strong enough that they can knock the surfer off his board".
+ * should fall ... big enough and strong enough that they can knock the surfer off his board"; then, of stalactites,
+ * "looks silly ... watch the clip(s)": in them it is the lip's white, streaky falling curtain coming apart.
  * One clump every 1-4 s tears out of the throwing lip where the face turns over into it, above the line a rider takes
- * through the tube (the lip's edge is metres out in front of them). It sags out of it like a stalactite, hangs for a
- * moment, then drops straight down through the tube as the wave carries it, stretching, onto the face below. Full on,
- * it knocks a rider off their board (chandelierHit, main.ts); a glancing one costs them speed.
+ * through the tube (the lip's edge is metres out in front of them). It sags out of it, hangs for a moment, then drops
+ * straight down through the tube as the wave carries it, stretching, onto the face below: a torn piece of white
+ * falling water. Full on, it knocks a rider off their board (chandelierHit, main.ts); a glancing one costs speed.
  * - `every`/`jitter`: one clump per `every` s, starting up to `jitter` s into it: 1-4 s apart.
  * - `from`: metres behind the curl it tears out at: the throat to just before the lip lands.
- * - `drop`: where across the sheet (u): from where the face turns over into the lip, a little out along the lip.
+ * - `drop`: where across the sheet (u): where the face curls over into the lip (Beran's round tube overhangs the
+ *   rider from there), a little out along the lip.
  * - `hang`: seconds it sags out of the lip before it lets go. `width`/`length`: its size as it lets go (m).
  */
-export const CHANDELIER={every:2.5,jitter:1.5,from:[-6,3] as const,drop:[.29,.36] as const,hang:[.18,.4] as const,width:[1.4,2.6] as const,length:[1.6,3] as const};
+export const CHANDELIER={every:2.5,jitter:1.5,from:[-6,3] as const,drop:[.25,.33] as const,hang:[.18,.4] as const,width:[1.8,3.2] as const,length:[1.4,2.4] as const};
 /** The ride ends this way when one comes down full on the rider. */
 export const CHANDELIER_WIPEOUT='Knocked off by a chandelier — the lip came down on you. Pick your line around them.';
 const GRAVITY=9.81;
@@ -109,10 +111,9 @@ export function createChandeliers(){
  geometry.setAttribute('chandelierCorner',new THREE.BufferAttribute(corners,1));
  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
  geometry.setIndex(indices);
- // A stalactite of heavy water: a thick tongue torn out of the lip, tapering to a point, with a couple of thinner
- // drips beside it, crisp-edged; streaked white over the lip's deep blue, rounded (lit down its middle), its top
- // ragged where it tore. It holes and comes apart a little as it falls. Turned to face the camera about the vertical,
- // and faded right at the camera.
+ // A torn piece of the lip's white falling curtain (the user's clips): streaked down its length, its foot a ragged
+ // fringe of streaks, its sides and top torn; white and aerated, cyan where thin. (Not icicle points, nor round
+ // clouds.) Turned to face the camera about the vertical, and faded right at the camera.
  const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{spraySun:{value:new THREE.Vector3(0,1,0)}},
   vertexShader:`attribute float chandelierCorner,chandelierHalf,chandelierAlpha;attribute vec3 chandelierData;
    varying float vAlpha,vWidth;varying vec2 vUv;varying vec3 vData,vWorld;
@@ -126,39 +127,28 @@ export function createChandeliers(){
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
    float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=mat2(.8,.6,-.6,.8)*p*2.03+1.7;a*=.5;}return v;}
-   /** Signed distance-like field of a tapering tongue (positive inside): half-width w at its top, length l. */
-   float tongue(vec2 q,float centre,float w,float l,float s){
-    float y=clamp(q.y/l,0.,1.),wobble=(noise(vec2(q.y*1.3+s,s))-.5)*.25*w;
-    return w*pow(1.-y,.55)-abs(q.x-centre-wobble)-step(l,q.y)*9.;
-   }
    void main(){
     float s=vData.x*61.,falling=vData.y,h=vData.z;
     vec2 q=vec2((vUv.x-.5)*vWidth,vUv.y*h);
-    // A thick main tongue and drips beside it, each its own length.
-    float w=vWidth*.27,side=(hash(vec2(s,1.))-.5)*.2*vWidth;
-    float field=tongue(q,side,w,h*(.82+.18*hash(vec2(s,4.))),s);
-    field=max(field,tongue(q,-.3*vWidth,w*.42,h*(.45+.35*hash(vec2(s,2.))),s+3.));
-    field=max(field,tongue(q,.29*vWidth,w*.36,h*(.35+.4*hash(vec2(s,3.))),s+7.));
-    field=max(field,tongue(q,side+.11*vWidth,w*.22,h*(.75+.25*hash(vec2(s,5.))),s+11.));
-    // Torn across its top where it came away from the lip.
-    field=min(field,q.y-min(h*.3,.15+.45*noise(vec2(q.x*1.7+s,s))));
-    // Holing a little as it falls.
-    field=min(field,(fbm(q*1.8-s)-.18-.25*clamp(falling,0.,1.))*1.2);
+    // A torn piece of the lip's falling curtain: water pouring down it in streaks, each its own length, so its foot
+    // is a ragged fringe; its sides tearing in and out; its top torn where it came away.
+    float reach=h*(.55+.45*noise(vec2(q.x*2.2+s,s*.7)));
+    float sides=.5*vWidth*(.72+.28*noise(vec2(q.y*.9+s,s+2.)))-abs(q.x);
+    float top=q.y-min(h*.25,.1+.35*noise(vec2(q.x*1.6+s,s+5.)));
+    float field=min(min(sides,reach-q.y),top);
     float edge=fwidth(field)*.75+1e-4;
-    // Growing out of the lip: its top fades into the water it tore from (raggedly), until it lets go.
+    // Streaks of white water down its length, opening into gaps toward its foot and as it comes apart in the fall.
+    float streak=fbm(vec2(q.x*3.4+s,q.y*.35-falling*2.6));
+    float body=smoothstep(.28+.22*vUv.y+.12*clamp(falling,0.,1.),.6,streak);
+    // Growing out of the lip until it lets go: its top fades into the water it tore from.
     float root=mix(smoothstep(0.,.3+.25*noise(vec2(q.x*2.+s,s)),q.y),1.,smoothstep(.05,.3,falling));
-    float a=vAlpha*root*smoothstep(-edge,edge,field)*smoothstep(.8,2.6,length(vWorld-cameraPosition));
+    float a=vAlpha*root*smoothstep(-edge,edge,field)*(.2+.8*body)*smoothstep(.8,2.6,length(vWorld-cameraPosition));
     if(a<.004)discard;
-    // Heavy water: the lip's deep blue, streaked white down its length and white along its torn edges, more
-    // aerated toward its foot; rounded, darker at its sides, with a glossy line down its middle.
-    float streak=fbm(vec2(q.x*2.8+s,q.y*.45-falling*3.));
-    float white=max(smoothstep(.48,.7,streak)+.45*smoothstep(.45,1.,vUv.y),.7*(1.-smoothstep(0.,.035,field)));
-    float girth=clamp(1.-abs(q.x-side)/max(w*pow(1.-clamp(q.y/h,0.,1.),.75),.05),0.,1.);
+    // White, aerated; the lip's cyan-turquoise where it is thin and the light comes through.
     float back=pow(max(dot(normalize(vWorld-cameraPosition),spraySun),0.),4.);
-    vec3 water=vec3(.04,.29,.41)*(1.+.9*back);
-    vec3 colour=mix(water,vec3(.93,.97,1.),clamp(white,0.,1.)*.85)*(.62+.48*sqrt(girth));
-    colour+=vec3(.22,.26,.28)*pow(girth,10.)*(1.-clamp(white,0.,1.));
-    gl_FragColor=vec4(colour,a*.96);
+    vec3 thin=vec3(.12,.56,.7)*(1.+.9*back);
+    vec3 colour=mix(thin,vec3(.95,.98,1.),smoothstep(.34,.72,streak))*(.86+.18*(1.-vUv.y));
+    gl_FragColor=vec4(colour,min(a,.95));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});followLight(material);

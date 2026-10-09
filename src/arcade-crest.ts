@@ -53,7 +53,8 @@ function emission(index:number,time:number,s:WaveSettings,mist=false,leading=480
  const event=featherLife(index+seedOffset,time,mist);
  return {...event,...emissionLaunch(index,event,s,leading)};
 }
-function livingFeather(e:ReturnType<typeof emission>,t:number,s:WaveSettings,wind:WindVector){
+/** `fierce`: a crumbling lip's feathering (wave.ts RAGGED_LIP, Beran's): wider, brighter, denser ribbons (1: as drawn). */
+function livingFeather(e:ReturnType<typeof emission>,t:number,s:WaveSettings,wind:WindVector,fierce=1){
  const seed=e.seed,phase=e.age*(1.7+rand(seed+12))+seed*2.4;
  const height=(s.secret?1.45:3.8)*s.height*(.10+.12*rand(seed+30))*(.8+.2*Math.sin(seed))*(.65+.35*smooth(0,.25,e.progress));
  const spread=t*t,drift=e.age*e.age*.22,widthScale=Math.sqrt(e.heightScale);
@@ -62,8 +63,8 @@ function livingFeather(e:ReturnType<typeof emission>,t:number,s:WaveSettings,win
   // Inherit launch velocity so the moving sheet does not immediately swallow
   // newborn spray. The birth anchor stays fixed; peel motion is never followed.
   z:e.base[2]+e.age*s.waveSpeed/3.6+wind[1]*drift-1.8*(.45+rand(seed+60)*.65)*spread*widthScale,
-  width:3*(.035+.055*rand(seed+22))*(1-t*.94)*Math.sqrt(s.height/4.2)*widthScale,
-  alpha:Math.min(.34,e.strength*1.05*(.18+.22*rand(seed+90))*Math.sin(Math.PI*t))*e.fade};
+  width:3*fierce*(.035+.055*rand(seed+22))*(1-t*.94)*Math.sqrt(s.height/4.2)*widthScale,
+  alpha:Math.min(.34*fierce,e.strength*1.05*fierce*(.18+.22*rand(seed+90))*Math.sin(Math.PI*t))*e.fade};
 }
 export function lipMistSample(index:number,time:number,s:WaveSettings,wind:WindVector=CALM){
  const p=livingMist(emission(index,time,s,true),s,wind);
@@ -181,7 +182,7 @@ export function createArcadeCrest(){
   if(!cached||cached.seed!==event.seed){cached={seed:event.seed,launch:emissionLaunch(index,event,s,leading)};launchCache[slot]=cached;}
   return {...event,...cached.launch};
  }
- function update(time:number,s:WaveSettings,wind:WindVector=CALM,enhanced=false){
+ function update(time:number,s:WaveSettings,wind:WindVector=CALM,enhanced=false,fierce=1){
   const pocket=peelPosition(waveLifecycle(time,s).peelTime,s);
   const contact=barrelDimensions(s).contact;
   const settingsKey=JSON.stringify(s);
@@ -192,7 +193,7 @@ export function createArcadeCrest(){
    // One wave/contact query per strand, not one per ribbon vertex.
    const event=enhanced?pooledEmission(i,i,time,s):undefined;
    for(let j=0;j<=segments;j++){
-    const p=event?livingFeather(event,j/segments,s,wind):featherSample(i,j/segments,time,s,wind);
+    const p=event?livingFeather(event,j/segments,s,wind,fierce):featherSample(i,j/segments,time,s,wind);
     for(let side=0;side<2;side++){
      const k=(i*(segments+1)+j)*2+side;
      positions[k*3]=p.x+(side-.5)*p.width;positions[k*3+1]=p.y;positions[k*3+2]=p.z;opacity[k]=p.alpha*(enhanced?curtainAerosolScale(pocket-p.x,contact,event!.birthDistance):1);

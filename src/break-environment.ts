@@ -350,7 +350,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
   uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]:0,40,sand);
   // Water that carries fine sand (Snapper's): blue-green, the bed hidden past a few metres.
-  uniforms.reefSilt.value=realActive?real?.silt??0:0;uniforms.reefTurquoise.value=realActive?real?.turquoise??0:0;
+  uniforms.reefSilt.value=realActive?real?.silt??0:0;uniforms.reefTurquoise.value=realActive?real?.turquoise??0:0;uniforms.reefOcean.value=realActive?real?.ocean??0:0;
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
@@ -390,7 +390,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefSilt=uniforms.reefSilt;target.reefTurquoise=uniforms.reefTurquoise;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefSilt=uniforms.reefSilt;target.reefTurquoise=uniforms.reefTurquoise;target.reefOcean=uniforms.reefOcean;target.reefCrumble=uniforms.reefCrumble;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
