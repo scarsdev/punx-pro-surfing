@@ -58,16 +58,16 @@ axis and the camera travels exactly `PERIOD` per loop:
 
 | file | what |
 |---|---|
-| `waves.ts` | `waveSpectrum()` periodic ripple field (space+time); `rng(seed)`; `WAVE_GLSL` |
-| `caustics.ts` | `createCaustics()` physically refracted caustic texture; `withCaustics(mat, causticUniforms(...))` lights a MeshStandardMaterial with the caustic net under water (and optional bounced shimmer above: `reflect`) |
-| `water.ts` | `waterMaterial(spectrum,time,look,sun)` mirror + refraction + Fresnel + HDR glints + `glitter` sparkles; `reflectivity<1` keeps the floor visible at grazing angles |
+| `waves.ts` | `waveSpectrum()` periodic ripple field (space+time); `period:{x,z}` (null = continuous axis: no boxy lattice interference when big waves sit on a small tile); `rng(seed)`; `WAVE_GLSL` |
+| `caustics.ts` | `createCaustics()` physically refracted caustic texture (tiled, or `window` over just what the camera sees for thin filaments and continuous spectra); `withCaustics(mat, causticUniforms(...))` lights a MeshStandardMaterial with the caustic net under water (and optional bounced shimmer above: `reflect`) |
+| `water.ts` | `waterMaterial(spectrum,time,look,sun)` mirror + refraction + Fresnel + HDR glints + `glitter` sparkles; `reflectivity<1` keeps the floor visible at grazing angles; `env` (from `skyCube()`) reflects the sky along the true reflected ray, for open water |
 | `sky.ts` | `createSky()` cobalt gradient, HDR sun (or striped `retroSun`), raymarched cumulus (`clouds`) |
 | `post.ts` | bloom, star sparkles (`stars`, `starThreshold`, `starLength`), halation, soft focus, aberration, ACES, saturation, split tone, vertical tint, vignette |
 | `palm.ts` | `createPalm()` hero coconut palms (leaflet geometry, sway, translucency); `swayUniforms()`, `swayPatch()`, `translucentPatch()` |
 | `plants.ts` | `shrubGeometry()` (optional hibiscus flowers), `grassGeometry()`, `fernGeometry()`, `scatter()`, `plantMaterials()`, `plantMesh()` |
 | `rocks.ts` | `rockGeometry()` displaced boulders/cliffs (`strata` for layered cliffs), `rockMaterial()` triplanar (`/assets/terrain/textures/rock_face_03.webp` is warm tan; `seaside_rock` is near-black) |
 | `shapes.ts` | `samplePath()`, `sweep()` profile-along-path meshes, `roundProfile()` |
-| `kit.ts` | `texture()`, `canvasTexture()`, `sunLight()`, `skyEnvironment()` (ambient without the sun), `loopSin/loopCos` |
+| `kit.ts` | `texture()`, `canvasTexture()`, `sunLight()`, `skyEnvironment()` (ambient without the sun), `skyCube()`, `loopSin/loopCos` |
 | `motes.ts` | drifting, twinkling motes of light (fade with distance; they take no fog) |
 | `waterfall.ts` | looping waterfall: streaky curtain, droplet glitter, splash, foam, mist |
 | `marble-columns.ts`, `stepping-stones.ts`, `scenes/forms.ts`, `scenes/falls-kit.ts` | Corinthian columns, stone slabs, rounded/plaster/mosaic forms, cliffs/arches/terrain |

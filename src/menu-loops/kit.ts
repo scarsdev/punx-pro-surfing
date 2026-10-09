@@ -59,6 +59,18 @@ export function skyEnvironment(renderer:T.WebGLRenderer,sky:T.Mesh){
  return env;
 }
 
+/** The sky dome (without its sun disc) rendered once into a cube map, for exact
+ * reflections on open water (waterMaterial look.env). */
+export function skyCube(renderer:T.WebGLRenderer,sky:T.Mesh,size=512){
+ const mat=sky.material as T.ShaderMaterial,show=mat.uniforms.uShowSun?.value;
+ if(mat.uniforms.uShowSun)mat.uniforms.uShowSun.value=0;
+ const target=new T.WebGLCubeRenderTarget(size,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+ const s=new T.Scene();s.add(new T.Mesh(sky.geometry,sky.material));
+ const cam=new T.CubeCamera(.1,4000,target);cam.update(renderer,s);
+ if(mat.uniforms.uShowSun)mat.uniforms.uShowSun.value=show;
+ return target.texture;
+}
+
 export type StageTargets={mirror:PlanarMirror;refr:T.WebGLRenderTarget};
 export function stageTargets(width:number,height:number,level:number):StageTargets{
  const refr=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType});

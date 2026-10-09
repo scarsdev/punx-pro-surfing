@@ -23,6 +23,12 @@ export type SpectrumOptions={
  speed?:number;
  /** Amplitude ~ k^-falloff before slope normalisation. */
  falloff?:number;
+ /** Per-axis spatial periods (m). Default: both = tile. null leaves that axis
+  * continuous, so directions don't snap to the lattice (no boxy interference
+  * from big waves on a small tile); only an axis the camera travels along, or
+  * a tiled caustic texture, needs a period. Crest counts then mean crests per
+  * `tile` metres. */
+ period?:{x:number|null;z:number|null};
 };
 export type Spectrum={waves:T.Vector4[];amps:number[];tile:number};
 
@@ -37,9 +43,12 @@ export function waveSpectrum(o:SpectrumOptions):Spectrum{
   const mag=Math.exp(Math.log(o.minCycles)+(Math.log(o.maxCycles)-Math.log(o.minCycles))*(waves.length+r())/count);
   const g=Math.sqrt(-2*Math.log(Math.max(1e-6,r())))*Math.cos(2*Math.PI*r());
   const ang=o.direction===undefined?r()*Math.PI*2:o.direction+g*(o.spread??.6);
-  const m=Math.round(mag*Math.cos(ang)),n=Math.round(mag*Math.sin(ang));
-  if(!m&&!n)continue;const key=`${m},${n}`;if(used.has(key))continue;used.add(key);
-  const kx=2*Math.PI*m/o.tile,kz=2*Math.PI*n/o.tile,k=Math.hypot(kx,kz);
+  const px=o.period?o.period.x:o.tile,pz=o.period?o.period.z:o.tile;
+  const k0=2*Math.PI*mag/o.tile;
+  const snap=(c:number,per:number|null)=>per===null?c:2*Math.PI*Math.round(c*per/(2*Math.PI))/per;
+  const kx=snap(k0*Math.cos(ang),px),kz=snap(k0*Math.sin(ang),pz),k=Math.hypot(kx,kz);
+  if(k<1e-6)continue;
+  const key=`${kx.toFixed(4)},${kz.toFixed(4)}`;if(used.has(key))continue;used.add(key);
   const omega0=Math.sqrt(9.81*k+7.4e-5*k*k*k)*speed,cycles=Math.max(1,Math.round(omega0*o.loop/(2*Math.PI)));
   waves.push(new T.Vector4(kx,kz,2*Math.PI*cycles/o.loop,r()*Math.PI*2));amps.push(Math.pow(k,-falloff)*(.6+.8*r()));
  }

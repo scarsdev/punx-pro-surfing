@@ -21,6 +21,10 @@ export type WaterLook={
  reflectTint?:T.Color;
  /** Adds a little Fresnel even when looking straight down. */
  fresnelFloor?:number;
+ /** Reflect this cube map (e.g. skyCube()) along the true reflected ray instead of the
+  * distorted planar mirror: right for open water with nothing above it, where steep
+  * facets must catch the bright horizon. envMix blends mirror (0) → cube (1). */
+ env?:T.Texture;envMix?:number;
  /** Scales Fresnel above F0 (stylised clarity: <1 lets the floor show at grazing angles). */
  reflectivity?:number;
  /** Sparse twinkles: tiny facets tilted at random, so a few catch the sun
@@ -69,7 +73,7 @@ export function waterMaterial(spectrum:Spectrum,time:{value:number},look:WaterLo
    uAbsorb:{value:look.absorb},uScatter:{value:look.scatter},
    uRefrStrength:{value:look.refraction??.05},uMirrorDistort:{value:look.mirrorDistort??.03},
    uGlint:{value:look.glint??400},uGlintPow:{value:look.glintPower??3000},uSheen:{value:look.sheen??2},uSheenPow:{value:look.sheenPower??120},
-   uGlintSpread:{value:look.glintSpread??40},uSlopeScale:{value:look.slopeScale??1},uReflectTint:{value:look.reflectTint??new T.Color(1,1,1)},uFresnelFloor:{value:look.fresnelFloor??0},uReflectivity:{value:look.reflectivity??1},
+   uGlintSpread:{value:look.glintSpread??40},uSlopeScale:{value:look.slopeScale??1},uReflectTint:{value:look.reflectTint??new T.Color(1,1,1)},uFresnelFloor:{value:look.fresnelFloor??0},uReflectivity:{value:look.reflectivity??1},uEnv:{value:look.env??null},uEnvMix:{value:look.env?(look.envMix??1):0},
    uGlitter:{value:new T.Vector4(look.glitter?.size??.02,look.glitter?.tilt??.3,look.glitter?.amount??0,look.glitter?.intensity??0)},uGlitterPow:{value:look.glitter?.power??6000},
    uGlitterWrap:{value:look.glitterWrap&&look.glitter?Math.max(1,Math.round(spectrum.tile/look.glitter.size)):0}},
   vertexShader:/* glsl */`
@@ -78,7 +82,7 @@ export function waterMaterial(spectrum:Spectrum,time:{value:number},look:WaterLo
   fragmentShader:/* glsl */`
    ${WAVE_GLSL}
    #define TILE_SIZE ${spectrum.tile.toFixed(4)}
-   uniform sampler2D uMirror,uRefr,uRefrDepth;uniform mat4 uMirrorMatrix,uProjInv;
+   uniform sampler2D uMirror,uRefr,uRefrDepth;uniform samplerCube uEnv;uniform float uEnvMix;uniform mat4 uMirrorMatrix,uProjInv;
    uniform vec3 uSunDir,uSunColor,uAbsorb,uScatter,uReflectTint;
    uniform float uRefrStrength,uMirrorDistort,uGlint,uGlintPow,uSheen,uSheenPow,uGlintSpread,uSlopeScale,uFresnelFloor,uGlitterPow,uReflectivity;uniform vec4 uGlitter;uniform float uGlitterWrap;
    vec3 hash3(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yxx)*q.zyx);}
@@ -92,7 +96,9 @@ export function waterMaterial(spectrum:Spectrum,time:{value:number},look:WaterLo
     float ct=clamp(dot(n,v),0.,1.);
     float F=clamp(.02+.98*pow(1.-ct,5.)*uReflectivity+uFresnelFloor,0.,1.);
     vec4 mc=uMirrorMatrix*vec4(vWorld,1.);
-    vec3 refl=texture2D(uMirror,mc.xy/mc.w+n.xz*uMirrorDistort).rgb*uReflectTint;
+    vec3 refl=texture2D(uMirror,mc.xy/mc.w+n.xz*uMirrorDistort).rgb;
+    if(uEnvMix>0.){vec3 rr=reflect(-v,n);rr.y=abs(rr.y);refl=mix(refl,textureCube(uEnv,rr).rgb,uEnvMix);}
+    refl*=uReflectTint;
     vec2 suv=vClip.xy/vClip.w*.5+.5;
     vec3 wv=(viewMatrix*vec4(vWorld,1.)).xyz;
     float d0=length(viewAt(suv)-wv);

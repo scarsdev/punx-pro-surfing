@@ -3,9 +3,9 @@ import type {SceneBuilder} from '../kit';
 /** Every menu background loop, by the id its video is published under
  * (public/assets/menu-loops/<id>.mp4). */
 export const MENU_LOOP_SCENES={
- 'pool-surface':ctx=>import('./pool-surface').then(m=>m.poolSurface(ctx,'aqua')),
- 'deep-surface':ctx=>import('./pool-surface').then(m=>m.poolSurface(ctx,'cobalt')),
- 'sand-caustics':ctx=>import('./pool-surface').then(m=>m.poolSurface(ctx,'sand')),
+ 'pool-surface':ctx=>import('./top-water').then(m=>m.topWater(ctx,'aqua')),
+ 'deep-surface':ctx=>import('./top-water').then(m=>m.topWater(ctx,'deep')),
+ 'sand-caustics':ctx=>import('./sand-floor').then(m=>m.sandFloor(ctx)),
  'lazy-river':ctx=>import('./lazy-river').then(m=>m.lazyRiver(ctx,'classic')),
  'rainbow-river':ctx=>import('./lazy-river').then(m=>m.lazyRiver(ctx,'rainbow')),
  'arch-steps':ctx=>import('./arch-steps').then(m=>m.archSteps(ctx)),

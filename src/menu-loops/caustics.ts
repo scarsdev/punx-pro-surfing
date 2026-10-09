@@ -10,33 +10,40 @@ import {WAVE_GLSL,spectrumUniforms,type Spectrum} from './waves';
  * water; `causticFloorUv` shifts it for the sun angle and depth.
  */
 export type Caustics={
- texture:T.Texture;tile:number;depth:number;
+ texture:T.Texture;
+ /** World size (m) the texture spans, and its world-space corner (0,0 when tiled). */
+ tile:number;origin:T.Vector2;depth:number;
  /** Refracted sun direction under the water (pointing down). */
  sunRefracted:T.Vector3;
  render(renderer:T.WebGLRenderer):void;
 };
 
-export function createCaustics(spectrum:Spectrum,time:{value:number},opts:{depth:number;sunDir:T.Vector3;size?:number;grid?:number;ior?:number;dispersion?:number;maxGain?:number}):Caustics{
- const size=opts.size??1024,grid=opts.grid??400,ior=opts.ior??1.333,disp=opts.dispersion??.012;
- const rt=new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType,depthBuffer:false,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
+export function createCaustics(spectrum:Spectrum,time:{value:number},opts:{depth:number;sunDir:T.Vector3;size?:number;grid?:number;ior?:number;dispersion?:number;maxGain?:number;
+ /** Instead of tiling the ripple tile, cover only this world window (corner x,z and size, m):
+  * for continuous (unsnapped) spectra, and for finer filaments over just what the camera sees. */
+ window?:{x:number;z:number;size:number;margin?:number}}):Caustics{
+ const size=opts.size??1024,grid=opts.grid??400,ior=opts.ior??1.333,disp=opts.dispersion??.012,win=opts.window;
+ const wrap=win?T.ClampToEdgeWrapping:T.RepeatWrapping;
+ const outOrigin=new T.Vector2(win?.x??0,win?.z??0),outSize=win?.size??spectrum.tile,margin=win?(win.margin??.6):0;
+ const rt=new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType,depthBuffer:false,wrapS:wrap,wrapT:wrap,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
  const geometry=new T.PlaneGeometry(1,1,grid,grid).translate(.5,.5,0);
  const sunIn=opts.sunDir.clone().normalize().negate();
  const sunRefracted=refract(sunIn,new T.Vector3(0,1,0),1/ior);
  const material=new T.ShaderMaterial({
-  uniforms:{...spectrumUniforms(spectrum,time),uTile:{value:spectrum.tile},uDepth:{value:opts.depth},uIor:{value:ior},uSunIn:{value:sunIn},uOffset:{value:new T.Vector2()},uChannel:{value:new T.Vector3(1,1,1)},uMaxGain:{value:opts.maxGain??24}},
+  uniforms:{...spectrumUniforms(spectrum,time),uMeshOrigin:{value:outOrigin.clone().subScalar(margin)},uMeshSpan:{value:outSize+2*margin},uOutOrigin:{value:outOrigin},uOutSize:{value:outSize},uDepth:{value:opts.depth},uIor:{value:ior},uSunIn:{value:sunIn},uOffset:{value:new T.Vector2()},uChannel:{value:new T.Vector3(1,1,1)},uMaxGain:{value:opts.maxGain??24}},
   vertexShader:/* glsl */`
    ${WAVE_GLSL}
-   uniform float uTile,uDepth,uIor;uniform vec3 uSunIn;uniform vec2 uOffset;
+   uniform float uMeshSpan,uOutSize,uDepth,uIor;uniform vec3 uSunIn;uniform vec2 uOffset,uMeshOrigin,uOutOrigin;
    varying vec2 vOld;varying vec2 vNew;
    void main(){
-    vec2 p=position.xy*uTile;
+    vec2 p=uMeshOrigin+position.xy*uMeshSpan;
     vec3 hg=waveHG(p,1e-5);
     vec3 n=normalize(vec3(-hg.y,1.,-hg.z));
     vec3 r=refract(uSunIn,n,1./uIor);
     vec3 r0=refract(uSunIn,vec3(0.,1.,0.),1./uIor);
     vec2 hit=p+r.xz*((uDepth+hg.x)/max(-r.y,.05))-r0.xz*(uDepth/max(-r0.y,.05));
     vOld=p;vNew=hit;
-    gl_Position=vec4((hit/uTile+uOffset)*2.-1.,0.,1.);
+    gl_Position=vec4(((hit-uOutOrigin)/uOutSize+uOffset)*2.-1.,0.,1.);
    }`,
   fragmentShader:/* glsl */`
    uniform vec3 uChannel;uniform float uMaxGain;
@@ -51,13 +58,14 @@ export function createCaustics(spectrum:Spectrum,time:{value:number},opts:{depth
  const mesh=new T.Mesh(geometry,material);mesh.frustumCulled=false;
  const scene=new T.Scene();scene.add(mesh);const camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
  const channels:[T.Vector3,number][]=disp>0?[[new T.Vector3(1,0,0),ior-disp],[new T.Vector3(0,1,0),ior],[new T.Vector3(0,0,1),ior+disp]]:[[new T.Vector3(1,1,1),ior]];
- return {texture:rt.texture,tile:spectrum.tile,depth:opts.depth,sunRefracted,
+ const offsets=win?[[0,0]]:[-1,0,1].flatMap(x=>[-1,0,1].map(y=>[x,y]));
+ return {texture:rt.texture,tile:outSize,origin:outOrigin,depth:opts.depth,sunRefracted,
   render(renderer){
    const prevAuto=renderer.autoClear,prevTarget=renderer.getRenderTarget();
    renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear();renderer.autoClear=false;
    for(const [channel,eta] of channels){
     material.uniforms.uChannel.value.copy(channel);material.uniforms.uIor.value=eta;
-    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++){material.uniforms.uOffset.value.set(x,y);renderer.render(scene,camera);}
+    for(const [x,y] of offsets){material.uniforms.uOffset.value.set(x,y);renderer.render(scene,camera);}
    }
    renderer.autoClear=prevAuto;renderer.setRenderTarget(prevTarget);
   }};
@@ -72,15 +80,15 @@ function refract(i:T.Vector3,n:T.Vector3,eta:number){
  * line, and (optionally) the shimmer of light bounced off the water onto
  * surfaces just above it. */
 export function causticUniforms(c:Caustics,waterY:number,o:{absorb?:T.Vector3;reflect?:number;blur?:number}={}){
- return {uCaustics:{value:c.texture},uCausticTile:{value:c.tile},uCausticDepth:{value:c.depth},uSunRefr:{value:c.sunRefracted},uWaterY:{value:waterY},
+ return {uCaustics:{value:c.texture},uCausticTile:{value:c.tile},uCausticOrigin:{value:c.origin},uCausticDepth:{value:c.depth},uSunRefr:{value:c.sunRefracted},uWaterY:{value:waterY},
   uWaterAbsorb:{value:o.absorb??new T.Vector3(.45,.09,.06)},uCausticReflect:{value:o.reflect??0},uCausticBlur:{value:o.blur??1.4}};
 }
 export const CAUSTIC_PARS=/* glsl */`
-uniform sampler2D uCaustics;uniform float uCausticTile,uCausticDepth,uWaterY,uCausticReflect,uCausticBlur;uniform vec3 uSunRefr,uWaterAbsorb;
+uniform sampler2D uCaustics;uniform float uCausticTile,uCausticDepth,uWaterY,uCausticReflect,uCausticBlur;uniform vec3 uSunRefr,uWaterAbsorb;uniform vec2 uCausticOrigin;
 varying vec3 vMLWorld;
 vec3 causticAt(vec3 wp){
  float below=uWaterY-wp.y;
- vec2 uv=(wp.xz-uSunRefr.xz*(below/max(-uSunRefr.y,.2)))/uCausticTile;
+ vec2 uv=(wp.xz-uSunRefr.xz*(below/max(-uSunRefr.y,.2))-uCausticOrigin)/uCausticTile;
  float lod=log2(1.+abs(below-uCausticDepth)*uCausticBlur*6.);
  return textureLod(uCaustics,uv,lod).rgb;
 }
