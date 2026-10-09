@@ -146,8 +146,12 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
   // (Past its backdoor ledge's long barrel, 40% of the ride (line-sections.ts). Full height: the bay's wall stands
   // all the way across (wave.ts BAY_WALL), so its whitewater is huge.)
   {from:.4,label:'Blowout · the barrel explodes and dissipates into foam',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},
-  {from:.5,label:'It reforms · the foam fades over the deep water',shape:P(.85,.8,.45,.55,.45,.1,.2,0)},
-  {from:.6,label:'Shorebreak · one last hurrah: launch a mega trick or pull into the closeout tube',shape:P(1.3,1.45,1,1,1.9,1,1,.85),cue:'air',airs:[.4],shorebreak:true,heavy:1.3},
+  {from:.46,label:'It reforms · the foam fades over the deep water',shape:P(.85,.8,.45,.55,.45,.1,.2,0)},
+  // The Super Wedge (super-wedge.ts; user, Oct 2026: "huge wedging trick launch section"): it jacks up as big as
+  // the mega barrel (taller made it "crazyville", user), a speed pad on its face before its launch ramp; the air off it flies past the Rock. Then it
+  // climaxes in the closeout onto the sand (break-profile.ts closeoutSections, from ~46 m before the land end at
+  // ~334 m, so the ramp sits at ~276 m, ~.61 of the ride).
+  {from:.53,label:'SUPER WEDGE · hit the speed pad and launch past the Rock, or pull into the closeout tube',shape:P(1.15,1.6,1,1,1.1,.55,.9,.3),grow:P(1.25,1.75,1,1,1.6,.85,1,.55),cue:'air',airs:[.18],shorebreak:true,heavy:1.3},
  ]},
  // Macaronis (user, Oct 2026: it felt like "the same long boring section over and over"; give it
  // "wedges, double up sections, slow sections, faster hollow sections, some waves are perfect, some

@@ -30,6 +30,9 @@ export const SECTION_CALLS={
 export type SectionCall=keyof typeof SECTION_CALLS;
 export const SECTION_CALL_CATEGORY='Commentator · wave sections';
 export const sectionCallEvent=(kind:SectionCall)=>'section-call:'+kind.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
+/** Waimea's Super Wedge (super-wedge.ts): the call as the surfer rides over its speed pad. */
+export const SUPER_WEDGE_CALL:AudioEvent={id:'section-call:super-wedge',name:'Super Wedge · call',category:SECTION_CALL_CATEGORY,
+ note:'The commentator shouts "Super Wedge!" the moment the surfer rides over the speed pad on Waimea\'s shorebreak wedge (the glowing chevrons on the face): their next air fires them across the bay past the Rock. Record a short, hyped call. Silent until assigned.'};
 export const SECTION_CALL_EVENTS:AudioEvent[]=(Object.keys(SECTION_CALLS) as SectionCall[]).map(kind=>({
  id:sectionCallEvent(kind),name:`${SECTION_CALLS[kind].name} · call`,category:SECTION_CALL_CATEGORY,
  note:`The commentator names ${SECTION_CALLS[kind].what} forming ahead: once, about 3 s before the surfer reaches it, so they can set their line. Record a short call. Silent until assigned.`,

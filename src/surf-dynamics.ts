@@ -19,6 +19,7 @@ import {createSurfDrive,stepSurfDrive,type SurfDrive} from './surf-drive';
 import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
 import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
+import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -34,7 +35,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -356,6 +357,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   &&rail>REO_RAIL&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
+ // Over the Super Wedge's speed pad: a burst of speed (super-wedge.ts).
+ if(stepSuperWedge(m,s,dt)||m.superWedge&&m.age-m.superWedge.at<.4)m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
  // Collision is mandatory even with no stall/hand-drag control packet.
  if(barrelControl)stepBarrel(m.barrel,m,dt,time,s);
  else checkBarrelLipCollision(m.barrel,m,dt,time,s);

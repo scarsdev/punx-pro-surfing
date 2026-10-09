@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
+import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,setBreakLandEnd,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
@@ -45,24 +45,28 @@ test('rolling whitewater spills foam down the face ahead of the break, where a b
  // The wave's peel time when the break is `lead` metres behind x (foamColumn's clock).
  const when=(x:number,lead:number)=>{let lo=0,hi=400;for(let i=0;i<60;i++){const t=(lo+hi)/2;if(peelPosition(waveLifecycle(t,s).peelTime,s)<x-lead)lo=t;else hi=t;}return waveLifecycle((lo+hi)/2,s).peelTime;};
  // After Waimea's mega barrel it rolls out into whitewater: foam on the face ahead of the break.
- const white=breakPosition(p,.45),tube=breakPosition(p,.15);
+ const white=breakPosition(p,.43),tube=breakPosition(p,.15);
  assert.ok(surfaceFoamAt(foamColumn(white,when(white,20),s),.22)>.6,'the face is foam');
  assert.ok(surfaceFoamAt(foamColumn(tube,when(tube,20),s),.22)<.2,'the barrel stretch ahead of the break is clean water');
  assert.ok(localWaveSettings(s,white).hollow<.05&&localWaveSettings(s,tube).hollow>.9);
 });
 
-test('Waimea: the huge drop into a mega barrel for the first 40%, foam, it reforms, then a thick-lipped shorebreak wedge that dumps on the sand',()=>{
+test('Waimea: the huge drop into a mega barrel for the first 40%, foam, it reforms, then the Super Wedge that dumps on the sand',()=>{
  for(const variant of [0,3,9]){
   const p=createBreakProfile('waimea',1);setBreakVariant(p,variant);const s={...ridingDefaults,profile:p};
-  const mega=sampleBreak(p,.15),late=sampleBreak(p,.34),white=sampleBreak(p,.45),fat=sampleBreak(p,.55),shore=sampleBreak(p,.68);
+  const mega=sampleBreak(p,.15),late=sampleBreak(p,.34),white=sampleBreak(p,.43),fat=sampleBreak(p,.495),wedge=sampleBreak(p,.58);
   assert.ok(mega.hollow>.95&&mega.height>1.3&&late.hollow>.95,'the huge drop into a mega barrel, still barrelling at a third of the ride');
-  assert.ok((white.whitewater??0)>.9&&white.hollow<.05,'then it dissipates into foam');
+  assert.ok((white.whitewater??0)>.7&&white.hollow<.05,'then it dissipates into foam');
   assert.ok(!((fat.whitewater??0)>.15)&&fat.hollow<.3&&fat.height<mega.height*.7,'then it reforms: the foam gone, the wave backed off');
-  assert.ok((shore.shorebreak??0)>.9&&shore.hollow>.95,'then the shorebreak wedge');
-  assert.ok(localWaveSettings(s,breakPosition(p,.68)).thickness>localWaveSettings(s,breakPosition(p,.15)).thickness*1.1,'with a thicker lip than even the mega barrel (its backdoor ledge thickens that one too)');
+  assert.ok((wedge.shorebreak??0)>.9&&wedge.height>mega.height*.98,'then the Super Wedge jacks up as big as the mega barrel');
+  assert.ok(localWaveSettings(s,breakPosition(p,.58)).thickness>localWaveSettings(s,breakPosition(p,.15)).thickness,'with a thicker lip than even the mega barrel (its backdoor ledge thickens that one too)');
+  const air=breakOpportunities(p).at(-1)!;assert.equal(air.kind,'air','its launch ramp');
   const [dump]=closeoutSections(p);assert.ok(dump&&Math.abs((1-dump.start)*416-SHOREBREAK.dump)<1e-6,'it dumps on the sand at the end');
   assert.ok((sampleBreak(p,.99).closeout??0)>.99);
-  setBreakVariant(p,0);
+  // Where the real coast ends the ride (~334 m in the game), the ramp still comes before the wedge closes out.
+  setBreakLandEnd(p,.755);const [shut]=closeoutSections(p);
+  assert.ok(breakPosition(p,air.progress)+air.radius<breakPosition(p,shut.start)-shut.ease!,'the launch ramp stands before the closeout');
+  setBreakLandEnd(p,undefined);setBreakVariant(p,0);
  }
 });
 

@@ -146,8 +146,10 @@ import {createSoftParticles} from './soft-particles';
 import {createSurferLab,type SurferVisual} from './surfer-lab';
 import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
 import {startDynamicRide,stepDynamicRide,isDynamic,dynamicDemoInput} from './surf-dynamics';
-import {isAirborne,tryAerialLaunch} from './surf-aerial';
+import {isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
 import {superAirAirtimeScale} from './surf-super-air';
+import {superWedgePad,superWedgeLanding,SUPER_WEDGE} from './super-wedge';
+import {createSuperWedgeHud} from './super-wedge-hud';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirApproachCue,superAirOpportunity} from './surf-super-air-approach';
 import {createSectionCaller} from './section-callouts';
@@ -277,6 +279,8 @@ const superAirApproachCue=createSuperAirApproachCue();
 const sectionCaller=createSectionCaller();
 const rideFinish=createRideFinish();
 const waveCloseout=createWaveCloseout();
+// After a Super Wedge splashdown the runout glides on across the flat water past the Rock (super-wedge.ts): its direction and speed.
+let closeoutGlide:{dir:THREE.Vector3;speed:number}|undefined;
 const closeoutStart=new THREE.Vector3(),closeoutPosition=new THREE.Vector3(),closeoutCamera=new THREE.Vector3(),closeoutTarget=new THREE.Vector3(),closeoutDelta=new THREE.Vector3(),closeoutSurfaceOffset=new THREE.Vector3();
 let closeoutHeading=0,closeoutSpeed=0,closeoutU=.18,swappingCloseout=false,nextWavePaddleLead=0,inspectCloseoutAt=0,inspectNextEntry=false;
 const previousWaveHud=createPreviousWaveHud({announce:score=>{void finishHud.audio.playWaveScore(score);},silence:()=>finishHud.audio.stopWaveScore()});
@@ -609,7 +613,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad:superWedgePadUniform,superWedgeFx,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
@@ -1189,6 +1193,7 @@ boostHud.innerHTML='<small>V3 / ARCADE</small><strong id="boost-label">Boost rea
 const boostEdges=document.createElement('div');boostEdges.id='boost-edges';boostEdges.setAttribute('aria-hidden','true');
 document.body.append(boostEdges,boostHud);
 const finishAirCue=document.createElement('div');finishAirCue.id='teahupoo-finish-cue';finishAirCue.hidden=true;finishAirCue.setAttribute('role','status');finishAirCue.innerHTML='<small>TEAHUPOʻO · FINAL LAUNCH</small><strong>PERFECT OR WIPEOUT</strong><span>One super air · release your trick on PERFECT</span>';document.body.append(finishAirCue);
+const superWedgeHud=createSuperWedgeHud();
 const superAirHint=document.createElement('div');superAirHint.id='super-air-hint';superAirHint.hidden=true;superAirHint.innerHTML='<small>SUPER AIR AHEAD</small><strong></strong><span></span>';document.body.append(superAirHint);
 const aerialHud=document.createElement('div');aerialHud.id='aerial-hud';aerialHud.hidden=true;
 const barrelHud=document.createElement('div');barrelHud.id='barrel-hud';barrelHud.hidden=true;
@@ -1446,7 +1451,7 @@ function updateBoostFeedback(dt:number){
  finishAirCue.hidden=!surferLab.enabled||rideFinish.active||waveCloseout.active||!!surfMotion?.reason||!finishApproach||air?.phase==='wipeout'||!!air?.finishAirLanded;
  finishAirCue.dataset.phase=air?.phase??'grounded';
  const showSpecialMeter=surferLab.enabled&&surferLab.visual==='authored'&&!surfMotion?.reason&&!surferLab.wipeout.active&&air?.phase!=='wipeout';
- const showCue=!!air&&(air.phase==='flight'||air.phase==='launch')&&(!!air.superAir||!!air.trick.id||!!air.trick.queuedTrick||!!air.trick.message);
+ const showCue=!!air&&(air.phase==='flight'||air.phase==='launch')&&(!!air.superAir||!!air.wedge||!!air.trick.id||!!air.trick.queuedTrick||!!air.trick.message);
  // The catch/sequence card owns this HUD area during a special. Barrel advice
  // is irrelevant in free flight and otherwise overlaps a longer linked name.
  if(showCue)barrelHud.hidden=true;
@@ -1476,7 +1481,7 @@ function updateBoostFeedback(dt:number){
   for(const id of ['aerial-cycle','aerial-time-left','aerial-sequence'])document.getElementById(id)!.textContent='';
  }
  if(air&&showAir){
-  document.getElementById('aerial-hud-phase')!.textContent=air.phase==='landing'?'BACK ON THE LIP':air.phase==='wipeout'?'WIPEOUT':air.landingAssist>.15?'MAGNETIC LIP CATCH':'ABOVE THE LIP';
+  document.getElementById('aerial-hud-phase')!.textContent=air.wedge&&air.phase!=='wipeout'?'SUPER WEDGE · OVER THE ROCK':air.phase==='landing'?'BACK ON THE LIP':air.phase==='wipeout'?'WIPEOUT':air.landingAssist>.15?'MAGNETIC LIP CATCH':'ABOVE THE LIP';
   document.getElementById('aerial-hud-trick')!.textContent=air.phase==='landing'?(air.grab.performed.map(grabLabel).join(' + ')||'Clean air'):air.grab.id&&air.grab.weight>.05?grabLabel(air.grab.id):air.phase==='launch'?'Launch':air.phase==='wipeout'?'Try again':'Airborne';
   document.getElementById('aerial-hud-hint')!.textContent=air.phase==='landing'?'Carry speed into your next turn':air.phase==='wipeout'?'Restart ride to retry':air.landingAssist>.15?'Hands open · board finding the lip':'○ grabs · □ flips · △ signatures · stick / D-pad';
   if(air.trick.id){
@@ -1498,6 +1503,7 @@ function updateBoostFeedback(dt:number){
   track.setAttribute('aria-valuetext',showCue?cue.label:air.phase==='landing'?'Landed — next special available on your next air':'Ready — hold Square or Triangle and a direction');
   track.dataset.kind=air.trick.retryReset?'recatch':isExtensionAir(air.trick.id)?'extension':'rotation';
   if(air.superAir&&!air.trick.id)cue.label=padSteering?'TAP □ / △ + DIRECTION · LINK UP TO 4 TRICKS':'TAP 1–8 / ALT+1–8 · LINK UP TO 4 TRICKS';
+  if(air.wedge&&!air.trick.id)cue.label=padSteering?'SUPER WEDGE · TAP □ / △ + DIRECTION · LINK YOUR TRICKS':'SUPER WEDGE · TAP 1–8 / ALT+1–8 · LINK YOUR TRICKS';
   document.getElementById('aerial-catch-cue')!.textContent=showCue?cue.label:air.phase==='landing'?'Ride out to bank · next air, next special':'Hold □ / △ + direction · release to catch';
   document.getElementById('aerial-sequence')!.textContent=air.moves.length?air.moves.map(airMoveLabel).join(' + '):'';
   const resetMeter=air.trick.phase==='retry'||air.trick.phase==='failed'&&!!air.trick.retryReset;
@@ -1791,6 +1797,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
   Object.assign(m,{u:.222,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devCutback=true;return true;},
+ /** Ride the Super Wedge (dev): onto its speed pad as the wave reaches it, then up and off the lip (super-wedge.ts). */
+ superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
+ /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */
+ superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
  setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
  reo(push=0,triangle=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
@@ -1799,6 +1809,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
 };
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
+let devSuperWedge:'wait'|'climb'|undefined;
 const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
@@ -1887,6 +1898,22 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    startFloaterMove(m);devFloater=false;}
  }
  devFloaterHold=devFloater?devFloaterHold:Math.max(0,devFloaterHold-dt);
+ // Dev (__breakwaterDev.superWedge): onto the Super Wedge's speed pad 14 m ahead of the curl, then up the face and off the lip.
+ let devWedgeHeld=false;
+ if(devSuperWedge&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
+  const pad=superWedgePad(s);
+  if(!pad)devSuperWedge=undefined;
+  else if(devSuperWedge==='wait'){
+   // (Held on the open face well ahead of the curl until then, so nothing on the way wipes the rider out.)
+   const peel=peelPosition(waveLifecycle(t,s).peelTime,s),h=.35,v=13,arrived=peel>=pad.x0+1-14;
+   Object.assign(m,{x:arrived?pad.x0+1:peel+80,u:arrived?.2:.12,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});
+   // (Held below the pad's band: passing over it on the way would spend it.)
+   if(arrived){devSuperWedge='climb';m.superWedge=undefined;}
+  }
+  if(devSuperWedge==='climb'){
+   if(m.aerial.phase!=='grounded')devSuperWedge=undefined;else{rail=m.heading<1?.8:0;devWedgeHeld=m.u<.234;}
+  }
+ }
  if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
   // Flicked about where the player does (their recorded snaps start ~u .23, the clip's at ~.78 of the face).
   if(!devReo.started){rail=m.u>=.233?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
@@ -1967,11 +1994,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'?true:airCarryAssist,catchMode:careerSession?.stage==='local'?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'?true:airCarryAssist,catchMode:careerSession?.stage==='local'?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible});
   if(!carvingTest&&!superAirDemo)hiddenPath.after(m,t+dt,settings,secretDemo||(padSteering?padInput.foreAft<-.35:rideKeys.has('KeyW')||rideKeys.has('ArrowUp')));
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
+  // Waimea's Super Wedge (super-wedge.ts): the call and the banner as its speed pad is ridden over.
+  if(m.superWedge&&!m.superWedge.called){m.superWedge.called=true;actionAudio.superWedge();superWedgeHud.show('pad');}
  }else stepBaseline(m,rail,dt,t,s,crouch);
  const scored=[...sectionScores,...(hiddenPath.cinematic||isDynamic(m)&&m.aerial.transfer==='return'?[]:surfScoring.step(m,dt,hiddenPath.bonus,{stalled:flow&&isDynamic(m)&&m.barrel.stall>.1,squareHeld:squarePower>.35,intensity:Math.max(Math.abs(rail),squarePower,crouch),
    // In a double-up's barrel, got into through the back door (break-pacing.ts): a backdoor barrel.
@@ -2105,6 +2134,9 @@ function beginWaveCloseout(wipedOut=false){
  closeoutCamera.copy(camera.position);closeoutTarget.copy(orbit.target);
  closeoutHeading=new THREE.Euler().setFromQuaternion(surferLab.boardOrientation,'YXZ').y;
  closeoutSpeed=Math.min(12,Math.max(3,surfMotion.speed));closeoutU=surfMotion.u;
+ const splash=isDynamic(surfMotion)&&surfMotion.superWedge?.landed?surfMotion.aerial.velocity:undefined;
+ // (Carving out to sea: past the Rock the beach is close and runs across the line of flight.)
+ closeoutGlide=splash?{dir:new THREE.Vector3(splash[0],0,splash[2]).normalize().add(new THREE.Vector3(0,0,-SUPER_WEDGE.glideOut)).normalize(),speed:Math.min(10,Math.hypot(splash[0],splash[2]))}:undefined;
  closeoutSurfaceOffset.copy(closeoutStart).sub(new THREE.Vector3().fromArray(sampleTravellingWave(closeoutStart.x,closeoutU,time,settings)));
  clearRideKeys();surferLab.resetAnimation();waveCloseout.start();
  // Hold any finishing commentary through runout and the cut, then resume on the next wave.
@@ -2545,11 +2577,14 @@ function updateSurfer(){
   const age=waveCloseout.age;
   // Follow the leading edge of the actual travelling wave; its existing broken
   // face and particle emitter remain intact behind the board.
-  closeoutPosition.fromArray(sampleCloseoutRide(closeoutStart.x,closeoutU,closeoutSpeed,age,time,settings));
-  closeoutPosition.addScaledVector(closeoutSurfaceOffset,1-ease(age/2.2));
+  if(closeoutGlide)closeoutPosition.copy(closeoutStart).addScaledVector(closeoutGlide.dir,closeoutGlide.speed*SUPER_WEDGE.glide*(1-Math.exp(-age/SUPER_WEDGE.glide)));
+  else{
+   closeoutPosition.fromArray(sampleCloseoutRide(closeoutStart.x,closeoutU,closeoutSpeed,age,time,settings));
+   closeoutPosition.addScaledVector(closeoutSurfaceOffset,1-ease(age/2.2));
+  }
   const targetHeading=-Math.PI/2+.12;
   const turn=Math.atan2(Math.sin(targetHeading-closeoutHeading),Math.cos(targetHeading-closeoutHeading));
-  surferLab.finishPose(closeoutPosition,closeoutHeading+turn*ease(age/2.2),.25*ease((age-1.8)/3));
+  surferLab.finishPose(closeoutPosition,closeoutHeading+(closeoutGlide?0:turn*ease(age/2.2)),.25*ease((age-1.8)/3));
   takeoffHud.hidden=true;barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;
   return;
  }
@@ -2614,6 +2649,20 @@ function bigAirDrama(){
  return a&&isAirMovePhase(a.phase)&&!a.transfer&&(!!a.superAir||a.launchVy>=NORMAL_AIR_SLIPSTREAM_LAUNCH)?a:undefined;
 }
 const cameraLift=createCameraLift();
+// A Super Wedge flight's camera (super-wedge.ts): it trails the rider across the bay from the seaward side, so the
+// Rock and the beach pass beyond them, looking on ahead down the flight.
+let wedgeCameraLive=false;const wedgeCamera={position:new THREE.Vector3(),target:new THREE.Vector3(),want:new THREE.Vector3(),look:new THREE.Vector3()};
+function superWedgeCamera(a:AerialState,dt:number){
+ const w=a.wedge!,dx=(w.to[0]-w.from[0])*handedness,dz=w.to[2]-w.from[2],l=Math.hypot(dx,dz)||1,fx=dx/l,fz=dz/l;
+ const sx=fx>0?fz:-fz,sz=fx>0?-fx:fx; // across the flight, out to sea (smaller z)
+ const rx=a.position[0]*handedness,ry=a.position[1],rz=a.position[2];
+ // Eased as offsets from the rider, so at 50 m/s the camera keeps up instead of falling behind.
+ wedgeCamera.want.set(-fx*13+sx*6,3,-fz*13+sz*6);wedgeCamera.look.set(fx*24,-3,fz*24);
+ if(!wedgeCameraLive){wedgeCamera.position.set(camera.position.x-rx,camera.position.y-ry,camera.position.z-rz);wedgeCamera.target.set(orbit.target.x-rx,orbit.target.y-ry,orbit.target.z-rz);wedgeCameraLive=true;}
+ wedgeCamera.position.lerp(wedgeCamera.want,1-Math.exp(-dt/.35));wedgeCamera.target.lerp(wedgeCamera.look,1-Math.exp(-dt/.25));
+ camera.clearViewOffset();camera.position.set(rx,ry,rz).add(wedgeCamera.position);orbit.target.set(rx,ry,rz).add(wedgeCamera.target);camera.up.set(0,1,0);camera.lookAt(orbit.target);
+ cameraReadout.textContent='Super Wedge · over the Rock';
+}
 function updateSurfCamera(dt:number,snap=false){
  beachLensBlur=0;
  // POV tilts the camera's up vector and shifts its lens; every other view starts level and centred.
@@ -2623,9 +2672,12 @@ function updateSurfCamera(dt:number,snap=false){
   closeoutDelta.copy(closeoutPosition).sub(closeoutStart);closeoutDelta.x*=handedness;
   camera.position.copy(closeoutCamera).add(closeoutDelta);
   orbit.target.copy(closeoutTarget).add(closeoutDelta);
-  camera.lookAt(orbit.target);cameraReadout.textContent='Whitewater · ride in';return;
+  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
+ const wedgeAir=surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded'?surfMotion.aerial:undefined;
+ if(wedgeAir&&!isPovCamera(cameraControl.value)&&!devFreeCam){superWedgeCamera(wedgeAir,dt);return;}
+ wedgeCameraLive=false;
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
@@ -2968,6 +3020,11 @@ function updateWave(updateRider=true,cullOffscreen=false){
    const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
    v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
  }
+ {// Waimea's Super Wedge speed pad on the face (super-wedge.ts), until ridden over.
+  const pad=superWedgePad(settings),hit=surfMotion&&isDynamic(surfMotion)?surfMotion.superWedge:undefined;
+  if(pad)superWedgePadUniform.value.set(pad.x0,pad.x1,pad.u0,pad.u1);
+  superWedgeFx.value.set(pad&&surfMotion?1:0,hit&&surfMotion?Math.max(0,surfMotion.age-hit.at):-1);
+ }
  const pocket=peelPosition(state.peelTime,settings),local=localWaveSettings(settings,pocket);
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));
@@ -3302,15 +3359,19 @@ function frame(now:number){
    // Ridden in until the wave dies on the sand under them (wave.ts waveLandfall): it throws
    // the rider up onto the dry sand, like the real thing.
    const landX=settings.profile&&!settings.secret&&breakRideEnd(settings.profile)<1?breakPosition(settings.profile,breakRideEnd(settings.profile)):Infinity;
-   if(isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5)surfMotion.reason=SAND_SLAM_REASON;
-   let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+   // A Super Wedge flight (super-wedge.ts) is across the bay, clear of the wave dumping on the sand behind it;
+   // its clean splashdown past the Rock ends the wave.
+   const wedgeFlight=isDynamic(surfMotion)&&!!surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded',wedgeLanded=wedgeFlight&&isDynamic(surfMotion)&&!!surfMotion.superWedge?.landed;
+   if(wedgeLanded)superWedgeHud.show('landed');
+   if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5)surfMotion.reason=SAND_SLAM_REASON;
+   let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
    if(closeout==='swallowed'&&isDynamic(surfMotion))surfMotion.reason='Closed out — the wave shut down with you in the tube.';
    // The shorebreak dumping by the beach slams the rider and throws them up the sand,
    // rather than letting them ride the whitewater in across it.
    if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   const waveEnded=wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){
@@ -3333,7 +3394,7 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
+ updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
  if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
  if((!povActive||flyAround.active)&&camera.near!==.1){camera.near=.1;camera.updateProjectionMatrix();}
  // Candid, non-perfect framing on every camera (off with reduced motion).
@@ -3454,8 +3515,9 @@ function frame(now:number){
   const riderLive=!!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic;
   // Blur the rider through flips, and a touch through other airs and lip moves; the lens pass and its depth sit inside it.
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
-  clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
-   (()=>{const a=bigAirDrama();return a&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture);
+  clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
+   // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
+   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture);
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
    moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),

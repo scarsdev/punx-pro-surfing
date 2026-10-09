@@ -16,6 +16,7 @@ import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
 import {bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode} from './surf-air-tricks';
 import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-trick-transform';
+import {superWedgeArmed,superWedgeFlight,sampleSuperWedgeFlight,SUPER_WEDGE,type SuperWedgeFlight} from './super-wedge';
 
 type Vec=[number,number,number];type Quat=[number,number,number,number];
 export interface AerialState {
@@ -24,6 +25,8 @@ export interface AerialState {
  /** Cross-wave flights query the receiving face instead of the original lip. */
  transfer?:'hidden'|'return';
  mermaidGrace?:boolean;
+ /** A Super Wedge flight across the bay past the Rock (super-wedge.ts); it owns the trajectory and the splashdown. */
+ wedge?:SuperWedgeFlight;
  returnArc?:{points:[Vec,Vec,Vec,Vec];duration:number;catch?:{start:number;points:[Vec,Vec,Vec,Vec]}};
  transferDrift?:{points:[number,number,number,number];duration:number;startTime:number};
  phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
@@ -148,7 +151,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.
  if(heldLaunch)a.releaseCharge=a.superAirReady?launchCharge:0;
- a.superAir=a.superAirReady?(heldReward??superAirAtLaunch({x:m.x,u:m.u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.releaseCharge,releaseAge:.18-a.releaseBuffer},time,s,a.spentSuperWedges)??flowSuperAirReward(s)):null;
+ // Off the Super Wedge's speed pad the air is its own flight past the Rock (below): the Flowmeter keeps its Super Air.
+ const wedgeArmed=superWedgeArmed(m);
+ a.superAir=a.superAirReady&&!wedgeArmed?(heldReward??superAirAtLaunch({x:m.x,u:m.u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.releaseCharge,releaseAge:.18-a.releaseBuffer},time,s,a.spentSuperWedges)??flowSuperAirReward(s)):null;
  if(a.superAir){a.superAir.waveOrdinal=a.nextSuperAir;a.superAir.multiplier=superAirPointMultiplier(a.nextSuperAir);a.superAirReady=false;a.spentSuperWedges.push(a.superAir.wedge);}
  a.perfectLandingRequired=a.trick.catchMode==='manual'&&teahupooAirSection(s.profile,m.x);
  const baseLift=heldLaunch&&!a.superAir?timedLift*Math.SQRT1_2:timedLift;
@@ -173,7 +178,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const up=new Vector3(0,1,0).applyQuaternion(rotation);
  const clearance=tilt? .04+.24*Math.sqrt(Math.max(0,1-c.normal.dot(up)**2)):.04;
  const nose=new Vector3(1,0,0).applyQuaternion(rotation);
- a.transfer=undefined;a.returnArc=undefined;a.transferDrift=undefined;a.grab=createAerialGrab();a.landingAssist=0;a.releaseBuffer=0;a.charge=0;a.phase='launch';a.time=0;a.flightTime=0;a.progress=0;a.armed=false;a.spin=0;a.yawRate=0;a.impact=0;a.failure='';
+ a.transfer=undefined;a.returnArc=undefined;a.transferDrift=undefined;a.wedge=undefined;a.grab=createAerialGrab();a.landingAssist=0;a.releaseBuffer=0;a.charge=0;a.phase='launch';a.time=0;a.flightTime=0;a.progress=0;a.armed=false;a.spin=0;a.yawRate=0;a.impact=0;a.failure='';
  a.scoringSpin=0;a.landingAngle=0;a.reverseLanding=false;a.tailFirst=false;a.catchOrientation=undefined;a.trick={...createAirTrick(a.trick.wasHeld,a.trick.catchMode),queuedTrick:a.trick.queuedTrick,inputGrace:a.trick.inputGrace};a.trick.multi=!!a.superAir;a.trickPivotOffset=undefined;a.moves=[];a.remainingTime=undefined;
  a.yaw=a.launchYaw=Math.atan2(-nose.z,nose.x);a.launchVy=velocity.y-carry.y;
  // Project the approach's turning rate onto world yaw. A face-heading change
@@ -189,6 +194,13 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  a.position=c.position.clone().addScaledVector(c.normal,clearance).toArray() as Vec;a.velocity=velocity.toArray() as Vec;
  a.lipOffsetZ=a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2];
  a.orientation=rotation.toArray() as Quat;a.launchOrientation=[...a.orientation];a.lastResult=a.superAir?(a.trick.catchMode==='auto'?`Super air · land to bank ×${a.superAir.multiplier}`:`Super air · ×${a.superAir.multiplier} pending clean ride-out`):heldLaunch?'Basic air · 50% height · time X release for full pop':'Lip launch';
+ // The Super Wedge: fired across the bay from this lip, over the Rock, to splash down beyond it.
+ const flight=wedgeArmed?superWedgeFlight(a.position,s):undefined;
+ if(flight&&m.superWedge){
+  a.wedge=flight;m.superWedge.launched=true;a.trick.multi=true;
+  const v:Vec=[0,0,0];sampleSuperWedgeFlight(flight,0,[0,0,0],v);a.velocity=v;a.launchVy=v[1];
+  a.lastResult='SUPER WEDGE · link your tricks, fly past the Rock';
+ }
  m.grab=0;m.power=0;m.slipTime=0;m.gripUsage=0;
  return true;
 }
@@ -200,6 +212,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  s=resolveSessionWaveSettings(s);
  const a=m.aerial;if(dt<=0||!Number.isFinite(dt))return isAirborne(a);
  if(requestedGrab===null)a.groundGrabBlocked=false;else if(a.phase!=='grounded')a.groundGrabBlocked=true;
+ if(a.wedge&&a.phase!=='grounded')return stepSuperWedgeFlight(m,steer,dt,s,requestedGrab,trickInput);
  if(a.phase==='grounded'){a.carry.active=false;if(a.trick.catchMode==='auto')bufferAirTrick(a.trick,trickInput,dt);else a.trick.wasHeld=!!trickInput?.held;return false;}
  if(a.phase==='landing'){resetAirWindup(a.windup);a.carry.active=false;stepAerialGrab(a.grab,null,false,dt);a.time+=dt;if(a.pierceLip)a.pierceTime=(a.pierceTime??0)+dt;const recoveryTime=a.pierceLip?.9:a.trick.catchMode==='auto'?.25:.75;if(a.time>=recoveryTime){a.phase='grounded';a.time=0;a.charge=0;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;}return false;}
  // Sustained lift extends the repeat arc by 30% instead of adding a stronger
@@ -390,5 +403,76 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  }
  if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+ return true;
+}
+
+/** A Super Wedge flight (super-wedge.ts): the trajectory is the flight's own, across the bay; tricks, grabs, spin
+ * and the catch work as in any air. It comes down on the flat water past the Rock: caught clean it glides on (the
+ * game ends the wave there, main.ts), mid-trick it is a wipeout. Returns true: it owns integration throughout. */
+function stepSuperWedgeFlight(m:DynamicRide,steer:number,dt:number,s:WaveSettings,requestedGrab:AerialGrabId|null,trickInput?:AirTrickInput){
+ const a=m.aerial,w=a.wedge!;
+ const glide=(drag:number)=>{
+  const v=V(a.velocity).multiplyScalar(Math.exp(-dt/drag));v.y=0;
+  const p=V(a.position).addScaledVector(v,dt);p.y=w.to[1];
+  a.position=p.toArray() as Vec;a.velocity=v.toArray() as Vec;a.time+=dt;m.age+=dt;m.x=p.x;m.speed=v.length();
+ };
+ if(w.splash){w.splash.age+=dt;glide(SUPER_WEDGE.glide);return true;}
+ if(a.phase==='wipeout'){glide(.35);stepAerialGrab(a.grab,null,false,dt);if(a.time>=.7)m.reason=a.failure;return true;}
+ const p:Vec=[0,0,0],v:Vec=[0,0,0],t=Math.min(w.duration,a.flightTime+dt);
+ sampleSuperWedgeFlight(w,t,p,v);
+ const velocity=V(v),next=V(p);
+ a.flightTime+=dt;a.time+=dt;m.age+=dt;m.distance+=Math.hypot(v[0],v[2])*dt;
+ m.x=next.x;m.speed=velocity.length();m.grab=0;m.power=0;m.gripUsage=0;m.lateralAcceleration=0;
+ a.height=Math.max(0,next.y-w.to[1]);a.remainingTime=Math.max(0,w.duration-a.flightTime);
+ const previousCatches=a.trick.completed?.length??0;
+ if(a.trick.catchMode==='manual'&&trickInput?.held&&!a.trick.wasHeld&&a.grab.weight>.05){
+  a.trick.wasHeld=true;a.trick.message='Release the grab before starting another special';
+ }else stepAirTrick(a.trick,trickInput,dt,a.flightTime,a.height,a.mermaidGrace,a.remainingTime,a.trick.catchMode==='manual'||a.grab.weight<=.05);
+ const caught=a.trick.completed??[];
+ for(let i=previousCatches;i<caught.length;i++){
+  a.moves.push({kind:'special',...caught[i]});
+  const exitYaw=a.trick.retryReset?0:airTrickExitYaw(caught[i].id,caught[i].turns);a.yaw+=exitYaw;
+  if(Math.abs(Math.sin(exitYaw/2))>.5)a.reverseLanding=!a.reverseLanding;
+ }
+ // Spin under the player's hand; near the splashdown an idle board swings round to the line of flight.
+ const steering=Math.abs(steer)>.12,travelYaw=Math.atan2(-v[2],v[0]);
+ const aligning=airTrickReady(a.trick)&&!steering?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
+ if(steering||aligning>0){
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
+  a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*(steering?1:aligning)/.11));
+ }else a.yawRate*=Math.exp(-dt/.85);
+ a.yaw+=a.yawRate*dt;a.spin=a.yaw-a.launchYaw;
+ if(steering||aligning===0)a.scoringSpin+=a.yawRate*dt;
+ // Nose down the line of flight: up off the lip, level over the Rock, down into the bay. Flat for the splashdown.
+ const pitch=clamp(Math.atan2(v[1],Math.max(3,Math.hypot(v[0],v[2])))*.65,-.42,.62)*(1-aligning);
+ const rotation=new Quaternion().setFromEuler(new Euler(clamp(steer*.16,-.16,.16),a.yaw,pitch,'YXZ'));
+ if(a.flightTime<.28)rotation.copy(q(a.launchOrientation).slerp(rotation,MathUtils.smoothstep(a.flightTime,0,.28)));
+ if(a.phase==='launch'&&a.time>=.28){a.phase='flight';a.time=0;}
+ a.landingAssist=aligning;a.catchOrientation=undefined;
+ a.orientation=rotation.toArray() as Quat;a.trickPivotOffset=undefined;
+ if(a.trick.id){
+  const base=rotation.clone();rotation.multiply(airTrickRotation(a.trick));
+  a.trickPivotOffset=airTrickPivotOffset(base,rotation).toArray() as Vec;
+  a.orientation=rotation.toArray() as Quat;
+ }
+ const preparing=v[1]<0?MathUtils.smoothstep(.65-a.remainingTime,0,.59):0;
+ a.progress=Math.max(a.progress,clamp(v[1]>0?.5*(1-clamp(v[1]/Math.max(.01,a.launchVy),0,1)):.5+.5*preparing,0,1));
+ const allowGrab=a.trick.catchMode==='auto'?!a.trick.queuedTrick&&(a.trick.phase==='idle'||a.trick.phase==='caught'):!a.trick.id||a.trick.phase==='caught';
+ stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(v[1]>=0||a.height>2.2),dt);
+ if(a.grab.id&&a.grab.heldTime>=.1&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
+ a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
+ if(a.flightTime<w.duration)return true;
+ // Splashdown past the Rock. The flat sea takes any board that isn't mid-trick and lands deck up.
+ const upright=new Vector3(0,1,0).applyQuaternion(rotation).y>.2;
+ a.impact=Math.abs(v[1]);a.landingAngle=0;a.progress=1;
+ if(airTrickReady(a.trick)&&upright){
+  w.splash={landed:true,age:0};a.landings++;if(m.superWedge)m.superWedge.landed=true;
+  a.lastResult=`Landed · SUPER WEDGE past the Rock${a.moves.length?' · '+a.moves.map(airMoveLabel).join(' + '):''}`;
+  a.velocity=[v[0]*.3,0,v[2]*.3];a.orientation=new Quaternion().setFromEuler(new Euler(0,a.yaw,0,'YXZ')).toArray() as Quat;a.trickPivotOffset=undefined;
+  return true;
+ }
+ a.phase='wipeout';a.time=0;a.landingAssist=0;a.trickPivotOffset=undefined;a.lastResult='Super Wedge · splashed down';
+ a.failure=!airTrickReady(a.trick)?'Super Wedge — still mid-trick at the splashdown past the Rock. Release in the catch window.':'Super Wedge — came down upside down past the Rock.';
+ a.velocity=[v[0]*.15,0,v[2]*.15];
  return true;
 }

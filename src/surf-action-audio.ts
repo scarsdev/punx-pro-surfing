@@ -4,7 +4,7 @@ import type {AerialState} from './surf-aerial';
 import type {TrickScore} from './surf-scoring';
 import {createPraiseShuffle} from './surf-feedback-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
-import {sectionCallEvent,type SectionCall} from './section-call-events';
+import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL} from './section-call-events';
 
 export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
 
@@ -201,6 +201,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   sectionCall(kind:SectionCall){if(!disposed)playAssigned('section',sectionCallEvent(kind));},
   /** A barrel blowout is winding up: warn the surfer before the blast. */
   blowoutWarning(){if(!disposed)playAssigned('assigned','sfx:barrel-blowout');},
+  /** Waimea's Super Wedge speed pad, ridden over: the commentator's "Super Wedge!" (super-wedge.ts), on the section voice. */
+  superWedge(){if(!disposed)playAssigned('section',SUPER_WEDGE_CALL.id);},
   orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
