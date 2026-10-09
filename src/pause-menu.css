@@ -95,3 +95,13 @@
 .pause-plan-restart{width:100%;min-height:48px;margin-top:12px;padding:12px;border:1px solid var(--acid);border-radius:3px;background:#e1f87920;color:var(--ink);font:700 12px/1.4 Arial;text-align:left;cursor:pointer}
 .pause-plan-restart:hover,.pause-plan-restart[data-pause-selected=true]{background:var(--acid);color:#17241f}
 .pause-plan-restart[data-pause-selected=true]{outline:2px solid var(--acid);outline-offset:2px}
+/* Change location: every break, two to a row where there is room, the one you are at marked. */
+.pause-locations h1{font-size:clamp(34px,4.6vw,62px);margin:16px 0 26px}
+.pause-locations nav{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
+.pause-locations nav>#pause-locations-back{grid-column:1/-1}
+.pause-locations nav b{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pause-locations nav em{font-style:normal;font-size:10px;letter-spacing:1.5px;color:#92a69e;font-weight:bold;text-transform:uppercase}
+.pause-locations nav>[data-pause-selected=true] em,.pause-locations nav>*:hover em{color:#17241f}
+.pause-locations nav>[aria-current] i{font-size:10px;letter-spacing:1.5px}
+.pause-locations nav>[aria-current]:not([data-pause-selected=true]) b{color:var(--acid)}
+@media(max-width:700px){.pause-locations nav{grid-template-columns:1fr}}

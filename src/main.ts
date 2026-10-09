@@ -81,7 +81,7 @@ import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty} from './surf-flowmeter';
 import {createFlowmeterHud} from './surf-flowmeter-hud';
-import {createPauseMenu} from './pause-menu';
+import {createPauseMenu,type PauseLocationControl} from './pause-menu';
 import {readAirCatchMode,saveAirCatchMode,readAirCarryAssist,saveAirCarryAssist} from './surf-air-controls';
 import type {AirCatchMode} from './surf-air-tricks';
 let airCatchMode:AirCatchMode=readAirCatchMode();
@@ -2038,6 +2038,22 @@ function chooseCompetitionSurfer(withEntry=false){
   startCompetitionRide(withEntry,true);
  },()=>{clearRideKeys();frameClock.reset();});
 }
+/** Free surf (and the lab): CHANGE LOCATION in the pause menu. Every break on the free surf map (and the wave pool in
+ * free surf); going there loads the game at that break with the same surfer, mode and settings. (Not in a heat or a
+ * career mission: those set the place.) */
+function changeLocation():PauseLocationControl|undefined{
+ if(!(isFreeSurf||gameMode==='debug')||careerRequested)return;
+ const options=BREAK_IDS.map(id=>{const [name,region='']=BREAK_NAMES[id].split(' · ');return {id,name,region};});
+ return {current:()=>isWavePool?'wave-pool':settings.profile?.id??'',options:isFreeSurf?[...options,{id:'wave-pool',name:'Wave Pool',region:'California'}]:options,
+  go(id){
+   const url=new URL(location.href),q=url.searchParams;
+   // (The wave's own numbers belong to the break being left: the new one starts from its own.)
+   for(const key of ['break','venue','seed','start','rideLength','sections'])q.delete(key);
+   if(id==='wave-pool')q.set('venue','wave-pool');else q.set('break',id);
+   q.set('seed','1');q.set('start','0');q.set('surferId',riderId);
+   location.assign(url.pathname+'?'+q.toString());
+  }};
+}
 /** Free surf (and the lab): pick another surfer from the pause menu, then a fresh ride as him. Cancelled, back to the
  * pause menu. (Not in a heat: the heat's entrant is the surfer who entered it.) */
 function changeSurfer(){
@@ -3094,7 +3110,7 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined);
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation());
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
