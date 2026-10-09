@@ -110,6 +110,27 @@ test('drive flat out to a backdoor section and pull in as it pitches: covered, a
  setBreakVariant(p,0);
 });
 
+test('Beran\'s backdoor sections can be made too, though its curl runs as fast as a rider (user: "everytime it forces me to wipeout")',()=>{
+ // Its sections pitch closer ahead of the curl and their barrels run at a rider's drive (LINE_SECTIONS.breaks.beran).
+ const s=ride('beran'),p=s.profile!;let made=0,tries=0;
+ for(let v=1;v<300&&tries<64;v++){setBreakVariant(p,v);const o=waveLineSections(s).find(q=>q.kind==='backdoor');if(!o)continue;
+  for(const after of [0,.5,1,1.5])for(const gap of [2,6]){const r=driveThrough(s,o,o.onset+after,gap,.2);tries++;if(!r.reason&&r.covered>1)made++;}}
+ setBreakVariant(p,0);
+ assert.ok(tries>=48&&made>=tries*.6,`pulling in under Beran's pitching backdoor sections makes barrels (${made} of ${tries})`);
+});
+
+test('a backdoor section, met up high, can be floated over the top instead of pulled into; tucked in low it is a barrel (user: "chose to floater the section or strap in tight")',()=>{
+ for(const id of ['beran','jbay'] as BreakId[]){
+  const s=ride(id),p=s.profile!;let floated=0,wiped=0,tries=0;
+  for(let v=1;v<300&&tries<24;v++){setBreakVariant(p,v);const o=waveLineSections(s).find(q=>q.kind==='backdoor');if(!o)continue;
+   for(const after of [0,.5,1])for(const gap of [2,6]){const r=driveThrough(s,o,o.onset+after,gap,.25);tries++;if(r.reason)wiped++;else if(r.covered<1)floated++;}}
+  setBreakVariant(p,0);
+  // (At Beran the curl runs right behind the rider, so up high many are already in its tube when they reach the
+  // section: they ride the barrel out instead; most make it either way.)
+  assert.ok(floated>=tries*(id==='beran'?.1:.5)&&wiped<=tries*.3,`${id}: up high ${floated} of ${tries} float over the top, ${wiped} wipe out`);
+ }
+});
+
 test('a fast section knocks off a rider who runs into it low; up high they float over the top',()=>{
  const s=ride('jbay'),p=s.profile!,{section:o}=waveWith(s,'section');
  let low=0,high=0;

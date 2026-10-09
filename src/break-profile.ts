@@ -269,9 +269,10 @@ export const CLOSEOUTS={
  breaks:['skeleton-bay','beran'] as readonly BreakId[],
  /** Chance a wave ends in one (it cuts the ride short, so only occasionally). */
  chance:.35,
- /** A break's own chance and window where they differ: Beran Island's shallow coral closes out about one
-  * wave in ten (user, Oct 2026), only down the reef past the trench. */
- per:{beran:{chance:.1,window:[.62,.9]}} as Partial<Record<BreakId,{chance:number;window:readonly [number,number]}>>,
+ /** A break's own chance and window where they differ: Beran Island's shallow coral closes out now and then, an
+  * anomaly on about one wave in forty (user, Oct 2026: "about 10%", then "only on 2-3% of all waves like an
+  * anomaly"), only down the reef past the trench. */
+ per:{beran:{chance:.025,window:[.62,.9]}} as Partial<Record<BreakId,{chance:number;window:readonly [number,number]}>>,
  /** Length (m) of the shut-down wall at its start, and the ride window it
   * starts in (break progress): every wave gives a good ride first. */
  length:[25,45] as const,window:[.4,.9] as const,

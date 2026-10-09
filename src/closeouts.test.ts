@@ -22,15 +22,15 @@ test('Skeleton Bay occasionally ends a wave in a closeout, after a good ride; ot
  for(const id of ['teahupoo','pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
 });
 
-test('Beran Island closes out about one wave in ten, only down the reef past the trench',()=>{
+test('Beran Island closes out only now and then, an anomaly (user: "only on 2-3% of all waves"), only down the reef past the trench',()=>{
  const p=createBreakProfile('beran',1);let closed=0;
- for(let v=1;v<=600;v++){
+ for(let v=1;v<=1200;v++){
   setBreakVariant(p,v);const c=closeoutSections(p);
   assert.ok(c.length<=1);
   if(c.length){closed++;assert.ok(c[0].start>=.62&&c[0].start<=.9,`wave ${v}: at ${c[0].start.toFixed(2)}`);}
  }
  setBreakVariant(p,0);
- assert.ok(closed>=35&&closed<=90,`about one in ten: ${closed} of 600`);
+ assert.ok(closed>=12&&closed<=50,`about one in forty: ${closed} of 1200`);
 });
 
 /** A Skeleton Bay wave whose own roll closes out, and its closeout (break progress). */

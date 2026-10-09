@@ -47,6 +47,11 @@ export interface LineSectionKindConfig {
 export interface LineSectionBreak {
  /** Shoals along the ride, the kinds they are, and the chance each wave is big enough to break on one. */
  shoals:Range;pool:Partial<Record<LineSectionKind,number>>;fire:number;
+ /** How far ahead of the curl its sections break (`lead`), and how fast a backdoor's barrel runs down its bank (`run`),
+  * against the usual (1). A break whose curl runs about as fast as a rider (Beran) needs its sections close ahead
+  * of it, or they have broken and closed before the rider gets there, and their barrels no faster than a rider
+  * drives (the usual 2.5 times the curl is for a curl at a third of a rider's speed). */
+ lead?:number;run?:number;
 }
 export const LINE_SECTIONS={
  kinds:{
@@ -73,6 +78,12 @@ export const LINE_SECTIONS={
   // Waimea's big-wave peak and Teahupoʻo's single slab: no shoals down the line.
   waimea:{shoals:[0,0],pool:{},fire:0},
   teahupoo:{shoals:[0,0],pool:{},fire:0},
+  // Beran's curl runs at ~12 m/s, about a rider's speed (break-pacing.ts pace 1.75): its banks stand 0.4 as far out,
+  // so a backdoor section pitches just ahead of a rider racing the curl, and its barrel runs about as fast as the
+  // curl and a rider, not 2.5x the curl (the user, Oct 2026: "Ive tried to backdoor barell this section and
+  // everytime it forces me to wipeout"; "allow most attempts ... floater the section or strap in tight for a
+  // backdoor barrel": tucked in low most make the barrel, up high they float over its top, surf-barrel.ts).
+  beran:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.45,lead:.4,run:.02},
  } as Partial<Record<BreakId,LineSectionBreak>>,
  /** Where shoals may sit (break progress of their extent), the metres kept between them, and before the ride's end. */
  window:[.14,.88] as Range,gap:55,end:25,
@@ -123,8 +134,9 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
   const width=r(k.width),out=r(k.reach),face=r(k.face);
   // Its edge stands `out` m out to sea; along its ramp it reaches on out so the lead (reach x curl / swell)
   // climbs at the kind's ramp rate.
-  const ramp=width,reach=out+ramp*k.ramp*swell/curl;
-  const sh:Shoal={kind,x:lo+rng()*(hi-lo),reach,width,edge:k.edge,lip:out,ramp,fall:k.fall,face};
+  // (A break's `lead` brings its edge in closer to the line; its `run` slows a backdoor's barrel.)
+  const lead=config.lead??1,run=kind==='backdoor'?config.run??1:lead,ramp=width,reach=out*lead+ramp*k.ramp*swell/curl*run;
+  const sh:Shoal={kind,x:lo+rng()*(hi-lo),reach,width,edge:k.edge,lip:out*lead,ramp,fall:k.fall,face};
   const [a,b]=shoalExtent(sh);
   if(a<lo-30||b>hi)continue;
   if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+LINE_SECTIONS.gap&&b>c-LINE_SECTIONS.gap;}))continue;
