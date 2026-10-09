@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Breakwater — Menu loop gallery</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#060b18;color:#e8ecff;font:13px/1.45 system-ui,sans-serif}
+header{padding:18px 22px 6px}h1{margin:0;font-size:18px;letter-spacing:.04em}header p{margin:6px 0 0;color:#9aa6cc}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px;padding:16px 22px 28px}
+figure{margin:0;background:#0d1530;border:1px solid #23305e}figure video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#07152b}
+figcaption{display:flex;justify-content:space-between;gap:10px;padding:8px 10px}figcaption b{font-weight:600}figcaption span{color:#9aa6cc;text-align:right}
+a{color:#8fd8ff}
+</style></head><body>
+<header><h1>Menu background loops</h1><p>Every published loop, playing as the menus play it. Open one on a screen with <code>/?screen=home&amp;menuLoop=&lt;id&gt;</code>.</p></header>
+<main id="grid"></main>
+<script type="module">
+import {MENU_LOOP_SETS,menuLoopSources} from '/src/menu-loop-backdrop.ts';
+import {MENU_LOOP_SCENES} from '/src/menu-loops/scenes/index.ts';
+const uses={};for(const [set,ids] of Object.entries(MENU_LOOP_SETS))for(const id of ids)(uses[id]??=[]).push(set);
+const grid=document.querySelector('#grid');
+for(const id of Object.keys(MENU_LOOP_SCENES)){
+ const {video,poster}=menuLoopSources(id);
+ const head=await fetch(video,{method:'HEAD'}).catch(()=>undefined);
+ if(!head?.ok||!(head.headers.get('content-type')??'').includes('video'))continue;
+ const kb=Math.round(Number(head.headers.get('content-length')??0)/1024);
+ const fig=document.createElement('figure');
+ fig.innerHTML=`<video muted loop playsinline autoplay preload="auto" poster="${poster}" src="${video}"></video><figcaption><b><a href="/?screen=home&menuLoop=${id}">${id}</a></b><span>${(uses[id]??['unused']).join(' · ')} · ${kb} KB</span></figcaption>`;
+ grid.append(fig);
+}
+</script></body></html>

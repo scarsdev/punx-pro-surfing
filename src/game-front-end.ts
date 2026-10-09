@@ -18,6 +18,8 @@ import {ATLAS_AERIAL_PLATE_URLS} from './atlas-aerial';
 import {moveFreeSurfMapSelection} from './free-surf-map-input';
 import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-surf-atlas-preview';
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
+import {mountMenuLoopBackdrop,pickMenuLoop,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
+import './menu-loop-backdrop.css';
 import './game-front-end.css';
 import './free-surf-arcade-map.css';
 import './free-surf-pvm.css';
@@ -63,7 +65,8 @@ media.id='front-menu-music';media.hidden=true;media.dataset.audioRole='main-menu
 let musicOn=(()=>{try{return localStorage.getItem('breakwater-versus-muted')!=='true';}catch{return true;}})(),frame=0,menuConfirmActive=false,menuConfirmStarts=0,freeSurfConfirmActive=false,freeSurfConfirmStarts=0,homeBackdrop:HomeAnimatedBackdropHandle|undefined;
 const waveHeightModal=createFreeSurfHeightModal();
 let renderedScreen:string|undefined;
-let homeMotion=true,freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined,mapFlight:Animation|undefined;
+// Background motion follows the system's reduced-motion setting until the player flips it on home.
+let homeMotion=!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined,mapFlight:Animation|undefined;
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const plate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-pool-california-satellite-v1.png':id==='snapper'?'/assets/snapper-25d/snapper-arcade-plate-v1.png':ATLAS_AERIAL_PLATE_URLS[id];
 const freeSurfAerialPlate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-pool-california-satellite-v1.png':id==='snapper'?'/assets/atlas/snapper-aerial-calm-v1.png':ATLAS_AERIAL_PLATE_URLS[id];
@@ -98,11 +101,30 @@ function updateConfirmAudio(){
  Object.assign(document.documentElement.dataset,{menuConfirmAudio:menu.playing?'playing':menuConfirmActive?'pending':'off',menuConfirmAudioStarts:String(menu.starts),freeSurfConfirmAudio:free.playing?'playing':freeSurfConfirmActive?'pending':'off',freeSurfConfirmAudioStarts:String(free.starts)});
 }
 function syncConfirmMute(){customMenuCue.setMuted(!musicOn);menuConfirmCue.setMuted(!musicOn);freeSurfConfirmCue.setMuted(!musicOn);mapFlightCue.setMuted(!musicOn);mapArrivalCue.setMuted(!musicOn);}
+// Pre-rendered paradise loops play behind home, the tour hub and the live rankings;
+// ?backdrop=beach brings back the live beach stage behind home and rankings.
+const legacyBeachBackdrop=query.get('backdrop')==='beach';
+let menuLoop:MenuLoopHandle|undefined,menuLoopSet:MenuLoopSet|undefined,menuLoopSelectWatch:MutationObserver|undefined;
 function syncHomeBackdrop(){
- // The live beach plays behind the home screen and the live rankings.
- if(screen==='home'||screen==='rankings'){
-  if(!homeBackdrop)homeBackdrop=mountHomeAnimatedBackdrop(document.body,{reducedMotion:()=>!homeMotion});
- }else if(homeBackdrop){homeBackdrop.dispose();homeBackdrop=undefined;}
+ if(legacyBeachBackdrop){
+  if(screen==='home'||screen==='rankings'){
+   if(!homeBackdrop)homeBackdrop=mountHomeAnimatedBackdrop(document.body,{reducedMotion:()=>!homeMotion});
+  }else if(homeBackdrop){homeBackdrop.dispose();homeBackdrop=undefined;}
+  return;
+ }
+ const set:MenuLoopSet|undefined=screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':undefined;
+ if(!set){menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;menuLoopSet=undefined;return;}
+ if(set!==menuLoopSet){
+  menuLoopSet=set;const id=pickMenuLoop(set);
+  if(menuLoop)menuLoop.show(id);else{
+   // Hold the loop while the surfer select (its own 3D preview) is open.
+   const selecting=()=>Boolean(document.querySelector('dialog.player-select[open]'));
+   menuLoop=mountMenuLoopBackdrop(document.body,{loop:id,reducedMotion:()=>!homeMotion||selecting()});
+   menuLoopSelectWatch??=new MutationObserver(()=>menuLoop?.refresh());
+   menuLoopSelectWatch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+  }
+ }
+ menuLoop!.setScrim(set==='home'?'none':'soft');menuLoop!.refresh();
 }
 function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
 function choose(done:()=>void){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour');}
@@ -247,7 +269,7 @@ function render(){
  syncFrontTrack();
  if(screen==='home'){
   const motionButton=document.createElement('button');motionButton.className='front-sound home-motion';motionButton.textContent=homeMotion?'Ⅱ PAUSE BACKGROUND':'▶ ANIMATE BACKGROUND';motionButton.setAttribute('aria-pressed',String(homeMotion));
-  motionButton.onclick=()=>{const scene=homeBackdrop?.scene;homeMotion=!homeMotion;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});render();};host.querySelector('.title-actions')?.append(motionButton);
+  motionButton.onclick=()=>{homeMotion=!homeMotion;if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();};host.querySelector('.title-actions')?.append(motionButton);
  }
  host.querySelector<HTMLButtonElement>('#front-sound')!.onclick=()=>{musicOn=!musicOn;try{localStorage.setItem('breakwater-versus-muted',String(!musicOn));}catch{}music.setMuted(!musicOn);syncConfirmMute();if(musicOn)void music.unlock();render();};
  host.querySelector<HTMLButtonElement>('#front-next-track')?.addEventListener('click',()=>{music.next();syncFrontTrack();if(musicOn)void music.unlock();});
@@ -283,5 +305,5 @@ void loadWorldPolygons().then(polygons=>{
  mapPaths=polygons.filter(p=>!p.name.toLowerCase().includes('antarct')).flatMap(p=>[-360,0,360].map(shift=>`<path d="${p.points.map(([lon,lat],i)=>{const [x,y]=project(lon+shift,lat);return `${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`;}).join(' ')}Z"/>`)).join('');
  if(screen==='freesurf'){host.querySelectorAll('#atlas-land,#atlas-land-clip').forEach(land=>{land.innerHTML=mapPaths;});}
 }).catch(()=>{if(screen==='freesurf'){const corner=host.querySelector('.map-corner');if(corner)corner.textContent='COASTLINES UNAVAILABLE · ALL SEVEN DESTINATIONS OPEN';}});
-function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
+function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
 window.addEventListener('pagehide',dispose,{once:true});if(import.meta.hot)import.meta.hot.dispose(dispose);

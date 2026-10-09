@@ -3,7 +3,9 @@ import {TOUR_BREAK_IDS as BREAK_IDS,BREAK_NAMES,hasBreakFinale,isBreakId,type Br
 import {SURFERS,surferProfile,saveSelectedSurfer,type SurferId} from './surf-roster';
 import {heatStandings} from './surf-heat';
 import {EVENT_POINTS,tourStatus,seasonStandings,eventPlacings,nextPlayerMatch,startTourEvent,writeCareer,type Career,type CareerStorage,type TourEvent,type DrawMatch} from './tour-career';
+import {mountMenuLoopBackdrop,pickMenuLoop} from './menu-loop-backdrop';
 import './tour-results.css';
+import './menu-loop-backdrop.css';
 const venue=(id:BreakId)=>BREAK_NAMES[id].split(' · ')[0];
 const roundName=['QUARTERFINAL','SEMIFINAL','FINAL'];
 const score=(n:number|undefined)=>n===undefined?'—':n.toFixed(2);
@@ -14,9 +16,10 @@ export function mountTourResults(host:HTMLElement,load:(id:SurferId)=>{career:Ca
  const hub=()=>`/?screen=tour&surferId=${selected}&circuit=${circuit}`;
  const isDraw=location.pathname.includes('/event')||preview&&new URLSearchParams(location.search).get('view')==='event';
  const music=createConfiguredScreenMusic(isDraw?'screen:event-draw':'screen:tour-standings');
+ const backdrop=mountMenuLoopBackdrop(document.body,{loop:pickMenuLoop(isDraw?'eventDraw':'standings'),scrim:'strong'});
  const unlockMusic=()=>{if(!music)return;try{music.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}music.update(true,document.hidden);void music.unlock();};
  const hideMusic=()=>music?.update(true,document.hidden);
- const disposeMusic=()=>{music?.dispose();window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',hideMusic);};
+ const disposeMusic=()=>{music?.dispose();backdrop.dispose();window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',hideMusic);};
  window.addEventListener('pointerdown',unlockMusic);window.addEventListener('keydown',unlockMusic);document.addEventListener('visibilitychange',hideMusic);window.addEventListener('pagehide',disposeMusic,{once:true});
  if(import.meta.hot)import.meta.hot.dispose(disposeMusic);
  unlockMusic();
