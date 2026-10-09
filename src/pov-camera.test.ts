@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {PovCameraRig,POV_EYE_FORWARD,POV_EYE_UP,POV_ROLL_MAX,povEyeLine,povPitch,type PovInput} from './pov-camera';
+import {PovCameraRig,POV_CAMERA,POV_EYE_FORWARD,POV_EYE_UP,POV_ROLL_MAX,POV_WIDE_CAMERA,isPovCamera,povEyeLine,povLens,povPitch,type PovInput} from './pov-camera';
+import {GAME_CAMERA_OPTIONS,isPlayerCameraView} from './game-camera';
 
 const STEP=1/60;
 function frame(over:Partial<PovInput>={}):PovInput{
@@ -64,4 +65,14 @@ test('portrait screens widen the lens to keep peripheral vision; the lens stays 
  assert.ok(rig.fov>landscape.fov&&across>=70,`horizontal view ${across}`);
  const wide=new PovCameraRig();wide.update(frame({speed:30,tube:1}),0,true);
  assert.ok(wide.fov<=110&&wide.fov>=40);
+});
+
+test('the wide surfer\'s-eyes view: a player view whose lens is wider riding and opens right up in the tube',()=>{
+ assert.ok(isPlayerCameraView(POV_WIDE_CAMERA)&&isPovCamera(POV_WIDE_CAMERA)&&isPovCamera(POV_CAMERA));
+ assert.ok(GAME_CAMERA_OPTIONS.some(o=>o.value===POV_WIDE_CAMERA),'listed in the pause menu\'s game views');
+ const settle=(view:string,tube:number)=>{const rig=new PovCameraRig();for(let i=0;i<180;i++)rig.update(frame({tube,lens:povLens(view)}),STEP);return rig.fov;};
+ const riding=[settle(POV_CAMERA,0),settle(POV_WIDE_CAMERA,0)],tubed=[settle(POV_CAMERA,1),settle(POV_WIDE_CAMERA,1)];
+ assert.ok(riding[1]>riding[0]+8,`riding: ${riding.map(v=>v.toFixed(1))}`);
+ assert.ok(tubed[1]-riding[1]>tubed[0]-riding[0]+10,`the tube opens it up more: ${tubed.map(v=>v.toFixed(1))}`);
+ assert.ok(tubed[1]<=110,'within the rig\'s widest lens');
 });

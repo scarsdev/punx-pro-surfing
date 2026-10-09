@@ -9,6 +9,18 @@ export const POV_CAMERA='pov';
 export const POV_LABEL="Surfer's eyes · POV";
 /** Vertical lens (degrees): wide like peripheral vision, a touch wider at speed and in the tube. */
 export const POV_FOV=70,POV_SPEED_FOV=6,POV_TUBE_FOV=8;
+/** A lens: its base angle and how much it widens at speed and in the tube (degrees, vertical). */
+export interface PovLens {base:number;speed:number;tube:number}
+export const POV_LENS:PovLens={base:POV_FOV,speed:POV_SPEED_FOV,tube:POV_TUBE_FOV};
+/** The wide view: surfer's eyes through a wide action-camera lens that opens right up in the tube, so the
+ * barrel wraps around you and the water rushes past at the edges (user, Oct 2026, after another game's POV tube
+ * clips). ~80 degrees riding, up to the rig's 110 in the tube. */
+export const POV_WIDE_CAMERA='pov-wide';
+export const POV_WIDE_LABEL="Surfer's eyes · wide tube lens";
+export const POV_WIDE_LENS:PovLens={base:80,speed:8,tube:24};
+/** Either surfer's-eyes view. */
+export const isPovCamera=(value:unknown)=>value===POV_CAMERA||value===POV_WIDE_CAMERA;
+export const povLens=(value:unknown)=>value===POV_WIDE_CAMERA?POV_WIDE_LENS:POV_LENS;
 /** How much of the board's roll the head takes (surfers keep their eyes level). */
 export const POV_ROLL_SHARE=.3,POV_ROLL_MAX=.32;
 /** Eye offset from the head joint (m): up and forward along the gaze. */
@@ -50,6 +62,8 @@ export interface PovInput {
  glanceWeight?:number;
  aspect:number;
  reducedMotion:boolean;
+ /** The lens (POV_LENS unless given). */
+ lens?:PovLens;
 }
 
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -121,8 +135,8 @@ export class PovCameraRig {
   this.target.copy(this.position).add(this.look);
   this.right.set(-Math.sin(this.yaw),0,Math.cos(this.yaw));
   this.up.set(0,1,0).multiplyScalar(Math.cos(this.roll)).addScaledVector(this.right,Math.sin(this.roll));
-  const speedFov=input.reducedMotion?0:POV_SPEED_FOV*clamp((input.speed-6)/10,0,1);
-  const lens=POV_FOV+speedFov+POV_TUBE_FOV*clamp(input.tube,0,1);
+  const L=input.lens??POV_LENS,speedFov=input.reducedMotion?0:L.speed*clamp((input.speed-6)/10,0,1);
+  const lens=L.base+speedFov+L.tube*clamp(input.tube,0,1);
   // Keep at least ~90 degrees across on a portrait screen.
   const portrait=2*Math.atan(Math.tan(45*Math.PI/180)/Math.max(.45,input.aspect))*180/Math.PI;
   const goal=clamp(Math.max(lens,input.aspect<1?portrait:0),40,110);

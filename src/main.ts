@@ -190,7 +190,7 @@ import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
 import {createBarrelMist} from './barrel-mist';
 import {COAST_PARALLAX,coastParallax} from './coast-parallax';
-import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,povEyeLine} from './pov-camera';
+import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera,povEyeLine,povLens} from './pov-camera';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
@@ -566,7 +566,7 @@ const surfCameraOption=document.createElement('option');surfCameraOption.value='
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
 const planningCameraOption=document.createElement('option');planningCameraOption.value='planning';planningCameraOption.textContent='Wide planning · previous camera';cameraControl.append(planningCameraOption);
 for(const view of GAME_CAMERA_PRESETS){const option=document.createElement('option');option.value=view.value;option.textContent=view.label;cameraControl.append(option);}
-{const option=document.createElement('option');option.value=POV_CAMERA;option.textContent=POV_LABEL;cameraControl.append(option);}
+for(const [value,label] of [[POV_CAMERA,POV_LABEL],[POV_WIDE_CAMERA,POV_WIDE_LABEL]]){const option=document.createElement('option');option.value=value;option.textContent=label;cameraControl.append(option);}
 const cameraReadout=document.createElement('small');cameraReadout.id='surf-camera-readout';cameraControl.after(cameraReadout);
 const usesSurfCamera=()=>cameraControl.value==='surf'||cameraControl.value==='planning'||cameraControl.value==='coastal'||isPlayerCameraView(cameraControl.value);
 const restoreSurfCamera=document.createElement('button');restoreSurfCamera.id='surf-camera-restore';restoreSurfCamera.textContent='Restore surf camera';cameraControl.parentElement!.append(restoreSurfCamera);
@@ -1640,7 +1640,7 @@ function updateNature(dt:number,realDt:number){
  }
  const [wx,wz]=weatherWind(weatherSelection);
  natureSound.update({active:natureMode,suspended:document.hidden,speed:riding&&!paused?surfMotion!.speed:0,airborne:riding&&!paused&&!!m&&isAirMovePhase(m.aerial.phase),
-  tube:paused?0:tube,curl:paused?curl*.4:curl,curlPan,wind:Math.hypot(wx,wz),pov:cameraControl.value===POV_CAMERA},realDt);
+  tube:paused?0:tube,curl:paused?curl*.4:curl,curlPan,wind:Math.hypot(wx,wz),pov:isPovCamera(cameraControl.value)},realDt);
  if(inRide&&!paused){
   // The lip landing on you, and the wave closing out behind the ride.
   const wiping=surferLab.wipeout.active;if(wiping&&!natureWipeout)natureSound.crash(1,0,.05);natureWipeout=wiping;
@@ -2598,7 +2598,7 @@ function updateSurfCamera(dt:number,snap=false){
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&!filmsFromWater(cameraControl.value)&&cameraControl.value!==POV_CAMERA&&!devFreeCam){
+ if(inBarrel&&surferLab.enabled&&!filmsFromWater(cameraControl.value)&&!isPovCamera(cameraControl.value)&&!devFreeCam){
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
@@ -2681,7 +2681,7 @@ function updateSurfCamera(dt:number,snap=false){
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-freeWidth)/2,(innerHeight-freeHeight)/2,innerWidth,innerHeight);
  input.aspect=freeWidth/freeHeight;
  input.fov=2*Math.atan(Math.tan(camera.fov*Math.PI/360)*freeHeight/innerHeight)*180/Math.PI;
- if(cameraControl.value===POV_CAMERA){
+ if(isPovCamera(cameraControl.value)){
   // The surfer's own eyes at the head joint. The gaze follows the line of travel
   // and eyes the face down the line (the exit in the tube), as surfers do.
   surferLab.povFrame(povHead,povBoard,povNose,povDeck);
@@ -2691,7 +2691,7 @@ function updateSurfCamera(dt:number,snap=false){
   // Eased like the gaze so the lens never jumps on entering or leaving the tube.
   povTube+=((m?.barrel.inside&&!m.reason?1:0)-povTube)*(1-Math.exp(-dt/.35));
   povRig.update({head:povHead,anchor:povBoard,board:povNose,deck:povDeck,speed:surfMotion?.speed??0,takeoff:!!entryPhase&&entryPhase!=='riding',airborne:!!input.airborne,wipeout:surferLab.wipeout.active||!!surfMotion?.reason,
-   tube:m?.barrel.inside&&!m.reason?1:0,exit:povExit.set(handedness,0,0),glance:povGlance,glanceWeight:paddling?.45:.3,aspect:input.aspect,reducedMotion:reducedMotion.matches},dt,snap);
+   tube:m?.barrel.inside&&!m.reason?1:0,exit:povExit.set(handedness,0,0),glance:povGlance,glanceWeight:paddling?.45:.3,aspect:input.aspect,reducedMotion:reducedMotion.matches,lens:povLens(cameraControl.value)},dt,snap);
   camera.position.copy(povRig.position);orbit.target.copy(povRig.target);
   camera.near=POV_NEAR;
   // The lower field of vision: shift the lens down so the board under the feet shows.
@@ -2699,8 +2699,8 @@ function updateSurfCamera(dt:number,snap=false){
   camera.fov=2*Math.atan(Math.tan((povRig.fov+airFov*.5)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.copy(povRig.up);camera.lookAt(orbit.target);
   povActive=true;
-  cameraReadout.textContent=POV_LABEL;
-  Object.assign(cameraReadout.dataset,{preset:POV_CAMERA,distance:'0',airborne:String(input.airborne)});
+  cameraReadout.textContent=cameraControl.value===POV_WIDE_CAMERA?POV_WIDE_LABEL:POV_LABEL;
+  Object.assign(cameraReadout.dataset,{preset:cameraControl.value,distance:'0',airborne:String(input.airborne)});
   return;
  }
  const preset=isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
