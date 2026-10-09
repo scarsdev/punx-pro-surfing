@@ -75,10 +75,15 @@ export function applySurferAppearance(model:T.Group){
    if(ina)out.push(a);if(ina!==inb)out.push(interpolate(a,b,(y-a.p.y)/(b.p.y-a.p.y)));
   }return out;
  }
- const pp:number[]=[],si:number[]=[],sw:number[]=[],cc:number[]=[];
+ const pp:number[]=[],si:number[]=[],sw:number[]=[],cc:number[]=[],pn:number[]=[];
+ // Where each point lies on a side panel's print (select-boardshorts.ts printBoardshortPanel, each surfer's own
+ // design: surfer-looks.ts): round the leg from its outside line (m, + toward the front) and down from the
+ // waistband's lower edge. Round the back and inside of the leg there is no print (down -1 m: above the band),
+ // so a triangle across the inner seam can't sweep the print's middle across it.
+ const front=Math.sign(joint('ball_l').z-joint('foot_l').z)||1,bandY=waist-.035;
  function emit(v:Vertex){
   const p=v.p.clone(),join=smooth(.81,.97,p.y),side=p.x>=0?1:-1;
-  const cx=side*legX,dx=p.x-cx,dz=p.z-hipZ,angle=Math.atan2(dz,dx);
+  const cx=side*legX,dx=p.x-cx,dz=p.z-hipZ,angle=Math.atan2(dz,dx),round=Math.atan2(dz*front,dx*side);
   // A nearly straight trouser tube, not an inflated copy of the sculpted
   // quadriceps. Hidden skin has been removed below, allowing a clean drape.
   const radius=.113+.003*smooth(hem,.85,p.y);
@@ -93,7 +98,7 @@ export function applySurferAppearance(model:T.Group){
   // Very shallow long fabric folds and a flatter reinforced waistband.
   const belt=smooth(waist-.045,waist-.025,p.y),fold=(1-belt)*.003*Math.sin(angle*7+p.y*9);
   p.x+=Math.cos(angle)*fold;p.z+=Math.sin(angle)*fold;
-  pp.push(...p.toArray());
+  pp.push(...p.toArray());pn.push(.113*round,Math.abs(round)<1.75?bandY-p.y:-1);
   // Loose hems hang from the thigh rather than shrink-wrapping the bent
   // kneecap. Keep the original pelvis blend at the seat and crotch.
   const garmentWeights=new Map<number,number>();
@@ -113,7 +118,7 @@ export function applySurferAppearance(model:T.Group){
   const poly=cut(cut([vertex(index.getX(f)),vertex(index.getX(f+1)),vertex(index.getX(f+2))],hem,true),waist,false);
   for(let k=1;k<poly.length-1;k++)[poly[0],poly[k],poly[k+1]].forEach(emit);
  }
- const raw=new T.BufferGeometry();raw.setAttribute('position',new T.Float32BufferAttribute(pp,3));raw.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));raw.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));raw.setAttribute('color',new T.Float32BufferAttribute(cc,3));
+ const raw=new T.BufferGeometry();raw.setAttribute('position',new T.Float32BufferAttribute(pp,3));raw.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));raw.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));raw.setAttribute('panel',new T.Float32BufferAttribute(pn,2));raw.setAttribute('color',new T.Float32BufferAttribute(cc,3));
  const cloth=mergeVertices(raw,1e-5);raw.dispose();cloth.computeVertexNormals();cloth.computeBoundingSphere();
  const shorts=new T.SkinnedMesh(cloth,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,side:T.DoubleSide}));
  shorts.name='Surfer_Black_Boardshorts';shorts.position.copy(body.position);shorts.quaternion.copy(body.quaternion);shorts.scale.copy(body.scale);

@@ -54,7 +54,7 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,type CareerStorage} from './tour-career';
 import {createPlayerSelect} from './player-select';
-import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile} from './surf-roster';
+import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,type SurferId} from './surf-roster';
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
@@ -409,6 +409,8 @@ function breakHand(id:BreakId):1|-1{
 }
 if(settings.profile)handedness=breakHand(settings.profile.id);
 let stance:SurferStance=surferProfile(careerSurfer).stance;
+/** Who is riding: the career surfer, or whoever was last picked at player select (the look, stance and floater skill follow him). */
+let riderId:SurferId=careerSurfer;
 let stanceOverride=false;
 let weatherSelection=readWeather(routeQuery,localStorage);
 let weatherConditions=resolveWeather(weatherSelection);
@@ -2031,10 +2033,21 @@ function chooseCompetitionSurfer(withEntry=false){
  if(playerSelect.active)return;
  clearRideKeys();frameClock.reset();
  playerSelect.start(readSelectedSurfer(),id,selected=>{
-  saveSelectedSurfer(selected);if(!stanceOverride){stance=surferProfile(selected).stance;syncStanceControl();}competitionActive=false;
+  saveSelectedSurfer(selected);riderId=selected;surferLab.setSurfer(selected);if(!stanceOverride){stance=surferProfile(selected).stance;syncStanceControl();}competitionActive=false;
   heat=newSurfHeat(id,1,crypto.getRandomValues(new Uint32Array(1))[0],selected);
   startCompetitionRide(withEntry,true);
  },()=>{clearRideKeys();frameClock.reset();});
+}
+/** Free surf (and the lab): pick another surfer from the pause menu, then a fresh ride as him. Cancelled, back to the
+ * pause menu. (Not in a heat: the heat's entrant is the surfer who entered it.) */
+function changeSurfer(){
+ const id=settings.profile?.id;if(!id||playerSelect.active){pauseMenu?.open();return;}
+ clearRideKeys();frameClock.reset();
+ playerSelect.start(riderId,id,selected=>{
+  saveSelectedSurfer(selected);riderId=selected;surferLab.setSurfer(selected);if(!stanceOverride){stance=surferProfile(selected).stance;syncStanceControl();}
+  if(paused)togglePause();clearRideKeys();
+  if(isFreeSurf)startFreeSurfRide();else startRide(false,0,!!surfMotion?.takeoff);
+ },()=>{clearRideKeys();frameClock.reset();if(paused)pauseMenu?.open();},undefined,isFreeSurf?'freesurf':'tour');
 }
 function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  if(isFreeSurf){startFreeSurfRide();return;}
@@ -2167,7 +2180,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(dynamic&&checkpoint>0)checkpoint=checkpoint===2.4?1.25:checkpoint===5.4?3.0:2;
  bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;
  const entryClock=time;
- rideFloaterSkill=floaterSkill(surferProfile(isSurferId(careerSurferParam)?careerSurferParam:readSelectedSurfer()).stats,getBoardHandling(settings.equipment));
+ rideFloaterSkill=floaterSkill(surferProfile(riderId).stats,getBoardHandling(settings.equipment));surferLab.setSurfer(riderId);
  surfStartTime=entryClock;surfSettings=JSON.stringify(settings);carvingTest=test;surfMotion=dynamic?(surferLab.visual==='authored'?startV4Ride(entryClock,settings):startDynamicRide(entryClock,settings)):test?startCarvingTest(entryClock,settings):startSurf(entryClock,settings);surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;
  careerWaveStartX=surfMotion.x;
  if(withEntry&&isDynamic(surfMotion)){
@@ -3081,7 +3094,7 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics});
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;

@@ -7,25 +7,11 @@ import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
 import {SURFERS,surferProfile,type SurferId} from './surf-roster';
 import {selectionStanceSign} from './surfer-stance';
-import {fitBoardshorts,printBoardshortPanel,type BoardshortPanel} from './select-boardshorts';
+import {fitBoardshorts,printBoardshortPanel} from './select-boardshorts';
+import {createLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-looks';
 
-/** The roster's real hair: the CC0 Quaternius beach crowd's, fitted to the
- * same base body as the roster, in place of a code-built scalp cap. */
-const SELECT_KIT_URL='/assets/tavarua-cc/crowd-male.glb';
-/** Black boardshorts for everyone (Kelly keeps his own hair). */
+/** Black boardshorts for everyone (Kelly keeps his own hair); each surfer's hair and side panel: surfer-looks.ts. */
 const SHORTS=0x141518;
-/** Per roster slot: his side panel down the outside of each leg, 10-15 cm wide. */
-const PANELS:BoardshortPanel[]=[
- {style:'solid',width:.11,color:0xf2f2ee,color2:0x141518},
- {style:'chevron',width:.13,color:0xff6a2a,color2:0},
- {style:'twin',width:.12,color:0x1fb35a,color2:0xffd23a},
- {style:'diagonal',width:.14,color:0xffb21f,color2:0},
- {style:'pinstripes',width:.11,color:0x3d9bff,color2:0},
- {style:'check',width:.13,color:0xe8352b,color2:0xf2f2ee},
- {style:'dots',width:.12,color:0x22c7c2,color2:0},
- {style:'zigzag',width:.15,color:0xa86cff,color2:0xf2f2ee},
-];
-const HAIR=[0x231b13,0x33261b,0x171b17,0x201914,0x786042,0x59402b,0x1c1714,0x392b20];
 
 /** A fine woven-fabric normal map, drawn once (tiles over any UV layout). */
 function fabricNormal(){
@@ -75,42 +61,31 @@ export function createSelectPreview(host:HTMLElement){
   const index=SURFERS.findIndex(s=>s.id===id),profile=SURFERS[index];
   // Only a hint of the surfer's colour in the rim and the ring.
   rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);(ring.material as T.MeshBasicMaterial).color.set(profile.accent);
-  kit?.print.set(PANELS[index]);
+  const look=surferLook(id);kit?.print.set(look.panel);
   if(id==='kelly-slater'){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
   key.intensity=2.6;hemisphere.intensity=.55;rim.intensity=2.2;fill.intensity=.7;scene.environmentIntensity=.55;
-  if(kit?.hair&&kit.hairMesh){
-   // The hair map is a light grey clump texture: the colour tints it.
-   kit.hair.color.set(HAIR[index]).multiplyScalar(1.5);
-   // Short back and sides for the shortest crop: the same hair, sat closer.
-   kit.hairMesh.scale.setScalar(index===6?.985:1);
-  }
-  const brows=model.getObjectByName('Eyebrows') as T.Mesh|undefined;if(brows){for(const m of Array.isArray(brows.material)?brows.material:[brows.material])if(m instanceof T.MeshStandardMaterial)m.color.set(HAIR[index]);}
+  if(kit?.hairMesh)tintLookHair(kit.hairMesh,look,model.getObjectByName('Eyebrows') as T.Mesh|undefined);
  }
- type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hair?:T.MeshStandardMaterial;hairMesh?:T.Mesh};
+ type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hairMesh?:T.Mesh};
  type Asset={root:T.Group;model:T.Group;pose:ReturnType<typeof createSelectPose>;kit?:Kit};
- let kitSource:Promise<T.Group>|undefined;
- const loadKit=()=>kitSource??=new GLTFLoader().loadAsync(SELECT_KIT_URL).then(g=>g.scene);
  /** Loose boardshorts in a woven fabric, cut to the body and bound to its skeleton. */
  function boardshorts(body:T.SkinnedMesh,under:T.SkinnedMesh[]=[]){
   // Matte polyester: little sky in it (glossier, it read as plastic).
   const material=new T.MeshPhysicalMaterial({color:SHORTS,sheenColor:new T.Color(SHORTS).lerp(new T.Color(0xffffff),.35),roughness:.93,sheen:.45,sheenRoughness:.8,envMapIntensity:.5,normalMap:weave,normalScale:new T.Vector2(.35,.35),vertexColors:true,side:T.DoubleSide});
   return {shorts:material,print:printBoardshortPanel(material),cloth:fitBoardshorts(body,material,under)};
  }
- /** Dress a roster body in loose boardshorts and the kit's hair. */
- function dress(model:T.Group,body:T.SkinnedMesh,source:T.Group):Kit{
-  const garment=boardshorts(body);
-  const kitHair=source.getObjectByName('BeachHair') as T.Mesh,material=(kitHair.material as T.MeshStandardMaterial).clone();
-  material.roughness=.55;material.side=T.DoubleSide;
-  const hairMesh=new T.Mesh(kitHair.geometry.clone(),material);hairMesh.name='Selection hair';hairMesh.position.copy(kitHair.position);hairMesh.quaternion.copy(kitHair.quaternion);hairMesh.scale.copy(kitHair.scale);
+ /** Dress a roster body in loose boardshorts and the beach crowd's hair (shared with the game: surfer-looks.ts). */
+ function dress(model:T.Group,body:T.SkinnedMesh,source:Awaited<ReturnType<typeof loadLookHair>>):Kit{
+  const garment=boardshorts(body),hairMesh=createLookHair(source);
   // Same head bone rest in both files: the kit's own placement fits.
   (model.getObjectByName('Head') as T.Bone).add(hairMesh);
-  return {...garment,hair:material,hairMesh};
+  return {...garment,hairMesh};
  }
  const assets=new Map<string,Promise<Asset>>(),loadedAssets=new Set<Asset>();let request=0;
  function loadPreview(){
   const serial=++request,kelly=id==='kelly-slater',stance=surferProfile(id).stance,assetKey=kelly?'kelly':`legacy-${stance}`;
   if(model)model.visible=false;host.dataset.preview='loading';
-  if(!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync(kelly?'/assets/characters/kelly-slater/kelly-anatomy.glb':'/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),kelly?undefined:loadKit()]).then(([gltf,kitScene])=>{
+  if(!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync(kelly?'/assets/characters/kelly-slater/kelly-anatomy.glb':'/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),kelly?undefined:loadLookHair()]).then(([gltf,kitScene])=>{
    const model=gltf.scene;model.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(model);model.scale.multiplyScalar((kelly?1.75:1.78)/(bounds.max.y-bounds.min.y));model.updateMatrixWorld(true);
    let localKit:Kit|undefined;
    if(kelly){
@@ -171,6 +146,6 @@ export function createSelectPreview(host:HTMLElement){
   renderer.render(scene,camera);
  }
  return {ready,select(next:SurferId){id=next;time=0;lockAge=0;void loadPreview();},render,
-  dispose(){disposed=true;for(const asset of loadedAssets){asset.root.removeFromParent();release(asset.root);}loadedAssets.clear();release(scene);weave.dispose();environment.dispose();void kitSource?.then(source=>release(source));renderer.dispose();canvas.remove();},
+  dispose(){disposed=true;for(const asset of loadedAssets){asset.root.removeFromParent();release(asset.root);}loadedAssets.clear();release(scene);weave.dispose();environment.dispose();renderer.dispose();canvas.remove();},
  };
 }

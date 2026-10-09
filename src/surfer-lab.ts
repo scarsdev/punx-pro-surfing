@@ -95,6 +95,9 @@ import {createV4CarveContact} from './surf-v4-carve-contact';
 import {placeV4Stance} from './surf-v4-stance';
 import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stance';
 import {applySurferLighting} from './surfer-lighting';
+import {printBoardshortPanel} from './select-boardshorts';
+import {PLAIN_PANEL,createLookHair,loadLookHair,surferLook,tintLookHair,type SurferLook} from './surfer-looks';
+import type {SurferId} from './surf-roster';
 
 export type SurferVisual='imported'|'procedural'|'authored';
 
@@ -179,6 +182,9 @@ export function createSurferLab(nativeModelUrl?:string){
  let enabled=false,disposed=false,visual:SurferVisual='imported';
  let enhancedLighting=false,effectWind:WindVector=CALM;
  let kitColor:number|undefined;
+ // The picked surfer's own look (surfer-looks.ts): his hair and his boardshorts' side panel, as at player select.
+ let look:SurferLook|undefined,lookPrint:ReturnType<typeof printBoardshortPanel>|undefined,lookHair:T.Mesh|undefined,lookRequest=0;
+ const browColours=new Map<T.Material,T.Color>();
  let outfit=readSurferOutfit(),clothTime=0,clothSpeed=0,clothAir=0;
  let clothMotion:SurfMotion|undefined;
  const clothFlow=new T.Vector3(),clothLocalFlow=new T.Vector3(),clothRotation=new T.Quaternion();
@@ -422,16 +428,39 @@ export function createSurferLab(nativeModelUrl?:string){
    const loaded=createHumanoidPopup(gltf.scene);
    if(disposed){loaded.dispose();return;}
    human=loaded;wipeoutJoints=createWipeoutJoints(human.model);lipPiercePose=createAirLipPiercePose(human.root,human.model);if(human.clothing)human.clothing.outfit=outfit;humanRide=createHumanoidRide(human);boardGroup.add(human.root);footContact=createV4FootContact(human.model,boardGroup);armDragPose=createSurfArmDrag(human,root);backsideTurn=createSurfBacksideTurn(human);turnGaze=createSurfTurnGaze(human,root);
+   // The side panel's print goes on the shorts before the lighting wraps their material.
+   const shortsMaterial=human.clothing?.shorts.material;
+   if(shortsMaterial instanceof T.MeshStandardMaterial){lookPrint=printBoardshortPanel(shortsMaterial);lookPrint.set(PLAIN_PANEL);}
    applySurferLighting(root,enhancedLighting);
    const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;
-   humanRide.update(stanceRideInput(bodyInput,sign));footContact.update('Trim');loadState='ready';initializeV4();updateVisual();loadNativeBody();human.root.scale.z=sign;
+   humanRide.update(stanceRideInput(bodyInput,sign));footContact.update('Trim');loadState='ready';applyLook();initializeV4();updateVisual();loadNativeBody();human.root.scale.z=sign;
   }).catch(error=>{if(!disposed){loadState='failed';console.warn('Surfer body failed to load',error);}});
+ }
+ function applyLook(){
+  if(!look||!human)return;
+  const dressed=look;lookPrint?.set(dressed.panel);
+  const brows=human.model.getObjectByName('Eyebrows') as T.Mesh|undefined;
+  if(brows)for(const m of Array.isArray(brows.material)?brows.material:[brows.material])if(m instanceof T.MeshStandardMaterial){
+   if(!browColours.has(m))browColours.set(m,m.color.clone());if(dressed.hair===undefined)m.color.copy(browColours.get(m)!);
+  }
+  if(dressed.hair===undefined){if(lookHair)lookHair.visible=false;return;}
+  const request=++lookRequest,body=human;
+  loadLookHair().then(source=>{
+   if(disposed||request!==lookRequest||human!==body)return;
+   if(!lookHair){
+    lookHair=createLookHair(source);(body.model.getObjectByName('Head') as T.Bone).add(lookHair);
+    lookHair.castShadow=true;lookHair.frustumCulled=false;
+   }
+   tintLookHair(lookHair,dressed,brows);
+  }).catch(error=>console.warn('Surfer hair unavailable',error));
  }
  function applyKit(){if(kitColor===undefined||!human?.clothing)return;for(const mesh of [human.clothing.shirt,human.clothing.shorts]){for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}}
  return {root,position,bodyPreview,animateBody,
   get boardForward(){return new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);},
   setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput){boardVisual.updateHandlingVisual(id,input);},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
+  /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
+  setSurfer(id:SurferId){look=surferLook(id);applyLook();},
   get secondaryMotion(){return secondaryEnabled;},set secondaryMotion(value:boolean){secondaryEnabled=value;secondaryPose?.clear();},
   get outfit(){return outfit;},set outfit(value:SurferOutfit){outfit=value;if(human?.clothing)human.clothing.outfit=value;},
   focusSubjects:[boardGroup,rider.root],
