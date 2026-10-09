@@ -13,9 +13,13 @@ export type Caustics={
  texture:T.Texture;
  /** World size (m) the texture spans, and its world-space corner (0,0 when tiled). */
  tile:number;origin:T.Vector2;depth:number;
+ /** Window mode: the texture covers only `tile` metres from `origin` (no wrap). */
+ windowed:boolean;
  /** Refracted sun direction under the water (pointing down). */
  sunRefracted:T.Vector3;
  render(renderer:T.WebGLRenderer):void;
+ /** Window mode: move the window's corner (e.g. to ride with a gliding camera). */
+ moveWindow(x:number,z:number):void;
 };
 
 export function createCaustics(spectrum:Spectrum,time:{value:number},opts:{depth:number;sunDir:T.Vector3;size?:number;grid?:number;ior?:number;dispersion?:number;maxGain?:number;
@@ -59,7 +63,8 @@ export function createCaustics(spectrum:Spectrum,time:{value:number},opts:{depth
  const scene=new T.Scene();scene.add(mesh);const camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
  const channels:[T.Vector3,number][]=disp>0?[[new T.Vector3(1,0,0),ior-disp],[new T.Vector3(0,1,0),ior],[new T.Vector3(0,0,1),ior+disp]]:[[new T.Vector3(1,1,1),ior]];
  const offsets=win?[[0,0]]:[-1,0,1].flatMap(x=>[-1,0,1].map(y=>[x,y]));
- return {texture:rt.texture,tile:outSize,origin:outOrigin,depth:opts.depth,sunRefracted,
+ return {texture:rt.texture,tile:outSize,origin:outOrigin,depth:opts.depth,windowed:!!win,sunRefracted,
+  moveWindow(x,z){outOrigin.set(x,z);material.uniforms.uMeshOrigin.value.set(x-margin,z-margin);},
   render(renderer){
    const prevAuto=renderer.autoClear,prevTarget=renderer.getRenderTarget();
    renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,0);renderer.clear();renderer.autoClear=false;
@@ -80,17 +85,20 @@ function refract(i:T.Vector3,n:T.Vector3,eta:number){
  * line, and (optionally) the shimmer of light bounced off the water onto
  * surfaces just above it. */
 export function causticUniforms(c:Caustics,waterY:number,o:{absorb?:T.Vector3;reflect?:number;blur?:number}={}){
- return {uCaustics:{value:c.texture},uCausticTile:{value:c.tile},uCausticOrigin:{value:c.origin},uCausticDepth:{value:c.depth},uSunRefr:{value:c.sunRefracted},uWaterY:{value:waterY},
+ return {uCaustics:{value:c.texture},uCausticTile:{value:c.tile},uCausticOrigin:{value:c.origin},uCausticWindowed:{value:c.windowed?1:0},uCausticDepth:{value:c.depth},uSunRefr:{value:c.sunRefracted},uWaterY:{value:waterY},
   uWaterAbsorb:{value:o.absorb??new T.Vector3(.45,.09,.06)},uCausticReflect:{value:o.reflect??0},uCausticBlur:{value:o.blur??1.4}};
 }
 export const CAUSTIC_PARS=/* glsl */`
-uniform sampler2D uCaustics;uniform float uCausticTile,uCausticDepth,uWaterY,uCausticReflect,uCausticBlur;uniform vec3 uSunRefr,uWaterAbsorb;uniform vec2 uCausticOrigin;
+uniform sampler2D uCaustics;uniform float uCausticTile,uCausticDepth,uWaterY,uCausticReflect,uCausticBlur;uniform vec3 uSunRefr,uWaterAbsorb;uniform vec2 uCausticOrigin;uniform float uCausticWindowed;
 varying vec3 vMLWorld;
 vec3 causticAt(vec3 wp){
  float below=uWaterY-wp.y;
  vec2 uv=(wp.xz-uSunRefr.xz*(below/max(-uSunRefr.y,.2))-uCausticOrigin)/uCausticTile;
  float lod=log2(1.+abs(below-uCausticDepth)*uCausticBlur*6.);
- return textureLod(uCaustics,uv,lod).rgb;
+ vec3 c=textureLod(uCaustics,uv,lod).rgb;
+ // A window fades to plain light outside what it covers (instead of smearing its edge).
+ if(uCausticWindowed>.5){vec2 e=smoothstep(vec2(0.),vec2(.04),uv)*smoothstep(vec2(1.),vec2(.96),uv);c=mix(vec3(1.),c,e.x*e.y);}
+ return c;
 }
 `;
 /** Multiplies the sun's direct light: caustic net + attenuation below the

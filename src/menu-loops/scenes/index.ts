@@ -14,6 +14,8 @@ export const MENU_LOOP_SCENES={
  'moon-pool':ctx=>import('./moon-pool').then(m=>m.moonPool(ctx)),
  'ruins-path':ctx=>import('./ruins-path').then(m=>m.ruinsPath(ctx)),
  'grotto-falls':ctx=>import('./grotto-falls').then(m=>m.grottoFalls(ctx)),
+ 'teahupoo-reef':ctx=>import('./teahupoo-reef').then(m=>m.teahupooReef(ctx,'beach')),
+ 'teahupoo-reef-top':ctx=>import('./teahupoo-reef').then(m=>m.teahupooReef(ctx,'top')),
  'lagoon-falls':ctx=>import('./lagoon-falls').then(m=>m.lagoonFalls(ctx)),
 } satisfies Record<string,SceneBuilder>;
 export type MenuLoopId=keyof typeof MENU_LOOP_SCENES;

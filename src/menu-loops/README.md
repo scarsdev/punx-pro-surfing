@@ -68,6 +68,7 @@ axis and the camera travels exactly `PERIOD` per loop:
 | `rocks.ts` | `rockGeometry()` displaced boulders/cliffs (`strata` for layered cliffs), `rockMaterial()` triplanar (`/assets/terrain/textures/rock_face_03.webp` is warm tan; `seaside_rock` is near-black) |
 | `shapes.ts` | `samplePath()`, `sweep()` profile-along-path meshes, `roundProfile()` |
 | `kit.ts` | `texture()`, `canvasTexture()`, `sunLight()`, `skyEnvironment()` (ambient without the sun), `skyCube()`, `loopSin/loopCos` |
+| `scenes/teahupoo-reef.ts` | Teahupo'o: the game's living-reef bed (coral-reef-bed.jpg) and real Tahiti Iti heightfield, beach + palms, rainbow (beach) or the reef edge from above (top) |
 | `motes.ts` | drifting, twinkling motes of light (fade with distance; they take no fog) |
 | `waterfall.ts` | looping waterfall: streaky curtain, droplet glitter, splash, foam, mist |
 | `marble-columns.ts`, `stepping-stones.ts`, `scenes/forms.ts`, `scenes/falls-kit.ts` | Corinthian columns, stone slabs, rounded/plaster/mosaic forms, cliffs/arches/terrain |

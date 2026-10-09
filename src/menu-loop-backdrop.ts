@@ -5,10 +5,10 @@
  * Film grain is layered on live (baking it in would bloat the video).
  */
 export const MENU_LOOP_SETS={
- home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river'],
+ home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river','teahupoo-reef'],
  tour:['colonnade','sunset-pool','ruins-path'],
  rankings:['sunset-pool','lazy-river','colonnade'],
- standings:['deep-surface','pool-surface'],
+ standings:['teahupoo-reef-top','teahupoo-reef'],
  eventDraw:['moon-pool','sand-caustics'],
 } as const;
 export type MenuLoopSet=keyof typeof MENU_LOOP_SETS;
@@ -16,6 +16,18 @@ export type MenuLoopId=(typeof MENU_LOOP_SETS)[MenuLoopSet][number];
 export type MenuLoopScrim='none'|'soft'|'strong';
 
 const LAST_KEY='breakwater-menu-loop-last:';
+const MOTION_KEY='breakwater-menu-motion';
+
+/** Background loops play unless the player paused them (home's PAUSE BACKGROUND);
+ * the choice is remembered. They are the point of these screens, so the system
+ * reduced-motion setting doesn't stop them; the player can. */
+export function menuMotionEnabled(storage:Pick<Storage,'getItem'>|undefined=localStore()){
+ try{return storage?.getItem(MOTION_KEY)!=='off';}catch{return true;}
+}
+export function setMenuMotion(on:boolean,storage:Pick<Storage,'setItem'>|undefined=localStore()){
+ try{storage?.setItem(MOTION_KEY,on?'on':'off');}catch{}
+}
+function localStore(){try{return typeof localStorage==='undefined'?undefined:localStorage;}catch{return undefined;}}
 
 export function menuLoopSources(id:MenuLoopId,base='/assets/menu-loops/'){
  return {video:`${base}${id}.mp4`,poster:`${base}${id}.jpg`};
@@ -64,7 +76,7 @@ function grain(){
 }
 
 export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;scrim?:MenuLoopScrim;reducedMotion?:()=>boolean}):MenuLoopHandle{
- const reduced=options.reducedMotion??(()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+ const reduced=options.reducedMotion??(()=>!menuMotionEnabled());
  const element=document.createElement('div');element.className='menu-loop-backdrop';element.setAttribute('aria-hidden','true');element.dataset.scrim=options.scrim??'none';
  const grainLayer=document.createElement('div');grainLayer.className='menu-loop-grain';const url=grain();if(url)grainLayer.style.backgroundImage=`url(${url})`;
  const scrim=document.createElement('div');scrim.className='menu-loop-scrim';
@@ -98,8 +110,7 @@ export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;
   sync();
  }
  const onVisibility=()=>sync();document.addEventListener('visibilitychange',onVisibility);
- const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
- const onMotion=()=>{if(current&&!reduced()&&!current.video.getAttribute('src')){current.video.preload='auto';current.video.src=menuLoopSources(current.id).video;}sync();};media?.addEventListener?.('change',onMotion);
+ const onMotion=()=>{if(current&&!reduced()&&!current.video.getAttribute('src')){current.video.preload='auto';current.video.src=menuLoopSources(current.id).video;}sync();};
  show(options.loop);
  return {
   get id(){return current!.id;},element,show,
@@ -107,7 +118,7 @@ export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;
   setPaused(p){paused=p;sync();},
   refresh(){onMotion();},
   dispose(){
-   if(disposed)return;disposed=true;document.removeEventListener('visibilitychange',onVisibility);media?.removeEventListener?.('change',onMotion);
+   if(disposed)return;disposed=true;document.removeEventListener('visibilitychange',onVisibility);
    element.querySelectorAll('video').forEach(v=>{v.pause();v.removeAttribute('src');v.load();});element.remove();delete document.body.dataset.menuLoop;
   },
  };

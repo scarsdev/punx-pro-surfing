@@ -18,7 +18,7 @@ import {ATLAS_AERIAL_PLATE_URLS} from './atlas-aerial';
 import {moveFreeSurfMapSelection} from './free-surf-map-input';
 import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-surf-atlas-preview';
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
-import {mountMenuLoopBackdrop,pickMenuLoop,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
+import {menuMotionEnabled,mountMenuLoopBackdrop,pickMenuLoop,setMenuMotion,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
 import './menu-loop-backdrop.css';
 import './game-front-end.css';
 import './free-surf-arcade-map.css';
@@ -65,8 +65,8 @@ media.id='front-menu-music';media.hidden=true;media.dataset.audioRole='main-menu
 let musicOn=(()=>{try{return localStorage.getItem('breakwater-versus-muted')!=='true';}catch{return true;}})(),frame=0,menuConfirmActive=false,menuConfirmStarts=0,freeSurfConfirmActive=false,freeSurfConfirmStarts=0,homeBackdrop:HomeAnimatedBackdropHandle|undefined;
 const waveHeightModal=createFreeSurfHeightModal();
 let renderedScreen:string|undefined;
-// Background motion follows the system's reduced-motion setting until the player flips it on home.
-let homeMotion=!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined,mapFlight:Animation|undefined;
+// Background loops play unless the player paused them on home (remembered).
+let homeMotion=menuMotionEnabled(),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined,mapFlight:Animation|undefined;
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const plate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-pool-california-satellite-v1.png':id==='snapper'?'/assets/snapper-25d/snapper-arcade-plate-v1.png':ATLAS_AERIAL_PLATE_URLS[id];
 const freeSurfAerialPlate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-pool-california-satellite-v1.png':id==='snapper'?'/assets/atlas/snapper-aerial-calm-v1.png':ATLAS_AERIAL_PLATE_URLS[id];
@@ -269,7 +269,7 @@ function render(){
  syncFrontTrack();
  if(screen==='home'){
   const motionButton=document.createElement('button');motionButton.className='front-sound home-motion';motionButton.textContent=homeMotion?'Ⅱ PAUSE BACKGROUND':'▶ ANIMATE BACKGROUND';motionButton.setAttribute('aria-pressed',String(homeMotion));
-  motionButton.onclick=()=>{homeMotion=!homeMotion;if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();};host.querySelector('.title-actions')?.append(motionButton);
+  motionButton.onclick=()=>{homeMotion=!homeMotion;setMenuMotion(homeMotion);if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();};host.querySelector('.title-actions')?.append(motionButton);
  }
  host.querySelector<HTMLButtonElement>('#front-sound')!.onclick=()=>{musicOn=!musicOn;try{localStorage.setItem('breakwater-versus-muted',String(!musicOn));}catch{}music.setMuted(!musicOn);syncConfirmMute();if(musicOn)void music.unlock();render();};
  host.querySelector<HTMLButtonElement>('#front-next-track')?.addEventListener('click',()=>{music.next();syncFrontTrack();if(musicOn)void music.unlock();});
