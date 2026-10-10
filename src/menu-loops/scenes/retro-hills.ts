@@ -21,16 +21,18 @@ export async function retroHills(ctx:BuildContext):Promise<LoopScene>{
  const duration=12,fps=24,R=rng(1996);
  const scene=new T.Scene();
  // Sun high, behind-right of the camera: hills front-lit, palm shadows fall left and away.
- const sunDir=new T.Vector3(.62,.62,.48).normalize(),sunColor=new T.Color(1,.96,.9),sunI=3.4;
+ const sunDir=new T.Vector3(.62,.62,.48).normalize(),sunColor=new T.Color(1,.96,.9),sunI=3.1;
  // The water sparkles answer a low light straight ahead, so the crinkles fill the foreground.
  const glintDir=new T.Vector3(-.05,.42,-.9).normalize();
  const sky=createSky({
-  zenith:new T.Color(.035,.05,.62),mid:new T.Color(.2,.17,.95),horizon:new T.Color(.5,.42,1),below:new T.Color(.2,.25,.5),
+  zenith:new T.Color(.022,.04,.27),mid:new T.Color(.2,.215,.9),horizon:new T.Color(.47,.42,1),below:new T.Color(.2,.25,.5),
   sunDir,sunColor:new T.Color(40,38,34),sunSize:.014,showSun:false,sunAura:0,
   clouds:{cover:.39,base:1100,top:1550,scale:1/400,density:.24,lit:new T.Color(2.3,2.25,2.4),shade:new T.Color(.62,.6,1.05),churn:.12,silver:.5,fade:9000,steps:64,offset:new T.Vector2(140,-200)},
  },ctx.time,duration);
  scene.add(sky.mesh);
- scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.55;
+ scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.3;
+ // Warm-green bounce off the lawn: shade under the palms reads green, not sky-violet.
+ scene.add(new T.HemisphereLight(new T.Color(.9,.9,.68),new T.Color(.55,.58,.3),.65));
 
  const camera=new T.PerspectiveCamera(46,16/9,.05,5000);
 
@@ -64,12 +66,12 @@ export async function retroHills(ctx:BuildContext):Promise<LoopScene>{
   }
   geo.setAttribute('aMix',new T.BufferAttribute(mix,3));
  }
- const grass=grassTexture({seed:3,base:'#68904e',light:'#9cbf6a',dark:'#41683a',specks:['#e8a6b4','#d6b47c','#f0d0d8','#c47a60'],speckDensity:2600});
- const sand=sandTexture({seed:4,base:'#f6dcdc',light:'#fff4f4',dark:'#cfa79f'});
- const stones=stoneTexture({seed:5,gap:'#6f78a8',stones:['#dcd8f4','#c9d2ee','#eae4f6','#b8c2e6','#d6dcf6'],count:1700,min:6,max:15});
+ const grass=grassTexture({seed:3,base:'#5e8c5a',light:'#90c08c',dark:'#3c6840',specks:['#e8a6b4','#d6b47c','#f0d0d8','#c47a60'],speckDensity:2600});
+ const sand=sandTexture({seed:4,base:'#f8d6d4',light:'#fff2f0',dark:'#d0a0a0'});
+ const stones=stoneTexture({seed:5,gap:'#3a8a9a',stones:['#aee2ea','#94d0dc','#c8eef2','#86c0cc','#b0dde6'],count:1700,min:6,max:15});
  const noise=detailNoise(11);
  const spectrum=waveSpectrum({seed:96,tile:6,loop:duration,minCycles:7,maxCycles:110,slope:.2,speed:.5,direction:Math.PI*.5,spread:1.6});
- const absorb=new T.Vector3(.6,.11,.13);
+ const absorb=new T.Vector3(.34,.085,.105);
  const caustics=createCaustics(spectrum,ctx.time,{depth:1.6,sunDir,size:1024,grid:420,dispersion:.012,maxGain:26});
  const groundMat=withCaustics(splatMaterial({grass,sand,path:stones,noise,scale:{grass:1/5,sand:1/3,path:1/2.4},rough:.9,wetY:.12,wetColor:new T.Color(.78,.72,.7),key:'retro-hills'}),causticUniforms(caustics,0,{absorb,blur:1}));
  const ground=new T.Mesh(geo,groundMat);ground.receiveShadow=true;scene.add(ground);
@@ -84,19 +86,23 @@ export async function retroHills(ctx:BuildContext):Promise<LoopScene>{
  ];
  for(const [i,[x,d,h,lean,ld]] of palms.entries()){
   const palm=createPalm({seed:700+i*29,height:h,lean,leanDir:ld,bow:h*.02,fronds:56+Math.floor(R()*8),frondLength:h*.42,droop:.9,trunkRadius:.36,
-   leafDark:new T.Color(.012,.045,.006),leafLight:new T.Color(.5,.52,.06),oldFronds:.35,trunkColor:new T.Color(2.1,1.6,.62),coconuts:false},sway,sun);
+   leafDark:new T.Color(.006,.03,.02),leafLight:new T.Color(.27,.46,.26),oldFronds:.35,trunkColor:new T.Color(1.15,.92,.6),coconuts:false},sway,sun);
   palm.position.copy(at(x,d));scene.add(palm);
+  // Fronds barely mirror the violet sky (it turned them lavender); they stay dark olive-green.
+  palm.traverse(o=>{const m=(o as T.Mesh).material as T.MeshStandardMaterial|undefined;if(m?.vertexColors){m.envMap=scene.environment;m.envMapIntensity=.2;}});
  }
 
  const light=sunLight(sunDir,sunColor,sunI,new T.Vector3(-2,3,-50),62,4096);light.shadow.radius=1.2;scene.add(light,light.target);
 
- const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.01,.11,.13),refraction:.03,mirrorDistort:.06,glint:4,glintPower:900,sheen:1.3,sheenPower:22,glintSpread:20,reflectTint:new T.Color(.78,.86,.9),
-  reflectivity:.75,fresnelFloor:.03,glitter:{size:.03,tilt:.9,amount:.5,intensity:16,power:500},slopeScale:2.9},{dir:glintDir,color:new T.Color(1,.97,1)});
+ const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.03,.11,.13),refraction:.03,mirrorDistort:.06,glint:4,glintPower:900,sheen:.6,sheenPower:22,glintSpread:20,reflectTint:new T.Color(.86,.86,.86),
+  reflectivity:.5,fresnelFloor:.03,glitter:{size:.03,tilt:.9,amount:.5,intensity:16,power:500},slopeScale:2.9},{dir:glintDir,color:new T.Color(1,.97,1)});
  const surface=new T.Mesh(new T.PlaneGeometry(4000,4000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.05,bloom:.05,stars:.12,starThreshold:8,starLength:.25,halation:.22,halationThreshold:1.2,softFocus:.06,aberration:.0018,saturation:1.55,contrast:1.12,
-   split:.08,shadowTint:new T.Color(.35,.3,1),highlightTint:new T.Color(1,.78,.9),vignette:.22,posterize:26},
+  post:{exposure:.95,bloom:.05,stars:.12,starThreshold:8,starLength:.25,halation:.22,halationThreshold:1.2,softFocus:.06,aberration:.0018,saturation:1.4,contrast:1.12,
+   split:.05,shadowTint:new T.Color(.4,.55,.6),highlightTint:new T.Color(1,.78,.9),vignette:.22,posterize:26,
+   // No blue floor under the shadows (palm shadows on the lawn stay green), and the shallows run teal and soft.
+   lift:new T.Color(.006,.007,.004),bottomTint:new T.Color(1.3,.92,.9)},
   update(t){
    // Float toward the beach and ease back, with a slow sideways sway and a bob.
    const k=(1-loopCos(t,duration))/2;
