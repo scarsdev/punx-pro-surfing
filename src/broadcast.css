@@ -1,0 +1,40 @@
+/* Broadcast transitions (broadcast.ts): the stinger wipe and the sponsor slate, in the menus' type. */
+.bc{--bc-cream:#f4eee6;--bc-ui:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",system-ui,sans-serif;
+ position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;
+ overflow:hidden;pointer-events:none;z-index:2147483000;display:none;color:var(--bc-cream);font:500 13px/1.4 var(--bc-ui)}
+.bc.is-open{display:block}
+/* (Plain divs and spans: the game page styles its own header and footer tags.) */
+.bc::backdrop{background:transparent}
+/* The stinger: three skewed bars, cobalt, cream and navy on top, and the STAB mark at full cover. */
+.bc-stinger{position:absolute;inset:0}
+.bc-bar{position:absolute;top:-5vh;bottom:-5vh;left:-42vw;width:184vw;transform:translateX(-175vw) skewX(-14deg);will-change:transform}
+.bc-a{background:#2448ff}.bc-b{background:var(--bc-cream)}.bc-c{background:#06163a}
+.bc-mark{position:absolute;left:50%;top:50%;width:min(340px,42vw);transform:translate(-50%,-50%);opacity:0}
+/* The slate. */
+.bc-slate{position:absolute;inset:0;background:#06163a}
+.bc-slate[hidden]{display:none}
+.bc-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bc-shade{position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 46%,rgba(3,16,31,.12),rgba(3,16,31,.58) 100%),linear-gradient(rgba(3,16,31,.35),transparent 22%,transparent 70%,rgba(3,16,31,.55))}
+.bc-top{position:absolute;top:clamp(18px,4vh,40px);left:clamp(18px,4vw,56px);display:flex;align-items:center;gap:14px;letter-spacing:.42em;font-size:11px;opacity:.9}
+.bc-top img{height:20px;width:auto}
+.bc-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,4vh,40px);text-align:center;padding:0 16px}
+.bc-kicker{margin:0 -.5em 0 0;font-size:clamp(13px,1.5vw,17px);font-weight:600;letter-spacing:.5em;text-shadow:0 1px 10px rgba(3,14,30,.8)}
+.bc-logos{display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,80px);flex-wrap:wrap}
+.bc-lockup{width:min(620px,64vw);height:auto;filter:drop-shadow(0 4px 22px rgba(3,14,30,.65))}
+.bc-sponsor{height:min(220px,26vh);width:auto;filter:drop-shadow(0 4px 22px rgba(3,14,30,.65))}
+.bc-lower{position:absolute;left:clamp(18px,4vw,56px);bottom:clamp(22px,6vh,64px);display:grid;gap:6px;padding-left:16px;border-left:2px solid var(--bc-cream);text-shadow:0 1px 10px rgba(3,14,30,.85)}
+.bc-next{font-size:10px;letter-spacing:.42em;opacity:.8}
+.bc-where{font-size:clamp(18px,2.4vw,28px);font-weight:700;letter-spacing:.24em}
+.bc-detail{font-size:11px;letter-spacing:.36em;opacity:.85}
+/* Live: the card settles in after the reveal, the lower third slides on a beat later. */
+.bc-slate.is-live .bc-kicker{animation:bc-rise .55s .22s both cubic-bezier(.2,.7,.2,1)}
+.bc-slate.is-live .bc-logos{animation:bc-logo .7s .32s both cubic-bezier(.2,.7,.2,1)}
+.bc-slate.is-live .bc-lower{animation:bc-slide .6s .55s both cubic-bezier(.2,.7,.2,1)}
+.bc-card.is-swap .bc-kicker,.bc-card.is-swap .bc-logos{animation:bc-swap .6s both ease}
+@keyframes bc-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes bc-logo{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes bc-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@keyframes bc-swap{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.bc-slate.is-live *,.bc-card.is-swap *{animation:none!important}}
+/* Before any script runs on a stage reached through the transition, the page is already the covered stinger. */
+html.bc-arriving,html.bc-arriving body{background:#06163a}

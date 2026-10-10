@@ -38,6 +38,8 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...MAP_ANNOUNCEMENT_EVENTS,
  ...SECTION_CALL_EVENTS,
  SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL,
+ {id:'ui:broadcast-stinger',name:'Broadcast stinger (wipe)',category:'Menus & buttons',note:'The broadcast wipe between the surfer select, the sponsor slate and the surf: plays as the bars sweep across. Silent until assigned.'},
+ {id:'ui:sponsor-slate',name:'Sponsor slate',category:'Menus & buttons',note:'As the "Presented by" / "Brought to you by our sponsors" slate is revealed before a Free Surf session. A short broadcast sting or announcer line. Silent until assigned.'},
  {id:'ui:wave-height-confirm',name:'Wave Height Selection Confirmed',category:'Menus & buttons',note:'When you confirm your chosen wave height with mouse, keyboard or controller.'},
  {id:'ui:wave-height-up',name:'Wave Height Up',category:'Menus & buttons',note:'When the Free Surf wave height increases. Mouse, keyboard and controller; silent at the upper limit.'},
  {id:'ui:wave-height-down',name:'Wave Height Down',category:'Menus & buttons',note:'When the Free Surf wave height decreases. Mouse, keyboard and controller; silent at the lower limit.'},

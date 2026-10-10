@@ -24,6 +24,8 @@ import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
 import {menuMotionEnabled,mountMenuLoopBackdrop,pickMenuLoop,setMenuMotion,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
 import './menu-loop-backdrop.css';
+import {createBroadcast,preloadSlate,type Broadcast} from './broadcast';
+import {nextSlateKind,prerenderStage,stageAlive,stageIsReady,stageSearch,writeHandoff,PRELOAD_PARAM} from './stage-preload';
 import './game-front-end.css';
 import './live-rankings.css';
 import './front-menus.css';
@@ -134,7 +136,32 @@ function syncHomeBackdrop(){
  menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
 }
 function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
-function choose(done:()=>void){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour');}
+function choose(done:()=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void}={}){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{hooks.onCancel?.();screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour',hooks.onLocked);}
+/** The broadcast into the surf (broadcast.ts, stage-preload.ts): the stage is prerendered while the surfer is chosen;
+ * locked in, the stinger wipes to the sponsor slate, which stays at least SLATE.min s and until the prerendered stage
+ * says it is ready (SLATE.max at most), then wipes again and the game shows under the bars. */
+const SLATE={min:2.6,max:6} as const;
+let broadcast:Broadcast|undefined;const stingerCue=createAssignedCues(),slateCue=createAssignedCues();
+const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+function stageUrl(venue:FreeVenue,height:number){
+ const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),[PRELOAD_PARAM]:'1'}).slice(2));
+ // (The surfer is read from the saved selection: the stage is prerendered before the player has chosen.)
+ q.delete('surferId');return `/?${q}`;
+}
+function stinger(){try{stingerCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}stingerCue.play('ui:broadcast-stinger');return (broadcast??=createBroadcast(document.body)).cover();}
+async function launchStage(url:string,loop:string,label:string,detail:string){
+ const bc=broadcast??=createBroadcast(document.body),kind=nextSlateKind(),search=stageSearch(url,location.origin);
+ await stinger();
+ bc.showSlate({kind,loop,label,detail});
+ try{slateCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}slateCue.play('ui:sponsor-slate');
+ await bc.uncover();const shown=Date.now();
+ await wait(SLATE.min*1000);
+ // (Only while the prerendered stage is alive and loading: without one, or once the browser drops it, go now.)
+ while(stageAlive(search)&&!stageIsReady(search)&&Date.now()-shown<SLATE.max*1000)await wait(100);
+ await stinger();
+ writeHandoff({kind,loop,search,label,detail,at:bc.videoStartedAt});
+ location.href=url;
+}
 /** The minimal screens' corners: a way back (top left), music and motion (top right), prompts (bottom). */
 function smTop(back?:{href:string;label:string}){
  // The STAB logo heads every screen but the title and home, which carry it large.
@@ -272,7 +299,10 @@ function render(){
  host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>{
   stopMapFlight();playConfirm('freesurf','surf-here');
   waveHeightModal.start(`${STOPS[selected].name} · ${STOPS[selected].country}`,height=>{
-   playConfirm('freesurf','surf-here');choose(()=>{carryFreeSurfConfirmTail();location.href=gameplay(selected,{mode:'freesurf',height:String(height)});});
+   playConfirm('freesurf','surf-here');
+   // The location and wave are chosen: load the stage while the surfer is picked.
+   const venue=selected,url=stageUrl(venue,height),cancelStage=prerenderStage(url),loop=pickMenuLoop('sponsor');preloadSlate(loop);
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${height} M`);},{onCancel:cancelStage,onLocked:()=>{void stinger();}});
   });
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});

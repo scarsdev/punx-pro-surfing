@@ -44,7 +44,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  let preview:ReturnType<typeof import('./player-select-preview').createSelectPreview>|undefined,previewLoading=false;
  const previewHost=root.querySelector<HTMLElement>('.select-athlete')!;
  async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select(SURFERS[index].id);await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select(SURFERS[index].id);}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
- let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:SurferId)=>void)|undefined,cancelled:(()=>void)|undefined,motionOn=true;
+ let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:SurferId)=>void)|undefined,cancelled:(()=>void)|undefined,locking:(()=>void)|undefined,motionOn=true;
  let mode:'tour'|'freesurf'='tour',confirmCueActive=false,confirmCueStarts=0;
  const assets=new Set<string>();for(const s of SURFERS)if(!assets.has(s.portrait)){assets.add(s.portrait);const image=new Image();image.src=s.portrait;void image.decode().catch(()=>{root.dataset.artError='true';});}
  const buttons=SURFERS.map((surfer,i)=>{
@@ -106,7 +106,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(!visible)return;visible=false;locked=false;cancelAnimationFrame(frame);customSelectionCue.stop();cue.reset();music.stop();if(root.open)root.close();root.dataset.phase='closed';
   const done=complete,back=cancelled;complete=undefined;cancelled=undefined;if(commit)done?.(SURFERS[index].id);else back?.();
  }
- function lock(){if(!visible||locked||lockedSlot())return;locked=true;lockUntil=performance.now()+620;root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
+ function lock(){if(!visible||locked||lockedSlot())return;locked=true;lockUntil=performance.now()+620;locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
  function back(){if(!locked)close(false);}
  function tick(now:number){
   if(!visible||disposed)return;
@@ -145,8 +145,10 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   const visibility=()=>{last=performance.now();music.update(0,document.hidden,locked);cue.update(visible&&performance.now()<cueUntil,document.hidden);if(!sharedFreeSurfConfirm)freeSurfConfirm.update(confirmCueActive,document.hidden);};document.addEventListener('visibilitychange',visibility);
  window.addEventListener('keydown',key,true);window.addEventListener('keyup',key,true);
  return {
-  start(initial:SurferId,breakId:BreakId,onComplete:(id:SurferId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour'){
-   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();index=SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;padInput.reset();
+  /** `onLocked` runs the moment the surfer is locked in, before the lock-in salute closes the screen (the broadcast
+   * transition starts its wipe there: game-front-end.ts). */
+  start(initial:SurferId,breakId:BreakId,onComplete:(id:SurferId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void){
+   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();index=SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
    root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'WORLD TOUR  ·';
    root.querySelector('.select-location')!.textContent=(venueLabel??BREAK_NAMES[breakId]).toUpperCase();root.querySelector('.select-status')!.textContent='READY TO DROP IN';confirm.disabled=false;root.querySelector('.select-confirm-label')!.textContent='LOCK IN';

@@ -54,7 +54,8 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,type CareerStorage} from './tour-career';
 import {createPlayerSelect} from './player-select';
-import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,type SurferId} from './surf-roster';
+import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,SELECTED_SURFER_KEY,type SurferId} from './surf-roster';
+import {stage,holdStage,markStageReady,onStageRelease,PRELOAD_PARAM} from './stage-preload';
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
@@ -1744,6 +1745,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  face(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,c=faceContact(m.x,m.u,t,settings),w=(v:THREE.Vector3)=>[v.x*handedness,v.y,v.z].map(n=>+n.toFixed(3));
   return {point:w(c.position),normal:w(c.normal),along:w(c.along),foot:+faceContact(m.x,1/7,t,settings).position.y.toFixed(3),crest:+faceContact(m.x,2/7,t,settings).position.y.toFixed(3)};},
  rider(){return previousRider.toArray();},
+ /** The surfer being ridden (dev). */
+ riderId(){return riderId;},
  /** The camera's world position and where it looks (dev). */
  /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument). */
  seeThrough(mode?:'screen'|'three',backFaces?:boolean){seeThroughOverride=mode??null;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
@@ -1813,6 +1816,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
 };
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
+// The stage reached through the broadcast transition starts held (broadcast-arrival.ts releases it).
+if(new URLSearchParams(location.search).get(PRELOAD_PARAM)==='1')holdStage();
+let stageReadyFrames=0;
+onStageRelease(()=>frameClock.reset());
 let devSuperWedge:'wait'|'climb'|undefined;
 // Waimea's shorey this ride (waimea-shorey.ts): reset with each new ride.
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
@@ -3271,7 +3278,7 @@ function frame(now:number){
  const impactDt=Math.min(.1,Math.max(0,(now-last)/1000));
  if(studio?.active){last=now;updateSoundtrack();return;}
  if(superAirReplay.active){last=now;renderSuperAirReplay(now);return;}
- const dt=frameClock.sample(now,!paused&&!document.hidden&&!heatVersus.active&&!playerSelect.active);
+ const dt=frameClock.sample(now,!paused&&!document.hidden&&!heatVersus.active&&!playerSelect.active&&!stage.held);
  if(dt>0)profiler.record('Active frame interval',now-last);last=now;
  superAirReplay.wait(dt,paused||document.hidden);
  pollSurfGamepad();
@@ -3317,6 +3324,9 @@ function frame(now:number){
  if(hiddenInspectionPending&&surferLab.animationReady){hiddenInspectionPending=false;startHiddenPractice(true);secretInspect=true;}
  if(isFreeSurf&&!freeSurfStarted&&surferLab.animationReady){startFreeSurfRide();}
  else if(careerEntryPending&&surferLab.animationReady){careerEntryPending=false;startCompetitionRide(true);}
+ // Held behind the broadcast transition (stage-preload.ts): ready once the surfer, the coast and the ride are up and
+ // a few frames have drawn them (shaders compiled, textures on the GPU).
+ if(stage.held&&!stage.ready&&(!isFreeSurf||freeSurfStarted)&&surferLab.animationReady&&!!surfMotion&&breakEnvironment.realStatus!=='loading'&&++stageReadyFrames>=3)markStageReady();
  if(modelStatus.textContent!==surferLab.modelStatus){
   setText(modelStatus,surferLab.modelStatus);
   // Async assets need a complete contact/board refresh even with time frozen.
@@ -3586,6 +3596,21 @@ function frame(now:number){
  }
 }
 raf=requestAnimationFrame(frame);
+// Prerendered (the menu preloads the stage while the player picks a surfer: stage-preload.ts), the page gets no
+// animation frames until it is shown. Pump the loop on a timer until the stage is ready, so the surfer, shaders and
+// ride are there by then; the clock stays at zero meanwhile (document hidden and the stage held), so nothing plays.
+if((document as Document&{prerendering?:boolean}).prerendering){
+ // (No gamepad polling while prerendering: Chrome cancels a prerender that asks for the gamepad.)
+ const gamepads=navigator.getGamepads?.bind(navigator);navigator.getGamepads=()=>[];
+ // Locked in on another surfer than the stage was prerendered with: swap the rider in place (also if the saved
+ // choice reaches this page a moment after it is shown).
+ const swapToChosen=()=>{const chosen=readSelectedSurfer();
+  if(chosen!==riderId){riderId=chosen;surferLab.setSurfer(chosen);if(!stanceOverride){stance=surferProfile(chosen).stance;syncStanceControl();}if(isFreeSurf)startFreeSurfRide();}};
+ const onSaved=(e:StorageEvent)=>{if(e.key===SELECTED_SURFER_KEY)swapToChosen();};
+ document.addEventListener('prerenderingchange',()=>{if(gamepads)navigator.getGamepads=gamepads;swapToChosen();addEventListener('storage',onSaved);setTimeout(()=>removeEventListener('storage',onSaved),3000);},{once:true});
+ const pump=()=>{if(!(document as Document&{prerendering?:boolean}).prerendering||stage.ready)return;cancelAnimationFrame(raf);frame(performance.now());setTimeout(pump,120);};
+ setTimeout(pump,120);
+}
 if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>barrelHeartbeat.dispose());
 if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();judgingHud.dispose();flowHud.dispose();landingImpact.dispose();});

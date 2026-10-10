@@ -18,6 +18,8 @@ export const MENU_LOOP_SETS={
  tour:['colonnade','sunset-pool','ruins-path','cobalt-cove','canyon-falls','palm-island','retro-hills'],
  rankings:['sunset-pool','lazy-river','colonnade','sparkle-shore','jungle-float','retro-lagoon','dusk-palm'],
  standings:['teahupoo-reef-top','teahupoo-reef','palm-island','cobalt-cove','canyon-falls'],
+ /** Behind the broadcast's sponsor slate (broadcast.ts). */
+ sponsor:['neon-falls','cobalt-cove','sparkle-shore','palm-island','canyon-falls'],
  eventDraw:['moon-pool','sand-caustics','neon-falls','split-view','dusk-palm'],
 } as const;
 export type MenuLoopSet=keyof typeof MENU_LOOP_SETS;
