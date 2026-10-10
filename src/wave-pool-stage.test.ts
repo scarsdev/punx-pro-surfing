@@ -15,7 +15,7 @@ test('the pool is the map plate\'s, at its true scale, with the ranch laid out a
   const floor = stage.root.getObjectByName('Pool floor') as THREE.Mesh, shell = stage.root.getObjectByName('Pool basin structural shell') as THREE.Mesh;
   const positions = floor.geometry.attributes.position;
   for (let i = 0; i < positions.count; i++) assert.ok(positions.getY(i) < -.7 && positions.getY(i) > shell.position.y + .6, 'the floor lies under the water, above the shell');
-  for (const name of ['Pool walls', 'Pool coping', 'Wave machine rail housing', 'Grandstand seating', 'Clubhouse walls', 'Wave pool ground: satellite plate and farmland']) assert.ok(stage.root.getObjectByName(name), name);
+  for (const name of ['Pool walls', 'Pool coping', 'Wave machine service building', 'Wave machine carriage', 'Grandstand seats', 'Grandstand shade sail', 'Surf ranch modern buildings', 'Surf ranch barn buildings', 'Water tank', 'Wave pool ground: satellite plate and farmland']) assert.ok(stage.root.getObjectByName(name), name);
   assert.ok(stage.root.userData.palmCount > 300 && stage.root.userData.plateTreeCount > 800, 'the plate\'s palms and trees');
   assert.ok(stage.root.userData.orchardTreeCount > 1000, 'orchards beyond the plate');
   stage.update({...defaults, height: 5.4, waveSpeed: 27});

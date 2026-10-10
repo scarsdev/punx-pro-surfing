@@ -2932,7 +2932,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  if(camera.far!==breakEnvironment.viewDistance){camera.far=breakEnvironment.viewDistance;camera.updateProjectionMatrix();}
   breakEnvironment.root.visible=reefVisible&&!(rideFinish.active&&rideFinish.id==='cloudbreak');breakEnvironment.uniforms.reefShape.value.x=reefVisible?1:0;breakEnvironment.update(time,camera.position.y,false,{x:camera.position.x*handedness,z:camera.position.z});
  const reefDescription=settings.profile?BREAK_GEOGRAPHY[settings.profile.id].description:'Choose a break to explore its seabed and coastal geography.';
- wavePoolStage?.update(settings,handedness,camera,renderer);
+ wavePoolStage?.update(settings,handedness,camera,renderer,time);
  updateAFrame();
  if(wavePoolStage){
   const bottom=breakEnvironment.uniforms;
