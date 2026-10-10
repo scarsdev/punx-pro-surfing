@@ -1,5 +1,5 @@
 import {initialBreakRecord} from './initial-breaks';
-import {createAssignedCues} from './audio-allocations';
+import {assignmentFor,createAssignedCues} from './audio-allocations';
 import {BREAK_IDS,TOUR_BREAK_IDS,type BreakId} from './break-profile';
 import {loadWorldPolygons} from './tour-globe-data';
 import {createPlayerSelect} from './player-select';
@@ -19,11 +19,13 @@ import {moveFreeSurfMapSelection} from './free-surf-map-input';
 import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-surf-atlas-preview';
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
 import {menuMotionEnabled,mountMenuLoopBackdrop,pickMenuLoop,setMenuMotion,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
+import {ensureMenuFonts} from './submerged-type';
 import './menu-loop-backdrop.css';
 import './game-front-end.css';
 import './free-surf-arcade-map.css';
 import './free-surf-pvm.css';
 import './live-rankings.css';
+import './front-menus.css';
 
 type FreeVenue=BreakId|'wave-pool';
 const FREE_VENUES:readonly FreeVenue[]=[...BREAK_IDS,'wave-pool'];
@@ -49,7 +51,13 @@ const JUDGES_WORDS:Record<FreeVenue,string>={
 };
 const query=new URLSearchParams(location.search),host=document.querySelector<HTMLElement>('#app')!;
 const requested=query.get('surferId');let player:SurferId=isSurferId(requested)?requested:readSelectedSurfer();
-let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='tour'?'tour':query.get('screen')==='rankings'?'rankings':'home';
+// A clean launch opens on the title screen once per browser session (PRESS START); ?screen=start forces it.
+const TITLE_SEEN_KEY='breakwater-title-seen';
+const titleSeen=(()=>{try{return sessionStorage.getItem(TITLE_SEEN_KEY)==='1';}catch{return false;}})();
+let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='tour'?'tour':query.get('screen')==='rankings'?'rankings':query.get('screen')==='start'||!query.has('screen')&&!titleSeen?'start':'home';
+/** Screens in the menus' minimal type system (front-menus.css), drawn into their loops. */
+const minimal=(name:string)=>name==='start'||name==='home'||name==='tour'||name==='rankings';
+ensureMenuFonts();
 // Arrived from a World Tour heat's result: the rankings lead on to the tour hub.
 const afterHeat=query.get('after')==='heat';
 let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',mapPaths='',notice='',disposed=false;
@@ -79,7 +87,7 @@ const resultsLink=(eventId?:string)=>`/results/${eventId?'event/':''}?surferId=$
 const gameplay=(id:FreeVenue,extra:Record<string,string>)=>`/?${new URLSearchParams({graphics:'4',character:'legacy',look:'r186',water:'1',...(id==='wave-pool'?{venue:'wave-pool'}:{break:id}),seed:'1',start:'0',surferId:player,...extra})}`;
 function activeTheme(){return screen==='freesurf'?freeSurfTheme:menuTheme;}
 function syncFrontTrack(){const tracks=activeTheme(),status=music.status,current={title:status.title,url:status.url},label=host.querySelector<HTMLElement>('#front-track-title'),next=host.querySelector<HTMLButtonElement>('#front-next-track');if(label&&label.textContent!==current.title)label.textContent=current.title;if(next)next.setAttribute('aria-label',`Next menu track. Current track: ${current.title}`);media.dataset.audioSource=current.url;media.dataset.audioTrackTitle=current.title;}
-function syncTheme(){try{musicOn=localStorage.getItem('breakwater-versus-muted')!=='true';}catch{}const tracks=activeTheme();music.setTracks(tracks,screen==='freesurf'?'screen:free-surf':screen==='tour'||screen==='rankings'?'screen:tour-menu':'screen:main-menu');music.setMuted(!musicOn);syncConfirmMute();media.dataset.audioSource=tracks[0].url;media.dataset.audioTrackTitle=tracks[0].title;}
+function syncTheme(){try{musicOn=localStorage.getItem('breakwater-versus-muted')!=='true';}catch{}const tracks=activeTheme();music.setTracks(tracks,screen==='freesurf'?'screen:free-surf':screen==='tour'||screen==='rankings'?'screen:tour-menu':screen==='start'&&assignmentFor('screen:title')?'screen:title':'screen:main-menu');music.setMuted(!musicOn);syncConfirmMute();media.dataset.audioSource=tracks[0].url;media.dataset.audioTrackTitle=tracks[0].title;}
 function playConfirm(kind:'menu'|'freesurf',eventId?:string){
  if(eventId&&musicOn&&customMenuCue.play('ui:'+eventId,'ui:default'))return;
  if(!musicOn)return;
@@ -101,7 +109,8 @@ function updateConfirmAudio(){
  Object.assign(document.documentElement.dataset,{menuConfirmAudio:menu.playing?'playing':menuConfirmActive?'pending':'off',menuConfirmAudioStarts:String(menu.starts),freeSurfConfirmAudio:free.playing?'playing':freeSurfConfirmActive?'pending':'off',freeSurfConfirmAudioStarts:String(free.starts)});
 }
 function syncConfirmMute(){customMenuCue.setMuted(!musicOn);menuConfirmCue.setMuted(!musicOn);freeSurfConfirmCue.setMuted(!musicOn);mapFlightCue.setMuted(!musicOn);mapArrivalCue.setMuted(!musicOn);}
-// Pre-rendered paradise loops play behind home, the tour hub and the live rankings;
+// Pre-rendered paradise loops play behind the title screen, home, the tour hub and the live rankings,
+// with the page's title type drawn into them (submerged-type.ts);
 // ?backdrop=beach brings back the live beach stage behind home and rankings.
 const legacyBeachBackdrop=query.get('backdrop')==='beach';
 let menuLoop:MenuLoopHandle|undefined,menuLoopSet:MenuLoopSet|undefined,menuLoopSelectWatch:MutationObserver|undefined;
@@ -112,23 +121,43 @@ function syncHomeBackdrop(){
   }else if(homeBackdrop){homeBackdrop.dispose();homeBackdrop=undefined;}
   return;
  }
- const set:MenuLoopSet|undefined=screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':undefined;
+ const set:MenuLoopSet|undefined=screen==='start'?'title':screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':undefined;
  if(!set){menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;menuLoopSet=undefined;return;}
  if(set!==menuLoopSet){
   menuLoopSet=set;const id=pickMenuLoop(set);
   if(menuLoop)menuLoop.show(id);else{
    // Hold the loop while the surfer select (its own 3D preview) is open.
    const selecting=()=>Boolean(document.querySelector('dialog.player-select[open]'));
-   menuLoop=mountMenuLoopBackdrop(document.body,{loop:id,reducedMotion:()=>!homeMotion||selecting()});
+   menuLoop=mountMenuLoopBackdrop(document.body,{loop:id,reducedMotion:()=>!homeMotion||selecting(),type:{root:host}});
    menuLoopSelectWatch??=new MutationObserver(()=>menuLoop?.refresh());
    menuLoopSelectWatch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
   }
  }
- menuLoop!.setScrim(set==='home'?'none':'soft');menuLoop!.refresh();
+ menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
 }
 function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
 function choose(done:()=>void){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour');}
 function mast(label:string){return `<header class="front-mast"><a class="front-wordmark" href="${homeLink}">WAVE WARRIORS<span>THE WORLD IS YOUR LINE</span></a><span class="front-section">${label}</span><a class="front-sound" href="/settings/audio/">AUDIO SETTINGS</a><span class="front-track" id="front-track-title" aria-live="polite">${esc(music.status.title)}</span><button class="front-sound" id="front-next-track" aria-label="Next menu track. Current track: ${esc(music.status.title)}">♫ NEXT TRACK</button><button class="front-sound" id="front-sound" aria-label="${musicOn?'Mute':'Enable'} menu music">${musicOn?'♫ SOUND ON':'♫ SOUND OFF'}</button></header>`;}
+/** The minimal screens' corners: a way back (top left), music and motion (top right), prompts (bottom). */
+function smTop(back?:{href:string;label:string}){
+ return `<header class="sm-top">${back?`<a class="sm-chip sm-back" href="${back.href}">← ${esc(back.label)}</a>`:''}<span class="sm-spacer"></span><span class="sm-chip sm-track sm-hide-narrow" id="front-track-title" aria-live="polite">♪ ${esc(music.status.title)}</span><button class="sm-chip sm-hide-narrow" id="front-next-track" aria-label="Next menu track. Current track: ${esc(music.status.title)}">NEXT TRACK</button><button class="sm-chip" id="front-sound" aria-label="${musicOn?'Mute':'Enable'} menu music">${musicOn?'SOUND ON':'SOUND OFF'}</button>${screen==='home'?`<button class="sm-chip" id="home-motion" aria-pressed="${homeMotion}">${homeMotion?'PAUSE BACKGROUND':'PLAY BACKGROUND'}</button>`:''}</header>`;
+}
+function smFoot(prompts=`<span class="sm-chip">↕  SELECT</span><span class="sm-chip">×  CONFIRM</span><span class="sm-chip">○  BACK</span>`){
+ return `<footer class="sm-foot">${prompts}<span class="sm-spacer"></span><span class="sm-chip">ARCADE SURFING · V1</span></footer>`;
+}
+/** A line of the menu: its label (and Japanese, and a note shown when chosen), drawn into the scene. */
+function smItem(o:{id?:string;href?:string;label:string;jp?:string;desc?:string;disabled?:boolean}){
+ const row2=o.jp||o.desc?`<span class="sm-row2">${o.jp?`<span class="sm-jp" data-gl>${o.jp}</span>`:''}${o.desc?`<span class="sm-desc" data-gl>${esc(o.desc)}</span>`:''}</span>`:'';
+ const inner=`<span class="sm-row"><i class="sm-mark" data-gl-rect></i><span class="sm-label" data-gl>${esc(o.label)}</span><i class="sm-mark" data-gl-rect></i></span>${row2}`;
+ const id=o.id?` id="${o.id}"`:'';
+ return o.href&&!o.disabled?`<a class="sm-item"${id} href="${o.href}">${inner}</a>`:`<button class="sm-item"${id}${o.disabled?' disabled':''}>${inner}</button>`;
+}
+const smBrand=(title:string,kana:string)=>`<div class="sm-brand"><span class="sm-logo" data-gl="deep">${esc(title)}</span><span class="sm-kana" data-gl="deep">${kana}</span></div>`;
+function pressStart(){
+ if(screen!=='start')return;
+ try{sessionStorage.setItem(TITLE_SEEN_KEY,'1');}catch{}
+ unlock();playConfirm('menu','press-start');go('home');
+}
 function footer(){return `<footer class="front-footer"><span>${screen==='home'?'↕':'↔'} SELECT &nbsp; · &nbsp; ✕ / ENTER CONFIRM &nbsp; · &nbsp; ○ / ESC BACK</span><span>ARCADE SURFING / V1</span></footer>`;}
 function updateMapPreview(id:FreeVenue=selected){
  const stop=STOPS[id],atlas=host.querySelector<HTMLElement>('.world-atlas'),preview=host.querySelector<HTMLElement>('.map-preview');
@@ -241,16 +270,18 @@ function render(){
  freeSurfPreview?.dispose();freeSurfPreview=undefined;
  syncTheme();
  syncHomeBackdrop();
- document.title=screen==='home'?'Wave Warriors — Arcade Surfing':screen==='freesurf'?'Wave Warriors — Free Surf':screen==='rankings'?'Wave Warriors — Live Rankings':'Wave Warriors — World Tour';
- host.className=`game-front screen-${screen}`;host.dataset.mapMotion=mapMotionEnabled()?'full':'reduced';
+ document.title=screen==='start'||screen==='home'?'Wave Warriors — Arcade Surfing':screen==='freesurf'?'Wave Warriors — Free Surf':screen==='rankings'?'Wave Warriors — Live Rankings':'Wave Warriors — World Tour';
+ host.className=`game-front screen-${screen}${minimal(screen)?' sm':''}`;host.dataset.mapMotion=mapMotionEnabled()?'full':'reduced';
  host.dataset.mapIntro=screen!==renderedScreen?'enter':'settled';renderedScreen=screen;
  const s=STOPS[selected];
  let content='';
- if(screen==='home'){
-  content=`${mast('WORLD TOUR / FREE SURF')}<section class="title-stage"><div class="title-art" aria-hidden="true"></div><div class="title-wash" aria-hidden="true"></div><div class="title-copy"><span class="front-eyebrow">SIX BREAKS. ONE ENDLESS SUMMER.</span><h1 aria-label="Wave Warriors">WAVE<span>WARRIORS</span></h1><p>GO BIG.<br>STAY ON TOUR.</p><div class="title-actions"><button class="mode-button mode-tour" id="go-tour"><span>01</span><div>GO ON TOUR<small>Eight surfers. Three lives. Make your name.</small></div><b>↗</b></button><button class="mode-button" id="go-free"><span>02</span><div>FREE SURF<small>Pick a break. Draw your own line.</small></div><b>→</b></button></div></div><div class="title-stamp"><span>NO SAFE LINES</span><b>ALL<br>COMMITMENT</b><span>EST. 2026</span></div></section>${footer()}`;
+ if(screen==='start'){
+  content=`${smTop()}<section class="sm-screen sm-title">${smBrand('WAVE WARRIORS','ウェーブ・ウォリアーズ')}<button class="sm-start" id="press-start" aria-label="Press start"><span data-gl>PRESS START BUTTON</span><span data-gl>スタートボタンを押してください</span></button><span class="sm-legal">© 2026 BREAKWATER</span></section>${smFoot('<span class="sm-chip">×  START</span>')}`;
+ }else if(screen==='home'){
+  content=`${smTop()}<section class="sm-screen sm-home">${smBrand('WAVE WARRIORS','ウェーブ・ウォリアーズ')}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'EIGHT SURFERS · THREE LIVES'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
-  content=`${mast(circuit==='challenger'?'CHALLENGER SERIES / LIVE RANKINGS':'WORLD TOUR / LIVE RANKINGS')}<section class="tour-front-head"><a class="front-back" href="${hubLink()}">← ${circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'}</a></section>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<div class="lr-continue"><a class="front-primary" href="${hubLink()}">CONTINUE <b>↗</b></a></div>`:''}${footer()}`;
+  content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR'}</span>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
  }else if(screen==='freesurf'){
   content=`${mast('FREE SURF / WORLD ATLAS')}<section class="map-heading"><a class="front-back" href="${homeLink}">← MAIN MENU</a><h1><span>CHASE THE</span> <em>SWELL.</em></h1><p>${FREE_VENUES.length} destinations. Choose a break, then drop in.</p></section>${map()}${footer()}`;
  }else{
@@ -258,8 +289,24 @@ function render(){
   const active=c.events.find(e=>!e.complete),last=c.events.at(-1),next=TOUR_BREAK_IDS.find(id=>!c.events.some(e=>e.breakId===id)),event=active??last,match=active&&nextPlayerMatch(active,player),place=last?.complete?eventPlacings(last)[player]:undefined;
   const relegated=circuit==='tour'&&state.lives===0,allDone=!next&&!active,round=['QUARTERFINAL','SEMIFINAL','FINAL'];
   selected=active?.breakId??next??last?.breakId??'cloudbreak';
-  const heading=relegated?'OFF TOUR.':allDone?'SEASON<br>COMPLETE.':match?round[match.round]:'NEXT STOP.';
-  content=`${mast(circuit==='challenger'?'CHALLENGER SERIES / LEARN. REBUILD.':'WORLD TOUR / YOUR CAMPAIGN')}<section class="tour-front-head"><a class="front-back" href="${homeLink}">← MAIN MENU</a><span>${esc(surfer.name).toUpperCase()} <button id="change-surfer">CHANGE SURFER</button></span></section><section class="campaign-stage" style="--stage:url('${plate(selected)}')"><div class="campaign-copy"><span class="front-eyebrow">${relegated?'THREE ELIMINATIONS / RELEGATED':circuit==='challenger'?'CHALLENGER SERIES':`EVENT ${Math.min(TOUR_BREAK_IDS.length,c.events.filter(e=>e.complete).length+1)} / ${TOUR_BREAK_IDS.length}`}</span><h1>${heading}</h1><h2>${relegated?'THE COMEBACK STARTS HERE.':allDone?own.rank===1?'WORLD TOUR CHAMPION':`SEASON RANK #${own.rank}`:STOPS[selected].name}</h2><p>${relegated?'Your three lives are gone. Rebuild against the learner field in the Challenger Series.':allDone?'All stops are in the books. Your results and ranking are saved.':match?`Beat ${esc(surferProfile(match.surfers.find(id=>id!==player)!).name)} to ${match.round===2?'win the event':'advance'}. Best two waves count.`:circuit==='challenger'?'Same breaks. A learner field. Less pressure, more room to improve.':'Win your quarterfinal, semifinal and final. A title earns 1,000 points.'}</p>${notice||loaded.status!=='ready'?`<p class="front-notice" role="status">${esc(notice||(loaded.status==='damaged'?'This save needs repair and has been left untouched. Choose another surfer or Free Surf.':'Browser saving is unavailable. Free Surf is still available.'))}</p>`:''}<div class="campaign-actions">${relegated?'<button class="front-primary" id="enter-challenger">ENTER CHALLENGER SERIES →</button>':allDone?`<a class="front-primary" href="${resultsLink()}">FINAL STANDINGS ↗</a>`:match?`<a class="front-primary" href="${gameplay(active!.breakId,{mode:'tour',circuit,eventId:active!.id,matchId:match.id})}">${match.attempt?'REPLAY TIED HEAT':'SURF '+round[match.round]} ↗</a>`:`<button class="front-primary" id="enter-event" ${loaded.status!=='ready'?'disabled':''}>ENTER ${STOPS[selected].name.toUpperCase()} ↗</button>`}${event?`<a class="front-secondary" href="${resultsLink(event.id)}">VIEW EVENT DRAW</a>`:''}<a class="front-secondary" href="${rankingsLink()}">LIVE RANKINGS</a><a class="front-secondary" href="${resultsLink()}">RANKINGS & RESULTS</a></div></div><aside class="campaign-score"><span class="front-eyebrow">${circuit==='challenger'?'LEARNER FIELD':'TOUR LIVES'}</span>${circuit==='tour'?`<div class="tour-lives" aria-label="${state.lives} of 3 tour lives remaining">${[0,1,2].map(i=>`<i class="${i<state.lives?'alive':''}">◆</i>`).join('')}</div><p>One life per event elimination.<br>Wave wipeouts don’t cost a life.</p>`:'<strong class="challenger-mark">CS</strong><p>Build your contest skills.<br>Easier opponents. No tour lives.</p>'}<div class="campaign-points"><span>${circuit==='tour'?'TOUR':'SERIES'} POINTS</span><b>${own.points.toLocaleString()}</b><span>${own.rank?'RANK #'+own.rank:'UNRANKED'} / 8 SURFERS</span></div>${place?`<div class="last-result"><span>LAST EVENT / ${STOPS[last!.breakId].name.toUpperCase()}</span><b>${place===1?'EVENT WINNER':`FINISHED #${place}`} <em>+${EVENT_POINTS[place]}</em></b>${place!==1&&circuit==='tour'?'<small>−1 TOUR LIFE</small>':''}</div>`:''}</aside></section><ol class="campaign-stops">${TOUR_BREAK_IDS.map((id,i)=>{const e=c.events.find(e=>e.breakId===id),p=e?.complete?eventPlacings(e)[player]:undefined;return `<li class="${active?.breakId===id||!active&&next===id?'current':''} ${e?.complete?'done':''}"><span>${String(i+1).padStart(2,'0')}</span><b>${STOPS[id].name}</b><small>${p?`#${p} · ${EVENT_POINTS[p]} PTS`:e?'IN PROGRESS':relegated?'TOUR LOCKED':id===next?'UP NEXT':'ON THE HORIZON'}</small></li>`;}).join('')}</ol><p class="campaign-rule">${circuit==='tour'?'3 lives · 6 events · 8 surfers':'6 events · Learner opponents · Separate series standings'} <span>1st 1,000 · 2nd 400 · 3rd 250 · 4th 200 · 5th 150 · 6th 120 · 7th 90 · 8th 60</span></p>${footer()}`;
+  const heading=relegated?'OFF TOUR':allDone?'SEASON COMPLETE':match?round[match.round]:'NEXT STOP';
+  const stop=STOPS[selected],rival=match?surferProfile(match.surfers.find(id=>id!==player)!).name:'';
+  const eyebrow=relegated?'THREE ELIMINATIONS · RELEGATED':circuit==='challenger'?'CHALLENGER SERIES':`EVENT ${Math.min(TOUR_BREAK_IDS.length,c.events.filter(e=>e.complete).length+1)} / ${TOUR_BREAK_IDS.length}`;
+  const sub=relegated?'THE COMEBACK STARTS HERE':allDone?own.rank===1?'WORLD TOUR CHAMPION':`SEASON RANK #${own.rank}`:`${stop.name} · ${stop.country}`.toUpperCase();
+  const copy=relegated?'Your three lives are gone. Rebuild against the learner field in the Challenger Series.':allDone?'All stops are in the books. Your results and ranking are saved.':match?`Beat ${esc(rival)} to ${match.round===2?'win the event':'advance'}. Best two waves count.`:circuit==='challenger'?'Same breaks. A learner field. Less pressure, more room to improve.':'Win your quarterfinal, semifinal and final. A title earns 1,000 points.';
+  const primary=relegated?smItem({id:'enter-challenger',label:'ENTER CHALLENGER SERIES',desc:'A LEARNER FIELD · NO TOUR LIVES'})
+   :allDone?smItem({href:resultsLink(),label:'FINAL STANDINGS',desc:'YOUR SEASON IN FULL'})
+   :match?smItem({href:gameplay(active!.breakId,{mode:'tour',circuit,eventId:active!.id,matchId:match.id}),label:match.attempt?'REPLAY TIED HEAT':'SURF '+round[match.round],desc:`VERSUS ${rival.toUpperCase()}`})
+   :smItem({id:'enter-event',label:`ENTER ${stop.name.toUpperCase()}`,desc:'QUARTERFINAL · SEMIFINAL · FINAL',disabled:loaded.status!=='ready'});
+  const items=[primary,event?smItem({href:resultsLink(event.id),label:'EVENT DRAW'}):'',smItem({href:rankingsLink(),label:'LIVE RANKINGS'}),smItem({href:resultsLink(),label:'RANKINGS & RESULTS'}),smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()})].join('');
+  // (Every line here is single-line type, drawn into the scene with its soft shade: the hub sits over bright loops.)
+  const stat=(label:string,value:string,note='')=>`<div><dt data-gl>${label}</dt><dd><span data-gl>${value}</span>${note?`<small data-gl>${note}</small>`:''}</dd></div>`;
+  const stats=(circuit==='tour'?`<div><dt data-gl>TOUR LIVES</dt><dd aria-label="${state.lives} of 3 tour lives remaining"><span class="sm-lives" data-gl>${[0,1,2].map(i=>i<state.lives?'◆':'◇').join('')}</span></dd></div>`:stat('FIELD','LEARNERS'))
+   +stat(`${circuit==='tour'?'TOUR':'SERIES'} POINTS`,own.points.toLocaleString())+stat('RANK',own.rank?`#${own.rank}`:'—','/ 8')
+   +(place?stat(`LAST EVENT · ${STOPS[last!.breakId].name.toUpperCase()}`,place===1?'WIN':`#${place}`,`+${EVENT_POINTS[place]}${place!==1&&circuit==='tour'?' · −1 LIFE':''}`):'');
+  const stops=TOUR_BREAK_IDS.map((id,i)=>{const e=c.events.find(e=>e.breakId===id),p=e?.complete?eventPlacings(e)[player]:undefined;return `<li class="${active?.breakId===id||!active&&next===id?'current':''} ${e?.complete?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${STOPS[id].name.toUpperCase()}</em></b><small data-gl>${p?`#${p} · ${EVENT_POINTS[p]} PTS`:e?'IN PROGRESS':relegated?'TOUR LOCKED':id===next?'UP NEXT':'ON THE HORIZON'}</small></li>`;}).join('');
+  const notes=notice||loaded.status!=='ready'?`<p class="sm-notice" role="status">${esc(notice||(loaded.status==='damaged'?'This save needs repair and has been left untouched. Choose another surfer or Free Surf.':'Browser saving is unavailable. Free Surf is still available.'))}</p>`:'';
+  content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-hub">${smBrand(circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR',circuit==='challenger'?'チャレンジャーシリーズ':'ワールドツアー')}<div class="sm-hub-head"><span class="sm-eyebrow" data-gl>${eyebrow}</span><span class="sm-heading" data-gl>${heading}</span><span class="sm-sub" data-gl>${esc(sub)}</span><p class="sm-copy">${copy}</p>${notes}</div><nav class="sm-list is-compact" aria-label="Tour">${items}</nav><dl class="sm-stats">${stats}</dl><ol class="sm-stops">${stops}</ol><p class="sm-rule-line"><span data-gl>${circuit==='tour'?'3 LIVES · 6 EVENTS · 8 SURFERS':'6 EVENTS · LEARNER OPPONENTS · SEPARATE SERIES STANDINGS'}  ·  1ST 1,000 · 2ND 400 · 3RD 250 · 4TH 200 · 5TH 150 · 6TH 120 · 7TH 90 · 8TH 60</span></p></section>${smFoot()}`;
  }
  host.innerHTML=content;
  if(screen==='freesurf'){
@@ -267,10 +314,11 @@ function render(){
   const preview=host.querySelector<HTMLElement>('.map-preview');if(preview)freeSurfPreview=mountFreeSurfAtlasPreview(preview,selected);
  }
  syncFrontTrack();
- if(screen==='home'){
-  const motionButton=document.createElement('button');motionButton.className='front-sound home-motion';motionButton.textContent=homeMotion?'Ⅱ PAUSE BACKGROUND':'▶ ANIMATE BACKGROUND';motionButton.setAttribute('aria-pressed',String(homeMotion));
-  motionButton.onclick=()=>{homeMotion=!homeMotion;setMenuMotion(homeMotion);if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();};host.querySelector('.title-actions')?.append(motionButton);
- }
+ host.querySelector<HTMLButtonElement>('#home-motion')?.addEventListener('click',()=>{homeMotion=!homeMotion;setMenuMotion(homeMotion);if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();});
+ // The chosen line is the focused one; the pointer chooses by hovering.
+ host.querySelectorAll<HTMLElement>('.sm-item').forEach(item=>item.addEventListener('pointerenter',()=>{if(!(item as HTMLButtonElement).disabled)item.focus({preventScroll:true});}));
+ host.querySelector<HTMLButtonElement>('#press-start')?.addEventListener('click',pressStart);
+ if(screen==='start')host.querySelector('.sm-title')?.addEventListener('click',pressStart);
  host.querySelector<HTMLButtonElement>('#front-sound')!.onclick=()=>{musicOn=!musicOn;try{localStorage.setItem('breakwater-versus-muted',String(!musicOn));}catch{}music.setMuted(!musicOn);syncConfirmMute();if(musicOn)void music.unlock();render();};
  host.querySelector<HTMLButtonElement>('#front-next-track')?.addEventListener('click',()=>{music.next();syncFrontTrack();if(musicOn)void music.unlock();});
  host.querySelector<HTMLButtonElement>('#go-free')?.addEventListener('click',()=>{playConfirm('menu','go-free');go('freesurf');});
@@ -289,17 +337,17 @@ function render(){
   if(!event||!writeCareer(storage,fresh.career)){notice='Could not save this event. Your existing progress has been kept.';render();return;}go('tour');
  });
  host.querySelectorAll<HTMLButtonElement>('.map-orb').forEach(button=>button.onclick=()=>selectMapDestination(button.dataset.stop as FreeVenue));
- host.querySelector<HTMLElement>(screen==='home'?'#go-tour':screen==='freesurf'?'#surf-here':'.front-primary')?.focus({preventScroll:true});
+ host.querySelector<HTMLElement>(screen==='freesurf'?'#surf-here':screen==='start'?'#press-start':'.sm-list .sm-item:not(:disabled)')?.focus({preventScroll:true});
 }
-function controls(){const selector=screen==='home'?'.title-actions .mode-button':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.front-mast')&&!e.classList.contains('map-orb'));}
+function controls(){const selector=minimal(screen)?'.sm-list .sm-item:not(:disabled)':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.front-mast')&&!e.classList.contains('map-orb'));}
 function navigate(direction:number){const all=controls(),i=all.indexOf(document.activeElement as HTMLElement);all[(i+direction+all.length)%all.length]?.focus({preventScroll:false});}
-function back(){if(screen==='rankings')go('tour');else if(screen!=='home')go('home');}
-const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active)return;const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('map-orb')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
+function back(){if(screen==='rankings')go('tour');else if(screen==='home')go('start');else if(screen!=='start')go('home');}
+const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('map-orb')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
 const unlock=()=>{if(!musicOn||selection.active)return;if(!music.status.playing)void music.unlock();if(screen==='freesurf'){void mapFlightCue.unlock();void mapArrivalCue.unlock();}};
 const visibility=()=>{if(document.hidden)stopMapFlight();};
 document.addEventListener('visibilitychange',visibility);
 document.addEventListener('keydown',keyboard);document.addEventListener('pointerdown',unlock);document.addEventListener('keydown',unlock);
-function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(intent.dx||intent.dy){if(screen==='freesurf')moveMapSelection(intent.dx,intent.dy);else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')host.querySelector<HTMLButtonElement>('#surf-here')?.click();else (document.activeElement as HTMLElement)?.click();}if(intent.back)back();}frame=requestAnimationFrame(tick);}
+function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(screen==='start'){if(intent.confirm||intent.back)pressStart();frame=requestAnimationFrame(tick);return;}if(intent.dx||intent.dy){if(screen==='freesurf')moveMapSelection(intent.dx,intent.dy);else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')host.querySelector<HTMLButtonElement>('#surf-here')?.click();else (document.activeElement as HTMLElement)?.click();}if(intent.back)back();}frame=requestAnimationFrame(tick);}
 render();frame=requestAnimationFrame(tick);
 void loadWorldPolygons().then(polygons=>{
  mapPaths=polygons.filter(p=>!p.name.toLowerCase().includes('antarct')).flatMap(p=>[-360,0,360].map(shift=>`<path d="${p.points.map(([lon,lat],i)=>{const [x,y]=project(lon+shift,lat);return `${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`;}).join(' ')}Z"/>`)).join('');

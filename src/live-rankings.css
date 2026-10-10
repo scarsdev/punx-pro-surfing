@@ -6,7 +6,7 @@ body[data-home-backdrop=loading] .game-front.screen-rankings,body[data-home-back
 .game-front.screen-rankings::before,.game-front.screen-rankings::after{content:'';position:fixed;left:0;right:0;z-index:0;pointer-events:none}
 .game-front.screen-rankings::before{top:0;height:min(220px,26vh);background:linear-gradient(#061226d9,#06122600)}
 .game-front.screen-rankings::after{bottom:0;height:min(140px,16vh);background:linear-gradient(#06122600,#061226b3)}
-.screen-rankings :is(.front-mast,.tour-front-head,.front-footer){position:relative;z-index:1}
+.screen-rankings :is(.front-mast,.front-footer){position:relative;z-index:1}
 .screen-rankings .live-rankings{position:relative;z-index:1;width:min(1500px,92vw);margin:2vh auto 0;color:#fff;font:500 clamp(16px,2.2vw,34px)/1.1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;font-variant-numeric:tabular-nums}
 .lr-head{display:flex;align-items:center;gap:clamp(14px,2.4vw,44px);text-shadow:0 2px 12px #0006}
 .lr-brand{display:flex;align-items:center;gap:4px;font-size:clamp(34px,4.6vw,76px);font-weight:800;font-style:italic;letter-spacing:-.03em}
@@ -27,5 +27,4 @@ body[data-home-backdrop=loading] .game-front.screen-rankings,body[data-home-back
 .lr-points{text-align:right}
 /* Rows sweep in one after another, as the broadcast graphic builds. */
 @media(prefers-reduced-motion:no-preference){.lr-list li{animation:lr-row-in .45s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(.25s + var(--i,0)*70ms)}@keyframes lr-row-in{from{opacity:0;transform:translateX(-36px)}}}
-.lr-continue{position:relative;z-index:1;display:flex;justify-content:flex-end;width:min(1500px,92vw);margin:clamp(12px,2vh,24px) auto 0}.lr-continue .front-primary{grid-column:auto}
 @media(max-width:700px){.lr-list li{grid-template-columns:9% 11% 1fr 22% 20%;padding:0 3% 0 2%}.lr-country img{width:1.9em;height:1.3em}.lr-head{gap:10px}}

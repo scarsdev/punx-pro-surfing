@@ -3,22 +3,15 @@
 .menu-loop-layer{position:absolute;inset:0;background:#07152b center/cover no-repeat;opacity:0;transition:opacity .85s ease}
 .menu-loop-layer.is-in{opacity:1}
 .menu-loop-layer video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-/* Live film grain: a tiny noise tile hopping between offsets (compositor-only). */
-.menu-loop-grain{position:absolute;inset:-64px;background-size:192px 192px;opacity:.16;mix-blend-mode:overlay;animation:menu-loop-grain .42s steps(1) infinite;will-change:transform}
+/* Live film grain over the whole page, type included: a tiny noise tile hopping between offsets (compositor-only). */
+.menu-loop-grain{position:fixed;inset:-64px;z-index:6;pointer-events:none;background-size:192px 192px;opacity:.13;mix-blend-mode:overlay;animation:menu-loop-grain .42s steps(1) infinite;will-change:transform}
 @keyframes menu-loop-grain{0%{transform:translate(0,0)}17%{transform:translate(-37px,21px)}33%{transform:translate(23px,-41px)}50%{transform:translate(-11px,-17px)}67%{transform:translate(41px,33px)}83%{transform:translate(-29px,45px)}}
-.menu-loop-scrim{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;background:radial-gradient(ellipse at 50% 45%,#06122600 30%,#061226a8 100%)}
+/* Scrims: a quiet vignette (soft), or a calm veil for pages dense with text (strong). No panels. */
+.menu-loop-scrim{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;background:radial-gradient(ellipse at 50% 45%,#03101f00 35%,#03101f8a 100%)}
 .menu-loop-backdrop[data-scrim=soft] .menu-loop-scrim{opacity:1}
-.menu-loop-backdrop[data-scrim=strong] .menu-loop-scrim{opacity:1;background:linear-gradient(90deg,#071526d4,#0715268f 45%,#071526b8),radial-gradient(ellipse at 50% 40%,#0000,#0007)}
+.menu-loop-backdrop.has-type .menu-loop-scrim{display:none}
+.menu-loop-backdrop[data-scrim=strong] .menu-loop-scrim{opacity:1;background:radial-gradient(ellipse at 50% 40%,#03101f33,#03101fa6 100%),#03101f59}
 @media(prefers-reduced-motion:reduce){.menu-loop-grain{animation:none}.menu-loop-layer{transition:none}}
 
-/* Screens over a loop: their own opaque backgrounds step aside. */
-body[data-menu-loop] .game-front:is(.screen-home,.screen-rankings,.screen-tour){background:transparent}
-body[data-menu-loop] .game-front.screen-home .title-art{display:none}
-body[data-menu-loop] .game-front.screen-home .title-stage{background:transparent}
-body[data-menu-loop] .game-front.screen-home .title-wash{background:linear-gradient(90deg,#07152b8c 0%,#07152b33 30%,#07152b00 55%),linear-gradient(0deg,#07152b99,#07152b00 38%)}
+/* Pages over a loop: their own opaque backgrounds step aside. */
 body[data-menu-loop] .tour-results{position:relative;z-index:1;background:transparent}
-/* Tour hub: the stop list and rules sit on glass so they read over a bright loop. */
-body[data-menu-loop] .screen-tour .campaign-stops{background:#07152bc4;backdrop-filter:blur(6px)}
-body[data-menu-loop] .screen-tour .campaign-stops li{color:#a9cbd0}
-body[data-menu-loop] .screen-tour .campaign-rule{display:inline-block;background:#07152bb0;padding:6px 10px}
-body[data-menu-loop] .screen-tour .tour-front-head{text-shadow:0 1px 8px #07152b}

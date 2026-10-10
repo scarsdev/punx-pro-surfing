@@ -2,9 +2,14 @@
  * Looping video backdrops for the front-end screens. The loops are rendered
  * offline (src/menu-loops, tools/menu-loops/capture.mjs) into small seamless
  * MP4s, so a menu costs one hardware video decode instead of a live 3D scene.
- * Film grain is layered on live (baking it in would bloat the video).
+ * Film grain is layered on live (baking it in would bloat the video). With `type`, the
+ * page's marked type is drawn into the loop itself (submerged-type.ts).
  */
+import {createSubmergedType,type SubmergedTypeHandle,type TypeMedia} from './submerged-type';
+
 export const MENU_LOOP_SETS={
+ /** The title screen: top-down water, the type under its surface. */
+ title:['deep-surface','pool-surface','teahupoo-reef-top'],
  home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river','teahupoo-reef'],
  tour:['colonnade','sunset-pool','ruins-path'],
  rankings:['sunset-pool','lazy-river','colonnade'],
@@ -14,6 +19,8 @@ export const MENU_LOOP_SETS={
 export type MenuLoopSet=keyof typeof MENU_LOOP_SETS;
 export type MenuLoopId=(typeof MENU_LOOP_SETS)[MenuLoopSet][number];
 export type MenuLoopScrim='none'|'soft'|'strong';
+/** Loops filmed looking down into water: type over them sits under the surface. */
+export const SUBMERGED_LOOPS:ReadonlySet<string>=new Set(['deep-surface','pool-surface','teahupoo-reef-top','sand-caustics']);
 
 const LAST_KEY='breakwater-menu-loop-last:';
 const MOTION_KEY='breakwater-menu-motion';
@@ -61,8 +68,12 @@ export type MenuLoopHandle={
  setPaused(paused:boolean):void;
  /** Re-reads reducedMotion() (e.g. after a motion toggle). */
  refresh():void;
+ /** Whether the page's type is drawn into the loop (false: WebGL2 unavailable, the DOM text shows). */
+ readonly typeInScene:boolean;
  dispose():void;
 };
+/** How long the drawn-in loops crossfade (ms). */
+const TYPE_FADE_MS=850;
 
 let grainUrl:string|undefined;
 function grain(){
@@ -75,13 +86,32 @@ function grain(){
  return grainUrl;
 }
 
-export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;scrim?:MenuLoopScrim;reducedMotion?:()=>boolean}):MenuLoopHandle{
+export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;scrim?:MenuLoopScrim;reducedMotion?:()=>boolean;
+ /** Draw the [data-gl] type under this root into the loop (submerged-type.ts). */
+ type?:{root:ParentNode}}):MenuLoopHandle{
  const reduced=options.reducedMotion??(()=>!menuMotionEnabled());
  const element=document.createElement('div');element.className='menu-loop-backdrop';element.setAttribute('aria-hidden','true');element.dataset.scrim=options.scrim??'none';
- const grainLayer=document.createElement('div');grainLayer.className='menu-loop-grain';const url=grain();if(url)grainLayer.style.backgroundImage=`url(${url})`;
+ // Grain sits over everything, type included, as the loops' own film does (its own layer above the page).
+ const grainLayer=document.createElement('div');grainLayer.className='menu-loop-grain';grainLayer.setAttribute('aria-hidden','true');const url=grain();if(url)grainLayer.style.backgroundImage=`url(${url})`;
  const scrim=document.createElement('div');scrim.className='menu-loop-scrim';
- element.append(grainLayer,scrim);host.prepend(element);
- let current:{id:MenuLoopId;layer:HTMLDivElement;video:HTMLVideoElement}|undefined,paused=false,disposed=false;
+ element.append(scrim);host.prepend(element);host.append(grainLayer);
+ type Shown={id:MenuLoopId;layer:HTMLDivElement;video:HTMLVideoElement;poster:HTMLImageElement;since:number};
+ let current:Shown|undefined,previous:Shown|undefined,paused=false,disposed=false;
+ const media=(s:Shown|undefined):TypeMedia|undefined=>s&&(s.video.readyState>=2?s.video:s.poster);
+ let type:SubmergedTypeHandle|undefined;
+ if(options.type){
+  type=createSubmergedType(element,{root:options.type.root,frame(){
+   // The fade starts once the new loop has a picture (its first frame, or its poster).
+   const cur=media(current),now=performance.now();
+   if(current&&current.since<0&&cur&&(cur instanceof HTMLVideoElement||cur.complete))current.since=now;
+   const fade=!previous||!current||current.since<0?(previous?0:1):Math.min(1,(now-current.since)/TYPE_FADE_MS);
+   // (The scrim moves into the pass, under the type: the CSS one would veil the type too.)
+   const scrim=element.dataset.scrim;
+   return {current:cur,previous:media(previous),fade:fade*fade*(3-2*fade),submerged:current&&SUBMERGED_LOOPS.has(current.id)?1:0,playing:!!current&&!current.video.paused,
+    veil:scrim==='strong'?.36:0,vignette:scrim==='strong'?.6:scrim==='soft'?.45:0};
+  }});
+  if(type){element.insertBefore(type.canvas,scrim);element.classList.add('has-type');}
+ }
  const shouldPlay=()=>!disposed&&!paused&&!reduced()&&!document.hidden;
  const sync=()=>{
   if(!current)return;const v=current.video;
@@ -97,15 +127,18 @@ export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;
   video.setAttribute('muted','');video.setAttribute('playsinline','');video.setAttribute('aria-hidden','true');
   video.preload=reduced()?'none':'auto';video.poster=poster;
   if(!reduced()){video.autoplay=true;video.src=src;}
-  layer.append(video);element.insertBefore(layer,grainLayer);
-  const previous=current;current={id,layer,video};
+  layer.append(video);element.insertBefore(layer,type?.canvas??scrim);
+  const posterImage=new Image();posterImage.decoding='async';posterImage.src=poster;
+  const outgoing=current;previous=outgoing;current={id,layer,video,poster:posterImage,since:-1};
+  const retire=(s:Shown)=>{s.video.pause();s.video.removeAttribute('src');s.video.load();s.layer.remove();if(previous===s)previous=undefined;};
   const reveal=()=>{
    if(disposed||current?.layer!==layer)return;
    layer.classList.add('is-in');
-   if(previous){window.setTimeout(()=>{previous.video.pause();previous.video.removeAttribute('src');previous.video.load();previous.layer.remove();},900);}
+   // (Drawn in, the old loop stays until the type pass has faded across: its fade waits for the new picture.)
+   if(outgoing)window.setTimeout(()=>retire(outgoing),type?TYPE_FADE_MS+1600:900);
   };
   // The poster is a background on the layer, so the fade can start before the video has decoded.
-  if(previous){const img=new Image();img.onload=img.onerror=()=>requestAnimationFrame(reveal);img.src=poster;}else reveal();
+  if(outgoing){posterImage.onload=posterImage.onerror=()=>requestAnimationFrame(reveal);if(posterImage.complete)requestAnimationFrame(reveal);}else reveal();
   video.addEventListener('error',()=>video.remove(),{once:true});
   sync();
  }
@@ -117,9 +150,10 @@ export function mountMenuLoopBackdrop(host:HTMLElement,options:{loop:MenuLoopId;
   setScrim(s){element.dataset.scrim=s;},
   setPaused(p){paused=p;sync();},
   refresh(){onMotion();},
+  get typeInScene(){return !!type&&document.documentElement.dataset.submergedType==='on';},
   dispose(){
-   if(disposed)return;disposed=true;document.removeEventListener('visibilitychange',onVisibility);
-   element.querySelectorAll('video').forEach(v=>{v.pause();v.removeAttribute('src');v.load();});element.remove();delete document.body.dataset.menuLoop;
+   if(disposed)return;disposed=true;document.removeEventListener('visibilitychange',onVisibility);type?.dispose();
+   element.querySelectorAll('video').forEach(v=>{v.pause();v.removeAttribute('src');v.load();});element.remove();grainLayer.remove();delete document.body.dataset.menuLoop;
   },
  };
 }

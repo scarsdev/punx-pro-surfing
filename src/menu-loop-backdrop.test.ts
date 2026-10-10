@@ -40,3 +40,9 @@ test('every loop a screen can show has an authored scene and a small published v
   assert.ok(statSync(new URL(`../public${video}`,import.meta.url)).size<=budget,`${video} is over the ${budget/1024/1024} MB budget`);
  }
 });
+
+test('the title screen plays only top-down water loops, which take its type under their surface',async()=>{
+ const {MENU_LOOP_SETS:sets,SUBMERGED_LOOPS}=await import('./menu-loop-backdrop');
+ assert.ok(sets.title.length>=2);
+ for(const id of sets.title)assert.ok(SUBMERGED_LOOPS.has(id),id);
+});
