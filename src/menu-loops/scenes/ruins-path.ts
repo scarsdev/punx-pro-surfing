@@ -106,8 +106,8 @@ export async function ruinsPath(ctx:BuildContext):Promise<LoopScene>{
 
  const Z0=4;
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:.92,bloom:.09,stars:.6,starThreshold:2.2,starLength:.18,halation:.35,halationTint:new T.Color(1,.4,.6),softFocus:.33,saturation:1.45,contrast:1.1,
-   split:.05,shadowTint:new T.Color(.35,.2,1),highlightTint:new T.Color(1,.7,.8),vignette:.3,aberration:.002},
+  post:{exposure:.92,bloom:.09,stars:.6,starThreshold:2.2,starLength:.18,halation:.35,halationTint:new T.Color(1,.4,.6),softFocus:0,saturation:1.45,contrast:1.1,
+   split:.05,shadowTint:new T.Color(.35,.2,1),highlightTint:new T.Color(1,.7,.8),vignette:.3,aberration:0},
   update(t){
    const z=Z0-PERIOD*t/duration;
    camera.position.set(.8+.08*loopSin(t,duration,1,.4),2.1+.06*loopSin(t,duration,2),z);

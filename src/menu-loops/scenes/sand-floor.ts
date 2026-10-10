@@ -34,7 +34,7 @@ export async function sandFloor(ctx:BuildContext):Promise<LoopScene>{
 
  const tile=spectrum.tile,aim=look.clone().sub(cam);
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:.72,bloom:.08,stars:0,halation:.5,halationThreshold:.6,softFocus:.45,saturation:1.25,split:.06,bottomTint:new T.Color(1.4,1.0,.66),topTint:new T.Color(.45,.72,.88),shadowTint:new T.Color(.15,.55,.85),highlightTint:new T.Color(1,.6,.4),haze:.02,hazeColor:new T.Color(.55,.65,.85),vignette:.35},
+  post:{exposure:.72,bloom:.08,stars:0,halation:.5,halationThreshold:.6,softFocus:0,saturation:1.25,split:.06,bottomTint:new T.Color(1.4,1.0,.66),topTint:new T.Color(.45,.72,.88),shadowTint:new T.Color(.15,.55,.85),highlightTint:new T.Color(1,.6,.4),haze:.02,hazeColor:new T.Color(.55,.65,.85),vignette:.35},
   update(t){
    const sway=.18*loopSin(t,duration,1);
    camera.position.set(cam.x+sway,cam.y+.06*loopSin(t,duration,2,.6),cam.z-tile*t/duration);

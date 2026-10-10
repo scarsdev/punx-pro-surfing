@@ -127,7 +127,7 @@ export async function lazyRiver(ctx:BuildContext,variant:'classic'|'rainbow'='cl
  const surface=new T.Mesh(new T.PlaneGeometry(800,800).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.02,bloom:.07,stars:.75,starThreshold:3,starLength:.3,halation:.4,softFocus:.28,saturation:1.38,split:.06,haze:0,vignette:.32,aberration:.0022},
+  post:{exposure:1.02,bloom:.07,stars:.75,starThreshold:3,starLength:.3,halation:.4,softFocus:0,saturation:1.38,split:.06,haze:0,vignette:.32,aberration:0},
   update(t){
    const z=Z0-6-PERIOD*t/duration;
    const here=frame(z),ahead=frame(z-26);

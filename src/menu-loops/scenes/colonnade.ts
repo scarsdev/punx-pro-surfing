@@ -219,7 +219,7 @@ export async function colonnade(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:LEVEL,materials:[water]},caustics:[caustics],
-  post:{exposure:1.05,bloom:.07,stars:.5,starThreshold:3,starLength:.25,halation:.45,softFocus:.3,saturation:1.4,split:.06,haze:0,vignette:.3,aberration:.0022},
+  post:{exposure:1.05,bloom:.07,stars:.5,starThreshold:3,starLength:.25,halation:.45,softFocus:0,saturation:1.4,split:.06,haze:0,vignette:.3,aberration:0},
   update(t){
    const x=SPACING*(.5+t/duration);
    camera.position.set(x,1.5+.04*loopSin(t,duration,1,.5),.9);

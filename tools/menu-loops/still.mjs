@@ -3,7 +3,7 @@
 import {chromium} from 'playwright-core';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
-const [scene,out='.',frameList='0']=process.argv.slice(2);const view=process.env.VIEW?`\&view=${process.env.VIEW}`:'';
+const [scene,out='.',frameList='0']=process.argv.slice(2);const view=(process.env.VIEW?`\&view=${process.env.VIEW}`:'')+(process.env.POST?`\&post=${process.env.POST}`:'');
 const port=process.env.PORT??'5195',W=Number(process.env.W??1280),H=Number(process.env.H??720),SS=Number(process.env.SS??2);
 const chrome=process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 await mkdir(out,{recursive:true});

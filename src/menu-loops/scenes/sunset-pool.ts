@@ -187,7 +187,7 @@ export async function sunsetPool(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(1600,1600).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1,bloom:.1,stars:.3,starThreshold:8,starLength:.25,halation:.7,halationTint:new T.Color(1,.24,.12),halationThreshold:.7,softFocus:.55,aberration:.003,haze:.03,hazeColor:new T.Color(1,.6,.5),
+  post:{exposure:1,bloom:.1,stars:.3,starThreshold:8,starLength:.25,halation:.7,halationTint:new T.Color(1,.24,.12),halationThreshold:.7,softFocus:0,aberration:0,haze:.03,hazeColor:new T.Color(1,.6,.5),
    saturation:1.35,contrast:1.06,split:.1,shadowTint:new T.Color(.1,.45,.6),highlightTint:new T.Color(1,.6,.35),vignette:.45},
   update(t){
    const z=Z0-PERIOD*1.2-PERIOD*t/duration;

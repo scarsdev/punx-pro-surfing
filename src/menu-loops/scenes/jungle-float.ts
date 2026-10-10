@@ -170,7 +170,7 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
  return {duration,fps,scene,camera,
   // The out-of-focus foreground cut-outs ride with the water meshes, so they stay out of the mirror and refraction passes.
   water:{meshes:[surface,...fgMeshes],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.1,bloom:.08,stars:.48,starThreshold:4,starLength:.3,halation:.38,softFocus:.32,saturation:1.05,split:.05,haze:0,vignette:.3,aberration:.0022,
+  post:{exposure:1.1,bloom:.08,stars:.48,starThreshold:4,starLength:.3,halation:.38,softFocus:0,saturation:1.05,split:.05,haze:0,vignette:.3,aberration:0,
    // Neutral shadow floor and split: the jungle's darks stay green, the limestone stays warm.
    lift:new T.Color(.01,.01,.008),shadowTint:new T.Color(.45,.5,.55)},
   update(t){

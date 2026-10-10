@@ -39,7 +39,8 @@ test('picks stay inside the screen set',()=>{
 
 test('every loop a screen can show has an authored scene and a small published video',()=>{
  // Backgrounds must stay light to download: one loop per screen visit.
- const budget=2*1024*1024;
+ // (1080p since Oct 2026: at 1024x576 the user's screen showed them blurred; ~5 MB each, the user's choice.)
+ const budget=8*1024*1024;
  for(const id of MENU_LOOP_IDS){
   assert.ok(id in MENU_LOOP_SCENES,`${id} has no scene in src/menu-loops/scenes/index.ts`);
   const {video,poster}=menuLoopSources(id);

@@ -204,7 +204,7 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.38,bloom:.08,stars:.75,starThreshold:5,starLength:.35,halation:.45,softFocus:.3,saturation:1.2,contrast:1.1,split:.07,shadowTint:new T.Color(.5,.49,.58),highlightTint:new T.Color(.85,1,1.05),lift:new T.Color(.004,.0038,.008),halationTint:new T.Color(.55,.8,1),haze:0,vignette:.36,aberration:.002},
+  post:{exposure:1.38,bloom:.08,stars:.75,starThreshold:5,starLength:.35,halation:.45,softFocus:0,saturation:1.2,contrast:1.1,split:.07,shadowTint:new T.Color(.5,.49,.58),highlightTint:new T.Color(.85,1,1.05),lift:new T.Color(.004,.0038,.008),halationTint:new T.Color(.55,.8,1),haze:0,vignette:.36,aberration:0},
   update(t){
    // Slow push toward the falls and back, with a gentle sideways float and bob.
    const k=(1-loopCos(t,duration))/2;

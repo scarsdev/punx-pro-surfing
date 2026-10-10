@@ -4,7 +4,7 @@
 .menu-loop-layer.is-in{opacity:1}
 .menu-loop-layer video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 /* Live film grain over the whole page, type included: a tiny noise tile hopping between offsets (compositor-only). */
-.menu-loop-grain{position:fixed;inset:-64px;z-index:6;pointer-events:none;background-size:192px 192px;opacity:.13;mix-blend-mode:overlay;animation:menu-loop-grain .42s steps(1) infinite;will-change:transform}
+.menu-loop-grain{position:fixed;inset:-64px;z-index:6;pointer-events:none;background-size:192px 192px;opacity:.05;mix-blend-mode:overlay;animation:menu-loop-grain .42s steps(1) infinite;will-change:transform}
 @keyframes menu-loop-grain{0%{transform:translate(0,0)}17%{transform:translate(-37px,21px)}33%{transform:translate(23px,-41px)}50%{transform:translate(-11px,-17px)}67%{transform:translate(41px,33px)}83%{transform:translate(-29px,45px)}}
 /* Scrims: a quiet vignette (soft), or a calm veil for pages dense with text (strong). No panels. */
 .menu-loop-scrim{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;background:radial-gradient(ellipse at 50% 45%,#03101f00 35%,#03101f8a 100%)}

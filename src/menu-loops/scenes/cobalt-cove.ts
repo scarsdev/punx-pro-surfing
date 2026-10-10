@@ -121,8 +121,8 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
  scene.add(starburst({dir:sunDir,size:.36,color:new T.Color(1,.97,1),glow:new T.Color(.2,.32,1),intensity:1,angle:.38,spokes:18,mainLength:.28,diagLength:.16,mainRays:1.6,diagRays:.9,halo:.4,spokeBrightness:.4,mirror:.08},ctx.time,duration,camera));
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1,contrast:1.06,bloom:.08,stars:.55,starThreshold:5,starLength:.22,starAngle:.38,halation:.45,halationTint:new T.Color(.6,.55,1),halationThreshold:.8,softFocus:.32,saturation:1.2,
-   split:.04,shadowTint:new T.Color(.5,.55,.6),highlightTint:new T.Color(.9,1,1),lift:new T.Color(.003,.004,.003),vignette:.36,aberration:.0026},
+  post:{exposure:1,contrast:1.06,bloom:.08,stars:.55,starThreshold:5,starLength:.22,starAngle:.38,halation:.45,halationTint:new T.Color(.6,.55,1),halationThreshold:.8,softFocus:0,saturation:1.2,
+   split:.04,shadowTint:new T.Color(.5,.55,.6),highlightTint:new T.Color(.9,1,1),lift:new T.Color(.003,.004,.003),vignette:.36,aberration:0},
   update(t){
    // Float down the channel and back: a long, slow ellipse with a gentle bob and roll.
    camera.position.set(.9*loopSin(t,duration,1,.4),1.9+.07*loopSin(t,duration,2,.9),-2.2-2.2*loopCos(t,duration,1));

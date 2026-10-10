@@ -171,8 +171,8 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
 
  const pitch=2.1*Math.PI/180;
  return {duration,fps,scene,camera,caustics:[caustics],
-  post:{exposure:1.1,bloom:.05,stars:.55,starThreshold:3.5,starLength:.35,halation:.5,halationTint:new T.Color(1,.35,.3),halationThreshold:.7,softFocus:.18,
-   saturation:1.22,contrast:1.06,split:.08,shadowTint:new T.Color(.3,.44,.66),highlightTint:new T.Color(1,.55,.8),lift:new T.Color(.012,.012,.014),bottomTint:new T.Color(.88,.98,1.06),vignette:.3,aberration:.0022},
+  post:{exposure:1.1,bloom:.05,stars:.55,starThreshold:3.5,starLength:.35,halation:.5,halationTint:new T.Color(1,.35,.3),halationThreshold:.7,softFocus:0,
+   saturation:1.22,contrast:1.06,split:.08,shadowTint:new T.Color(.3,.44,.66),highlightTint:new T.Color(1,.55,.8),lift:new T.Color(.012,.012,.014),bottomTint:new T.Color(.88,.98,1.06),vignette:.3,aberration:0},
   update(t){
    const h=.15+.035*loopSin(t,duration,1,.3)+.008*loopSin(t,duration,3,1.1);
    const x=.4*loopSin(t,duration,1,1.2),z=-.6*loopSin(t,duration,1,2.4);

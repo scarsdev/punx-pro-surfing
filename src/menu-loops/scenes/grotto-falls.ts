@@ -144,7 +144,7 @@ export async function grottoFalls(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.0,bloom:.08,stars:.75,starThreshold:3,starLength:.35,halation:.45,softFocus:.3,saturation:1.22,split:.07,shadowTint:new T.Color(.52,.46,.3),highlightTint:new T.Color(1,.72,.6),lift:new T.Color(.012,.012,.004),haze:0,vignette:.34,aberration:.002},
+  post:{exposure:1.0,bloom:.08,stars:.75,starThreshold:3,starLength:.35,halation:.45,softFocus:0,saturation:1.22,split:.07,shadowTint:new T.Color(.52,.46,.3),highlightTint:new T.Color(1,.72,.6),lift:new T.Color(.012,.012,.004),haze:0,vignette:.34,aberration:0},
   update(t){
    // Drift toward the falls and back, with a slow sideways sway and a bob.
    const k=(1-loopCos(t,duration))/2;

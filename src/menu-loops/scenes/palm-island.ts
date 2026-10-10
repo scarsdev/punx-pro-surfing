@@ -136,7 +136,7 @@ export async function palmIsland(ctx:BuildContext):Promise<LoopScene>{
 
  const target=new T.Vector3(island.x,3.2,island.y);
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:.92,bloom:.02,stars:.6,starThreshold:4.5,starLength:.3,halation:.4,softFocus:.22,saturation:1.22,split:.04,shadowTint:new T.Color(.5,.45,.3),highlightTint:new T.Color(1,.75,.8),lift:new T.Color(.006,.007,.006),bottomTint:new T.Color(.88,.88,.84),haze:0,vignette:.3,aberration:.002},
+  post:{exposure:.92,bloom:.02,stars:.6,starThreshold:4.5,starLength:.3,halation:.4,softFocus:0,saturation:1.22,split:.04,shadowTint:new T.Color(.5,.45,.3),highlightTint:new T.Color(1,.75,.8),lift:new T.Color(.006,.007,.006),bottomTint:new T.Color(.88,.88,.84),haze:0,vignette:.3,aberration:0},
   update(t){
    camera.position.set(5*loopSin(t,duration),1.9+.08*loopSin(t,duration,2,.6),2.5*loopCos(t,duration));
    camera.lookAt(target.x+1.2*loopSin(t,duration,1,.4),target.y+.15*loopSin(t,duration,1,1.9),target.z);

@@ -71,8 +71,8 @@ export async function topWater(ctx:BuildContext,variant:'aqua'|'deep'):Promise<L
  const surface=new T.Mesh(new T.PlaneGeometry(400,400,1,1).rotateX(-Math.PI/2),water);scene.add(surface);
 
  const post=aqua?
-  {exposure:.62,contrast:1.2,bloom:.07,stars:.25,starThreshold:3.5,starLength:.12,halation:.35,halationTint:new T.Color(1,.45,.25),softFocus:.42,saturation:.95,split:.04,haze:.03,hazeColor:new T.Color(.62,.8,.86),vignette:.22,aberration:.002}:
-  {exposure:.95,contrast:1.12,bloom:.06,stars:.3,starThreshold:6,starLength:.12,halation:.2,softFocus:.2,saturation:1.05,split:.03,haze:0,vignette:.32,aberration:.0018};
+  {exposure:.62,contrast:1.2,bloom:.07,stars:.25,starThreshold:3.5,starLength:.12,halation:.35,halationTint:new T.Color(1,.45,.25),softFocus:0,saturation:.95,split:.04,haze:.03,hazeColor:new T.Color(.62,.8,.86),vignette:.22,aberration:0}:
+  {exposure:.95,contrast:1.12,bloom:.06,stars:.3,starThreshold:6,starLength:.12,halation:.2,softFocus:0,saturation:1.05,split:.03,haze:0,vignette:.32,aberration:0};
 
  const aim=look.clone().sub(camBase);
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:caustics?[caustics]:[],post,

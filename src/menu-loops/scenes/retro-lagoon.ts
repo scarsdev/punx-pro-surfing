@@ -172,7 +172,7 @@ export async function retroLagoon(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(4000,4000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.15,bloom:.05,stars:.2,starThreshold:7,starLength:.25,halation:.25,halationThreshold:1.1,softFocus:.08,aberration:.0018,saturation:1.6,contrast:1.12,
+  post:{exposure:1.15,bloom:.05,stars:.2,starThreshold:7,starLength:.25,halation:.25,halationThreshold:1.1,softFocus:0,aberration:0,saturation:1.6,contrast:1.12,
    split:.04,shadowTint:new T.Color(.3,.35,1),highlightTint:new T.Color(1,.9,.7),vignette:.25,posterize:26,
    // No blue floor under the shadows: the jungle's darks stay olive.
    lift:new T.Color(.006,.007,.004),

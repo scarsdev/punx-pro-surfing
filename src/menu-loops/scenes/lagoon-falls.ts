@@ -133,7 +133,7 @@ export async function lagoonFalls(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(12000,12000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.0,bloom:.07,stars:.6,starThreshold:5.5,starLength:.3,halation:.42,softFocus:.28,saturation:1.32,split:.06,haze:0,vignette:.32,aberration:.002},
+  post:{exposure:1.0,bloom:.07,stars:.6,starThreshold:5.5,starLength:.3,halation:.42,softFocus:0,saturation:1.32,split:.06,haze:0,vignette:.32,aberration:0},
   update(t){
    // Slow lateral float on an ellipse, a gentle bob and a little yaw.
    camera.position.set(1.7*loopSin(t,duration),1.35+.07*loopSin(t,duration,2,.5),.9*loopCos(t,duration));

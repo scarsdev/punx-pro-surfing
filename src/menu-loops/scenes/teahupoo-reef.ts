@@ -224,7 +224,7 @@ export async function teahupooReef(ctx:BuildContext,variant:'beach'|'top'):Promi
 
  const camera=new T.PerspectiveCamera(beachView?56:50,16/9,.05,12000);
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.02,contrast:1.06,bloom:.07,stars:.65,starThreshold:3.5,starLength:.3,halation:.42,softFocus:.3,saturation:1.34,split:.06,shadowTint:new T.Color(.2,.3,1),haze:0,vignette:.32,aberration:.002},
+  post:{exposure:1.02,contrast:1.06,bloom:.07,stars:.65,starThreshold:3.5,starLength:.3,halation:.42,softFocus:0,saturation:1.34,split:.06,shadowTint:new T.Color(.2,.3,1),haze:0,vignette:.32,aberration:0},
   update(t){
    if(beachView){
     // A slow float over the lagoon's edge: beach and palms on the left, the reef and pass ahead-right.

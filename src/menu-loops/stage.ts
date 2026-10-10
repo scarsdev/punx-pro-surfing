@@ -74,7 +74,9 @@ async function main(){
  say(`Building ${id}…`);
  loop=await MENU_LOOP_SCENES[id]({renderer,time,width:W,height:H});
  loop.camera.aspect=outW/outH;loop.camera.updateProjectionMatrix();
- post=new PostChain(W,H,outW,outH,loop.post);
+ // Look-dev: ?post=softFocus:0,aberration:0 overrides numeric post settings for this render.
+ const postOverride=Object.fromEntries((params.get('post')??'').split(',').filter(Boolean).map(kv=>{const [k,v]=kv.split(':');return [k,Number(v)];}).filter(([,v])=>Number.isFinite(v)));
+ post=new PostChain(W,H,outW,outH,{...loop.post,...postOverride});
  targets=stageTargets(W,H,loop.water?.level??0);
  renderAt(0);
  const frames=Math.round(loop.duration*loop.fps);

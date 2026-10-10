@@ -227,8 +227,8 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.22,bloom:.14,stars:.7,starThreshold:4.5,starLength:.25,halation:.5,halationTint:new T.Color(.35,.55,1),halationThreshold:.8,softFocus:.35,saturation:1.05,contrast:1.05,
-   split:.05,shadowTint:new T.Color(.52,.48,.6),highlightTint:new T.Color(.6,.9,1),lift:new T.Color(.008,.007,.012),haze:0,vignette:.42,aberration:.0025},
+  post:{exposure:1.22,bloom:.14,stars:.7,starThreshold:4.5,starLength:.25,halation:.5,halationTint:new T.Color(.35,.55,1),halationThreshold:.8,softFocus:0,saturation:1.05,contrast:1.05,
+   split:.05,shadowTint:new T.Color(.52,.48,.6),highlightTint:new T.Color(.6,.9,1),lift:new T.Color(.008,.007,.012),haze:0,vignette:.42,aberration:0},
   update(t){
    // A slow drift across the pool on a closed loop, with a gentle float and yaw.
    camera.position.set(-.4+1.3*loopSin(t,duration),1.15+.06*loopSin(t,duration,2,.8),8.2+.8*loopCos(t,duration));

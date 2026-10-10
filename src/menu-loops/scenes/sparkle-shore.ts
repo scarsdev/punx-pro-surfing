@@ -127,8 +127,8 @@ export async function sparkleShore(ctx:BuildContext):Promise<LoopScene>{
 
  const yaw=-48*Math.PI/180,look=new T.Vector3(Math.sin(yaw),-Math.tan(6*Math.PI/180),-Math.cos(yaw));
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1,contrast:1.06,bloom:.08,stars:.6,starThreshold:3.5,starLength:.17,starAngle:.42,halation:.45,halationTint:new T.Color(1,.6,.45),halationThreshold:.8,softFocus:.3,saturation:1.1,
-   split:.03,shadowTint:new T.Color(.5,.5,.5),highlightTint:new T.Color(.9,1,1),lift:new T.Color(.004,.009,.003),vignette:.6,aberration:.0026},
+  post:{exposure:1,contrast:1.06,bloom:.08,stars:.6,starThreshold:3.5,starLength:.17,starAngle:.42,halation:.45,halationTint:new T.Color(1,.6,.45),halationThreshold:.8,softFocus:0,saturation:1.1,
+   split:.03,shadowTint:new T.Color(.5,.5,.5),highlightTint:new T.Color(.9,1,1),lift:new T.Color(.004,.009,.003),vignette:.6,aberration:0},
   update(t){
    // Drift left along the shore: exactly one PERIOD per loop.
    const x=-PERIOD*t/duration;

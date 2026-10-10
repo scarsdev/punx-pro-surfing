@@ -158,7 +158,7 @@ export async function moonPool(ctx:BuildContext):Promise<LoopScene>{
 
  const base=new T.Vector3(0,1.5,0),look=new T.Vector3(0,1.5-Math.tan(6*Math.PI/180)*10,-10);
  return {duration,fps,scene,camera,water:{meshes:[surface,seaMesh],level:0,materials:[water,sea]},caustics:[caustics],
-  post:{exposure:1,bloom:.06,stars:.35,starThreshold:16,starLength:.2,halation:.6,halationTint:new T.Color(1,.42,.65),halationThreshold:.7,softFocus:.85,aberration:.0035,
+  post:{exposure:1,bloom:.06,stars:.35,starThreshold:16,starLength:.2,halation:.6,halationTint:new T.Color(1,.42,.65),halationThreshold:.7,softFocus:0,aberration:0,
    saturation:1.4,contrast:1.04,split:.1,shadowTint:new T.Color(.6,.5,.55),highlightTint:new T.Color(1,.68,.62),lift:new T.Color(.008,.006,.014),vignette:.45},
   update(t){
    const push=loopCos(t,duration,1),side=loopSin(t,duration,1);

@@ -88,7 +88,7 @@ export async function archSteps(ctx:BuildContext):Promise<LoopScene>{
 
  const base=new T.Vector3(0,.68,0);
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.1,bloom:.06,stars:.4,starThreshold:3.5,starLength:.18,halation:.4,softFocus:.25,saturation:1.35,split:.03,lift:new T.Color(.01,.01,.014),haze:0,vignette:.3,aberration:.002},
+  post:{exposure:1.1,bloom:.06,stars:.4,starThreshold:3.5,starLength:.18,halation:.4,softFocus:0,saturation:1.35,split:.03,lift:new T.Color(.01,.01,.014),haze:0,vignette:.3,aberration:0},
   update(t){
    camera.position.set(base.x+.18*loopSin(t,duration,1),base.y+.07*loopSin(t,duration,2,.6)+.03*loopSin(t,duration,3,1.1),base.z+.3*loopCos(t,duration,1));
    camera.lookAt(.4+.15*loopSin(t,duration,1,.4),1.55+.05*loopSin(t,duration,1,1.3),-30);

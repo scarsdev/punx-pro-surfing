@@ -99,7 +99,7 @@ export async function retroHills(ctx:BuildContext):Promise<LoopScene>{
  const surface=new T.Mesh(new T.PlaneGeometry(4000,4000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:.95,bloom:.05,stars:.12,starThreshold:8,starLength:.25,halation:.22,halationThreshold:1.2,softFocus:.06,aberration:.0018,saturation:1.4,contrast:1.12,
+  post:{exposure:.95,bloom:.05,stars:.12,starThreshold:8,starLength:.25,halation:.22,halationThreshold:1.2,softFocus:0,aberration:0,saturation:1.4,contrast:1.12,
    split:.05,shadowTint:new T.Color(.4,.55,.6),highlightTint:new T.Color(1,.78,.9),vignette:.22,posterize:26,
    // No blue floor under the shadows (palm shadows on the lawn stay green), and the shallows run teal and soft.
    lift:new T.Color(.006,.007,.004),bottomTint:new T.Color(1.3,.92,.9)},

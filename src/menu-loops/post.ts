@@ -2,8 +2,8 @@ import * as T from 'three';
 
 /**
  * The dreamy 90s-render finish: energy-conserving bloom, four-point star
- * sparkles on glints, warm film halation, soft-focus edges, slight chromatic
- * aberration, filmic tone curve, cobalt/peach split toning and vignette.
+ * sparkles on glints, warm film halation, (optional, off by default: soft-focus edges and chromatic
+ * aberration; the user found them a blur 'filter' over the loops, Oct 2026), filmic tone curve, cobalt/peach split toning and vignette.
  * Grain is not baked (it would bloat the video); the menu adds it live.
  */
 export type PostSettings={
@@ -26,7 +26,7 @@ export type PostSettings={
 export const DEFAULT_POST:PostSettings={
  exposure:1,bloom:.06,stars:.55,starThreshold:4,starAngle:.25,starLength:.9,starArms:2,
  halation:.35,halationTint:new T.Color(1,.35,.18),halationThreshold:.9,
- softFocus:.35,aberration:.0025,saturation:1.15,contrast:1.05,
+ softFocus:0,aberration:0,saturation:1.15,contrast:1.05,
  shadowTint:new T.Color(.25,.3,1),highlightTint:new T.Color(1,.75,.6),split:.06,
  lift:new T.Color(.012,.012,.03),gain:new T.Color(1,1,1),vignette:.35,haze:.0,hazeColor:new T.Color(.6,.7,1),bottomTint:new T.Color(1,1,1),topTint:new T.Color(1,1,1),posterize:0,
 };
