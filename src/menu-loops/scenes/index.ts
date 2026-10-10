@@ -22,5 +22,7 @@ export const MENU_LOOP_SCENES={
  'jungle-float':ctx=>import('./jungle-float').then(m=>m.jungleFloat(ctx)),
  'canyon-falls':ctx=>import('./canyon-falls').then(m=>m.canyonFalls(ctx)),
  'neon-falls':ctx=>import('./neon-falls').then(m=>m.neonFalls(ctx)),
+ 'cobalt-cove':ctx=>import('./cobalt-cove').then(m=>m.cobaltCove(ctx)),
+ 'sparkle-shore':ctx=>import('./sparkle-shore').then(m=>m.sparkleShore(ctx)),
 } satisfies Record<string,SceneBuilder>;
 export type MenuLoopId=keyof typeof MENU_LOOP_SCENES;
