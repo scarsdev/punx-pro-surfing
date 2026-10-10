@@ -20,5 +20,7 @@ export const MENU_LOOP_SCENES={
  'retro-hills':ctx=>import('./retro-hills').then(m=>m.retroHills(ctx)),
  'retro-lagoon':ctx=>import('./retro-lagoon').then(m=>m.retroLagoon(ctx)),
  'jungle-float':ctx=>import('./jungle-float').then(m=>m.jungleFloat(ctx)),
+ 'canyon-falls':ctx=>import('./canyon-falls').then(m=>m.canyonFalls(ctx)),
+ 'neon-falls':ctx=>import('./neon-falls').then(m=>m.neonFalls(ctx)),
 } satisfies Record<string,SceneBuilder>;
 export type MenuLoopId=keyof typeof MENU_LOOP_SCENES;
