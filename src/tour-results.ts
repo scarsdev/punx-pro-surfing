@@ -4,7 +4,6 @@ import {SURFERS,surferProfile,saveSelectedSurfer,type SurferId} from './surf-ros
 import {heatStandings} from './surf-heat';
 import {EVENT_POINTS,tourStatus,seasonStandings,eventPlacings,nextPlayerMatch,startTourEvent,writeCareer,type Career,type CareerStorage,type TourEvent,type DrawMatch} from './tour-career';
 import {mountMenuLoopBackdrop,pickMenuLoop} from './menu-loop-backdrop';
-import {ensureMenuFonts} from './submerged-type';
 import './front-menus.css';
 import './tour-results.css';
 import './menu-loop-backdrop.css';
@@ -18,8 +17,7 @@ export function mountTourResults(host:HTMLElement,load:(id:SurferId)=>{career:Ca
  const hub=()=>`/?screen=tour&surferId=${selected}&circuit=${circuit}`;
  const isDraw=location.pathname.includes('/event')||preview&&new URLSearchParams(location.search).get('view')==='event';
  const music=createConfiguredScreenMusic(isDraw?'screen:event-draw':'screen:tour-standings');
- ensureMenuFonts();
- const backdrop=mountMenuLoopBackdrop(document.body,{loop:pickMenuLoop(isDraw?'eventDraw':'standings'),scrim:'strong',type:{root:host}});
+  const backdrop=mountMenuLoopBackdrop(document.body,{loop:pickMenuLoop(isDraw?'eventDraw':'standings'),scrim:'strong',type:{root:host}});
  const unlockMusic=()=>{if(!music)return;try{music.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}music.update(true,document.hidden);void music.unlock();};
  const hideMusic=()=>music?.update(true,document.hidden);
  const disposeMusic=()=>{music?.dispose();backdrop.dispose();window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',hideMusic);};

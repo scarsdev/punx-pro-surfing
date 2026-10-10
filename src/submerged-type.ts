@@ -180,10 +180,3 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
  return handle;
 }
 
-/** The menus' two typefaces (both SIL Open Font License), loaded once on the menu pages only. */
-export function ensureMenuFonts(){
- if(document.getElementById('menu-fonts'))return;
- const link=document.createElement('link');link.id='menu-fonts';link.rel='stylesheet';
- link.href='https://fonts.googleapis.com/css2?family=Michroma&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap';
- document.head.append(link);
-}

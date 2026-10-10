@@ -1,3 +1,9 @@
+/* The menus' two typefaces, bundled and subset (tools/fonts/subset-menu-fonts.py; SIL OFL, see
+   THIRD_PARTY_NOTICES/menu-fonts.md). Only pages that import this stylesheet fetch them. */
+@font-face{font-family:Michroma;src:url('/fonts/menu/michroma-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url('/fonts/menu/zen-kaku-gothic-new-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url('/fonts/menu/zen-kaku-gothic-new-500.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url('/fonts/menu/zen-kaku-gothic-new-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
 /* The menus' type system: small, wide-tracked cream type over the loops, no panels. Title type and menu
    items are marked [data-gl] and drawn into the loop by submerged-type.ts; everything else is plain DOM
    type in the same voice. Shared by the front end (game-front-end.ts) and the results pages. */

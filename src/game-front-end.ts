@@ -19,7 +19,6 @@ import {moveFreeSurfMapSelection} from './free-surf-map-input';
 import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-surf-atlas-preview';
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
 import {menuMotionEnabled,mountMenuLoopBackdrop,pickMenuLoop,setMenuMotion,type MenuLoopHandle,type MenuLoopSet} from './menu-loop-backdrop';
-import {ensureMenuFonts} from './submerged-type';
 import './menu-loop-backdrop.css';
 import './game-front-end.css';
 import './free-surf-arcade-map.css';
@@ -57,7 +56,6 @@ const titleSeen=(()=>{try{return sessionStorage.getItem(TITLE_SEEN_KEY)==='1';}c
 let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='tour'?'tour':query.get('screen')==='rankings'?'rankings':query.get('screen')==='start'||!query.has('screen')&&!titleSeen?'start':'home';
 /** Screens in the menus' minimal type system (front-menus.css), drawn into their loops. */
 const minimal=(name:string)=>name==='start'||name==='home'||name==='tour'||name==='rankings';
-ensureMenuFonts();
 // Arrived from a World Tour heat's result: the rankings lead on to the tour hub.
 const afterHeat=query.get('after')==='heat';
 let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',mapPaths='',notice='',disposed=false;
