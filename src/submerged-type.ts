@@ -32,8 +32,8 @@ export function typePixelRatio(dpr:number,width:number,height:number,maxPixels=5
  return Math.max(.75,Math.min(want,Math.sqrt(maxPixels/Math.max(1,width*height))));
 }
 export const SUBMERGED_ATTR='submergedType';
-/** The dark edge round surface type. */
-export const TYPE_EDGE='rgba(4,16,32,.62)';
+/** The soft shadow under surface type. */
+export const TYPE_EDGE='rgba(4,16,32,.5)';
 
 const VS=`#version 300 es
 out vec2 vUv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
@@ -147,10 +147,10 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
    (g as CanvasRenderingContext2D&{letterSpacing:string}).letterSpacing=cs.letterSpacing==='normal'?'0px':cs.letterSpacing;
    const text=(it.el.textContent??'').trim(),y=r.top+r.height/2,right=cs.textAlign==='right'||cs.textAlign==='end';
    const x=right?r.right-(parseFloat(cs.letterSpacing)||0):r.left+(parseFloat(cs.paddingLeft)||0);g.textAlign=right?'right':'left';
-   // Surface type gets a thin dark edge, like subtitles, so it reads on any ground: bright sky, sand, white water
-   // (user, Oct 2026: the home menu was "just to hard to see and read").
-   if(!it.deep){g.save();g.strokeStyle=TYPE_EDGE;g.lineJoin='round';g.lineWidth=Math.max(2,parseFloat(cs.fontSize)*.2);g.strokeText(text,x,y);g.restore();}
-   g.fillText(text,x,y);
+   // Surface type sits on a soft, faint shadow so it reads on any ground: bright sky, sand, white water (user, Oct
+   // 2026: the home menu was "just to hard to see and read"; a hard dark outline looked cheap).
+   if(!it.deep){g.save();g.shadowColor=TYPE_EDGE;g.shadowBlur=Math.max(3,parseFloat(cs.fontSize)*.4)*ratio;g.shadowOffsetY=ratio;g.fillText(text,x,y);g.restore();}
+   else g.fillText(text,x,y);
   }
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
   for(const [unit,t,k] of [[2,tex.deep,'deep'],[3,tex.ui,'ui']] as const){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layers[k]);gl.generateMipmap(gl.TEXTURE_2D);}
