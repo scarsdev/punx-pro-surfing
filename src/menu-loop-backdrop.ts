@@ -12,11 +12,13 @@ export const MENU_LOOP_SETS={
  title:['deep-surface','pool-surface','teahupoo-reef-top'],
  /** Free Surf's chart lies under top-down water like the title. */
  freesurf:['deep-surface','pool-surface'],
- home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river','teahupoo-reef'],
- tour:['colonnade','sunset-pool','ruins-path'],
- rankings:['sunset-pool','lazy-river','colonnade'],
- standings:['teahupoo-reef-top','teahupoo-reef'],
- eventDraw:['moon-pool','sand-caustics'],
+ // (Oct 2026, the user: "we need more variety as im already seeing the same screens over and over": ten more
+ // loops from their second set of references, spread across the screens.)
+ home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river','teahupoo-reef','retro-hills','retro-lagoon','jungle-float','canyon-falls','neon-falls','cobalt-cove','sparkle-shore','palm-island','split-view','dusk-palm'],
+ tour:['colonnade','sunset-pool','ruins-path','cobalt-cove','canyon-falls','palm-island','retro-hills'],
+ rankings:['sunset-pool','lazy-river','colonnade','sparkle-shore','jungle-float','retro-lagoon','dusk-palm'],
+ standings:['teahupoo-reef-top','teahupoo-reef','palm-island','cobalt-cove','canyon-falls'],
+ eventDraw:['moon-pool','sand-caustics','neon-falls','split-view','dusk-palm'],
 } as const;
 export type MenuLoopSet=keyof typeof MENU_LOOP_SETS;
 export type MenuLoopId=(typeof MENU_LOOP_SETS)[MenuLoopSet][number];
