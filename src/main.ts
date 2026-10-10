@@ -106,6 +106,7 @@ import {createPreviousWaveHud} from './wave-closeout-view';
 import {createRideFinishScene} from './ride-finish-scene';
 import {createRideFinishHud} from './ride-finish-hud';
 import {createSurfHeatHud} from './surf-heat-hud';
+import {mountPlayCornerLogo} from './play-corner-logo';
 import {createHeatVersus} from './heat-versus';
 import {createHeatVersusGate} from './heat-versus-state';
 import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
@@ -310,6 +311,8 @@ if(invalidTourRoute)location.replace(careerHubUrl());
 let competitionActive=false,competitionWaveId='',judgedRide:ReturnType<typeof finishSummary>|undefined,heatSavedSecond=-1;
 let freeSurfStarted=false;
 const heatHud=createSurfHeatHud(),heatVersus=createHeatVersus(),playerSelect=createPlayerSelect(),heatVersusGate=createHeatVersusGate();
+// The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
+if(minimalGameMode)mountPlayCornerLogo();
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
  if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(careerSession&&careerEventId){const saved=readCareer(tourStorage,careerSurfer,routeCircuit).career,event=saved.events.find(e=>e.id===careerEventId);if(event?.complete){const place=eventPlacings(event)[careerSurfer];const earned=recordSurfEvidence(cultureCareer,{id:`event:${event.id}`,kind:'event',breakId:event.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:true,stage:careerRunStage,waveScore:0,tubeTime:0,rotation:0,flow:0,priorityClean:true,eventPlace:place});if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}}}const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
 }

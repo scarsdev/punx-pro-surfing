@@ -48,7 +48,7 @@ export function buildTavaruaEvent(kit:FinishVenueKit){
  rod(back,tip,.045,0x35505a);rod([back[0],back[1]+.22,back[2]], [tip[0],tip[1]+.22,tip[2]],.045,0x71898d);
  for(let i=0;i<9;i++){const t=i/9,u=(i+1)/9;rod(back.map((v,j)=>v+(tip[j]-v)*t),back.map((v,j)=>v+(tip[j]-v)*u+(j===1?.22:0)),.022,0x84979a);}
  box([.66,.38,.65],back,0x152e39);rod(tip,[tip[0],tip[1]-.50,tip[2]],.039,0x435861);box([.42,.26,.54],[tip[0],tip[1]-.54,tip[2]],0x182d36);
- sign('BWT  /  LIVE',.34,.15,[tip[0],tip[1]-.52,tip[2]+.28],'#e75c4b','#fff8df');
+ sign('STAB  LIVE',.34,.15,[tip[0],tip[1]-.52,tip[2]+.28],'#e75c4b','#fff8df');
  // Printed cable mats, equipment cases and a staffed press canopy to the right.
  box([1.0,.035,4.3],[8.9,ground(8.9,3.8)+.02,3.8],0x315458);
  for(let i=0;i<3;i++){const x=10.3+i*.85,z=3.9,y=ground(x,z);box([.75,.58,.54],[x,y+.29,z],0x2f464d);box([.70,.04,.56],[x,y+.49,z],0x9daeb0);box([.19,.07,.03],[x,y+.29,z+.29],0xc4d5d0);}

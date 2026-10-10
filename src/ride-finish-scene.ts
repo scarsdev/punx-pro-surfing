@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fillSignLine} from './stab-logo';
 import {createBeachDressing} from './beach-dressing';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createFinishCrowd,type Guest} from './finish-crowd';
@@ -32,7 +33,7 @@ export function createRideFinishScene(){
  function rod(from:number[],to:number[],radius:number,color:number){const a=new T.Vector3(...from),b=new T.Vector3(...to),d=b.clone().sub(a),geo=new T.CylinderGeometry(radius,radius,d.length(),7);geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));part(geo,color,a.add(b).multiplyScalar(.5).toArray());}
  function sign(text:string,w:number,h:number,pos:number[],bg='#073446',fg='#fff0b2'){
   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=Math.round(768*h/w);const ctx=canvas.getContext('2d')!,height=canvas.height;
-  ctx.fillStyle=bg;ctx.fillRect(0,0,768,height);ctx.strokeStyle='#78d9cb';ctx.lineWidth=6;ctx.strokeRect(7,7,754,height-14);ctx.fillStyle=fg;ctx.font=`900 italic ${Math.round(height*.52)}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,384,height*.53,714);
+  ctx.fillStyle=bg;ctx.fillRect(0,0,768,height);ctx.strokeStyle='#78d9cb';ctx.lineWidth=6;ctx.strokeRect(7,7,754,height-14);ctx.fillStyle=fg;ctx.font=`900 italic ${Math.round(height*.52)}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';fillSignLine(ctx,text,384,height*.53,Math.round(height*.52),714);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;textures.push(map);const m=new T.MeshBasicMaterial({map,side:T.DoubleSide});const mesh=new T.Mesh(g(new T.PlaneGeometry(w,h)),m);mesh.position.fromArray(pos);if(mirroredText){const uv=mesh.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));}root.add(mesh);return mesh;
  }
  function canopy(x:number,z:number,w:number,d:number,label:string){

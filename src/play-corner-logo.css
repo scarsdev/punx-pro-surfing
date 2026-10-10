@@ -1,0 +1,6 @@
+/* The STAB logo in the top left corner while surfing: the black version, over the sky. It steps aside
+   whenever something already carrying the logo is up (the heat clock, the last wave's card, the finish),
+   so a screen shows one logo. */
+.play-corner-logo{position:fixed;left:26px;top:22px;z-index:34;height:20px;width:auto;pointer-events:none;opacity:.9}
+body:has(#heat-clock:not([hidden])) .play-corner-logo,body:has(#previous-wave:not([hidden])) .play-corner-logo,body.ride-finale .play-corner-logo{display:none}
+@media(max-width:700px){.play-corner-logo{left:16px;top:16px;height:16px}}

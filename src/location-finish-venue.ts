@@ -1,4 +1,5 @@
 import {BREAK_CONFIG} from './break-profile';
+import {fillSignLine} from './stab-logo';
 import * as T from 'three';
 import {createDesertWarung} from './desert-warung';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -24,7 +25,10 @@ export function createLocationFinishVenue(id:NewFinishId,target:T.Vector3,length
  function rod(a:number[],b:number[],r:number,c:number){const from=new T.Vector3(...a),to=new T.Vector3(...b),d=to.clone().sub(from);const g=new T.CylinderGeometry(r*.88,r,d.length(),8);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));add(g,c,from.add(to).multiplyScalar(.5).toArray());}
  function rope(points:number[][],r=.025,c=0xc5b68d){add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),24,r,5,false),c);}
  function sign(text:string,w:number,h:number,p:number[],c='#086b78',yaw=0){
-  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=Math.round(1024*h/w);const ctx=canvas.getContext('2d')!;ctx.fillStyle=c;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#f5f0d5';ctx.font=`900 italic ${canvas.height*.48}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,canvas.height*.52,950);
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=Math.round(1024*h/w);const ctx=canvas.getContext('2d')!;ctx.fillStyle=c;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#f5f0d5';ctx.textAlign='center';ctx.textBaseline='middle';
+  // A tall flag runs its line up the flag; a banner across it.
+  if(h>w*1.5){const px=canvas.width*.5;ctx.font=`900 italic ${px}px Arial`;ctx.translate(512,canvas.height/2);ctx.rotate(-Math.PI/2);fillSignLine(ctx,text,0,px*.04,px,canvas.height*.9);}
+  else{ctx.font=`900 italic ${canvas.height*.48}px Arial`;fillSignLine(ctx,text,512,canvas.height*.52,canvas.height*.48,950);}
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;textures.push(map);const m=new T.MeshStandardMaterial({map,roughness:.7,side:T.DoubleSide});extraMaterials.push(m);const g=new T.PlaneGeometry(w,h);geometry.add(g);
   // Sign UVs follow the break's mirrored world, preserving readable lettering.
   if(BREAK_CONFIG[id].hand===-1){const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));}
