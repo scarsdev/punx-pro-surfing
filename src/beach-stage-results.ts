@@ -35,7 +35,7 @@ export function createBeachStageResults(host:HTMLElement,position:T.Vector3){
  const panel=document.createElement('section');panel.className='stage-results';panel.setAttribute('aria-label','Surfer heat results');panel.dataset.source=source;
  // Identity and labels come from the fixed roster; all stored content uses textContent.
  function el<K extends keyof HTMLElementTagNameMap>(tag:K,text:string,parent:HTMLElement,className=''){const n=document.createElement(tag);n.textContent=text;n.className=className;parent.append(n);return n;}
- const top=el('div','',panel,'stage-results-top');el('b','BW / BREAKWATER',top);el('span',source,top,'stage-results-source');
+ const top=el('div','',panel,'stage-results-top');el('b','STAB / WORLD TOUR',top);el('span',source,top,'stage-results-source');
  el('p',BREAK_NAMES[heat.breakId],panel,'stage-results-venue');
  const identity=el('div','',panel,'stage-results-identity');const flag=el('img','',identity);flag.src=`/flags/${profile.flag}.svg`;flag.alt=profile.country;
  el('h1',profile.name,identity);el('p',outcome.toUpperCase(),panel,'stage-results-outcome');

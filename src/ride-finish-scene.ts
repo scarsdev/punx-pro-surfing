@@ -62,7 +62,7 @@ export function createRideFinishScene(){
     sampleBedColor:(x,z)=>{const c=sampleReef('jbay',tx+x,tz+z);return [c.r,c.g,c.b];}});
    beachDetails=createBeachDressing('jbay',groundAt,-1);root.add(beachDetails.root);
    canopy(0,7.8,10,4.5,'JEFFREYS BAY OPEN');
-   for(const x of [-11,11]){rod([x,0,6],[x,5.0,6],.055,0xe3d9be);const flag=sign('BREAKWATER',3.1,.7,[x,4.2,6],x<0?'#f0924d':'#087883');flag.rotation.z=x<0?.12:-.10;flag.rotation.y=Math.PI;}
+   for(const x of [-11,11]){rod([x,0,6],[x,5.0,6],.055,0xe3d9be);const flag=sign('STAB',3.1,.7,[x,4.2,6],x<0?'#f0924d':'#087883');flag.rotation.z=x<0?.12:-.10;flag.rotation.y=Math.PI;}
    for(let i=0;i<7;i++){box([1.9,.09,.65],[-8+i*2.4,.50,12],0xb29c76);for(const dx of [-.7,.7])rod([-8+i*2.4+dx,0,12],[-8+i*2.4+dx,.50,12],.045,0x7e807a);}
   }
   const guests:Guest[]=venue?.guests??[],skins=[0xc58c67,0x79533e,0xe6b794,0x5a3d2d,0xa97050],shirts=[0xe99374,0x128a96,0xe6d1a1,0xf0c15e,0x7085b1];
