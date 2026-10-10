@@ -24,13 +24,15 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
  const scene=new T.Scene();
  const sunDir=new T.Vector3(.3,.92,-.3).normalize(),sunColor=new T.Color(1,.95,.86),sunI=3.3;
  const sky=createSky({
-  zenith:new T.Color(.03,.15,.62),mid:new T.Color(.12,.32,.85),horizon:new T.Color(.42,.6,.95),below:new T.Color(.1,.25,.4),
+  zenith:new T.Color(.035,.12,.56),mid:new T.Color(.13,.27,.76),horizon:new T.Color(.42,.6,.95),below:new T.Color(.1,.25,.4),
   sunDir,sunColor:new T.Color(50,46,40),sunSize:.014,showSun:true,sunAura:.2,
   clouds:{cover:.36,base:1100,top:1700,scale:1/420,density:.2,lit:new T.Color(2.2,2.15,2.1),shade:new T.Color(.5,.6,.95),churn:.12,silver:.6,fade:9000,steps:64,offset:new T.Vector2(-260,-300)},
  },ctx.time,duration);
  scene.add(sky.mesh);
  scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.6;
- scene.fog=new T.Fog(new T.Color(.45,.62,.9),70,260);
+ // Sun-warmed bounce off the limestone and leaves (the sky alone left every shadow teal).
+ scene.add(new T.HemisphereLight(new T.Color(1,.92,.7),new T.Color(.55,.55,.3),.7));
+ scene.fog=new T.Fog(new T.Color(.6,.72,.78),90,300);
 
  const camera=new T.PerspectiveCamera(50,16/9,.05,5000);
 
@@ -53,7 +55,7 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
  const sand=sandTexture({seed:21,base:'#eee8dc',light:'#ffffff',dark:'#c9bfae'});
  const moss=grassTexture({seed:22,base:'#2e5a1c',light:'#5f8f2c',dark:'#173a10',specks:['#7a6a40'],speckDensity:600});
  const spectrum=waveSpectrum({seed:216,tile:6,loop:duration,minCycles:3,maxCycles:60,slope:.14,speed:.45,direction:Math.PI*.55,spread:1.4});
- const absorb=new T.Vector3(.34,.075,.05);
+ const absorb=new T.Vector3(.34,.135,.05);
  const caustics=createCaustics(spectrum,ctx.time,{depth:1.6,sunDir,size:1024,grid:440,dispersion:.016,maxGain:32});
  const cuFloor=causticUniforms(caustics,0,{absorb,blur:.9});
  const groundMat=withCaustics(splatMaterial({grass:moss,sand,noise:detailNoise(23),scale:{grass:1/4,sand:1/3},rough:.6,wetY:.05,wetColor:new T.Color(.85,.85,.8),key:'jungle-float'}),cuFloor);
@@ -66,7 +68,7 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
   for(let i=0;i<260;i++){const x=r()*512,y=r()*512,rad=2+r()*r()*9;g.globalAlpha=.12+r()*.22;g.fillStyle=r()<.8?'#6f6a5f':'#4d5a3c';g.beginPath();g.arc(x,y,rad,0,Math.PI*2);g.fill();}
   g.globalAlpha=1;
  });
- const rockMat=withCaustics(rockMaterial(limestone,{scale:.38,color:new T.Color(1.05,1.05,1.02),moss:.22,mossColor:new T.Color(.16,.24,.08),normalStrength:.6,roughness:.9}),causticUniforms(caustics,0,{absorb,reflect:.18,blur:1}));
+ const rockMat=withCaustics(rockMaterial(limestone,{scale:.38,color:new T.Color(1.04,.84,.6),moss:.12,mossColor:new T.Color(.16,.24,.08),normalStrength:.6,roughness:.9}),causticUniforms(caustics,0,{absorb,reflect:.1,blur:1}));
  const rockGeos=[0,1,2,3,4].map(i=>rockGeometry({seed:400+i,size:new T.Vector3(1,.62,.85),roughness:.48,detail:36,flatBottom:true,frequency:1.15}));
  const rocks=new T.Group();scene.add(rocks);
  const addRock=(x:number,z:number,s:number,yOff=0)=>{
@@ -84,7 +86,9 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
  const sway=swayUniforms(ctx.time,duration,new T.Vector3(.9,0,.35).normalize(),.26);
  const sun={dir:sunDir,color:sunColor};
  const mats=plantMaterials(sway,sun,{translucency:.6});
- const lush={dark:new T.Color(.012,.08,.006),light:new T.Color(.22,.5,.03)};
+ const leafEnv=(m:T.Material)=>{const s=m as T.MeshStandardMaterial;s.envMap=scene.environment;s.envMapIntensity=.15;};
+ leafEnv(mats.color);
+ const lush={dark:new T.Color(.016,.075,.004),light:new T.Color(.28,.5,.02)};
  const crown=shrubGeometry({seed:61,radius:3.6,height:3,leaves:2200,leafSize:.6,...lush,sway:.04}).leaves;
  const bush=shrubGeometry({seed:63,radius:1.3,height:1,leaves:700,leafSize:.36,...lush,sway:.1}).leaves;
  const crowns:{p:T.Vector3;ry:number;s:number}[]=[],bushes:{p:T.Vector3;ry:number;s:number}[]=[],fernAt:{p:T.Vector3;ry:number;s:number}[]=[];
@@ -107,16 +111,18 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
   const palm=createPalm({seed:500+i*23,height:h,lean,leanDir:side<0?-.15+(R()-.5)*.5:Math.PI+.15+(R()-.5)*.5,bow:h*.07,fronds:16+Math.floor(R()*5),frondLength:h*.42,
    leafDark:new T.Color(.012,.085,.008),leafLight:new T.Color(.2,.5,.03),oldFronds:.14,trunkColor:new T.Color(1.2,1.05,.88)},sway,sun);
   palm.position.set(x,groundH(x,z)-.1,z);scene.add(palm);
+  palm.traverse(o=>{const m=(o as T.Mesh).material as T.MeshStandardMaterial|undefined;if(m?.vertexColors)leafEnv(m);});
  }
 
  // The inflatable: an air mattress of white chambers inside a blue rim tube, with a blue pillow.
  const float=new T.Group();
  const vinyl=(c:T.Color)=>new T.MeshPhysicalMaterial({color:c,roughness:.22,clearcoat:1,clearcoatRoughness:.08,sheen:.3,sheenColor:new T.Color(1,1,1),envMapIntensity:1.2});
- const white=vinyl(new T.Color(.92,.93,.95)),blue=vinyl(new T.Color(.02,.12,.62));
+ // Mostly white vinyl: a lighter blue rim and a deep blue pillow (the reference float reads white with blue).
+ const white=vinyl(new T.Color(.92,.93,.95)),blue=vinyl(new T.Color(.02,.12,.62)),rimBlue=vinyl(new T.Color(.2,.32,.82));
  const L=3.6,Wd=1.55,rr=.19;
  const rimPts:T.Vector3[]=[];
  for(let k=0;k<4;k++){const a0=k*Math.PI/2;const c=new T.Vector3((k===0||k===3?1:-1)*(L/2-.35),0,(k<2?1:-1)*(Wd/2-.35));for(let j=0;j<=6;j++){const a=a0+j/6*Math.PI/2;rimPts.push(c.clone().add(new T.Vector3(Math.cos(a)*.35,0,Math.sin(a)*.35)));}}
- const rim=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(rimPts,true,'centripetal'),160,rr,24,true),blue);
+ const rim=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(rimPts,true,'centripetal'),160,rr,24,true),rimBlue);
  float.add(rim);
  const chambers=6,cw=(L-2*rr-.55)/chambers;
  for(let k=0;k<chambers;k++){
@@ -134,7 +140,7 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
   if(rocksToo)for(let i=0;i<4;i++){const x=150+r()*724,y=380+r()*120,w=110+r()*150;g.fillStyle=`rgb(${215+r()*30|0},${208+r()*30|0},${198+r()*30|0})`;g.beginPath();g.ellipse(x,y,w,w*.55,r()*.4,0,Math.PI*2);g.fill();}
   for(let i=0;i<90;i++){
    const x=80+r()*864,y=400+r()*200,len=140+r()*220,a=Math.PI+(r()-.5)*2.2,w=len*(.12+r()*.1);
-   const c=[[70,150,30],[130,200,50],[25,80,20],[170,215,70],[40,115,30]][Math.floor(r()*5)];
+   const c=[[95,135,70],[145,180,105],[50,78,40],[172,195,120],[70,110,58]][Math.floor(r()*5)];
    g.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(w,len*.45,0,len);g.quadraticCurveTo(-w,len*.45,0,0);g.fill();g.restore();
   }
   // A pale stone in front of the leaves at the outer corner.
@@ -148,7 +154,7 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
  },{repeat:false});
  const fgMeshes:T.Mesh[]=[];
  const fg=(seed:number,rocksToo:boolean,x:number,y:number,z:number,w:number,h:number,ry:number,rockX=0)=>{
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:blurTex(seed,rocksToo,rockX),transparent:true,depthWrite:false,color:new T.Color(.8,.85,.72),fog:false}));
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:blurTex(seed,rocksToo,rockX),transparent:true,depthWrite:false,color:new T.Color(.85,.82,.6),fog:false}));
   m.position.set(x,y,z);m.rotation.y=ry;m.renderOrder=10;fgRig.add(m);fgMeshes.push(m);return m;
  };
  // Held in camera space (1.3-1.4 m ahead) so they always frame the bottom edge; they slide a little for parallax.
@@ -157,14 +163,16 @@ export async function jungleFloat(ctx:BuildContext):Promise<LoopScene>{
 
  const light=sunLight(sunDir,sunColor,sunI,new T.Vector3(0,2,-26),44,4096);scene.add(light,light.target);
 
- const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.02,.2,.28),refraction:.025,mirrorDistort:.04,glint:180,glintPower:2600,sheen:1.1,sheenPower:200,glintSpread:20,
+ const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.035,.12,.31),refraction:.025,mirrorDistort:.04,glint:180,glintPower:2600,sheen:1.1,sheenPower:200,glintSpread:20,
   reflectivity:.42,glitter:{size:.024,tilt:.4,amount:.06,intensity:150,power:2400}},{dir:sunDir,color:new T.Color(1,.95,.88)});
  const surface=new T.Mesh(new T.PlaneGeometry(4000,4000).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,
   // The out-of-focus foreground cut-outs ride with the water meshes, so they stay out of the mirror and refraction passes.
   water:{meshes:[surface,...fgMeshes],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.05,bloom:.08,stars:.48,starThreshold:4,starLength:.3,halation:.38,softFocus:.32,saturation:1.3,split:.05,haze:0,vignette:.3,aberration:.0022},
+  post:{exposure:1.1,bloom:.08,stars:.48,starThreshold:4,starLength:.3,halation:.38,softFocus:.32,saturation:1.05,split:.05,haze:0,vignette:.3,aberration:.0022,
+   // Neutral shadow floor and split: the jungle's darks stay green, the limestone stays warm.
+   lift:new T.Color(.01,.01,.008),shadowTint:new T.Color(.45,.5,.55)},
   update(t){
    // A slow lateral drift with a little push and bob.
    camera.position.set(.6*loopSin(t,duration),1.6+.05*loopSin(t,duration,2,.6),2.6+.4*loopCos(t,duration));

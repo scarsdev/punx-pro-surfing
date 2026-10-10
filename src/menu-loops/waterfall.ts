@@ -38,6 +38,18 @@ export type WaterfallOptions={
  gaps?:number;
  /** Share of the drop (fall-time fraction) that stays glassy before aerating. */
  glassy?:number;
+ /** Curved lip: the curtain's top drops by this much (m) at its edges, so the
+  * water pours over a rounded notch instead of a flat bar (0 = straight). */
+ lipArc?:number;
+ /** Noise-broken top edge: the curtain starts up to this far (fall-time
+  * fraction) below the lip, varying across its width (0 = clean line). */
+ raggedTop?:number;
+ /** Extra edge softness growing toward the pool (fraction of width), so the
+  * sides feather out into spray (0 = default edges). */
+ feather?:number;
+ /** Raises the foam threshold: more of the clear, darker water shows between
+  * the white strands (0 = default). */
+ foamCover?:number;
  /** HDR droplet glitter on the curtain (density = share of cells that flash). */
  sparkle?:{density:number;intensity:number;color?:T.Color;cells?:number};
  /** Spray droplets riding down beside the curtain. */
@@ -63,10 +75,10 @@ float wfFbm(vec2 p,vec2 per){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*wfNoise(p
 `;
 
 const FALL_GLSL=/* glsl */`
-uniform vec3 uLip,uDir,uSide;uniform float uHalfW,uSpread,uV0,uTf,uCurl;
+uniform vec3 uLip,uDir,uSide;uniform float uHalfW,uSpread,uV0,uTf,uCurl,uLipArc;
 vec3 fallPoint(float a,float s){
  float sp=max(s,0.),tau=sp*uTf;
- vec3 p=uLip+uSide*(a*uHalfW*(1.+uSpread*sp))+uDir*(uV0*tau-uCurl*a*a)+vec3(0.,-4.905*tau*tau,0.);
+ vec3 p=uLip+uSide*(a*uHalfW*(1.+uSpread*sp))+uDir*(uV0*tau-uCurl*a*a)+vec3(0.,-4.905*tau*tau-uLipArc*a*a,0.);
  if(s<0.)p+=uDir*s*2.;
  return p;
 }
@@ -133,14 +145,14 @@ export function createWaterfall(o:WaterfallOptions,time:{value:number},loop:numb
  const R=rng(o.seed*977+3);
  const dir=o.dir.clone().setY(0).normalize(),side=new T.Vector3(-dir.z,0,dir.x),halfW=o.width/2;
  const drop=o.lip.y-o.level,tf=Math.sqrt(2*Math.max(drop,.1)/9.81);
- const speed=o.speed??.7,v0=o.throw??.8,spread=o.spread??.25,curl=o.curl??Math.min(.6,halfW*.25);
+ const speed=o.speed??.7,v0=o.throw??.8,spread=o.spread??.25,curl=o.curl??Math.min(.6,halfW*.25),lipArc=o.lipArc??0;
  // Whole falls per loop, so a parcel is back at its start when the video wraps.
  const K=Math.max(1,Math.round(loop*speed/tf));
  const sunCol=o.light.color.clone().multiplyScalar(1/Math.PI),amb=o.light.ambient;
- const fallU={uLip:{value:o.lip.clone()},uDir:{value:dir},uSide:{value:side},uHalfW:{value:halfW},uSpread:{value:spread},uV0:{value:v0},uTf:{value:tf},uCurl:{value:curl}};
+ const fallU={uLip:{value:o.lip.clone()},uDir:{value:dir},uSide:{value:side},uHalfW:{value:halfW},uSpread:{value:spread},uV0:{value:v0},uTf:{value:tf},uCurl:{value:curl},uLipArc:{value:lipArc}};
  const fallPoint=(a:number,s:number)=>{
   const sp=Math.max(s,0),tau=sp*tf;
-  const p=o.lip.clone().addScaledVector(side,a*halfW*(1+spread*sp)).addScaledVector(dir,v0*tau-curl*a*a);p.y-=4.905*tau*tau;
+  const p=o.lip.clone().addScaledVector(side,a*halfW*(1+spread*sp)).addScaledVector(dir,v0*tau-curl*a*a);p.y-=4.905*tau*tau+lipArc*a*a;
   if(s<0)p.addScaledVector(dir,s*2);
   return p;
  };
@@ -159,13 +171,14 @@ export function createWaterfall(o:WaterfallOptions,time:{value:number},loop:numb
  const sheetMat=new T.ShaderMaterial({
   uniforms:{uTime:time,uLoop:{value:loop},uK:{value:K},uCols:{value:cols},uCx:{value:cellsX},uCy:{value:cellsY},uSeedOff:{value:new T.Vector2(R()*200,R()*200)},
    uFoam:{value:o.foam??new T.Color(.92,.95,1)},uGlass:{value:o.glass??new T.Color(.35,.6,.62)},uOpacity:{value:o.opacity??.95},uGaps:{value:o.gaps??0},uGlassy:{value:o.glassy??.4},
+   uRagged:{value:o.raggedTop??0},uFeather:{value:o.feather??0},uFoamCover:{value:o.foamCover??0},
    uSunDir:{value:o.light.dir},uSunCol:{value:sunCol},uAmb:{value:amb},
    uSpark:{value:sp.intensity},uSparkDensity:{value:sp.density},uSparkCol:{value:sp.color??new T.Color(1,.86,.9)}},
   vertexShader:/* glsl */`varying vec2 vUv;varying vec3 vN;
    void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:/* glsl */`
    ${PNOISE_GLSL}
-   uniform float uTime,uLoop,uK,uCols,uCx,uCy,uOpacity,uSpark,uSparkDensity,uGaps,uGlassy;uniform vec2 uSeedOff;
+   uniform float uTime,uLoop,uK,uCols,uCx,uCy,uOpacity,uSpark,uSparkDensity,uGaps,uGlassy,uRagged,uFeather,uFoamCover;uniform vec2 uSeedOff;
    uniform vec3 uFoam,uGlass,uSunDir,uSunCol,uAmb,uSparkCol;
    varying vec2 vUv;varying vec3 vN;
    void main(){
@@ -180,12 +193,14 @@ export function createWaterfall(o:WaterfallOptions,time:{value:number},loop:numb
     float rope=wfFbm(vec2(x*uCols*.55+uSeedOff.x*.7,v1*1.),vec2(1e3,1.));
     // Aeration grows as the water falls: glassy at the lip, white lower down.
     float aer=smoothstep(0.,uGlassy,sl);
-    float white=smoothstep(.52-.22*aer,.78-.18*aer,streak*.75+rope*.45+.18*sl);
+    float white=smoothstep(.52-.22*aer+uFoamCover,.78-.18*aer+uFoamCover,streak*.75+rope*.45+.18*sl);
     white*=mix(.3,1.,aer);
     float cover=smoothstep(.16+uGaps*sl+.32*sl*sl,.34+uGaps*sl+.32*sl*sl,streak);
-    float edge=smoothstep(0.,.04+.14*n1+.08*sl,min(x,1.-x));
+    float edge=smoothstep(0.,.04+.14*n1+.08*sl+uFeather*sl*(.6+.8*n1),min(x,1.-x));
     float a=cover*edge*mix(.55+.2*aer,1.,white)*uOpacity;
-    a*=smoothstep(-.06,0.,s)*(1.-smoothstep(.97,1.05,s));
+    // The top edge: a static (lip-fixed) noise sets where each strand starts.
+    float top=uRagged*wfFbm(vec2(x*uCols*.18+uSeedOff.y,.5),vec2(1e3,1.));
+    a*=smoothstep(-.06+top,top,s)*(1.-smoothstep(.97,1.05,s));
     vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
     float sunK=.5+.5*max(dot(n,uSunDir),0.);
     vec3 lit=uSunCol*sunK+uAmb;
