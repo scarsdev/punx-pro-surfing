@@ -24,7 +24,7 @@ export type MenuLoopScrim='none'|'soft'|'strong';
 /** Loops filmed looking down into water: type over them sits under the surface. */
 export const SUBMERGED_LOOPS:ReadonlySet<string>=new Set(['deep-surface','pool-surface','teahupoo-reef-top','sand-caustics']);
 
-const LAST_KEY='breakwater-menu-loop-last:';
+const LAST_KEY='breakwater-menu-loop-last:',BAG_KEY='breakwater-menu-loop-bag:';
 const MOTION_KEY='breakwater-menu-motion';
 
 /** Background loops play unless the player paused them (home's PAUSE BACKGROUND);
@@ -42,15 +42,21 @@ export function menuLoopSources(id:MenuLoopId,base='/assets/menu-loops/'){
  return {video:`${base}${id}.mp4`,poster:`${base}${id}.jpg`};
 }
 
-/** A random loop from the set, never the one this set showed last time
- * (remembered for the browser session) when there is a choice. */
-export function pickMenuLoop(set:MenuLoopSet,random=Math.random,storage:Pick<Storage,'getItem'|'setItem'>|undefined=sessionStore(),forced=forcedLoop()):MenuLoopId{
+/** The set's next loop from a shuffled bag: every loop it has plays once before any comes round again, and never
+ * the same one twice running across a refill (user, Oct 2026: "I'm already seeing the same screens over and over";
+ * a plain random pick that only skipped the last one kept landing on the same few). Remembered across visits. */
+export function pickMenuLoop(set:MenuLoopSet,random=Math.random,storage:Pick<Storage,'getItem'|'setItem'>|undefined=localStore(),forced=forcedLoop()):MenuLoopId{
  if(forced)return forced;
  const options:readonly MenuLoopId[]=MENU_LOOP_SETS[set];
- let last:string|null=null;try{last=storage?.getItem(LAST_KEY+set)??null;}catch{}
- const pool=options.length>1?options.filter(id=>id!==last):options;
- const id=pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
- try{storage?.setItem(LAST_KEY+set,id);}catch{}
+ let last:string|null=null,bag:MenuLoopId[]=[];
+ try{last=storage?.getItem(LAST_KEY+set)??null;const saved:unknown=JSON.parse(storage?.getItem(BAG_KEY+set)??'[]');if(Array.isArray(saved))bag=saved.filter((id):id is MenuLoopId=>options.includes(id));}catch{}
+ if(!bag.length){
+  bag=[...options];
+  for(let i=bag.length-1;i>0;i--){const j=Math.min(i,Math.floor(Math.max(0,random())*(i+1)));[bag[i],bag[j]]=[bag[j],bag[i]];}
+  if(bag.length>1&&bag[0]===last)[bag[0],bag[1]]=[bag[1],bag[0]];
+ }
+ const id=bag.shift()!;
+ try{storage?.setItem(LAST_KEY+set,id);storage?.setItem(BAG_KEY+set,JSON.stringify(bag));}catch{}
  return id;
 }
 export const MENU_LOOP_IDS:readonly MenuLoopId[]=[...new Set(Object.values(MENU_LOOP_SETS).flat())];
@@ -58,7 +64,6 @@ export const MENU_LOOP_IDS:readonly MenuLoopId[]=[...new Set(Object.values(MENU_
 function forcedLoop():MenuLoopId|undefined{
  try{const id=new URLSearchParams(location.search).get('menuLoop');return MENU_LOOP_IDS.find(x=>x===id);}catch{return undefined;}
 }
-function sessionStore(){try{return typeof sessionStorage==='undefined'?undefined:sessionStorage;}catch{return undefined;}}
 
 export type MenuLoopHandle={
  readonly id:MenuLoopId;

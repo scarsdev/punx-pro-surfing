@@ -22,6 +22,16 @@ test('a screen never shows the same loop twice in a row when it has a choice',()
  }
 });
 
+test('a screen plays every loop in its set before any comes round again',()=>{
+ for(const set of Object.keys(MENU_LOOP_SETS) as MenuLoopSet[]){
+  const storage=memory(),ids=MENU_LOOP_SETS[set] as readonly string[];let k=0;
+  for(let round=0;round<3;round++){
+   const seen=new Set<string>();for(let i=0;i<ids.length;i++)seen.add(pickMenuLoop(set,()=>((k++)*.618)%1,storage,undefined));
+   assert.equal(seen.size,ids.length,`${set} round ${round}`);
+  }
+ }
+});
+
 test('picks stay inside the screen set',()=>{
  for(const set of Object.keys(MENU_LOOP_SETS) as MenuLoopSet[])for(const r of [0,.5,.999999])
   assert.ok((MENU_LOOP_SETS[set] as readonly string[]).includes(pickMenuLoop(set,()=>r,memory(),undefined)));
