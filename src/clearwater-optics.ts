@@ -192,10 +192,14 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 sand=vec3(.36,.32,.23)*(.85+.12*grain+.10*dune);
  vec3 albedo;
  if(reefBottom.y>.5){
+  // The wave pool's floor: smooth troweled concrete poured in large panels (as real wave pools are), not
+  // tiles: pale sandy concrete (the water above turns it lagoon turquoise) with soft mottling and trowel
+  // grain, thin joints every 12 m by 9 m that fade out with distance before they can shimmer.
   vec2 pool=(reefPoolInverse*vec4(hit,1.)).xz;
-  vec2 tile=abs(fract(pool*1.5)-.5);
-  float grout=smoothstep(.46,.495,max(tile.x,tile.y));
-  albedo=mix(vec3(.55,.66,.63),vec3(.24,.31,.30),grout);
+  float mottle=fbm(pool*.11+7.)*.6+fbm(pool*.9-3.)*.4,trowel=noise(vec2(pool.x*2.2+pool.y*.7,pool.y*9.));
+  vec2 toJoint=vec2(6.,4.5)-abs(fract(pool/vec2(12.,9.))-.5)*vec2(12.,9.);
+  float d=min(toJoint.x,toJoint.y),w=fwidth(d),joint=(1.-smoothstep(.015,.015+1.5*w,d))*(1.-smoothstep(.05,.3,w));
+  albedo=vec3(.58,.58,.52)*(.9+.14*mottle+.05*trowel)*(1.-.28*joint);
  }else if(reefBottom.x>1.5){
   // Living coral reef (cwCoralBed) with pale sand pockets between the colonies;
   // keep the location's broad bottom variation from the reef map. Each break has
@@ -245,7 +249,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  // bottom, deep water builds its own colour over the actual refracted path.
  vec3 absorption=mix(vec3(.30,.070,.050),vec3(.40,.074,.088),step(1.5,reefBottom.x));
  vec3 scatter=mix(vec3(.025,.047,.055),vec3(.028,.052,.068),step(1.5,reefBottom.x));
- if(reefBottom.y>.5){absorption=vec3(.22,.050,.036);scatter*=.45;}
+ // The wave pool: a tropical lagoon's turquoise over its pale floor, though it is barely a metre deep
+ // (red taken out strongly, a little green), so it reads as island water rather than a white tank.
+ if(reefBottom.y>.5){absorption=vec3(.80,.11,.065);scatter*=.45;}
  // Water model C (photographic): open-ocean water's own optics (Kelingking's per-metre absorption
  // and backscatter, close to pure sea water: very clear, so the bed shows through the shallows and
  // the deep fills in navy), with sand stirred up in the shallows by the surf: milky turquoise.

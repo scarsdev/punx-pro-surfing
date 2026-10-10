@@ -73,7 +73,8 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
       float floorHeight=bedAt(p),travel=max(0.,P.y-floorHeight)/max(.20,-ray.y);vec3 hit=P+ray*travel;
       for(int j=0;j<3;j++){floorHeight=bedAt(hit.xz);travel=max(0.,P.y-floorHeight)/max(.20,-ray.y);hit=P+ray*travel;}
       vec2 uv=reefUV(vec2(hit.x*reefShape.z,hit.z));
-      valid=reefInside(uv)*reefShape.x*(1.-step(.0,floorHeight))*(1.-smoothstep(18.,24.,-floorHeight))*smoothstep(.02,.15,cwSun.y);
+      // A flat floor (the wave pool, reefBottom.y) is lit everywhere; a reef only where its map is.
+      valid=(reefBottom.y>.5?1.:reefInside(uv)*reefShape.x)*(1.-step(.0,floorHeight))*(1.-smoothstep(18.,24.,-floorHeight))*smoothstep(.02,.15,cwSun.y);
       source=p;gl_Position=vec4((hit.xz-cwRegion.xy)/cwRegion.z*2.,0.,1.);
      }`,
     fragmentShader:`uniform vec3 cwRegion,cwChannel;varying vec2 source;varying float valid;void main(){vec2 a=dFdx(source),b=dFdy(source);float area=abs(a.x*b.y-a.y*b.x);float energy=clamp(area*pow(1024./cwRegion.z,2.),0.,32.)*valid;gl_FragColor=vec4(cwChannel*energy,1.);}`
@@ -85,15 +86,17 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
    // above still resolves the real reef height. Nine tiles conserve light
    // crossing the periodic boundary (the same wrap strategy as Clearwater).
    const farScene=new T.Scene();
-   const farMaterial=own(new T.ShaderMaterial({uniforms:{...u,cwSun:sun,cwIor:causticMaterial.uniforms.cwIor,cwChannel:causticMaterial.uniforms.cwChannel},depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-    vertexShader:`uniform sampler2D cwSurface;uniform float cwGain,cwIor;uniform vec3 cwSun;varying vec2 source;
+   // (It focuses at the flat floor's depth where there is one, so it matches the near field across the seam.)
+   const farMaterial=own(new T.ShaderMaterial({uniforms:{...u,cwSun:sun,cwIor:causticMaterial.uniforms.cwIor,cwChannel:causticMaterial.uniforms.cwChannel,reefBottom:reef.reefBottom},depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+    vertexShader:`uniform sampler2D cwSurface;uniform float cwGain,cwIor;uniform vec3 cwSun;uniform vec2 reefBottom;varying vec2 source;
      void main(){
+      float bedDepth=reefBottom.y>.5?1.1:3.6;
       vec2 uv=position.xy+.5;vec4 s=textureLod(cwSurface,uv,0.);
       vec3 P=vec3(uv.x*${CLEARWATER_PATCH},s.x*cwGain,uv.y*${CLEARWATER_PATCH});
       vec3 ray=refract(-cwSun,normalize(vec3(-s.y*cwGain,1.,-s.z*cwGain)),1./cwIor);
       vec3 flatRay=refract(-cwSun,vec3(0.,1.,0.),1./1.3335);
-      vec3 hit=P+ray*((-3.6-P.y)/min(-.1,ray.y));
-      vec2 shift=flatRay.xz*3.6/max(.1,-flatRay.y);
+      vec3 hit=P+ray*((-bedDepth-P.y)/min(-.1,ray.y));
+      vec2 shift=flatRay.xz*bedDepth/max(.1,-flatRay.y);
       vec2 tile=vec2(float(gl_InstanceID%3-1),float(gl_InstanceID/3-1));
       source=P.xz;gl_Position=vec4(((hit.xz-shift)/${CLEARWATER_PATCH}+tile)*2.-1.,0.,1.);
      }`,
