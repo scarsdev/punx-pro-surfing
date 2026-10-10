@@ -101,7 +101,7 @@ vec4 cwBedAt(vec2 p){
  float inside=reefInside(uv)*reefShape.x;
  bed.a=mix(-40.,bed.a*56.-40.,inside);
  bed.rgb=mix(vec3(.14,.16,.12),bed.rgb,inside);
- if(reefBottom.y>.5)bed.a=-1.1;
+ if(reefBottom.y>.5)bed.a=-wavePoolDepth((reefPoolInverse*vec4(p.x,0.,p.y,1.)).xz);
  return bed;
 }
 vec3 cwPebbles(vec2 p,float scale,out float height){

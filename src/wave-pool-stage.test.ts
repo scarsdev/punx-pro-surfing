@@ -13,7 +13,9 @@ test('wave pool stage encloses the laboratory crest and exposes authored arena i
   const bottom=stage.root.getObjectByName('White sand pool bottom') as THREE.Mesh;
   assert.ok(bottom);
   const floorPositions=bottom.geometry.attributes.position;
-  for(let i=0;i<floorPositions.count;i++)assert.ok(floorPositions.getY(i)<-1 && floorPositions.getY(i)>-1.15, 'sand covers the basin without entering the riding surface');
+  // The floor shoals across the pool (wave-pool-floor.ts): always under the riding surface, above the shell.
+  const shell=stage.root.getObjectByName('Pool basin structural shell') as THREE.Mesh;
+  for(let i=0;i<floorPositions.count;i++)assert.ok(floorPositions.getY(i)<-.7 && floorPositions.getY(i)>shell.position.y+.9, 'sand covers the basin without entering the riding surface');
   assert.equal(stage.root.userData.gantryCount, 3);
   assert.equal(stage.root.userData.spectatorRows, WAVE_POOL_DIMENSIONS.standRows * 2);
   assert.equal(stage.root.userData.palmCount, Math.floor(WAVE_POOL_DIMENSIONS.length / 48) * 2);

@@ -1,5 +1,6 @@
 import {seabedGLSL} from './seabed-glsl';
 import * as THREE from 'three';
+import {wavePoolDepthGLSL} from './wave-pool-floor';
 /** RGB: linear seabed reflectance. A: height encoded over [-40,16] metres. */
 export function createReefUniforms(){
  const empty=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);empty.needsUpdate=true;
@@ -23,14 +24,14 @@ uniform vec3 reefDrift; // static ride-fit shear, offset and cross-reef extensio
 uniform vec2 reefParallax; // false travel (coast-parallax.ts): the coast and its seabed shifted with the ride, wave-local x and z
 vec2 reefUV(vec2 p){p-=reefParallax;return (vec2(p.x,(p.y-reefDrift.y-(p.x-20.)*reefDrift.x)/reefDrift.z-6.-(p.x-20.)*reefShape.y)-reefBounds.xy)*reefBounds.zw;}
 float reefInside(vec2 uv){return step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);}
-`;
+`+wavePoolDepthGLSL;
 export const reefOpticsFragment=`
    if(reefShape.x>.5){
     vec2 localXZ=vec2(waterWorld.x*reefShape.z,waterWorld.z);
     vec2 poolXZ=(reefPoolInverse*vec4(waterWorld,1.)).xz;
     vec2 bedUV=reefUV(localXZ);
     vec4 bed=texture2D(reefMap,clamp(bedUV,0.,1.));
-    float bottom=reefBottom.y>.5?-1.1:bed.a*56.-40.;
+    float bottom=reefBottom.y>.5?-wavePoolDepth(poolXZ):bed.a*56.-40.;
     float waterDepth=max(.1,waterWorld.y-bottom);
     // Refracted look-down ray supplies depth-dependent parallax. Far/grazing
     // views retain reflections; a vertical face doesn't turn into a reef decal.
@@ -38,7 +39,7 @@ export const reefOpticsFragment=`
     vec2 bedXZ=localXZ+vec2(downRay.x*reefShape.z,downRay.z)*min(waterDepth,24.)/max(.32,-downRay.y);
     vec2 rayUV=reefUV(bedXZ);
     bed=texture2D(reefMap,clamp(rayUV,0.,1.));
-    bottom=reefBottom.y>.5?-1.1:bed.a*56.-40.;waterDepth=max(.12,waterWorld.y-bottom);
+    bottom=reefBottom.y>.5?-wavePoolDepth(poolXZ):bed.a*56.-40.;waterDepth=max(.12,waterWorld.y-bottom);
     float bedMask=reefInside(rayUV);
     if(reefBottom.y>.5){
      vec3 poolRay=(reefPoolInverse*vec4(downRay,0.)).xyz;

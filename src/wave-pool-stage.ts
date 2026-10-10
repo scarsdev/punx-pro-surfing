@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {palmGeometry} from './coastal-palms';
 import {peelPosition, waveLifecycle, sampleTravellingWave, type WaveSettings} from './wave';
+import {WAVE_POOL_DEEP, wavePoolDepth} from './wave-pool-floor';
 
 /** Pool-local dimensions for the procedural competition pool. */
 export const WAVE_POOL_DIMENSIONS = Object.freeze({
@@ -158,17 +159,23 @@ export function createWavePoolStage(scene: THREE.Scene): WavePoolStage {
     result.computeBoundingBox(); result.computeBoundingSphere(); parent.add(result); return result;
   }
 
-  // Deep shell plus smooth coping: the wave corridor remains open and legible.
-  mesh(geometry(new THREE.BoxGeometry(length, 1.8, width + bankDepth * 2)), poolBlueDark, root, 'Pool basin structural shell').position.set(0, -2.05, 0);
+  // Deep shell plus smooth coping: the wave corridor remains open and legible. (The shell sits under the
+  // floor's deepest point, wave-pool-floor.ts.)
+  mesh(geometry(new THREE.BoxGeometry(length, 1.8, width + bankDepth * 2)), poolBlueDark, root, 'Pool basin structural shell').position.set(0, -WAVE_POOL_DEEP - 1.05, 0);
   const whiteSand = material(0xf1ecd5, {roughness: 1});
   const sandFloor = geometry(new THREE.PlaneGeometry(length, width, 400, 32));
   sandFloor.rotateX(-Math.PI / 2);
   const sandVertices = sandFloor.attributes.position;
-  for (let i=0;i<sandVertices.count;i++) {
-    const x=sandVertices.getX(i),z=sandVertices.getZ(i);
-    sandVertices.setY(i,-1.1+.025*Math.sin(z*3.7+Math.sin(x*.26)*1.8));
-  }
-  sandFloor.computeVertexNormals();
+  // The floor shoals across the pool to the line the pocket runs along (wave-pool-floor.ts), mirrored with
+  // the pool's handedness once it is known (update).
+  const shapeFloor = (hand: number) => {
+    for (let i=0;i<sandVertices.count;i++) {
+      const x=sandVertices.getX(i),z=sandVertices.getZ(i);
+      sandVertices.setY(i,-wavePoolDepth(z,hand)+.025*Math.sin(z*3.7+Math.sin(x*.26)*1.8));
+    }
+    sandVertices.needsUpdate = true; sandFloor.computeVertexNormals(); sandFloor.computeBoundingSphere();
+  };
+  shapeFloor(-1);
   mesh(sandFloor,whiteSand,root,'White sand pool bottom');
   const bankAngle = Math.atan2(3.3, bankDepth);
   for (const side of [-1, 1]) {
@@ -432,6 +439,7 @@ export function createWavePoolStage(scene: THREE.Scene): WavePoolStage {
       root.position.set(hand * centre[0], 0, centre[2]);
       root.rotation.y = -Math.atan2(settings.waveSpeed / 3.6, hand * settings.speed);
       root.updateMatrixWorld(true);
+      if (hand !== lastHand) shapeFloor(hand);
       lastPeelSpeed = settings.speed; lastHand = hand;
     }
     const height = Number.isFinite(settings.height) ? THREE.MathUtils.clamp(settings.height, 0, 12) : 4.2;

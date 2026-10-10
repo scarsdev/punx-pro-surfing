@@ -64,7 +64,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
      uniform sampler2D cwSurface;uniform float cwGain,cwIor;uniform vec3 cwRegion,cwSun;
      ${reefOpticsDeclarations}
      varying vec2 source;varying float valid;
-     float bedAt(vec2 p){if(reefBottom.y>.5)return -1.1;return texture2D(reefMap,clamp(reefUV(vec2(p.x*reefShape.z,p.y)),0.,1.)).a*56.-40.;}
+     float bedAt(vec2 p){if(reefBottom.y>.5)return -wavePoolDepth((reefPoolInverse*vec4(p.x,0.,p.y,1.)).xz);return texture2D(reefMap,clamp(reefUV(vec2(p.x*reefShape.z,p.y)),0.,1.)).a*56.-40.;}
      void main(){vec2 p=cwRegion.xy+position.xy*cwRegion.z;
       vec4 a=textureLod(cwSurface,p/${CLEARWATER_PATCH},0.);const mat2 M=mat2(.8,-.6,.6,.8);
       vec4 b=textureLod(cwSurface,M*p/(${CLEARWATER_PATCH}*.41)+.37,0.);
@@ -86,11 +86,11 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
    // above still resolves the real reef height. Nine tiles conserve light
    // crossing the periodic boundary (the same wrap strategy as Clearwater).
    const farScene=new T.Scene();
-   // (It focuses at the flat floor's depth where there is one, so it matches the near field across the seam.)
+   // (In the pool it focuses at the floor's depth around the pocket, so it matches the near field across the seam.)
    const farMaterial=own(new T.ShaderMaterial({uniforms:{...u,cwSun:sun,cwIor:causticMaterial.uniforms.cwIor,cwChannel:causticMaterial.uniforms.cwChannel,reefBottom:reef.reefBottom},depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
     vertexShader:`uniform sampler2D cwSurface;uniform float cwGain,cwIor;uniform vec3 cwSun;uniform vec2 reefBottom;varying vec2 source;
      void main(){
-      float bedDepth=reefBottom.y>.5?1.1:3.6;
+      float bedDepth=reefBottom.y>.5?2.:3.6;
       vec2 uv=position.xy+.5;vec4 s=textureLod(cwSurface,uv,0.);
       vec3 P=vec3(uv.x*${CLEARWATER_PATCH},s.x*cwGain,uv.y*${CLEARWATER_PATCH});
       vec3 ray=refract(-cwSun,normalize(vec3(-s.y*cwGain,1.,-s.z*cwGain)),1./cwIor);
