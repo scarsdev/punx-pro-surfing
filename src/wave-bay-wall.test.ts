@@ -18,16 +18,16 @@ const faceAngle=(x:number,t:number,s:WaveSettings)=>{
  return Math.atan2(b![1]-a![1],Math.abs(b![2]-a![2]))*180/Math.PI;
 };
 
-test('Waimea\'s set walls up across the bay ahead of the curl, tapering and lying back; elsewhere the shoulder eases off',()=>{
- const w=ride('waimea'),pipe=ride('pipeline'),curl=crest(w.p-8,w.t,w.s);
- const held=crest(w.p+120,w.t,w.s)/curl,eased=crest(pipe.p+120,pipe.t,pipe.s)/crest(pipe.p-8,pipe.t,pipe.s);
- assert(held>.65,`Waimea 120 m ahead: ${held.toFixed(2)} of the curl's height`);
- assert(eased<.6,`Pipeline 120 m ahead: ${eased.toFixed(2)}`);
- // (Not a cliff: user, Oct 2026, the shoulder held at 88% for 420 m and standing steep 110 m out was "a vertical
- // wall ... crazyville".)
- assert(crest(w.p+300,w.t,w.s)<crest(w.p+60,w.t,w.s)*.85,'it tapers on down the bay');
- const near=faceAngle(w.p+10,w.t,w.s),shoulder=faceAngle(w.p+140,w.t,w.s);
- assert(near>60&&shoulder<55,`steep near the curl (${near.toFixed(0)}°), lying back on the shoulder (${shoulder.toFixed(0)}°)`);
+test('Waimea\'s set walls up ahead of the curl, then tapers off and lies back; elsewhere the shoulder eases off sooner',()=>{
+ const w=ride('waimea'),pipe=ride('pipeline'),curl=crest(w.p-8,w.t,w.s),pipeCurl=crest(pipe.p-8,pipe.t,pipe.s);
+ const near=crest(w.p+60,w.t,w.s)/curl,far=crest(w.p+120,w.t,w.s)/curl,pipeNear=crest(pipe.p+60,pipe.t,pipe.s)/pipeCurl;
+ assert(near>.7&&near>pipeNear,`Waimea 60 m ahead: ${near.toFixed(2)} of the curl's height (Pipeline ${pipeNear.toFixed(2)})`);
+ // (Not a cliff, and not too tall: user, Oct 2026, the shoulder held at 88% for 420 m and standing steep 110 m out
+ // was "a vertical wall ... crazyville"; 55% held 300 m out still looked "too tall, taper it off more".)
+ assert(far<.55,`Waimea 120 m ahead: ${far.toFixed(2)}`);
+ assert(crest(w.p+200,w.t,w.s)<curl*.3,'a low swell on down the bay');
+ const steep=faceAngle(w.p+10,w.t,w.s),shoulder=faceAngle(w.p+140,w.t,w.s);
+ assert(steep>60&&shoulder<55,`steep near the curl (${steep.toFixed(0)}°), lying back on the shoulder (${shoulder.toFixed(0)}°)`);
 });
 
 test('the standing wall feathers ahead of the curl at Waimea only',()=>{

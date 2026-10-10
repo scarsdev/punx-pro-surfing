@@ -183,8 +183,10 @@ export function giantShoulderScale(distance:number){
  * (elsewhere it rounds into a swell 12-70 m out): `lean` is that face's incoming scale at least (2 lays a 5 m
  * Waimea's shoulder back to ~44° mid-face, 1 to ~63°; its curl stands ~65-68°). Not a cliff: 88% of the height held 420 m out, standing
  * steep 110 m ahead, made "a vertical wall ... crazyville" (user, Oct 2026); a big Waimea set's face slopes,
- * steep only near the curl and its top. The curl and the lip's throw are untouched. */
-export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number;lean:number}>>>={waimea:{reach:300,floor:.55,steep:40,lean:1.8}};
+ * steep only near the curl and its top. 55% held 300 m out still stood "too tall" (user, Oct 2026): it now falls
+ * to ~60% 100 m ahead and a quarter by 180 m, like the other breaks' shoulders but over a longer wall. The curl
+ * and the lip's throw are untouched. */
+export const BAY_WALL:Readonly<Partial<Record<string,{reach:number;floor:number;steep:number;lean:number}>>>={waimea:{reach:180,floor:.25,steep:40,lean:1.8}};
 export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.id]:undefined;
 /** Wind-blasted reefs whose lip tears as it throws (Beran Island, user Oct 2026: chandeliers "on almost all
  * sections ... broken/messy parts of the lip separating and falling away from the lip independently, opposite to
