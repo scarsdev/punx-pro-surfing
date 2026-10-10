@@ -20,13 +20,15 @@ export type PostSettings={
  haze:number;hazeColor:T.Color;
  /** Multiplies the linear image from bottom to top (light falloff, warm/cool sweep). */
  bottomTint:T.Color;topTint:T.Color;
+ /** Retro colour crunch: quantise each sRGB channel to this many levels (0 = off). */
+ posterize:number;
 };
 export const DEFAULT_POST:PostSettings={
  exposure:1,bloom:.06,stars:.55,starThreshold:4,starAngle:.25,starLength:.9,starArms:2,
  halation:.35,halationTint:new T.Color(1,.35,.18),halationThreshold:.9,
  softFocus:.35,aberration:.0025,saturation:1.15,contrast:1.05,
  shadowTint:new T.Color(.25,.3,1),highlightTint:new T.Color(1,.75,.6),split:.06,
- lift:new T.Color(.012,.012,.03),gain:new T.Color(1,1,1),vignette:.35,haze:.0,hazeColor:new T.Color(.6,.7,1),bottomTint:new T.Color(1,1,1),topTint:new T.Color(1,1,1),
+ lift:new T.Color(.012,.012,.03),gain:new T.Color(1,1,1),vignette:.35,haze:.0,hazeColor:new T.Color(.6,.7,1),bottomTint:new T.Color(1,1,1),topTint:new T.Color(1,1,1),posterize:0,
 };
 
 const VERT=/* glsl */`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -69,7 +71,7 @@ export class PostChain{
     gl_FragColor=vec4(c/w*1.6,1.);}`,{tSrc:{value:null},uDir:{value:new T.Vector2()},uStep:{value:1},uAtten:{value:.9}});
   this.mFinal=pass(/* glsl */`
    uniform sampler2D tHdr,tBloom,tSoft,tHal,tStar0,tStar1,tStar2;uniform vec2 uOutTexel;
-   uniform float uLevels,uExposure,uBloom,uStars,uHalation,uHalThreshold,uSoftFocus,uAberration,uSaturation,uContrast,uSplit,uVignette,uHaze,uAspect;
+   uniform float uPosterize,uLevels,uExposure,uBloom,uStars,uHalation,uHalThreshold,uSoftFocus,uAberration,uSaturation,uContrast,uSplit,uVignette,uHaze,uAspect;
    uniform vec3 uHalTint,uShadowTint,uHighTint,uLift,uGain,uHazeColor,uBottomTint,uTopTint;
    varying vec2 vUv;
    vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -97,9 +99,10 @@ export class PostChain{
     col*=mix(1.,smoothstep(1.45,.15,r2),uVignette);
     col=srgb(clamp(col,0.,1.));
     col+=(hash(vUv*913.1+.37)-.5)/255.;
+    if(uPosterize>0.)col=floor(col*uPosterize+.5+(hash(vUv*577.3+.11)-.5)*.35)/uPosterize;
     gl_FragColor=vec4(col,1.);
    }`,{tHdr:{value:null},tBloom:{value:null},tSoft:{value:null},tHal:{value:null},tStar0:{value:null},tStar1:{value:null},tStar2:{value:null},uOutTexel:{value:new T.Vector2()},
-   uLevels:{value:7},uExposure:{value:1},uBloom:{value:0},uStars:{value:0},uHalation:{value:0},uHalThreshold:{value:1},uSoftFocus:{value:0},uAberration:{value:0},uSaturation:{value:1},uContrast:{value:1},uSplit:{value:0},uVignette:{value:0},uHaze:{value:0},uAspect:{value:width/height},
+   uPosterize:{value:0},uLevels:{value:7},uExposure:{value:1},uBloom:{value:0},uStars:{value:0},uHalation:{value:0},uHalThreshold:{value:1},uSoftFocus:{value:0},uAberration:{value:0},uSaturation:{value:1},uContrast:{value:1},uSplit:{value:0},uVignette:{value:0},uHaze:{value:0},uAspect:{value:width/height},
    uHalTint:{value:new T.Color()},uShadowTint:{value:new T.Color()},uHighTint:{value:new T.Color()},uLift:{value:new T.Color()},uGain:{value:new T.Color(1,1,1)},uHazeColor:{value:new T.Color()},uBottomTint:{value:new T.Color(1,1,1)},uTopTint:{value:new T.Color(1,1,1)}});
  }
  private run(renderer:T.WebGLRenderer,m:T.ShaderMaterial,target:T.WebGLRenderTarget|null){this.quad.material=m;renderer.setRenderTarget(target);renderer.render(this.scene,this.cam);}
@@ -134,7 +137,7 @@ export class PostChain{
   const f=this.mFinal.uniforms;
   f.tHdr.value=this.hdr.texture;f.tBloom.value=this.up[0].texture;f.tSoft.value=this.up[1].texture;f.tHal.value=this.up[2].texture;f.tStar0.value=this.starArm[0].texture;f.tStar1.value=this.starArm[1].texture;f.tStar2.value=this.starArm[2].texture;
   f.uOutTexel.value.set(1/this.outWidth,1/this.outHeight);f.uLevels.value=this.down.length;
-  f.uExposure.value=s.exposure;f.uBloom.value=s.bloom;f.uStars.value=s.stars;f.uHalation.value=s.halation;f.uHalThreshold.value=s.halationThreshold;f.uSoftFocus.value=s.softFocus;f.uAberration.value=s.aberration;
+  f.uPosterize.value=s.posterize;f.uExposure.value=s.exposure;f.uBloom.value=s.bloom;f.uStars.value=s.stars;f.uHalation.value=s.halation;f.uHalThreshold.value=s.halationThreshold;f.uSoftFocus.value=s.softFocus;f.uAberration.value=s.aberration;
   f.uSaturation.value=s.saturation;f.uContrast.value=s.contrast;f.uSplit.value=s.split;f.uVignette.value=s.vignette;f.uHaze.value=s.haze;
   f.uHalTint.value.copy(s.halationTint);f.uShadowTint.value.copy(s.shadowTint);f.uHighTint.value.copy(s.highlightTint);f.uLift.value.copy(s.lift);f.uGain.value.copy(s.gain);f.uHazeColor.value.copy(s.hazeColor);f.uBottomTint.value.copy(s.bottomTint);f.uTopTint.value.copy(s.topTint);
   this.run(renderer,this.mFinal,null);
