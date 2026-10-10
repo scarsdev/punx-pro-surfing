@@ -27,6 +27,8 @@ test('old heats without surfer IDs migrate without discarding scores',()=>{
 });
 test('grid navigation wraps horizontally and vertically',()=>{
  assert.equal(moveSurferSelection(0,-1,0),3);assert.equal(moveSurferSelection(3,1,0),0);assert.equal(moveSurferSelection(1,0,-1),5);assert.equal(moveSurferSelection(6,0,1),2);
+ // With the select screen's third row of locked places, down goes through it and wraps back.
+ assert.equal(moveSurferSelection(6,0,1,3),10);assert.equal(moveSurferSelection(10,0,1,3),2);assert.equal(moveSurferSelection(1,0,-1,3),9);
 });
 test('controller must release confirm on entry, then moves with repeat and confirms once per press',()=>{
  const input=createSelectPadInput();const pad={axes:[0,0],buttons:Array.from({length:16},()=>({pressed:false}))};

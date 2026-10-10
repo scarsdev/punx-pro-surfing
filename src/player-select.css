@@ -14,29 +14,41 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .select-stage{position:absolute;inset:0;animation:sm-in .6s ease both}
 .select-top{z-index:5}
 .select-top .select-mode{color:var(--sm-cream-3);margin-right:-18px}
-.select-brand{position:absolute;left:0;right:0;top:7vh;z-index:4;pointer-events:none}
+.select-top .select-match{color:var(--sm-cream-3);margin-left:-18px}
+.select-brand{position:absolute;left:0;right:0;top:6vh;z-index:4;pointer-events:none}
 .select-brand .sm-logo{font-size:24px}
 
-/* The athlete: the rigged surfer on the left half, lit by the stage; the portrait stands in until it loads. */
-.select-feature{position:absolute;left:0;top:12vh;bottom:26vh;width:52%;z-index:1}
-.select-athlete{position:absolute;inset:-18% -12% -5% -6%;pointer-events:none;opacity:0;transition:opacity .45s}
+/* The athlete: big, on the left, the board running off the bottom of the screen; the portrait stands in
+   until it loads. */
+.select-feature{position:absolute;left:4vw;top:-8vh;bottom:-22vh;width:56%;z-index:1}
+.select-athlete{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .45s}
 .select-athlete-canvas{display:block;width:100%;height:100%;background:transparent}
 .player-select[data-preview=ready] .select-athlete{opacity:1}
-.select-portrait{position:absolute;width:min(92%,62vh);aspect-ratio:var(--portrait-aspect,.75);left:50%;top:44%;transform:translate(-50%,-50%) scaleX(var(--face-mirror,1));background-repeat:no-repeat;
+.select-portrait{position:absolute;width:min(80%,70vh);aspect-ratio:var(--portrait-aspect,.75);left:52%;top:45%;transform:translate(-50%,-50%) scaleX(var(--face-mirror,1));background-repeat:no-repeat;
  -webkit-mask-image:linear-gradient(#000 55%,transparent 96%);mask-image:linear-gradient(#000 55%,transparent 96%);opacity:.9;transition:opacity .45s}
 .player-select[data-preview=ready] .select-portrait{opacity:0}
-/* The name, under the athlete: country, first name, the surname wide, katakana, the line. */
-.select-identity{position:absolute;left:6vw;bottom:9vh;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:9px}
-.select-country{font:500 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2)}
+/* A place still locked: no athlete, a great faint ? where it would stand, no flag, the ratings and LOCK IN stepped back. */
+.select-feature::after{content:'?';position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:400 46vh/1 var(--sm-mark);color:rgba(244,238,230,.09);opacity:0;transition:opacity .45s;pointer-events:none}
+.player-select[data-slot=locked] .select-feature::after{opacity:1}
+.player-select[data-slot=locked] .select-athlete,.player-select[data-slot=locked] .select-portrait{opacity:0}
+.player-select[data-slot=locked] .select-flag{display:none}
+.player-select[data-slot=locked] .select-stats{opacity:.4}
+.player-select[data-slot=locked] .select-confirm{opacity:.35;cursor:default}
+/* Top left, beside the athlete: the name (flag and country, first name, the surname wide, katakana, the line),
+   then LOCK IN. */
+.select-side{position:absolute;left:5vw;top:17vh;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:34px}
+.select-identity{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.select-country{display:flex;align-items:center;gap:12px;font:500 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2)}
+.select-flag{width:21px;height:14px;object-fit:cover;outline:1px solid rgba(244,238,230,.35);box-shadow:0 1px 6px rgba(3,14,30,.6)}
 .select-first{font:500 13px var(--sm-ui);letter-spacing:.5em;margin-top:4px}
-.select-last{font:400 clamp(30px,3.3vw,46px)/1 var(--sm-mark);letter-spacing:.2em}
+.select-last{font:400 clamp(26px,2.5vw,36px)/1 var(--sm-mark);letter-spacing:.18em}
 .select-kana-name{font:500 11px var(--sm-ui);letter-spacing:.5em;color:var(--sm-cream-2)}
 .select-tagline{margin-top:4px;font:400 12px/1.6 var(--sm-ui);letter-spacing:.08em;color:var(--sm-cream-2)}
 
-/* The roster, right: portraits in hairline frames, the chosen one bright, the rest stepped back. */
-.select-roster{position:absolute;right:6vw;top:21vh;width:min(600px,36vw,60vh);z-index:3;display:flex;flex-direction:column}
-.select-eyebrow{margin:0 0 14px;font:500 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
-.select-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+/* The roster, right: portraits in hairline frames, the chosen one bright, the rest stepped back, then the
+   four places still locked. LOCK IN sits under it, beside the ratings. */
+.select-roster{position:absolute;right:6vw;top:17vh;width:min(820px,48vw,82vh);z-index:3}
+.select-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .player-select .select-tile{position:relative;min-width:0;aspect-ratio:1;overflow:hidden;isolation:isolate;opacity:.5;outline:1px solid var(--sm-rule);outline-offset:0;transition:opacity .35s,outline-color .35s,outline-offset .35s}
 .select-tile-art{position:absolute;top:0;left:0;right:0;aspect-ratio:var(--portrait-aspect,1);z-index:-1;background-repeat:no-repeat;filter:saturate(.35) brightness(.85);transition:filter .35s}
 .select-tile::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 52%,rgba(3,12,26,.85))}
@@ -44,24 +56,30 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .player-select .select-tile[aria-pressed=true]{opacity:1;outline-color:var(--sm-cream);outline-offset:5px}
 .select-tile[aria-pressed=true] .select-tile-art{filter:none}
 .select-number{position:absolute;top:6px;left:7px;font:500 8px var(--sm-ui);letter-spacing:.2em;color:var(--sm-cream-2)}
-.select-tile-name{position:absolute;left:7px;right:4px;bottom:7px;text-align:left;font:400 9px/1 var(--sm-mark);letter-spacing:.14em;white-space:nowrap;overflow:hidden}
-/* Ratings: ten lines of five small squares, in two columns, and the total. */
-.select-rating-heading{display:flex;justify-content:space-between;align-items:baseline;margin-top:24px;padding-top:14px;border-top:1px solid var(--sm-rule);font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
+.select-tile-name{position:absolute;left:9px;right:4px;bottom:9px;text-align:left;font:400 10px/1 var(--sm-mark);letter-spacing:.14em;white-space:nowrap;overflow:hidden}
+.player-select .select-tile.is-locked{opacity:.42;outline:1px dashed rgba(244,238,230,.3);outline-offset:0;background:radial-gradient(ellipse at 50% 40%,rgba(244,238,230,.07),rgba(3,12,26,.55))}
+.select-locked-mark{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:8%;font:400 clamp(30px,3vw,46px)/1 var(--sm-mark);color:var(--sm-cream-2)}
+.select-tile.is-locked .select-tile-name{font-size:8px;letter-spacing:.24em;color:var(--sm-cream-3)}
+.player-select .select-tile.is-locked:hover{opacity:.7}
+.player-select .select-tile.is-locked[aria-pressed=true]{opacity:1;outline:1px solid var(--sm-cream);outline-offset:5px}
+.select-tile.is-locked[aria-pressed=true] .select-locked-mark,.select-tile.is-locked[aria-pressed=true] .select-tile-name{color:var(--sm-cream)}
+/* Ratings, bottom right: ten attributes of five small squares, two rows of five, and the total. */
+.select-stats{position:absolute;right:6vw;bottom:9vh;width:min(400px,28vw);z-index:3}
+.select-rating-heading{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;border-top:1px solid var(--sm-rule);font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
 .select-overall{letter-spacing:.24em}
 .select-overall b{font:400 16px var(--sm-mark);letter-spacing:.1em;color:var(--sm-cream);margin:0 4px}
-.select-ratings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 34px;margin-top:12px}
-.select-rating{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.select-rating-label{font:500 9px var(--sm-ui);letter-spacing:.24em;color:var(--sm-cream-2)}
+.select-ratings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 10px;margin-top:10px}
+.select-rating{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.select-rating-label{font:500 8px var(--sm-ui);letter-spacing:.14em;color:var(--sm-cream-2);white-space:nowrap}
 .select-rating-track{display:flex;gap:4px}
-.select-rating-track i{display:block;width:7px;height:7px;outline:1px solid rgba(244,238,230,.32);outline-offset:-1px}
+.select-rating-track i{display:block;width:6px;height:6px;outline:1px solid rgba(244,238,230,.32);outline-offset:-1px}
 .select-rating-track i[data-filled=true]{background:var(--sm-cream);outline:0}
 /* LOCK IN: the menu line, always lit; its status under it. */
-.select-decision{margin-top:28px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.select-decision{display:flex;flex-direction:column;align-items:flex-start}
 .player-select .select-confirm{opacity:1;align-items:flex-start}
 .player-select .select-confirm .sm-mark:first-child{width:34px}
 .player-select .select-confirm .sm-mark:last-child{display:none}
 .select-status{margin-top:10px;margin-left:50px;font:400 10px var(--sm-ui);letter-spacing:.3em;color:var(--sm-cream-2)}
-.select-match{margin:0 0 0 50px;font:400 9px var(--sm-ui);letter-spacing:.26em;color:var(--sm-cream-3)}
 .select-footer{z-index:5}
 .select-top button,.select-footer button{cursor:pointer}
 .player-select .select-top button:focus-visible,.player-select .select-tile:focus-visible{outline:1px solid var(--sm-cream);outline-offset:5px}
@@ -72,19 +90,21 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .player-select[data-motion=full][data-phase=select] .select-tile{animation:sm-in .5s calc(var(--tile-index)*.05s) both}
 @keyframes select-lock{40%{opacity:.55}100%{opacity:1}}
 
-@media(max-height:760px) and (min-width:901px){.select-roster{top:19vh;width:min(460px,38vw,58vh)}.select-ratings{gap:7px 28px}.select-rating-heading{margin-top:18px}.select-decision{margin-top:20px}}
+@media(max-height:760px) and (min-width:901px){.select-roster{top:16vh}.select-side{top:16vh;gap:24px}.select-stats{bottom:8vh}}
 @media(max-width:900px){
  .select-brand{top:9vh}.select-brand .sm-logo{font-size:18px}
  .select-feature{top:12vh;bottom:auto;height:34vh;width:100%}
  .select-athlete{inset:-14% -10% -6% -10%}
- .select-identity{left:6vw;top:47vh;bottom:auto;gap:6px}
+ .select-stats{display:none}
+ .select-side{left:6vw;top:45vh;gap:0}
+ .select-identity{gap:6px}
+ .select-decision{position:absolute;top:calc(39vh + 12px);left:0}
  .select-last{font-size:24px}
  .select-kana-name,.select-tagline{display:none}
- .select-roster{left:6vw;right:6vw;top:61vh;width:auto}
- .select-eyebrow,.select-ratings,.select-rating-heading,.select-match{display:none}
- .select-grid{gap:9px}
+ .select-roster{left:6vw;right:6vw;top:56vh;width:auto}
+ .select-grid{gap:7px}
+ .select-locked-mark{font-size:22px}
  .select-tile-name{font-size:7px;letter-spacing:.08em}
- .select-decision{margin-top:14px}
- .select-top .sm-chip:not(.select-back),.select-footer .select-join{display:none}
+ .select-top .sm-chip:not(.select-back){display:none}
  .select-footer{gap:18px}
 }

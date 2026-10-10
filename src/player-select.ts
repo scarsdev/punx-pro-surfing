@@ -9,6 +9,8 @@ import './front-menus.css';
 import './player-select.css';
 
 /** Each surfer's name in katakana, under the Latin name (roster order). */
+/** Lineup places still to be unlocked, shown as ? tiles after the roster: a third row of the grid. */
+const LOCKED_SLOTS=4,GRID_ROWS=(SURFERS.length+LOCKED_SLOTS)/4;
 const NAME_KANA=['ジミー・スレイド','ランディ・バインズ','ラビー・メンディア','BJ・タミヤ','イートン・ユーリング','ヘイン・デンリー','モビー・バルティネス','バリー・ハイラント'];
 
 export function paintSurferPortrait(element:HTMLElement,surfer:SurferProfile){
@@ -21,12 +23,14 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  // The menus' minimal type (front-menus.css) over whatever is behind: the paused menu loop, Free Surf's
  // satellite, or the paused game. The rigged athlete is the hero; the roster, ratings and LOCK IN are quiet.
  root.classList.add('sm');
- root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
+ root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
   +`<div class="sm-brand select-brand"><span class="sm-logo">SELECT SURFER</span><span class="sm-kana">サーファーセレクト</span></div>`
-  +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-identity" aria-live="polite"><span class="select-country"></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
-  +`<section class="select-roster"><p class="select-eyebrow">THE LINEUP  ·  8 SURFERS</p><div class="select-grid" role="group" aria-label="Surfer roster"></div><div class="select-rating-heading"><span>RATINGS</span><span class="select-overall" aria-live="polite"></span></div><div class="select-ratings" aria-label="Arcade surfer ratings out of five"></div>`
-  +`<div class="select-decision"><button type="button" class="sm-item select-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status">READY TO DROP IN</span></button><p class="select-match"></p></div></section>`
-  +`<footer class="sm-foot select-footer"><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span><span class="sm-spacer"></span><span class="sm-chip select-join">PLAYER 01</span></footer></div>`;
+  +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
+  +`<div class="select-decision"><button type="button" class="sm-item select-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status">READY TO DROP IN</span></button></div></div>`
+  +`<section class="select-roster"><div class="select-grid" role="group" aria-label="Surfer roster"></div></section>`
+  +`<section class="select-stats" aria-label="Ratings"><div class="select-rating-heading"><span>RATINGS</span><span class="select-overall" aria-live="polite"></span></div><div class="select-ratings" aria-label="Arcade surfer ratings out of five"></div></section>`
+  // (The prompts sit bottom right: the athlete's board runs off the bottom left.)
+  +`<footer class="sm-foot select-footer"><span class="sm-spacer"></span><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span></footer></div>`;
  const musicMedia=document.createElement('audio');musicMedia.hidden=true;musicMedia.className='select-music';musicMedia.dataset.audioRole='player-select-theme';musicMedia.dataset.audioSource=ARCADE_AUDIO.playerSelectTheme;root.append(musicMedia);
  const music=createSelectMusic(musicMedia,PLAYER_SELECT_MUSIC_VARIANTS);
  document.body.append(root);
@@ -48,6 +52,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   paintSurferPortrait(button.querySelector<HTMLElement>('.select-tile-art')!,surfer);
   button.onclick=()=>choose(i,true);button.onfocus=()=>{if(visible&&!locked)choose(i,false);};grid.append(button);return button;
  });
+ // Four more places in the lineup, still to be unlocked: they can be highlighted (LOCKED SURFER), never locked in.
+ for(let i=0;i<LOCKED_SLOTS;i++){
+  const n=SURFERS.length+i,button=document.createElement('button');button.type='button';button.className='select-tile is-locked';button.setAttribute('aria-label','Locked surfer');button.style.setProperty('--tile-index',String(n));
+  button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
+  button.onclick=()=>choose(n,true);button.onfocus=()=>{if(visible&&!locked)choose(n,false);};grid.append(button);buttons.push(button);
+ }
+ const lockedSlot=()=>index>=SURFERS.length;
  function soundLabel(){sound.textContent=music.status.blocked&&!cue.muted?'ENABLE SOUND':cue.muted?'SOUND OFF':'SOUND ON';sound.setAttribute('aria-pressed',String(!cue.muted));}
  function motionLabel(){root.dataset.motion=motionOn?'full':'reduced';motion.textContent=motionOn?'MOTION ON':'MOTION OFF';motion.setAttribute('aria-pressed',String(motionOn));}
  function readPreferences(){
@@ -56,27 +67,37 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   music.setMuted(cue.muted);freeSurfConfirm.setMuted(cue.muted);motionLabel();soundLabel();
  }
  const customSelectionCue=createAssignedCues();
- function blip(){if(!visible||cue.muted)return;if(!cue.muted&&customSelectionCue.play('ui:surfer-'+SURFERS[index].id,'ui:select-hover'))return;if(!visible||cue.muted)return;cueUntil=performance.now()+250;cue.reset();cue.update(true,document.hidden);void cue.unlock();}
+ function blip(){if(!visible||cue.muted)return;if(!cue.muted&&customSelectionCue.play(lockedSlot()?'ui:select-hover':'ui:surfer-'+SURFERS[index].id,'ui:select-hover'))return;if(!visible||cue.muted)return;cueUntil=performance.now()+250;cue.reset();cue.update(true,document.hidden);void cue.unlock();}
  function playFreeSurfConfirm(){
   if(mode!=='freesurf'||cue.muted||freeSurfConfirmAlreadyActive())return;
   if(sharedFreeSurfConfirm){triggerFreeSurfConfirm?.();return;}
   confirmCueActive=true;confirmCueStarts=freeSurfConfirm.status.starts;freeSurfConfirm.reset();
   freeSurfConfirm.update(true,document.hidden);void freeSurfConfirm.unlock();
  }
- function choose(next:number,withSound:boolean){
-  if(locked)return;const changed=index!==next;index=next;const s=SURFERS[index];root.dataset.surfer=s.id;root.style.setProperty('--select-accent',s.accent);
-  paintSurferPortrait(portrait,s);portrait.style.setProperty('--face-mirror',s.facesRight?'1':'-1');
-  root.querySelector('.select-first')!.textContent=s.first.toUpperCase();root.querySelector('.select-last')!.textContent=s.last.toUpperCase();root.querySelector('.select-kana-name')!.textContent=NAME_KANA[index]??'';
-  const tagline=root.querySelector<HTMLElement>('.select-tagline')!;tagline.replaceChildren();tagline.setAttribute('aria-label',s.subtitle);
-  tagline.textContent=s.subtitle;
-  root.querySelector('.select-overall')!.innerHTML=`OVERALL  <b>${s.stats.reduce((sum,value)=>sum+value,0)}</b>  / 50`;
+ function paintRatings(stats?:readonly number[]){
+  root.querySelector('.select-overall')!.innerHTML=`OVERALL  <b>${stats?stats.reduce((sum,value)=>sum+value,0):'??'}</b>  / 50`;
   const ratings=root.querySelector<HTMLElement>('.select-ratings')!;ratings.replaceChildren();
-  SURFER_STATS.forEach((label,i)=>{const row=document.createElement('div');row.className='select-rating';row.setAttribute('aria-label',`${label}: ${s.stats[i]} out of 5`);row.innerHTML=`<span class="select-rating-label">${label.toUpperCase()}</span><span class="select-rating-track" aria-hidden="true"></span>`;
-   for(let k=0;k<5;k++){const bar=document.createElement('i');bar.dataset.filled=String(k<s.stats[i]);bar.style.setProperty('--bar',String(i*.8+k));row.querySelector('.select-rating-track')!.append(bar);}ratings.append(row);
+  SURFER_STATS.forEach((label,i)=>{const row=document.createElement('div');row.className='select-rating';row.setAttribute('aria-label',stats?`${label}: ${stats[i]} out of 5`:`${label}: unknown`);row.innerHTML=`<span class="select-rating-label">${label.toUpperCase()}</span><span class="select-rating-track" aria-hidden="true"></span>`;
+   for(let k=0;k<5;k++){const bar=document.createElement('i');bar.dataset.filled=String(!!stats&&k<stats[i]);bar.style.setProperty('--bar',String(i*.8+k));row.querySelector('.select-rating-track')!.append(bar);}ratings.append(row);
   });
-  root.querySelector('.select-country')!.textContent=s.country.toUpperCase();
+ }
+ function choose(next:number,withSound:boolean){
+  if(locked)return;const changed=index!==next;index=next;
+  const slot=lockedSlot(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
+  root.dataset.slot=slot?'locked':'open';confirm.disabled=slot;text('.select-status',slot?'STILL TO BE UNLOCKED':'READY TO DROP IN');
   buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.tabIndex=i===index?0:-1;});
-  if(changed)preview?.select(s.id);
+  if(slot){
+   // A place still locked: no athlete, a ? in its place, and no ratings yet.
+   text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','LOCKED SURFER');text('.select-kana-name','ロックド・サーファー');text('.select-tagline','Still to be unlocked.');
+   paintRatings();
+  }else{
+   const s=SURFERS[index];root.dataset.surfer=s.id;root.style.setProperty('--select-accent',s.accent);
+   paintSurferPortrait(portrait,s);portrait.style.setProperty('--face-mirror',s.facesRight?'1':'-1');
+   text('.select-first',s.first.toUpperCase());text('.select-last',s.last.toUpperCase());text('.select-kana-name',NAME_KANA[index]??'');text('.select-tagline',s.subtitle);
+   paintRatings(s.stats);
+   const flag=root.querySelector<HTMLImageElement>('.select-flag')!;flag.src=`/flags/${s.flag}.svg`;flag.alt=s.country;text('.select-country-name',s.country.toUpperCase());
+   if(changed)preview?.select(s.id);
+  }
   if(changed&&motionOn){root.querySelector('.select-identity')!.animate([{opacity:0,translate:'-10px 0'},{opacity:1,translate:'0 0'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});}
   if(changed&&withSound)blip();
  }
@@ -84,7 +105,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(!visible)return;visible=false;locked=false;cancelAnimationFrame(frame);customSelectionCue.stop();cue.reset();music.stop();if(root.open)root.close();root.dataset.phase='closed';
   const done=complete,back=cancelled;complete=undefined;cancelled=undefined;if(commit)done?.(SURFERS[index].id);else back?.();
  }
- function lock(){if(!visible||locked)return;locked=true;lockUntil=performance.now()+620;root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
+ function lock(){if(!visible||locked||lockedSlot())return;locked=true;lockUntil=performance.now()+620;root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
  function back(){if(!locked)close(false);}
  function tick(now:number){
   if(!visible||disposed)return;
@@ -97,7 +118,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    if(!locked&&gamepadEnabled()){
     let pad:Gamepad|undefined;try{pad=Array.from(navigator.getGamepads?.()??[]).find((p):p is Gamepad=>!!p&&p.connected&&p.mapping==='standard');}catch{}
     const intent=padInput.read(pad,now);
-    if(intent.dx||intent.dy){choose(moveSurferSelection(index,intent.dx,intent.dy),true);buttons[index].focus({preventScroll:true});}
+    if(intent.dx||intent.dy){choose(moveSurferSelection(index,intent.dx,intent.dy,GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
     if(intent.confirm)lock();else if(intent.back)back();
    }
   }
@@ -112,7 +133,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(event.type==='keydown'&&['Space','Enter'].includes(event.code)&&[motion,sound,root.querySelector('.select-back')].includes(event.target as HTMLButtonElement)){event.stopPropagation();return;}
   event.preventDefault();event.stopImmediatePropagation();if(event.type==='keyup'||locked)return;
   const dir:Record<string,[number,number]>={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
-  if(dir[event.code]){choose(moveSurferSelection(index,...dir[event.code]),true);buttons[index].focus({preventScroll:true});}
+  if(dir[event.code]){choose(moveSurferSelection(index,...dir[event.code],GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
   else if(!event.repeat&&['Enter','Space'].includes(event.code))lock();else if(event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
  }
  confirm.onclick=lock;root.querySelector<HTMLButtonElement>('.select-back')!.onclick=back;
@@ -125,7 +146,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  return {
   start(initial:SurferId,breakId:BreakId,onComplete:(id:SurferId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour'){
    if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();index=SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;padInput.reset();
-   root.querySelector('.select-match')!.textContent=mode==='freesurf'?'FREE SURF · NO CLOCK · JUST YOUR LINE':'3 MINUTE HEAT · BEST TWO WAVES COUNT';
+   root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'WORLD TOUR  ·';
    root.querySelector('.select-location')!.textContent=(venueLabel??BREAK_NAMES[breakId]).toUpperCase();root.querySelector('.select-status')!.textContent='READY TO DROP IN';confirm.disabled=false;root.querySelector('.select-confirm-label')!.textContent='LOCK IN';
    root.dataset.phase='select';choose(index,false);root.showModal();music.start();void loadPreview();preview?.select(SURFERS[index].id);buttons[index].focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);

@@ -1,6 +1,7 @@
-/** Four columns / two rows; moving off an edge wraps within the roster. */
-export function moveSurferSelection(index:number,dx:number,dy:number){
- const column=((index%4+dx)%4+4)%4,row=((Math.floor(index/4)+dy)%2+2)%2;return row*4+column;
+/** Four columns and `rows` rows (the roster's two, and the select screen's row of places still locked);
+ * moving off an edge wraps within the grid. */
+export function moveSurferSelection(index:number,dx:number,dy:number,rows=2){
+ const column=((index%4+dx)%4+4)%4,row=((Math.floor(index/4)+dy)%rows+rows)%rows;return row*4+column;
 }
 interface MenuPad {axes:readonly number[];buttons:readonly {pressed:boolean}[]}
 export function createSelectPadInput({repeatDirections=true}:{repeatDirections?:boolean}={}){
