@@ -6,6 +6,7 @@ const ramp=(t:number,a:number,b:number)=>T.MathUtils.smoothstep(t,a,b);
 const Y=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0);
 /** The ride's reason when the shorebreak throws the rider up onto the sand (main.ts). */
 export const SAND_SLAM_REASON='Shorebreak — it threw you up onto the dry sand';
+export const CLOSEOUT_SWALLOWED_REASON='Closed out — the wave shut down with you in the tube.';
 const SAND_SLAM=/onto the (dry )?sand/i;
 /** Thrown up the beach: launch (m/s up, and shoreward beyond the wave's own travel), how
  * quickly the sand stops a sliding body or board (1/s), seconds sprawled there, and the

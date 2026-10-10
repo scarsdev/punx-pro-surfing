@@ -202,6 +202,10 @@ export function createSurfActionAudio(seed=0xc4ee12){
   sectionCall(kind:SectionCall){if(!disposed)playAssigned('section',sectionCallEvent(kind));},
   /** A barrel blowout is winding up: warn the surfer before the blast. */
   blowoutWarning(){if(!disposed)playAssigned('assigned','sfx:barrel-blowout');},
+  /** The shorebreak threw the surfer up onto the dry sand. */
+  sandSlam(){if(!disposed)playAssigned('assigned','sfx:sand-slam');},
+  /** A closeout shut down with the surfer still in the tube. */
+  closeoutSwallowed(){if(!disposed)playAssigned('assigned','sfx:closeout-swallowed');},
   /** Waimea's Super Wedge speed pad, ridden over: the commentator's "Super Wedge!" (super-wedge.ts), on the section voice. */
   superWedge(){if(!disposed)playAssigned('section',SUPER_WEDGE_CALL.id);},
   /** The Super Wedge flight splashed down clean past the Rock. */

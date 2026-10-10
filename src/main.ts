@@ -28,7 +28,7 @@ import {createSuperAirReplayView} from './super-air-replay-view';
 import {audioEventOffset} from './audio-allocations';
 import {readSurferOutfit,saveSurferOutfit,type SurferOutfit} from './surfer-clothing';
 import {createAirLens} from './air-lens';
-import {SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
+import {CLOSEOUT_SWALLOWED_REASON,SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
 import {createRockSurge} from './rock-surge';
 import {createFlyAround} from './fly-around';
 import {REAL_COASTS} from './real-coast';
@@ -3367,13 +3367,13 @@ function frame(now:number){
    // its clean splashdown past the Rock ends the wave.
    const wedgeFlight=isDynamic(surfMotion)&&!!surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded',wedgeLanded=wedgeFlight&&isDynamic(surfMotion)&&!!surfMotion.superWedge?.landed;
    if(wedgeLanded){superWedgeHud.show('landed');actionAudio.superWedgeLanded();}
-   if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5)surfMotion.reason=SAND_SLAM_REASON;
+   if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();}
    let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
-   if(closeout==='swallowed'&&isDynamic(surfMotion))surfMotion.reason='Closed out — the wave shut down with you in the tube.';
+   if(closeout==='swallowed'&&isDynamic(surfMotion)){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    // The shorebreak dumping by the beach slams the rider and throws them up the sand,
    // rather than letting them ride the whitewater in across it.
-   if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;closeout='riding';}
+   if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();closeout='riding';}
    // (A closeout air lands first.)
    const waveEnded=wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();

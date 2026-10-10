@@ -49,3 +49,7 @@ test('each trick, move, grab and spin call takes up to four variations, shuffled
  let last='',seen=new Set<string>();
  for(let i=0;i<40;i++){const next=nextVariation('move:frontside-cutback',clips);assert.notEqual(next,last);last=next;seen.add(next);if(i===3)assert.equal(seen.size,4,'every take before a repeat');}
 });
+
+test('the shorebreak slam and the closeout swallow each have their own sound',()=>{
+ for(const id of ['sfx:sand-slam','sfx:closeout-swallowed']){const e=event(id);assert.ok(e,id);assert.equal(e!.category,'Ride & effects');assert.match(e!.note??'',/Silent until/);}
+});
