@@ -54,3 +54,27 @@ test('a slow splash load holds the entire impact cue so no clip starts late',asy
   audio.update(true,false);assert.equal(audio.status.starts,1);
  }finally{releaseSplash();audio.dispose();globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;}
 });
+
+test('a wipeout sound with recorded variations plays a different take on the next wipeout',async()=>{
+ const {AUDIO_STORAGE_KEY,refreshAudioAssignments,AUDIO_EVENTS}=await import('./audio-allocations');
+ for(const clip of ['/audio/wipeout.mp3','/audio/wipeout-splash.mp3','/audio/wipeoutsong.mp3'])assert.equal(AUDIO_EVENTS.find(e=>e.id==='sound:'+clip)?.variations,4,clip);
+ const oldContext=globalThis.AudioContext,oldFetch=globalThis.fetch,previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const takes=['/audio/wipeout.mp3','/audio/wipeout-splash.mp3','/audio/wipeout-birds.mp3'],played:number[]=[];
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify({'sound:/audio/wipeout.mp3':{clip:takes[0],clips:takes,shuffle:true,volume:1}}):null,setItem(){}}});
+ refreshAudioAssignments();
+ class Context {state='suspended';destination={};currentTime=10;
+  createGain(){return {gain:{value:1},connect(){},disconnect(){}};}
+  createBufferSource(){return {buffer:null as {duration:number}|null,onended:null,connect(){},disconnect(){},start(){played.push(this.buffer!.duration);},stop(){}};}
+  async decodeAudioData(data:ArrayBuffer){return {duration:data.byteLength};}
+  async resume(){this.state='running';}async suspend(){this.state='suspended';}async close(){this.state='closed';}
+ }
+ globalThis.AudioContext=Context as unknown as typeof AudioContext;
+ globalThis.fetch=(async(url:string)=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(takes.indexOf(url)+1)})) as unknown as typeof fetch;
+ const audio=createWipeoutAudio(['/audio/wipeout.mp3']);
+ try{
+  await audio.unlock();assert.deepEqual(audio.status.takes,[3]);
+  for(let i=0;i<6;i++){audio.update(true,false);audio.reset();}
+  assert.equal(played.length,6);assert.deepEqual(new Set(played.slice(0,3)),new Set([1,2,3]),'every take before a repeat');
+  for(let i=1;i<played.length;i++)assert.notEqual(played[i],played[i-1],'never the same twice running');
+ }finally{audio.dispose();globalThis.AudioContext=oldContext;globalThis.fetch=oldFetch;if(previous)Object.defineProperty(globalThis,'localStorage',previous);else Reflect.deleteProperty(globalThis,'localStorage');refreshAudioAssignments();}
+});

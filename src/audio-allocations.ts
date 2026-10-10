@@ -25,6 +25,8 @@ const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-ra
 /** A trick's call can have up to this many recordings, so the same move done over and over isn't the same line (user, Oct 2026). */
 export const TRICK_VARIATIONS=4;
 const VARIED=` Up to ${TRICK_VARIATIONS} variations: one plays each time, shuffled, never the same twice running.`;
+/** The wipeout's sounds take variations too, so a run of wipeouts doesn't sound the same (user, Oct 2026). */
+const WIPEOUT_CLIPS=['/audio/wipeout.mp3','/audio/wipeout-splash.mp3','/audio/wipeoutsong.mp3'];
 const label=(s:string)=>s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const specialDefaults:Record<string,string>={rodeo:'/audio/actions/rodeo-clown.mp3',shoveit:'/audio/actions/shove-it.mp3',superman:'/audio/arcade/action/superman-air.mp3'};
 const menu:Record<string,string>={'press-start':'Press start (title screen)','go-tour':'Go on tour','go-free':'Free surf','surf-here':'Paddle out','change-surfer':'Change surfer','enter-challenger':'Enter challenger','enter-event':'Enter event','front-next-track':'Next menu track','front-sound':'Menu sound toggle','select-confirm':'Lock in surfer','select-back':'Back from surfer selection','select-motion':'Selection motion toggle','select-sound':'Selection sound toggle','default':'Other button clicks','select-hover':'Surfer selection change','pause':'Pause or resume','reset':'Reset wave','break-next':'New wave variation','surfer-ride':'Start or restart ride','entry-zone-open':'Open drop-off map','entry-zone-close':'Close drop-off map','entry-zone-confirm':'Confirm drop-off point','paddle-hold':'Paddle','paddle-pop':'Pop up','soundtrack-toggle':'Music toggle','soundtrack-next':'Next song','heat-new':'New heat'};
@@ -49,8 +51,8 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...Object.entries(menu).map(([id,name])=>({id:'ui:'+id,name,defaultClip:menuDefaults[id],category:'Menus & buttons',note:'On activation. Specific assignments take priority over Other button clicks.'})),
  {id:'trick:super-air',name:'Super Air · Announcer',category:'Air tricks',note:'Announcer voice when you launch a Super Air. Plays once alongside your separately assigned Super Air SFX.'},
  {id:'sfx:use-super-air',name:'Use Super Air',category:'Ride & effects',note:'Plays once as the Flowmeter starts draining at Super Air takeoff. Silent until assigned. Separate from the full-gauge cue, announcer and flight SFX.'},
- {id:'sfx:sand-slam',name:'Shorebreak · thrown onto the sand',category:'Ride & effects',note:'Plays the moment the shorebreak dumps the surfer up onto the dry sand, where the wave meets the beach (Waimea and the other beach breaks). Alongside the usual wipeout sounds. Silent until you assign an SFX.'},
- {id:'sfx:closeout-swallowed',name:'Closeout · swallowed in the tube',category:'Ride & effects',note:'Plays the moment a closeout shuts down with the surfer still in the tube. Alongside the usual wipeout sounds. Silent until you assign an SFX.'},
+ {id:'sfx:sand-slam',name:'Shorebreak · thrown onto the sand',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment the shorebreak dumps the surfer up onto the dry sand, where the wave meets the beach (Waimea and the other beach breaks). Alongside the usual wipeout sounds. Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:closeout-swallowed',name:'Closeout · swallowed in the tube',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment a closeout shuts down with the surfer still in the tube. Alongside the usual wipeout sounds. Silent until you assign an SFX.'+VARIED},
  {id:'sfx:barrel-blowout',name:'Barrel blowout warning',category:'Ride & effects',note:'Plays the moment a barrel starts to blow out (about 0.7 s before the spray blast shoves you toward the lip), so the surfer can prepare. Heavy reefs, long barrels only. Silent until you assign an SFX.'},
  {id:'sfx:flowmeter-full',name:'Flowmeter gauge full',category:'Ride & effects',note:'Plays once when the visible Flowmeter reaches full capacity and the next-air Super Air becomes ready. Silent until you assign an SFX. Separate from Orb filling and Super Air launch.'},
  {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a landed air combo enters the Flowmeter orb. Plays once per combo of two or more air elements; standalone moves and later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
@@ -61,7 +63,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  // Free Surf's wave height picker: a call for each size (free-surf-height-modal.ts).
  ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${h} m`,category:'Menus & buttons',note:`Calls ${h} m as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${h} metres!"). Silent until assigned.`})),
  // (The first locations' name callouts are their map announcements, above.)
- ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)&&!Object.values(MAP_ARRIVAL_AUDIO).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})),
+ ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)&&!Object.values(MAP_ARRIVAL_AUDIO).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})).map(e=>WIPEOUT_CLIPS.some(c=>e.id==='sound:'+c)?{...e,variations:TRICK_VARIATIONS,note:'Plays as the surfer wipes out, with the impact, splash and music together.'+VARIED}:e),
 ];
 export function eventForSource(url:string){const trick=Object.entries(specialDefaults).find(([,source])=>source===url);return trick?'trick:'+trick[0]:'sound:'+url;}
 export function validateAssignments(value:unknown):AudioAssignments{
@@ -152,6 +154,13 @@ export function resolveAudio(source:string,eventId=eventForSource(source)){
  return {url:a.clip===null?source:clipUrl(a.clip)??source,volume:audioEventLevel(eventId)};
 }
 /** Decode the assigned asset once. connectAllocatedSource applies its live trim at playback. */
+/** Every recording assigned to a preloaded sound: its variations (AudioEvent.variations) when it has several, else
+ * the one clip allocatedBuffer gives. The player picks one per play (nextVariationIndex). */
+export async function allocatedBuffers(context:AudioContext,source:string,eventId=eventForSource(source)):Promise<AudioBuffer[]>{
+ await audioLibraryReady;const a=assignments[eventId],clips=a&&a.clip!==null&&a.clips&&a.clips.length>1?a.clips.map(clipUrl).filter((u):u is string=>!!u):[];
+ if(clips.length<2)return [await allocatedBuffer(context,source,eventId)];
+ return Promise.all(clips.map(async url=>{const r=await fetch(url);if(!r.ok)throw new Error(`Audio HTTP ${r.status}`);const buffer=await context.decodeAudioData(await r.arrayBuffer());bufferEvents.set(buffer,eventId);return buffer;}));
+}
 export async function allocatedBuffer(context:AudioContext,source:string,eventId=eventForSource(source)){
  await audioLibraryReady;const resolved=resolveAudio(source,eventId);
  const decode=async(url:string)=>{const r=await fetch(url);if(!r.ok)throw new Error(`Audio HTTP ${r.status}`);return context.decodeAudioData(await r.arrayBuffer());};
@@ -163,10 +172,12 @@ export async function allocatedBuffer(context:AudioContext,source:string,eventId
 /** A trick's recorded variations (AudioEvent.variations): its next one, through a shuffled bag shared by every player
  * of that event, so the same move done again and again gets a different take, never the same one twice running. */
 const variationOrders=new Map<string,{clips:string;order:ReturnType<typeof createTrackOrder>}>();
-export function nextVariation(id:string,clips:readonly string[]){
- const key=clips.join('|');let entry=variationOrders.get(id);
- if(!entry||entry.clips!==key){entry={clips:key,order:createTrackOrder(clips.length,true)};variationOrders.set(id,entry);}
- return clips[entry.order.next()];
+export function nextVariation(id:string,clips:readonly string[]){return clips[nextVariationIndex(id,clips.join('|'),clips.length)];}
+/** The same shuffled bag by index, for players holding decoded buffers (key: what the takes are). */
+export function nextVariationIndex(id:string,key:string,count:number){
+ let entry=variationOrders.get(id);
+ if(!entry||entry.clips!==key){entry={clips:key,order:createTrackOrder(count,true)};variationOrders.set(id,entry);}
+ return entry.order.next();
 }
 /** How many recordings an event has assigned (1 for a single clip, 0 for none or silent). */
 export function assignedVariations(id:string){const a=assignmentFor(id);return a?.clips?.length??(a?.clip?1:0);}
