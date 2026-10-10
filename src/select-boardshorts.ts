@@ -137,8 +137,20 @@ export function fitBoardshorts(body:T.SkinnedMesh,material:T.Material,under:T.Sk
    // Above the crotch the half-body is open toward the middle: carry the
    // fabric across the centre line there, a little past the crotch itself
    // (the two legs overlap there like the gusset, no skin between them).
+   // It stops at the body's own front and back at this height (the lower back, the tailbone and the seat behind):
+   // carried on to the centre line along a bearing running back, it stood up to 20 cm off the back, a shelf over
+   // the seat with the waistband's inside showing (user, Oct 2026: "align with the tailbone ... skin tight around
+   // the waist").
    const fill=smooth(crotchY-.045,crotchY+.02,y),toMiddle=Math.abs(c.x-mid)+.012;
-   for(let j=0;j<N;j++){const cos=Math.cos(j/N*Math.PI*2);if(cos<-.2)r[j]=Math.max(r[j],T.MathUtils.lerp(r[j],Math.min(toMiddle/-cos,.2),fill));}
+   let zBack=Infinity,zFront=-Infinity;
+   for(const o of skin){if(Math.abs(o.p.y-y)>slab||Math.abs(o.p.x-mid)>.07)continue;zBack=Math.min(zBack,o.p.z);zFront=Math.max(zFront,o.p.z);}
+   for(let j=0;j<N;j++){
+    const a=j/N*Math.PI*2,cos=Math.cos(a),sin=Math.sin(a);if(cos>=-.2)continue;
+    let target=Math.min(toMiddle/-cos,.2);
+    if(sin<-.05&&Number.isFinite(zBack))target=Math.min(target,(c.y-zBack)/-sin);
+    if(sin>.05&&Number.isFinite(zFront))target=Math.min(target,(zFront-c.y)/sin);
+    r[j]=Math.max(r[j],T.MathUtils.lerp(r[j],target,fill));
+   }
    // Soften the muscle under it.
    for(let pass=0;pass<2;pass++){const copy=[...r];for(let j=0;j<N;j++)r[j]=copy[(j+N-1)%N]*.25+copy[j]*.5+copy[(j+1)%N]*.25;}
    const q=(waistY-y)/(waistY-hemY),ease=Math.max(T.MathUtils.lerp(C.easeWaist,C.easeHem,q),y<crotchY?C.easeLeg:0);for(let j=0;j<N;j++)r[j]+=ease;
