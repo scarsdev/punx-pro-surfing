@@ -114,7 +114,7 @@ function syncConfirmMute(){customMenuCue.setMuted(!musicOn);menuConfirmCue.setMu
 // with the page's title type drawn into them (submerged-type.ts);
 // ?backdrop=beach brings back the live beach stage behind home and rankings.
 const legacyBeachBackdrop=query.get('backdrop')==='beach';
-let menuLoop:MenuLoopHandle|undefined,menuLoopSet:MenuLoopSet|undefined,menuLoopSelectWatch:MutationObserver|undefined;
+let menuLoop:MenuLoopHandle|undefined,menuLoopSet:MenuLoopSet|undefined;
 function syncHomeBackdrop(){
  if(legacyBeachBackdrop){
   if(screen==='home'||screen==='rankings'){
@@ -123,15 +123,12 @@ function syncHomeBackdrop(){
   return;
  }
  const set:MenuLoopSet|undefined=screen==='start'?'title':screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':undefined;
- if(!set){menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;menuLoopSet=undefined;return;}
+ if(!set){menuLoop?.dispose();menuLoop=undefined;menuLoopSet=undefined;return;}
  if(set!==menuLoopSet){
   menuLoopSet=set;const id=pickMenuLoop(set);
   if(menuLoop)menuLoop.show(id);else{
-   // Hold the loop while the surfer select (its own 3D preview) is open.
-   const selecting=()=>Boolean(document.querySelector('dialog.player-select[open]'));
-   menuLoop=mountMenuLoopBackdrop(document.body,{loop:id,reducedMotion:()=>!homeMotion||selecting(),type:{root:host}});
-   menuLoopSelectWatch??=new MutationObserver(()=>menuLoop?.refresh());
-   menuLoopSelectWatch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+   // (It keeps playing behind the surfer select too: held still there, the user asked why the backgrounds stopped.)
+   menuLoop=mountMenuLoopBackdrop(document.body,{loop:id,reducedMotion:()=>!homeMotion,type:{root:host}});
   }
  }
  menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
@@ -300,5 +297,5 @@ void loadWorldPolygons().then(polygons=>{
  if(disposed)return;
  worldPolygons=polygons;freeSurfMap?.setLand(polygons);
 }).catch(()=>{/* The map keeps its destinations and grid; only the land is missing. */});
-function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();freeSurfMap?.dispose();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
+function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();freeSurfMap?.dispose();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
 window.addEventListener('pagehide',dispose,{once:true});if(import.meta.hot)import.meta.hot.dispose(dispose);
