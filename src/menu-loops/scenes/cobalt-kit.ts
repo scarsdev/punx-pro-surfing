@@ -117,6 +117,23 @@ export function horizonClouds(material:T.ShaderMaterial,near:number,far:number,f
  material.needsUpdate=true;
 }
 
+/** Reshapes the kit sky's gradient: the zenith colour holds down to about
+ * elevation asin(top^(1/pow)) and eases into the mid colour below it, and
+ * the horizon colour blends in under asin(horizon). A high `pow` with a low
+ * `top` keeps the upper frame a deep cobalt that brightens steadily toward a
+ * thin pale horizon band (the kit default is top .75, pow .7, horizon .32).
+ * Call it before skyEnvironment() so the ambient light sees the new sky. */
+export function skyShape(material:T.ShaderMaterial,o:{top:number;pow:number;horizon:number}){
+ const fs=material.fragmentShader;
+ const patched=fs.replace('varying vec3 vDir;','varying vec3 vDir;uniform vec3 uSkyShape;')
+  .replace('smoothstep(.0,.75,pow(e,.7))','smoothstep(.0,uSkyShape.x,pow(e,uSkyShape.y))')
+  .replace('smoothstep(0.,.32,e)','smoothstep(0.,uSkyShape.z,e)');
+ if(patched===fs)return;
+ material.fragmentShader=patched;
+ material.uniforms.uSkyShape={value:new T.Vector3(o.top,o.pow,o.horizon)};
+ material.needsUpdate=true;
+}
+
 /** Signed distance to a closed polygon in the ground plane (positive inside). */
 export function polygonSdf(poly:[number,number][]){
  return (x:number,z:number)=>{

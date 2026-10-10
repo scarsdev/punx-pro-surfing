@@ -7,7 +7,7 @@ import {createPalm,swayUniforms} from '../palm';
 import {shrubGeometry,fernGeometry,plantMaterials,plantMesh,scatter} from '../plants';
 import {fbm3} from '../rocks';
 import {heightfield,detailNoise} from './falls-kit';
-import {starburst,horizonClouds,polygonSdf,smoothPolygon,matte} from './cobalt-kit';
+import {starburst,horizonClouds,skyShape,polygonSdf,smoothPolygon,matte} from './cobalt-kit';
 import {skyEnvironment,sunLight,loopSin,loopCos,type BuildContext,type LoopScene} from '../kit';
 
 /**
@@ -25,14 +25,15 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
  const sunDir=new T.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el));
  const sunColor=new T.Color(1,.93,.97);
  const sky=createSky({
-  zenith:new T.Color(.004,.012,.42),mid:new T.Color(.012,.05,.85),horizon:new T.Color(.12,.3,1),below:new T.Color(.02,.06,.4),
-  sunDir,sunColor:new T.Color(40,38,44),sunSize:.008,sunGlow:.2,sunHalo:.08,sunAura:.04,
-  clouds:{cover:.53,base:850,top:2200,scale:1/520,density:.15,lit:new T.Color(2.3,2.25,2.4),shade:new T.Color(.42,.5,1.05),churn:.14,silver:.55,fade:10500,steps:80,offset:new T.Vector2(-400,-2000)},
+  zenith:new T.Color(.005,.018,.106),mid:new T.Color(.025,.03,.457),horizon:new T.Color(.069,.13,.926),below:new T.Color(.02,.06,.4),
+  sunDir,sunColor:new T.Color(40,38,44),sunSize:.008,sunGlow:.2,sunHalo:.04,sunAura:.015,
+  clouds:{cover:.53,base:850,top:2200,scale:1/520,density:.15,lit:new T.Color(2.1,2.8,4.8),shade:new T.Color(.06,.34,2.8),churn:.14,silver:.55,fade:10500,steps:80,offset:new T.Vector2(-400,-2000)},
  },ctx.time,duration);
  horizonClouds(sky.material,6200,8600,[10000,12900]);
+ skyShape(sky.material,{top:.4,pow:1.6,horizon:.2});
  scene.add(sky.mesh);
  scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.6;
- scene.fog=new T.Fog(new T.Color(.2,.38,1),120,900);
+ scene.fog=new T.Fog(new T.Color(.07,.13,.93),120,900);
 
  const camera=new T.PerspectiveCamera(60,16/9,.05,8000);
 
@@ -46,14 +47,15 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
   const H=2.4+(fbm3(x*.03+5,0,z*.03)-.5)*1.2;
   return H*(1-Math.exp(-d*.15/H))+(fbm3(x*.1,1,z*.1)-.5)*.5*Math.min(1,d/12);
  };
- const sandDry=new T.Color(1,.95,1),sandWet=new T.Color(.8,.76,.9),sandSea=new T.Color(1,.98,1);
+ // Albedo above 1 on purpose: the reference's banks read paper-white lavender through ACES.
+ const sandDry=new T.Color(1.7,1.57,4.2),sandWet=new T.Color(1.36,1.25,3.4),sandSea=new T.Color(1,.98,1.5);
  const landGeo=heightfield({x0:-110,x1:110,z0:-150,z1:24,step:.5,h:heightAt,color:(x,z,y,_s,c)=>{
   const n=.92+.16*fbm3(x*.3,0,z*.3);
   if(y<-.05)c.copy(sandSea).multiplyScalar(n);
   else c.copy(sandWet).lerp(sandDry,Math.min(1,Math.max(0,(y-.02)/.25))).multiplyScalar(n);
  }});
  const spectrum=waveSpectrum({seed:23,tile:5,loop:duration,minCycles:2,maxCycles:55,slope:.17,speed:.4,direction:-Math.PI/2+.3,spread:1.4});
- const absorb=new T.Vector3(.95,.34,.04);
+ const absorb=new T.Vector3(1.15,.68,.04);
  const caustics=createCaustics(spectrum,ctx.time,{depth:1.0,sunDir,size:1024,grid:420,dispersion:.016,maxGain:40});
  const cu=causticUniforms(caustics,0,{absorb,blur:1.1,reflect:.12});
  const detail=detailNoise(5);detail.repeat.set(60,60);
@@ -65,10 +67,12 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
 
  // Palms: dark against the sky, a big one framing each side, more on the spits.
  const sway=swayUniforms(ctx.time,duration,new T.Vector3(1,0,-.2).normalize(),.26);
- const leafDark=new T.Color(.002,.012,.007),leafLight=new T.Color(.016,.06,.03);
+ const leafDark=new T.Color(.025,.04,.03),leafLight=new T.Color(.06,.12,.075);
+ // A faint teal glow lifts the leaves' blacks (the reference's silhouettes are grey-teal, not navy).
+ const leafLift=new T.Color(.007,.011,.006);
  const palm=(seed:number,x:number,z:number,h:number,lean:number,leanDir:number,fronds=18,bow=.08)=>{
-  const p=createPalm({seed,height:h,lean,leanDir,bow:h*bow,fronds,frondLength:h*.4,droop:1.05,leafDark,leafLight,oldFronds:.04,trunkColor:new T.Color(.16,.14,.17),trunkRadius:.2+h*.008},sway,sun);
-  p.traverse(o=>{if(o instanceof T.Mesh&&!(o.material as T.Material).userData.matte){const m=o.material as T.MeshStandardMaterial;m.envMapIntensity=.2;m.roughness=.8;matte(m,.1);m.userData.matte=true;}});
+  const p=createPalm({seed,height:h,lean,leanDir,bow:h*bow,fronds,frondLength:h*.4,droop:1.05,leafDark,leafLight,oldFronds:.04,trunkColor:new T.Color(.13,.15,.15),trunkRadius:.2+h*.008},sway,sun);
+  p.traverse(o=>{if(o instanceof T.Mesh&&!(o.material as T.Material).userData.matte){const m=o.material as T.MeshStandardMaterial;m.envMapIntensity=.2;m.roughness=.8;if(m.vertexColors)m.emissive.copy(leafLift);matte(m,.1);m.userData.matte=true;}});
   p.position.set(x,heightAt(x,z)-.1,z);scene.add(p);return p;
  };
  // Framing heroes (crowns ~20-25 degrees up at the frame sides).
@@ -83,8 +87,8 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
 
  // Dark undergrowth along the spits.
  const mats=plantMaterials(sway,sun,{translucency:.25,roughness:.8});
- (mats.color as T.MeshStandardMaterial).envMapIntensity=.2;matte(mats.color,.1);
- const dark={dark:new T.Color(.002,.01,.006),light:new T.Color(.012,.045,.022)};
+ (mats.color as T.MeshStandardMaterial).envMapIntensity=.2;(mats.color as T.MeshStandardMaterial).emissive.copy(leafLift);matte(mats.color,.1);
+ const dark={dark:new T.Color(.03,.05,.035),light:new T.Color(.08,.15,.1)};
  const bush=shrubGeometry({seed:7,radius:2.2,height:1.8,leaves:1600,leafSize:.4,...dark,sway:.1}).leaves;
  const fern=fernGeometry({seed:3,leaves:16,length:1.6,width:.2,...dark,sway:.3});
  const bushes:{p:T.Vector3;ry:number;s:number}[]=[],ferns:{p:T.Vector3;ry:number;s:number}[]=[];
@@ -110,15 +114,15 @@ export async function cobaltCove(ctx:BuildContext):Promise<LoopScene>{
   const b=new T.Mesh(shrubGeometry({seed:300+x,radius:w*.35,height:4,leaves:600,leafSize:1.6,...dark,sway:.03}).leaves,isleLeaf);b.position.set(x,.2,z);b.scale.set(1,1,.5);scene.add(b);
  }
 
- const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.004,.03,.32),refraction:.03,mirrorDistort:.045,glint:110,glintPower:2600,sheen:.45,sheenPower:220,glintSpread:28,
-  reflectTint:new T.Color(.7,.75,1),reflectivity:.5,fresnelFloor:.02,glitter:{size:.03,tilt:.52,amount:.22,intensity:80,power:650}},{dir:sunDir,color:new T.Color(1,.95,1)});
+ const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.006,.02,.65),refraction:.03,mirrorDistort:.045,glint:110,glintPower:2600,sheen:.45,sheenPower:220,glintSpread:28,
+  reflectTint:new T.Color(.7,.75,1),reflectivity:.5,fresnelFloor:.02,glitter:{size:.03,tilt:.52,amount:.22,intensity:80,power:650}},{dir:sunDir,color:new T.Color(.88,.97,1)});
  const surface=new T.Mesh(new T.PlaneGeometry(9000,9000).rotateX(-Math.PI/2),water);scene.add(surface);
 
- scene.add(starburst({dir:sunDir,size:.36,color:new T.Color(1,.97,1),glow:new T.Color(.75,.62,1),intensity:1,angle:.38,spokes:18,mainLength:.28,diagLength:.16,mainRays:1.6,diagRays:.9,halo:.6,spokeBrightness:.4,mirror:.08},ctx.time,duration,camera));
+ scene.add(starburst({dir:sunDir,size:.36,color:new T.Color(1,.97,1),glow:new T.Color(.2,.32,1),intensity:1,angle:.38,spokes:18,mainLength:.28,diagLength:.16,mainRays:1.6,diagRays:.9,halo:.4,spokeBrightness:.4,mirror:.08},ctx.time,duration,camera));
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1,contrast:1.06,bloom:.08,stars:.55,starThreshold:5,starLength:.22,starAngle:.38,halation:.45,halationTint:new T.Color(.85,.45,1),halationThreshold:.8,softFocus:.32,saturation:1.45,
-   split:.08,shadowTint:new T.Color(.25,.2,1),highlightTint:new T.Color(1,.85,1),lift:new T.Color(.004,.006,.03),vignette:.36,aberration:.0026},
+  post:{exposure:1,contrast:1.06,bloom:.08,stars:.55,starThreshold:5,starLength:.22,starAngle:.38,halation:.45,halationTint:new T.Color(.6,.55,1),halationThreshold:.8,softFocus:.32,saturation:1.2,
+   split:.04,shadowTint:new T.Color(.5,.55,.6),highlightTint:new T.Color(.9,1,1),lift:new T.Color(.003,.004,.003),vignette:.36,aberration:.0026},
   update(t){
    // Float down the channel and back: a long, slow ellipse with a gentle bob and roll.
    camera.position.set(.9*loopSin(t,duration,1,.4),1.9+.07*loopSin(t,duration,2,.9),-2.2-2.2*loopCos(t,duration,1));
