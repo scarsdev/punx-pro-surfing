@@ -28,21 +28,22 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
  // The water's highlights answer a low sun straight ahead (out of frame) so glints fill the foreground.
  const glintDir=new T.Vector3(.05,.5,-.86).normalize();
  const sky=createSky({
-  zenith:new T.Color(.012,.02,.42),mid:new T.Color(.02,.07,.8),horizon:new T.Color(.18,.32,1),below:new T.Color(.06,.1,.3),
-  sunDir:glintDir,sunColor:new T.Color(60,54,46),sunSize:.014,showSun:false,sunAura:.1,
-  clouds:{cover:.4,base:1000,top:2600,scale:1/480,density:.22,lit:new T.Color(2.1,2.05,2),shade:new T.Color(.82,.88,1.2),churn:.14,silver:.8,fade:3200,steps:72,offset:new T.Vector2(300,-500)},
+  zenith:new T.Color(0,.016,.28),mid:new T.Color(0,.05,.5),horizon:new T.Color(.03,.18,.75),below:new T.Color(.04,.06,.25),
+  sunDir:glintDir,sunColor:new T.Color(60,54,46),sunSize:.014,showSun:false,sunAura:0,
+  clouds:{cover:.38,base:1000,top:2600,scale:1/480,density:.13,lit:new T.Color(1.7,1.72,1.85),shade:new T.Color(.12,.24,1.35),churn:.14,silver:.8,fade:3200,steps:72,offset:new T.Vector2(300,-500)},
  },ctx.time,duration);
  scene.add(sky.mesh);
- scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.42;
+ scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.18;
  scene.fog=new T.Fog(new T.Color(.32,.42,.95),70,260);
 
  const camera=new T.PerspectiveCamera(58,16/9,.05,4000);
 
  // Water.
  const spectrum=waveSpectrum({seed:91,tile:8,loop:duration,minCycles:2,maxCycles:18,slope:.32,speed:.45,direction:Math.PI/2,spread:1.6});
- const absorb=new T.Vector3(.36,.07,.045);
+ const absorb=new T.Vector3(.25,.16,.03);
  const caustics=createCaustics(spectrum,ctx.time,{depth:1.3,sunDir,size:1024,grid:440,dispersion:.014,maxGain:30});
- const cuFloor=causticUniforms(caustics,0,{absorb,blur:.85});
+ // The sun's path down to the floor tints less than the view path: caustic lines stay pale cyan-white.
+ const cuFloor=causticUniforms(caustics,0,{absorb:absorb.clone().multiplyScalar(.45),blur:.85});
  const cuRock=causticUniforms(caustics,0,{absorb,reflect:.12,blur:1});
 
  // Beach shoreline on the left: it curves in from the left edge toward the back of the canyon.
@@ -57,7 +58,7 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
   const k=1/(1+Math.exp(-(land-y)*1.6));
   return y+(land-y)*k;
  };
- const sandWet=new T.Color(.78,.74,.62),sandDry=new T.Color(1.05,.95,.82),floorCol=new T.Color(.95,.9,.78);
+ const sandWet=new T.Color(.78,.74,.62),sandDry=new T.Color(1.05,.95,.82),floorCol=new T.Color(1.32,1.45,1.45);
  const terrainGeo=heightfield({x0:-30,x1:16,z0:-70,z1:22,step:.4,h:floorH,color:(x,z,y,slope,c)=>{
   const n=fbm3(x*.3,5,z*.3);
   if(y<-.2){c.copy(floorCol).multiplyScalar(.9+.2*n);return;}
@@ -69,8 +70,16 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
 
  // Rock.
  const rockTex=await texture('/assets/terrain/textures/rock_face_03.webp');
- const warmRock=withCaustics(rockMaterial(rockTex,{scale:.085,color:new T.Color(2.3,2.5,2.0),moss:.5,mossColor:new T.Color(.04,.11,.02),normalStrength:1.3}),cuRock);warmRock.vertexColors=true;
- const coolRock=withCaustics(rockMaterial(rockTex,{scale:.09,color:new T.Color(1.25,1.3,2.1),moss:.45,mossColor:new T.Color(.03,.08,.03),normalStrength:1.2}),cuRock);coolRock.vertexColors=true;
+ const warmRock=withCaustics(rockMaterial(rockTex,{scale:.085,color:new T.Color(1.5,1.9,1.85),moss:.5,mossColor:new T.Color(.04,.11,.02),normalStrength:1.3}),cuRock);warmRock.vertexColors=true;
+ const coolRock=withCaustics(rockMaterial(rockTex,{scale:.09,color:new T.Color(1.0,1.02,1.12),moss:.45,mossColor:new T.Color(.03,.08,.03),normalStrength:1.2}),cuRock);coolRock.vertexColors=true;
+ // Rock under the pool reads through its blue (keeps the golden wall's base from turning the water olive).
+ for(const m of [warmRock,coolRock]){
+  const prior=m.onBeforeCompile,key=m.customProgramCacheKey(),tint=new T.Color(.35,.6,1.1);
+  m.onBeforeCompile=(sh,r)=>{prior.call(m,sh,r);sh.uniforms.uUwTint={value:tint};
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uUwTint;')
+    .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),uUwTint,smoothstep(0.,.7,uWaterY-vMLWorld.y));\n#include <opaque_fragment>');};
+  m.customProgramCacheKey=()=>'ml-uwtint|'+key;
+ }
  const addRock=(g:T.BufferGeometry,m:T.Material)=>{const mesh=new T.Mesh(g,m);mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);return mesh;};
 
  // Right wall: tall, layered, curving across the back of the canyon. Two notches where the falls pour.
@@ -132,13 +141,13 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
 
  // Light.
  const light=sunLight(sunDir,sunColor,sunI,new T.Vector3(-2,8,-16),46,4096);scene.add(light,light.target);
- // Warm bounce off the sunlit right wall into the shadowed left wall would turn it orange; keep a cool violet fill instead.
- const fill=new T.DirectionalLight(new T.Color(.55,.5,1),.55);fill.position.set(1,.3,.4);scene.add(fill);
- const warmFill=new T.DirectionalLight(new T.Color(1,.78,.52),.6);warmFill.position.set(-1,.2,.6);scene.add(warmFill);
+ // Warm bounce off the sunlit right wall into the shadowed left wall would turn it orange; keep a cool, near-grey fill instead (the reference's shadows are dark violet-grey, not navy).
+ const fill=new T.DirectionalLight(new T.Color(.62,.62,.85),.24);fill.position.set(1,.3,.4);scene.add(fill);
+ const warmFill=new T.DirectionalLight(new T.Color(.9,1,.55),.4);warmFill.position.set(-1,.2,.6);scene.add(warmFill);
 
  // Falls: raycast the displaced wall for each lip.
  rightMesh.updateMatrixWorld();
- const ambient=new T.Color(.22,.3,.62).multiplyScalar(.9);
+ const ambient=new T.Color(.3,.25,.85).multiplyScalar(.9);
  const falls=fallsU.map((u,i)=>{
   const c=arc.at(u),tn=arc.tangent(u),nrm=new T.Vector3(tn.y,0,-tn.x);// face -1: normal points into the canyon
   const lipY=rightTop(u,arc.len)-1.8;
@@ -146,7 +155,7 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
   const hit=new T.Raycaster(from,nrm.clone().negate()).intersectObject(rightMesh)[0];
   const lip=(hit?hit.point.clone():new T.Vector3(c.x,lipY,c.y)).addScaledVector(nrm,.25);lip.y=lipY;
   const wf=createWaterfall({seed:3+i,lip,dir:nrm,width:i?3.6:5.2,level:0,throw:1.1,spread:.3,speed:.6,curl:.3,
-   foam:new T.Color(.95,.97,1),glass:new T.Color(.45,.7,.75),opacity:.97,streaks:i?30:40,gaps:.06,glassy:.3,
+   foam:new T.Color(.38,.4,1),glass:new T.Color(.3,.3,.9),opacity:.94,streaks:i?30:40,gaps:.06,glassy:.3,
    sparkle:{density:.45,intensity:60,color:new T.Color(1,.85,.9)},drops:{count:180,size:.035,intensity:22},
    splash:{radius:1.8,height:2,droplets:150,foamRadius:4.8,foamOpacity:.95},mist:{count:36,size:4,opacity:.07,rise:5,drift:new T.Vector3(-1.4,0,1.2)},
    light:{dir:sunDir,color:sunColor.clone().multiplyScalar(sunI),ambient},viewHeight:ctx.height},ctx.time,duration);
@@ -157,7 +166,7 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
  const sway=swayUniforms(ctx.time,duration,new T.Vector3(.8,0,.4).normalize(),.26);
  const sun={dir:sunDir,color:sunColor};
  const mats=plantMaterials(sway,sun,{translucency:.55});
- const lush={dark:new T.Color(.008,.05,.006),light:new T.Color(.09,.26,.02)};
+ const lush={dark:new T.Color(.018,.035,.012),light:new T.Color(.08,.15,.04)};
  const canopy=shrubGeometry({seed:12,radius:2.6,height:1.9,leaves:900,leafSize:.6,...lush,sway:.06}).leaves;
  const clump=shrubGeometry({seed:14,radius:1.1,height:.8,leaves:420,leafSize:.38,...lush,sway:.1}).leaves;
  const ferns=fernGeometry({seed:9,leaves:18,length:1.3,width:.16,...lush});
@@ -172,7 +181,7 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
  scene.add(plantMesh(scatter(canopy,hillTop),mats));
 
  // Palms: leaning out over the canyon from the left rim and the beach; a few on the right rim against the sky.
- const palmLeaf={leafDark:new T.Color(.01,.06,.006),leafLight:new T.Color(.12,.34,.02),oldFronds:.1,trunkColor:new T.Color(1.05,.92,.78)};
+ const palmLeaf={leafDark:new T.Color(.02,.04,.012),leafLight:new T.Color(.09,.18,.05),oldFronds:.1,trunkColor:new T.Color(1.05,.92,.78)};
  const rimY=(g:T.Mesh,x:number,z:number)=>{const h=new T.Raycaster(new T.Vector3(x,80,z),new T.Vector3(0,-1,0)).intersectObject(g)[0];return h?h.point.y:0;};
  const palms:[number,number,number,number,number,boolean][]=[
   // x, z, height, lean, lean direction, on the left rim?
@@ -190,12 +199,12 @@ export async function canyonFalls(ctx:BuildContext):Promise<LoopScene>{
  scene.add(plantMesh(scatter(ferns,beachPlants),mats),plantMesh(scatter(clump,beachPlants.filter((_,i)=>i%3===0)),mats));
 
  // Water surface.
- const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.004,.06,.16),refraction:.03,mirrorDistort:.035,glint:28,glintPower:3000,sheen:.45,sheenPower:240,glintSpread:12,
-  reflectivity:.26,slopeScale:.5,glitter:{size:.022,tilt:.38,amount:.05,intensity:160,power:2400}},{dir:glintDir,color:new T.Color(1,.93,.86)});
+ const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.02,.085,.38),refraction:.03,mirrorDistort:.035,glint:28,glintPower:3000,sheen:.8,reflectTint:new T.Color(.55,.7,1.1),sheenPower:240,glintSpread:12,
+  reflectivity:.1,slopeScale:.5,glitter:{size:.022,tilt:.38,amount:.05,intensity:160,power:2400}},{dir:glintDir,color:new T.Color(1,.93,.86)});
  const surface=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.0,bloom:.08,stars:.75,starThreshold:5,starLength:.35,halation:.45,softFocus:.3,saturation:1.32,split:.07,shadowTint:new T.Color(.35,.38,.85),highlightTint:new T.Color(1,.75,.58),lift:new T.Color(.01,.008,.02),haze:0,vignette:.36,aberration:.002},
+  post:{exposure:1.38,bloom:.08,stars:.75,starThreshold:5,starLength:.35,halation:.45,softFocus:.3,saturation:1.2,contrast:1.1,split:.07,shadowTint:new T.Color(.5,.49,.58),highlightTint:new T.Color(.85,1,1.05),lift:new T.Color(.004,.0038,.008),halationTint:new T.Color(.55,.8,1),haze:0,vignette:.36,aberration:.002},
   update(t){
    // Slow push toward the falls and back, with a gentle sideways float and bob.
    const k=(1-loopCos(t,duration))/2;

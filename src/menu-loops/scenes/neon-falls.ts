@@ -23,31 +23,31 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
  const duration=12,fps=24,R=rng(29);
  const scene=new T.Scene();
  // Moonlight from behind-left: rims the rocks and palms violet.
- const moonDir=new T.Vector3(-.45,.55,-.7).normalize(),moonColor=new T.Color(.55,.5,1),moonI=.9;
+ const moonDir=new T.Vector3(-.45,.55,-.7).normalize(),moonColor=new T.Color(.6,.55,.9),moonI=.9;
  // The water's glints answer the glow of the falls, low and ahead.
  const glintDir=new T.Vector3(.32,.32,-.89).normalize();
  const sky=createSky({
-  zenith:new T.Color(.012,.01,.17),mid:new T.Color(.035,.03,.36),horizon:new T.Color(.1,.09,.62),below:new T.Color(.02,.03,.12),
+  zenith:new T.Color(.012,.01,.17),mid:new T.Color(.035,.03,.36),horizon:new T.Color(.1,.13,.62),below:new T.Color(.02,.03,.12),
   sunDir:moonDir,sunColor:new T.Color(4,4,6),sunSize:.01,showSun:false,sunAura:.05,
   clouds:{cover:.42,base:1100,top:2400,scale:1/650,density:.06,lit:new T.Color(.2,.2,.5),shade:new T.Color(.07,.06,.22),churn:.12,silver:.4,fade:6000,steps:56,offset:new T.Vector2(-300,200)},
  },ctx.time,duration);
  scene.add(sky.mesh);
- scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.35;
+ scene.environment=skyEnvironment(ctx.renderer,sky.mesh);scene.environmentIntensity=.25;
  scene.fog=new T.Fog(new T.Color(.03,.03,.16),40,160);
 
  const camera=new T.PerspectiveCamera(56,16/9,.05,4000);
 
  // Water: clear and lit from below; the caustic net is drawn by the glow, not the moon.
  const spectrum=waveSpectrum({seed:33,tile:8,loop:duration,minCycles:2,maxCycles:18,slope:.3,speed:.4,direction:Math.PI*.5,spread:1.8});
- const absorb=new T.Vector3(.3,.07,.03);
+ const absorb=new T.Vector3(.22,.07,.03);
  const netSun=new T.Vector3(.08,1,.15).normalize();
- const caustics=createCaustics(spectrum,ctx.time,{depth:1.4,sunDir:netSun,size:1024,grid:440,dispersion:.02,maxGain:34});
+ const caustics=createCaustics(spectrum,ctx.time,{depth:1.4,sunDir:netSun,size:1024,grid:440,dispersion:.01,maxGain:34});
  const cuFloor=causticUniforms(caustics,0,{absorb,blur:.8});
  const cuRock=causticUniforms(caustics,0,{absorb,reflect:.2,blur:1});
 
  // Glow sources (falls bases): xz position, strength and reach (m); the floor glows brighter near them.
  const sources:T.Vector4[]=[];
- const glowCol=new T.Color(.12,.75,1.25);
+ const glowCol=new T.Color(.45,.85,1.25);
  /** Lights a material's under-water surfaces from within: a soft cyan base plus the bright caustic net. */
  const glowNet=(m:T.MeshStandardMaterial,k:{base:number;net:number;ambient:number})=>{
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -83,12 +83,12 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
   c.copy(sand).lerp(soil,smoothstep(.3,1.4,y+(n-.5)*.8)).multiplyScalar(.9+.2*n);
  }});
  const detail=detailNoise(11);detail.repeat.set(36,60);
- const floorMat=glowNet(withCaustics(new T.MeshStandardMaterial({vertexColors:true,map:detail,roughness:.9}),cuFloor),{base:.05,net:.3,ambient:.12});
+ const floorMat=glowNet(withCaustics(new T.MeshStandardMaterial({vertexColors:true,map:detail,roughness:.9}),cuFloor),{base:.05,net:.45,ambient:.12});
  const floor=new T.Mesh(floorGeo,floorMat);floor.receiveShadow=true;scene.add(floor);
 
  // Rock: dark, cool; the glow and the moon rim it.
  const rockTex=await texture('/assets/terrain/textures/rock_face_03.webp');
- const rockMat=glowNet(withCaustics(rockMaterial(rockTex,{scale:.12,color:new T.Color(.9,.95,1.5),moss:.4,mossColor:new T.Color(.02,.05,.03),normalStrength:1.4}),cuRock),{base:.06,net:.4,ambient:.15});rockMat.vertexColors=true;
+ const rockMat=glowNet(withCaustics(rockMaterial(rockTex,{scale:.12,color:new T.Color(1.05,.98,1.05),moss:.4,mossColor:new T.Color(.02,.05,.03),normalStrength:1.4}),cuRock),{base:.06,net:.4,ambient:.15});rockMat.vertexColors=true;
  const addRock=(g:T.BufferGeometry)=>{const m=new T.Mesh(g,rockMat);m.castShadow=m.receiveShadow=true;scene.add(m);return m;};
  const strata={depth:.5,spacing:2.4};
 
@@ -127,16 +127,17 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
 
  // Moon key + a faint violet fill.
  const moon=sunLight(moonDir,moonColor,moonI,new T.Vector3(0,4,-14),40,2048);scene.add(moon,moon.target);
- const fill=new T.DirectionalLight(new T.Color(.4,.3,1),.25);fill.position.set(.6,.4,.8);scene.add(fill);
+ const fill=new T.DirectionalLight(new T.Color(.5,.45,.9),.3);fill.position.set(.6,.4,.8);scene.add(fill);
 
  // Falls: a translucent water body (the kit's curtain, splash and mist, lit by its own
  // cyan glow) with a ribbon of glowing fibres laid over it: thin bright threads that
- // stream down at the water's speed, mostly cyan with violet strands.
- const cyanLight={color:new T.Color(.25,1.2,1.8),ambient:new T.Color(.1,.7,1.2)};
+ // stream down at the water's speed, electric blue with violet strands over a dark
+ // blue-violet body (bright, even cores read as neon tubes).
+ const cyanLight={color:new T.Color(.2,.35,1.0),ambient:new T.Color(.1,.18,.7)};
  const glowFall=(o:{seed:number;lip:T.Vector3;dir:T.Vector3;width:number;violet:number;thin?:boolean})=>{
   const wf=createWaterfall({dir:o.dir,width:o.width,level:0,throw:o.thin?.25:.5,spread:o.thin?.12:.2,speed:.55,curl:.05,viewHeight:ctx.height,
-   seed:o.seed,lip:o.lip,foam:new T.Color(.5,.88,1),glass:new T.Color(.04,.25,.7),opacity:o.thin?.4:.6,streaks:Math.round(o.width*16),gaps:.1,glassy:.3,
-   sparkle:{density:.45,intensity:30,color:new T.Color(.7,.95,1)},drops:{count:o.thin?30:120,size:.03,intensity:14},
+   seed:o.seed,lip:o.lip,foam:new T.Color(.14,.16,.65),glass:new T.Color(.04,.06,.5),opacity:o.thin?.4:.5,streaks:Math.round(o.width*16),gaps:.1,glassy:.3,
+   sparkle:{density:.45,intensity:14,color:new T.Color(.7,.95,1)},drops:{count:o.thin?30:120,size:.03,intensity:14},
    splash:{radius:o.thin?.5:1.2,height:o.thin?.5:1.1,droplets:o.thin?30:100,foamRadius:o.thin?1.3:3,foamOpacity:.7},
    mist:{count:o.thin?8:24,size:o.thin?2:3.2,opacity:.08,rise:o.thin?2:4,drift:new T.Vector3(-.4,0,.8)},
    light:{...cyanLight,dir:o.dir}},ctx.time,duration);
@@ -148,7 +149,7 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
   const m=new T.ShaderMaterial({
    uniforms:{uTime:ctx.time,uLoop:{value:duration},uK:{value:wf.K},uCols:{value:Math.round(o.width*(o.thin?9:7))},uSeed:{value:new T.Vector2(R()*90,R()*90)},
-    uCyan:{value:new T.Color(.25,1.5,2.6).multiplyScalar(o.thin?1.3:1)},uViolet:{value:new T.Color(1.3,.45,2.8)},uViolK:{value:o.violet}},
+    uCyan:{value:new T.Color(.3,.62,2.8).multiplyScalar(o.thin?.45:.55)},uViolet:{value:new T.Color(.5,.12,1.7)},uViolK:{value:o.violet*.7}},
    vertexShader:/* glsl */`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
    fragmentShader:/* glsl */`
     ${PNOISE_GLSL}
@@ -192,14 +193,14 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
 
  // Glow cast on the rocks and plants by the falls.
  for(const [x,y,z,c,i,d] of [[6.3,2.5,-9.4,0x40c8ff,60,14],[4.2,1.2,-9.8,0x7a6cff,25,10],[-4,1.5,-23.5,0x40c8ff,30,12],[0,1,-23,0x40c8ff,18,10],[-6,2.2,-4,0x8fd8ff,14,14],[-2.2,1.6,.4,0x58d0ff,8,7]] as const){
-  const p=new T.PointLight(c,i,d,1.6);p.position.set(x,y,z);scene.add(p);
+  const p=new T.PointLight(c,i*.6,d,1.6);p.position.set(x,y,z);scene.add(p);
  }
 
  // Plants: palms and jungle in near-silhouette.
  const sway=swayUniforms(ctx.time,duration,new T.Vector3(.7,0,.3).normalize(),.22);
  const sun={dir:moonDir,color:moonColor};
- const mats=plantMaterials(sway,sun,{translucency:.25,roughness:.6});
- const dark={dark:new T.Color(.006,.025,.02),light:new T.Color(.04,.12,.08)};
+ const mats=plantMaterials(sway,sun,{translucency:.45,roughness:.6});
+ const dark={dark:new T.Color(.01,.04,.035),light:new T.Color(.07,.2,.15)};
  const canopy=shrubGeometry({seed:42,radius:2.6,height:1.9,leaves:900,leafSize:.6,...dark,sway:.06}).leaves;
  const clump=shrubGeometry({seed:44,radius:1.1,height:.8,leaves:420,leafSize:.38,...dark,sway:.1}).leaves;
  const ferns=fernGeometry({seed:46,leaves:18,length:1.3,width:.16,...dark});
@@ -213,7 +214,7 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
  const bankPlants:{p:T.Vector3;ry:number;s:number}[]=[];
  for(let i=0;i<60;i++){const z=-28+R()*30,x=xs(z)-2.2-R()*7;bankPlants.push({p:new T.Vector3(x,floorH(x,z)-.1,z),ry:R()*6.28,s:.8+R()*.9});}
  scene.add(plantMesh(scatter(ferns,bankPlants),mats),plantMesh(scatter(canopy,bankPlants.filter((_,i)=>i%3===0).map(q=>({...q,s:q.s*.7}))),mats));
- const palmLeaf={leafDark:new T.Color(.006,.03,.02),leafLight:new T.Color(.05,.16,.1),oldFronds:.05,trunkColor:new T.Color(.45,.4,.5)};
+ const palmLeaf={leafDark:new T.Color(.01,.05,.045),leafLight:new T.Color(.08,.24,.18),oldFronds:.05,trunkColor:new T.Color(.45,.4,.5)};
  const palms:[number,number,number,number,number][]=[[-9.5,-2,12,4.5,.25],[-10.5,4,10,5,.5],[-8.8,-10,9.5,3.5,-.1],[-11,-17,11,3,.1],[-7.8,-22,8,2.5,-.3],[-12.5,-7,13,3.5,.4]];
  for(const [i,[x,z,h,lean,ld]] of palms.entries()){
   const palm=createPalm({seed:700+i*13,height:h,lean,leanDir:ld,bow:h*.07,fronds:17+(i%3),frondLength:h*.42,...palmLeaf},sway,sun);
@@ -221,13 +222,13 @@ export async function neonFalls(ctx:BuildContext):Promise<LoopScene>{
  }
 
  // Water surface.
- const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.0,.03,.14),refraction:.035,mirrorDistort:.04,glint:30,glintPower:2600,sheen:.25,sheenPower:200,glintSpread:12,
+ const water=waterMaterial(spectrum,ctx.time,{absorb,scatter:new T.Color(.01,.04,.14),refraction:.035,mirrorDistort:.04,glint:30,glintPower:2600,sheen:.25,sheenPower:200,glintSpread:12,
   reflectivity:.4,slopeScale:.6,glitter:{size:.022,tilt:.4,amount:.03,intensity:30,power:2200}},{dir:glintDir,color:new T.Color(.45,.85,1)});
  const surface=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),water);scene.add(surface);
 
  return {duration,fps,scene,camera,water:{meshes:[surface],level:0,materials:[water]},caustics:[caustics],
-  post:{exposure:1.05,bloom:.14,stars:.7,starThreshold:4.5,starLength:.25,halation:.5,halationTint:new T.Color(.35,.55,1),halationThreshold:.8,softFocus:.35,saturation:1.35,contrast:1.05,
-   split:.05,shadowTint:new T.Color(.3,.25,.95),highlightTint:new T.Color(.6,.9,1),lift:new T.Color(.006,.006,.02),haze:0,vignette:.42,aberration:.0025},
+  post:{exposure:1.22,bloom:.14,stars:.7,starThreshold:4.5,starLength:.25,halation:.5,halationTint:new T.Color(.35,.55,1),halationThreshold:.8,softFocus:.35,saturation:1.05,contrast:1.05,
+   split:.05,shadowTint:new T.Color(.52,.48,.6),highlightTint:new T.Color(.6,.9,1),lift:new T.Color(.008,.007,.012),haze:0,vignette:.42,aberration:.0025},
   update(t){
    // A slow drift across the pool on a closed loop, with a gentle float and yaw.
    camera.position.set(-.4+1.3*loopSin(t,duration),1.15+.06*loopSin(t,duration,2,.8),8.2+.8*loopCos(t,duration));
