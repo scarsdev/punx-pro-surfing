@@ -43,7 +43,7 @@ export function createSelectPreview(host:HTMLElement){
  key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-1.4,right:1.4,top:1.4,bottom:-1.4,near:.5,far:12});key.shadow.bias=-.0003;key.shadow.normalBias=.02;key.shadow.radius=4;
  const fill=new T.DirectionalLight(0xb9d4ff,.7);fill.position.set(3,1.6,2.4);scene.add(fill);
  const rim=new T.DirectionalLight(0xffffff,2.2);rim.position.set(1.4,2.6,-3);scene.add(rim);
- const ring=new T.Mesh(new T.TorusGeometry(.57,.008,8,96),new T.MeshBasicMaterial({color:0x72ede2,transparent:true,opacity:.45}));ring.rotation.x=-Math.PI/2;ring.position.y=.013;ring.scale.set(1.75,1,1);scene.add(ring);
+ const ring=new T.Mesh(new T.TorusGeometry(.57,.008,8,96),new T.MeshBasicMaterial({color:0xf4eee6,transparent:true,opacity:.32}));ring.rotation.x=-Math.PI/2;ring.position.y=.013;ring.scale.set(1.75,1,1);scene.add(ring);
  // Real shadows on the pedestal, with the soft contact pool kept underneath.
  const floor=new T.Mesh(new T.PlaneGeometry(4,4),new T.ShadowMaterial({opacity:.42}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;const ctx=shadowCanvas.getContext('2d')!;
@@ -59,8 +59,8 @@ export function createSelectPreview(host:HTMLElement){
  function wardrobe(){
   if(!model||!pose)return;
   const index=SURFERS.findIndex(s=>s.id===id),profile=SURFERS[index];
-  // Only a hint of the surfer's colour in the rim and the ring.
-  rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);(ring.material as T.MeshBasicMaterial).color.set(profile.accent);
+  // Only a hint of the surfer's colour, in the rim light (the ring stays the menus' cream).
+  rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);
   const look=surferLook(id);kit?.print.set(look.panel);
   if(id==='kelly-slater'){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
   key.intensity=2.6;hemisphere.intensity=.55;rim.intensity=2.2;fill.intensity=.7;scene.environmentIntensity=.55;

@@ -17,7 +17,7 @@ from fontTools import subset
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / 'public/fonts/menu'
 # Files whose strings reach the menus' type.
-SOURCES = ['src/game-front-end.ts', 'src/tour-results.ts', 'src/live-rankings.ts', 'src/surf-roster.ts', 'src/break-profile.ts', 'src/free-surf-chart.ts', 'src/free-surf-height-modal.ts', 'src/front-menus.css', 'src/tour-results.css']
+SOURCES = ['src/game-front-end.ts', 'src/tour-results.ts', 'src/live-rankings.ts', 'src/surf-roster.ts', 'src/break-profile.ts', 'src/free-surf-chart.ts', 'src/free-surf-height-modal.ts', 'src/player-select.ts', 'src/front-menus.css', 'src/tour-results.css']
 RANGES = [(0x20, 0x7E), (0xA0, 0x17F), (0x2BB, 0x2BC), (0x2010, 0x2027), (0x2030, 0x203A), (0x2190, 0x2199),
           (0x25A0, 0x25FF), (0x266A, 0x266B), (0x3000, 0x303F), (0x3040, 0x309F), (0x30A0, 0x30FF)]
 FONTS = [('Michroma-Regular.ttf', 'michroma-400.woff2'),
