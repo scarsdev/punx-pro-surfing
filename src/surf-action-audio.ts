@@ -1,10 +1,10 @@
-import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,createAssignedCues,audioSlug} from './audio-allocations';
+import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,createAssignedCues,audioSlug,assignedVariations} from './audio-allocations';
 import {superAirRotationDegrees,createAirRotationMilestones,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {AerialState} from './surf-aerial';
 import type {TrickScore} from './surf-scoring';
 import {createPraiseShuffle} from './surf-feedback-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
-import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL} from './section-call-events';
+import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL} from './section-call-events';
 
 export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
 
@@ -26,6 +26,7 @@ export const SURF_ACTION_SOUNDS={
  perfect:{url:PERFECT_CHEER_URLS[0],gain:.65},
 } as const;
 export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
+const BUILT_IN_TRICKS:readonly string[]=['shoveit','rodeo','superman'];
 export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'rotation'|'section';
 export type SurfActionReplayEvent=
  |{time:number;target:'cue';id:SurfActionSound}
@@ -203,6 +204,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   blowoutWarning(){if(!disposed)playAssigned('assigned','sfx:barrel-blowout');},
   /** Waimea's Super Wedge speed pad, ridden over: the commentator's "Super Wedge!" (super-wedge.ts), on the section voice. */
   superWedge(){if(!disposed)playAssigned('section',SUPER_WEDGE_CALL.id);},
+  /** The Super Wedge flight splashed down clean past the Rock. */
+  superWedgeLanded(){if(!disposed)playAssigned('section',SUPER_WEDGE_LANDED_CALL.id);},
   orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
@@ -219,7 +222,10 @@ export function createSurfActionAudio(seed=0xc4ee12){
    if((before.phase==='launch'||before.phase==='flight')&&before.fire&&(!flying||!after.fire)){rotationCue.stop();recordReplayEvent({target:'rotation-stop'});}
    if(after.specialId&&after.specialId!==before.specialId&&!['shoveit','rodeo','superman'].includes(after.specialId))playAssigned('assigned','trick:'+after.specialId);
    if(after.grabId&&after.grabId!==before.grabId)playAssigned('assigned','grab:'+after.grabId);
-   for(const sound of aerialSoundEvents(before,after)){if(sound==='fire'&&!disposed){playAssigned('superAirCue','trick:super-air');playAssigned('superAirSfx','sfx:super-air');}cue(sound);}
+   for(const sound of aerialSoundEvents(before,after)){if(sound==='fire'&&!disposed){playAssigned('superAirCue','trick:super-air');playAssigned('superAirSfx','sfx:super-air');}
+    // The built-in trick sounds play preloaded; once their event has recorded variations, those take turns instead.
+    if(BUILT_IN_TRICKS.includes(sound)&&assignedVariations('trick:'+sound)>1){playAssigned('assigned','trick:'+sound);continue;}
+    cue(sound);}
    if(!after.fire||(after.phase!=='launch'&&after.phase!=='flight'))finishFire();
    if(after.phase==='wipeout')stop('perfect');
   },

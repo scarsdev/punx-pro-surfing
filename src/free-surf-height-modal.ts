@@ -1,4 +1,4 @@
-import {createAssignedCues} from './audio-allocations';
+import {createAssignedCues,freeSurfHeightEvent} from './audio-allocations';
 import {DEFAULT_FREE_SURF_HEIGHT,stepFreeSurfHeight} from './free-surf-height';
 import {createSelectPadInput} from './player-select-input';
 import './free-surf-height-modal.css';
@@ -11,12 +11,15 @@ export function createFreeSurfHeightModal(){
  document.body.append(root);
  const down=root.querySelector<HTMLButtonElement>('[data-height-down]')!,up=root.querySelector<HTMLButtonElement>('[data-height-up]')!,confirm=root.querySelector<HTMLButtonElement>('.wave-height-confirm')!;
  const heightAudio=createAssignedCues();
- const visibility=()=>heightAudio.setHidden(document.hidden);document.addEventListener('visibilitychange',visibility);
+ // The size's own call ("6 metres!"), on a second voice so the up/down sound isn't cut off.
+ const sizeAudio=createAssignedCues();
+ const callSize=()=>{try{sizeAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}sizeAudio.setHidden(document.hidden);sizeAudio.play(freeSurfHeightEvent(height));};
+ const visibility=()=>{heightAudio.setHidden(document.hidden);sizeAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
  let height=DEFAULT_FREE_SURF_HEIGHT,done:((height:number)=>void)|undefined,previousFocus:HTMLElement|null=null;
  function paint(){root.querySelector('output b')!.textContent=String(height);root.dataset.height=String(height);down.disabled=height===2;up.disabled=height===6;root.querySelectorAll<HTMLElement>('[data-height-step]').forEach(el=>el.classList.toggle('selected',Number(el.dataset.heightStep)===height));}
- function step(direction:number){const previous=height;height=stepFreeSurfHeight(height,direction);paint();if(height===previous)return;try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play(height>previous?'ui:wave-height-up':'ui:wave-height-down','ui:default');}
- function close(){heightAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
+ function step(direction:number){const previous=height;height=stepFreeSurfHeight(height,direction);paint();if(height===previous)return;try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play(height>previous?'ui:wave-height-up':'ui:wave-height-down','ui:default');callSize();}
+ function close(){heightAudio.stop();sizeAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
  function commit(){if(!root.open)return;const callback=done,value=height;close();try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play('ui:wave-height-confirm','ui:default');callback?.(value);}
  down.onclick=()=>step(-1);up.onclick=()=>step(1);confirm.onclick=commit;root.querySelector<HTMLButtonElement>('.wave-height-back')!.onclick=close;
  root.addEventListener('cancel',event=>{event.preventDefault();close();});
@@ -30,7 +33,7 @@ export function createFreeSurfHeightModal(){
  });
  return {
   get active(){return root.open;},
-  start(locationName:string,onConfirm:(height:number)=>void){if(root.open)return;height=DEFAULT_FREE_SURF_HEIGHT;done=onConfirm;previousFocus=document.activeElement as HTMLElement|null;root.querySelector('.wave-height-location')!.textContent=locationName;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});},
+  start(locationName:string,onConfirm:(height:number)=>void){if(root.open)return;height=DEFAULT_FREE_SURF_HEIGHT;done=onConfirm;previousFocus=document.activeElement as HTMLElement|null;root.querySelector('.wave-height-location')!.textContent=locationName;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callSize();},
   update(gamepad:Gamepad|undefined,now:number){if(!root.open)return;const intent=pad.read(gamepad,now);if(intent.dx)step(intent.dx);if(intent.back)close();else if(intent.confirm)commit();},
   dispose(){close();document.removeEventListener('visibilitychange',visibility);root.remove();},
  };

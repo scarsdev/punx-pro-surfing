@@ -1,20 +1,30 @@
-import {MAP_ANNOUNCEMENT_EVENTS} from './map-announcement-events';
-import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL} from './section-call-events';
+import {MAP_ANNOUNCEMENT_EVENTS,MAP_ARRIVAL_AUDIO} from './map-announcement-events';
+import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL} from './section-call-events';
 import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {MusicMix} from './music-mix';
 import {audioTiming,playTimedMedia,validAudioOffset} from './audio-timing';
 import {SCORE_VOICE_EVENTS} from './score-announcer';
 import {projectAudio,connectProjectEditor,projectRequest,uploadProjectMedia} from './audio-project';
 import {BUILTIN_CLIPS} from './audio-library';
+import {createTrackOrder} from './audio-order';
+import {FREE_SURF_HEIGHTS} from './free-surf-height';
 import {SURFER_IDS} from './surf-roster';
 export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
 export type AudioAssignment={clip:string|null;volume:number;clips?:string[];shuffle?:boolean;offsetSeconds?:number};
 export type AudioAssignments=Record<string,AudioAssignment>;
-export type AudioEvent={id:string;name:string;category:string;defaultClip?:string;playlist?:boolean;variants?:boolean;note?:string};
+export type AudioEvent={id:string;name:string;category:string;defaultClip?:string;playlist?:boolean;variants?:boolean;
+ /** Up to this many alternative recordings, one played each time (shuffled, never twice running): a trick's call. */variations?:number;note?:string};
+export const freeSurfHeightEvent=(height:number)=>`ui:wave-height-${height}`;
 export const audioSlug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-indy,varial,miller-flip,alley-oop,varial-sexchange,rocket,sean-penn,andrecht,judo,cannonball,truckdriver'.split(',');
 const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
-const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air'];
+const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air',
+ // Every other move the scoring banks by name (surf-scoring.ts): the lip moves, cutbacks, floaters and backdoor barrels.
+ 'Frontside cutback','Backside cutback','Frontside floater','Backside floater','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
+ 'Backside fin blast','Backside fin blast to tailslide','Vertical snap','Tail blast','Carving 360','Backdoor barrel ride','Backdoor deep barrel'];
+/** A trick's call can have up to this many recordings, so the same move done over and over isn't the same line (user, Oct 2026). */
+export const TRICK_VARIATIONS=4;
+const VARIED=` Up to ${TRICK_VARIATIONS} variations: one plays each time, shuffled, never the same twice running.`;
 const label=(s:string)=>s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const specialDefaults:Record<string,string>={rodeo:'/audio/actions/rodeo-clown.mp3',shoveit:'/audio/actions/shove-it.mp3',superman:'/audio/arcade/action/superman-air.mp3'};
 const menu:Record<string,string>={'press-start':'Press start (title screen)','go-tour':'Go on tour','go-free':'Free surf','surf-here':'Paddle out','change-surfer':'Change surfer','enter-challenger':'Enter challenger','enter-event':'Enter event','front-next-track':'Next menu track','front-sound':'Menu sound toggle','select-confirm':'Lock in surfer','select-back':'Back from surfer selection','select-motion':'Selection motion toggle','select-sound':'Selection sound toggle','default':'Other button clicks','select-hover':'Surfer selection change','pause':'Pause or resume','reset':'Reset wave','break-next':'New wave variation','surfer-ride':'Start or restart ride','entry-zone-open':'Open drop-off map','entry-zone-close':'Close drop-off map','entry-zone-confirm':'Confirm drop-off point','paddle-hold':'Paddle','paddle-pop':'Pop up','soundtrack-toggle':'Music toggle','soundtrack-next':'Next song','heat-new':'New heat'};
@@ -25,7 +35,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...SCORE_VOICE_EVENTS,
  ...MAP_ANNOUNCEMENT_EVENTS,
  ...SECTION_CALL_EVENTS,
- SUPER_WEDGE_CALL,
+ SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,
  {id:'ui:wave-height-confirm',name:'Wave Height Selection Confirmed',category:'Menus & buttons',note:'When you confirm your chosen wave height with mouse, keyboard or controller.'},
  {id:'ui:wave-height-up',name:'Wave Height Up',category:'Menus & buttons',note:'When the Free Surf wave height increases. Mouse, keyboard and controller; silent at the upper limit.'},
  {id:'ui:wave-height-down',name:'Wave Height Down',category:'Menus & buttons',note:'When the Free Surf wave height decreases. Mouse, keyboard and controller; silent at the lower limit.'},
@@ -34,7 +44,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'nature:crash',name:'Nature mode · wave crash',category:'Nature mode',note:'One-shot in Nature mode: sets breaking down the reef, sections throwing behind you, the lip landing in a wipeout. Built-in synthesised crash until you assign a recording.'},
  {id:'score:smash',name:'Trick Score Smash',category:'Scored moves',note:'When a new banked trick replaces another banked trick title and points that are still on screen.'},
  ...SURFER_IDS.map(id=>({id:'ui:surfer-'+id,name:'Select '+label(id),category:'Menus & buttons',note:'Selection change by keyboard, controller or mouse. Falls back to the shared surfer selection sound.'})),
- ...[180,360,540,720,900,1080,1260,1440].map(n=>({id:'spin:'+n,name:n+'° air landed',category:'Scored moves',note:'When an ordinary air with this horizontal rotation is banked. Super Air uses its in-flight rotation announcer instead.'})),
+ ...[180,360,540,720,900,1080,1260,1440].map(n=>({id:'spin:'+n,name:n+'° air landed',category:'Scored moves',variations:TRICK_VARIATIONS,note:'When an ordinary air with this horizontal rotation is banked. Super Air uses its in-flight rotation announcer instead.'+VARIED})),
  ...SUPER_AIR_ROTATION_MILESTONES.map(n=>({id:rotationVoiceEvent(n),name:`Super Air · ${n}° announcer`,category:'Super Air rotations',note:`Says ${n} once as the surfer reaches this rotation in flight. Includes linked flips/spins; separate from launch and landing effects. Use a short number clip; the next milestone takes priority immediately. Silent until assigned.`})),
  ...Object.entries(menu).map(([id,name])=>({id:'ui:'+id,name,defaultClip:menuDefaults[id],category:'Menus & buttons',note:'On activation. Specific assignments take priority over Other button clicks.'})),
  {id:'trick:super-air',name:'Super Air · Announcer',category:'Air tricks',note:'Announcer voice when you launch a Super Air. Plays once alongside your separately assigned Super Air SFX.'},
@@ -43,10 +53,13 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:flowmeter-full',name:'Flowmeter gauge full',category:'Ride & effects',note:'Plays once when the visible Flowmeter reaches full capacity and the next-air Super Air becomes ready. Silent until you assign an SFX. Separate from Orb filling and Super Air launch.'},
  {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a landed air combo enters the Flowmeter orb. Plays once per combo of two or more air elements; standalone moves and later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
  {id:'sfx:super-air',name:'Super Air · SFX',category:'Ride & effects',note:'Sound effect when you launch a Super Air. Plays once alongside the Super Air announcer; separate from the approach cue and sustained fire effect.'},
- ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],note:'When execution begins.'})),
- ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',note:'When the grab engages in flight.'})),
- ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',note:'When the completed move is banked.'})),
- ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})),
+ ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],variations:TRICK_VARIATIONS,note:'When execution begins.'+VARIED})),
+ ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',variations:TRICK_VARIATIONS,note:'When the grab engages in flight.'+VARIED})),
+ ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',variations:TRICK_VARIATIONS,note:'When the completed move is banked.'+VARIED})),
+ // Free Surf's wave height picker: a call for each size (free-surf-height-modal.ts).
+ ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${h} m`,category:'Menus & buttons',note:`Calls ${h} m as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${h} metres!"). Silent until assigned.`})),
+ // (The first locations' name callouts are their map announcements, above.)
+ ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)&&!Object.values(MAP_ARRIVAL_AUDIO).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})),
 ];
 export function eventForSource(url:string){const trick=Object.entries(specialDefaults).find(([,source])=>source===url);return trick?'trick:'+trick[0]:'sound:'+url;}
 export function validateAssignments(value:unknown):AudioAssignments{
@@ -59,7 +72,8 @@ export function validateAssignments(value:unknown):AudioAssignments{
   result[id]={clip:a.clip,volume:a.volume};
   if(a.offsetSeconds!==undefined){if(!validAudioOffset(a.offsetSeconds))throw new Error('Invalid start offset for '+id);result[id].offsetSeconds=a.offsetSeconds;}
   if(a.clips!==undefined){
-   if(!AUDIO_EVENTS.find(e=>e.id===id)?.playlist||!Array.isArray(a.clips)||!a.clips.length||a.clips.length>200||a.clips.some(c=>typeof c!=='string'||!(BUILTIN_CLIPS.some(b=>b.id===c)||/^upload:[a-zA-Z0-9-]+$/.test(c)))||a.clip!==a.clips[0]||typeof a.shuffle!=='boolean')throw new Error('Invalid playlist for '+id);
+   const event=AUDIO_EVENTS.find(e=>e.id===id);
+   if(!(event?.playlist||event?.variations)||!Array.isArray(a.clips)||!a.clips.length||a.clips.length>(event.variations??200)||a.clips.some(c=>typeof c!=='string'||!(BUILTIN_CLIPS.some(b=>b.id===c)||/^upload:[a-zA-Z0-9-]+$/.test(c)))||a.clip!==a.clips[0]||typeof a.shuffle!=='boolean')throw new Error('Invalid playlist for '+id);
    result[id].clips=[...new Set(a.clips)];result[id].shuffle=a.shuffle;
   }
  }
@@ -144,13 +158,24 @@ export async function allocatedBuffer(context:AudioContext,source:string,eventId
  bufferEvents.set(buffer,eventId);
  return buffer;
 }
+/** A trick's recorded variations (AudioEvent.variations): its next one, through a shuffled bag shared by every player
+ * of that event, so the same move done again and again gets a different take, never the same one twice running. */
+const variationOrders=new Map<string,{clips:string;order:ReturnType<typeof createTrackOrder>}>();
+export function nextVariation(id:string,clips:readonly string[]){
+ const key=clips.join('|');let entry=variationOrders.get(id);
+ if(!entry||entry.clips!==key){entry={clips:key,order:createTrackOrder(clips.length,true)};variationOrders.set(id,entry);}
+ return clips[entry.order.next()];
+}
+/** How many recordings an event has assigned (1 for a single clip, 0 for none or silent). */
+export function assignedVariations(id:string){const a=assignmentFor(id);return a?.clips?.length??(a?.clip?1:0);}
 /** Short additional event cues use a single voice and never bypass gameplay mute or pause. */
 export function createAssignedCues(){
  let voice:HTMLAudioElement|undefined,muted=false,volume=1,hidden=false,removeLevelListener:(()=>void)|undefined,cancelPlayback:(()=>void)|undefined;
  function stop(){cancelPlayback?.();cancelPlayback=undefined;removeLevelListener?.();removeLevelListener=undefined;voice?.pause();if(typeof document!=='undefined')voice?.remove();voice=undefined;}
  return {play(id:string,fallback?:string,options:{timingHandled?:boolean}={}){
   const key=assignmentFor(id)?id:fallback,a=key?assignmentFor(key):undefined;if(!a)return false;
-  stop();if(!a.clip||muted||hidden||typeof Audio==='undefined')return true;const url=clipUrl(a.clip);if(!url)return true;
+  stop();const clip=a.clip&&a.clips&&a.clips.length>1?nextVariation(key!,a.clips):a.clip;
+  if(!clip||muted||hidden||typeof Audio==='undefined')return true;const url=clipUrl(clip);if(!url)return true;
   const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume;};update();removeLevelListener=onAudioLevelsChanged(update);
   current.onended=()=>{if(voice===current)stop();};
   if(typeof document!=='undefined'){current.hidden=true;current.dataset.audioRole='assigned-event';current.dataset.audioEvent=id;document.body.append(current);}

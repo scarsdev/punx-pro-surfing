@@ -11,3 +11,8 @@
 .music-mix{margin:0 0 24px;padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--blue)}.music-mix h2{margin:4px 0 10px}.music-mix p,.music-mix small{color:var(--muted);line-height:1.5}.music-mix button[aria-pressed="true"]{background:var(--yellow);color:#081c29}.music-mix label{display:block;margin-top:20px;font-weight:700}.music-mix output{color:var(--yellow);margin-left:12px}.music-mix input{display:block;width:min(100%,520px);margin:14px 0}.music-mix button{min-height:44px}
 
 .music-boost-options{display:flex;flex-wrap:wrap;gap:8px}.music-boost-options button{min-width:68px}
+/* The event list runs to the bottom of the window and stays there as the page scrolls, and both lists show their
+   scroll bars (macOS hid them until scrolled, so the events below the fold went unseen). */
+.event-panel{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column}#events{flex:1;height:auto;min-height:0}
+#events::-webkit-scrollbar,#library-list::-webkit-scrollbar{width:11px}#events::-webkit-scrollbar-track,#library-list::-webkit-scrollbar-track{background:#081c29;border-left:1px solid var(--line)}#events::-webkit-scrollbar-thumb,#library-list::-webkit-scrollbar-thumb{background:#4a6875;border:2px solid #081c29;border-radius:6px;min-height:40px}#events::-webkit-scrollbar-thumb:hover,#library-list::-webkit-scrollbar-thumb:hover{background:#86a9b4}
+@supports not selector(::-webkit-scrollbar){#events,#library-list{scrollbar-color:#4a6875 #081c29}}

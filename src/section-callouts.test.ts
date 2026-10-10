@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import {AUDIO_EVENTS,AUDIO_STORAGE_KEY,refreshAudioAssignments} from './audio-allocations';
 import {PACING_EVENTS} from './break-pacing';
 import {breakPosition,createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
-import {SECTION_CALLS,SECTION_CALL_CATEGORY,SUPER_WEDGE_CALL,sectionCallEvent,type SectionCall} from './section-call-events';
+import {SECTION_CALLS,SECTION_CALL_CATEGORY,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,sectionCallEvent,type SectionCall} from './section-call-events';
 import {SECTION_CALL,createSectionCaller,randomSections} from './section-callouts';
 import {SURF_ACTION_SOUNDS,createSurfActionAudio} from './surf-action-audio';
 import {ridingDefaults} from './wave';
 
 test('one assignable commentator call per kind of section, every pool kind included',()=>{
- const calls=AUDIO_EVENTS.filter(e=>e.category===SECTION_CALL_CATEGORY&&e!==SUPER_WEDGE_CALL);
+ const calls=AUDIO_EVENTS.filter(e=>e.category===SECTION_CALL_CATEGORY&&e!==SUPER_WEDGE_CALL&&e!==SUPER_WEDGE_LANDED_CALL);
  assert.equal(calls.length,Object.keys(SECTION_CALLS).length);
  // (And Waimea's Super Wedge call, as its speed pad is ridden over: super-wedge.ts.)
+ assert.ok(AUDIO_EVENTS.includes(SUPER_WEDGE_LANDED_CALL)&&/Silent until assigned/.test(SUPER_WEDGE_LANDED_CALL.note??''));
  assert.ok(AUDIO_EVENTS.includes(SUPER_WEDGE_CALL)&&/Super Wedge/.test(SUPER_WEDGE_CALL.note??'')&&/Silent until assigned/.test(SUPER_WEDGE_CALL.note??''));
  for(const kind of [...Object.keys(PACING_EVENTS),'crumble','reform','closeout','race','fat'] as SectionCall[])
   assert.ok(calls.some(e=>e.id===sectionCallEvent(kind)&&/ · call$/.test(e.name)&&/Silent until assigned/.test(e.note??'')),kind);

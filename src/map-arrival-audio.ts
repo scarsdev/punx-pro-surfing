@@ -1,16 +1,8 @@
-import {mapAnnouncementEvent} from './map-announcement-events';
+import {mapAnnouncementEvent,MAP_ARRIVAL_AUDIO} from './map-announcement-events';
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,audioLibraryReady,assignmentFor,clipUrl,eventForSource} from './audio-allocations';
 import type {BreakId} from './break-profile';
 type Destination=BreakId|'wave-pool';
-export const MAP_ARRIVAL_AUDIO:Partial<Record<Destination,string>>={
- jbay:'/audio/arcade/locations/jbay.wav',
- 'desert-point':'/audio/arcade/locations/desert-point.wav',
- hts:'/audio/arcade/locations/hts.wav',
- snapper:'/audio/arcade/locations/snapper.wav',
- cloudbreak:'/audio/arcade/locations/cloudbreak.wav',
- teahupoo:'/audio/arcade/locations/teahupoo.wav',
- 'wave-pool':'/audio/arcade/locations/wave-pool.wav',
-};
+export {MAP_ARRIVAL_AUDIO};
 type Options={now?:()=>number;createContext?:()=>AudioContext;loadBuffer?:(ctx:AudioContext,url:string,eventId:string)=>Promise<AudioBuffer>};
 
 /** Prepare during flight, announce only on its actual arrival. One shared

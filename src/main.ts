@@ -3366,7 +3366,7 @@ function frame(now:number){
    // A Super Wedge flight (super-wedge.ts) is across the bay, clear of the wave dumping on the sand behind it;
    // its clean splashdown past the Rock ends the wave.
    const wedgeFlight=isDynamic(surfMotion)&&!!surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded',wedgeLanded=wedgeFlight&&isDynamic(surfMotion)&&!!surfMotion.superWedge?.landed;
-   if(wedgeLanded)superWedgeHud.show('landed');
+   if(wedgeLanded){superWedgeHud.show('landed');actionAudio.superWedgeLanded();}
    if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5)surfMotion.reason=SAND_SLAM_REASON;
    let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
