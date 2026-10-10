@@ -1,4 +1,5 @@
 import {initialBreakRecord} from './initial-breaks';
+import {STAB_LOGO_URL} from './stab-logo';
 import {assignmentFor,createAssignedCues} from './audio-allocations';
 import {BREAK_IDS,TOUR_BREAK_IDS,type BreakId} from './break-profile';
 import {loadWorldPolygons} from './tour-globe-data';
@@ -139,7 +140,9 @@ function go(next:string){screen=next;notice='';const url=new URL(location.href);
 function choose(done:()=>void){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour');}
 /** The minimal screens' corners: a way back (top left), music and motion (top right), prompts (bottom). */
 function smTop(back?:{href:string;label:string}){
- return `<header class="sm-top">${back?`<a class="sm-chip sm-back" href="${back.href}">← ${esc(back.label)}</a>`:''}<span class="sm-spacer"></span><span class="sm-chip sm-track sm-hide-narrow" id="front-track-title" aria-live="polite">♪ ${esc(music.status.title)}</span><button class="sm-chip sm-hide-narrow" id="front-next-track" aria-label="Next menu track. Current track: ${esc(music.status.title)}">NEXT TRACK</button><button class="sm-chip" id="front-sound" aria-label="${musicOn?'Mute':'Enable'} menu music">${musicOn?'SOUND ON':'SOUND OFF'}</button>${screen==='home'?`<button class="sm-chip" id="home-motion" aria-pressed="${homeMotion}">${homeMotion?'PAUSE BACKGROUND':'PLAY BACKGROUND'}</button>`:''}</header>`;
+ // The STAB logo heads every screen but the title and home, which carry it large.
+ const logo=screen!=='start'&&screen!=='home'?`<a class="sm-head-logo" href="${homeLink}" aria-label="STAB World Tour, main menu"><img src="${STAB_LOGO_URL}" alt=""></a>`:'';
+ return `<header class="sm-top">${logo}${back?`<a class="sm-chip sm-back" href="${back.href}">← ${esc(back.label)}</a>`:''}<span class="sm-spacer"></span><span class="sm-chip sm-track sm-hide-narrow" id="front-track-title" aria-live="polite">♪ ${esc(music.status.title)}</span><button class="sm-chip sm-hide-narrow" id="front-next-track" aria-label="Next menu track. Current track: ${esc(music.status.title)}">NEXT TRACK</button><button class="sm-chip" id="front-sound" aria-label="${musicOn?'Mute':'Enable'} menu music">${musicOn?'SOUND ON':'SOUND OFF'}</button>${screen==='home'?`<button class="sm-chip" id="home-motion" aria-pressed="${homeMotion}">${homeMotion?'PAUSE BACKGROUND':'PLAY BACKGROUND'}</button>`:''}</header>`;
 }
 function smFoot(prompts=`<span class="sm-chip">↕  SELECT</span><span class="sm-chip">×  CONFIRM</span><span class="sm-chip">○  BACK</span>`){
  return `<footer class="sm-foot">${prompts}<span class="sm-spacer"></span><span class="sm-chip">ARCADE SURFING · V1</span></footer>`;
@@ -151,6 +154,8 @@ function smItem(o:{id?:string;href?:string;label:string;jp?:string;desc?:string;
  const id=o.id?` id="${o.id}"`:'';
  return o.href&&!o.disabled?`<a class="sm-item"${id} href="${o.href}">${inner}</a>`:`<button class="sm-item"${id}${o.disabled?' disabled':''}>${inner}</button>`;
 }
+/** The game's name for the title and home screens: the STAB logo drawn into the water like the title type, WORLD TOUR and the katakana under it. */
+const smGameBrand=()=>`<div class="sm-brand sm-game-brand"><img class="sm-stab" data-gl-img="deep" src="${STAB_LOGO_URL}" alt="STAB"><span class="sm-game-sub" data-gl="deep">WORLD TOUR</span><span class="sm-kana" data-gl="deep">スタブ・ワールドツアー</span></div>`;
 const smBrand=(title:string,kana:string)=>`<div class="sm-brand"><span class="sm-logo" data-gl="deep">${esc(title)}</span><span class="sm-kana" data-gl="deep">${kana}</span></div>`;
 function pressStart(){
  if(screen!=='start')return;
@@ -210,9 +215,9 @@ function render(){
  const s=STOPS[selected];
  let content='';
  if(screen==='start'){
-  content=`${smTop()}<section class="sm-screen sm-title">${smBrand('STAB WORLD TOUR','スタブ・ワールドツアー')}<button class="sm-start" id="press-start" aria-label="Press start"><span data-gl>PRESS START BUTTON</span><span data-gl>スタートボタンを押してください</span></button><span class="sm-legal">© 2026 STAB WORLD TOUR</span></section>${smFoot('<span class="sm-chip">×  START</span>')}`;
+  content=`${smTop()}<section class="sm-screen sm-title">${smGameBrand()}<button class="sm-start" id="press-start" aria-label="Press start"><span data-gl>PRESS START BUTTON</span><span data-gl>スタートボタンを押してください</span></button><span class="sm-legal">© 2026 STAB WORLD TOUR</span></section>${smFoot('<span class="sm-chip">×  START</span>')}`;
  }else if(screen==='home'){
-  content=`${smTop()}<section class="sm-screen sm-home">${smBrand('STAB WORLD TOUR','スタブ・ワールドツアー')}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'EIGHT SURFERS · THREE LIVES'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
+  content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'EIGHT SURFERS · THREE LIVES'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
   content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR'}</span>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;

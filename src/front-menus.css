@@ -38,6 +38,14 @@ html[data-submerged-type=on] [data-gl-rect]{background:transparent!important;box
 /* The title type. */
 .sm-brand{display:flex;flex-direction:column;align-items:center}
 .sm-logo{font:400 30px var(--sm-mark);letter-spacing:.46em;margin-right:-.46em}
+/* The game's name: the STAB logo (white on these dark screens), drawn into the water on the title and home
+   (a filter, not opacity, hides the DOM copy: the pass reads opacity to fade what it draws). */
+.sm-stab{display:block;width:min(440px,42vw);height:auto}
+.sm-home .sm-stab{width:min(330px,32vw)}
+html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
+.sm-game-sub{margin-top:24px;font:400 13px var(--sm-mark);letter-spacing:.62em;margin-right:-.62em}
+.sm-head-logo{display:block;line-height:0;margin-right:6px}
+.sm-head-logo img{display:block;height:15px;width:auto;filter:drop-shadow(0 1px 6px rgba(3,14,30,.5))}
 .sm-kana{margin-top:13px;font:500 11px var(--sm-ui);letter-spacing:.7em;margin-right:-.7em;--gl-color:rgba(244,238,230,.8)}
 .sm-kana:not([data-gl]),.sm-kana[data-gl]{color:var(--sm-cream-2)}
 .sm-eyebrow{font:500 11px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2)}

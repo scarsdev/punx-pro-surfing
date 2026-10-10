@@ -1,10 +1,11 @@
 import './wave-closeout.css';
+import {stabLogoMarkup} from './stab-logo';
 import {createPreviousWaveScore} from './previous-wave-score';
 
 /** Deliberately accepts only the published wave score, never judge cards. */
 export function createPreviousWaveHud(voice?:{announce:(score:number)=>void;silence:()=>void}){
  const root=document.createElement('section');root.id='previous-wave';root.hidden=true;root.setAttribute('aria-label','Previous wave score');
- root.innerHTML='<div class="previous-wave-brand" aria-hidden="true">STAB<span>WORLD TOUR</span></div><div class="previous-wave-surfer"><small>LAST WAVE</small><strong></strong><span class="previous-wave-status" aria-live="polite"></span></div><div class="previous-wave-score"><small>WAVE SCORE</small><b></b><span>/ 10</span><i class="previous-wave-progress" aria-hidden="true"></i></div>';
+ root.innerHTML='<div class="previous-wave-brand" aria-hidden="true">'+stabLogoMarkup()+'<span>WORLD TOUR</span></div><div class="previous-wave-surfer"><small>LAST WAVE</small><strong></strong><span class="previous-wave-status" aria-live="polite"></span></div><div class="previous-wave-score"><small>WAVE SCORE</small><b></b><span>/ 10</span><i class="previous-wave-progress" aria-hidden="true"></i></div>';
  const fade=document.createElement('div');fade.id='wave-transition-fade';fade.setAttribute('aria-hidden','true');
  const nameLabel=root.querySelector('strong')!,valueLabel=root.querySelector('b')!,status=root.querySelector('.previous-wave-status')!;
  const reveal=createPreviousWaveScore();

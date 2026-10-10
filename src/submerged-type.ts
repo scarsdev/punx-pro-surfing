@@ -1,7 +1,7 @@
 /**
  * The menus' type drawn into their background loop (WebGL2). Pages lay out their text as usual and mark
  * it: [data-gl] single-line text (data-gl="deep" for the title type that sits in the scene, otherwise
- * surface type) and [data-gl-rect] hairlines. This pass hides those DOM glyphs (html[data-submerged-type])
+ * surface type), [data-gl-rect] hairlines and [data-gl-img] images (the STAB logo). This pass hides those DOM glyphs (html[data-submerged-type])
  * and paints them into the loop's own image:
  * - over a top-down water loop the type lies under the surface: it bends with the water's real ripples
  *   (the slope of the video's own moving light), catches its caustic light and drops a shadow below;
@@ -116,17 +116,19 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
   try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m);gl.generateMipmap(gl.TEXTURE_2D);}catch{held[slot]=undefined;}
  }
  function alphaOf(el:Element){let a=1;for(let n:Element|null=el;n&&n!==document.documentElement;n=n.parentElement){const cs=getComputedStyle(n);if(cs.display==='none'||cs.visibility==='hidden')return 0;a*=parseFloat(cs.opacity);if(a<.003)return 0;}return a;}
- type Item={el:HTMLElement;rect:DOMRect;alpha:number;deep:boolean;kind:'text'|'rect'};
+ type Item={el:HTMLElement;rect:DOMRect;alpha:number;deep:boolean;kind:'text'|'rect'|'img'};
  let signature='',fontsVersion=0;
  const onFonts=()=>{fontsVersion++;};
  document.fonts?.addEventListener?.('loadingdone',onFonts);
  function collect(){
   const items:Item[]=[];
-  for(const el of options.root.querySelectorAll<HTMLElement>('[data-gl],[data-gl-rect]')){
+  for(const el of options.root.querySelectorAll<HTMLElement>('[data-gl],[data-gl-rect],[data-gl-img]')){
    const rect=el.getBoundingClientRect();if(!rect.width||!rect.height||rect.bottom<0||rect.top>innerHeight)continue;
    const alpha=alphaOf(el);if(!alpha)continue;
-   const kind=el.hasAttribute('data-gl-rect')?'rect':'text';
-   items.push({el,rect,alpha,kind,deep:(kind==='rect'?el.dataset.glRect:el.dataset.gl)==='deep'});
+   const kind=el.hasAttribute('data-gl-rect')?'rect':el.hasAttribute('data-gl-img')?'img':'text';
+   // (An image joins once it has loaded, which changes the signature and repaints.)
+   if(kind==='img'&&!(el instanceof HTMLImageElement&&el.complete&&el.naturalWidth))continue;
+   items.push({el,rect,alpha,kind,deep:(kind==='rect'?el.dataset.glRect:kind==='img'?el.dataset.glImg:el.dataset.gl)==='deep'});
   }
   return items;
  }
@@ -136,6 +138,7 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
    const g=ctx[it.deep?'deep':'ui'],cs=getComputedStyle(it.el),r=it.rect;
    g.globalAlpha=it.alpha;g.fillStyle=cs.getPropertyValue('--gl-color').trim()||cream;
    if(it.kind==='rect'){g.fillRect(r.left,r.top,r.width,r.height);continue;}
+   if(it.kind==='img'){g.drawImage(it.el as HTMLImageElement,r.left,r.top,r.width,r.height);continue;}
    g.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
    (g as CanvasRenderingContext2D&{letterSpacing:string}).letterSpacing=cs.letterSpacing==='normal'?'0px':cs.letterSpacing;
    const text=(it.el.textContent??'').trim(),y=r.top+r.height/2;
@@ -155,7 +158,7 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;signature='';}
   gl.viewport(0,0,W,H);
   const items=collect();
-  const sig=`${W}x${H}/${fontsVersion}/`+items.map(it=>`${it.el.textContent}@${it.rect.left|0},${it.rect.top|0},${it.rect.width|0},${it.rect.height|0}:${it.alpha.toFixed(3)}`).join('|');
+  const sig=`${W}x${H}/${fontsVersion}/`+items.map(it=>`${it.kind==='img'?(it.el as HTMLImageElement).currentSrc:it.el.textContent}@${it.rect.left|0},${it.rect.top|0},${it.rect.width|0},${it.rect.height|0}:${it.alpha.toFixed(3)}`).join('|');
   if(sig!==signature){signature=sig;paint(items,W,H,ratio);}
   const hasCur=ready(f.current),hasPrev=ready(f.previous)&&f.fade<1;
   if(hasCur)upload(0,tex.cur,f.current!,'cur');

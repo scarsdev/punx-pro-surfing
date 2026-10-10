@@ -151,3 +151,5 @@ body{margin:0;background:#03101f;color:var(--sm-cream,#f4eee6);font:500 13px/1.5
  .draw-bracket{grid-template-columns:1fr}
  .tour-position>div{padding:0 16px}
 }
+/* The STAB logo in the masthead, the same size as the menus' header logo. */
+.tour-brand .stab-logo{height:15px!important;display:block;margin-bottom:9px}

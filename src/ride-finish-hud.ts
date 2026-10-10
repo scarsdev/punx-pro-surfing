@@ -1,4 +1,5 @@
 import {FINISH_VENUES} from './finish-venue-profile';
+import {stabLogoMarkup} from './stab-logo';
 import {FINISH_REVEAL_START,FINISH_CARD_INTERVAL,FINISH_RESULTS_SECONDS,type RideFinish} from './ride-finish';
 import {judgePanelForHeat} from './surf-judge-panel';
 import {createRideFinishAudio,finishHeatOutcome,FINISH_SOUNDS} from './ride-finish-audio';
@@ -22,7 +23,7 @@ const finishGlyphs={
 const finishIcon=(kind:keyof typeof finishGlyphs)=>`<svg class="finish-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${finishGlyphs[kind]}"/></svg>`;
 export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:string;season:string;nextLabel?:string},options:{worldTour?:()=>boolean}={}){
  const root=document.createElement('section');root.id='ride-finish';root.hidden=true;root.setAttribute('aria-label','Wave judging and heat standings');
- root.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-brand"><svg viewBox="0 0 30 24" aria-hidden="true"><path d="M27 15C19 23 5 21 4 13C3 6 13 2 19 7C11 5 8 13 15 15C13 11 19 9 22 13M3 21H27"/></svg>STAB</span><span class="finish-kicker"></span></div><div class="finish-title-line"><h1></h1><span class="finish-session"></span></div></div>
+ root.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-brand">${stabLogoMarkup()}</span><span class="finish-kicker"></span></div><div class="finish-title-line"><h1></h1><span class="finish-session"></span></div></div>
  <div class="finish-report-body"><div id="finish-summary-panel">
  <div class="finish-wave-rider"><span class="finish-rider-name"></span><span class="finish-wave-number">LAST WAVE</span></div>
  <div class="finish-score-strip"><div class="finish-wave"><span>WAVE SCORE</span><div><strong>—</strong><small>/10</small></div><em>AWAITING JUDGES</em></div><div class="finish-judges" aria-label="Five judges">${Array.from({length:5},(_,i)=>`<div aria-label="Judge ${i+1}"><span class="finish-judge-nation"><img width="30" height="20" alt=""><small></small></span><strong>—</strong><em></em></div>`).join('')}</div></div><div class="finish-calculation">5 JUDGES <span>Highest + lowest dropped</span> AVERAGE OF 3</div>

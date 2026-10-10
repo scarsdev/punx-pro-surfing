@@ -1,4 +1,5 @@
 import {createAssignedCues} from './audio-allocations';
+import {STAB_LOGO_URL} from './stab-logo';
 import {SURFERS,SURFER_STATS,surferProfile,type SurferId,type SurferProfile} from './surf-roster';
 import {BREAK_NAMES,type BreakId} from './break-profile';
 import {createSelectPadInput,moveSurferSelection} from './player-select-input';
@@ -23,7 +24,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  // The menus' minimal type (front-menus.css) over whatever is behind: the paused menu loop, Free Surf's
  // satellite, or the paused game. The rigged athlete is the hero; the roster, ratings and LOCK IN are quiet.
  root.classList.add('sm');
- root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
+ root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><span class="sm-head-logo"><img src="${STAB_LOGO_URL}" alt="STAB World Tour"></span><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
   +`<div class="sm-brand select-brand"><span class="sm-logo">SELECT SURFER</span><span class="sm-kana">サーファーセレクト</span></div>`
   +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
   +`<div class="select-decision"><button type="button" class="sm-item select-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status">READY TO DROP IN</span></button></div></div>`
