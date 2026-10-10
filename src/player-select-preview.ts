@@ -2,7 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {applySurferAppearance} from './surfer-appearance';
-import {createSelectPose,SELECT_BOARD} from './player-select-pose';
+import {createSelectPose,setSelectIdleEnergy,SELECT_BOARD} from './player-select-pose';
 import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
 import {SURFERS,surferProfile,type SurferId} from './surf-roster';
@@ -12,6 +12,8 @@ import {createLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-look
 
 /** Black boardshorts for everyone (Kelly keeps his own hair); each surfer's hair and side panel: surfer-looks.ts. */
 const SHORTS=0x141518;
+/** Seconds per turn of the select screen's turntable. */
+export const SELECT_SPIN_SECONDS=60;
 
 /** A fine woven-fabric normal map, drawn once (tiles over any UV layout). */
 function fabricNormal(){
@@ -43,14 +45,16 @@ export function createSelectPreview(host:HTMLElement){
  key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-1.4,right:1.4,top:1.4,bottom:-1.4,near:.5,far:12});key.shadow.bias=-.0003;key.shadow.normalBias=.02;key.shadow.radius=4;
  const fill=new T.DirectionalLight(0xb9d4ff,.7);fill.position.set(3,1.6,2.4);scene.add(fill);
  const rim=new T.DirectionalLight(0xffffff,2.2);rim.position.set(1.4,2.6,-3);scene.add(rim);
- const ring=new T.Mesh(new T.TorusGeometry(.57,.008,8,96),new T.MeshBasicMaterial({color:0xf4eee6,transparent:true,opacity:.32}));ring.rotation.x=-Math.PI/2;ring.position.y=.013;ring.scale.set(1.75,1,1);scene.add(ring);
+ const ring=new T.Mesh(new T.TorusGeometry(.57,.008,8,96),new T.MeshBasicMaterial({color:0xf4eee6,transparent:true,opacity:.32}));ring.rotation.x=-Math.PI/2;ring.position.y=.013;ring.scale.set(1.75,1,1);
+ // A very slow turntable (user, Oct 2026): the surfer, his board, the ring and the contact shadow turn together.
+ const turntable=new T.Group();turntable.name='Selection turntable';scene.add(turntable);turntable.add(ring);
  // Real shadows on the pedestal, with the soft contact pool kept underneath.
  const floor=new T.Mesh(new T.PlaneGeometry(4,4),new T.ShadowMaterial({opacity:.42}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;const ctx=shadowCanvas.getContext('2d')!;
  const gradient=ctx.createRadialGradient(64,64,5,64,64,64);gradient.addColorStop(0,'#0008');gradient.addColorStop(1,'#0000');ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
- const shadow=new T.Mesh(new T.PlaneGeometry(2.3,.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.004;scene.add(shadow);
+ const shadow=new T.Mesh(new T.PlaneGeometry(2.3,.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.004;turntable.add(shadow);
  const weave=fabricNormal();
- let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:ReturnType<typeof createSelectPose>|undefined,kit:Kit|undefined,id:SurferId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0;
+ let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:ReturnType<typeof createSelectPose>|undefined,kit:Kit|undefined,id:SurferId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0,spin=0;
  function release(object:T.Object3D){
   const gs=new Set<T.BufferGeometry>(),ms=new Set<T.Material>(),ts=new Set<T.Texture>(),ss=new Set<T.Skeleton>();
   object.traverse(o=>{if(o instanceof T.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof T.Texture&&value!==weave&&value!==environment)ts.add(value);}}if(o instanceof T.SkinnedMesh)ss.add(o.skeleton);});
@@ -118,7 +122,7 @@ export function createSelectPreview(host:HTMLElement){
   }).catch(error=>{assets.delete(assetKey);throw error;}));
   return assets.get(assetKey)!.then(asset=>{
    if(disposed||serial!==request)return;
-   displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;scene.add(displayRoot);wardrobe();
+   displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;turntable.add(displayRoot);wardrobe();
    // Hang the shorts on this surfer's opening pose before the first frame.
    displayRoot.scale.x=1;displayRoot.updateMatrixWorld(true);pose.sample(0,SURFERS.findIndex(s=>s.id===id),0);kit?.cloth.settle(1.2);
    host.dataset.preview='ready';host.dataset.character=kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
@@ -133,13 +137,18 @@ export function createSelectPreview(host:HTMLElement){
    // A three-quarter front view: the whole board across the frame, his face and chest to camera.
    const distance=camera.aspect<.65?6.1:5.3;camera.position.set(-distance*.42,1.2,distance*.91);camera.lookAt(0,.8,0);camera.updateProjectionMatrix();
   }
-  if(motion)time+=Math.min(dt,.05);lockAge=locked?lockAge+Math.min(dt,.05):0;
+  // (Always breathing; MOTION OFF stills the bounce and the spin: player-select-pose.ts setSelectIdleEnergy.)
+  time+=Math.min(dt,.05);lockAge=locked?lockAge+Math.min(dt,.05):0;setSelectIdleEnergy(motion?1:0);
+  // One turn a minute; locked in, he swings back round to face you for the salute.
+  if(locked){const front=Math.round(spin/(Math.PI*2))*Math.PI*2;spin+=(front-spin)*(1-Math.exp(-Math.min(dt,.05)/.12));}
+  else if(motion)spin+=Math.min(dt,.05)*Math.PI*2/SELECT_SPIN_SECONDS;
+  turntable.rotation.y=spin;
   // Restore the neutral solver frame for every sample, then mirror the fully
   // posed hierarchy (rider and board) across the board for display: a goofy
   // surfer's right foot leads, the nose pointing the other way.
   if(displayRoot){
    displayRoot.scale.x=1;
-   pose?.sample(motion?time:0,SURFERS.findIndex(s=>s.id===id),motion?lockAge/.55:0);
+   pose?.sample(time,SURFERS.findIndex(s=>s.id===id),motion?lockAge/.55:0);
    kit?.cloth.update(motion?dt:0);
    displayRoot.scale.x=selectionStanceSign(surferProfile(id).stance);
   }

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {limbFrame,solveHinge} from './humanoid-popup';
-import {selectFootAnchor,selectIdle} from './player-select-pose';
+import {breathingPose,selectFootAnchor,selectIdle} from './player-select-pose';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1),X=V(1);
 /** Kelly's ready stance on the selection board, as the roster's
@@ -37,17 +37,18 @@ export function createKellySelectPose(model:T.Group){
   model.updateWorldMatrix(true,true);reachError=0;
   // A brief, readable salute on confirmation, then cut to the VS intro.
   const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=1-.8*salute;
-  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still,breath=roll;
+  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still,breath=idle.breath;
   const pelvis=get('pelvis').bone;
   // Hips between the feet, sunk into the stance and a touch back over the
   // heels, pumping down and rocking into each foot as it loads.
   pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.17-dip*.055-depth*.12+salute*.03,-.035-dip*.015-depth*.04))));
   orient('pelvis',.03+dip*.05,.08+shift*.06,-shift*.06);
   orient('spine_01',.05+dip*.04,.05+shift*.03,-shift*.03);
-  orient('spine_02',.07+dip*.04,.07-shift*.01,shift*.01+roll*.015);
-  // The chest counters the hips and rolls with the pump.
-  orient('spine_03',.06+dip*.05+depth*.12,.10-shift*.06,roll*.035);
-  orient('neck_01',-.02-dip*.03,.12-shift*.03,-roll*.02);
+  orient('spine_02',.07+dip*.04-breath*.045,.07-shift*.01,shift*.01+roll*.015);
+  // The chest counters the hips and rolls with the pump, and opens on each breath.
+  orient('spine_03',.06+dip*.05+depth*.12-breath*.065,.10-shift*.06,roll*.035);
+  orient('neck_01',-.02-dip*.03+breath*.1,.12-shift*.03,-roll*.02);
+  breathingPose(breath,n=>rests.get(n),worldQ);
   // Looking down the line, toward the nose, the head a beat behind the body.
   orient('Head',.08+(lagDip-dip)*.08-salute*.12,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
   for(const [i,side] of ['l','r'].entries()){

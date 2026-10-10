@@ -22,15 +22,34 @@ export function selectFootAnchor(front:boolean,restAnkle:T.Vector3){
  * the hips dropping into each foot as it loads; the chest counters the hips;
  * the arms and head trail the body (lag), so the whole figure flows rather
  * than bobbing as one block. */
-export function selectIdle(time:number,variant=0){
+let idleEnergy=1;
+/** How much the select idle moves: 1 the full bounce, 0 (the screen's MOTION OFF) standing still but still
+ * breathing, so a fighter never freezes into a statue. */
+export function setSelectIdleEnergy(energy:number){idleEnergy=Math.max(0,Math.min(1,energy));}
+export function selectIdle(time:number,variant=0,energy=idleEnergy){
  const period=1.15+(variant%4)*.05,beat=time*Math.PI*2/period+variant*1.7;
+ // Breathing, as a fighter does between rounds (user, Oct 2026: "breath and move like they do on mortal kombat player
+ // select"): in quick, out slow, every ~3.4-3.9 s.
+ const breathPeriod=3.4+(variant%3)*.25,inhale=time*Math.PI*2/breathPeriod+variant*2.3;
  return {
   beat,
-  dip:.5-.5*Math.cos(beat),lagDip:.5-.5*Math.cos(beat-.9),
-  shift:Math.sin(beat*.5),lagShift:Math.sin(beat*.5-.7),
+  dip:energy*(.5-.5*Math.cos(beat)),lagDip:energy*(.5-.5*Math.cos(beat-.9)),
+  shift:energy*Math.sin(beat*.5),lagShift:energy*Math.sin(beat*.5-.7),
   /** Shoulders rolling through each pump. */
-  roll:Math.sin(beat+.8),
+  roll:energy*Math.sin(beat+.8),
+  /** 0 breathed out, 1 a full breath in. */
+  breath:(.6+.4*energy)*(.5-.5*Math.cos(inhale+.35*Math.sin(inhale))),
  };
+}
+/** The breath in the chest and shoulders: the upper spine opens and lifts, the neck counters it so the head stays
+ * level, and both clavicles heave (raised about the chest's forward axis, each toward its own shoulder). */
+export function breathingPose(breath:number,get:(n:string)=>{bone:T.Bone;p:T.Vector3}|undefined,worldQ:(n:string,q:T.Quaternion)=>void){
+ const forward=V(0,0,1);
+ for(const side of ['l','r']){
+  const c=get(`clavicle_${side}`),arm=get(`upperarm_${side}`);if(!c||!arm)continue;
+  const out=Math.sign(arm.p.x-c.p.x)||1;
+  worldQ(`clavicle_${side}`,new T.Quaternion().setFromAxisAngle(forward,out*breath*.15).multiply(c.bone.getWorldQuaternion(new T.Quaternion())));
+ }
 }
 /** A surfer's ready stance on his board, facing the camera: feet across the
  * board at the game's stations, knees bent forward over the toes and hips a
@@ -68,17 +87,18 @@ export function createSelectPose(model:T.Group){
   for(const r of rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
   model.updateWorldMatrix(true,true);reachError=0;
   const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=1-.8*salute;
-  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still;
+  const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still,breath=idle.breath;
   const pelvis=get('pelvis').bone;
   // Hips between the feet, sunk into the stance and a touch back over the
   // heels, pumping down and rocking into each foot as it loads.
   pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.18-dip*.055+salute*.03,-.035-dip*.015))));
   orient('pelvis',.03+dip*.05,.08+shift*.06,-shift*.06);
   orient('spine_01',.05+dip*.04,.05+shift*.03,-shift*.03);
-  orient('spine_02',.07+dip*.04,.07-shift*.01,shift*.01+roll*.015);
-  // The chest counters the hips and rolls with the pump.
-  orient('spine_03',.06+dip*.05,.10-shift*.06,roll*.035);
-  orient('neck_01',-.02-dip*.03,.12-shift*.03,-roll*.02);
+  orient('spine_02',.07+dip*.04-breath*.045,.07-shift*.01,shift*.01+roll*.015);
+  // The chest counters the hips and rolls with the pump, and opens on each breath.
+  orient('spine_03',.06+dip*.05-breath*.065,.10-shift*.06,roll*.035);
+  orient('neck_01',-.02-dip*.03+breath*.1,.12-shift*.03,-roll*.02);
+  breathingPose(breath,n=>rests.get(n),worldQ);
   // Looking down the line, toward the nose, the head a beat behind the body.
   orient('Head',.08+(lagDip-dip)*.08-salute*.12,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
   for(const [i,side] of ['l','r'].entries()){
