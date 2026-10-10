@@ -25,7 +25,7 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
  // Caustic light: a high, slightly warm sun from ahead-left (out of frame).
  const sunDir=new T.Vector3(-.3,.86,-.42).normalize();
  const absorb=new T.Vector3(.2,.065,.04);
- const fog=new T.Color(.05,.095,.4);
+ const fog=new T.Color(.05,.08,.26);
  const fogDensity=.062;
  scene.fog=new T.FogExp2(fog.getHex(),fogDensity);
  (scene.fog as T.FogExp2).color.copy(fog);scene.background=fog.clone();
@@ -47,13 +47,13 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
    p.setY(i,.07*Math.sin(x*.23+z*.11)+.05*Math.sin(z*.31-x*.07+1.3));
    uv.setXY(i,x*SAND_SCALE,z*SAND_SCALE);}
   floorGeo.computeVertexNormals();}
- const floorTint=new T.Color(.56,.68,.72);
+ const floorTint=new T.Color(.38,.46,.42);
  const floor=new T.Mesh(floorGeo,withCaustics(new T.MeshStandardMaterial({map:sand,color:floorTint,roughness:.95}),cu));
  floor.position.y=-D;scene.add(floor);
 
- const sunColor=new T.Color(1,.74,.76),sunI=3.5;
+ const sunColor=new T.Color(1,.55,.68),sunI=5;
  const sun=new T.DirectionalLight(sunColor,sunI);sun.position.copy(sunDir).multiplyScalar(30);scene.add(sun);
- const hemi=new T.HemisphereLight(new T.Color(.3,.45,.9),new T.Color(.1,.15,.3),.22);scene.add(hemi);
+ const hemi=new T.HemisphereLight(new T.Color(.04,.6,.46),new T.Color(.1,.2,.25),.8);scene.add(hemi);
 
  // Underside of the surface: total internal reflection of the floor and the haze.
  const under=new T.ShaderMaterial({
@@ -61,7 +61,7 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
    uCaus:{value:caustics.texture},uCausTile:{value:caustics.tile},uCausOrigin:{value:caustics.origin},uSunRefr:{value:caustics.sunRefracted},uDepth:{value:D},
    uSand:{value:sand},uSandScale:{value:SAND_SCALE},uFloorTint:{value:floorTint},
    uAbsorb:{value:absorb},uFog:{value:fog},uFogD:{value:fogDensity},
-   uSun:{value:sunColor.clone().multiplyScalar(1.05*sunI*sunDir.y/Math.PI)},uAmb:{value:new T.Color(.19,.33,.8).multiplyScalar(.12)},
+   uSun:{value:sunColor.clone().multiplyScalar(1.5*sunI*sunDir.y/Math.PI)},uAmb:{value:new T.Color(.19,.38,.8).multiplyScalar(.22)},
    uSky:{value:new T.Color(.25,.3,.9)}},
   side:T.BackSide,
   vertexShader:/* glsl */`varying vec3 vWorld;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
@@ -105,10 +105,10 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
   uniforms:{...spectrumUniforms(skin,ctx.time),
    uCamWorld:{value:new T.Matrix4()},uProjInv:{value:new T.Matrix4()},uEye:{value:new T.Vector3()},
    uWl:{value:.18},uBand:{value:.04},uDome:{value:DOME},uEyeH:{value:.035},
-   uZenith:{value:new T.Color(.018,.02,.04)},uMid:{value:new T.Color(.028,.034,.07)},uHorizon:{value:new T.Color(.05,.065,.13)},
-   uWarm:{value:new T.Color(1.6,.56,.42)},uWarmH:{value:.085},
-   uGlowDir:{value:new T.Vector3(.25,.02,-1).normalize()},uGlow:{value:new T.Color(20,7,5)},
-   uWater:{value:new T.Color(.012,.04,.035)},uLine:{value:new T.Color(.008,.03,.2)},uLip:{value:new T.Color(.14,.12,.2)},uRight:{value:new T.Vector3(1,0,0)}},
+   uZenith:{value:new T.Color(.03,.028,.028)},uMid:{value:new T.Color(.036,.036,.048)},uHorizon:{value:new T.Color(.05,.065,.13)},
+   uWarm:{value:new T.Color(.8,.5,.55)},uWarmH:{value:.085},
+   uGlowDir:{value:new T.Vector3(.25,.02,-1).normalize()},uGlow:{value:new T.Color(12,7,7)},
+   uWater:{value:new T.Color(.04,.052,.07)},uLine:{value:new T.Color(.008,.03,.2)},uLip:{value:new T.Color(.08,.08,.1)},uRight:{value:new T.Vector3(1,0,0)}},
   depthTest:false,depthWrite:false,transparent:true,
   vertexShader:/* glsl */`varying vec2 vNdc;void main(){vNdc=position.xy;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:/* glsl */`
@@ -152,7 +152,9 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
      vec3 n=normalize(vec3(-hg.y,1.,-hg.z));
      vec3 r=reflect(a,n);r.y=abs(r.y);
      float ct=clamp(dot(-a,n),0.,1.);
-     float F=.02+.98*pow(1.-ct,5.);
+     // Seen through the dome port the far surface reads as grey-blue water with the
+     // dusky pink sky only in streaks: the sky reflection is held well below a full mirror.
+     float F=(.02+.98*pow(1.-ct,5.))*.6;
      col=mix(uWater,sky(r,true),F);
      // A few facets flash warm (cells big enough not to shimmer).
      float gs=.12;vec2 cell=floor(w/gs);vec3 r3=hash3(cell);
@@ -169,8 +171,8 @@ export async function splitView(ctx:BuildContext):Promise<LoopScene>{
 
  const pitch=2.1*Math.PI/180;
  return {duration,fps,scene,camera,caustics:[caustics],
-  post:{exposure:1.05,bloom:.07,stars:.55,starThreshold:3.5,starLength:.35,halation:.5,halationTint:new T.Color(1,.35,.3),halationThreshold:.7,softFocus:.3,
-   saturation:1.18,contrast:1.06,split:.06,shadowTint:new T.Color(.2,.3,1),highlightTint:new T.Color(1,.7,.65),vignette:.3,aberration:.0022},
+  post:{exposure:1.1,bloom:.05,stars:.55,starThreshold:3.5,starLength:.35,halation:.5,halationTint:new T.Color(1,.35,.3),halationThreshold:.7,softFocus:.18,
+   saturation:1.22,contrast:1.06,split:.08,shadowTint:new T.Color(.3,.44,.66),highlightTint:new T.Color(1,.55,.8),lift:new T.Color(.012,.012,.014),bottomTint:new T.Color(.88,.98,1.06),vignette:.3,aberration:.0022},
   update(t){
    const h=.15+.035*loopSin(t,duration,1,.3)+.008*loopSin(t,duration,3,1.1);
    const x=.4*loopSin(t,duration,1,1.2),z=-.6*loopSin(t,duration,1,2.4);
