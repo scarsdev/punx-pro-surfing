@@ -1,9 +1,11 @@
 import './super-wedge-hud.css';
-/** The Super Wedge's banners (super-wedge.ts): a Mario Kart-style shout as the speed pad is ridden over, and as
- * the flight lands past the Rock. */
+/** Waimea's finale banners: the shorey (waimea-shorey.ts), and the Super Wedge's (super-wedge.ts, switched off):
+ * a Mario Kart-style shout as the speed pad is ridden over, and as the flight lands past the Rock. */
 const BANNERS={
  pad:{title:'SUPER WEDGE!',detail:'Hit the lip · launch past the Rock'},
  landed:{title:'PAST THE ROCK!',detail:'Super Wedge landed'},
+ // Waimea's shorey (waimea-shorey.ts): out of the shorebreak's barrel before it closed out.
+ shorey:{title:'WAIMEA SHOREY!',detail:'Out before it closed out · +25,000'},
 } as const;
 export function createSuperWedgeHud(parent:HTMLElement=document.body){
  const root=document.createElement('div');root.id='super-wedge-banner';root.hidden=true;root.setAttribute('aria-live','polite');

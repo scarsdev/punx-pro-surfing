@@ -1,5 +1,5 @@
 import {MAP_ANNOUNCEMENT_EVENTS,MAP_ARRIVAL_AUDIO} from './map-announcement-events';
-import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL} from './section-call-events';
+import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL} from './section-call-events';
 import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {MusicMix} from './music-mix';
 import {audioTiming,playTimedMedia,validAudioOffset} from './audio-timing';
@@ -37,7 +37,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...SCORE_VOICE_EVENTS,
  ...MAP_ANNOUNCEMENT_EVENTS,
  ...SECTION_CALL_EVENTS,
- SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,
+ SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL,
  {id:'ui:wave-height-confirm',name:'Wave Height Selection Confirmed',category:'Menus & buttons',note:'When you confirm your chosen wave height with mouse, keyboard or controller.'},
  {id:'ui:wave-height-up',name:'Wave Height Up',category:'Menus & buttons',note:'When the Free Surf wave height increases. Mouse, keyboard and controller; silent at the upper limit.'},
  {id:'ui:wave-height-down',name:'Wave Height Down',category:'Menus & buttons',note:'When the Free Surf wave height decreases. Mouse, keyboard and controller; silent at the lower limit.'},

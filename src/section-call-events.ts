@@ -36,6 +36,9 @@ export const SUPER_WEDGE_CALL:AudioEvent={id:'section-call:super-wedge',name:'Su
 /** And as that flight splashes down clean past the Rock. */
 export const SUPER_WEDGE_LANDED_CALL:AudioEvent={id:'section-call:super-wedge-landed',name:'Super Wedge · landed past the Rock',category:SECTION_CALL_CATEGORY,
  note:'The commentator reacts as a Super Wedge flight splashes down clean past Waimea Rock and the "PAST THE ROCK!" banner shows. Record a short, hyped call. Silent until assigned.'};
+/** Waimea's shorey (waimea-shorey.ts): the surfer made it out of the shorebreak's draining barrel before it closed out. */
+export const WAIMEA_SHOREY_CALL:AudioEvent={id:'section-call:waimea-shorey',name:'Waimea shorey · made it out',category:SECTION_CALL_CATEGORY,
+ note:'The commentator reacts as the surfer comes out of Waimea\'s draining shorebreak barrel before it closes out on the sand, and the "WAIMEA SHOREY!" bonus banner shows. Record a short, hyped call. Silent until assigned.'};
 export const SECTION_CALL_EVENTS:AudioEvent[]=(Object.keys(SECTION_CALLS) as SectionCall[]).map(kind=>({
  id:sectionCallEvent(kind),name:`${SECTION_CALLS[kind].name} · call`,category:SECTION_CALL_CATEGORY,
  note:`The commentator names ${SECTION_CALLS[kind].what} forming ahead: once, about 3 s before the surfer reaches it, so they can set their line. Record a short call. Silent until assigned.`,

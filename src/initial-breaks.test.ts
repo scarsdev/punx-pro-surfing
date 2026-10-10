@@ -42,8 +42,8 @@ test('wave identity changes skill rhythm, not just the name',()=>{
  assert.ok(get('skeleton-bay',.7).pace>get('lowers',.7).pace*1.4);
  // G-Land (user, Oct 2026): freight-train barrels and super-slow stalls in turn (break-pacing.ts), not an outside wall then Speedies.
  const gStall=Math.min(...Array.from({length:30},(_,i)=>get('g-land',.11+i*.002).pace));assert.ok(get('g-land',.05).hollow>.95&&get('g-land',.05).pace>gStall*2.2);
- // Pipeline's deep barrel; Waimea's whitewater stretch after its giant barrel (break-pacing.ts).
- assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.2).hollow>.95&&get('waimea',.5).hollow<.3);
+ // Pipeline's deep barrel; Waimea's whitewater stretch after its giant barrel, then its draining shorebreak barrel (break-pacing.ts).
+ assert.ok(get('pipeline',.4).hollow>.95&&get('waimea',.2).hollow>.95&&get('waimea',.43).hollow<.3&&get('waimea',.6).hollow>.95);
  assert.ok(get('sunset',.75).hollow>get('sunset',.25).hollow*2);
  assert.ok(get('macaronis',.16).hollow>.9&&get('macaronis',.4).hollow<.4);
  assert.ok(breakOpportunities(createBreakProfile('duranbah')).filter(c=>c.kind==='air').length===2);

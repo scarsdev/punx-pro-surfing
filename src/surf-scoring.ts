@@ -249,6 +249,8 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   },
   get flowWindow(){return flowMode()?flowWindow:null;},
   get flowFactor(){return telemetry.flow;},get flowSeconds(){return telemetry.seconds;},get combo(){return combo;},get comboBonus(){return comboBonus;},
+  /** A bonus for the whole wave (Waimea's shorey, waimea-shorey.ts): straight onto the ride's total. */
+  awardWaveBonus(points:number){if(points>0&&Number.isFinite(points))total+=Math.round(points);return total;},
   awardMermaidKiss(moveId:number){const move=recent.find(m=>m.id===moveId);if(!move||!qualifiesForMermaidKiss(move))return null;if(flowMode())return null;move.mermaidBonus=MERMAID_KISS_POINTS;total+=MERMAID_KISS_POINTS;byKind[move.kind]+=MERMAID_KISS_POINTS;return move;},
   get awaitingRideOut(){return !!(air?.superAir||air?.trick);},get total(){return total;},get count(){return count;},get active(){if(active!==activeSource){activeSource=active;activeResult=active?scored(active):null;}return activeResult;},get last(){return last;},get arcMeter(){return arcMeter;},get balanceMeter(){return balanceMeter;},get recent(){return recent as readonly TrickScore[];},get completed(){return completed as readonly TrickScore[];},get byKind(){return byKind as Readonly<typeof byKind>;},
   step(m:SurfMotion,dt:number,bonus=1,input?:SurfScoringInput):TrickScore[]{

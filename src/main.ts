@@ -151,6 +151,7 @@ import {isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
 import {superAirAirtimeScale} from './surf-super-air';
 import {superWedgePad,superWedgeLanding,SUPER_WEDGE} from './super-wedge';
 import {createSuperWedgeHud} from './super-wedge-hud';
+import {SHOREY,newShorey,shoreyStartX,shoreyVerdict,stepShorey,type ShoreyState} from './waimea-shorey';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirApproachCue,superAirOpportunity} from './surf-super-air-approach';
 import {createSectionCaller} from './section-callouts';
@@ -616,7 +617,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad:superWedgePadUniform,superWedgeFx,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
@@ -1813,6 +1814,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
 let devSuperWedge:'wait'|'climb'|undefined;
+// Waimea's shorey this ride (waimea-shorey.ts): reset with each new ride.
+const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
@@ -3023,6 +3026,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
    const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
    v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
  }
+ // Waimea's shorebreak draining over the sand (break-pacing.ts): sand churned up its face from where it starts.
+ {const sx=shoreyStartX(settings.secret?undefined:settings.profile);shoreSand.value.set(Number.isFinite(sx)?sx:0,30,Number.isFinite(sx)?1:0,0);}
  {// Waimea's Super Wedge speed pad on the face (super-wedge.ts), until ridden over.
   const pad=superWedgePad(settings),hit=surfMotion&&isDynamic(surfMotion)?surfMotion.superWedge:undefined;
   if(pad)superWedgePadUniform.value.set(pad.x0,pad.x1,pad.u0,pad.u1);
@@ -3370,14 +3375,25 @@ function frame(now:number){
    const wedgeFlight=isDynamic(surfMotion)&&!!surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded',wedgeLanded=wedgeFlight&&isDynamic(surfMotion)&&!!surfMotion.superWedge?.landed;
    if(wedgeLanded){superWedgeHud.show('landed');actionAudio.superWedgeLanded();}
    if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();}
-   let closeout=settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+   // Waimea's shorey (waimea-shorey.ts), judged as its shorebreak closes out: out of the draining barrel by then,
+   // having ridden it, the bonus and the wave is over clean (no slam up the sand); still inside, swallowed.
+   let shoreyMade=false;
+   if(isDynamic(surfMotion)&&settings.profile&&!settings.secret&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')){
+    if(shorey.motion!==surfMotion){shorey.motion=surfMotion;shorey.state=newShorey();}
+    stepShorey(shorey.state,settings.profile,surfMotion.x,surfMotion.barrel.inside);
+    const verdict=shorey.state.judged?'riding':shoreyVerdict(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),shorey.state.tubed,surfMotion.barrel.inside);
+    if(verdict!=='riding')shorey.state.judged=true;
+    if(verdict==='made-it'){surfScoring.awardWaveBonus(SHOREY.bonus);superWedgeHud.show('shorey');actionAudio.waimeaShorey();shoreyMade=true;}
+    else if(verdict==='swallowed'){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
+   }
+   let closeout=!shoreyMade&&settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
    if(closeout==='swallowed'&&isDynamic(surfMotion)){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    // The shorebreak dumping by the beach slams the rider and throws them up the sand,
    // rather than letting them ride the whitewater in across it.
    if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   const waveEnded=shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){

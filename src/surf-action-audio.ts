@@ -4,7 +4,7 @@ import type {AerialState} from './surf-aerial';
 import type {TrickScore} from './surf-scoring';
 import {createPraiseShuffle} from './surf-feedback-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
-import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL} from './section-call-events';
+import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL} from './section-call-events';
 
 export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
 
@@ -210,6 +210,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   superWedge(){if(!disposed)playAssigned('section',SUPER_WEDGE_CALL.id);},
   /** The Super Wedge flight splashed down clean past the Rock. */
   superWedgeLanded(){if(!disposed)playAssigned('section',SUPER_WEDGE_LANDED_CALL.id);},
+  /** Waimea's shorey made (waimea-shorey.ts). */
+  waimeaShorey(){if(!disposed)playAssigned('section',WAIMEA_SHOREY_CALL.id);},
   orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){

@@ -13,7 +13,9 @@ import type {WaveSettings} from './wave';
  * sand (its shorebreak dump) behind you. Arcade tuning, not surf physics. Once per wave.
  */
 export const SUPER_WEDGE={
- breaks:['waimea'] as readonly BreakId[],
+ // Switched off for now (user, Oct 10 2026: "waimea mario kart speed pad isnt working lets remove that for now");
+ // Waimea's finale is its draining shorebreak barrel (break-pacing.ts). ['waimea'] brings it back.
+ breaks:[] as readonly BreakId[],
  /** The pad: metres before the launch ramp (from, to), and the face band (u) it covers, the upper face a rider
   * trims along before hitting the lip. */
  before:[36,8] as const,band:[.16,.25] as const,

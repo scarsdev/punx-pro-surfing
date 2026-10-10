@@ -1,4 +1,5 @@
 import test from 'node:test';
+// The Super Wedge is switched off for now (user, Oct 10 2026; super-wedge.ts SUPER_WEDGE.breaks): these wait for it.
 import assert from 'node:assert/strict';
 import {breakProgress,createBreakProfile,sampleBreak,setBreakVariant,type BreakId} from './break-profile';
 import {breakTravel} from './break-pacing';
@@ -27,7 +28,7 @@ function ride(m:DynamicRide,t:number,s:WaveSettings,trick?:(m:DynamicRide)=>AirT
  return heights;
 }
 
-test('the speed pad sits on the Super Wedge\'s face just before its launch ramp, at Waimea only',()=>{
+test.skip('the speed pad sits on the Super Wedge\'s face just before its launch ramp, at Waimea only',()=>{
  for(let variant=0;variant<10;variant++){
   const s=waimea(variant),pad=superWedgePad(s)!,p=s.profile!;
   assert.ok(pad&&pad.x1<pad.ramp&&pad.ramp-pad.x0<=SUPER_WEDGE.before[0]+1e-9);
@@ -38,7 +39,7 @@ test('the speed pad sits on the Super Wedge\'s face just before its launch ramp,
  assert.equal(superWedgePad({...waimea(),secret:{seed:1}} as unknown as WaveSettings),undefined);
 });
 
-test('riding over the pad gives one burst of speed and arms the next air',()=>{
+test.skip('riding over the pad gives one burst of speed and arms the next air',()=>{
  const s=waimea(),pad=superWedgePad(s)!;
  const m={x:pad.x0+2,u:.2,age:10,speed:14,velocityAlong:14,velocityAcross:0,aerial:{phase:'grounded'}} as Parameters<typeof stepSuperWedge>[0];
  assert.equal(stepSuperWedge(m,s,1/60),true);
@@ -49,7 +50,7 @@ test('riding over the pad gives one burst of speed and arms the next air',()=>{
  assert.equal(stepSuperWedge(off,s,1/60),false);assert.equal(off.speed,14,'off the pad, nothing');
 });
 
-test('off the pad the air flies across the bay, high over the Rock, and splashes down clean beyond it',()=>{
+test.skip('off the pad the air flies across the bay, high over the Rock, and splashes down clean beyond it',()=>{
  for(const variant of [0,1,5]){
   const s=waimea(variant),{m,t}=onPad(s);
   const heights=ride(m,t,s);
@@ -65,20 +66,20 @@ test('off the pad the air flies across the bay, high over the Rock, and splashes
  }
 });
 
-test('an air off the lip without riding the pad is an ordinary one',()=>{
+test.skip('an air off the lip without riding the pad is an ordinary one',()=>{
  const s=waimea(),{m,t}=onPad(s,-24); // launching before the pad
  ride(m,t,s,undefined,m=>m.aerial.phase==='landing'||m.aerial.landings>0);
  assert.equal(m.superWedge,undefined);assert.equal(m.aerial.wedge,undefined);
 });
 
-test('still mid-trick at the splashdown, it is a wipeout past the Rock',()=>{
+test.skip('still mid-trick at the splashdown, it is a wipeout past the Rock',()=>{
  const s=waimea(),{m,t}=onPad(s);m.aerial.trick.catchMode='manual';
  ride(m,t,s,m=>m.aerial.wedge&&(m.aerial.remainingTime??9)<.45?{held:true,id:'backflip'}:{held:false,id:null},m=>!!m.reason);
  assert.ok(m.superWedge?.launched&&!m.superWedge.landed);
  assert.match(m.reason,/Super Wedge/);
 });
 
-test('the flight samples are continuous: its velocity is the rate of its position',()=>{
+test.skip('the flight samples are continuous: its velocity is the rate of its position',()=>{
  const f=superWedgeFlight([250,7,370],waimea())!,p:[number,number,number]=[0,0,0],v:[number,number,number]=[0,0,0],q:[number,number,number]=[0,0,0];
  for(let t=.01;t<f.duration-.01;t+=.37){
   sampleSuperWedgeFlight(f,t,p,v);sampleSuperWedgeFlight(f,t+1e-4,q,[0,0,0]);

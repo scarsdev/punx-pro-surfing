@@ -161,6 +161,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // Waimea's Super Wedge speed pad (super-wedge.ts): its box (wave-local x from, to; u from, to), and (shown 0-1,
  // seconds since it was ridden over or -1). Off unless the game sets it.
  const superWedgePad={value:new THREE.Vector4()},superWedgeFx={value:new THREE.Vector2(0,-1)};
+ // A shorebreak draining over sand (Waimea's, break-pacing.ts): from wave-local x .x on (ramping in over .y m), how much (.z).
+ const shoreSand={value:new THREE.Vector4(0,30,0,0)};
  const barrelBounds={value:new THREE.Vector3(...barrelOpticsBounds(defaults))};
  // 1 while the camera rides inside the tube: the curl's back faces are never
  // seen from in there, but past the lip fold they drew a straight-edged slab.
@@ -182,11 +184,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.surfaceWind=surfaceWind;
   shader.uniforms.lipState=lipState;shader.uniforms.lineShoals=lineShoals;shader.uniforms.lineShoalCount=lineShoalCount;
   shader.uniforms.raceSection=raceSections;
-  shader.uniforms.superWedgePad=superWedgePad;shader.uniforms.superWedgeFx=superWedgeFx;
+  shader.uniforms.superWedgePad=superWedgePad;shader.uniforms.superWedgeFx=superWedgeFx;shader.uniforms.shoreSand=shoreSand;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -475,6 +477,39 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      }
     }
    }
+   // A shorebreak draining over the sand (shoreSand: Waimea's): the bottom is right under it, so where it stands up
+   // by the curl and throws, the face drags sand up off the bottom (golden-khaki swirls racing up it, thinning toward the
+   // lip, aerated streaks through them), and the churned water behind the curl clouds with it. The gentle
+   // shoulder ahead and the open water stay clear.
+   if(shoreSand.z>.001){
+    float shoreX=waterWorld.x*reefShape.z,shoreN=fbm(vec2(shoreX*.04,waterWorld.z*.05)+vec2(1.3,waveTime*.02));
+    float shoreZone=smoothstep(shoreSand.x-shoreSand.y,shoreSand.x,shoreX+10.*shoreN)*shoreSand.z;
+    if(shoreZone>.001){
+     float shoreLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*weatherSun);
+     // (Near the curl, where it is standing up and draining: the long shoulder ahead stays clear.)
+     float onWaveS=step(.5,vFlow.z),nearCurl=1.-smoothstep(30.,75.,abs(vFlow.x-lipState.x));
+     float shoreFace=onWaveS*smoothstep(.09,.13,vFlow.y)*(1.-smoothstep(.24,.29,vFlow.y))*nearCurl;
+     if(shoreFace>.001){
+      vec2 shoreQ=vec2(shoreX*.45,vFlow.y*32.)+vec2(waveTime*.22,-waveTime*.55);
+      float shoreSwirl=fbm(shoreQ+vec2(fbm(shoreQ*.7+2.3),fbm(shoreQ*.7-4.1))*1.7);
+      // Heaviest low on the face where it sucks off the bottom, thinning toward the lip.
+      float shoreLoad=shoreFace*shoreZone*smoothstep(.15,.55,shoreSwirl+.4*(1.-smoothstep(.12,.22,vFlow.y)));
+      vec3 shoreKhaki=mix(vec3(.2,.15,.06),vec3(.42,.32,.14),shoreSwirl)*shoreLit; // Waimea's coarse golden sand
+      vec3 shoreSandy=mix(mix(shoreKhaki,opticalWater,.3),opticalWater,fresnel*.5);
+      opticalWater=mix(opticalWater,shoreSandy,shoreLoad*.88);
+      vec2 shoreFq=vec2(shoreX*.7,vFlow.y*44.)+vec2(waveTime*.3,-waveTime*.7)+shoreSwirl*1.3;
+      float shoreFoam=smoothstep(.56,.8,fbm(shoreFq))*(.55+.45*noise(vec2(shoreX*2.7,vFlow.y*150.)-waveTime*1.1));
+      opticalWater=mix(opticalWater,vec3(.76,.74,.68)*(.62+.38*max(dot(worldNormal,skySun),0.)*weatherSun),shoreFoam*shoreFace*shoreZone*.55);
+     }
+     // Behind the curl, in the churned whitewater water: drifting sand clouds between the foam.
+     float shoreChurn=smoothstep(.12,.5,vFoam)*shoreZone;
+     if(shoreChurn>.001){
+      float shoreCloud=smoothstep(.3,.62,fbm(vec2(shoreX,waterWorld.z)*.08+vec2(waveTime*.035,-waveTime*.02)+shoreN))*shoreChurn;
+      vec3 shoreMurk=mix(vec3(.22,.2,.12),vec3(.42,.37,.23),fbm(vec2(shoreX,waterWorld.z)*.2-waveTime*.05))*shoreLit;
+      opticalWater=mix(opticalWater,mix(shoreMurk,opticalWater,.35+fresnel*.4),shoreCloud*.6);
+     }
+    }
+   }
    if(sunPath.w>0.){
     // Low-sun glitter path (Kelly Slater's Pro Surfer): a wide lobe so the
     // gold streak spreads across the sea and climbs the wave face, broken
@@ -546,5 +581,5 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  };
  material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
  if(experiment&&nagi)nagi.programs.add(material);
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad,superWedgeFx,barrelBounds,tubeView,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
 }
