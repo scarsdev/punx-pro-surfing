@@ -10,6 +10,8 @@ import {createSubmergedType,type SubmergedTypeHandle,type TypeMedia} from './sub
 export const MENU_LOOP_SETS={
  /** The title screen: top-down water, the type under its surface. */
  title:['deep-surface','pool-surface','teahupoo-reef-top'],
+ /** Free Surf's chart lies under top-down water like the title. */
+ freesurf:['deep-surface','pool-surface'],
  home:['arch-steps','grotto-falls','lagoon-falls','lazy-river','rainbow-river','teahupoo-reef'],
  tour:['colonnade','sunset-pool','ruins-path'],
  rankings:['sunset-pool','lazy-river','colonnade'],

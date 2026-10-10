@@ -1,8 +1,7 @@
-/* Live rankings, after the WSL's broadcast graphic: over the live beach, a heavy italic title and white
-   rows of rank, movement, name, country and points; surfers out of the event under way are translucent. */
+
 .game-front.screen-rankings{background:#07152b url('/assets/beach-stage/beach-plate.png') center 47%/cover no-repeat}
 body[data-home-backdrop=loading] .game-front.screen-rankings,body[data-home-backdrop=animated] .game-front.screen-rankings{background:transparent}
-/* Dark washes top and bottom keep the menu bar, back link and footer legible over a bright beach. */
+
 .game-front.screen-rankings::before,.game-front.screen-rankings::after{content:'';position:fixed;left:0;right:0;z-index:0;pointer-events:none}
 .game-front.screen-rankings::before{top:0;height:min(220px,26vh);background:linear-gradient(#061226d9,#06122600)}
 .game-front.screen-rankings::after{bottom:0;height:min(140px,16vh);background:linear-gradient(#06122600,#061226b3)}
@@ -25,6 +24,6 @@ body[data-home-backdrop=loading] .game-front.screen-rankings,body[data-home-back
 .lr-country{display:flex;align-items:center;justify-content:flex-end;gap:.55em;font-size:.72em;letter-spacing:.04em}
 .lr-country img{width:2.4em;height:1.6em;object-fit:cover;box-shadow:0 0 0 1px #0002}
 .lr-points{text-align:right}
-/* Rows sweep in one after another, as the broadcast graphic builds. */
+
 @media(prefers-reduced-motion:no-preference){.lr-list li{animation:lr-row-in .45s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(.25s + var(--i,0)*70ms)}@keyframes lr-row-in{from{opacity:0;transform:translateX(-36px)}}}
 @media(max-width:700px){.lr-list li{grid-template-columns:9% 11% 1fr 22% 20%;padding:0 3% 0 2%}.lr-country img{width:1.9em;height:1.3em}.lr-head{gap:10px}}
