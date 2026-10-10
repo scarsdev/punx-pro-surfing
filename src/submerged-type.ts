@@ -32,6 +32,8 @@ export function typePixelRatio(dpr:number,width:number,height:number,maxPixels=5
  return Math.max(.75,Math.min(want,Math.sqrt(maxPixels/Math.max(1,width*height))));
 }
 export const SUBMERGED_ATTR='submergedType';
+/** The dark edge round surface type. */
+export const TYPE_EDGE='rgba(4,16,32,.62)';
 
 const VS=`#version 300 es
 out vec2 vUv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
@@ -62,8 +64,10 @@ void main(){
  float here=L(scene(vUv,1.));
  vec3 col=bg;
  // Legibility without panels: a soft shade under the type, deeper over bright ground; in water, its shadow below.
- float shade=textureLod(uUi,vUv,4.5).a*.9+textureLod(uUi,vUv,3.).a*.5+textureLod(uDeep,vUv,5.).a*.45;
- col*=1.-(.22+.22*smoothstep(.45,.85,here))*clamp(shade,0.,1.);
+ // (Wider and deeper than it was, up to 70% over bright sky, water and sand: the user found the home menu "just to
+ // hard to see and read" over the bright loops, Oct 2026.)
+ float shade=textureLod(uUi,vUv,5.5).a*1.1+textureLod(uUi,vUv,4.5).a*.9+textureLod(uUi,vUv,3.).a*.5+textureLod(uDeep,vUv,5.).a*.45;
+ col*=1.-(.4+.3*smoothstep(.35,.8,here))*clamp(shade,0.,1.);
  col*=1.-.3*uSub*textureLod(uDeep,vUv+dD*.6+vec2(-4.,7.)*px*uDpr,3.6).a;
  // Title type: refracted, caught by the light, a hair of chromatic fringe.
  float ca=.9*px.x*uDpr*(.4+.6*uSub);
@@ -73,7 +77,7 @@ void main(){
  vec4 u=texture(uUi,vUv+dU);vec3 uc=u.rgb/max(u.a,1e-4)*mix(.96+.12*here,.9+.25*here,uSub);
  col=mix(col,uc,u.a);
  // The scene's halation on the type.
- col+=vec3(1.,.8,.66)*(textureLod(uDeep,vUv+dD,3.).a*.2+textureLod(uUi,vUv,3.).a*.08)*(.6+.8*here);
+ col+=vec3(1.,.8,.66)*(textureLod(uDeep,vUv+dD,3.).a*.2+textureLod(uUi,vUv,3.).a*.02)*(.6+.8*here);
  o=vec4(col,1.);
 }`;
 
@@ -141,9 +145,12 @@ export function createSubmergedType(parent:HTMLElement,options:SubmergedTypeOpti
    if(it.kind==='img'){g.drawImage(it.el as HTMLImageElement,r.left,r.top,r.width,r.height);continue;}
    g.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
    (g as CanvasRenderingContext2D&{letterSpacing:string}).letterSpacing=cs.letterSpacing==='normal'?'0px':cs.letterSpacing;
-   const text=(it.el.textContent??'').trim(),y=r.top+r.height/2;
-   if(cs.textAlign==='right'||cs.textAlign==='end'){g.textAlign='right';g.fillText(text,r.right-(parseFloat(cs.letterSpacing)||0),y);}
-   else{g.textAlign='left';g.fillText(text,r.left+(parseFloat(cs.paddingLeft)||0),y);}
+   const text=(it.el.textContent??'').trim(),y=r.top+r.height/2,right=cs.textAlign==='right'||cs.textAlign==='end';
+   const x=right?r.right-(parseFloat(cs.letterSpacing)||0):r.left+(parseFloat(cs.paddingLeft)||0);g.textAlign=right?'right':'left';
+   // Surface type gets a thin dark edge, like subtitles, so it reads on any ground: bright sky, sand, white water
+   // (user, Oct 2026: the home menu was "just to hard to see and read").
+   if(!it.deep){g.save();g.strokeStyle=TYPE_EDGE;g.lineJoin='round';g.lineWidth=Math.max(2,parseFloat(cs.fontSize)*.2);g.strokeText(text,x,y);g.restore();}
+   g.fillText(text,x,y);
   }
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
   for(const [unit,t,k] of [[2,tex.deep,'deep'],[3,tex.ui,'ui']] as const){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layers[k]);gl.generateMipmap(gl.TEXTURE_2D);}

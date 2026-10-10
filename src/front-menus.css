@@ -56,21 +56,21 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 
 /* A menu: lines of type; the chosen one brightens, hairlines slide in, its note appears. */
 .sm-list{display:flex;flex-direction:column;align-items:center;gap:26px}
-.sm-item{display:flex;flex-direction:column;align-items:center;opacity:.58;transition:opacity .45s ease}
+.sm-item{display:flex;flex-direction:column;align-items:center;opacity:.86;transition:opacity .45s ease}
 .sm-item:disabled{opacity:.24;cursor:default}
 .sm-item:is(:focus,:focus-visible){opacity:1}
 .sm-row{display:flex;align-items:center;gap:16px}
 .sm-row2{display:flex;align-items:center;gap:22px;margin-top:10px}
-.sm-label{font:500 14px var(--sm-ui);letter-spacing:.5em;margin-right:-.5em}
-.sm-jp{font:400 10px var(--sm-ui);letter-spacing:.46em;--gl-color:rgba(244,238,230,.78)}
-.sm-desc{display:none!important;font:400 10px var(--sm-ui);letter-spacing:.3em;--gl-color:rgba(244,238,230,.85)}
+.sm-label{font:600 17px var(--sm-ui);letter-spacing:.42em;margin-right:-.42em}
+.sm-jp{font:500 11px var(--sm-ui);letter-spacing:.42em;--gl-color:rgba(244,238,230,.92)}
+.sm-desc{display:none!important;font:500 11px var(--sm-ui);letter-spacing:.28em;--gl-color:rgba(244,238,230,.95)}
 .sm [data-gl].sm-jp,.sm [data-gl].sm-desc{color:var(--sm-cream-2)}
 /* (The note takes no room until its line is chosen, so the Japanese stays centred.) */
 .sm-item:is(:focus,:focus-visible) .sm-desc{display:inline-block!important;animation:sm-in .45s ease both}
 .sm-mark{width:0;height:1px;background:var(--sm-cream);transition:width .5s cubic-bezier(.2,.7,.2,1)}
 .sm-item:is(:focus,:focus-visible) .sm-mark{width:34px}
 .sm-list.is-compact{gap:15px}
-.sm-list.is-compact .sm-label{font-size:12px}
+.sm-list.is-compact .sm-label{font-size:14px}
 
 /* Screens: one centred column. */
 .sm-screen{min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:13vh 40px 90px;animation:sm-in .9s ease both}
