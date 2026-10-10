@@ -119,7 +119,10 @@ function makePreview(id:FreeSurfPreviewId):ActivePreview{
  const plate=createAtlasAerialPlate(id);plate.setWavesVisible(true);return {kind:'atlas',root:plate.root,update:plate.update,ready:()=>plate.ready,error:()=>plate.loadError,dispose:plate.dispose};
 }
 
-export function mountFreeSurfAtlasPreview(host:HTMLElement,initial:FreeSurfPreviewId):FreeSurfAtlasPreviewHandle{
+/** `fit`: stretch the square plate across the glass (the PVM), or cover a screen, cropping its edges (a
+ * full-screen background, drawn at no more than 1x for weak machines). */
+export function mountFreeSurfAtlasPreview(host:HTMLElement,initial:FreeSurfPreviewId,options:{fit?:'stretch'|'cover'}={}):FreeSurfAtlasPreviewHandle{
+ const cover=options.fit==='cover';
  const viewport=host.querySelector<HTMLElement>('.map-preview-screen')??host;
  const canvas=document.createElement('canvas');canvas.className='map-preview-canvas';canvas.setAttribute('aria-label','Animated aerial atlas preview with swell lines');canvas.dataset.swellLines='on';host.dataset.previewLocation=initial;host.dataset.previewSwell='enabled';host.dataset.previewReady='loading';viewport.append(canvas);
  let renderer:THREE.WebGLRenderer;
@@ -128,7 +131,7 @@ export function mountFreeSurfAtlasPreview(host:HTMLElement,initial:FreeSurfPrevi
  }catch{
   canvas.remove();host.dataset.previewRenderer='fallback';host.dataset.previewReady='fallback';return {setDestination(){},dispose(){delete host.dataset.previewRenderer;delete host.dataset.previewReady;}};
  }
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0x071a2a,1);
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,cover?1:1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0x071a2a,1);
  const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,20);
  let selected=initial,active:ActivePreview|undefined,disposed=false,hidden=document.hidden,elapsed=0,frames=0,raf=0,last=performance.now();
  const isPlayerSelectOpen=()=>Boolean(document.querySelector('dialog.player-select[open]'));
@@ -139,7 +142,8 @@ export function mountFreeSurfAtlasPreview(host:HTMLElement,initial:FreeSurfPrevi
   // receive the same stretch, so no side bars or cropped reef sections remain.
   renderer.setSize(width,height,false);
   camera.position.set(0,3,0);camera.up.set(0,0,-1);camera.lookAt(0,0,0);
-  host.dataset.previewFit='stretch';
+  if(cover){const a=width/height;Object.assign(camera,a>=1?{left:-1,right:1,top:1/a,bottom:-1/a}:{left:-a,right:a,top:1,bottom:-1});camera.updateProjectionMatrix();}
+  host.dataset.previewFit=cover?'cover':'stretch';
  };
 
  const unload=()=>{if(!active)return;scene.remove(active.root);active.dispose();active=undefined;canvas.hidden=true;host.dataset.previewRenderer='paused';host.dataset.previewReady='paused';};

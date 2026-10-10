@@ -15,7 +15,9 @@ import {createMapArrivalAudio} from './map-arrival-audio';
 import {ARCADE_AUDIO,ARCADE_CONFIRM_HANDOFF_KEY} from './arcade-audio';
 import {KANZUKI_BEACH_MUSIC,MAIN_MENU_MUSIC} from './extra-audio';
 import {ATLAS_AERIAL_PLATE_URLS} from './atlas-aerial';
-import {CHART_H,CHART_W,DESTINATION_KANA,chartLandSvg,chartPoint,flightPath,spreadChartPoints} from './free-surf-chart';
+import {DESTINATION_KANA,chartPoint,spreadChartPoints} from './free-surf-chart';
+import {createFreeSurfWorldMap,type FreeSurfWorldMapHandle} from './free-surf-world-map';
+import type {GlobePolygon} from './tour-globe-data';
 import {moveFreeSurfMapSelection} from './free-surf-map-input';
 import {mountFreeSurfAtlasPreview,type FreeSurfAtlasPreviewHandle} from './free-surf-atlas-preview';
 import {mountHomeAnimatedBackdrop,type HomeAnimatedBackdropHandle} from './home-animated-backdrop';
@@ -57,7 +59,7 @@ let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='to
 const minimal=(name:string)=>name==='start'||name==='home'||name==='tour'||name==='rankings'||name==='freesurf';
 // Arrived from a World Tour heat's result: the rankings lead on to the tour hub.
 const afterHeat=query.get('after')==='heat';
-let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',chartLandUrl='',notice='',disposed=false;
+let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',notice='',disposed=false;
 const storage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
 const customMenuCue=createAssignedCues();
 const menuTheme=MAIN_MENU_MUSIC;
@@ -71,13 +73,13 @@ let musicOn=(()=>{try{return localStorage.getItem('breakwater-versus-muted')!=='
 const waveHeightModal=createFreeSurfHeightModal();
 let renderedScreen:string|undefined;
 // Background loops play unless the player paused them on home (remembered).
-let homeMotion=menuMotionEnabled(),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined,mapFlight:Animation|undefined,mapTrail:Animation|undefined;
+let homeMotion=menuMotionEnabled(),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined;
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const freeSurfAerialPlate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-pool-california-satellite-v1.png':id==='snapper'?'/assets/atlas/snapper-aerial-calm-v1.png':ATLAS_AERIAL_PLATE_URLS[id];
-// Free Surf's chart: Pacific-centred over the surf belt, destinations nudged apart where they share a spot.
-const chartPoints=spreadChartPoints(FREE_VENUES.map(id=>chartPoint(STOPS[id].lon,STOPS[id].lat)));
-const chartAt=(id:FreeVenue)=>chartPoints[FREE_VENUES.indexOf(id)];
-const freeSurfMapPoints:readonly [number,number][]=chartPoints;
+// Directions between destinations (the stick and arrows) come from the map centred on the chosen one;
+// this flat chart of them stands in until the map is up.
+const freeSurfMapPoints:readonly [number,number][]=spreadChartPoints(FREE_VENUES.map(id=>chartPoint(STOPS[id].lon,STOPS[id].lat)));
+let freeSurfMap:FreeSurfWorldMapHandle|undefined,worldPolygons:GlobePolygon[]|undefined;
 const homeLink='/?screen=home';
 const hubLink=()=>`/?screen=tour&surferId=${player}&circuit=${circuit}`;
 const rankingsLink=()=>`/?screen=rankings&surferId=${player}&circuit=${circuit}`;
@@ -119,7 +121,7 @@ function syncHomeBackdrop(){
   }else if(homeBackdrop){homeBackdrop.dispose();homeBackdrop=undefined;}
   return;
  }
- const set:MenuLoopSet|undefined=screen==='start'?'title':screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':screen==='freesurf'?'freesurf':undefined;
+ const set:MenuLoopSet|undefined=screen==='start'?'title':screen==='home'?'home':screen==='rankings'?'rankings':screen==='tour'?'tour':undefined;
  if(!set){menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;menuLoopSet=undefined;return;}
  if(set!==menuLoopSet){
   menuLoopSet=set;const id=pickMenuLoop(set);
@@ -155,78 +157,51 @@ function pressStart(){
  try{sessionStorage.setItem(TITLE_SEEN_KEY,'1');}catch{}
  unlock();playConfirm('menu','press-start');go('home');
 }
+/** Latitude and longitude, as a chart writes them: 17°53′S  177°11′E. */
+const destinationCoords=(id:FreeVenue)=>{
+ const dm=(v:number)=>{const a=Math.abs(v),m=Math.round(a*60);return `${Math.floor(m/60)}°${String(m%60).padStart(2,'0')}′`;};
+ const {lat}=STOPS[id],lon=((STOPS[id].lon+540)%360)-180;
+ return `${dm(lat)}${lat<0?'S':'N'}  ${dm(lon)}${lon<0?'W':'E'}`;
+};
 const destinationMeta=(id:FreeVenue)=>`${String(FREE_VENUES.indexOf(id)+1).padStart(2,'0')} / ${FREE_VENUES.length}  ·  ${STOPS[id].country.toUpperCase()}  ·  ${STOPS[id].tag}`;
 function updateMapPreview(id:FreeVenue=selected){
- const stop=STOPS[id],chart=host.querySelector<HTMLElement>('.sm-chart');
- if(!chart)return;
- chart.querySelectorAll<HTMLButtonElement>('.sm-dest').forEach(button=>{const active=button.dataset.stop===id;button.classList.toggle('selected',active);button.setAttribute('aria-pressed',String(active));});
+ const stop=STOPS[id];
+ if(!host.querySelector('.sm-atlas'))return;
  const text=(selector:string,value:string)=>{const el=host.querySelector<HTMLElement>(selector);if(el&&el.textContent!==value)el.textContent=value;};
- text('[data-dest-meta]',destinationMeta(id));text('[data-dest-name]',stop.name.toUpperCase());text('[data-dest-kana]',DESTINATION_KANA[id]??'');text('[data-dest-words]',`“${JUDGES_WORDS[id]}”`);
+ text('[data-dest-meta]',destinationMeta(id));text('[data-dest-coords]',destinationCoords(id));text('[data-dest-name]',stop.name.toUpperCase());text('[data-dest-kana]',DESTINATION_KANA[id]??'');text('[data-dest-words]',`“${JUDGES_WORDS[id]}”`);
  const image=host.querySelector<HTMLImageElement>('[data-map-preview-image]');if(image){image.src=freeSurfAerialPlate(id);image.alt=`${stop.name} aerial view`;}
  freeSurfPreview?.setDestination(id);
 }
-function stopMapFlight(){
- mapFlight?.cancel();mapFlight=undefined;mapTrail?.cancel();mapTrail=undefined;mapFlightCue.stop();mapArrivalCue.stop();
- const plane=host.querySelector<HTMLElement>('.sm-plane');if(plane)plane.dataset.state='idle';
- host.querySelector('.sm-route')?.classList.remove('is-flying');
-}
+function stopMapFlight(){mapFlightCue.stop();mapArrivalCue.stop();}
 function syncMapFlightAudio(){
  const status=mapFlightCue.status,arrival=mapArrivalCue.status;
  Object.assign(document.documentElement.dataset,{mapFlightAudio:status.playing?'playing':status.pending?'pending':'off',mapFlightAudioReady:String(status.ready),mapFlightAudioStarts:String(status.starts),mapFlightAudioDurationMs:String(status.durationMs),mapFlightAudioRemainingMs:String(status.remainingMs),mapFlightAudioRate:status.rate.toFixed(4),mapFlightAudioAsset:status.variantUrl,mapFlightAudioError:status.error,mapArrivalAudio:arrival.playing?'playing':arrival.pending?'pending':'off',mapArrivalAudioDestination:arrival.destination,mapArrivalAudioLastDestination:arrival.lastDestination,mapArrivalAudioStarts:String(arrival.starts),mapArrivalAudioError:arrival.error});
 }
-/** The plane flies an arc across the chart from the last destination to the new one, drawing its dashed
- * trail behind it, above the water the chart lies in (its shadow falls on the chart). A new pick mid-flight
- * redirects it from where it is. It flies whenever the menu backgrounds move (PAUSE BACKGROUND stills it). */
-function animateMapFlight(from:FreeVenue,to:FreeVenue){
- if(from===to)return;
- void mapArrivalCue.prepare(to);
- if(!homeMotion){mapArrivalCue.arrive(to);return;}
- const chart=host.querySelector<HTMLElement>('.sm-chart'),plane=chart?.querySelector<HTMLElement>('.sm-plane'),route=chart?.querySelector<SVGSVGElement>('.sm-route');
- if(!chart||!plane||!route)return;
- const bounds=chart.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
- let start=chartAt(from);
- if(mapFlight?.playState==='running'){const r=plane.getBoundingClientRect();start=[(r.left+r.width/2-bounds.left)/bounds.width*CHART_W,(r.top+r.height/2-bounds.top)/bounds.height*CHART_H];}
- mapFlight?.cancel();mapTrail?.cancel();
- const path=flightPath(start,chartAt(to)),px=path.length/CHART_W*bounds.width;
- const duration=Math.min(3000,Math.max(1440,px*3));
- const frames=path.points.map(p=>({offset:p.t,left:`${p.x/CHART_W*100}%`,top:`${p.y/CHART_H*100}%`,transform:`translate(-50%,-50%) rotate(${p.heading}deg)`,opacity:p.t<.06?p.t/.06:p.t>.9?(1-p.t)/.1:1}));
- const trail=route.querySelector<SVGPathElement>('.sm-trail'),reveal=route.querySelector<SVGPathElement>('.sm-trail-reveal');
- if(trail&&reveal){
-  trail.setAttribute('d',path.d);reveal.setAttribute('d',path.d);
-  const length=reveal.getTotalLength();reveal.style.strokeDasharray=`${length} ${length}`;
-  route.classList.add('is-flying');
-  mapTrail=reveal.animate([{strokeDashoffset:length},{strokeDashoffset:0}],{duration,easing:'cubic-bezier(.3,.05,.3,1)',fill:'forwards'});
- }
- plane.dataset.from=from;plane.dataset.to=to;plane.dataset.state='flying';plane.dataset.durationMs=String(Math.round(duration));
- const startedAt=performance.now();
- const animation=plane.animate(frames,{duration,easing:'cubic-bezier(.3,.05,.3,1)'});
- mapFlight=animation;
- void mapFlightCue.play(duration,startedAt);
- void animation.finished.then(()=>{if(mapFlight===animation){plane.dataset.state='arrived';mapFlight=undefined;mapFlightCue.stop();mapArrivalCue.arrive(to);
-  // The trail lingers a moment, then fades.
-  window.setTimeout(()=>{if(!mapFlight)route.classList.remove('is-flying');},1400);}}).catch(()=>{});
-}
 function selectMapDestination(id:FreeVenue,focus=true){
  if(!FREE_VENUES.includes(id))return;
- const previous=selected;selected=id;updateMapPreview(id);animateMapFlight(previous,id);
- if(focus)host.querySelector<HTMLButtonElement>(`.sm-dest[data-stop="${id}"]`)?.focus({preventScroll:true});
+ if(id===selected)return;
+ selected=id;updateMapPreview(id);void mapArrivalCue.prepare(id);freeSurfMap?.select(id);
+ if(focus)host.querySelector<HTMLButtonElement>('#surf-here')?.focus({preventScroll:true});
 }
 function moveMapSelection(dx:number,dy:number){
- const index=FREE_VENUES.indexOf(selected),next=moveFreeSurfMapSelection(index,{dx,dy},freeSurfMapPoints);
+ freeSurfMap?.wake();
+ const index=FREE_VENUES.indexOf(selected),next=moveFreeSurfMapSelection(index,{dx,dy},freeSurfMap?.navPoints()??freeSurfMapPoints);
  if(next>=0&&next!==index)selectMapDestination(FREE_VENUES[next]);
 }
-const PLANE_PATH='M16 2c1.1 0 1.8 1.2 1.8 2.7v7.6L29 19.4v3l-11.2-3.6v6l3.6 2.8V30L16 28.1 10.6 30v-2.4l3.6-2.8v-6L3 22.4v-3l11.2-7.1V4.7C14.2 3.2 14.9 2 16 2Z';
-/** The chart (under the water), its destinations, the plane and its trail; below, the chosen destination. */
+/** Free Surf: the chosen break's live satellite (swell lines moving, on a CRT) is the page; the world map
+ * lies over its top half on dark glass, zoomed in on it; below, the break and the judges' words. */
 function chart(){
  const stop=STOPS[selected];
- const dests=FREE_VENUES.map(id=>{const [x,y]=chartAt(id),s=STOPS[id];return `<button class="sm-dest${id===selected?' selected':''}" data-stop="${id}" style="left:${(x/CHART_W*100).toFixed(2)}%;top:${(y/CHART_H*100).toFixed(2)}%" aria-label="${esc(s.name)}, ${esc(s.country)}" aria-pressed="${id===selected}"><i class="sm-dest-dot" data-gl-rect></i><i class="sm-tick n" data-gl-rect></i><i class="sm-tick s" data-gl-rect></i><i class="sm-tick e" data-gl-rect></i><i class="sm-tick w" data-gl-rect></i><span class="sm-dest-name" data-gl>${esc(s.name.toUpperCase())}</span></button>`;}).join('');
- return `<div class="sm-chart" role="group" aria-label="Chart of ${FREE_VENUES.length} Free Surf destinations"><img class="sm-chart-land" data-gl-img="deep" alt=""${chartLandUrl?` src="${chartLandUrl}"`:''}><svg class="sm-route" viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" aria-hidden="true"><defs><mask id="sm-trail-mask" maskUnits="userSpaceOnUse" x="-50" y="-50" width="${CHART_W+100}" height="${CHART_H+100}"><path class="sm-trail-reveal"/></mask></defs><path class="sm-trail" mask="url(#sm-trail-mask)"/></svg>${dests}<div class="sm-plane" aria-hidden="true" data-state="idle"><svg viewBox="0 0 32 32"><path d="${PLANE_PATH}"/></svg></div></div>`
-  +`<div class="sm-dest-info" aria-live="polite" aria-atomic="true"><figure class="sm-aerial map-preview" data-selected-stop="${selected}"><div class="map-preview-screen"><img class="map-preview-fallback" data-map-preview-image src="${freeSurfAerialPlate(selected)}" alt="${esc(stop.name)} aerial view"></div><figcaption>AERIAL</figcaption></figure>`
-  +`<div class="sm-dest-copy"><span class="sm-eyebrow" data-gl data-dest-meta>${destinationMeta(selected)}</span><span class="sm-dest-title" data-gl="deep" data-dest-name>${esc(stop.name.toUpperCase())}</span><span class="sm-kana" data-gl="deep" data-dest-kana>${DESTINATION_KANA[selected]??''}</span><span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p><nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}</nav></div></div>`;
+ return `<div class="sm-sat map-preview" data-state="still" data-selected-stop="${selected}"><div class="map-preview-screen"><img class="map-preview-fallback" data-map-preview-image src="${freeSurfAerialPlate(selected)}" alt="${esc(stop.name)} aerial view"></div><i class="sm-crt" aria-hidden="true"></i></div>`
+  +`<div class="sm-atlas" role="group" aria-label="Map of ${FREE_VENUES.length} Free Surf destinations"></div>`
+  +`<div class="sm-map-lower"><div class="sm-dest-copy" aria-live="polite" aria-atomic="true"><span class="sm-coords" data-dest-coords>${destinationCoords(selected)}</span>`
+  +`<span class="sm-eyebrow" data-dest-meta>${destinationMeta(selected)}</span><span class="sm-dest-title" data-dest-name>${esc(stop.name.toUpperCase())}</span><span class="sm-kana" data-dest-kana>${DESTINATION_KANA[selected]??''}</span>`
+  +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p></div>`
+  +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}</nav></div>`;
 }
 function render(){
  stopMapFlight();
- freeSurfPreview?.dispose();freeSurfPreview=undefined;
+ freeSurfPreview?.dispose();freeSurfPreview=undefined;freeSurfMap?.dispose();freeSurfMap=undefined;
  syncTheme();
  syncHomeBackdrop();
  document.title=screen==='start'||screen==='home'?'Wave Warriors — Arcade Surfing':screen==='freesurf'?'Wave Warriors — Free Surf':screen==='rankings'?'Wave Warriors — Live Rankings':'Wave Warriors — World Tour';
@@ -269,7 +244,17 @@ function render(){
  }
  host.innerHTML=content;
  if(screen==='freesurf'){
-  const preview=host.querySelector<HTMLElement>('.sm-aerial');if(preview)freeSurfPreview=mountFreeSurfAtlasPreview(preview,selected);
+  const sat=host.querySelector<HTMLElement>('.sm-sat');
+  if(sat)freeSurfPreview=mountFreeSurfAtlasPreview(sat,selected,{fit:'cover'});
+  // In transit the satellite blurs, and comes back sharp on the new break.
+  const transit=(flying:boolean)=>{if(sat)sat.dataset.state=flying?'flying':'still';};
+  const stage=host.querySelector<HTMLElement>('.sm-atlas');
+  if(stage){
+   freeSurfMap=createFreeSurfWorldMap(stage,{destinations:FREE_VENUES.map(id=>({id,name:STOPS[id].name,lonLat:[STOPS[id].lon,STOPS[id].lat]})),selected,
+    onPick:id=>selectMapDestination(id as FreeVenue),motion:()=>homeMotion,
+    onFlight:(ms,startedAt)=>{transit(true);void mapFlightCue.play(ms,startedAt);},onArrive:id=>{transit(false);mapFlightCue.stop();mapArrivalCue.arrive(id as FreeVenue);}});
+   if(worldPolygons)freeSurfMap.setLand(worldPolygons);
+  }
  }
  syncFrontTrack();
  host.querySelector<HTMLButtonElement>('#home-motion')?.addEventListener('click',()=>{homeMotion=!homeMotion;setMenuMotion(homeMotion);if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();});
@@ -294,13 +279,12 @@ function render(){
   const event=startTourEvent(fresh.career,selected as BreakId,crypto.getRandomValues(new Uint32Array(1))[0]);
   if(!event||!writeCareer(storage,fresh.career)){notice='Could not save this event. Your existing progress has been kept.';render();return;}go('tour');
  });
- host.querySelectorAll<HTMLButtonElement>('.sm-dest').forEach(button=>button.onclick=()=>selectMapDestination(button.dataset.stop as FreeVenue));
  host.querySelector<HTMLElement>(screen==='freesurf'?'#surf-here':screen==='start'?'#press-start':'.sm-list .sm-item:not(:disabled)')?.focus({preventScroll:true});
 }
-function controls(){const selector=minimal(screen)?'.sm-list .sm-item:not(:disabled)':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.sm-top')&&!e.classList.contains('sm-dest'));}
+function controls(){const selector=minimal(screen)?'.sm-list .sm-item:not(:disabled)':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.sm-top')&&!e.classList.contains('sm-atlas-dest'));}
 function navigate(direction:number){const all=controls(),i=all.indexOf(document.activeElement as HTMLElement);all[(i+direction+all.length)%all.length]?.focus({preventScroll:false});}
 function back(){if(screen==='rankings')go('tour');else if(screen==='home')go('start');else if(screen!=='start')go('home');}
-const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('sm-dest')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
+const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('sm-atlas-dest')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
 const unlock=()=>{if(!musicOn||selection.active)return;if(!music.status.playing)void music.unlock();if(screen==='freesurf'){void mapFlightCue.unlock();void mapArrivalCue.unlock();}};
 const visibility=()=>{if(document.hidden)stopMapFlight();};
 document.addEventListener('visibilitychange',visibility);
@@ -309,8 +293,7 @@ function tick(now:number){if(disposed)return;music.update({hidden:document.hidde
 render();frame=requestAnimationFrame(tick);
 void loadWorldPolygons().then(polygons=>{
  if(disposed)return;
- chartLandUrl=URL.createObjectURL(new Blob([chartLandSvg(polygons)],{type:'image/svg+xml'}));
- host.querySelectorAll<HTMLImageElement>('.sm-chart-land').forEach(img=>{img.src=chartLandUrl;});
-}).catch(()=>{/* The chart keeps its destinations and the loop; only the coastlines are missing. */});
-function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();if(chartLandUrl)URL.revokeObjectURL(chartLandUrl);document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
+ worldPolygons=polygons;freeSurfMap?.setLand(polygons);
+}).catch(()=>{/* The map keeps its destinations and grid; only the land is missing. */});
+function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoopSelectWatch?.disconnect();menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();freeSurfMap?.dispose();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
 window.addEventListener('pagehide',dispose,{once:true});if(import.meta.hot)import.meta.hot.dispose(dispose);
