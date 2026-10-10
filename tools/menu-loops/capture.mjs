@@ -32,7 +32,7 @@ if(!scenes.length&&page){
 const run=(args,input)=>new Promise((res,rej)=>{const p=spawn('ffmpeg',args,{stdio:[input?'pipe':'ignore','ignore','inherit']});p.on('close',c=>c?rej(new Error(`ffmpeg exited ${c}`)):res());if(input)input(p.stdin);});
 
 // Busy scenes (dense caustic nets everywhere) take a higher CRF to stay inside the size budget.
-const SCENE_CRF={'deep-surface':'33'};
+const SCENE_CRF={'deep-surface':'33','retro-hills':'34','retro-lagoon':'33'};
 
 async function encode(scene){
  const crf=process.env.CRF??SCENE_CRF[scene]??CRF;
