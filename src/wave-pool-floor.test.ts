@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {WAVE_POOL_BREAK_Z,WAVE_POOL_DEEP,WAVE_POOL_SHELF,wavePoolDepth} from './wave-pool-floor';
+import {WAVE_POOL_BREAK_Z,WAVE_POOL_DEEP,WAVE_POOL_HALF_WIDTH,WAVE_POOL_SHELF,wavePoolDepth} from './wave-pool-floor';
 import {defaults,peelPosition,sampleTravellingWave,waveLifecycle} from './wave';
 
 test('the pool floor is deep under the shoulder, shoals through the break line, a shelf under the whitewater',()=>{
@@ -9,8 +9,8 @@ test('the pool floor is deep under the shoulder, shoals through the break line, 
  assert.ok(Math.abs(wavePoolDepth(pocket+30,hand)-WAVE_POOL_DEEP)<.05,'deep under the shoulder');
  const atPocket=wavePoolDepth(pocket,hand);assert.ok(atPocket>1.6&&atPocket<2.4,`about 2 m at the pocket, ${atPocket}`);
  assert.ok(Math.abs(wavePoolDepth(pocket-20,hand)-WAVE_POOL_SHELF)<.1,'the whitewater shelf');
- for(let z=-43;z<pocket+20;z+=1)assert.ok(wavePoolDepth(z+1,hand)>=wavePoolDepth(z,hand)-1e-9,`shoals toward the whitewater at ${z}`);
- assert.ok(Math.abs(wavePoolDepth(56,hand)-1.2)<1e-9&&Math.abs(wavePoolDepth(-56,hand)-1.2)<1e-9,'rises to the banks');
+ for(let z=-(WAVE_POOL_HALF_WIDTH-13);z<pocket+20;z+=1)assert.ok(wavePoolDepth(z+1,hand)>=wavePoolDepth(z,hand)-1e-9,`shoals toward the whitewater at ${z}`);
+ assert.ok(Math.abs(wavePoolDepth(WAVE_POOL_HALF_WIDTH,hand)-1.2)<1e-9&&Math.abs(wavePoolDepth(-WAVE_POOL_HALF_WIDTH,hand)-1.2)<1e-9,'rises to the walls');
  for(const z of [-40,-11,0,25])assert.equal(wavePoolDepth(z,1),wavePoolDepth(-z,-1),'mirrors with the handedness');
 });
 

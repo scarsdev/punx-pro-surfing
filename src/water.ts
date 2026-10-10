@@ -192,6 +192,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
+   // The wave pool: no water beyond its walls (the farmland and deck are around it).
+   if(reefBottom.y>.5&&wavePoolOutside((reefPoolInverse*vec4(waterWorld,1.)).xz)>0.)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
    // Include height so foam has round cells on a vertical wall, not streaks.
    vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);

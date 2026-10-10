@@ -251,7 +251,7 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 scatter=mix(vec3(.025,.047,.055),vec3(.028,.052,.068),step(1.5,reefBottom.x));
  // The wave pool: a tropical lagoon's turquoise over its pale floor, though it is barely a metre deep
  // (red taken out strongly, a little green), so it reads as island water rather than a white tank.
- if(reefBottom.y>.5){absorption=vec3(.80,.11,.065);scatter*=.45;}
+ if(reefBottom.y>.5){absorption=vec3(1.,.15,.085);scatter*=.45;}
  // Water model C (photographic): open-ocean water's own optics (Kelingking's per-metre absorption
  // and backscatter, close to pure sea water: very clear, so the bed shows through the shallows and
  // the deep fills in navy), with sand stirred up in the shallows by the surf: milky turquoise.

@@ -406,7 +406,7 @@ for(const [key,name,min,max,step,unit] of controlsSpec){
   document.getElementById('sliders')!.append(label);
 }
 const scene=new THREE.Scene();
-const wavePoolStage=isWavePool?createWavePoolStage(scene):undefined;
+const wavePoolStage=isWavePool?createWavePoolStage(scene):undefined,poolRider=new THREE.Vector3();
 let handedness=-1;
 /** A break's direction: its configured one, or at A-frame breaks the shoulder
  * the player last chose there (remembered across visits). */
@@ -892,7 +892,7 @@ function applyLighting(name:LightingPreset){
  weatherFog.color.setRGB(.57,.69,.77).lerp(new THREE.Color(.14,.19,.23),conditions.dark).lerp(new THREE.Color(.03,.05,.1),p.night);
  if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset haze
  weatherFog.density=conditions.haze;
- breakEnvironment.setHaze(weatherFog.color);
+ breakEnvironment.setHaze(weatherFog.color);wavePoolStage?.setHaze(weatherFog.color);
  foamMaterial.color.setHex(p.key).multiply(breakLight.value);
  impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
  crestSpray.mesh.material.uniforms.tint.value.setHex(p.key);
@@ -2932,7 +2932,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  if(camera.far!==breakEnvironment.viewDistance){camera.far=breakEnvironment.viewDistance;camera.updateProjectionMatrix();}
   breakEnvironment.root.visible=reefVisible&&!(rideFinish.active&&rideFinish.id==='cloudbreak');breakEnvironment.uniforms.reefShape.value.x=reefVisible?1:0;breakEnvironment.update(time,camera.position.y,false,{x:camera.position.x*handedness,z:camera.position.z});
  const reefDescription=settings.profile?BREAK_GEOGRAPHY[settings.profile.id].description:'Choose a break to explore its seabed and coastal geography.';
- wavePoolStage?.update(settings,handedness);
+ wavePoolStage?.update(settings,handedness,camera,renderer);
  updateAFrame();
  if(wavePoolStage){
   const bottom=breakEnvironment.uniforms;
@@ -3356,6 +3356,8 @@ function frame(now:number){
   if(!superAirReplay.waiting&&!rideFinish.active&&!waveCloseout.active&&surfMotion&&!carvingTest){
    const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished);
    if(failed&&careerSession&&surferLab.wipeout.finished&&surferLab.wipeout.severity>.55)careerHeavyRecovery=true;
+   // The wave pool: the wave runs into the far end wall, or the surfer runs out of face at a side wall: the ride is over.
+   if(wavePoolStage&&!failed&&surfMotion.takeoff?.phase==='riding'&&wavePoolStage.rideOver(waveWorld.localToWorld(poolRider.copy(surferLab.position)))){surfScoring.endSection();surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.completed));startFreeSurfRide();}
    if(careerSession?.location==='local-beach'&&(careerBeachEndRequested||failed||surfMotion.takeoff?.phase==='riding'&&surfMotion.x-careerWaveStartX>=180)){surfScoring.endSection(!!surfMotion.reason);surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.completed));startFreeSurfRide();}
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
    // A closeout ends the wave (break-profile.ts closeoutFinish): once it reaches a riding surfer

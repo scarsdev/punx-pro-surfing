@@ -45,7 +45,7 @@ export const reefOpticsFragment=`
      vec3 poolRay=(reefPoolInverse*vec4(downRay,0.)).xyz;
      bedXZ=poolXZ+poolRay.xz*waterDepth/max(.32,-downRay.y);
      bed.rgb=vec3(.77,.75,.65);
-     bedMask=(1.-smoothstep(1996.,2000.,abs(bedXZ.x)))*(1.-smoothstep(54.,56.,abs(bedXZ.y)));
+     bedMask=1.-smoothstep(-1.,0.,wavePoolOutside(bedXZ));
     }
     float clearWater=reefShape.w;
     bool coralBottom=reefBottom.x>1.5;
