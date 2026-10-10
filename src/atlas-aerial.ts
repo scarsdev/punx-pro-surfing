@@ -566,7 +566,7 @@ const cloudbreakNeighborShader=`
 `;
 
 const aerialFragmentShader=`
- uniform float aerialTime;uniform int breakIndex;uniform sampler2D cloudbreakTravelField,initialWaterField,plateMap;varying vec2 vUv;
+ uniform float aerialTime;uniform int breakIndex;uniform sampler2D cloudbreakTravelField,initialWaterField;varying vec2 vUv;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
  ${jbayAerialShader}${htsAerialShader}${routeSegmentShader}${routeFunctions}${maskShader}${cloudbreakIncomingShader}${teahupooIncomingShader}${cloudbreakNorthwestSetShader}${cloudbreakNeighborShader}
@@ -604,9 +604,6 @@ const aerialFragmentShader=`
   float foamOpacity=breakIndex==0?1.3+.3*mist:.52+.38*mist;
   float faceOpacity=breakIndex==0?.48:.06*breaking;
   float alpha=water*(swell*swellOpacity+foam*foamOpacity+spray*faceOpacity);
-  // The initial breaks' photographs were taken in surf: over their own whitewater only the breaking crest
-  // shows, never the dark face (it greyed the foam).
-  if(breakIndex>=6)alpha*=mix(1.,breaking,smoothstep(.3,.55,dot(texture2D(plateMap,vUv).rgb,vec3(.2126,.7152,.0722))));
   if(alpha<.012)discard;
   vec3 swellColor=vec3(.001,.009,.019);
   vec3 foamColor=mix(vec3(.02,.38,.46),vec3(.98,1.,.98),breaking);
@@ -650,12 +647,12 @@ export function createAtlasAerialPlate(initial:AtlasAerialBreakId='cloudbreak'){
   texture.generateMipmaps=false;texture.flipY=false;texture.needsUpdate=true;return texture;
  };
  const jbayTravelTexture=jbayTexture(jbayField.travelData),jbayWaterTexture=jbayTexture(jbayField.maskData);
- const waveMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.NormalBlending,uniforms:{aerialTime:{value:0},breakIndex:{value:BREAK_IDS.indexOf(initial)},cloudbreakTravelField:{value:refractionTexture},jbayTravelField:{value:jbayTravelTexture},jbayWaterField:{value:jbayWaterTexture},jbayArrivalStart:{value:jbayField.start},jbayArrivalScale:{value:jbayField.scale},htsTravelField:{value:htsTravelTexture},htsWaterField:{value:htsWaterTexture},htsArrivalStart:{value:htsField.start},htsArrivalScale:{value:htsField.scale},initialWaterField:{value:null as THREE.Texture|null},plateMap:{value:null as THREE.Texture|null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:aerialFragmentShader});
+ const waveMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.NormalBlending,uniforms:{aerialTime:{value:0},breakIndex:{value:BREAK_IDS.indexOf(initial)},cloudbreakTravelField:{value:refractionTexture},jbayTravelField:{value:jbayTravelTexture},jbayWaterField:{value:jbayWaterTexture},jbayArrivalStart:{value:jbayField.start},jbayArrivalScale:{value:jbayField.scale},htsTravelField:{value:htsTravelTexture},htsWaterField:{value:htsWaterTexture},htsArrivalStart:{value:htsField.start},htsArrivalScale:{value:htsField.scale},initialWaterField:{value:null as THREE.Texture|null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:aerialFragmentShader});
  const waves=new THREE.Mesh(waveGeometry,waveMaterial);waves.name='Break-specific animated aerial swell';waves.position.y=.004;waves.renderOrder=2;root.add(waves);
  const loader=new THREE.TextureLoader(),textures=new Map<BreakId,THREE.Texture>(),readyIds=new Set<BreakId>(),errors=new Map<BreakId,string>();
  let activeBreak:AtlasAerialBreakId=initial,disposed=false;
 
- function applyTexture(id:BreakId,texture:THREE.Texture){if(disposed)return;material.map=texture;waveMaterial.uniforms.plateMap.value=texture;material.color.set(readyIds.has(id)?0xffffff:0x173b4b);material.needsUpdate=true;}
+ function applyTexture(id:BreakId,texture:THREE.Texture){if(disposed)return;material.map=texture;material.color.set(readyIds.has(id)?0xffffff:0x173b4b);material.needsUpdate=true;}
  // The initial breaks' OSM water masks, one small texture each, made when first shown.
  const initialWater=new Map<BreakId,THREE.DataTexture>();
  function initialWaterTexture(id:BreakId){

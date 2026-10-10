@@ -1,8 +1,22 @@
 # Initial-break aerial plates
 
-North-up square plates for the Atlas and world-map CRT view of the ten initial breaks
-(`src/atlas-initial-aerial.ts`). Each is a single real image, cropped and resampled to
-1254 x 1254 with a light contrast/colour lift; nothing is painted in. Retrieved 2026-10-06.
+North-up square plates (1254 x 1254) for the Atlas and world-map CRT view of the initial breaks
+(`src/atlas-initial-aerial.ts`).
+
+Each `*-clean-v2.jpg` is the real image below, retrieved 2026-10-06, re-rendered on 2026-10-10 with an
+image-generation model (Codex image generation), the same way as the first-round plates. The real image
+was the strict base: the frame, coastline, reefs, roads and buildings were kept in place; the model
+sharpened them and added detail, and removed the baked-in breaking waves and foam so the game's
+animated waves are the only surf. So these are AI-edited derivatives of the imagery credited below,
+not photographs.
+
+`pipeline-ehukai-clean-v2.jpg`, `sunset-beach-clean-v2.jpg`, `waimea-bay-clean-v2.jpg`,
+`lower-trestles-clean-v2.jpg`, `duranbah-point-danger-clean-v2.jpg`,
+`skeleton-bay-pelican-point-clean-v2.jpg`, `g-land-plengkung-clean-v2.jpg`, `nias-lagundri-clean-v2.jpg`,
+`macaronis-pagai-clean-v2.jpg`, `temae-moorea-clean-v2.jpg`, `beran-island-ailinglaplap-clean-v2.jpg`
+
+The source images (`*-usgs-v1.jpg`, `*-s2-v1.jpg`) were single real images, cropped and resampled to
+1254 x 1254 with a light contrast/colour lift. They are no longer shipped; their sources follow.
 
 ## USGS orthoimagery (public domain)
 

@@ -2,26 +2,27 @@ import type {InitialBreakId} from './initial-breaks';
 import type {AtlasAerialWaveRoute} from './atlas-aerial';
 
 /**
- * Real north-up aerial plates for the initial breaks' Atlas / world-map CRT view, replacing the
- * illustrated layouts (initial-break-atlas.ts). Imagery that may ship as an asset, never Google's:
- * the US breaks are USGS National Map orthoimagery (public domain); the rest are Copernicus
- * Sentinel-2 L2A true colour (free and open, 10 m), each a clear scene picked for the break. Credits:
- * public/assets/atlas/AERIAL-PLATES-CREDIT.md. Wave routes are image-space traces of where each break
- * peels (normalized, origin top-left, as atlas-aerial.ts); water masks are OpenStreetMap's coastline
+ * North-up aerial plates for the initial breaks' Atlas / world-map CRT view and Free Surf's satellite
+ * background, replacing the illustrated layouts (initial-break-atlas.ts). Each began as real imagery that
+ * may ship, never Google's (the US breaks USGS National Map orthoimagery, the rest Copernicus Sentinel-2
+ * at 10 m), and was then re-rendered on that strict base by an image model, as the first-round plates were:
+ * sharp, the geography in place, the baked-in surf removed so the animated waves are the only surf.
+ * Credits: public/assets/atlas/AERIAL-PLATES-CREDIT.md. Wave routes are image-space traces of where each
+ * break peels (normalized, origin top-left, as atlas-aerial.ts); water masks are OpenStreetMap's coastline
  * (ODbL) rasterised onto the same frame, 128 x 128, one bit a cell, land 0.
  */
 export const INITIAL_AERIAL_PLATE_URLS:Readonly<Record<InitialBreakId,string>>=Object.freeze({
- 'pipeline':'/assets/atlas/pipeline-ehukai-usgs-v1.jpg',
- 'sunset':'/assets/atlas/sunset-beach-usgs-v1.jpg',
- 'waimea':'/assets/atlas/waimea-bay-usgs-v1.jpg',
- 'lowers':'/assets/atlas/lower-trestles-usgs-v1.jpg',
- 'duranbah':'/assets/atlas/duranbah-point-danger-s2-v1.jpg',
- 'skeleton-bay':'/assets/atlas/skeleton-bay-pelican-point-s2-v1.jpg',
- 'g-land':'/assets/atlas/g-land-plengkung-s2-v1.jpg',
- 'nias':'/assets/atlas/nias-lagundri-s2-v1.jpg',
- 'macaronis':'/assets/atlas/macaronis-pagai-s2-v1.jpg',
- 'temae':'/assets/atlas/temae-moorea-s2-v1.jpg',
- 'beran':'/assets/atlas/beran-island-ailinglaplap-s2-v1.jpg',
+ 'pipeline':'/assets/atlas/pipeline-ehukai-clean-v2.jpg',
+ 'sunset':'/assets/atlas/sunset-beach-clean-v2.jpg',
+ 'waimea':'/assets/atlas/waimea-bay-clean-v2.jpg',
+ 'lowers':'/assets/atlas/lower-trestles-clean-v2.jpg',
+ 'duranbah':'/assets/atlas/duranbah-point-danger-clean-v2.jpg',
+ 'skeleton-bay':'/assets/atlas/skeleton-bay-pelican-point-clean-v2.jpg',
+ 'g-land':'/assets/atlas/g-land-plengkung-clean-v2.jpg',
+ 'nias':'/assets/atlas/nias-lagundri-clean-v2.jpg',
+ 'macaronis':'/assets/atlas/macaronis-pagai-clean-v2.jpg',
+ 'temae':'/assets/atlas/temae-moorea-clean-v2.jpg',
+ 'beran':'/assets/atlas/beran-island-ailinglaplap-clean-v2.jpg',
 });
 
 export const INITIAL_AERIAL_ROUTES:Readonly<Record<InitialBreakId,readonly AtlasAerialWaveRoute[]>>={
