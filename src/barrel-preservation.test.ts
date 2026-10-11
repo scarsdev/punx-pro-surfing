@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {BREAK_IDS,createBreakProfile,breakPosition,breakPeelTime,sampleBreak} from './break-profile';
 import {hasBreakPacing} from './break-pacing';
 import {breakOpportunities} from './break-cues';
-import {ridingDefaults,localWaveSettings,localWavePitch,sampleWave,SECTION_SOFTEN} from './wave';
+import {ridingDefaults,localWaveSettings,localWavePitch,sampleWave,SECTION_SOFTEN,foamColumn,surfaceFoamAt,barrelDimensions} from './wave';
 import {performanceWave} from './initial-breaks';
 
 test('named-break turn and air sections retain the authored hollow, throw and lip fold',()=>{
@@ -52,4 +52,19 @@ test('Lowers is a performance wave: no tube to ride but on a rare cover-up, and 
  assert.ok(covers>=4&&covers<=20,`about one wave in eight has a cover-up (${covers}/80)`);
  assert.equal(LINE_SECTIONS.breaks.lowers?.pool.backdoor,undefined,'no backdoor barrels down the line');
  for(const id of ['snapper','pipeline','teahupoo','jbay'] as const)assert.equal(performanceWave(id),undefined,id);
+});
+
+test("Lowers breaks like Trestles: a white lip edge and whitewater pouring down the face behind the curl, a clean face ahead",()=>{
+ // (The user, Oct 2026: "replicate the look of the way this wave breaks" — the Trestles clips.)
+ const p=createBreakProfile('lowers',1),s={...ridingDefaults,profile:p},x=breakPosition(p,.3),b=barrelDimensions(s,x);
+ const at=(d:number)=>{const time=breakPeelTime(p,x+d,s.speed);return foamColumn(x,time,s);};
+ // Well ahead of the curl: no foam on the face or the lip.
+ for(const u of [.15,.2,.25,3/7])assert.ok(surfaceFoamAt(at(-25),u)<.05,`ahead u ${u}`);
+ // As it pitches, a few metres before the curl, the lip's edge is white; the face below it is not.
+ assert.ok(surfaceFoamAt(at(-5),3/7)>.5);assert.ok(surfaceFoamAt(at(-1),.18)<.05);
+ // Behind the landing the whitewater pours down the face.
+ for(const u of [.2,.25])assert.ok(surfaceFoamAt(at(b.contact+8),u)>.8,`behind u ${u}`);
+ // Other breaks keep their own breaking: a glassy lip until the curl.
+ const pipe=createBreakProfile('pipeline',1),ps={...ridingDefaults,profile:pipe},px=breakPosition(pipe,.3);
+ assert.ok(surfaceFoamAt(foamColumn(px,breakPeelTime(pipe,px-5,ps.speed),ps),3/7)<.05);
 });

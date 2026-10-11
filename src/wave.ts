@@ -610,6 +610,7 @@ export function barrelFoamReach(time:number,seed=0){
 /** Column-constant part of surfaceFoam (see waveColumn). */
 export function foamColumn(x:number,time:number,s:WaveSettings){
  const d=breakDistance(x,time,s),giant=!!s.secret,seed=s.secret?.seed??s.profile?.seed??0;
+ const white=giant?undefined:performanceWave(s.profile?.id)?.white;
  // Rolling whitewater (break-pacing.ts): the crest spills foam down the face
  // through the whole section, from the break on ahead of it.
  const rolling=s.profile&&!s.secret?(localSection(resolveSessionWaveSettings(s),x).section.whitewater??0)*smooth(-WHITEWATER_FOAM.ahead,-6,d):0;
@@ -626,11 +627,20 @@ export function foamColumn(x:number,time:number,s:WaveSettings){
  const tongue=smooth(front-1,front+2.5,d),floorStrength=tongue*streak*.95;
  const floorWidth=mix(.022,.06,deep),floorCentre=.19+.008*Math.sin(d*.19-time*.45)+.01*deep;
  const landing=smooth(barrel.contact-2,barrel.contact,d);
- return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling};
+ // A performance wave's breaking (initial-breaks.ts: Lowers, the user's Trestles clips): the lip turns white as it
+ // pitches, the whitewater pours down the face as soon as it lands, and the crest feathers white just ahead.
+ // (The lip whitens from its crest first, the white running down the thrown sheet as it pitches: whiteFront is how
+ // far into that, in metres past where the crest starts; ragged along the line.)
+ const whiteLip=white?white.lip:0,whiteFront=white?d+white.ahead+1.6*Math.sin(x*.37+time*.9)+1.1*Math.sin(x*1.13-time*1.7):-Infinity;
+ const whiteAhead=white?.ahead??1;
+ // (Where it pours: metres past the lip's landing, ragged along the line; it spills from the crest down the face.)
+ const pour=white?1:0,pourFront=white?d-barrel.contact+3+1.2*Math.sin(x*.53-time*1.3)+.8*Math.sin(x*1.41+time*2.1):-Infinity;
+ const feather=white?white.feather*smooth(-white.ahead-22,-white.ahead,d)*(1-smooth(-white.ahead*.5,0,d)):0;
+ return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,feather};
 }
 export type FoamColumn=ReturnType<typeof foamColumn>;
 export function surfaceFoamAt(c:FoamColumn,u:number){
- const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling}=c;
+ const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,feather}=c;
  const crest=crestAlong*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
  const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
  // On the face only: the flats in front of the barrel stay clear.
@@ -644,7 +654,14 @@ export function surfaceFoamAt(c:FoamColumn,u:number){
  const wash=smooth(.165,.185,u)*(1-smooth(.21,.245,u))*landing*mix(tongue,1,broken);
  // A spilling crest: foam from the crest most of the way down the face.
  const spill=rolling*smooth(WHITEWATER_FOAM.face[0],WHITEWATER_FOAM.face[1],u)*(1-smooth(.5,.62,u))*(.85+.15*Math.sin(u*90+c.floorCentre*40));
- return Math.max(crest,bore,floorFoam,lipSkirt,wash,spill);
+ // (A performance wave: its white lip over the crown and the thrown sheet, its whitewater pouring down the face
+ // behind the curl, and a thin feather along the crest ahead; the face in front of it stays clear.)
+ // (The lip's white is its leading edge, the crest crumbling over as it pitches, not a sheet: the thrown water
+ // stays green and see-through behind it.)
+ const lip=whiteLip>0?whiteLip*smooth(0,5,whiteFront)*Math.exp(-(((u-3/7)/.045)**2)):0;
+ const poured=pour>0?pour*smooth(6*Math.max(0,.3-u)/.15,6*Math.max(0,.3-u)/.15+3,pourFront)*smooth(.13,.18,u)*(1-smooth(.70,.88,u)):0;
+ const feathered=feather*Math.exp(-(((u-.3)/.03)**2));
+ return Math.max(crest,bore,floorFoam,lipSkirt,wash,spill,lip,poured,feathered);
 }
 export function surfaceFoam(x:number,u:number,time:number,s:WaveSettings){
  return surfaceFoamAt(foamColumn(x,time,s),u);

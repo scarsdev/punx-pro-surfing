@@ -386,7 +386,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // Refracted silhouettes through the upper wall in every art style, including
    // V1. The thick base, flat sea, grazing reflections and aerated water remain.
    float through=waveWindow*mix(waveClarity,1.,lipCurtain)*(1.-fresnel*mix(1.,.6,lipCurtain))*transmission;
-   opticalWater=mix(opticalWater,transmitted.rgb,through);
+   // Green coastal water (reefCoastal, Lowers'): the light through its lip comes out sea green, not tropical cyan.
+   vec3 seenThrough=transmitted.rgb*mix(vec3(1.),vec3(.5,.74,.58),reefCoastal);
+   opticalWater=mix(opticalWater,seenThrough,through);
    #endif
    // Water model C keeps Clearwater's light transport (the seabed, caustics and clear water seen
    // through the surface: model B's). Only without it (no float render targets) does C fall back
@@ -419,7 +421,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float rsSee=dot(rsT,vec3(.15,.55,.3))*(1.-smoothstep(.0,.25,rsUp));
     opticalWater=mix(rsSea,opticalWater,rsSee*.85);
     #ifdef USE_TRANSMISSION
-    opticalWater=mix(opticalWater,transmitted.rgb,through);
+    opticalWater=mix(opticalWater,seenThrough,through);
     #endif
    }
    // Skeleton Bay: optically thick suspended sand. Apply after either water
