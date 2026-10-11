@@ -5,6 +5,7 @@ import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,bayWall,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {upThePoint} from './break-profile';
+import {performanceWave} from './initial-breaks';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
 export function crestEmission(x:number,time:number,s:WaveSettings){
@@ -30,6 +31,19 @@ export function wallFeatherEmission(x:number,time:number,s:WaveSettings){
  if(d>-WALL_FEATHER.ahead[0])return 0;
  const bursts=.55+.45*Math.sin(x*.07+time*.9)*Math.sin(x*.023-time*.4);
  return smooth(.55,.9,state.breaking)*smooth(-Math.min(bay.reach,WALL_FEATHER.ahead[1]),-bay.reach*.5,d)*Math.max(0,bursts);
+}
+
+/** A performance wave's crumbling lip (initial-breaks.ts: Lowers; the user's Trestles clips): spray tossed up off its
+ * edge as it tips over, from `window[0]` m before the curl (where the edge starts whitening) to just past where it
+ * lands, in bursts along the line: thrown up (`rise`, m/s) and forward (`forward`), falling back onto the face, the
+ * fine mist blown off the top by the wind. A share of the crest spray's particles. */
+export const LIP_CRUMBLE_SPRAY={share:.3,window:[-9,6] as const,life:[.7,1.5] as const,rise:[1.6,4] as const,forward:[.2,1.6] as const};
+export function lipCrumbleEmission(x:number,time:number,s:WaveSettings){
+ if(time<0||s.secret||!performanceWave(s.profile?.id))return 0;
+ const state=waveLifecycle(time,s),d=breakDistance(x,state.peelTime,s),[a,b]=LIP_CRUMBLE_SPRAY.window;
+ if(d<a||d>b)return 0;
+ const bursts=.5+.5*Math.sin(x*.9+time*2.3)*Math.sin(x*.31-time*1.1);
+ return smooth(.9,1,state.breaking)*smooth(a,a+4,d)*(1-smooth(b-3,b,d))*(.35+.65*Math.max(0,bursts));
 }
 
 export function lipSprayAnchor(x:number,time:number,s:WaveSettings){
@@ -79,6 +93,7 @@ export function createCrestSpray(){
  function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
   const key=JSON.stringify(s)+enhanced;if(key!==launchKey){launches.fill(undefined);launchKey=key;}
   const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact,bay=bayWall(s);
+  const crumbles=!bay&&!s.secret&&!!performanceWave(s.profile?.id);
   material.uniforms.pixelScale.value=pixels;
   material.uniforms.v5.value=enhanced?1:0;
   material.uniforms.pointLimit.value=s.secret?12:enhanced?96:45;
@@ -87,6 +102,27 @@ export function createCrestSpray(){
    const layer=sprayLayers[i%3];
    // (Off a bay's standing wall a share feathers along its crest ahead of the curl: WALL_FEATHER.)
    const feather=!!bay&&i%10<WALL_FEATHER.share*10;
+   // (Off a performance wave's crumbling lip a share is tossed up off its edge: LIP_CRUMBLE_SPRAY.)
+   const crumble=crumbles&&i%10>=10-LIP_CRUMBLE_SPRAY.share*10;
+   if(crumble){
+    const C=LIP_CRUMBLE_SPRAY,life=C.life[0]+random(i+4)*(C.life[1]-C.life[0]),age=((time/life+random(i+11))%1)*life,birth=time-age;
+    const cycle=Math.floor(time/life+random(i+11));let launch=launches[i];
+    if(!launch||launch.cycle!==cycle){
+     const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket-C.window[1]+random(i+29)*(C.window[1]-C.window[0]);
+     const p=sampleTravellingWave(x,3/7,Math.max(0,birth),s);
+     launch={cycle,p:[p[0],p[1],p[2]],strength:lipCrumbleEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
+    }
+    const {p,strength}=launch,a=age/life,mist=i%3!==0;
+    const rise=C.rise[0]+random(i+61)*(C.rise[1]-C.rise[0]),forward=C.forward[0]+random(i+83)*(C.forward[1]-C.forward[0]);
+    positions[i*3]=p[0]+age*((random(i+51)-.5)*1.4);
+    // Droplets fall back onto the face; the mist hangs and drifts.
+    positions[i*3+1]=p[1]+age*rise*(mist?.6:1)-(mist?1.2:4.9)*age*age;
+    positions[i*3+2]=p[2]+age*(s.waveSpeed/3.6+forward);
+    const drift=windDrift(age,mist?1:.35);positions[i*3]+=wind[0]*drift;positions[i*3+2]+=wind[1]*drift;
+    sizes[i]=(mist?.55:.08)*(1+a*(mist?2.2:.6))*Math.sqrt(s.height/4.2);
+    alpha[i]=Math.min(.8,strength*(mist?.42:.85))*smooth(0,.05,a)*(1-smooth(.5,1,a));
+    continue;
+   }
    const life=feather?WALL_FEATHER.life[0]+random(i+4)*(WALL_FEATHER.life[1]-WALL_FEATHER.life[0]):enhanced?layer.life*(.8+random(i+4)*.4):.45+random(i+4)*.45,age=((time/life+random(i+11))%1)*life,birth=time-age;
    const cycle=Math.floor(time/life+random(i+11));let launch=launches[i];
    if(feather&&(!launch||launch.cycle!==cycle)){

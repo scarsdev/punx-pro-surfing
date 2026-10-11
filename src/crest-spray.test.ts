@@ -79,3 +79,19 @@ test('normal-barrel impact wash remains visible between intermittent spit events
  spit.update(0,defaults,900);assert.equal(spit.mesh.visible,false,'no pre-impact clouds');
  spit.dispose();
 });
+
+test("Lowers' crumbling lip throws spray off its edge around the curl, no other break's does",async()=>{
+ // (The user, Oct 2026: "add the spray coming off the lip too" — the Trestles clips.)
+ const {lipCrumbleEmission,LIP_CRUMBLE_SPRAY}=await import('./crest-spray');
+ const {createBreakProfile}=await import('./break-profile');
+ const {ridingDefaults,breakDistance}=await import('./wave');
+ const at=(id:'lowers'|'pipeline'|'snapper')=>{
+  const s={...ridingDefaults,profile:createBreakProfile(id,1)},time=40,peel=peelPosition(waveLifecycle(time,s).peelTime,s);
+  let near=0,far=0;
+  for(let x=peel-40;x<=peel+40;x+=.5){const d=breakDistance(x,waveLifecycle(time,s).peelTime,s),e=lipCrumbleEmission(x,time,s);
+   if(d>=LIP_CRUMBLE_SPRAY.window[0]+4&&d<=LIP_CRUMBLE_SPRAY.window[1]-3)near=Math.max(near,e);else if(d<LIP_CRUMBLE_SPRAY.window[0]||d>LIP_CRUMBLE_SPRAY.window[1])far=Math.max(far,e);}
+  return {near,far};
+ };
+ const lowers=at('lowers');assert.ok(lowers.near>.3,`sprays at the curl (${lowers.near})`);assert.equal(lowers.far,0,'none away from it');
+ for(const id of ['pipeline','snapper'] as const)assert.equal(at(id).near,0,id);
+});

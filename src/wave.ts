@@ -70,6 +70,12 @@ export const FAT_SECTION={hollow:.55,steepness:.3,throw:.45};
  * barrel and each wave read as the same near-perfect wall (user, 6 Oct 2026).
  * The other breaks still only strengthen it. */
 export const SECTION_SOFTEN={steepness:.28,hollow:.5,hollowFloor:.15,projection:.5};
+/** A performance wave's crumbling crest (initial-breaks.ts: Lowers; the user's Trestles clips): where it is under
+ * the tube (local hollow from `hollow[0]`, fully by `hollow[1]` down), the crest tips over and lands on the face
+ * `fall` of the usual way down and `reach` of the usual way out (onto the face, not out over it), the face keeping
+ * its slope (its base `troughOut` wave heights out past the lip, its
+ * lower handle `faceMid` of the way out at that share of the height) instead of standing up into a barrel wall. */
+export const CRUMBLE={hollow:[.3,.15] as const,fall:.5,reach:.45,troughOut:.55,faceMid:[.45,.35] as const};
 /** The slowest a secret giant wave peels over a break with authored pacing
  * (its very slow stretches left the bonus rider stranded on the shoulder). */
 export const SECRET_PACE_FLOOR=.85;
@@ -311,9 +317,11 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
   // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
   const lipLead=giant?1:reefLipLead(s.profile)/16;
-  const bay=bayWall(s),ragged=raggedLip(s);
+  const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:performanceWave(s.profile?.id);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
+  // A performance wave's crumbling crest (CRUMBLE): none in its cover-up, where it is hollow.
+  const crumble=performance?smooth(CRUMBLE.hollow[0],CRUMBLE.hollow[1],s.hollow):0;
   // Stand up and project first; descend only after the lip has reached out.
   // One progress value for both motions produced a drooping inward hook.
   const pitch=Math.min(1,basePitch+cue*.12);
@@ -352,7 +360,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // Bow the curtain in plan instead of extruding a ruler-straight contact edge.
   // Zero end slopes keep its junctions continuous with the throwing pocket.
   const bow=Math.sin(Math.PI*deep);
-  const reach=barrel.projection*curl*(1+.28*bow)*(1+cue*.18);
+  const reach=barrel.projection*curl*(1+.28*bow)*(1+cue*.18)*(1-(1-CRUMBLE.reach)*crumble);
   // The thrown sheet falls nearly to the trough before the bore replaces it.
   // Previously it stopped at 44% height, leaving a hanging swollen lip.
   // Give the projecting sheet a curved underside immediately. The previous
@@ -362,7 +370,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // Sweep angle progresses over the tapered 55 m lead-in. Deriving height
   // from that angle avoids a flat outer shelf followed by one abrupt hook.
   const descent=giant?(1-Math.cos(giantLipAngle(distance)*breaking*pitch))/1.68:.4*curl+.6*flight;
-  const tipY=h*(1-0.84*descent)*(1-0.5*collapse)-h*.025*bow;
+  const tipY=h*(1-0.84*descent*(1-(1-CRUMBLE.fall)*crumble))*(1-0.5*collapse)-h*.025*bow;
   // An unbroken crest has no exposed sheet edge. Applying full thickness here
   // created a vertical fascia all the way along the offshore swell.
   const th=s.thickness*endFade*smooth(0,.8,curl)*(1+.65*curl*Math.sqrt(s.height/4.2))*(1+REEF_DRAW_LIP*draw);
@@ -374,7 +382,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // and a narrowed lip came down on the face as a loose flap. Eased in over the
   // first 10% of narrowing, so a stretch's edge leaves no seam.
   const narrow=s.tubeWidth??1,narrowing=Math.min(1,(1-narrow)/.1);
-  const trough:P=[mix(7*incomingScale,Math.min(7*narrow,reach+h*.2-narrowing*(h*.2+.3)),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
+  const trough:P=[mix(7*incomingScale,mix(Math.min(7*narrow,reach+h*.2-narrowing*(h*.2+.3)),reach+h*CRUMBLE.troughOut,crumble),curl),0], crown:P=[0,crownY], tip:P=[reach,tipY];
   const outerTip:P=[reach+th*.45*curl,tipY+th*(1-curl)], outerCrown:P=[0,crownY+th];
   // Matched inner/outer control polygons form a thinning sheet, rather than
   // giving the outside an independent inflated dome. Carry the rising face
@@ -406,7 +414,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
   // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
   const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
-  return {x,time,s,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
+  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -422,7 +430,7 @@ export type WaveColumn=ReturnType<typeof waveColumn>;
  * (cross-section metres for sampleWaveAt, world metres for the travelling wave). */
 export interface ReefDrawSample {draw:number}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
-  const {x,time,breaking,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
+  const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
   let s=c.s;
   // (The crest above the face: its own lip, a heavy shoulder's, where it leans over ahead of the throw.)
   const cr=c.crest;
@@ -451,8 +459,9 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    const lower=.3*trough[0]+.6*wall+.1*upperWall;
    const roofOpening=smooth(0,.35,curl);
    if(roofOpening>0){
+    // (A crumbling crest's face keeps its slope: its lower handle stays out in front, not under the crown.)
     const baseline=quintic(trough,[mix(trough[0],wall,.6),0],
-      [Math.min(0,lower),.1*h],[2*endHandle[0],h-arcDepth*k*k/20],endHandle,crown,v-i);
+      [mix(Math.min(0,lower),trough[0]*CRUMBLE.faceMid[0],crumble),mix(.1,CRUMBLE.faceMid[1],crumble)*h],[2*endHandle[0],h-arcDepth*k*k/20],endHandle,crown,v-i);
     p[0]=mix(p[0],baseline[0],roofOpening);p[1]=mix(p[1],baseline[1],roofOpening);
    }
    // A soft, partly pitching section may reach faceBlend=1 without a full

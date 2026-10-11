@@ -26,7 +26,13 @@ test('named-break turn and air sections retain the authored hollow, throw and li
    // This is before the natural whitewater collapse behind the barrel.
    const time=breakPeelTime(s.profile,x+4,s.speed);
    const crown=sampleWave(x,2/7,time,s),lip=sampleWave(x,3/7,time,s);
-   assert.ok(lip[1]<crown[1]*.24,`${id}/${q}: lip remains suspended: ${lip[1]}/${crown[1]}`);
+   // A performance wave's crest crumbles over instead (wave.ts CRUMBLE): its lip lands on the face about halfway
+   // down, no cavity under it (no gap between the lip and the face at its height beyond the lip's thickness).
+   if(perf){
+    assert.ok(lip[1]>crown[1]*.35&&lip[1]<crown[1]*.75,`${id}/${q}: the crest folds onto the face: ${lip[1]}/${crown[1]}`);
+    let face=sampleWave(x,1/7,time,s);for(let i=0;i<=120;i++){const f=sampleWave(x,1/7+i/120/7,time,s);if(Math.abs(f[1]-lip[1])<Math.abs(face[1]-lip[1]))face=f;}
+    assert.ok(lip[2]-face[2]<.35,`${id}/${q}: the lip lands on the face, not out over a cavity (${(lip[2]-face[2]).toFixed(2)} m)`);
+   }else assert.ok(lip[1]<crown[1]*.24,`${id}/${q}: lip remains suspended: ${lip[1]}/${crown[1]}`);
   }
  }
 });
