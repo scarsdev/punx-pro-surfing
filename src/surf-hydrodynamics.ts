@@ -38,12 +38,12 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  * Coefficients are gameplay calibration, not measured thruster coefficients. */
 /** Speed (m/s) above which extra bow-wave drag (RIDE_PACE.overDrag) grows with the square of the excess. */
 export const OVERSPEED=13;
-/** `flow` and `grip` are Physics A's (surf-physics-a.ts): the water's own velocity across the board (toward the
- * positive rail), which the fins and hull grip against in place of still water (so the board also weathercocks
- * into the moving water, not the wave), and the share of grip the fins and rail keep (below 1 while the tail is
- * released, so the board slides; the rail's turning moment stays). The defaults are STAB's still water and full
- * grip, exactly. */
-export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number,flow=0,grip=1){
+/** `flow`, `grip` and `flowYaw` are Physics A's (surf-physics-a.ts): the water's own velocity across the board
+ * (toward the positive rail), which the fins and hull grip against in place of still water; the share of grip the
+ * fins and rail keep (below 1 while the tail is released, so the board slides; the rail's turning moment stays);
+ * and the share of the flow's push on the fins that turns the board (the rest acts through it as a whole). The
+ * defaults are STAB's still water and full grip, exactly. */
+export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number,flow=0,grip=1,flowYaw=1){
  const planing=clamp(forward/4,0,1);
  // A closed Circle grab braces the board against the selected rail. Keep the
  // gain deliberately small: it sharpens the same player-selected arc, while
@@ -70,7 +70,9 @@ export function hullAndFins(forward:number,side:number,yaw:number,bank:number,re
   const capacity=(2+forward*forward*.09)*area*tailGrip*planing*RAIL_AUTHORITY*grip;
   const demand=-lateral*(3+Math.abs(forward)*1.3)*area*tailGrip*grip;
   const lift=clamp(demand,-capacity,capacity);
-  across+=lift;finSide+=lift;torque+=x*lift;
+  // (Physics A: part of the flow's push on the fins acts through the board as a whole, without a yaw moment.)
+  const turning=flowYaw===1?lift:clamp(-(lateral+flow*(1-flowYaw))*(3+Math.abs(forward)*1.3)*area*tailGrip*grip,-capacity,capacity);
+  across+=lift;finSide+=lift;torque+=x*turning;
   if(planing>.1)usage=Math.max(usage,Math.abs(demand)/Math.max(.1,capacity));
  }
  // Hull side resistance at the stance centre, plus quadratic wetted drag.
