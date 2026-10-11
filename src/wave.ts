@@ -12,6 +12,10 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
+import {waveModel} from './ksps-modes';
+import {KSPS_WAVE,kspsColumnAt,kspsGridFor,kspsPointAt,kspsSection,loadKspsGrids} from './ksps-wave';
+// The KSPS wave model's grids load in the browser when it's chosen (ksps-wave.ts; ?wave=ksps).
+if(waveModel()==='ksps'&&typeof window!=='undefined')void loadKspsGrids();
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
@@ -307,6 +311,8 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   s=resolveSessionWaveSettings(s);const conditions=s.conditions;
   const distance=breakDistance(x,time,s);
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
+  // The KSPS wave model (ksps-wave.ts): this break's breaking-cycle grid, when chosen and loaded.
+  const kspsGrid=waveModel()==='ksps'&&!giant?kspsGridFor(s.profile?.id):undefined;
   const section=s.profile?localSection(s,x):undefined;
   const ovalWeight=waveBarrelRoundness(s,section?.section.box);
   const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=smooth(.25,1,variance);
@@ -414,7 +420,11 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
   // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
   const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
-  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
+  // (KSPS: where this column sits on the grid's cycle, held at the swell before the wave breaks, and its section.)
+  let kq=kspsGrid?kspsColumnAt(kspsGrid,distance,barrel.contact,s.height/kspsGrid.height):0;
+  if(kspsGrid&&breaking<1&&kq>KSPS_WAVE.swellColumn)kq=KSPS_WAVE.swellColumn+(kq-KSPS_WAVE.swellColumn)*breaking;
+  const ksps=kspsGrid?kspsSection(kspsGrid,kq,s.height):undefined;
+  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ksps,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -429,7 +439,19 @@ export type WaveColumn=ReturnType<typeof waveColumn>;
 /** Optional out-parameter: the reef draw-down applied at this sample
  * (cross-section metres for sampleWaveAt, world metres for the travelling wave). */
 export interface ReefDrawSample {draw:number}
+/** The KSPS wave model's surface (ksps-wave.ts): the grid's cross-section at u, with the same ripple, swell and weather
+ * on top as STAB's own surface. */
+function sampleKspsAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
+  const {x,time,conditions,fineVariance}=c,p=kspsPointAt(c.ksps!,u,[0,0]);
+  if(drawOut)drawOut.draw=0;
+  const wallBand=smooth(.08,.14,u)*(1-smooth(.78,.90,u)),fine=mix(1,fineVariance,wallBand);
+  const ripple=fine*0.025*Math.sin(x*0.9+p[0]*1.8-time*1.1)*Math.sin(Math.PI*u);
+  const z=p[0]+fine*(0.65*Math.sin(x*0.09)+0.16*Math.sin(x*.31-time*.35));
+  const weather=conditions?sessionSurfaceOffset(x,u,time,conditions):{height:0,shore:0};
+  return [x,p[1]+ripple+oceanSwell(x,z,time)*.5*fine+weather.height*fine,z+weather.shore*fine];
+}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
+  if(c.ksps)return sampleKspsAt(c,u,drawOut);
   const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
   let s=c.s;
   // (The crest above the face: its own lip, a heavy shoulder's, where it leans over ahead of the throw.)
