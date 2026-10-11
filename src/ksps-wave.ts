@@ -43,42 +43,9 @@ export const KSPS_WAVE={
  uKnots:[0,1/7,2/7,3/7,4/7,5/7,1] as const,rowKnots:[0,2,6,9,9.6,11,14] as const,
  /** Along the line, the grid is stretched by its height scale times this: 1 keeps KSPS's own proportions. */
  span:1,
- /** Before the wave breaks (lifecycle breaking < 1) no column is further along its cycle than this ('authentic' only). */
+ /** Before the wave breaks (lifecycle breaking < 1) no column is further along its cycle than this. */
  swellColumn:1.5,
- /** 'fit' (default): KSPS's cross-sections on STAB's timeline, so the wave stays surfable. Ahead of where STAB's lip
-  * starts to throw, and before the wave breaks, it's STAB's own wave; from there it blends into the grid, with the
-  * grid's landing column on STAB's lip contact and its foam ball where STAB's tube closes. STAB's tube cover, foam
-  * and catch rules then match what's drawn.
-  * 'authentic' (`?kspsFit=authentic`): the grid's own spacing along the line, scaled by height. The lip starts throwing
-  * ~40 m ahead, the wall dies down the line, and the swell before the break is low; it is hard to catch. */
- fit:'fit' as 'fit'|'authentic',
- /** 'fit': the grid columns and where they sit, as offsets from STAB's landmarks (m): `lip` is where STAB's lip starts
-  * to throw (a negative distance), then the curl (0), the lip contact, the tube's closure and its closure length. */
- fitKnots:[
-  {q:2,at:'lip',off:-8},{q:3,at:'lip',off:0},{q:5,at:'curl',off:0},{q:8,at:'contact',off:0},
-  {q:9,at:'closure',off:0},{q:10,at:'closed',off:0},{q:12,at:'closed',off:60},{q:14,at:'closed',off:160},
- ] as const,
- /** 'fit': metres over which STAB's shoulder blends into the grid, ending where STAB's lip starts to throw. */
- blendIn:16,
- /** 'fit' scales each column to the wave's height, but none by more than its height over this share of the grid's
-  * (the flat and fading columns stay low). */
- perColumnFloor:.6,
 };
-try{const v=typeof location==='undefined'?null:new URLSearchParams(location.search).get('kspsFit');if(v==='authentic')KSPS_WAVE.fit='authentic';}catch{/* keep 'fit' */}
-/** STAB's landmarks along a column's distance behind the curl (m), for the 'fit' mapping. */
-export interface KspsLandmarks {lip:number;contact:number;closure:number;closureLength:number}
-/** 'fit': where a STAB column sits on the grid's cycle, by STAB's landmarks. */
-export function kspsColumnFit(distance:number,l:KspsLandmarks,cols=15){
- const K=KSPS_WAVE.fitKnots,at=(k:typeof K[number])=>(k.at==='lip'?l.lip:k.at==='curl'?0:k.at==='contact'?l.contact:k.at==='closure'?l.closure:l.closure+l.closureLength)+k.off;
- if(distance<=at(K[0]))return K[0].q;
- for(let i=1;i<K.length;i++){const a=at(K[i-1]),b=at(K[i]);if(distance<=b)return K[i-1].q+(K[i].q-K[i-1].q)*(distance-a)/Math.max(1e-6,b-a);}
- return Math.min(cols-1,K[K.length-1].q);
-}
-/** 'fit': how far the column has gone over from STAB's own wave to the grid (0-1). */
-export function kspsFitWeight(distance:number,lip:number,breaking:number){
- const t=Math.max(0,Math.min(1,(distance-(lip-KSPS_WAVE.blendIn))/KSPS_WAVE.blendIn)),b=Math.max(0,Math.min(1,(breaking-.9)/.1));
- return t*t*(3-2*t)*b*b*(3-2*b);
-}
 /** Which grid each break uses: a KSPS spot where there is one, the closest in character where there isn't. */
 export const KSPS_BREAK_GRID:Readonly<Record<string,string>>={
  pipeline:'PIPELINE',teahupoo:'TEAHUPOO','g-land':'GLAND',jbay:'JEFFERSONBAY',lowers:'TRESTLES',
@@ -152,20 +119,15 @@ export function kspsColumnAt(g:KspsGrid,distance:number,contact:number,scale:num
 }
 /** One STAB column's cross-section from the grid: 15 points (STAB cross-section metres, [z0,y0,z1,y1,…], +z at the
  * beach and the crest on z = 0), at fractional column q, for a wave `height` m tall. */
-export function kspsSection(g:KspsGrid,q:number,height:number,out=new Float64Array(g.rows*2),perColumn=false){
+export function kspsSection(g:KspsGrid,q:number,height:number,out=new Float64Array(g.rows*2)){
  const n=g.cols,i=Math.max(0,Math.min(n-2,Math.floor(q))),b=Math.max(0,Math.min(1,q-i)),a=1-b;
- const ca=(a*a*a-a)/6,cb=(b*b*b-b)/6;
- let top=0;
+ const ca=(a*a*a-a)/6,cb=(b*b*b-b)/6,k=height/g.height;
  for(let r=0;r<g.rows;r++){
   const p0=i*g.rows+r,p1=(i+1)*g.rows+r,m=r*n+i;
   const y=a*g.y[p0]+b*g.y[p1]+ca*g.my[m]+cb*g.my[m+1];
   const z=a*g.z[p0]+b*g.z[p1]+ca*g.mz[m]+cb*g.mz[m+1];
-  out[r*2]=z;out[r*2+1]=y;if(y>top)top=y;
+  out[r*2]=-(z-g.crestZ)*k;out[r*2+1]=y*k;
  }
- // ('fit' scales each column to the wave's own height, so the grid's shape comes at STAB's size: its lip starts
- // throwing at full height instead of half, and the whitewater keeps its height until it fades. The flat ends stay low.)
- const k=height/(perColumn?Math.max(top,KSPS_WAVE.perColumnFloor*g.height):g.height);
- for(let r=0;r<g.rows;r++){out[r*2]=-(out[r*2]-g.crestZ)*k;out[r*2+1]*=k;}
  return out;
 }
 const U_KNOTS=KSPS_WAVE.uKnots,R_KNOTS=KSPS_WAVE.rowKnots,KNOT_COUNT=U_KNOTS.length;
