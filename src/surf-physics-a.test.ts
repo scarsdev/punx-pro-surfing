@@ -9,7 +9,7 @@ import {CUTBACK} from './surf-cutback';
 import {TUBE_LINE_MAX,TUBE_LINE_MIN} from './surf-barrel-line';
 import {PHYSICS_A,faceFlow,flowSide,physicsAState,powerSlide,shoulderDrag,stepPhysicsA} from './surf-physics-a';
 import {createBreakProfile,breakPeelTime,breakPosition} from './break-profile';
-import {breakDistance,localWaveSettings,peelPosition,ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
+import {breakDistance,localWaveSettings,peelPosition,ridingDefaults,sampleTravellingWave,waveLifecycle,type WaveSettings} from './wave';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
@@ -79,27 +79,38 @@ test('pointing down the face releases the grip: the board drops nearly as fast a
  }
 });
 
-test('Triangle with the stick turning down the open face is a power slide: the tail lets go and the board slides; let go and the fins bite again',()=>under('a',()=>{
- const turn=(triangle:boolean)=>{let slip=0;const m=ride(snapper,{gap:8,u:.23,heading:-.1,speed:13,seconds:.4,triangle,rail:()=>-1,each:r=>{slip=Math.max(slip,Math.abs(wrap(r.course-r.heading)));}});return {m,slip};};
- const carve=turn(false),slide=turn(true);
- assert.equal(slide.m.reason,'');
- assert.ok(slide.slip>2*carve.slip,`slides: ${(slide.slip*57.3).toFixed(0)} vs ${(carve.slip*57.3).toFixed(0)} deg`);
- assert.equal(physicsAState(slide.m).grip,PHYSICS_A.finRelease,'held: the tail stays loose');
- // Let go of Triangle: the fins re-bite and pull the board back in line with its nose.
- const t=peeling(snapper),grips:number[]=[];
- for(let i=0;i<45;i++){slide.m.triangle=false;stepDynamicRide(slide.m,0,1/60,t+slide.m.age,snapper);grips.push(physicsAState(slide.m).grip);}
- for(let i=1;i<grips.length;i++)assert.ok(grips[i]>=grips[i-1]);
- assert.ok(grips[0]<.5&&grips.at(-1)===1,'re-bites over a moment, not at once');
- assert.ok(Math.abs(wrap(slide.m.course-slide.m.heading))<slide.slip/2,'back in line');
- // It starts only on a turn down the open face: the bottom of the face, a turn up it, the climb to a lip move
- // (or a floater) and a turn without Triangle keep the fins. Once on, it holds while Triangle and the stick do.
- const m=startDynamicRide(t,snapper),at=(u:number,heading:number,speed=12)=>Object.assign(m,{u,heading,velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),speed,triangle:true});
+test('Triangle with the stick turning down the face is a power slide anywhere on the wave: the tail skids out, throws spray and scrubs speed; let go and the fins bite again',()=>under('a',()=>{
+ // On the open face and down on the flats in front of it, where a free-surf pop-up rides.
+ for(const u of [.23,.09]){
+  // Full stick for a second, Triangle held or not, then let go for a moment.
+  const turn=(triangle:boolean)=>{
+   let slip=0,slowest=Infinity,grip=1,spray=0;
+   const m=ride(snapper,{gap:8,u,heading:-.1,speed:13,seconds:1,triangle,rail:()=>-1,each:r=>{slip=Math.max(slip,Math.abs(wrap(r.course-r.heading)));slowest=Math.min(slowest,r.speed);grip=Math.min(grip,physicsAState(r).grip);spray=Math.max(spray,r.path.at(-1)?.spray??0);}});
+   // Let go: the fins re-bite and pull the board back in line with its nose.
+   const t=peeling(snapper),grips:number[]=[];
+   for(let i=0;i<30;i++){m.triangle=false;stepDynamicRide(m,0,1/60,t+m.age,snapper);slowest=Math.min(slowest,m.speed);grips.push(physicsAState(m).grip);}
+   return {m,slip,slowest,grip,spray,grips};
+  };
+  const carve=turn(false),slide=turn(true);
+  assert.equal(slide.m.reason,'');
+  assert.ok(slide.slip>.35&&slide.slip>2.5*carve.slip,`u ${u}: skids: ${(slide.slip*57.3).toFixed(0)} vs ${(carve.slip*57.3).toFixed(0)} deg`);
+  assert.ok(slide.slowest<carve.slowest-3,`u ${u}: scrubs speed: ${slide.slowest.toFixed(1)} vs ${carve.slowest.toFixed(1)} m/s`);
+  assert.equal(slide.grip,PHYSICS_A.finRelease,'held: the tail lets go');
+  assert.equal(slide.spray,1,'throwing spray off the tail');assert.ok(carve.spray<.5);
+  for(let i=1;i<slide.grips.length;i++)assert.ok(slide.grips[i]>=slide.grips[i-1]);
+  assert.ok(slide.grips[0]<.5&&slide.grips.at(-1)===1,'let go, the fins re-bite over a moment, not at once');
+  assert.ok(Math.abs(wrap(slide.m.course-slide.m.heading))<slide.slip/2,'back in line');
+  assert.ok(slide.m.speed>5&&slide.m.speed>slide.slowest,'and riding on, not stalled');
+ }
+ // It starts on a turn down the face: a turn up it (the bottom turn), the climb to a lip move (or a floater)
+ // and a turn without Triangle keep the fins. Once on, it holds while Triangle and the stick do.
+ const t=peeling(snapper),m=startDynamicRide(t,snapper),at=(u:number,heading:number,speed=12)=>Object.assign(m,{u,heading,velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),speed,triangle:true});
  at(.23,-.1);assert.equal(powerSlide(m,-1),-1);assert.equal(powerSlide(m,-.5),-1);
+ at(.09,-.4);assert.equal(powerSlide(m,-1),-1,'on the flats too');
  at(.23,Math.PI-.1);assert.equal(powerSlide(m,1),1,'going back toward the curl, positive rail turns down');
- at(.17,-.4);assert.equal(powerSlide(m,-1),0,'the bottom of the face');assert.equal(powerSlide(m,-1,-1),-1,'a slide started higher holds');
- assert.equal(powerSlide(m,1,-1),0,'the other rail ends it');assert.equal(powerSlide(m,-.2,-1),0,'so does letting the stick go');
+ assert.equal(powerSlide(m,-1,1),0,'the other rail ends it');assert.equal(powerSlide(m,.2,1),0,'so does letting the stick go');
  at(.23,-.1);assert.equal(powerSlide(m,1),0,'turning up the face');
- at(.24,1.2);assert.equal(powerSlide(m,-1),0,'climbing to the lip');
+ at(.24,1.2);assert.equal(powerSlide(m,-1),0,'climbing to the lip');assert.equal(powerSlide(m,-1,-1),-1,'a slide already on holds');
  at(.23,-.1);m.triangle=false;assert.equal(powerSlide(m,-1),0,'no Triangle');assert.equal(powerSlide(m,-1,-1),0,'letting Triangle go ends it');
 }));
 
@@ -119,7 +130,7 @@ test('a tail-release lip move hands back with the tail loose and the fins re-bit
  }
 }));
 
-test('running out onto the shoulder ramps the water drag up: the rider slows and stays nearer the curl, and can still cut back',()=>{
+test('running out onto the shoulder ramps the drag along the line up: the rider bogs and stays nearer the curl, and can still cut back',()=>{
  assert.equal(shoulderDrag(6,4),1,'behind the curl');assert.equal(shoulderDrag(-PHYSICS_A.shoulderStart*4,4),1,'in the pocket');
  for(let d=0;d>-60;d-=2)assert.ok(shoulderDrag(d-2,4)>=shoulderDrag(d,4));
  assert.equal(shoulderDrag(-PHYSICS_A.shoulderFull*4-1,4),PHYSICS_A.shoulderDrag,'full on the far shoulder');
@@ -130,10 +141,40 @@ test('running out onto the shoulder ramps the water drag up: the rider slows and
    assert.equal(m.reason,'');return {gap,pocket,slowest,end:m.speed};
   });
   const stab=run('stab'),a=run('a');
-  assert.ok(a.gap<.75*stab.gap,`nearer the curl: ${a.gap.toFixed(0)} m vs ${stab.gap.toFixed(0)} m`);
-  assert.ok(a.end<a.pocket-3,`slowed on the shoulder: ${a.end.toFixed(1)} vs ${a.pocket.toFixed(1)} m/s in the pocket`);
+  assert.ok(a.gap<stab.gap-10,`nearer the curl: ${a.gap.toFixed(0)} m vs ${stab.gap.toFixed(0)} m`);
+  assert.ok(a.end<a.pocket-4,`bogged on the shoulder: ${a.end.toFixed(1)} vs ${a.pocket.toFixed(1)} m/s in the pocket`);
   assert.ok(a.slowest>=CUTBACK.minSpeed,`still fast enough to cut back: ${a.slowest.toFixed(1)} m/s`);
  }
+ // Only running on away from the curl is dragged: heading back toward it on the far shoulder is not.
+ under('a',()=>{
+  const out=ride(snapper,{gap:50,u:.2,heading:0,seconds:.5}),back=ride(snapper,{gap:50,u:.2,heading:Math.PI,seconds:.5});
+  assert.ok(physicsAState(out).shoulder>=PHYSICS_A.shoulderDrag*.9);
+  assert.ok(back.speed>out.speed+1,`back toward the curl keeps its speed: ${back.speed.toFixed(1)} vs ${out.speed.toFixed(1)} m/s`);
+ });
+});
+
+test('a free-surf pop-up as the game hands it over: straight down the line it bogs on the flats; turned back toward the curl it climbs as well as STAB and gets its speed back',()=>{
+ // The real ride (headless Chrome, Pipeline): the pop-up hands over ~9 wave heights ahead of the curl, nose down
+ // the face; with no input the board runs along the flats in front of the face.
+ const s:WaveSettings={...ridingDefaults,height:4,profile:createBreakProfile('pipeline',1)},t=peeling(s)-1;
+ const run=(model:PhysicsModel,rail:(age:number)=>number)=>under(model,()=>{
+  const m=startDynamicRide(t,s),h=-.63,face=(x:number,u:number,time:number)=>{const y=(v:number)=>sampleTravellingWave(x,v,time,s)[1],b=y(1/7);return (y(u)-b)/(y(2/7)-b);};
+  Object.assign(m,{x:peelPosition(waveLifecycle(t,s).peelTime,s)+36,u:.2,heading:h,course:h,speed:12.8,velocityAlong:12.8*Math.cos(h),velocityAcross:12.8*Math.sin(h)});
+  let top=-1,flats=0,slowest=Infinity,atCurl=NaN;
+  for(let i=0;i<6*60&&!m.reason;i++){
+   stepDynamicRide(m,rail(m.age),1/60,t+m.age,s,0,0,0,0,0,{held:false},{stall:0,drive:0,armDrag:0});
+   const time=t+m.age;top=Math.max(top,face(m.x,m.u,time));if(m.u<1/7)flats+=1/60;if(m.age>2)slowest=Math.min(slowest,m.speed);
+   if(Number.isNaN(atCurl)&&breakDistance(m.x,waveLifecycle(time,s).peelTime,s)>=0)atCurl=m.speed;
+  }
+  return {m,top,flats,slowest,atCurl};
+ });
+ const straight={stab:run('stab',()=>0),a:run('a',()=>0)};
+ assert.ok(straight.a.flats>3&&straight.stab.flats>3,'both run along the flats');
+ assert.ok(straight.a.m.speed<straight.stab.m.speed-5,`bogs: ${straight.a.m.speed.toFixed(1)} vs ${straight.stab.m.speed.toFixed(1)} m/s`);
+ assert.ok(straight.a.slowest>=CUTBACK.minSpeed,'still a cutback\'s speed');
+ const back={stab:run('stab',age=>age<1?-1:0),a:run('a',age=>age<1?-1:0)};
+ assert.ok(back.a.top>=back.stab.top-.05,`turned back, it climbs: face ${back.a.top.toFixed(2)} vs ${back.stab.top.toFixed(2)}`);
+ assert.ok(back.a.atCurl>=back.stab.atCurl-1.5,`back at the curl its speed is back: ${back.a.atCurl.toFixed(1)} vs ${back.stab.atCurl.toFixed(1)} m/s`);
 });
 
 test('tube steering stays under Physics A: in the barrel the stick moves the held line within its band',()=>under('a',()=>{

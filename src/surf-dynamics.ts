@@ -21,7 +21,7 @@ import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type Aeria
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
 import {physicsModel} from './ksps-modes';
-import {applyWaterDrag,flowSide,stepPhysicsA} from './surf-physics-a';
+import {PHYSICS_A,applyWaterDrag,flowSide,slideSpray,stepPhysicsA} from './surf-physics-a';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -212,7 +212,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // tail lets go of it (and turns harder), and a light water drag against that flow ramps up on the shoulder.
  // (Not on the hidden giant wave, which is switched off and keeps its own tuned drive.)
  const flowA=physicsModel()==='a'&&!s.secret?stepPhysicsA(m,c.across,local,rail,dt,time,s):undefined;
- const forces=flowA?hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u,flowSide(flowA,m.heading),flowA.grip)
+ const forces=flowA?hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u,flowSide(flowA,m.heading),flowA.grip,PHYSICS_A.flowYaw)
   :hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
@@ -372,7 +372,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  else checkBarrelLipCollision(m.barrel,m,dt,time,s);
  if(m.reason)return;
  const last=m.path.at(-1);
- if(!last||m.age-last.age>=.06){m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,drive:m.drive.push,spray:m.power*clamp(Math.abs(forces.across)/38,0,1)*clamp(m.speed/12,0,1)});if(m.path.length>128)m.path.shift();}
+ if(!last||m.age-last.age>=.06){const spray=m.power*clamp(Math.abs(forces.across)/38,0,1)*clamp(m.speed/12,0,1);m.path.push({x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed,drive:m.drive.push,spray:flowA?Math.max(spray,slideSpray(flowA)):spray});if(m.path.length>128)m.path.shift();}
 }
 
 /** Arcade contact recovery: redirect outward carry at the face envelope

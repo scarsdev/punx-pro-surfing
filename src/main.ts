@@ -148,6 +148,8 @@ import {createSoftParticles} from './soft-particles';
 import {createSurferLab,type SurferVisual} from './surfer-lab';
 import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
 import {startDynamicRide,stepDynamicRide,isDynamic,dynamicDemoInput} from './surf-dynamics';
+import {physicsModel} from './ksps-modes';
+import {physicsAState} from './surf-physics-a';
 import {isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
 import {superAirAirtimeScale} from './surf-super-air';
 import {superWedgePad,superWedgeLanding,SUPER_WEDGE} from './super-wedge';
@@ -1790,7 +1792,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
-  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard};},
+  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),speed:+m.speed.toFixed(2),course:+m.course.toFixed(2),takeoff:m.takeoff?.phase,triangle:!!m.triangle,physicsA:physicsModel()==='a'?{...physicsAState(m)}:undefined,reason:m.reason||undefined,board:surferLab.reoBoard};},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
