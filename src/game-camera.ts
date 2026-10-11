@@ -1,6 +1,8 @@
 import {Vector3} from 'three';
 import type {SurfCameraInput} from './surf-camera';
 import {POV_CAMERA,POV_LABEL,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera} from './pov-camera';
+import {CLOSEOUT_CUE} from './closeout-cue';
+const UP=new Vector3(0,1,0);
 
 export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
@@ -110,6 +112,14 @@ export class GameCameraRig {
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
  private mark=new Vector3();
  reset(){this.initialized=false;}
+ /** A closeout coming (closeout-cue.ts): a follow camera swings round behind the rider, so the wall standing up
+  * down the line comes into view; returns how far (0-1), for the aim to lead toward it too. (One standing up
+  * behind the rider is left to the automatic camera: a follow camera would have to turn right round.) */
+ private closeoutTurn(input:GameCameraInput,h:number){
+  const w=input.closeout&&input.closeout.x>input.rider.x?Math.max(0,Math.min(1,input.closeoutCue??0)):0;
+  if(w>0)this.offset.applyAxisAngle(UP,-h*CLOSEOUT_CUE.swing*w);
+  return w;
+ }
  /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
   * of the barrel): it backs off down the line and a little out to sea (a quarter as far again), the
   * channel shot, to the nearest spot where the barrel and the landmark fit side by side (at most
@@ -267,8 +277,10 @@ export class GameCameraRig {
     this.offset.z+=(KELLY_APEX_SWING_Z-this.offset.z)*open;
     this.offset.y+=(2.6-this.offset.y)*open;
    }
+   const closeout=this.closeoutTurn(input,h);
    this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
    this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
+   this.desiredTarget.x+=CLOSEOUT_CUE.followLead*closeout*h;
    lens=KELLY_FOV;
    if(open>0){
     // Lens wide enough that rider and apex both sit inside the frame.
@@ -308,11 +320,13 @@ export class GameCameraRig {
    // arc and its spray curtain fill the frame (Kelly Slater's Pro Surfer).
    const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
+   const closeout=follow&&!airborne&&tube===0?this.closeoutTurn(input,h):0;
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
+   this.desiredTarget.x+=CLOSEOUT_CUE.followLead*closeout*h;
    if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
    // Through the bottom turn the lens swings up to eye the lip it is about to
    // hit (the camera stays put; only its aim moves), then returns to the
