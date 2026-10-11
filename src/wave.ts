@@ -3,6 +3,7 @@
  * The same evaluator drives geometry and any future surface queries.
  */
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
+import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
 import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
@@ -98,15 +99,17 @@ function localSection(s:WaveSettings,x:number){
  const section=sampleBreak(profile,breakProgress(profile,sectionX));
  // Skeleton Bay carries a heavier outer sheet; the inner riding corridor stays unchanged.
  // Sections strengthen the authored tube; with authored pacing they also
- // soften it (within SECTION_SOFTEN) into open walls for turns and airs. The
+ // soften it (within SECTION_SOFTEN) into open walls for turns and airs, and a
+ // performance wave's (initial-breaks.ts: Lowers) further, under the tube. The
  // secret giant wave keeps only the strengthening, and never peels slower
  // than SECRET_PACE_FLOOR: it is a bonus barrel ride.
- const paced=hasBreakPacing(profile.id),soft=paced&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
+ const paced=hasBreakPacing(profile.id),perf=performanceWave(profile.id),soft=(paced||perf)&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
+ const hollowFloor=perf?perf.hollow:Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow);
  const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
   steepness:Math.min(1,Math.max(s.steepness-SECTION_SOFTEN.steepness*soft,s.steepness+section.steepness-.75)),
   incomingSteepness:Math.min(1,Math.max(s.incomingSteepness-SECTION_SOFTEN.steepness*soft,s.incomingSteepness+section.wall-.75)),
-  throw:s.throw*Math.max(soft?SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
-  speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
+  throw:s.throw*Math.max(soft?perf?.throw??SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
+  speed:s.speed*pace,hollow:Math.min(1,Math.max(soft?hollowFloor:s.hollow,s.hollow+section.hollow-.75)),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance}};
  // The shorebreak's thick lip (break-pacing.ts SHOREBREAK).
  const shore=s.secret?0:section.shorebreak??0;if(shore>0)value.shape.thickness*=1+(SHOREBREAK.thickness-1)*shore;
  // A heavy wave's lip (break-pacing.ts): the secret wave keeps it too, as it keeps every strengthening.

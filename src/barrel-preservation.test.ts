@@ -4,6 +4,7 @@ import {BREAK_IDS,createBreakProfile,breakPosition,breakPeelTime,sampleBreak} fr
 import {hasBreakPacing} from './break-pacing';
 import {breakOpportunities} from './break-cues';
 import {ridingDefaults,localWaveSettings,localWavePitch,sampleWave,SECTION_SOFTEN} from './wave';
+import {performanceWave} from './initial-breaks';
 
 test('named-break turn and air sections retain the authored hollow, throw and lip fold',()=>{
  for(const id of BREAK_IDS)for(const seed of [1,2,7]){
@@ -14,8 +15,10 @@ test('named-break turn and air sections retain the authored hollow, throw and li
    assert.equal(localWavePitch(s,x),1,`${id}/${q}: partial pitching would leave a hanging lip`);
    // Breaks with authored pacing (break-pacing.ts) may soften into open
    // walls, within SECTION_SOFTEN; their whitewater has no barrel at all.
+   // A performance wave (Lowers) softens further, to its own floors, under the tube.
    const section=sampleBreak(s.profile,q);if(section.whitewater)continue;
-   const soft=hasBreakPacing(id),floor={hollow:soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,throw:s.throw*(soft?SECTION_SOFTEN.projection:1),thickness:s.thickness,
+   const perf=performanceWave(id),soft=hasBreakPacing(id)||!!perf;
+   const floor={hollow:perf?perf.hollow:soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,throw:s.throw*(perf?perf.throw:soft?SECTION_SOFTEN.projection:1),thickness:s.thickness,
     steepness:s.steepness-(soft?SECTION_SOFTEN.steepness:0),incomingSteepness:s.incomingSteepness-(soft?SECTION_SOFTEN.steepness:0)};
    for(const k of ['hollow','throw','thickness','steepness','incomingSteepness'] as const)
     assert.ok(local[k]>=floor[k]-1e-9,`${id}/${q}: ${k} weakened`);
@@ -26,4 +29,27 @@ test('named-break turn and air sections retain the authored hollow, throw and li
    assert.ok(lip[1]<crown[1]*.24,`${id}/${q}: lip remains suspended: ${lip[1]}/${crown[1]}`);
   }
  }
+});
+
+test('Lowers is a performance wave: no tube to ride but on a rare cover-up, and its lip lands softly',async()=>{
+ // (The user, Oct 2026: "trestles doesnt barrel its a high performance, turn and air wave but is rarely hollow
+ // enough to get barrelled" ... "without silly white foam everywhere".)
+ const {setBreakVariant,coverUpSection,coverUpAt}=await import('./break-profile');
+ const {LINE_SECTIONS}=await import('./line-sections');
+ const perf=performanceWave('lowers')!;assert.ok(perf&&perf.plume<1);
+ let covers=0;
+ for(let v=1;v<=80;v++){
+  const p=createBreakProfile('lowers',1);setBreakVariant(p,v);const s={...ridingDefaults,profile:p},c=coverUpSection(p);if(c)covers++;
+  let deepest=0;
+  for(let q=0;q<=1;q+=.005){
+   const x=breakPosition(p,q),l=localWaveSettings(s,x);
+   // surf-barrel.ts forms a tube only over .15 hollow.
+   if(coverUpAt(p,q)<.05)assert.ok(l.hollow<=.15,`wave ${v} q ${q.toFixed(2)}: hollow ${l.hollow}`);
+   else deepest=Math.max(deepest,l.hollow);
+  }
+  if(c)assert.ok(deepest>.4,`wave ${v}: its cover-up is a tube (${deepest})`);
+ }
+ assert.ok(covers>=4&&covers<=20,`about one wave in eight has a cover-up (${covers}/80)`);
+ assert.equal(LINE_SECTIONS.breaks.lowers?.pool.backdoor,undefined,'no backdoor barrels down the line');
+ for(const id of ['snapper','pipeline','teahupoo','jbay'] as const)assert.equal(performanceWave(id),undefined,id);
 });

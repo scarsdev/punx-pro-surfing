@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {followLight} from './effect-light';
 import {barrelDimensions,impactAge,localWaveSettings,peelPosition,sampleTravellingWave,smooth,waveLifecycle,type WaveSettings} from './wave';
 import {windDrift,type WindVector} from './wind';
+import {performanceWave} from './initial-breaks';
 
 // One pooled draw: independently timed strikes, each with a tall wet core,
 // two rolling lobes and a thin fringe. These never enter the contact solver.
@@ -39,7 +40,10 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  const taper=1-.58*smooth(14,85,p.behind),power=p.power*taper;
  const size=p.size??1;
  const width=(rolling?8.4+3.4*r:7.4+3.8*r)*(.35+.65*growth)*(1+a*.35)*scale*splashSize*(.8+.2*size);
- const height=(rolling?3.1+2.0*q:7.8+3.5*q)*(.20+.80*growth)*settle*power*scale*splashSize*size;
+ // A performance wave's short lip (initial-breaks.ts: Lowers) lands softly: its strike stands lower, the rolling
+ // lobes less so (they cover the broken water).
+ const plume=s.secret?1:performanceWave(s.profile?.id)?.plume??1,tall=rolling?.5+.5*plume:plume;
+ const height=(rolling?3.1+2.0*q:7.8+3.5*q)*(.20+.80*growth)*settle*power*scale*splashSize*size*tall;
  const radius=Math.hypot(width,height)*.5;
  const pocket=peelPosition(waveLifecycle(time,s).peelTime,s),strike=pocket-barrelDimensions(s).contact;
  // Keep the approved giant-set placement and scale the main-wave lead.
@@ -49,7 +53,7 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  const x=Math.min(p.x+forward+(pocket-p.pocket)*.92+(r-.5)*(rolling?5:2.6)*scale,strike-radius-.65*scale);
  // Shoreward ejection and gravity act on the same birth event. Keep the
  // underside seated in the wash, instead of floating detached clouds above it.
- const lift=Math.max(0,(rolling?1.3:2.8)*power*age-2.1*age*age)*scale;
+ const lift=Math.max(0,(rolling?1.3:2.8)*power*tall*age-2.1*age*age)*scale;
  const y=height*.43+.12*scale+lift;
  const shore=(rolling?5.4:3.4)+q*3;
  const z=p.z+s.waveSpeed/3.6*age+.5*scale+shore*age/(1+age*.42)*scale;

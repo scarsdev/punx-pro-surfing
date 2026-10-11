@@ -5,6 +5,7 @@ import {CALM,windDrift,type WindVector} from './wind';
 import {foamRadianceGLSL} from './foam';
 import {barrelDimensions,localWavePitch,peelPosition,waveLifecycle,whitewaterEnergy,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,type WaveSettings} from './wave';
 import {upThePoint} from './break-profile';
+import {performanceWave} from './initial-breaks';
 
 export const splashLead=(s:WaveSettings)=>Math.max(1,Math.min(3,s.height*.5));
 
@@ -103,6 +104,8 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
   material.uniforms.enhanced.value=enhanced?1:0;
   // The secret set's impact must scale with its full face, not a 7 m cap.
   const effectHeight=s.height;
+  // A performance wave's short lip (initial-breaks.ts: Lowers) lands softly: its spray and jet rise lower (the billows and their cover unchanged).
+  const plume=s.secret?1:performanceWave(s.profile?.id)?.plume??1;
   exterior?.update(time,s,wind);if(exterior&&quiet>=1)exterior.mesh.visible=false;
   const dir=source?.dir??1,reach=source?.reach??Infinity;
   const state=waveLifecycle(time,s),lead=splashLead(s),b=barrelDimensions(s);
@@ -168,8 +171,8 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
    const roll=age*6.283+q*6.283;
    const radius=effectHeight*(.08+.22*v)*depthGrowth*Math.sqrt(energy.roller)*(1-.15*coating);
    const plumeHeight=impact?.height??1;
-   const y=baseY+(spray?effectHeight*5.8*age*(1-age)*Math.sqrt(swell)*onset*(1-.25*coating):core?effectHeight*3.5*age*(1-age)*Math.sqrt(energy.spray)*coreEnergy+radius*.3:radius*(1+Math.sin(roll))+.2*effectHeight*age*(1-coating))*plumeHeight;
-   const z=baseZ+.08+(spray?effectHeight*age*(.35+.75*v)*(1-.7*coating):radius*(1+Math.cos(roll))+effectHeight*age*.55*(1-coating))*plumeHeight;
+   const y=baseY+(spray?plume*effectHeight*5.8*age*(1-age)*Math.sqrt(swell)*onset*(1-.25*coating):core?plume*effectHeight*3.5*age*(1-age)*Math.sqrt(energy.spray)*coreEnergy+radius*.3:radius*(1+Math.sin(roll))+.2*effectHeight*age*(1-coating))*plumeHeight;
+   const z=baseZ+.08+(spray?plume*effectHeight*age*(.35+.75*v)*(1-.7*coating):radius*(1+Math.cos(roll))+effectHeight*age*.55*(1-coating))*plumeHeight;
    positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;
    const plumeScale=impact?(.08+.92*plumeHeight)*impact.trail:1;
    sizes[i]=effectHeight*(spray?.006+.017*q:core?.16+.15*v:.09+.15*v)*(spray?1:(.65+.5*age)*(1+.65*coating))*plumeScale;

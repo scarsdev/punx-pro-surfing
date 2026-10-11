@@ -1,4 +1,4 @@
-import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,sampleInitialBreak} from './initial-breaks';
+import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
@@ -283,6 +283,22 @@ export const CLOSEOUTS={
  /** How far ahead of the peel (m) the rider is warned. */
  warn:45,
 };
+const coverUpCache=new WeakMap<BreakProfile,{variant:number;cover:{start:number;end:number}|undefined}>();
+/** A performance wave's cover-up (initial-breaks.ts performance), if this wave rolled one: one short hollow
+ * section, its start and end (break progress). None without a variant. */
+export function coverUpSection(p:BreakProfile){
+ const perf=performanceWave(p.id),variant=variants.get(p)??0;if(!perf||!variant)return undefined;
+ const hit=coverUpCache.get(p);if(hit&&hit.variant===variant)return hit.cover;
+ const rng=random((p.seed*7907+variant*31337+17)>>>0),c=perf.coverUp,[w0,w1]=c.window;
+ let cover:{start:number;end:number}|undefined;
+ if(rng()<c.chance){const len=c.length/BREAK_CONFIG[p.id].length,start=w0+rng()*Math.max(0,w1-w0-len);cover={start,end:start+len};}
+ coverUpCache.set(p,{variant,cover});return cover;
+}
+/** 0-1 weight of this wave's cover-up at a progress, eased over 6 m at each end. */
+export function coverUpAt(p:BreakProfile,q:number){
+ const c=coverUpSection(p);if(!c)return 0;const edge=6/BREAK_CONFIG[p.id].length;
+ return smooth(c.start-edge,c.start+edge,q)*(1-smooth(c.end-edge,c.end+edge,q));
+}
 const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
 /** This wave's closeout, if it rolled one: its shut-down wall from start to
  * end (break progress); the wave stays closed beyond. None without a variant. */
@@ -425,11 +441,15 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   const close=smooth(.94,1.015,q);s.wall=mix(s.wall,1,close);s.pitch=mix(s.pitch,1,close);s.pace=mix(s.pace,1.5,close);
   s.label=q<0?deep.label:q<.35?turns.label:q<.7?link.label:q<.94?fast.label:'Final closeout opportunity';
  }else s=isInitialBreak(p.id)?sampleInitialBreak(p.id,q):sampleNewBreak(p,q);
+ // A performance wave's rare cover-up: the lip pitches hollow over one short stretch.
+ const perf=performanceWave(p.id),cover=coverUpAt(p,q);
+ if(perf&&cover>0){s=blend(s,shape(...perf.coverUp.shape,''),cover);if(cover>.5)s.label='Cover-up · the lip pitches over: tuck under it';}
  const flutter=1+.035*Math.sin(q*17+r.phase)+.018*Math.sin(q*39+r.phase*.6);
  // Authored pacing sizes and paces each wave itself (break-pacing.ts).
  s.pace*=(pacing?1:r.pace)*flutter;if(!pacing)s.height*=r.height;s.hollow=clamp(s.hollow,0,1);
  const authored=s.pace;
- const mood=waveMoodAt(p,q);
+ // (A cover-up stays hollow through a fat section rolled over it.)
+ const mood=waveMoodAt(p,q);if(cover>0)mood.fat*=1-cover;
  if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}
  if(mood.fat>0){s.pace*=1-WAVE_MOODS.fatPace*mood.fat;s.fat=mood.fat;s.label=mood.fat>.5?'Fat section · softer face, tighter barrel':s.label;}
  // A perfect wave (break-pacing.ts) peels more evenly.

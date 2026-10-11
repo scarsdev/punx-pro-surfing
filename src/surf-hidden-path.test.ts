@@ -19,6 +19,7 @@ import {faceContact} from './surf-contact';
 import {isAirborne} from './surf-aerial';
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {hasBreakPacing} from './break-pacing';
+import {performanceWave} from './initial-breaks';
 import {createSurfScoring,hiddenPathScore,scoreAir,scoreBarrel,scoreTurn} from './surf-scoring';
 import {SHOREBREAK} from './break-pacing';
 const dt=1/120;
@@ -202,8 +203,9 @@ test('each hidden set samples its own break shape throughout the extended runout
    // barrel-camera-risk (27 Sep) thickens only Skeleton Bay's main-wave outer lip (x2.2, `!s.secret` in wave.ts); the hidden set keeps the unthickened section.
    const {thickness,...shape}=localWaveSettings(s,x),{thickness:parentThickness,...parentShape}=expected;
    // Breaks with authored pacing soften their own waves into open walls and
-   // whitewater (break-pacing.ts); the secret set keeps only the strengthening.
-   if(hasBreakPacing(id)){
+   // whitewater (break-pacing.ts), a performance wave (Lowers) its walls under
+   // the tube; the secret set keeps only the strengthening.
+   if(hasBreakPacing(id)||performanceWave(id)){
     for(const k of ['height','waveSpeed'] as const)assert.equal(shape[k],parentShape[k],`${id}: ${k} at ${distance}m`);
     for(const k of ['hollow','steepness','incomingSteepness','throw','speed'] as const)assert.ok(shape[k]>=parentShape[k]-1e-12,`${id}: ${k} at ${distance}m`);
    }else assert.deepEqual(shape,parentShape,`${id}: section at ${distance}m`);

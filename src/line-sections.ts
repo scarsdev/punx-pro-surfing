@@ -1,4 +1,4 @@
-import {breakPacingLayout,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakRideEnd,breakVariant,closeoutSections,type BreakId,type BreakProfile} from './break-profile';
+import {breakPacingLayout,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakRideEnd,breakVariant,closeoutSections,coverUpSection,type BreakId,type BreakProfile} from './break-profile';
 import {BREAK_PACING} from './break-pacing';
 
 /** Sections that break down the line, ahead of the running curl, from the seabed (user, 8 Oct 2026).
@@ -77,7 +77,8 @@ export const LINE_SECTIONS={
   'g-land':{shoals:[3,5],pool:{backdoor:.8,section:1.2},fire:.3},
   'desert-point':{shoals:[3,4],pool:{backdoor:.8,section:1.2},fire:.35},
   'skeleton-bay':{shoals:[3,5],pool:{backdoor:.6,section:1.4},fire:.3},
-  lowers:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.45},
+  // Lowers is a performance wave (initial-breaks.ts): sections to float or boost an air off, no backdoor barrels.
+  lowers:{shoals:[1,2],pool:{section:1},fire:.4},
   // Duranbah's coast recedes with the ride (coast-parallax.ts), so its seabed can't hold a fixed shoal.
   duranbah:{shoals:[0,0],pool:{},fire:0},
   // Waimea (user, Oct 2026): "ideally the surfer wants to be taking off as the barrel is already begun 20m ahead
@@ -188,11 +189,13 @@ function rollSections(p:BreakProfile,base:number,swell:number,variant:number):Li
  if(!(config.fire>0||config.fixed?.length)||breakPacingLayout(p)?.perfect)return out;
  const rng=random((p.seed*48271+variant*69621+p.id.length*131)>>>0);
  const closeout=closeoutSections(p)[0],closeX=closeout?breakPosition(p,closeout.start):Infinity;
+ // (Nor on a performance wave's cover-up, break-profile.ts: its own lip is the section there.)
+ const cover=coverUpSection(p),coverX=cover?[breakPosition(p,cover.start)-LINE_SECTIONS.gap,breakPosition(p,cover.end)+LINE_SECTIONS.gap]:undefined;
  const shoals=breakShoals(p,base,swell);
  for(const shoal of shoals){
   const roll=rng()<config.fire,fires=shoal.fixed||roll,strength=shoal.fixed?1:LINE_SECTIONS.strength[0]+rng()*(LINE_SECTIONS.strength[1]-LINE_SECTIONS.strength[0]);
   if(!fires)continue;
-  const [a,b]=shoalExtent(shoal);if(b>closeX-LINE_SECTIONS.gap)continue;
+  const [a,b]=shoalExtent(shoal);if(b>closeX-LINE_SECTIONS.gap||coverX&&b>coverX[0]&&a<coverX[1])continue;
   // Each column breaks when the swell reaches its breaking depth, reach / swell seconds before the
   // curl would have got there: the curl is then `lead` metres behind it.
   const n=Math.ceil((b-a)/STEP)+1,lead=new Float32Array(n);let peak=a,peakLead=0;
