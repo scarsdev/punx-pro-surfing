@@ -37,6 +37,8 @@ export interface AerialState {
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
  moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
+ /** The last grounded launch check: the board's u then and the time its step ends, so a held climb that crosses the whole lip window within one step still launches. */
+ lipCheck?:{u:number;end:number};
 }
 export interface AerialControl {held:boolean;catchMode?:AirCatchMode;carryAssist?:boolean;spin?:number;tilt?:Quat;grab?:AerialGrabId|null;trick?:AirTrickInput}
 const clamp=MathUtils.clamp,V=(a:Vec)=>new Vector3(...a),q=(a:Quat)=>new Quaternion(...a);
@@ -76,7 +78,7 @@ export function aerialSurface(x:number,z:number,time:number,s:WaveSettings){
  * scan. Unknown trajectories must continue to use aerialSurface directly. */
 export function aerialLipSurface(x:number,z:number,time:number,s:WaveSettings,lipU:number|null){
  const fallback=()=>aerialSurface(x,z,time,s);
- if(lipU===null||!Number.isFinite(lipU)||lipU<.235||lipU>.255)return fallback();
+ if(lipU===null||!Number.isFinite(lipU)||lipU<LIP_AIR_U.min||lipU>LIP_AIR_U.max)return fallback();
  let lo=lipU-.012,hi=Math.min(FACE_MAX,lipU+.012);
  const residual=(u:number)=>sampleTravellingWave(x,u,time,s)[2]-z;
  if(!(residual(lo)>=0&&residual(hi)<=0))return fallback();
@@ -100,12 +102,23 @@ export function aerialLipSurface(x:number,z:number,time:number,s:WaveSettings,li
  return fallback();
 }
 
+/** The face heights (u) a lip air leaves from: a timed release anywhere from min
+ * to max, held X only from `held` up (the earlier part is left for the release). */
+export const LIP_AIR_U={min:.235,held:.249,max:.255};
 /** A section down the line pitching as you launch off it (line-sections.ts): how much more it projects you. */
 export const SECTION_AIR={lift:1.18,
  /** The most down-line speed (m/s) its throw adds, to carry you over its whitewater onto the face beyond. */forward:6};
 export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number,s:WaveSettings,tilt?:Quat,spin=0){
  s=resolveSessionWaveSettings(s);
  const a=m.aerial;if(a.phase!=='grounded'||dt<=0||!Number.isFinite(dt))return false;
+ // Held X leaves as the climb reaches the held window, but a fast climb on a
+ // coarse step can cross the whole window between two checks. Then it leaves
+ // from where the climb entered the window, as a finer step would have. Only
+ // the check one step back counts: skipped steps (airs, tail flairs, the lip
+ // in a tube) leave a stale u that is not this climb.
+ const last=a.lipCheck,swept=held&&!!last&&Math.abs(last.end-time)<dt*.01&&last.u<=LIP_AIR_U.max&&m.u>LIP_AIR_U.max;
+ const u=swept?Math.max(last.u,LIP_AIR_U.held):m.u;
+ if(last){last.u=m.u;last.end=time+dt;}else a.lipCheck={u:m.u,end:time+dt};
  // Compression in a tube is a tuck/pump, never a roof launch. Query the
  // current water before stepBarrel runs so a first covered frame is protected
  // even when the previous frame's inside flag is still false.
@@ -119,12 +132,12 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
   a.charge=0;a.releaseCharge=0;a.releaseBuffer=0;a.wasHeld=false;a.armed=false;resetAirWindup(a.windup);
   return false;
  }
- const preparing=a.armed&&(held||a.wasHeld||a.releaseBuffer>0)&&m.u>=.18&&m.u<=.255&&m.speed>=5&&m.velocityAcross>2&&Math.sin(m.heading)>.30;
+ const preparing=a.armed&&(held||a.wasHeld||a.releaseBuffer>0)&&u>=.18&&u<=LIP_AIR_U.max&&m.speed>=5&&m.velocityAcross>2&&Math.sin(m.heading)>.30;
  stepAirWindup(a.windup,spin,preparing,dt);
  // Leave the early lip window available for the release bonus. If Cross/Shift
  // is still loaded at the far end, carry the approach into a smaller basic air.
- const heldReward=a.superAirReady&&held&&a.armed?superAirAtLaunch({x:m.x,u:m.u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.charge+dt,releaseAge:0},time,s,a.spentSuperWedges):null;
- const heldLaunch=held&&a.armed&&a.charge+dt>=.12&&(!!heldReward||m.u>=.249);
+ const heldReward=a.superAirReady&&held&&a.armed?superAirAtLaunch({x:m.x,u,speed:m.speed,across:m.velocityAcross,heading:m.heading,course:m.course,charge:a.charge+dt,releaseAge:0},time,s,a.spentSuperWedges):null;
+ const heldLaunch=held&&a.armed&&a.charge+dt>=.12&&(!!heldReward||u>=LIP_AIR_U.held);
  if(held){
   a.wasHeld=true;a.releaseBuffer=0;if(a.armed)a.charge=Math.min(.7,a.charge+dt);
   if(!heldLaunch)return false;
@@ -135,8 +148,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  }
  // Launch before the front-face tangent curls into an underside. A jump key
  // on flat water or a stalled/broadside board cannot manufacture a lip air.
- const c=faceContact(m.x,m.u,time,s);
- if((!heldLaunch&&a.releaseCharge<.12)||m.u<.235||m.u>.255||m.speed<5||m.velocityAcross<2||Math.sin(m.heading)<.30||c.across.y<.55)return false;
+ const c=faceContact(m.x,u,time,s);
+ if((!heldLaunch&&a.releaseCharge<.12)||u<LIP_AIR_U.min||u>LIP_AIR_U.max||m.speed<5||m.velocityAcross<2||Math.sin(m.heading)<.30||c.across.y<.55)return false;
+ m.u=u; // A swept held climb leaves the face where it entered the window.
  const tangent=c.along.clone().multiplyScalar(m.velocityAlong).addScaledVector(c.across,m.velocityAcross);
  const carry=wavePointVelocity(m.x,m.u,time,s);
  // KS-style projection rises above the lip. Preserve down-line carry, convert
