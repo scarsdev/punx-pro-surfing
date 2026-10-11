@@ -53,7 +53,9 @@ const CROWN=-1.5*Math.PI,FACE=-Math.PI;
 export function barrelCurveFor(trough:P,tip:P,h:number,th:number,reach:number,curl:number,crumble=0):BarrelCurve|undefined{
  const weight=smooth(BARREL_CURVE.fadeIn[0],BARREL_CURVE.fadeIn[1],curl)*(1-crumble);
  if(weight<=0||h<=.1)return undefined;
- const cz=BARREL_CURVE.centreReach*Math.max(0,reach),cy=Math.min(h*.9,BARREL_CURVE.centreHeight*h+BARREL_CURVE.centreTip*Math.max(0,tip[1]));
+ // (The centre moves out with the lip as it pitches, gently at first (pitch squared): the pitch builds smoothly along the
+ // shore, so the crest eases shoreward with it instead of sliding along the shoulder and folding the face.)
+ const cz=BARREL_CURVE.centreReach*Math.max(0,reach)*curl*curl,cy=Math.min(h*.9,BARREL_CURVE.centreHeight*h+BARREL_CURVE.centreTip*Math.max(0,tip[1]));
  const rC=h-cy;
  // The tip's angle, unwrapped to lie past the crown (clockwise, in this frame decreasing), within tipSweep.
  let phiP=Math.atan2(tip[1]-cy,tip[0]-cz);while(phiP>CROWN)phiP-=2*Math.PI;while(phiP<CROWN-2*Math.PI)phiP+=2*Math.PI;
