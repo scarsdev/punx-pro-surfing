@@ -12,7 +12,8 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,10); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski (Oct 2026)assert(!isGameCameraPreset('invalid'));
+ assert.equal(GAME_CAMERA_PRESETS.length,11); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer (Oct 2026)
+ assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
   const a=new GameCameraRig(),b=new GameCameraRig();a.update(value,input(1),0);b.update(value,input(-1),0);
@@ -43,9 +44,9 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   r.update(value,i,0,true);
   const points=[];for(let n=0;n<8;n++)points.push(new Vector3(n&1?i.airBounds.max.x:i.airBounds.min.x,n&2?i.airBounds.max.y:i.airBounds.min.y,n&4?i.airBounds.max.z:i.airBounds.min.z));
   visible(r,i,points);
-  // Both tripods (beach, paddling out) stay put and zoom; they do not rise with the air.
+  // The tripods (beach, beach filmer, paddling out) stay put and zoom; they do not rise with the air.
   // The jetskis stay on the water too (the shoulder jetski joined them, Oct 2026).
-  if(filmsFromWater(value)||value==='beach-follow'||value==='paddle-out')assert.deepEqual(r.position,original);
+  if(filmsFromWater(value)||value==='beach-follow'||value==='beach-filmer'||value==='paddle-out')assert.deepEqual(r.position,original);
   else if(value==='shore-drone')assert(r.position.y<4,'stays low over the shoreline; zooms instead');
   else assert(r.position.y>i.rider.y);
  }
@@ -64,9 +65,9 @@ test('beach camera is a filmer on foot: stands while the surfer is near, walks a
  r.reset();r.update('beach-follow',i,0);assert(r.position.distanceTo(i.shore)<1e-6);
 });
 test('moving follow views translate immediately instead of losing fast waves',()=>{
- // Fixed tripods (beach, paddling out) deliberately do not travel with the wave.
+ // Fixed tripods (beach, beach filmer, paddling out) deliberately do not travel with the wave.
  // The shoreline drone keeps to the shoreline, so it only follows the along-shore part.
- for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','paddle-out','shore-drone'].includes(p.value))){
+ for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','beach-filmer','paddle-out','shore-drone'].includes(p.value))){
   const i=input(-1),r=new GameCameraRig();r.update(value,i,0);const initial=r.position.clone();
   for(const p of [i.rider,i.crest,i.ahead,i.shoulder])p.add(new Vector3(20,0,15));
   r.update(value,i,1/60);assert(r.position.distanceTo(initial.add(new Vector3(-20,0,15)))<1e-8);
@@ -157,7 +158,8 @@ test('beach camera sways like a handheld shot, gently and at any zoom; other vie
  for(let n=0;n<120;n++){i.time+=1/30;r.update('beach-follow',i,1/30);
   const d=r.aim.distanceTo(r.target);assert(d<=half()*.075,'surfer stays near centre frame');moved=Math.max(moved,d/half());}
  assert(moved>.01,'the aim does move');
- for(const {value} of GAME_CAMERA_PRESETS)if(value!=='beach-follow'){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
+ // (The beach filmer is handheld too.)
+ for(const {value} of GAME_CAMERA_PRESETS)if(value!=='beach-follow'&&value!=='beach-filmer'){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
 });
 test('in a bottom turn the follow lens swings its aim up toward the lip; the camera itself stays put',()=>{
  for(const preset of ['follow-close','follow-medium'] as const){
@@ -218,4 +220,31 @@ test('the shoulder jetski rides up the shoulder ahead and swings shoreward, so t
   assert(Math.abs(inshore.x)<Math.abs(rider.x),'the beach side is the open side');
  }
  assert(filmsFromWater('shoulder-jetski')&&filmsFromWater('jetski')&&!filmsFromWater('follow-close'));
+});
+
+test('the beach filmer zooms in from wide on a new spot, then creeps tighter, through a longer lens than the beach camera',()=>{
+ const i=input(),r=new GameCameraRig();i.lensFloor=1.2;
+ r.update('beach-filmer',i,0);const opening=r.fov;
+ for(let n=0;n<120;n++){i.time+=1/60;r.update('beach-filmer',i,1/60);}const zoomed=r.fov;
+ for(let n=0;n<600;n++){i.time+=1/60;r.update('beach-filmer',i,1/60);}const crept=r.fov;
+ assert.ok(opening>zoomed*1.8,`opens wide and zooms in (${opening.toFixed(2)} -> ${zoomed.toFixed(2)})`);
+ assert.ok(crept<zoomed*.95,'then creeps in tighter');
+ const b=new GameCameraRig();b.update('beach-follow',input(),0);
+ assert.ok(crept<b.fov,'a longer lens than From the beach');
+ // Headroom: the rider sits below the middle of the frame.
+ assert.ok(r.target.y>i.rider.y+.85,'aimed above the rider: the far coast in the top of the frame');
+});
+test('the beach filmer keeps the far coast behind the rider in the top of its frame',()=>{
+ // Raised 16 m and 700 m off, a 0.7 deg lens would look down on the rider with the far coast above the frame.
+ const frame=(backdrop?:Vector3)=>{
+  const i=input(),r=new GameCameraRig();i.lensFloor=.7;i.shore=new Vector3(40,18,750);i.backdrop=backdrop;
+  for(let n=0;n<720;n++){i.time+=1/60;r.update('beach-filmer',i,n?1/60:0);}
+  const c=new PerspectiveCamera(r.fov,i.aspect,.1,1e6);c.position.copy(r.position);c.lookAt(r.target);c.updateMatrixWorld();
+  return {fov:r.fov,rider:i.rider.clone().setY(i.rider.y+.85).project(c).y,coast:new Vector3(40,0,40000).project(c).y};
+ };
+ const without=frame(),coast=frame(new Vector3(40,0,40000));
+ assert.ok(without.coast>1,`(without it, the coast is above the frame: ${without.coast.toFixed(2)})`);
+ assert.ok(coast.coast<1&&coast.coast>.2,`the coast's waterline in the top of the frame (${coast.coast.toFixed(2)})`);
+ assert.ok(coast.rider<0&&coast.rider>-.8,`the rider below the middle (${coast.rider.toFixed(2)})`);
+ assert.ok(coast.fov>without.fov,'by opening the lens');
 });

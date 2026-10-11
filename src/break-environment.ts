@@ -421,7 +421,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   /** Landmarks standing in the surf (the Rock), wave-local: for the water's play round them (rock-surge.ts). */
   get solids(){return solids as readonly {poly:Float32Array;root:[number,number];axis:[number,number];length:number;bounds:[number,number,number,number];shoreP:[number,number]}[];},
   get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
-   return {ahead:r.filmFrom,lens:r.filmLens,blur:r.filmBlur,beach:(x:number,z:number)=>r.beach(x,z),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
+   return {ahead:r.filmFrom,lens:r.filmLens,blur:r.filmBlur,toward:r.filmToward,filmer:r.filmer,beach:(x:number,z:number,eye?:number)=>r.beach(x,z,-3,eye),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
   update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
    if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
   dispose(){clear();fallbackMap.dispose();}};

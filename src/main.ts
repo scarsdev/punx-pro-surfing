@@ -59,7 +59,8 @@ import {stage,holdStage,markStageReady,onStageRelease,PRELOAD_PARAM} from './sta
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
-import {createBeachFilm} from './beach-film';
+import {createBeachFilm,filmAlignment} from './beach-film';
+import {createSceneryClearance} from './scenery-clearance';
 import {createWaterProbe} from './water-probe';
 import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
@@ -570,10 +571,14 @@ const gameCamera=new GameCameraRig(),barrelCamera=new BarrelCameraRig();
 const povRig=new PovCameraRig(),povHead=new THREE.Vector3(),povBoard=new THREE.Vector3(),povNose=new THREE.Vector3(),povDeck=new THREE.Vector3(),povGlance=new THREE.Vector3(),povExit=new THREE.Vector3();
 /** This frame's camera is the surfer's eyes (head hidden, near plane pulled in). */
 let povActive=false,povTube=0;
-const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3();
+const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3(),gameCameraShoulderFace=new THREE.Vector3(),gameCameraApex=new THREE.Vector3(),gameCameraLandmark=new THREE.Vector3(),gameCameraBackdrop=new THREE.Vector3();
 // The shoreline drone's foreground: crests of the set rolling in between it and the rider (reused buffers).
 const shoreDroneCrests:number[]=[],shoreDroneScratch:number[]=[],shoreDroneFront:[number,number]=[0,0];
-const beachFilm=createBeachFilm();let beachLensBlur=0;
+// The beach cameras' spots on the sand: From the beach (close) and the Beach filmer (far up the beach, a zoom lens).
+const beachFilm=createBeachFilm(),beachFilmer=createBeachFilm();let beachLensBlur=0;
+/** The beach filmer's highest footing (m above the sea: the sand or a low bank, not up the wooded point), and how
+ * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
+const FILMER_SAND=6,FILMER_BACKDROP=25;
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -738,6 +743,8 @@ const oceanWater=createWater(lighting,clearwaterUniforms,openOceanUniforms,nagiW
 const contestScene=createContestScene(lighting);scene.add(contestScene.root);
 window.addEventListener('beforeunload',()=>contestScene.dispose());
 const breakEnvironment=createBreakEnvironment({onPhotoChange:()=>updatePhotoStatus()});waveWorld.add(breakEnvironment.root);
+// The beach cameras' spots kept clear of the coast's houses and palms (scenery-clearance.ts).
+const beachClearance=createSceneryClearance(breakEnvironment.root,waveWorld);
 // The scene's reflection on the water (water-probe.ts): only the sky, the lights and the coast are in the capture.
 const waterProbe=createWaterProbe(renderer,scene),waterProbeOff=new URLSearchParams(location.search).get('probe')==='0';let waterProbeVersion=0;
 // LOW holds the water's reflections: the probe makes its first capture and keeps it; no mirror image of the rider.
@@ -2816,8 +2823,13 @@ function updateSurfCamera(dt:number,snap=false){
   // On a real coast laid along the reef (Temae), film from its real sand, in sight of the rider (beach-film.ts).
   const film=profile?breakEnvironment.realFilm:undefined;
   // Its long lens focused on the rider: the far shore soft, the scene antialiased (air-lens.ts steady).
-  if(preset==='beach-follow')beachLensBlur=film?.blur??0;
-  const beach=film&&profile?beachFilm.update(p.x,[p.x,p.y,p.z],film,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
+  const filmerCam=preset==='beach-filmer'&&!!film?.filmer;
+  if(preset==='beach-follow'||preset==='beach-filmer')beachLensBlur=film?.blur??0;
+  // The filmer lines the rider up with the far coast's towns (Temae: Papeete), from as far up the beach as that takes.
+  // (It stands on the sand: not up a bank in the trees, where the beach ends in a wooded rise.)
+  const filmerSpot=(x:number,z:number)=>{const eye=film!.filmer!.eye,b=film!.beach(x,z,eye);return b&&b[1]-eye<=FILMER_SAND?b:undefined;};
+  const filmCoast=film?{beach:filmerCam?filmerSpot:(x:number,z:number)=>film.beach(x,z),sees:film.sees,clear:beachClearance.clear,toward:filmerCam?film.toward:undefined}:undefined;
+  const beach=film&&filmCoast&&profile?(filmerCam?beachFilmer:beachFilm).update(p.x,[p.x,p.y,p.z],filmCoast,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(shoreX,5,shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
@@ -2837,7 +2849,7 @@ function updateSurfCamera(dt:number,snap=false){
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
-  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:film?.lens,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

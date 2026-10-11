@@ -253,9 +253,11 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const by=P.houses.styles.map(()=>[] as HouseSpec[]);houses.forEach((hs,i)=>by[P.houses.pick(hs.h,(i*.6180339887)%1)].push(hs));
   for(const [list,style] of P.houses.styles.map((st,k)=>[by[k],st] as const)){if(!list.length)continue;const hg=buildHouses(list,ctx.tex,style,ctx.geometries,ctx.materials);hg.traverse(o=>{if(o instanceof THREE.Mesh)addHaze(o.material as THREE.MeshStandardMaterial,ctx.haze,'house-'+o.name);});group.add(hg);}
  }
- ink(inst(box,wallMat,walls,'Buildings (OSM footprints)'),.012);
- ink(inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs'),.03);
- ink(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs'),.02);
+ // (Dry land, as the houses: no spray reaches them, and the beach cameras keep clear of them, scenery-clearance.ts.)
+ const dry=(m:THREE.InstancedMesh|undefined)=>{if(m)m.userData.dryLand=true;return m;};
+ ink(dry(inst(box,wallMat,walls,'Buildings (OSM footprints)')),.012);
+ ink(dry(inst(roofG,material({color:0xffffff},'roofs'),roofs,'Roofs')),.03);
+ ink(dry(inst(box,material({color:pal.flatRoof},'flat-roofs'),flats.map(f=>({m:f.m})),'Flat roofs')),.02);
 
 
  // Strata (Snapper Rocks): beds of greywacke stood on edge and weathered into broad, blocky ridges that run

@@ -7,6 +7,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'follow-medium',label:'Medium follow behind'},
  {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
+ {value:'beach-filmer',label:'Beach filmer · zoom lens'},
  {value:'paddle-out',label:'Paddling out'},
  {value:'shore-drone',label:'Shoreline drone'},
  {value:'drone-follow',label:'Drone follow from above'},
@@ -39,6 +40,18 @@ export const KELLY_LIP_EYE=.55,KELLY_FOV=56;
 export const KELLY_APEX_PAN=.45,KELLY_APEX_SWING_X=-3.8,KELLY_APEX_SWING_Z=5.6,KELLY_FOV_MAX=64,KELLY_APEX_REACH=8;
 /** Kelly follow: seconds to ease into / out of the apex view, and its reframing rate (1/s). */
 export const KELLY_EASE_IN=.55,KELLY_EASE_OUT=.8,KELLY_REFRAME=3.2;
+/** The beach cameras frame the rider this share of the half frame below the middle: headroom for the coast
+ * behind (Temae: Papeete and Tahiti's hills above the wave, as in the user's photos), which a raised camera's
+ * long lens otherwise pushes out of the top of the frame. */
+export const BEACH_HEADROOM=.3;
+/** Beach filmer (user, Oct 2026: "a zoom lens effect which may dramatize the closeness of the papeete background"):
+ * far up the beach through a very long lens, so the far coast looms behind the rider (telephoto compression). The
+ * frame's half height (m: at least this, or this many wave heights); each new spot opens `punch` times wider and
+ * zooms in over `punchTime` s, then creeps `creep` tighter over `creepTime` s, as a filmer on a zoom lens does.
+ * With a backdrop (the far coast's town) the rider sits `riderAt` up the frame and the lens never closes in so
+ * far that the backdrop's waterline rises past `backdropAt` up it: the town and its hills fill the top of the
+ * frame (from a raised spot a long lens looks down on the rider and the far coast leaves the top of it). */
+export const BEACH_FILMER={half:4.2,halfHeights:1.15,punch:2.4,punchTime:1.5,creep:.14,creepTime:9,riderAt:.36,backdropAt:.74};
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
@@ -55,6 +68,11 @@ export interface GameCameraInput extends SurfCameraInput {
  lipFocus?:number;
  /** A landmark the jetski frames behind the barrel (Waimea's church), before mirroring. */
  landmark?:Vector3;
+ /** The far coast the beach filmer keeps in the top of its frame (Temae: Papeete), before mirroring. */
+ backdrop?:Vector3;
+ /** The shore point is a filming spot chosen clear of the scenery (beach-film.ts): the beach cameras cut to each
+  * new one rather than walk there (the way along the sand runs through the beachfront houses and palms). */
+ shoreCuts?:boolean;
  /** The wave's own shoulder ahead, on its unbroken face (SHOULDER_JETSKI), before mirroring. */
  shoulderFace?:Vector3;
  /** Where the lip first pitches to form the barrel (wave-local): the pro's
@@ -86,6 +104,7 @@ export class GameCameraRig {
  private kellyOpen=0;
  /** The shoreline drone's climb over foreground waves (m above its eye height), eased. */
  private droneLift=0;
+ private zoomAge=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
@@ -121,7 +140,8 @@ export class GameCameraRig {
   const kelly=preset==='kelly-follow';
   const follow=preset==='follow-close'||preset==='follow-medium'||kelly;
   // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
-  const tripod=preset==='beach-follow'||preset==='paddle-out';
+  const filmer=preset==='beach-filmer',beachCam=preset==='beach-follow'||filmer;
+  const tripod=beachCam||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
   const shoulderJetski=preset==='shoulder-jetski';
   const zoomLens=tripod||preset==='jetski'||shoulderJetski||preset==='shore-drone';
@@ -132,7 +152,9 @@ export class GameCameraRig {
   if(tripod){
    // A shoreline tripod pans and zooms, but never travels with the wave.
    // Paddling out sits halfway between the shore and the rider, just above the water.
-   recut=!first&&this.point.set(input.shore.x*h,input.shore.y,input.shore.z).distanceTo(this.lastShore)>BEACH_JUMP;
+   // (The beach filmer, and the beach camera on a chosen spot, cut to each new one: shoreCuts.)
+   const cuts=filmer||(beachCam&&!!input.shoreCuts);
+   recut=!first&&this.point.set(input.shore.x*h,input.shore.y,input.shore.z).distanceTo(this.lastShore)>(cuts?1:BEACH_JUMP);
    this.lastShore.set(input.shore.x*h,input.shore.y,input.shore.z);
    if(first||recut){
     this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
@@ -152,7 +174,7 @@ export class GameCameraRig {
     this.desiredPosition.z=Math.max(this.desiredPosition.z,Math.max(rider.z,input.crest.z)+gap);
     this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
    }
-   if(preset==='beach-follow'){
+   if(preset==='beach-follow'&&!input.shoreCuts){
     // Someone filming from the sand: they stand and pan while the surfer is
     // near, and only walk (a person's pace, never the surfer's) once the ride
     // is well past them, so a long ride isn't filmed back through whitewater.
@@ -163,8 +185,25 @@ export class GameCameraRig {
     this.desiredPosition.copy(this.walker);
    }
    const distance=this.desiredPosition.distanceTo(this.desiredTarget);
-   const halfFrame=Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
+   const halfFrame=filmer?Math.max(BEACH_FILMER.half,height*BEACH_FILMER.halfHeights,3.4/Math.max(.45,input.aspect)):Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,input.lensFloor??.2,65);
+   if(filmer){
+    // The zoom: a new spot opens wide and zooms in on the rider, then creeps in tighter while they ride.
+    if(first||recut)this.zoomAge=0;else this.zoomAge+=clamp(dt,0,.1);
+    const k=clamp(this.zoomAge/BEACH_FILMER.punchTime,0,1),ease=1-Math.pow(1-k,3);
+    lens*=1-BEACH_FILMER.creep*clamp(this.zoomAge/BEACH_FILMER.creepTime,0,1);
+    if(input.backdrop){
+     // Wide enough for the drop from the rider (below the lens) up to the backdrop's waterline (degrees).
+     const P=this.desiredPosition,T=this.desiredTarget,B=this.mark.set(input.backdrop.x*h,input.backdrop.y,input.backdrop.z);
+     const down=Math.atan2(P.y-T.y,Math.hypot(T.x-P.x,T.z-P.z)),up=Math.atan2(B.y-P.y,Math.hypot(B.x-P.x,B.z-P.z));
+     lens=Math.max(lens,Math.min(65,(down+up)*180/Math.PI/(BEACH_FILMER.backdropAt-BEACH_FILMER.riderAt)));
+    }
+    lens*=1+(BEACH_FILMER.punch-1)*(1-ease);
+   }
+   if(beachCam){
+    // Headroom: the rider a little below the middle, the coast behind above the wave.
+    const v=Math.tan(lens*Math.PI/360)*distance;this.desiredTarget.y+=v*(filmer?1-2*BEACH_FILMER.riderAt:BEACH_HEADROOM);
+   }
   }else if(preset==='shore-drone'){
    // Flies 2 m above the water on the beach side of the ride, keeping pace just
    // down the line from the rider and filming the ride side-on.
@@ -310,6 +349,10 @@ export class GameCameraRig {
    if(safe>distance){this.desiredPosition.sub(this.desiredTarget).multiplyScalar(safe/distance).add(this.desiredTarget);distance=safe;}
   }
   if(first||snap||recut){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.fov=lens;}
+  else if(filmer&&this.zoomAge<BEACH_FILMER.punchTime+.5){
+   // (The zoom is the lens itself, not eased again.)
+   const blend=1-Math.exp(-clamp(dt,0,.1)*7);this.position.lerp(this.desiredPosition,blend);this.target.lerp(this.desiredTarget,blend);this.fov=lens;
+  }
   else{
    // Translate with the rider first; only damp reframing, never lag behind a fast wave.
    if(!tripod){
@@ -334,7 +377,7 @@ export class GameCameraRig {
    }
   }
   this.aim.copy(this.target);
-  if(preset==='beach-follow'){
+  if(beachCam){
    // Handheld: slow breathing drift plus a little hand tremor, as a share of
    // the frame so it reads the same at any zoom and never loses the surfer.
    const t=input.time,half=this.position.distanceTo(this.target)*Math.tan(this.fov*Math.PI/360);
