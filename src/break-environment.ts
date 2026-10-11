@@ -319,15 +319,21 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   * Oct 2026: the wave broke on across the dry sand. Cleared without a real coast shown. */
  function markLandEnd(){
   const p=breakRide?.profile;if(!p||!breakRide)return;
-  // (Not where the coast moves during the ride, an A-frame's mirrored shoulder or Duranbah's false travel distance.)
-  if(!real||real.status!=='ready'||!real.root.visible||isAFrameBreak(p.id)||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';solids=[];setBreakLandEnd(p,undefined);setBreakShoreline(p,undefined);}return;}
-  const k=fitKey+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(landMarked===k)return;landMarked=k;
+  // (Not where the coast moves during the ride: Duranbah's false travel distance. An A-frame's coast is mirrored
+  // about the peak for its other shoulder (applyParallax), so it is read through the mirror: the player at Lowers,
+  // Oct 2026, rode on up the cobble beach.)
+  if(!real||real.status!=='ready'||!real.root.visible||COAST_PARALLAX[p.id]){if(landMarked){landMarked='';solids=[];setBreakLandEnd(p,undefined);setBreakShoreline(p,undefined);}return;}
+  const k=fitKey+'|'+mirrorAt+'|'+real.root.matrix.elements.map(v=>v.toFixed(3)).join(',');if(landMarked===k)return;landMarked=k;
   // Measured on the wave's own timing: the dump the land end moves earlier quickens the peel there,
   // which would move where the line meets the sand.
   setBreakLandEnd(p,undefined);collectSolids();
   const e=real.root.matrix.clone().invert().elements,travel=breakRide.waveSpeed/3.6,ride={...breakRide},coast=real;
   // Dry sand, or a solid standing in the surf (the Rock): the wave meets both.
-  const dry=(x:number,zParent:number)=>{if(solidTop(x,zParent)!==undefined)return true;const z=geographyReferenceZ(fit,x,zParent),h=coast.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);return h!==undefined&&h>DRY_SAND;};
+  const dry=(x:number,zParent:number)=>{
+   if(solidTop(x,zParent)!==undefined)return true;
+   const xr=mirrorAt===undefined?x:2*mirrorAt-x,z=geographyReferenceZ(fit,xr,zParent),h=coast.heightAt(e[0]*xr+e[8]*z+e[12],e[2]*xr+e[10]*z+e[14]);
+   return h!==undefined&&h>DRY_SAND;
+  };
   const ground=(x:number,z:number)=>dry(x,z)&&(solidTop(x,z)!==undefined||dry(x,z+3)&&dry(x,z+6));
   // From the open sea in, the first ground that stays dry (a lone hump of the bed does not stop the wave;
   // a mapped solid does): coarse steps, then to half a metre.
@@ -350,7 +356,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
   uniforms.reefSand.value.set(takeoff?takeoff[0]:0,takeoff?takeoff[1]:0,40,sand);
   // Water that carries fine sand (Snapper's): blue-green, the bed hidden past a few metres.
-  uniforms.reefSilt.value=realActive?real?.silt??0:0;uniforms.reefTurquoise.value=realActive?real?.turquoise??0:0;uniforms.reefOcean.value=realActive?real?.ocean??0:0;
+  uniforms.reefSilt.value=realActive?real?.silt??0:0;uniforms.reefTurquoise.value=realActive?real?.turquoise??0:0;uniforms.reefOcean.value=realActive?real?.ocean??0:0;uniforms.reefCoastal.value=realActive?real?.coastal??0:0;
   options.onPhotoChange?.();
  }
  function ensurePhoto(){
@@ -377,7 +383,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefSediment.value=next==='skeleton-bay'?1:0;
   // (A-frames only: elsewhere a flipped hand is the lab's mirror-image break.)
   const flip=next&&isAFrameBreak(next)&&handedness!==BREAK_CONFIG[next].hand&&peakX!==undefined?peakX:undefined;
-  if(flip!==mirrorAt){mirrorAt=flip;applyParallax();}
+  if(flip!==mirrorAt){mirrorAt=flip;applyParallax();markLandEnd();}
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,mirrorAt===undefined?handedness:-handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
   if(!id)return;buildTerrain(id);
@@ -390,7 +396,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   counts={triangles:0,instances:0,drawCalls:0};
   root.traverse(o=>{if(o instanceof THREE.Mesh){const n=o instanceof THREE.InstancedMesh?o.count:1;counts.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*n;counts.instances+=n;counts.drawCalls++;}});
  }
- function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefSilt=uniforms.reefSilt;target.reefTurquoise=uniforms.reefTurquoise;target.reefOcean=uniforms.reefOcean;target.reefCrumble=uniforms.reefCrumble;target.reefPoolInverse=uniforms.reefPoolInverse;}
+ function bind(target:WaterReef){if(target.reefMap.value!==uniforms.reefMap.value)target.reefMap.value.dispose();target.reefMap=uniforms.reefMap;target.reefBounds=uniforms.reefBounds;target.reefShape=uniforms.reefShape;target.reefDrift=uniforms.reefDrift;target.reefBottom=uniforms.reefBottom;target.reefSandColor=uniforms.reefSandColor;target.reefCoral=uniforms.reefCoral;target.reefParallax=uniforms.reefParallax;target.reefSediment=uniforms.reefSediment;target.reefSand=uniforms.reefSand;target.reefSilt=uniforms.reefSilt;target.reefTurquoise=uniforms.reefTurquoise;target.reefOcean=uniforms.reefOcean;target.reefCoastal=uniforms.reefCoastal;target.reefCrumble=uniforms.reefCrumble;target.reefPoolInverse=uniforms.reefPoolInverse;}
  return {root,uniforms,bind,configure,
   setScenery(next:CoastScenery){scenery=next;ensurePhoto();},get scenery(){return scenery;},
   get photoStatus(){return photo?.status??'off';},get photoSource(){return photo?.photo;},
@@ -403,12 +409,13 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
   /** The shown real coast's beach for the shoreline cameras, when it has one (laid along the reef: its sand,
    * the rider's sightline over the water, how far down the line to film from; beach-film.ts). */
-  /** The shown real coast's ground height (m) at a wave-local point (unmirrored), where it has one:
-   * the beach for a wipeout thrown up onto the sand to land on. */
+  /** The shown real coast's ground height (m) at a wave-local point (read through an A-frame's mirror), where it
+   * has one: the beach for a wipeout thrown up onto the sand to land on, the water's edge a closeout carries to. */
   groundAt(x:number,z:number){
-   if(!real||real.status!=='ready'||!real.root.visible||mirrorAt!==undefined||parallax.x!==0||parallax.y!==0)return undefined;
+   if(!real||real.status!=='ready'||!real.root.visible||parallax.x!==0||parallax.y!==0)return undefined;
    if(realInverseKey!==landMarked||!landMarked){realInverse.copy(real.root.matrix).invert();realInverseKey=landMarked;}
-   const e=realInverse.elements,zr=geographyReferenceZ(fit,x,z),h=real.heightAt(e[0]*x+e[8]*zr+e[12],e[2]*x+e[10]*zr+e[14]),top=solidTop(x,z);
+   const xr=mirrorAt===undefined?x:2*mirrorAt-x;
+   const e=realInverse.elements,zr=geographyReferenceZ(fit,xr,z),h=real.heightAt(e[0]*xr+e[8]*zr+e[12],e[2]*xr+e[10]*zr+e[14]),top=solidTop(x,z);
    return top!==undefined?Math.max(h??-Infinity,top):h;
   },
   /** Landmarks standing in the surf (the Rock), wave-local: for the water's play round them (rock-surge.ts). */

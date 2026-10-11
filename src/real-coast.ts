@@ -97,6 +97,10 @@ export interface RealCoastLook {
  /** Clear, deep blue ocean water (0-1): Clearwater scatters more blue light back, vivid royal-blue wave faces and
   * sea, bright cyan where the light comes through the lip (Beran, the user's clips of it). */
  ocean?:number;
+ /** Green coastal water (0-1): plankton and fine silt, as off Southern California; Clearwater takes out blue and red
+  * and scatters green back, green-teal wave faces and a grey-blue sea, the bed gone past a few metres (Lowers, the
+  * user's photos of it: "grey/green/blue", not tropical). */
+ coastal?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
@@ -131,6 +135,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   sandTint:0xc9b892,rockTint:0xc0a684,vegTint:0x6e7048,groundTint:0x8f8a60,canopy:.25,features:'lowers',
   // Trestles is a cobble beach: rounded stones in browns, ochres and greys from the waterline up.
   cobbles:{tex:'ganges_river_pebbles',scale:4.6,top:2.6,tint:0xd2ccc4},
+  coastal:1,
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
@@ -926,6 +931,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** How much fine sand the water carries (look.silt). */
   get silt(){return look?.silt??0;},
   get turquoise(){return look?.turquoise??0;},
+  get coastal(){return look?.coastal??0;},
   get ocean(){return look?.ocean??0;},
   /** Placed along the reef (look.alongReef), where someone filming stands on the real beach: from the
    * reef at (x, z) (the break root's parent space, as the cameras' points) straight in to the waterline,

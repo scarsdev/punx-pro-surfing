@@ -153,6 +153,23 @@ vec3 cwSandBed(vec2 p,out float height){
  height=.26+.42*ripple+.25*(dot(tex,vec3(.3,.55,.15))-1.);
  return reefSandColor*tex*(.9+.16*ripple)*patchy;
 }
+/** Cobble bottoms (Lowers): cwBedMap is river cobbles (cobble-bed.jpg, the stones on its beach), about 4.6 m
+ * per tile as on the beach, with a coarser layer of bigger stones and boulders (about 8.5 m per tile) across broad
+ * patches. Each layer is re-offset over a few metres by noise, the taller stone winning where two offsets meet,
+ * so the stones never ghost or line up into a grid; wetted dark under a brown-olive film of algae. */
+vec3 cwCobbleLayer(vec2 q,float scale){
+ vec2 uv=q/scale,dx=dFdx(uv),dy=dFdy(uv);
+ float l=noise(q*1.2/scale)*6.,ia=floor(l),f=fract(l);
+ vec3 a=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*ia),dx,dy).rgb;
+ vec3 b=textureGrad(cwBedMap,uv+sin(vec2(3.,7.)*(ia+1.)),dx,dy).rgb;
+ return mix(a,b,smoothstep(.35,.65,f+dot(b-a,vec3(.3,.55,.15))*1.5));
+}
+vec3 cwCobbleBed(vec2 p,out float height){
+ vec3 small=cwCobbleLayer(p,4.6),big=cwCobbleLayer(p.yx*vec2(-1.,1.)+23.,8.5);
+ vec3 tex=mix(small,big,smoothstep(.5,.62,fbm(p*.05+31.)));
+ height=.04+.5*smoothstep(.05,.3,dot(tex,vec3(.3,.55,.15)));
+ return tex*mix(vec3(.46,.46,.41),vec3(.38,.41,.31),fbm(p*.13+8.));
+}
 /** Rock reef (J-Bay's patches): cwRockMap is the user's porous reef-rock photo
  * as a neutral detail map, about 2.4 m per tile at two scales, darkened to wet
  * rock with a little weed-brown variation across the patches. */
@@ -225,8 +242,10 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   albedo=mix(reef*(.88+.24*broad),pocketSand,pocket*.75);h=mix(h,sandRelief,pocket*.75);
   albedo*=mix(vec3(.85),clamp(bed.rgb*3.,vec3(.55),vec3(1.15)),.30);
  }else if(reefBottom.x>.5&&reefBottom.x<.85){
-  float sandRelief;vec3 bedSand=cwSandBed(hit.xz,sandRelief);
-  float relief;albedo=seabedBoulders(hit.xz,bedSand,relief);h=mix(sandRelief,relief,.8);
+  // Cobbles and boulders (Lowers), the location's sand settled in hollows between the cobble fields.
+  float sandRelief,cobbleRelief;vec3 bedSand=cwSandBed(hit.xz,sandRelief),cobbles=cwCobbleBed(hit.xz,cobbleRelief);
+  float open=smoothstep(.57,.69,fbm(hit.xz*.07+5.))*.85;
+  albedo=mix(cobbles,bedSand,open);h=mix(cobbleRelief,sandRelief,open);
  }else if(reefBottom.x>1.15&&reefBottom.x<1.5){
   // J-Bay: rock with sand pockets across about a third of the bed.
   // J-Bay: golden sand with rock-reef patches.
@@ -268,6 +287,10 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   // Clear, deep blue ocean water (reefOcean, Beran's): more blue light scattered back, the faces and the sea a
   // vivid royal blue rather than navy, cyan-turquoise where it is thin.
   scatter+=reefOcean*vec3(.0004,.0065,.024);absorption.g-=reefOcean*.012;
+  // Green coastal water (reefCoastal, Lowers'): plankton and fine silt. Plankton takes out the blue and the red, so
+  // light through a thin lip comes out sea green; the silt scatters back near-grey, so the faces read dark slate
+  // teal and the sea steel blue under a hazy sky (the user's Lowers photos), and the bed goes in a couple of metres.
+  absorption+=reefCoastal*vec3(.2,.236,.37);scatter+=reefCoastal*vec3(.03,.031,.027);
  }
  vec3 extinction=absorption+scatter;
  vec3 caus=cwReefLight(hit.xz+sunT.xz/sunCos*(h-.35)*.05,depth);

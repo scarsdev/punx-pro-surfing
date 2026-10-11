@@ -4,7 +4,7 @@ import {wavePoolDepthGLSL} from './wave-pool-floor';
 /** RGB: linear seabed reflectance. A: height encoded over [-40,16] metres. */
 export function createReefUniforms(){
  const empty=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);empty.needsUpdate=true;
- return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefSilt:{value:0},reefTurquoise:{value:0},reefOcean:{value:0},reefCrumble:{value:0},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefParallax:{value:new THREE.Vector2()},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
+ return {reefSediment:{value:0},reefSand:{value:new THREE.Vector4()},reefSilt:{value:0},reefTurquoise:{value:0},reefOcean:{value:0},reefCoastal:{value:0},reefCrumble:{value:0},reefBottom:{value:new THREE.Vector2(2,0)},reefSandColor:{value:new THREE.Vector3(.5,.45,.34)},reefCoral:{value:new THREE.Vector4(0,1,0,0)},reefParallax:{value:new THREE.Vector2()},reefPoolInverse:{value:new THREE.Matrix4()},reefMap:{value:empty as THREE.Texture},reefBounds:{value:new THREE.Vector4()},reefShape:{value:new THREE.Vector4(0,0,1,0)},reefDrift:{value:new THREE.Vector3(0,0,1)}};
 }
 export const reefOpticsDeclarations=seabedGLSL+`
 uniform sampler2D reefMap;
@@ -12,6 +12,7 @@ uniform float reefSediment; // suspended sand; zero retains the location's exist
 uniform vec4 reefSand; // sandy, disturbed water by the rocks at a takeoff: its x along the line and z, how far in it reaches (m), amount
 uniform float reefTurquoise; // white coral sand held in shallow reef water (0: none): it scatters green-blue light back, turquoise shallows and wave faces over the reef, the deep ocean still navy
 uniform float reefOcean; // clear, deep blue ocean water (0: the usual): it scatters more blue light back, vivid royal-blue faces and sea, cyan where the light comes through the lip (Beran)
+uniform float reefCoastal; // green coastal water (0: the usual): plankton and silt, green-teal faces, a grey-blue sea, the bed hidden past a few metres (Lowers)
 uniform float reefCrumble; // the break's lip crumbles white into lace as it pitches (wave.ts RAGGED_LIP: Beran's), 0: a clean lip
 uniform float reefSilt; // fine sand and plankton held in the water (0: clear ocean water): it reads blue-green and hides the bed past a few metres
 uniform vec2 reefBottom; // sand=0, boulders=.7, rock=1, sand-and-rock=1.3, coral=2 (seabed-glsl.ts); pool enabled

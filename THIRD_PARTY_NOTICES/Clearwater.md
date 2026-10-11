@@ -6,8 +6,9 @@ SHA-256: 3d410a0cddd9344e95935e238e956cc14a5ff53d147e94fb8a196399025543ec
 
 Adapted the deterministic small-wave spectrum, inverse FFT, filtered slope moments,
 Fresnel and Beckmann highlights, RGB refractive caustics, seabed anti-tiling and
-underwater light transport into Three.js in clearwater-*.ts. The embedded 1024px
-seabed image is distributed unchanged as public/assets/water/clearwater-pebbles.jpg.
+underwater light transport into Three.js in clearwater-*.ts. (Its embedded 1024px
+seabed image was distributed as public/assets/water/clearwater-pebbles.jpg until
+2026-10-11; the cobble bed is now Poly Haven's CC0 ganges_river_pebbles.)
 The B candidate uses Breakwater's geometry, variable reef depth, lighting, foam,
 and transmission, with an original two-pass HDR glare compositor. The upstream
 screen raytracer, FFT diffraction glare and touch ripple solver are not included.

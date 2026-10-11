@@ -31,13 +31,14 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
     const t=own(new T.TextureLoader().load(url));
     t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
    };
-   // Pebbles suit cobble and rock bottoms; coral reefs get a living-reef bed
+   // Cobble bottoms (Lowers) get river cobbles (Poly Haven's ganges_river_pebbles, CC0: the stones on its
+   // beach, cobble-bed.jpg); coral reefs get a living-reef bed
    // (user's reef photo, colour-corrected to albedo, with reef rock patches).
    // Sand, wherever it shows (sand breaks, pockets between reef and rock), is
    // the user's beach-sand photo as a neutral detail map, coloured per location;
    // rock patches (J-Bay) are the user's porous reef-rock photo, made seamless.
-   const pebbles=bedTexture('/assets/water/clearwater-pebbles.jpg'),coral=bedTexture('/assets/water/coral-reef-bed.jpg'),sand=bedTexture('/assets/water/sand-bed.jpg'),rock=bedTexture('/assets/water/rock-bed.jpg');
-   u.cwBedMap.value=pebbles;u.cwSandMap.value=sand;u.cwRockMap.value=rock;
+   const cobbles=bedTexture('/assets/water/cobble-bed.jpg'),coral=bedTexture('/assets/water/coral-reef-bed.jpg'),sand=bedTexture('/assets/water/sand-bed.jpg'),rock=bedTexture('/assets/water/rock-bed.jpg');
+   u.cwBedMap.value=cobbles;u.cwSandMap.value=sand;u.cwRockMap.value=rock;
    caustics.texture.wrapS=caustics.texture.wrapT=T.ClampToEdgeWrapping;
    const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
    const quad=new T.Mesh(own(new T.PlaneGeometry(2,2)));quad.frustumCulled=false;scene.add(quad);
@@ -104,7 +105,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
    }));
    const periodicGrid=own(new T.InstancedMesh(own(new T.PlaneGeometry(1,1,96,96)),farMaterial,9));periodicGrid.frustumCulled=false;farScene.add(periodicGrid);
    const run=(mat:T.ShaderMaterial,rt:T.WebGLRenderTarget)=>{quad.material=mat;renderer.setRenderTarget(rt);renderer.render(scene,camera);passes++;};
-   return {surface,caustics,farCaustics,pebbles,coral,dispose(){owned.forEach(r=>r.dispose());},render(time:number){
+   return {surface,caustics,farCaustics,cobbles,coral,dispose(){owned.forEach(r=>r.dispose());},render(time:number){
     spectrum.uniforms.uTime.value=time*.9;passes=0;run(spectrum,ping[0]);let src=0;
     for(const horizontal of [1,0])for(let p=1;p<N;p*=2){fft.uniforms.uSrc.value=ping[src].texture;fft.uniforms.uP.value=p;fft.uniforms.uHoriz.value=horizontal;run(fft,ping[1-src]);src=1-src;}
     resolve.uniforms.uSrc.value=ping[src].texture;run(resolve,surface);
@@ -140,7 +141,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
    u.cwSunDirection.value.copy(sun.value);
    u.cwGain.value=.75+Math.min(1.5,wind.value.length()/5.144)*.45;
    const key=[time,u.cwRegion.value.x,u.cwRegion.value.y,u.cwGain.value,reef.reefMap.value.id,...reef.reefDrift.value,...reef.reefBounds.value,...reef.reefShape.value,...sun.value].join(',');
-   if(gpu&&lastKey===key){u.cwEnabled.value=1;u.cwBedMap.value=reef.reefBottom.value.x>1.5?gpu.coral:gpu.pebbles;return;}
+   if(gpu&&lastKey===key){u.cwEnabled.value=1;u.cwBedMap.value=reef.reefBottom.value.x>1.5?gpu.coral:gpu.cobbles;return;}
    const savedTarget=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
    renderer.getViewport(viewport);renderer.getScissor(scissor);const scissorTest=renderer.getScissorTest(),alpha=renderer.getClearAlpha();renderer.getClearColor(clearColor);
    const auto=renderer.autoClear,tone=renderer.toneMapping,xr=renderer.xr.enabled,onError=renderer.debug.onShaderError;
@@ -148,7 +149,7 @@ export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUnif
     renderer.autoClear=true;renderer.toneMapping=T.NoToneMapping;renderer.xr.enabled=false;renderer.setScissorTest(false);
     renderer.debug.onShaderError=()=>{throw new Error('B water shader could not compile; A remains active.');};
     gpu??=allocate();u.cwSurface.value=gpu.surface.texture;u.cwCaustics.value=gpu.caustics.texture;u.cwFarCaustics.value=gpu.farCaustics.texture;
-    u.cwBedMap.value=reef.reefBottom.value.x>1.5?gpu.coral:gpu.pebbles;
+    u.cwBedMap.value=reef.reefBottom.value.x>1.5?gpu.coral:gpu.cobbles;
     gpu.render(time);u.cwEnabled.value=1;lastKey=key;frames++;
    }catch(reason){release();error=String(reason);console.warn('Clearwater B unavailable:',reason);}
    finally{renderer.debug.onShaderError=onError;renderer.xr.enabled=xr;renderer.toneMapping=tone;renderer.autoClear=auto;renderer.setRenderTarget(savedTarget,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(clearColor,alpha);}

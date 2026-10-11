@@ -106,3 +106,11 @@ test('glare rejects background highlights in view-space metres and retains same-
  assert.equal(clearwaterGlareVisibility(150,160),0);
  assert.ok(Math.abs(clearwaterGlareVisibility(8,8.12)-.5)<1e-10);
 });
+test('Lowers: its cobble bed is the photo of the stones on its beach, under grey-green coastal water',async()=>{
+ const {existsSync}=await import('node:fs');const {clearwaterWaterGLSL}=await import('./clearwater-optics');const {REAL_COASTS}=await import('./real-coast');
+ // (The user, Oct 2026: the shaded boulder circles looked bad; the water "far too tropical", should be grey/green/blue.)
+ assert.ok(existsSync(new URL('../public/assets/water/cobble-bed.jpg',import.meta.url)));
+ assert.match(clearwaterWaterGLSL,/cwCobbleBed\(hit\.xz/);assert.doesNotMatch(clearwaterWaterGLSL,/seabedBoulders\(hit/);
+ assert.ok((REAL_COASTS.lowers?.coastal??0)>0);
+ for(const id of ['pipeline','temae','snapper','beran'] as const)assert.equal(REAL_COASTS[id]?.coastal,undefined,id);
+});

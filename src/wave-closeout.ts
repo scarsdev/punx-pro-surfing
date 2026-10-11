@@ -25,6 +25,8 @@ export function createWaveCloseout(){
   reveal(){if(phase!=='black')return false;phase='in';elapsed=0;return true;},
  };
 }
+/** The depth of water (m) over the beach at which the closeout's carry stops: the rider left in the shallows. */
+export const CLOSEOUT_SHORE_DEPTH=.15;
 /** Stay on the green leading edge of the existing broken wave as it rolls in. */
 export function sampleCloseoutRide(startX:number,startU:number,speed:number,age:number,time:number,settings:WaveSettings){
  const t=Math.max(0,age);

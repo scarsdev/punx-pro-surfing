@@ -22,19 +22,19 @@ vec3 seabedCells(vec2 p){
  }
  return vec3(sqrt(d1),sqrt(d2)-sqrt(d1),id);
 }
-// Rounded boulders of mixed size and tone, each a shaded dome, with cobbles,
-// gravel and a little sand packed between them. p in metres.
+// Cobbles and boulders packed edge to edge (Lowers; the Clearwater models draw its cobble photo instead): a
+// third of the big cells are boulders, the rest of the bed rounded cobbles of mixed tone, each shaded from its
+// edge, dark grit in the gaps. Cell distances only (no squares: the old gravel read as a checkerboard). p in metres.
 vec3 seabedBoulders(vec2 p,vec3 sand,out float relief){
- vec3 big=seabedCells(p*.4),small=seabedCells(p*1.5+11.);
- float r=.3+.2*big.z,rs=.26+.16*small.z; // radii in cell units: stones never tile
- float stone=1.-smoothstep(r-.07,r,big.x),dome=sqrt(max(0.,1.-big.x*big.x/(r*r)));
- float cobble=(1.-smoothstep(rs-.06,rs,small.x))*(1.-stone),cdome=sqrt(max(0.,1.-small.x*small.x/(rs*rs)));
- float tone=seabedHash2(vec2(big.z*91.,3.)).x;
- vec3 rock=mix(vec3(.08,.09,.08),vec3(.25,.23,.20),tone)*(.42+.78*dome);
- vec3 pebble=mix(vec3(.11,.11,.10),vec3(.30,.28,.24),small.z)*(.5+.6*cdome);
- vec3 gravel=mix(sand*.72,sand*.42,step(.5,seabedHash2(floor(p*9.)).x));
- relief=stone*dome*.9+cobble*cdome*.35;
- return mix(mix(gravel,pebble,cobble),rock,stone);
+ vec3 big=seabedCells(p*.8),small=seabedCells(p*2.4+11.);
+ bool boulder=big.z>.66;
+ vec3 c=boulder?big:small;
+ float edge=boulder?smoothstep(.02,.09,big.y):smoothstep(.015,.07,small.y);
+ float dome=boulder?smoothstep(0.,.45,big.y):smoothstep(0.,.3,small.y);
+ float tone=seabedHash2(vec2(c.z*91.,3.)).x;
+ vec3 rock=mix(vec3(.06,.065,.055),vec3(.19,.17,.14),tone)*(.55+.6*dome);
+ relief=edge*(.25+.65*dome)*(boulder?1.:.55);
+ return mix(sand*.4,rock,edge);
 }
 // Rock with sand patches (J-Bay): SEABED_MIXED_ROCK of the bed is the given
 // rock, the rest pale sand pockets with a few loose stones. field: a broad

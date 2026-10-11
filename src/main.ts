@@ -102,7 +102,7 @@ import {createBreakEnvironment} from './break-environment';
 import {reefLine,coastalShoreOffset} from './reef-topography';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createRideFinish,finishSummary,eligibleForFinish} from './ride-finish';
-import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease} from './wave-closeout';
+import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease,CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
 import {createPreviousWaveHud} from './wave-closeout-view';
 import {createRideFinishScene} from './ride-finish-scene';
 import {createRideFinishHud} from './ride-finish-hud';
@@ -2598,6 +2598,11 @@ function updateSurfer(){
   else{
    closeoutPosition.fromArray(sampleCloseoutRide(closeoutStart.x,closeoutU,closeoutSpeed,age,time,settings));
    closeoutPosition.addScaledVector(closeoutSurfaceOffset,1-ease(age/2.2));
+   // Carried in no further than the beach's water's edge (the shown coast's ground, by its dry sand: not a reef
+   // flat out to sea): the wave dies on the beach (wave.ts waveLandfall), the rider stays in the shallows (the
+   // player at Lowers, Oct 2026, was carried on up the cobbles).
+   const nearBeach=!!settings.profile&&closeoutPosition.z>breakShoreZ(settings.profile,closeoutPosition.x)-40;
+   for(let i=0;nearBeach&&i<80&&(breakEnvironment.groundAt(closeoutPosition.x,closeoutPosition.z)??-Infinity)>-CLOSEOUT_SHORE_DEPTH;i++)closeoutPosition.z-=.5;
   }
   const targetHeading=-Math.PI/2+.12;
   const turn=Math.atan2(Math.sin(targetHeading-closeoutHeading),Math.cos(targetHeading-closeoutHeading));
