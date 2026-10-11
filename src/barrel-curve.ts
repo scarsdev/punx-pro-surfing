@@ -18,10 +18,15 @@
  * the back of the wave carries on. It eases in as the lip pitches (curl) and stays out of a crumbling crest. */
 export const BARREL_CURVE={
  /** The curl's centre: this share of the lip's reach shoreward of the crown line, and at this mix of the wave's height
-  * and the tip's height (the middle of the tube). */
- centreReach:.5,centreHeight:.42,centreTip:.3,
- /** Pitch (wave.ts curl) over which the curve takes over from STAB's own shape: an unbroken shoulder keeps STAB's face. */
- fadeIn:[.15,.55] as const,
+  * and the tip's height (the middle of the tube). Further out spreads the bend more evenly but carries the crest
+  * forward of the shoulder's, a bulge from in front (user, 12 Oct 2026); .1 keeps it within ~0.6 m. */
+ centreReach:.1,centreHeight:.42,centreTip:.3,
+ /** Pitch (wave.ts curl) over which the curve takes over from STAB's own shape: an unbroken shoulder keeps STAB's face.
+  * Long, so the shoulder hands over to the curl gradually instead of a rounder section appearing beside it. */
+ fadeIn:[.05,.9] as const,
+ /** Points sampled along the trough-to-crown stretch to space it evenly (u follows the length along the curve, so the
+  * Bézier and the spiral meet without the mesh bunching on one side of the join: a ridge in the shading). */
+ spacing:32,
  /** How far round the spiral the tip may sit, past the crown (radians): a lip curled further is held there. */
  tipSweep:[.15,Math.PI*1.1] as const,
 };
@@ -41,6 +46,9 @@ export interface BarrelCurve {
  b0:P;b1:P;b2:P;b3:P;
  /** Where the face (the Bézier's end) sits in STAB's u. */
  uF:number;
+ /** Trough to crown, spaced evenly: the raw position (0-1: Bézier up to `sF`, then the spiral) at evenly spaced
+  * shares of its length. */
+ sF:number;even:Float32Array;
  th:number;h:number;reach:number;
  /** How fully the curve has taken over from STAB's shape (0-1). */
  weight:number;
@@ -75,20 +83,28 @@ export function barrelCurveFor(trough:P,tip:P,h:number,th:number,reach:number,cu
  const fit=Math.sqrt(2/3*lever/Math.max(1e-6,bendF));
  const back=Math.max(.1*span,Math.min(.6*span,fit,ty>.05?f[1]/ty*.95:.6*span));
  const b2:P=[f[0]-tz*back,f[1]-ty*back];
- // (The face's place in u: as far through the face band as it is round the curl from the trough to the crown.)
- let phiT=Math.atan2(trough[1]-cy,trough[0]-cz);if(phiT>0)phiT-=2*Math.PI;
- const toFace=Math.max(.2,phiT-FACE),toCrown=toFace+(FACE-CROWN);
- const uF=1/7+(1/7)*Math.max(.4,Math.min(.8,toFace/toCrown));
- return {cz,cy,phiP,rM,k,b0:[trough[0],trough[1]],b1,b2,b3:f,uF,th,h,reach,weight};
+ // (Trough to crown spaced evenly along its length: sample it, then invert the running length.)
+ const b0:P=[trough[0],trough[1]],n=BARREL_CURVE.spacing,len=new Float32Array(n+1);
+ const sF=.5,rawAt=(s:number):P=>s<=sF?bez(b0,b1,b2,f,s/sF):spiralAt(cz,cy,rM,k,FACE+(s-sF)/(1-sF)*(CROWN-FACE));
+ let prev=rawAt(0);
+ for(let i=1;i<=n;i++){const p=rawAt(i/n);len[i]=len[i-1]+Math.hypot(p[0]-prev[0],p[1]-prev[1]);prev=p;}
+ const total=len[n]||1,even=new Float32Array(n+1);
+ for(let i=0,j=0;i<=n;i++){const target=i/n*total;while(j<n-1&&len[j+1]<target)j++;even[i]=(j+Math.max(0,Math.min(1,(target-len[j])/Math.max(1e-9,len[j+1]-len[j]))))/n;}
+ const uF=1/7+(1/7)*(len[Math.round(sF*n)]/total);
+ return {cz,cy,phiP,rM,k,b0,b1,b2,b3:f,uF,sF,even,th,h,reach,weight};
 }
 /** The curl's radius at angle φ on the spiral (the inner surface, from the face on). */
 export function barrelCurveRadius(b:BarrelCurve,phi:number){return b.rM*Math.exp(b.k*(FACE-phi));}
-const spiral=(b:BarrelCurve,phi:number,out=0):P=>{const r=barrelCurveRadius(b,phi)+out;return [b.cz+r*Math.cos(phi),b.cy+r*Math.sin(phi)];};
+const spiralAt=(cz:number,cy:number,rM:number,k:number,phi:number,out=0):P=>{const r=rM*Math.exp(k*(FACE-phi))+out;return [cz+r*Math.cos(phi),cy+r*Math.sin(phi)];};
+const spiral=(b:BarrelCurve,phi:number,out=0):P=>spiralAt(b.cz,b.cy,b.rM,b.k,phi,out);
 const bez=(a:P,c1:P,c2:P,d:P,t:number):P=>{const m=1-t,w0=m*m*m,w1=3*m*m*t,w2=3*m*t*t,w3=t*t*t;return [w0*a[0]+w1*c1[0]+w2*c2[0]+w3*d[0],w0*a[1]+w1*c1[1]+w2*c2[1]+w3*d[1]];};
 /** The curve at STAB's u (1/7 trough, 2/7 crown, 3/7 inner tip, 4/7 outer tip, 5/7 outer crown): [z, y]. */
 export function barrelCurvePoint(b:BarrelCurve,u:number):P{
- if(u<=b.uF)return bez(b.b0,b.b1,b.b2,b.b3,Math.max(0,(u-1/7)/(b.uF-1/7)));
- if(u<=2/7)return spiral(b,FACE+(u-b.uF)/(2/7-b.uF)*(CROWN-FACE));
+ if(u<=2/7){
+  // (Evenly spaced along its length: from the share of the trough-to-crown stretch to the raw position on it.)
+  const n=b.even.length-1,f=Math.max(0,Math.min(1,(u-1/7)*7))*n,i=Math.min(n-1,Math.floor(f)),s=b.even[i]+(b.even[i+1]-b.even[i])*(f-i);
+  return s<=b.sF?bez(b.b0,b.b1,b.b2,b.b3,s/b.sF):spiral(b,FACE+(s-b.sF)/(1-b.sF)*(CROWN-FACE));
+ }
  if(u<=3/7)return spiral(b,CROWN+(u-2/7)*7*(b.phiP-CROWN));
  const c=Math.cos(b.phiP),s=Math.sin(b.phiP);
  if(u<=4/7){
