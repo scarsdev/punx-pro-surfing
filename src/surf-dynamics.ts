@@ -20,6 +20,8 @@ import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAccel
 import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
+import {physicsModel} from './ksps-modes';
+import {applyWaterDrag,flowSide,stepPhysicsA} from './surf-physics-a';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -206,10 +208,15 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Square carries a visibly committed bank while the water force follows the
  // finite-radius line; sustained pressure may therefore return barrelward.
  const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
- const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
+ // Physics A (?physics=a, surf-physics-a.ts): the fins and hull grip the water flowing up the face, a released
+ // tail lets go of it (and turns harder), and a light water drag against that flow ramps up on the shoulder.
+ // (Not on the hidden giant wave, which is switched off and keeps its own tuned drive.)
+ const flowA=physicsModel()==='a'&&!s.secret?stepPhysicsA(m,c.across,local,rail,dt,time,s):undefined;
+ const forces=flowA?hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u,flowSide(flowA,m.heading),flowA.grip)
+  :hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
+ m.yawRate+=forces.torque*(flowA?flowA.turn:1)*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -270,6 +277,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const carveResistance=faceCarveResistance(vf,m.power,local.height);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
  m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;
+ if(flowA)applyWaterDrag(m,flowA,dt);
  // Down supports the current line immediately while brake strength builds;
  // forward drive and wet-hand drag also offset downslope pull. No
  // world-space line teleport; the player retains rail control in either direction.

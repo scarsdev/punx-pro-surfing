@@ -38,7 +38,12 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  * Coefficients are gameplay calibration, not measured thruster coefficients. */
 /** Speed (m/s) above which extra bow-wave drag (RIDE_PACE.overDrag) grows with the square of the excess. */
 export const OVERSPEED=13;
-export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number){
+/** `flow` and `grip` are Physics A's (surf-physics-a.ts): the water's own velocity across the board (toward the
+ * positive rail), which the fins and hull grip against in place of still water (so the board also weathercocks
+ * into the moving water, not the wave), and the share of grip the fins and rail keep (below 1 while the tail is
+ * released, so the board slides; the rail's turning moment stays). The defaults are STAB's still water and full
+ * grip, exactly. */
+export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number,flow=0,grip=1){
  const planing=clamp(forward/4,0,1);
  // A closed Circle grab braces the board against the selected rail. Keep the
  // gain deliberately small: it sharpens the same player-selected arc, while
@@ -56,18 +61,20 @@ export function hullAndFins(forward:number,side:number,yaw:number,bank:number,re
  let along=localSpeed>0?-rail*localSide/localSpeed:0;
  let across=localSpeed>0?rail*forward/localSpeed:0;
  let torque=across*lever;
+ // (A released tail lets go of the water: the rail's lift drops with the fins, its turning moment stays.)
+ along*=grip;across*=grip;
  let finSide=0,usage=0;
  const tailGrip=.7+rearLoad*.8+power*.15;
  for(const {x,weight:area} of THRUSTER_FINS){
-  const lateral=side+yaw*x;
-  const capacity=(2+forward*forward*.09)*area*tailGrip*planing*RAIL_AUTHORITY;
-  const demand=-lateral*(3+Math.abs(forward)*1.3)*area*tailGrip;
+  const lateral=side-flow+yaw*x;
+  const capacity=(2+forward*forward*.09)*area*tailGrip*planing*RAIL_AUTHORITY*grip;
+  const demand=-lateral*(3+Math.abs(forward)*1.3)*area*tailGrip*grip;
   const lift=clamp(demand,-capacity,capacity);
   across+=lift;finSide+=lift;torque+=x*lift;
   if(planing>.1)usage=Math.max(usage,Math.abs(demand)/Math.max(.1,capacity));
  }
  // Hull side resistance at the stance centre, plus quadratic wetted drag.
- across-=side*(2+planing*2);
+ across-=(side-flow)*(2+planing*2);
  // Tighter arcs already dissipate energy through local fin slip. Lower wetted
  // drag retains connected-carve carry; all resistance still opposes motion.
  // Steering authority must not also multiply the baseline rail-drag term.
