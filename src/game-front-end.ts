@@ -143,6 +143,14 @@ function choose(done:()=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void}={}){
 const SLATE={min:2.6,max:6} as const;
 let broadcast:Broadcast|undefined;const stingerCue=createAssignedCues(),slateCue=createAssignedCues();
 const wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+/** The one stage being prerendered ahead (Free Surf's while its surfer is picked, the tour hub's next heat). */
+let staged:{url:string;kind:'freesurf'|'tour';cancel:()=>void}|undefined;
+function stageAhead(url:string|undefined,kind:'freesurf'|'tour'){
+ if(staged?.url===url)return;staged?.cancel();staged=url?{url,kind,cancel:prerenderStage(url)}:undefined;
+}
+const unstage=(kind:'freesurf'|'tour')=>{if(staged?.kind===kind){staged.cancel();staged=undefined;}};
+/** The tour hub's next heat (its SURF link): prerendered while the hub is up, launched through the broadcast. */
+let hubHeat:{url:string;label:string;detail:string}|undefined,hubLoop:{url:string;loop:string}|undefined;
 function stageUrl(venue:FreeVenue,height:number){
  const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),[PRELOAD_PARAM]:'1'}).slice(2));
  // (The surfer is read from the saved selection: the stage is prerendered before the player has chosen.)
@@ -251,15 +259,17 @@ function render(){
   const loaded=readCareer(storage,player,circuit),c=loaded.career,state=tourStatus(c),rows=seasonStandings(c),own=rows.find(r=>r.id===player)!,surfer=surferProfile(player);
   const active=c.events.find(e=>!e.complete),last=c.events.at(-1),next=TOUR_BREAK_IDS.find(id=>!c.events.some(e=>e.breakId===id)),event=active??last,match=active&&nextPlayerMatch(active,player),place=last?.complete?eventPlacings(last)[player]:undefined;
   const relegated=circuit==='tour'&&state.lives===0,allDone=!next&&!active,round=['QUARTERFINAL','SEMIFINAL','FINAL'];
+  hubHeat=undefined;
   selected=active?.breakId??next??last?.breakId??'cloudbreak';
   const heading=relegated?'OFF TOUR':allDone?'SEASON COMPLETE':match?round[match.round]:'NEXT STOP';
   const stop=STOPS[selected],rival=match?surferProfile(match.surfers.find(id=>id!==player)!).name:'';
+  if(match&&!relegated)hubHeat={url:gameplay(active!.breakId,{mode:'tour',circuit,eventId:active!.id,matchId:match.id,[PRELOAD_PARAM]:'1'}),label:`${stop.name} · ${stop.country}`.toUpperCase(),detail:`${match.attempt?'TIED HEAT REPLAY':round[match.round]} · VS ${rival.toUpperCase()}`};
   const eyebrow=relegated?'THREE ELIMINATIONS · RELEGATED':circuit==='challenger'?'CHALLENGER SERIES':`EVENT ${Math.min(TOUR_BREAK_IDS.length,c.events.filter(e=>e.complete).length+1)} / ${TOUR_BREAK_IDS.length}`;
   const sub=relegated?'THE COMEBACK STARTS HERE':allDone?own.rank===1?'WORLD TOUR CHAMPION':`SEASON RANK #${own.rank}`:`${stop.name} · ${stop.country}`.toUpperCase();
   const copy=relegated?'Your three lives are gone. Rebuild against the learner field in the Challenger Series.':allDone?'All stops are in the books. Your results and ranking are saved.':match?`Beat ${esc(rival)} to ${match.round===2?'win the event':'advance'}. Best two waves count.`:circuit==='challenger'?'Same breaks. A learner field. Less pressure, more room to improve.':'Win your quarterfinal, semifinal and final. A title earns 1,000 points.';
   const primary=relegated?smItem({id:'enter-challenger',label:'ENTER CHALLENGER SERIES',desc:'A LEARNER FIELD · NO TOUR LIVES'})
    :allDone?smItem({href:resultsLink(),label:'FINAL STANDINGS',desc:'YOUR SEASON IN FULL'})
-   :match?smItem({href:gameplay(active!.breakId,{mode:'tour',circuit,eventId:active!.id,matchId:match.id}),label:match.attempt?'REPLAY TIED HEAT':'SURF '+round[match.round],desc:`VERSUS ${rival.toUpperCase()}`})
+   :match?smItem({id:'surf-heat',href:gameplay(active!.breakId,{mode:'tour',circuit,eventId:active!.id,matchId:match.id,[PRELOAD_PARAM]:'1'}),label:match.attempt?'REPLAY TIED HEAT':'SURF '+round[match.round],desc:`VERSUS ${rival.toUpperCase()}`})
    :smItem({id:'enter-event',label:`ENTER ${stop.name.toUpperCase()}`,desc:'QUARTERFINAL · SEMIFINAL · FINAL',disabled:loaded.status!=='ready'});
   const items=[primary,event?smItem({href:resultsLink(event.id),label:'EVENT DRAW'}):'',smItem({href:rankingsLink(),label:'LIVE RANKINGS'}),smItem({href:resultsLink(),label:'RANKINGS & RESULTS'}),smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()})].join('');
   // (Every line here is single-line type, drawn into the scene with its soft shade: the hub sits over bright loops.)
@@ -296,13 +306,18 @@ function render(){
  host.querySelector<HTMLButtonElement>('#go-free')?.addEventListener('click',()=>{playConfirm('menu','go-free');go('freesurf');});
  host.querySelector<HTMLButtonElement>('#go-tour')?.addEventListener('click',()=>{playConfirm('menu','go-tour');choose(()=>{circuit='tour';go('tour');});});
  host.querySelector<HTMLButtonElement>('#change-surfer')?.addEventListener('click',()=>choose(()=>go('tour')));
+ // The tour hub's next heat loads while the hub is up; SURF goes through the broadcast (stage-preload.ts).
+ if(screen==='tour')stageAhead(hubHeat?.url,'tour');else unstage('tour');
+ const heatLink=host.querySelector<HTMLAnchorElement>('#surf-heat'),heat=hubHeat;
+ if(heatLink&&heat){if(hubLoop?.url!==heat.url){hubLoop={url:heat.url,loop:pickMenuLoop('sponsor')};preloadSlate(hubLoop.loop);}const loop=hubLoop.loop;
+  heatLink.addEventListener('click',e=>{e.preventDefault();if(broadcast?.covered)return;playConfirm('menu');void launchStage(heat.url,loop,heat.label,heat.detail);});}
  host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>{
   stopMapFlight();playConfirm('freesurf','surf-here');
   waveHeightModal.start(`${STOPS[selected].name} · ${STOPS[selected].country}`,height=>{
    playConfirm('freesurf','surf-here');
    // The location and wave are chosen: load the stage while the surfer is picked.
-   const venue=selected,url=stageUrl(venue,height),cancelStage=prerenderStage(url),loop=pickMenuLoop('sponsor');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${height} M`);},{onCancel:cancelStage,onLocked:()=>{void stinger();}});
+   const venue=selected,url=stageUrl(venue,height),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${height} M`);},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
   });
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});

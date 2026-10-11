@@ -2130,7 +2130,11 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  const match=draw?.match;
  heatHud.setEvent(match&&draw?{round:match.round,heat:match.slot+1,heats:draw.event.matches.filter(m=>m!==match&&m.heat).map(m=>m.heat!)}:{});
  startRide(false,0,withEntry);competitionActive=!!id;competitionWaveId=crypto.randomUUID();if(id&&withEntry)enableHeatPriority(heat);saveHeat();
- if(showVersus)heatVersus.start(heat,()=>{clearRideKeys();frameClock.reset();},{finals});
+ if(showVersus){
+  const begin=()=>heatVersus.start(heat,()=>{clearRideKeys();frameClock.reset();},{finals});
+  // Held behind the broadcast transition (stage-preload.ts): the versus intro waits for the reveal.
+  if(stage.held)onStageRelease(begin);else begin();
+ }
 }
 function resetWaveCloseout(){
  if(swappingCloseout)return;
@@ -3607,7 +3611,9 @@ if((document as Document&{prerendering?:boolean}).prerendering){
  const swapToChosen=()=>{const chosen=readSelectedSurfer();
   if(chosen!==riderId){riderId=chosen;surferLab.setSurfer(chosen);if(!stanceOverride){stance=surferProfile(chosen).stance;syncStanceControl();}if(isFreeSurf)startFreeSurfRide();}};
  const onSaved=(e:StorageEvent)=>{if(e.key===SELECTED_SURFER_KEY)swapToChosen();};
- document.addEventListener('prerenderingchange',()=>{if(gamepads)navigator.getGamepads=gamepads;swapToChosen();addEventListener('storage',onSaved);setTimeout(()=>removeEventListener('storage',onSaved),3000);},{once:true});
+ document.addEventListener('prerenderingchange',()=>{if(gamepads)navigator.getGamepads=gamepads;
+  // (A tour heat's surfer is the career's own, fixed by its URL.)
+  if(isFreeSurf){swapToChosen();addEventListener('storage',onSaved);setTimeout(()=>removeEventListener('storage',onSaved),3000);}},{once:true});
  const pump=()=>{if(!(document as Document&{prerendering?:boolean}).prerendering||stage.ready)return;cancelAnimationFrame(raf);frame(performance.now());setTimeout(pump,120);};
  setTimeout(pump,120);
 }
