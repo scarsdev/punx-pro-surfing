@@ -22,6 +22,7 @@ import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from 
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
 import {physicsModel} from './ksps-modes';
 import {applyWaterDrag,flowSide,stepPhysicsA} from './surf-physics-a';
+import {stepKspsRide,type KspsRideState} from './surf-ksps-physics';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -38,6 +39,7 @@ export interface DynamicRide extends SurfMotion {
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
  recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face. */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ /** Physics B's own state (surf-ksps-physics.ts), created on its first step; absent under STAB's physics. */ksps?:KspsRideState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -117,6 +119,8 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
 }
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
+ // ?physics=b: Kelly Slater's Pro Surfer's riding model owns the whole step (surf-ksps-physics.ts).
+ if(physicsModel()==='b'){stepKspsRide(m,rail,dt,time,s,crouch,foreAft,power,grab,aerial,barrelControl);return;}
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
