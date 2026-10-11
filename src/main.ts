@@ -61,7 +61,7 @@ import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm,filmAlignment} from './beach-film';
 import {createSceneryClearance} from './scenery-clearance';
-import {CLOSEOUT_CUE,closeoutCue,closeoutSeconds} from './closeout-cue';
+import {SECTION_CUE,createSectionCue,sectionsAhead} from './section-cue';
 import {createWaterProbe} from './water-probe';
 import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
@@ -580,7 +580,7 @@ const beachFilm=createBeachFilm(),beachFilmer=createBeachFilm();let beachLensBlu
 /** The beach filmer's highest footing (m above the sea: the sand or a low bank, not up the wooded point), and how
  * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
 const FILMER_SAND=6,FILMER_BACKDROP=25;
-const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,closeout:new THREE.Vector3(),closeoutCue:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
+const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,sectionAt:new THREE.Vector3(),sectionCue:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
 const planningCameraOption=document.createElement('option');planningCameraOption.value='planning';planningCameraOption.textContent='Wide planning · previous camera';cameraControl.append(planningCameraOption);
@@ -1831,8 +1831,8 @@ onStageRelease(()=>frameClock.reset());
 let devSuperWedge:'wait'|'climb'|undefined;
 // Waimea's shorey this ride (waimea-shorey.ts): reset with each new ride.
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
-/** The ride the closeout warning sound last played for (closeout-cue.ts): once a wave. */
-let closeoutWarned:object|undefined;
+/** The cameras' turn toward a section coming down the line (section-cue.ts). */
+const sectionCue=createSectionCue();
 const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
@@ -2233,7 +2233,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  heatVersus.cancel();playerSelect.cancel();
  competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=true;
  secretInspect=false;clearRideFinish();
- superAirApproachCue.reset();sectionCaller.reset();
+ superAirApproachCue.reset();sectionCaller.reset();sectionCue.reset();
  mermaidRewards.reset();
  hiddenPath.reset();hiddenReplay=false;waveFork.reset();
  breakComplete=false;superAirDemo=false;
@@ -2761,10 +2761,9 @@ function updateSurfCamera(dt:number,snap=false){
  }
  const hiddenTarget=hiddenPath.target(time);
  if(hiddenTarget&&['forming','open','transfer'].includes(hiddenPath.phase)){input.opportunity!.fromArray(hiddenTarget);input.anticipation=.85;}
- // A closeout coming: the camera turns to show the wall standing up down the line (closeout-cue.ts).
- const closing=surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')?closeoutCue(waveLifecycle(time,settings).peelTime,settings,p.x):undefined;
- input.closeoutCue=closing?.weight??0;
- if(closing)input.closeout!.fromArray(sampleTravellingWave(closing.x,CLOSEOUT_CUE.u,time,rideWave));
+ // A section coming down the line: the camera turns to show it (section-cue.ts, stepped with the ride).
+ input.sectionCue=sectionCue.weight;
+ if(input.sectionCue>0)input.sectionAt!.fromArray(sampleTravellingWave(sectionCue.x,SECTION_CUE.u,time,rideWave));
  input.giantBarrel=hiddenPath.phase==='riding';
  const entryRush=surfMotion?.takeoff?.phase==='popup'?takeoffRush(surfMotion.takeoff.popupTime):0;
  // Big airs: lens punch off the lip, a camera that trails the rise (air-drama.ts).
@@ -3415,11 +3414,10 @@ function frame(now:number){
    if(isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&surfMotion.takeoff?.phase!=='paddling'&&surfMotion.takeoff?.phase!=='popup'&&waveLandfall(surfMotion.x,time,settings)>=.5){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();}
    // Waimea's shorey (waimea-shorey.ts), judged as its shorebreak closes out: out of the draining barrel by then,
    // having ridden it, the bonus and the wave is over clean (no slam up the sand); still inside, swallowed.
-   // A closeout coming: its warning sound, once a wave, as the camera turns toward it (closeout-cue.ts).
-   if(isDynamic(surfMotion)&&closeoutWarned!==surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')){
-    const secs=closeoutSeconds(waveLifecycle(time,settings).peelTime,settings,surfMotion.x);
-    if(secs>0&&secs<=CLOSEOUT_CUE.lead){closeoutWarned=surfMotion;actionAudio.closeoutIncoming();}
-   }
+   // A closeout or a section coming down the line (section-cue.ts): the cameras turn to show it, its sound plays.
+   {const ride=rideWaveSettings(),riding=isDynamic(surfMotion)&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding');
+    const coming=sectionCue.step(time,riding&&isDynamic(surfMotion)?sectionsAhead(waveLifecycle(time,ride).peelTime,ride,surfMotion.x,surfMotion.velocityAlong):[]);
+    if(coming==='closeout')actionAudio.closeoutIncoming();else if(coming)actionAudio.sectionIncoming();}
    let shoreyMade=false;
    if(isDynamic(surfMotion)&&settings.profile&&!settings.secret&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')){
     if(shorey.motion!==surfMotion){shorey.motion=surfMotion;shorey.state=newShorey();}

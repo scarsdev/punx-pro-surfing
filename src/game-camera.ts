@@ -1,7 +1,7 @@
 import {Vector3} from 'three';
 import type {SurfCameraInput} from './surf-camera';
 import {POV_CAMERA,POV_LABEL,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera} from './pov-camera';
-import {CLOSEOUT_CUE} from './closeout-cue';
+import {SECTION_CUE} from './section-cue';
 const UP=new Vector3(0,1,0);
 
 export const GAME_CAMERA_PRESETS=[
@@ -112,12 +112,12 @@ export class GameCameraRig {
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
  private mark=new Vector3();
  reset(){this.initialized=false;}
- /** A closeout coming (closeout-cue.ts): a follow camera swings round behind the rider, so the wall standing up
-  * down the line comes into view; returns how far (0-1), for the aim to lead toward it too. (One standing up
+ /** A section coming (section-cue.ts): a follow camera swings round behind the rider, so what is breaking down
+  * the line comes into view; returns how far (0-1), for the aim to lead toward it too. (A closeout standing up
   * behind the rider is left to the automatic camera: a follow camera would have to turn right round.) */
- private closeoutTurn(input:GameCameraInput,h:number){
-  const w=input.closeout&&input.closeout.x>input.rider.x?Math.max(0,Math.min(1,input.closeoutCue??0)):0;
-  if(w>0)this.offset.applyAxisAngle(UP,-h*CLOSEOUT_CUE.swing*w);
+ private sectionTurn(input:GameCameraInput,h:number){
+  const w=input.sectionAt&&input.sectionAt.x>input.rider.x?Math.max(0,Math.min(1,input.sectionCue??0)):0;
+  if(w>0)this.offset.applyAxisAngle(UP,-h*SECTION_CUE.swing*w);
   return w;
  }
  /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
@@ -210,6 +210,17 @@ export class GameCameraRig {
     }
     lens*=1+(BEACH_FILMER.punch-1)*(1-ease);
    }
+   const cue=beachCam&&input.sectionAt?clamp(input.sectionCue??0,0,1):0;
+   if(cue>0){
+    // A section coming (section-cue.ts): the filmer pans toward it and zooms out until it and the rider share the
+    // frame (a long lens on a tripod can't swing round behind the rider).
+    const P=this.desiredPosition,S=this.mark.set(input.sectionAt!.x*h,input.sectionAt!.y,input.sectionAt!.z);
+    this.step.subVectors(this.desiredTarget,P).normalize();this.point.subVectors(S,P).normalize();
+    const apart=Math.acos(clamp(this.step.dot(this.point),-1,1)),half=apart*Math.max(SECTION_CUE.pan,1-SECTION_CUE.pan)/SECTION_CUE.frame;
+    const need=Math.min(65,2*Math.atan(Math.tan(half)/Math.max(.45,input.aspect))*180/Math.PI);
+    this.desiredTarget.lerp(S,cue*SECTION_CUE.pan);
+    if(need>lens)lens+=(need-lens)*cue;
+   }
    if(beachCam){
     // Headroom: the rider a little below the middle, the coast behind above the wave.
     const v=Math.tan(lens*Math.PI/360)*distance;this.desiredTarget.y+=v*(filmer?1-2*BEACH_FILMER.riderAt:BEACH_HEADROOM);
@@ -277,10 +288,10 @@ export class GameCameraRig {
     this.offset.z+=(KELLY_APEX_SWING_Z-this.offset.z)*open;
     this.offset.y+=(2.6-this.offset.y)*open;
    }
-   const closeout=this.closeoutTurn(input,h);
+   const section=this.sectionTurn(input,h);
    this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
    this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
-   this.desiredTarget.x+=CLOSEOUT_CUE.followLead*closeout*h;
+   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
    lens=KELLY_FOV;
    if(open>0){
     // Lens wide enough that rider and apex both sit inside the frame.
@@ -320,13 +331,13 @@ export class GameCameraRig {
    // arc and its spray curtain fill the frame (Kelly Slater's Pro Surfer).
    const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
-   const closeout=follow&&!airborne&&tube===0?this.closeoutTurn(input,h):0;
+   const section=follow&&!airborne&&tube===0?this.sectionTurn(input,h):0;
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
-   this.desiredTarget.x+=CLOSEOUT_CUE.followLead*closeout*h;
+   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
    if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
    // Through the bottom turn the lens swings up to eye the lip it is about to
    // hit (the camera stays put; only its aim moves), then returns to the
