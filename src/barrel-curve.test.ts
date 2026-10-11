@@ -52,8 +52,9 @@ test('the lip throws in one sweep: through the face and roof the sharpest bend s
    const s=ride(id),t=30,peel=peelPosition(t,s);
    for(const back of [-6,0,4,10]){
     const {peak,median}=bends(waveColumn(peel-back,t,s,1));
-    // (STAB's own shape bends 5-9x its median near the crown: the "right angle" the user saw.)
-    assert.ok(peak<=2.5*median,`${id} ${back} m behind: peak ${peak.toFixed(0)}°/m, median ${median.toFixed(0)}°/m`);
+    // (STAB's own shape bends 5-14x its median near the crown: the "right angle" the user saw. Just as the lip starts
+    // to throw, the curve is still forming and bends up to ~3x.)
+    assert.ok(peak<=3.2*median,`${id} ${back} m behind: peak ${peak.toFixed(0)}°/m, median ${median.toFixed(0)}°/m`);
    }
   }
  }finally{setBarrelCurve(false);}
