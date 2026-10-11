@@ -87,24 +87,42 @@ test('turning ramps the yaw in, then holds the move\'s carve rate; the travel fo
  assert.ok(m.heading-m.course<lag,'closing on the nose');
 });
 
-test('pumping turns cannot outrun the curl: the shoulder drag holds the rider in the pocket',()=>{
+test('pumping turns keep their speed but cannot run off the wave: the shoulder drag holds the rider on it',()=>{
  setPhysicsModel('b');
- const m=ride({u:.2,heading:0,course:0,speed:9}),H=localWaveSettings(s,m.x).height;
- for(let i=0;i<seconds(20)&&!m.reason;i++)step(m,{rail:m.heading>.6?-1:m.heading<-.6?1:((m.ksps?.yawRate??0)>=0?1:-1)});
+ const m=ride({u:.2,heading:0,course:0,speed:9});
+ let sum=0,n=0;
+ for(let i=0;i<seconds(20)&&!m.reason;i++){step(m,{rail:m.heading>.6?-1:m.heading<-.6?1:((m.ksps?.yawRate??0)>=0?1:-1)});sum+=m.speed;n++;}
  assert.equal(m.reason,'');
+ assert.ok(sum/n>localWaveSettings(s,m.x).speed,'turning drives the board faster than the curl peels');
  const ahead=-behindCurl(m);
  assert.ok(ahead>0,'still ahead of the curl');
- assert.ok(ahead<(KSPS_B.shoulderStartH+KSPS_B.shoulderLengthH)*H,`ran ${ahead.toFixed(1)} m out onto the shoulder`);
+ assert.ok(ahead<KSPS_B.shoulderStart+KSPS_B.shoulderLength,`ran ${ahead.toFixed(1)} m out past the shoulder`);
+});
+
+test('from the takeoff a rider turns up the face and reaches the lip within two seconds',()=>{
+ setPhysicsModel('b');
+ // The ride as the game hands it over, then down to the bottom, then a turn up the face held to ~35° and trimmed.
+ const m=startDynamicRide(T0,s);
+ let turned=-1,lip=-1;
+ for(let i=0;i<seconds(5)&&lip<0&&!m.reason;i++){
+  const low=m.u<(m.ksps?.baseU??.17)+.01;
+  if(turned<0&&low)turned=m.age;
+  step(m,{rail:turned<0?0:m.heading<.6?1:0});
+  if(turned>=0&&m.ksps!.region==='lip')lip=m.age;
+ }
+ assert.equal(m.reason,'');
+ assert.ok(turned>=0,'dropped to the bottom first');
+ assert.ok(lip>=0&&lip-turned<2,`reached the lip ${lip<0?'never':(lip-turned).toFixed(2)+' s'} after turning up`);
 });
 
 function lipAir(spin:(m:DynamicRide)=>number=()=>0){
- const m=ride({u:.2,heading:1,course:1,speed:9}),lip0=height(m);
+ const m=ride({u:.16,heading:.6,course:0,speed:14}),lip0=height(m);
  let peak=-Infinity,left=false,flight=0,lipY=0;
  for(let i=0;i<seconds(4)&&!m.reason;i++){
   const air=m.aerial.phase==='launch'||m.aerial.phase==='flight';
   if(!left&&air){left=true;lipY=m.aerial.position[1];}
   if(air){peak=Math.max(peak,m.aerial.position[1]);flight=m.aerial.flightTime;}
-  step(m,{held:m.aerial.phase==='grounded'&&!left&&m.u<(m.ksps?.lipU??.244)-.005,spin:air?spin(m):0});
+  step(m,{held:m.aerial.phase==='grounded'&&!left&&m.ksps?.region!=='lip',spin:air?spin(m):0});
   if(left&&m.aerial.phase==='grounded')break;
  }
  return {m,left,peak,lipY,flight,lip0};

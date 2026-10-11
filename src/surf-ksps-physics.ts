@@ -2,7 +2,7 @@
  * terms in place of STAB's riding step. The mechanisms come from the study in
  * BreakwaterOPUS/research/ksps-re (BOARD-PHYSICS.md; WAVE-MODEL.md for the stationary curl the water flows
  * through). Nothing here is ported code: each mechanism is re-expressed on STAB's wave (the cross-section
- * parameter u, faceContact, breakDistance, barrelDimensions) and retuned to metres, seconds and 9.81 gravity.
+ * parameter u, faceContact, breakDistance, barrelDimensions) and scaled to metres at KSPS's own tempo (KSPS_SCALE).
  *
  * How the riding works (section numbers are BOARD-PHYSICS.md's):
  * - §3 Glued to the wave: the board lives on STAB's face (x, u) and its velocity stays in the face's tangent
@@ -12,7 +12,7 @@
  *   whole relative velocity; fin drag only on its part sideways to the nose. Trim across the face and the fins
  *   ride the upward flow, which holds you up; point down and the flow is along the nose, so gravity takes you.
  *   On the flats and the base of the face grip and drag drop to 22% and thrust triples. Water drag ramps up
- *   to 16x out on the shoulder, which keeps you in the pocket.
+ *   to 16x toward the far end of the shoulder.
  * - §5 Turning is yaw on the nose: a short ramp, then a fixed carve rate per move; the velocity follows the
  *   nose only through fin drag (the carve). Triangle releases the fins (22%) for a slide.
  * - §4.3 Thrust along the nose: a little when cruising, more when turning or crouching, tripled in the flats.
@@ -47,59 +47,67 @@ import {sweptBarrelLipContact} from './surf-water-contact';
 import {barrelDimensions,breakDistance,localWavePitch,localWaveSettings,peelPosition,resolveSessionWaveSettings,sampleTravellingWaveAt,travellingWaveColumn,waveLifecycle,type TravellingWaveColumn,type WaveSettings} from './wave';
 
 const DEG=Math.PI/180;
-/** KSPS units to STAB's. KSPS's Pipeline wave is ~6 u tall with ~51 u/s² of effective on-wave gravity (78 x its
- * speed factor .70 x a .93 speed stat); STAB's waves are ~4.4 m with 9.81 m/s². Keeping the motion the same
- * shape relative to the wave (same Froude number) scales lengths by .73, speeds by .37, rates (1/s, deg/s) by .51
- * and accelerations by .19. Airs keep their height relative to the wave instead (see `air`). Reference only:
- * the numbers in KSPS_B below are already in STAB units. */
-export const KSPS_SCALE={length:.73,speed:.374,rate:.513,accel:.192} as const;
+/** KSPS units to STAB's. Physics B keeps KSPS's tempo: time runs 1:1 and only lengths are scaled, by .73 (KSPS's
+ * Pipeline wave is ~6 u tall, STAB's waves ~4.4 m). So speeds and accelerations are KSPS's x.73, and every rate
+ * (drag 1/s, turn deg/s) is KSPS's own. That includes KSPS's exaggerated on-wave gravity (30-108 u/s² per beach,
+ * times its speed factor), where its snappy pace comes from, corrected for STAB's steeper face (KSPS_B.gravity).
+ * Reference only: the numbers in KSPS_B below are already in STAB units. */
+export const KSPS_SCALE={length:.73,time:1} as const;
 
-/** Every Physics B tunable, in metres, seconds and radians. Comments name the KSPS mechanism and its value there. */
+/** Every Physics B tunable, in metres, seconds and radians. Comments name the KSPS mechanism and its value there.
+ * Every on-wave force in KSPS is multiplied by the beach's speed factor and the surfer's speed stat; the values here
+ * fold in Pipeline's (.70 x .93 = .65), with other breaks relative to it in KSPS_BREAKS. */
 export const KSPS_B={
- gravity:9.81,
+ /** §4 Gravity on the wave: Pipeline's 78 u/s² x .65 x .73 = 37 m/s², then x.6 for the face. KSPS balances its
+  * gravity against a face rising ~24° (Pipeline's face rows: 3.2 u over 7.2 u); STAB's face runs 45-90° from mid-face
+  * to the lip, so gravity along it is ~1.7x stronger at the same g. Uncorrected, nothing could climb a STAB face
+  * (measured in the game: a turn up the face stalled halfway); x.6 restores KSPS's pull along the face. */
+ gravity:22,
  /** §4.1 The moving water. Up the face the water runs at a fixed seaward rate (KSPS 7 u/s at Pipeline), here this
-  * share of the wave's own travel speed (2.6 m/s on a 24 km/h wave); along the surface that is rate / cos(slope).
-  * STAB's faces stand vertical below the lip, far steeper than KSPS's (~24° across Pipeline's face rows), so the
-  * cosine is floored at .5: up to twice the seaward rate, instead of a flow that grows without limit at the wall
-  * and shoves a nose-up board back into the curl. */
- currentShare:.39,currentMinCos:.5,
+  * share of the wave's own travel speed (3.9 m/s on a 24 km/h wave): with the face-corrected gravity above that keeps
+  * KSPS's trim balance, a board trimming across a 45° face carried up at ~2.6 m/s (KSPS: 3.2 u/s x .73 = 2.3). Along
+  * the surface the flow is rate / cos(slope). STAB's faces stand vertical below the lip, far steeper than KSPS's (~24° across Pipeline's face
+  * rows), so the cosine is floored at .5: up to twice the seaward rate, not a flow that grows without limit at the
+  * wall and shoves a nose-up board back into the curl. */
+ currentShare:.58,currentMinCos:.5,
  /** §4.1 Only half the along-shore flow counts while riding: drag pulls you toward half the peel speed, not to rest. */
  alongShare:.5,
- /** §4.2 Water drag on the whole relative velocity (KSPS .30 x .65 speed scale) and fin ("skag") drag on its part
-  * sideways to the nose (KSPS 8.2 x .65), in 1/s. */
- waterDrag:.10,finDrag:2.73,
- /** §4.2 The flats (in front of the trough) and the face below the tube line: drag and grip x.22. */
+ /** §4.2 Water drag on the whole relative velocity (KSPS .30 x .65) and fin ("skag") drag on its part sideways to
+  * the nose (KSPS 8.2 x .65), in 1/s: KSPS's rates unchanged. */
+ waterDrag:.195,finDrag:5.33,
+ /** §4.2 The flats (in front of the trough) and the base of the face: drag and grip x.22. */
  flatsGrip:.22,
  /** §4.2 / §5 Fin-release moves (Triangle + stick here, KSPS moves 4/5): fin drag x.22. */
  finRelease:.22,
- /** §4.2 Drag ramps to 1+15 = 16x running out onto the shoulder, from this many wave heights ahead of the curl,
-  * over this many more (KSPS: markers 0x1b to 0x1d). The ramp is added on top of the flats' reduced drag rather
-  * than scaled by it, so it holds you on the flats too (the study says the ramp keeps you in the pocket; scaled
-  * by .22 it couldn't). §3 Past `shoulderWallH` wave heights the wave's soft wall pushes you back (limit_gain). */
- shoulderRamp:15,shoulderStartH:4,shoulderLengthH:6,shoulderWallH:14,
+ /** §4.2 Drag ramps to 1+15 = 16x out toward the far end of the shoulder (KSPS: markers 0x1b to 0x1d, the second
+  * being the far end of the wave), here from `shoulderStart` m ahead of the curl over `shoulderLength` m more, where
+  * STAB's unbroken shoulder fades away (it is down to 30% height 130 m out). The ramp is added on top of the flats'
+  * reduced drag rather than scaled by it, so it holds you on the flats too. §3 Past `shoulderWall` m the wave's soft
+  * wall pushes you back (limit_gain). */
+ shoulderRamp:15,shoulderStart:60,shoulderLength:70,shoulderWall:140,
  /** §4.2 On top of the lip (KSPS state 0x57): the water pushes back against the flow at .6 of it, and you can't
   * carry on over (seaward speed clamped to 0); going over is pushed back toward the beach at this rate per metre
-  * of overshoot (KSPS GoneOverLip vz = -10|dz|, x.51). The lip state holds within this much u of the lip line. */
- lipCounterFlow:.6,lipPushBack:5.1,lipHoldU:.002,
- /** §4.3 Thrust along the nose per unit of the thrust fraction (KSPS 17 x .65, x.19 = 2.12 m/s²): .05 cruising,
-  * .5 turning, crouching or carving; crouched for a jump .5 x (up-face share of the nose) + .05. In the flats and
-  * below the tube line x3, x4.5 when carving (WASH_MOD / WASH_CARVE_MOD). */
- thrust:2.12,idleThrust:.05,turnThrust:.5,wash:3,washCarve:4.5,
+  * of overshoot (KSPS GoneOverLip vz = -10|dz|). The lip state holds within this much u of the lip line. */
+ lipCounterFlow:.6,lipPushBack:10,lipHoldU:.002,
+ /** §4.3 Thrust along the nose per unit of the thrust fraction (KSPS 17 x .65 x .73 = 8.07 m/s²): .05 cruising,
+  * .5 turning, crouching or carving; crouched for a jump .5 x (up-face share of the nose) + .05. On the flats and
+  * the base of the face x3, x4.5 when carving (WASH_MOD / WASH_CARVE_MOD). */
+ thrust:8.07,idleThrust:.05,turnThrust:.5,wash:3,washCarve:4.5,
  /** §4.2 Stick pressure: forward pushes along the nose, back brakes it, only while the nose points level or down
-  * (KSPS stick_factor .55 x .65, x.19). */
- stickPush:.07,stickNoseY:.02,
+  * (KSPS stick_factor .55 x .65 x .73). */
+ stickPush:.26,stickNoseY:.02,
  /** §4.4 Nudges back toward the wave: out on the flats (toward_wave_force 5) and on any near-level water (1), both
-  * x.65 x.19 like every on-wave force. `flatsRise`: KSPS's grid sinks the trough below its flats (Pipeline rows
-  * 0-2 rise ~1.6 u toward the beach), so gravity rolls a rider out front back toward the wave; STAB's apron is
-  * level, so that slope's pull (~4-6°) is added here on the flats. */
- towardWave:.62,levelNudge:.12,levelCos:Math.cos(15*DEG),flatsRise:.8,
- /** §3 Soft wall far out on the flats and at the end of the wave (limit_gain 25, x.65 x.19) and the hard floor. */
- softWallU:.06,softWall:3.1,floorU:.03,
- /** §5 Turning. Yaw ramps in at 300°/s² (x.51² = 79°/s²) until 50°/s (x.51), capped at 21·rate·boost °/s on the way;
-  * then jumps to the carve rate 20·rate·stick·boost °/s (x.51). Boost x1.5 above 5 u/s (1.9 m/s); fin-release x1.35.
-  * After 8.2 rad of turning one way the rate is pinned at 100°/s (x.51). */
- yawRamp:79*DEG,rampLimit:25.6*DEG,rampCap:10.8*DEG,carveRate:10.26*DEG,
- fastSpeed:1.9,fastBoost:1.5,slideBoost:1.35,slowdownAngle:8.2,turnMod:51*DEG,stickDead:.05,
+  * x.65 x.73 like every on-wave force. `flatsRise`: KSPS's grid sinks the trough below its flats (Pipeline rows 0-2
+  * rise ~1.6 u toward the beach), so gravity rolls a rider out front back toward the wave; STAB's apron is level,
+  * so that slope's pull (~4°) is added here on the flats. */
+ towardWave:2.37,levelNudge:.47,levelCos:Math.cos(15*DEG),flatsRise:2.6,
+ /** §3 Soft wall far out on the flats and at the end of the wave (limit_gain 25 x .65 x .73) and the hard floor. */
+ softWallU:.06,softWall:11.9,floorU:.03,
+ /** §5 Turning. Yaw ramps in at 300°/s² until 50°/s, capped at 21·rate·boost °/s on the way; then jumps to the carve
+  * rate 20·rate·stick·boost °/s. Boost x1.5 above 5 u/s (3.65 m/s); fin-release x1.35. After 8.2 rad of turning one
+  * way the rate is pinned at 100°/s. */
+ yawRamp:300*DEG,rampLimit:50*DEG,rampCap:21*DEG,carveRate:20*DEG,
+ fastSpeed:3.65,fastBoost:1.5,slideBoost:1.35,slowdownAngle:8.2,turnMod:100*DEG,stickDead:.05,
  /** §2 The move table: max lean (deg) and turn rate per move. Stick alone is KSPS's crouch turn (move 1); Square is
   * the carve (15), Circle the sharp turn (2), Triangle the fin-release slide (4); stall is 16, air spin 18. */
  moves:{straight:{lean:45,rate:4},turn:{lean:52,rate:6},snap:{lean:50,rate:9.5},slide:{lean:3,rate:12},carve:{lean:59,rate:7.5},stall:{lean:8,rate:2.5}},
@@ -112,60 +120,62 @@ export const KSPS_B={
   * counts as the flats (grip and drag x.22, thrust x3); above it you can stall. The study leaves 0x28's height
   * open; low on the face is the reading under which its own claim holds, that fin drag gives the bottom turn. */
  tubeLineHeight:.55,baseLineHeight:.12,
- /** §6 Airs. Gravity in the air; vertical launch speed is (climb + pop·ν)·air·.59 with ν = √(g·H / (14.4·6)), so a
-  * lip air reaches the same height relative to the wave as KSPS's (air gravity 14.4 on a 6 u wave). Pop 20, or 25
-  * off the top of the lip near the curl (with a 4.5 u/s shoreward push). Horizontal speed (less .28 of the
-  * current) x.85, re-pointed along the wave. Hops: 9.5 x .75 up, 1.4 shoreward. Lip airs are pulled toward
-  * a point .5 u shoreward of the lip at 4/s (CorrectLipError). */
- air:{gravity:9.81,kspsRef:14.4*6,pop:20,popTop:25,statScale:.59,keep:.85,currentShare:.28,topShoreward:4.5,hop:9.5*.75,hopShoreward:1.4,springRate:4,springOffset:.37,clearance:.04,
-  /** A lip air needs the board within this much u of the lip line, nose more than 10° up; the top air also needs the
-   * lip state, within this many wave heights ahead of the curl (the grind zone). */
-  bandU:.012,noseUp:Math.sin(10*DEG),grindZoneH:2,
+ /** §6 Airs. Air gravity 14.4 u/s² (20 x .72) x .73. A lip air's vertical speed is (climb + 20 u/s, x.73)·air·.59;
+  * 25 u/s off the top of the lip near the curl, with a 4.5 u/s shoreward push. Horizontal speed (less .28 of the
+  * current) x.85, re-pointed along the wave. Hops: 9.5 u/s x .75 up, 1.4 u/s shoreward. Lip airs are pulled
+  * toward a point .5 u shoreward of the lip at 4/s (CorrectLipError). */
+ air:{gravity:10.5,pop:14.6,popTop:18.25,statScale:.59,keep:.85,currentShare:.28,topShoreward:3.3,hop:5.2,hopShoreward:1,springRate:4,springOffset:.37,clearance:.04,
+  /** A lip air needs the board within `band` m (height) of the lip line, i.e. past the crest in KSPS's regions,
+   * nose more than 10° up; the air off the top also needs the lip state, within `grindZone` m of the curl. */
+  band:1,noseUp:Math.sin(10*DEG),grindZone:9,
   /** Analog spin (move 18): yaw accelerates at 875·rotate °/s², capped at 450·rotate °/s, stops with the stick. */
   spinAccel:875*DEG,spinCap:450*DEG,
   maxTime:4,seaY:-.3,minFlight:.1,wipeoutFall:.7,blend:.28},
  /** §7 Landing: vertical speed x.25 then glued tangent keeping speed; a board within 25° of level always lands;
   * bands against the mirrored takeoff heading (deg); landing on the lip line itself always lands. */
  landing:{splash:.25,levelUpY:.906,clean:12,solid:30,sketchy:60,sideways:120,reverse:150,fakie:168,lipU:.003,recovery:.5},
- /** §8 Stall: stick back past .85 facing down the line, on the face above the base line; released below .25. It pulls 12 u/s² (x.19) against your facing and holds the speed relative to the
-  * curl to ±10 u/s (x.37). It sets the line toward the tube line at 3/s outside the tube, 6/s inside (x.51), from
-  * at most 1.9 u (x.73) away, weakened by up to .8 the farther outside the tube; x.2 at breaks without a tube
-  * (the grab rail). */
- stall:{input:.85,release:.25,facingCos:.5,pull:2.3,maxRel:3.7,towardTube:1.54,inTube:3.1,deltaMax:1.4,maxOutside:.8,grabRail:.2},
+ /** §8 Stall: stick back past .85 facing down the line, on the face above the base line; released below .25. It
+  * pulls 12 u/s² (x.73) against your facing and holds the speed relative to the curl to ±10 u/s (x.73). It sets the
+  * line toward the tube line at 3/s outside the tube, 6/s inside, from at most 1.9 u (x.73) away, weakened by up
+  * to .8 the farther outside the tube; x.2 at breaks without a tube (the grab rail). */
+ stall:{input:.85,release:.25,facingCos:.5,pull:8.8,maxRel:7.3,
+  /** Drifting back, at most this share of the peel speed relative to the curl: KSPS's 10 of its 12 u/s peel. STAB's
+   * curls peel slower (3-11 m/s), and the board should still move forward, just slower than the curl. */
+  backShare:.83,towardTube:3,inTube:6,deltaMax:1.4,maxOutside:.8,grabRail:.2},
  /** §8 In the tube: depth is metres behind the curl over the tube's closure. Forward (drive, or Cross) moves toward
-  * the exit at 1.5 u/s per frame (~8.6 m/s²) up to 10 u/s relative (x.37); back drifts deeper only while
+  * the exit at 1.5 u/s per frame (~45 u/s², x.73) up to 10 u/s relative (x.73); back drifts deeper only while
   * shallower than gap2; nothing holds depth; past pushOut you are pushed out at 3 u/s per frame. The stick strafes
-  * the line (~1.5 u/s, x.5). Uncovered for .5 s ends the tube. */
- tube:{forward:8.6,push:17,maxRel:3.7,gap1:.25,gap2:.5,pushOut:.55,strafe:.75,endTime:.5,
+  * the line (~1.5 u/s, x.73). Uncovered for .5 s ends the tube. */
+ tube:{forward:33,push:66,maxRel:7.3,gap1:.25,gap2:.5,pushOut:.55,strafe:1.1,endTime:.5,
   /** Ceiling wipeout: the face's normal y below this while covered (KSPS .2; .15 at hard-tube breaks). */
   steepNormal:.2},
- /** §8 Balance meter (real time: it tests reflexes). Duration 3·(1 + 2·balance) s; random kicks of ±.6·.7·f at
-  * 30 Hz (f = time in tube / duration); the stick adds .6·.5·.7·f per second; it drifts from centre at .07·|pos|;
-  * position moves at velocity x60 x the break's balance speed. Past ±1 you fall. */
+ /** §8 Balance meter. Duration 3·(1 + 2·balance) s; random kicks of ±.6·.7·f at 30 Hz (f = time in tube /
+  * duration); the stick adds .6·.5·.7·f per second; it drifts from centre at .07·|pos|; position moves at velocity
+  * x60 x the break's balance speed. Past ±1 you fall. */
  balance:{hardness:3,statFudge:2,kick:.6*.7,user:.6*.5*.7,drift:.07,rate:60,hz:30},
  /** §8 The curl region: behind the curl up to the lip's landing, within 2 u (1.5 m) of the lip line. Busted through
   * at most breaks; a wipeout at hard-tube ones. */
  curl:{height:1.5},
  /** §9 Sliding backwards (velocity within 16° of straight back along the nose): wobble after .65 s, wipeout after
-  * 1.3 s (x1.95, KSPS's riding runs ~2x faster than STAB's). Only while moving. */
- backslide:{cos:-.96,minSpeed:.8,wobble:1.27,wipeout:2.54},
- /** §11 The surfer's stats: air 0.5-1 (launch speed), speed 0.85-1 (scales every on-wave force; 1 here is the
-  * baseline STAB's constants are tuned at), rotate 0.39-1 (air spin), balance 0-1 (tube meter). */
+  * 1.3 s. Only while moving. */
+ backslide:{cos:-.96,minSpeed:.8,wobble:.65,wipeout:1.3},
+ /** §11 The surfer's stats: air 0.5-1 (launch speed), speed 0.85-1 relative to the .93 folded in above (scales
+  * every on-wave force), rotate 0.39-1 (air spin), balance 0-1 (tube meter). */
  surfer:{air:.75,speed:1,rotate:.67,balance:.5},
 } as const;
 
-/** §11 Per-beach physics rows for STAB breaks that have a KSPS counterpart, normalised to Pipeline. With STAB's
- * gravity fixed, KSPS's per-beach gravity shows up as the ratio of each force to it: fin and water drag and thrust
- * relative to gravity. `balance` is KSPS's tube-meter speed (col 87); `noTube` its grab-rail breaks (col 40, STAB's
- * Lowers for Trestles); `steep` its hard-tube breaks (col 41: no busting the curl, a steeper ceiling limit). */
-export const KSPS_BREAKS:Readonly<Partial<Record<string,{fin:number;water:number;thrust:number;balance:number;noTube?:boolean;hardTube?:boolean}>>>={
- pipeline:{fin:1,water:1,thrust:1,balance:.5},
- teahupoo:{fin:.92,water:.97,thrust:.83,balance:.5},
- 'g-land':{fin:.87,water:1.2,thrust:1.09,balance:1,hardTube:true},
- jbay:{fin:1.9,water:1.39,thrust:1.73,balance:1},
- lowers:{fin:1.65,water:1.72,thrust:1.99,balance:.5,noTube:true},
+/** §11 Per-beach physics rows (BEACHDATA) for STAB breaks with a KSPS counterpart, relative to Pipeline, each
+ * including the beach's speed factor: gravity (col 13), water drag (col 10), fin drag (col 11) and thrust (the speed
+ * factor alone). `balance` is KSPS's tube-meter speed (col 87); `noTube` its grab-rail breaks (col 40, STAB's Lowers
+ * for Trestles); `hardTube` its hard-tube breaks (col 41: no busting the curl, a steeper ceiling limit). */
+export const KSPS_BREAKS:Readonly<Partial<Record<string,{gravity:number;fin:number;water:number;thrust:number;balance:number;noTube?:boolean;hardTube?:boolean}>>>={
+ pipeline:{gravity:1,fin:1,water:1,thrust:1,balance:.5},
+ teahupoo:{gravity:1.08,fin:1,water:1.05,thrust:.9,balance:.5},
+ 'g-land':{gravity:.97,fin:.84,water:1.16,thrust:1.06,balance:1,hardTube:true},
+ jbay:{gravity:.62,fin:1.18,water:.86,thrust:1.07,balance:1},
+ lowers:{gravity:.54,fin:.89,water:.93,thrust:1.07,balance:.5,noTube:true},
 };
-const BASE_BREAK={fin:1,water:1,thrust:1,balance:1,noTube:false,hardTube:false};
+const BASE_BREAK={gravity:1,fin:1,water:1,thrust:1,balance:1,noTube:false,hardTube:false};
 const breakRow=(s:WaveSettings)=>(s.profile&&!s.secret?KSPS_BREAKS[s.profile.id]:undefined)??BASE_BREAK;
 
 export type KspsMode='surf'|'stall'|'tube';
@@ -293,7 +303,8 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
  const faceScale=Math.max(1,tx*c.across.x+ty*c.across.y+tz*c.across.z);
  const stick=clamp(rail,-1,1),held=!!aerial?.held;
  const stallIn=Math.max(barrelControl?.stall??0,foreAft,0),driveIn=Math.max(barrelControl?.drive??0,-foreAft,0);
- k.region=m.u<1/7?'flats':m.u<k.baseU?'base':m.u>=k.lipU-P.air.bandU?'lip':'face';
+ const lipBand=P.air.band/faceScale;
+ k.region=m.u<1/7?'flats':m.u<k.baseU?'base':m.u>=k.lipU-lipBand?'lip':'face';
  const flats=k.region==='flats'||k.region==='base';
  // §8 Stall and tube states.
  const covered=formed&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
@@ -311,14 +322,14 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
  k.current=Cs;
  if(k.mode==='surf'){
   // §4 Forces against the moving water, gravity, thrust and nudges; all scaled by the speed stat.
-  const ramp=P.shoulderRamp*clamp((-d-P.shoulderStartH*H)/(P.shoulderLengthH*H),0,1);
+  const ramp=P.shoulderRamp*clamp((-d-P.shoulderStart)/P.shoulderLength,0,1);
   const grip=flats?P.flatsGrip:1;
   const kW=P.waterDrag*row.water*(grip+ramp),kS=P.finDrag*row.fin*grip*(move==='slide'?P.finRelease:1);
   k.drag=grip+ramp;
   const relA=m.velocityAlong-P.alongShare*peelRate,relC=k.onLip?P.lipCounterFlow*Cs:m.velocityAcross-Cs;
   const relS=-relA*h+relC*f;
   let FA=-kW*relA+kS*relS*h,FC=-kW*relC-kS*relS*f;
-  FA-=P.gravity*c.along.y;FC-=P.gravity*c.across.y;
+  const g=P.gravity*row.gravity;FA-=g*c.along.y;FC-=g*c.across.y;
   const crouched=held&&k.crossArmed;
   const fraction=crouched?P.turnThrust*Math.max(0,h)+P.idleThrust:move==='turn'||move==='carve'||crouch>.3?P.turnThrust:P.idleThrust;
   const thrust=P.thrust*row.thrust*fraction*(flats?move==='carve'?P.washCarve:P.wash:1);
@@ -328,14 +339,14 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
   if(c.normal.y>P.levelCos)FC+=P.levelNudge;
   if(m.u<P.softWallU)FC+=P.softWall*(P.softWallU-m.u)/P.softWallU;
   // §3 Soft wall at the end of the wave: past this far ahead of the curl you are pushed back toward it.
-  const beyond=-d-P.shoulderWallH*H;if(beyond>0)FA-=P.softWall*Math.min(1,beyond/H);
+  const beyond=-d-P.shoulderWall;if(beyond>0)FA-=P.softWall*Math.min(1,beyond/H);
   const stat=k.stats.speed;
   m.velocityAlong+=FA*stat*dt;m.velocityAcross+=FC*stat*dt;
   if(k.onLip&&m.velocityAcross>0)m.velocityAcross=0;
  }else if(k.mode==='stall'){
   // §8 The stall: a fixed pull against your facing (braking, then back toward the curl), and the line set toward the tube line.
-  const S=P.stall,dir=f>=0?1:-1;
-  const rel=clamp(m.velocityAlong-peelRate-dir*S.pull*dt,-S.maxRel,S.maxRel);
+  const S=P.stall,dir=f>=0?1:-1,back=Math.min(S.maxRel,S.backShare*Math.max(0,peelRate));
+  const rel=clamp(m.velocityAlong-peelRate-dir*S.pull*dt,-back,S.maxRel);
   m.velocityAlong=peelRate+rel;
   const toward=clamp((k.tubeU-m.u)*faceScale,-S.deltaMax,S.deltaMax),outside=Math.max(0,(1-d)/Math.max(1,shape.closure));
   m.velocityAcross=(formed?1:S.grabRail)*(1-Math.min(outside,S.maxOutside))*toward*S.towardTube;
@@ -346,7 +357,7 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
   let rel=m.velocityAlong-peelRate;
   if(driveIn>.25||held)rel=Math.min(T.maxRel,Math.max(rel,0)+T.forward*dt);
   else if(depth>T.pushOut)rel=Math.min(T.maxRel,Math.max(rel,0)+T.push*dt);
-  else if(stallIn>.25&&depth<T.gap2)rel=Math.max(-T.maxRel,Math.min(rel,0)-T.forward*dt);
+  else if(stallIn>.25&&depth<T.gap2)rel=Math.max(-Math.min(T.maxRel,P.stall.backShare*Math.max(0,peelRate)),Math.min(rel,0)-T.forward*dt);
   else rel=0;
   m.velocityAlong=peelRate+rel;
   m.velocityAcross=clamp((k.tubeU-m.u)*faceScale,-P.stall.deltaMax,P.stall.deltaMax)*P.stall.inTube+stick*T.strafe;
@@ -370,8 +381,8 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
  if(released){
   k.crossArmed=false;
   const noseY=c.along.y*f+c.across.y*h;
-  const kind=m.u>=k.lipU-P.air.bandU&&noseY>P.air.noseUp?(k.onLip&&d>-P.air.grindZoneH*H&&d<shape.contact?'top':'lip'):'hop';
-  launch(m,k,kind,c,col,time,s,H,peelRate);
+  const kind=k.region==='lip'&&noseY>P.air.noseUp?(k.onLip&&d>-P.air.grindZone&&d<shape.contact?'top':'lip'):'hop';
+  launch(m,k,kind,c,col,time,s,peelRate);
   return;
  }
  // §8 Tube meter and the barrel's own cover, contact and HUD.
@@ -394,7 +405,7 @@ function stepGround(m:DynamicRide,k:KspsRideState,rail:number,dt:number,time:num
  // §9 Wipeouts by where you are.
  if(k.mode==='surf'&&formed&&d>=0&&d<shape.contact&&m.u>=k.lipU-P.curl.height/faceScale&&row.hardTube)return wipeout(m,'Caught in the curl.');
  if(k.mode!=='tube'&&d>shape.closure+shape.closureLength*.45)return wipeout(m,'Fell behind the curl.');
- const sliding=m.speed>P.backslide.minSpeed&&(m.velocityAlong*f+m.velocityAcross*h)/m.speed<P.backslide.cos;
+ const sliding=k.mode==='surf'&&m.speed>P.backslide.minSpeed&&(m.velocityAlong*f+m.velocityAcross*h)/m.speed<P.backslide.cos;
  k.backslide=sliding?k.backslide+dt:0;
  if(k.backslide>P.backslide.wipeout)return wipeout(m,'Slid backwards down the wave.');
  if(k.backslide>P.backslide.wobble&&m.barrel.resultTime<=0)m.barrel.cue='Wobbling backwards: turn the nose round!';
@@ -432,17 +443,16 @@ function presentGround(m:DynamicRide,k:KspsRideState,stick:number,move:KspsMove,
 }
 
 /** §6 Jump: rewrite the velocity for a lip air, an air off the top, or a hop, and hand the board to the flight. */
-function launch(m:DynamicRide,k:KspsRideState,kind:KspsAirState['kind'],c:FaceContact,col:TravellingWaveColumn,time:number,s:WaveSettings,H:number,peelRate:number){
+function launch(m:DynamicRide,k:KspsRideState,kind:KspsAirState['kind'],c:FaceContact,col:TravellingWaveColumn,time:number,s:WaveSettings,peelRate:number){
  const A=KSPS_B.air,a=m.aerial,air=k.air,f=Math.cos(m.heading),h=Math.sin(m.heading);
  const nose=_nose.copy(c.along).multiplyScalar(f).addScaledVector(c.across,h).normalize();
  const vt=_v.copy(c.along).multiplyScalar(m.velocityAlong).addScaledVector(c.across,m.velocityAcross);
- const nu=Math.sqrt(A.gravity*H/A.kspsRef);
- if(kind==='hop'){air.vx=vt.x;air.vy=A.hop*nu;air.vzRel=A.hopShoreward*nu;}
+ if(kind==='hop'){air.vx=vt.x;air.vy=A.hop;air.vzRel=A.hopShoreward;}
  else{
-  air.vy=(vt.y+(kind==='top'?A.popTop:A.pop)*nu)*k.stats.air*A.statScale;
+  air.vy=(vt.y+(kind==='top'?A.popTop:A.pop))*k.stats.air*A.statScale;
   const hx=m.velocityAlong-(1-A.currentShare)*peelRate;
   air.vx=peelRate+(hx<0?-1:1)*Math.hypot(hx,vt.z)*A.keep;
-  air.vzRel=kind==='top'?A.topShoreward*nu:0;
+  air.vzRel=kind==='top'?A.topShoreward:0;
  }
  air.vy=Math.max(air.vy,1);
  air.kind=kind;air.lipU=k.lipU;air.spring=kind!=='hop';air.spinRate=0;
@@ -489,8 +499,11 @@ function stepFlight(m:DynamicRide,k:KspsRideState,dt:number,time:number,s:WaveSe
  const y=_old.y+air.vy*dt-.5*g*dt*dt;air.vy-=g*dt;
  const x=_old.x+air.vx*dt,zRelBefore=air.zRel;
  air.zRel+=air.vzRel*dt;
- if(air.spring&&a.phase!=='wipeout')air.zRel+=(A.springOffset-air.zRel)*(1-Math.exp(-A.springRate*dt));
- const col=travellingWaveColumn(x,t1,s),z=zAt(col,air.lipU)+air.zRel;
+ const col=travellingWaveColumn(x,t1,s),zLip=zAt(col,air.lipU);
+ // CorrectLipError pulls toward a point .5 u shoreward of the lip point: the lip's edge, which is the thrown tip
+ // (u 3/7) once it reaches out past the vertical wall, so small airs come down in front of it, not onto it.
+ if(air.spring&&a.phase!=='wipeout')air.zRel+=(Math.max(0,zAt(col,3/7)-zLip)+A.springOffset-air.zRel)*(1-Math.exp(-A.springRate*dt));
+ const z=zLip+air.zRel;
  _next.set(x,y,z);
  a.position[0]=x;a.position[1]=y;a.position[2]=z;
  a.velocity[0]=air.vx;a.velocity[1]=air.vy;a.velocity[2]=(z-_old.z)/dt;
