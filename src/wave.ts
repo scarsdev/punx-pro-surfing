@@ -643,13 +643,13 @@ export function foamColumn(x:number,time:number,s:WaveSettings){
  const whiteLip=white?white.lip:0,whiteFront=white?d+white.ahead+1.6*Math.sin(x*.37+time*.9)+1.1*Math.sin(x*1.13-time*1.7):-Infinity;
  const whiteAhead=white?.ahead??1;
  // (Where it pours: metres past the lip's landing, ragged along the line; it spills from the crest down the face.)
- const pour=white?1:0,pourFront=white?d-barrel.contact+3+1.2*Math.sin(x*.53-time*1.3)+.8*Math.sin(x*1.41+time*2.1):-Infinity;
+ const pour=white?1:0,pourFront=white?d-barrel.contact+3+1.2*Math.sin(x*.53-time*1.3)+.8*Math.sin(x*1.41+time*2.1):-Infinity,pourPhase=x*.21+time*.9;
  const feather=white?white.feather*smooth(-white.ahead-22,-white.ahead,d)*(1-smooth(-white.ahead*.5,0,d)):0;
- return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,feather};
+ return {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,pourPhase,feather};
 }
 export type FoamColumn=ReturnType<typeof foamColumn>;
 export function surfaceFoamAt(c:FoamColumn,u:number){
- const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,feather}=c;
+ const {giant,broken,crestAlong,tongue,floorStrength,floorWidth,floorCentre,landing,rolling,whiteLip,whiteFront,whiteAhead,pour,pourFront,pourPhase,feather}=c;
  const crest=crestAlong*Math.exp(-(((u-3/7)/(giant?.017:.035))**2));
  const bore=smooth(.10,.23,u)*(1-smooth(.70,.88,u))*broken;
  // On the face only: the flats in front of the barrel stay clear.
@@ -668,7 +668,11 @@ export function surfaceFoamAt(c:FoamColumn,u:number){
  // (The lip's white is its leading edge, the crest crumbling over as it pitches, not a sheet: the thrown water
  // stays green and see-through behind it.)
  const lip=whiteLip>0?whiteLip*smooth(0,5,whiteFront)*Math.exp(-(((u-3/7)/.045)**2)):0;
- const poured=pour>0?pour*smooth(6*Math.max(0,.3-u)/.15,6*Math.max(0,.3-u)/.15+3,pourFront)*smooth(.13,.18,u)*(1-smooth(.70,.88,u)):0;
+ // (Ragged up and down the wave too, not one straight front: white fingers reach on ahead at some heights and lag
+ // at others, shifting as it rolls.)
+ const rag=pour>0?.9*Math.sin(u*23+pourPhase)+.6*Math.sin(u*61-pourPhase*1.6)+.35*Math.sin(u*131+pourPhase*2.3):0;
+ const pourStart=6*Math.max(0,.3-u)/.15+rag;
+ const poured=pour>0?pour*smooth(pourStart,pourStart+4,pourFront)*smooth(.13,.18,u)*(1-smooth(.70,.88,u)):0;
  const feathered=feather*Math.exp(-(((u-.3)/.03)**2));
  return Math.max(crest,bore,floorFoam,lipSkirt,wash,spill,lip,poured,feathered);
 }
