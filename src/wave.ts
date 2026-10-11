@@ -5,7 +5,8 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakTongues,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {tongueDistance,tongueWeight} from './tongue-rebarrel';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -232,11 +233,15 @@ export function waveLineSections(s:WaveSettings):readonly LineSection[]{
  s=resolveSessionWaveSettings(s);return s.profile&&!s.secret?lineSections(s.profile,s.speed,s.waveSpeed/3.6):NO_SECTIONS;
 }
 /** Metres column x is past the breaking front at peel time `time`: the curl's `peel - x`, plus the lead a
- * shoal down the line gives it (it breaks before the curl gets there). Every "distance behind the curl"
- * at a column should come from here. */
+ * shoal down the line gives it (it breaks before the curl gets there). While a tongue holds the curl's tube
+ * open (tongue-rebarrel.ts) the stretch behind the curl reads as less far past it, so the tube re-forms there;
+ * a section's own breaking (the lead) is left as it is. Every "distance behind the curl" at a column should
+ * come from here. */
 export function breakDistance(x:number,time:number,s:WaveSettings){
- s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
- return s.profile&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
+ s=resolveSessionWaveSettings(s);const peel=peelPosition(time,s),d=peel-x;
+ if(!s.profile||s.secret)return d;
+ const w=tongueWeight(breakTongues(s.profile),peel);
+ return (w>0?tongueDistance(d,w,barrelDimensions(s,x).closure):d)+lineLeadAt(waveLineSections(s),x);
 }
 /** A section down the line breaking ahead of the curl now (game time), and where its two arms' whitewater
  * lands from: its down-line arm's landing edge with the broken water back to the peak behind it, and its

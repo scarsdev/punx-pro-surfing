@@ -1,5 +1,6 @@
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
+import {tongueMode,type TongueWindow} from './tongue-rebarrel';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -76,6 +77,18 @@ export function breakRecipe(p:BreakProfile){
  * metres are the break's standard ones: a longer custom ride stretches every
  * section with it, as all the authored sections do. */
 export const breakPacingLayout=(p:BreakProfile)=>hasBreakPacing(p.id)?pacingLayout(p.id,BREAK_CONFIG[p.id].length,p.seed,variants.get(p)??0):undefined;
+const tongueCache=new WeakMap<BreakProfile,{variant:number;version:number;mode:string;windows:readonly TongueWindow[]}>();
+const NO_TONGUES:readonly TongueWindow[]=[];
+/** This wave's tongues (tongue-rebarrel.ts): where the curl is (wave-space x) when each starts re-forming the tube
+ * and when it has closed again. None without authored pacing. Cached per wave: breakDistance asks for every column. */
+export function breakTongues(p:BreakProfile):readonly TongueWindow[]{
+ if(!hasBreakPacing(p.id))return NO_TONGUES;
+ const variant=breakVariant(p),version=breakShapeVersion(p),mode=tongueMode(),hit=tongueCache.get(p);
+ if(hit&&hit.variant===variant&&hit.version===version&&hit.mode===mode)return hit.windows;
+ const list=breakPacingLayout(p)?.tongues??[];
+ const windows=list.length?list.map(t=>({start:breakPosition(p,t.from),end:breakPosition(p,t.to)})):NO_TONGUES;
+ tongueCache.set(p,{variant,version,mode,windows});return windows;
+}
 /** Wave-space x where this wave splits into two paths (wave-fork.ts), if its break forks. */
 export function breakForkX(p:BreakProfile){
  const layout=breakPacingLayout(p),q=layout?pacingForkProgress(layout,BREAK_CONFIG[p.id].length):undefined;

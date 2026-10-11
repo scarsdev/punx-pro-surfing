@@ -4,7 +4,8 @@ import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,bayWall,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
-import {upThePoint} from './break-profile';
+import {breakTongues,upThePoint} from './break-profile';
+import {TONGUE,tongueSpit,tongueWeight} from './tongue-rebarrel';
 import {performanceWave} from './initial-breaks';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
@@ -282,7 +283,11 @@ export function createBarrelSpit(){
  const births:({cycle:number;origin:ReturnType<typeof giantImpactBirth>}|undefined)[]=new Array(impactCount);
  let birthSettings='';
  function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
-  const event=barrelSpitEvent(time),state=waveLifecycle(time,s),b=barrelDimensions(s,peelPosition(state.peelTime,s));
+  const state=waveLifecycle(time,s),b=barrelDimensions(s,peelPosition(state.peelTime,s));
+  // A tongue letting go (tongue-rebarrel.ts) blows the tube out from deep in its lengthened corridor.
+  const tongues=s.profile&&!s.secret?breakTongues(s.profile):undefined,peelNow=peelPosition(state.peelTime,s);
+  const tongue=tongues?.length?tongueSpit(tongues,peelNow,s.speed):undefined,regular=barrelSpitEvent(time);
+  const event=tongue&&tongue.strength>regular.strength?tongue:regular,deeper=tongue&&event===tongue?TONGUE.extend*Math.max(.5,tongueWeight(tongues!,peelNow)):0;
   mesh.visible=state.breaking>.99&&localWavePitch(s,peelPosition(state.peelTime,s))>.7;
   mesh.material.uniforms.pixelScale.value=pixels;
   mesh.material.uniforms.v5.value=enhanced?1:0;
@@ -316,10 +321,10 @@ export function createBarrelSpit(){
   const pocket=peelPosition(state.peelTime,s),progress=event.age/event.duration;
   for(let i=0;i<regularCount;i++){
    const q=(i*.61803398875)%1,r=(i*.41421356237)%1,angle=i*2.39996;
-   const travel=progress*(b.depth+10);
+   const travel=progress*(b.depth+10+deeper);
    const expansion=1+3*progress;
    const radius=s.height*(.08+.55*progress)*Math.sqrt(q);
-   positions[i*3]=pocket-b.contact-b.depth*.65+travel-r*s.height*(1.3+2*progress);
+   positions[i*3]=pocket-b.contact-b.depth*.65-deeper+travel-r*s.height*(1.3+2*progress);
    positions[i*3+1]=s.height*.36+Math.sin(angle)*radius;
    positions[i*3+2]=state.z+b.projection*.6+Math.cos(angle)*radius;
    const drift=windDrift(event.age);

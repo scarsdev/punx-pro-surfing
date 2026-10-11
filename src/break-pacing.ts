@@ -1,5 +1,6 @@
 import type {BreakId,BreakSection} from './break-profile';
 import {FORK_WARNING,WAVE_FORK} from './wave-fork';
+import {tongueMode} from './tongue-rebarrel';
 
 /** Per-location pacing, from the user's brief (6 Oct 2026): what each real
  * wave does down the line, as stretches in shares of the ride. No two waves
@@ -42,6 +43,10 @@ export interface PacingStretch {
  shorebreak?:boolean;
  /** A heavy wave here: its lip this many times its usual thickness (Waimea's shorebreak: SHOREBREAK.thickness). */
  heavy?:number;
+ /** A tongue (tongue-rebarrel.ts), rolled per wave: by this chance, somewhere in the stretch, the tube behind the
+  * rider re-forms instead of closing, holds a long tube, then collapses from behind and spits. Its length is curl
+  * travel in m (PACING_DEFAULTS.tongue unless set). */
+ tongue?:{chance:number;width?:readonly [number,number]};
 }
 export interface BreakPacing {
  stretches:readonly PacingStretch[];
@@ -89,7 +94,7 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // (10%), hollows out very shallow (10%), turns and small barrels (35%), very
  // slow (10%), then jacks up 20% bigger, barrelling wider and faster to the end.
  snapper:{stretches:[
-  {from:0,label:'Behind the rock · fast, huge, wide barrel',shape:P(1.42,1.16,1,1,1.9,1,1,.5),cue:'barrel'},
+  {from:0,label:'Behind the rock · fast, huge, wide barrel',shape:P(1.42,1.16,1,1,1.9,1,1,.5),cue:'barrel',tongue:{chance:.35,width:[30,45]}},
   {from:.1,label:'Sand point · slows down for turns',shape:P(.8,1,.6,.72,.6,.24,.3,.04),events:{count:[0,1],pool:{wedge:1,mush:1}}},
   {from:.2,label:'Shallow sandbank · hollow and sucky, thick lip',shape:P(1.18,.95,1,1,1.3,1,1,.82),cue:'barrel'},
   {from:.3,label:'Sand point · turns and small barrels',shape:P(.95,1,.66,.76,.7,.32,.46,.06),cue:'air',crumbles:{count:[1,2],width:[15,30],reform:.55},
@@ -125,9 +130,9 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Pipeline: one huge deep barrel off a drop most don't make (50%); slows
  // (10%); another huge wide barrel that forks into two paths to the end.
  pipeline:{surges:.3,stretches:[
-  {from:0,label:'Pipeline · huge, deep barrel off a drop you may not make',shape:P(1.2,1.28,1,1,1.98,1,1,.9),cue:'barrel'},
+  {from:0,label:'Pipeline · huge, deep barrel off a drop you may not make',shape:P(1.2,1.28,1,1,1.98,1,1,.9),cue:'barrel',tongue:{chance:.55}},
   {from:.5,label:'Pipe shoulder · it slows',shape:P(.74,1.08,.7,.8,.85,.42,.55,.1)},
-  {from:.6,label:'Second barrel · wide, then the fork: pick your path',shape:P(1.25,1.18,1,1,1.9,1,1,.8),cue:'barrel',fork:true},
+  {from:.6,label:'Second barrel · wide, then the fork: pick your path',shape:P(1.25,1.18,1,1,1.9,1,1,.8),cue:'barrel',fork:true,tongue:{chance:.35}},
  ]},
  // Waimea (user, Oct 2026): "a huge takeoff to bottom just before the lip take you out into a mega barrel...
  // then relax and wait for the fat middle section before one last hurrah on the shorebreak albeit a closeout tube
@@ -180,7 +185,7 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
   {from:0,label:'Nias takeoff · regular-size paddle-in, set your line',shape:P(.98,1,.88,.94,1.15,.75,.88,.3)},
   // (20 m, 40 m and 140 m of its 364.)
   {from:.055,label:'Double-up wedge · the next swell merges and jacks: get under it',shape:P(1.06,1.75,1,1,1.45,.85,1,.6),heavy:1.6},
-  {from:.11,label:'The Nias barrel · huge and heavy as they get: stay deep',shape:P(1.18,1.9,1,1,2.1,1,1,.9),cue:'barrel',heavy:2},
+  {from:.11,label:'The Nias barrel · huge and heavy as they get: stay deep',shape:P(1.18,1.9,1,1,2.1,1,1,.9),cue:'barrel',heavy:2,tongue:{chance:.5,width:[50,80]}},
   {from:.385,label:'Almond wall · whatever the reef throws at you',shape:P(1.05,1.02,.82,.88,.95,.55,.7,.12),
    crumbles:{count:[0,1],width:[12,24],reform:.6},
    events:{count:[2,4],pool:{wedge:2.5,mush:2.2,doubleUp:1.5,speed:1.4,shrink:1.2,race:1,double:.8,narrow:.8,ledge:.6,long:.4}},
@@ -215,7 +220,7 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  ]},
  // (Its own rhythm carries the speed: the generic peel surges, slowing a train or racing a stall, mostly kept out.)
  'g-land':{jitter:12,surges:.15,stretches:(['Kongs','Kongs','Money Trees','Money Trees','Launching Pad','Speedies'] as const).flatMap((reef,i):PacingStretch[]=>[
-  {from:i*130/780,label:`${reef} · freight train: a fast, heavy barrel, hold your line`,shape:P(1.5,1.15,1,1,1.75,1,1,.6),cue:'barrel',heavy:1.7,events:{count:[1,1],pool:{doubleUp:1},chance:.25}},
+  {from:i*130/780,label:`${reef} · freight train: a fast, heavy barrel, hold your line`,shape:P(1.5,1.15,1,1,1.75,1,1,.6),cue:'barrel',heavy:1.7,events:{count:[1,1],pool:{doubleUp:1},chance:.25},tongue:{chance:.2}},
   {from:(i*130+75)/780,label:`${reef} · it stalls super slow: cut back to the power`,shape:P(.55,.95,.5,.62,.45,.14,.22,0),events:{count:[1,1],pool:{wedge:1},chance:.25}},
  ])},
 };
@@ -228,6 +233,9 @@ export const PACING_DEFAULTS={
  ease:12,edge:8,
  /** A barrel stretch's opening barrel (m) where its cue sits and no foam comes. */
  barrelOpening:40,
+ /** A tongue (tongue-rebarrel.ts): its length in curl travel (m), and how far into its stretch (m) the curl has
+  * peeled before one may start (the tube has to be there, and have closed behind, to re-form). */
+ tongue:{width:[45,70] as const,after:20},
  /** How far into a forking stretch (m) the wave splits (wave-fork.ts). */
  forkLead:25,
  /** Each air wedge is a short ramp section: a lip to launch from and, down
@@ -273,13 +281,15 @@ export interface PacingLayout {
  pulses:{centre:number;half:number;stretch:PacingStretch;shape?:PacingShape;label?:string}[];
  crumbles:{centre:number;half:number}[];
  events:{centre:number;half:number;kind:PacingEventKind}[];
+ /** Its tongues (tongue-rebarrel.ts): where the curl is when each starts re-forming the tube and when it has closed, as shares of the ride. */
+ tongues:{from:number;to:number}[];
  size:number;
  /** A perfect wave (BreakPacing.perfect). */
  perfect:boolean;
 }
 const layouts=new Map<string,PacingLayout>();
 export function pacingLayout(id:BreakId,length:number,seed:number,variant:number):PacingLayout{
- const pacing=BREAK_PACING[id]!,key=`${id}|${length}|${seed}|${variant}`,hit=layouts.get(key);if(hit)return hit;
+ const pacing=BREAK_PACING[id]!,key=`${id}|${length}|${seed}|${variant}|${tongueMode()}`,hit=layouts.get(key);if(hit)return hit;
  const rng=random((seed*2654435761+variant*40503+id.length*977)>>>0),D=PACING_DEFAULTS,list=pacing.stretches;
  const live=variant!==0,jitter=(pacing.jitter??D.jitter)/length,strengthRange=pacing.strength??D.strength,[s0,s1]=pacing.size??D.size;
  // (Rolled only where the break has perfect waves: the others' waves stay as they were.)
@@ -365,8 +375,25 @@ export function pacingLayout(id:BreakId,length:number,seed:number,variant:number
   }
  }
  pulses.sort((a,b)=>a.centre-b.centre);crumbles.sort((a,b)=>a.centre-b.centre);events.sort((a,b)=>a.centre-b.centre);
- const layout={stretches,pulses,crumbles,events,size:live?s0+rng()*(s1-s0):1,perfect};
+ const layout={stretches,pulses,crumbles,events,tongues:pacingTongues(stretches,length,seed,variant,id.length),size:live?s0+rng()*(s1-s0):1,perfect};
  if(layouts.size>256)layouts.clear();layouts.set(key,layout);return layout;
+}
+/** A wave's tongues (tongue-rebarrel.ts). They are rolled on their own random stream, so the rest of every wave's
+ * layout is the same with them as without. Only live waves get them: the authored wave (tests, tools, demo rides)
+ * has none. */
+function pacingTongues(stretches:PacingLayout['stretches'],length:number,seed:number,variant:number,salt:number):PacingLayout['tongues']{
+ const mode=tongueMode(),out:PacingLayout['tongues']=[];
+ if(variant===0||mode==='off')return out;
+ const rng=random((seed*2246822519+variant*374761393+salt*668265263)>>>0),D=PACING_DEFAULTS.tongue;
+ for(const s of stretches){
+  const t=s.stretch.tongue;if(!t)continue;
+  const roll=rng(),[w0,w1]=t.width??D.width,width=(w0+rng()*(w1-w0))/length,at=rng();
+  if(mode!=='always'&&roll>=t.chance)continue;
+  const from=s.from+D.after/length,span=s.to-from-width;
+  if(span<0)continue;
+  const start=from+at*span;out.push({from:start,to:start+width});
+ }
+ return out;
 }
 /** Where this wave splits (share of the ride), if its break forks (wave-fork.ts). */
 export function pacingForkProgress(layout:PacingLayout,length:number){
