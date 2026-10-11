@@ -12,6 +12,7 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
+import {barrelCurveEnabled,barrelCurveFor,barrelCurveOuterCrown,barrelCurvePoint} from './barrel-curve';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
@@ -399,6 +400,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const lipFloor=ragged?ragged.lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):0;
   let crest={curl,reach,tipY,th,tip,outerTip,outerCrown:[0,crownY+th] as P,arcDepth,arcEnd,arcRadius,arcRate};
   if(lipFloor>th+1e-9)crest={...crest,th:lipFloor,outerTip:[reach+lipFloor*.45*curl,tipY+lipFloor*(1-curl)],outerCrown:[0,crownY+lipFloor]};
+  // The barrel as one continuous curve (barrel-curve.ts, ?barrel=curve): face, roof and lip on one curl through the
+  // same trough, crown height and tip.
+  const barrelCurve=barrelCurveEnabled()&&!giant?barrelCurveFor(trough,crest.tip,crownY,crest.th,crest.reach,curl,crumble):undefined;
   const ovalBarrel=giant||ovalWeight>0;
   // Oval cross-section terms are constant along u for this column.
   const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
@@ -414,7 +418,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
   // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
   const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
-  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
+  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,barrelCurve,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -483,6 +487,12 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    const fraction=Math.sin(angle)/Math.max(.001,Math.sin(cr.arcEnd));
    p[0]=cr.arcRadius*Math.sin(angle)+cr.th*.45*cr.curl*fraction;
    p[1]=h+cr.th-cr.arcDepth*(1-Math.cos(angle))-cr.th*cr.curl*t;
+  }
+  // The barrel as one continuous curve (barrel-curve.ts): the face, roof, lip and the start of the back follow the curl.
+  const bc=c.barrelCurve;
+  if(bc&&u>=1/7&&i<=5){
+   const q:P=i===5?bezier(barrelCurveOuterCrown(bc),[bc.cz-Math.max(5,cr.reach*1.3),bc.h+bc.th],[-Math.max(6,cr.reach*1.6),0],[-15,0],v-i):barrelCurvePoint(bc,u);
+   p=[mix(p[0],q[0],bc.weight),mix(p[1],q[1],bc.weight)];
   }
   // The shape control blends the entire almond cross-section into the
   // secret-wave oval. Face, apron, roof, curtain and back move together;
