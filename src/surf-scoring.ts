@@ -1,4 +1,5 @@
 import {createFlowWindow,stepFlowWindow,flowSection} from './surf-flow';
+import {FACE_TRICKS} from './surf-face-trick';
 import {SCORE_DIFFICULTY as D,createScoreDiscipline,createRideScoreTelemetry,formulaPoints,type ScoreBasis,type ScoreFactors} from './surf-score-formula';
 import {scoreForPlaystyle,type SurfPlaystyle} from './surf-playstyle';
 import {barrelDisciplinePoints} from './surf-barrel';
@@ -57,6 +58,9 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 
 
 export function scoreTailFlair(f:TailFlairState):TrickScore{
+ if(f.mode==='face'&&f.faceTrick){const t=FACE_TRICKS[f.faceTrick];
+  return card({basis:{difficulty:D.tailFlair+t.difficulty,input:1,risk:.2,fullness:1,section:'wall'},kind:'turn',name:t.name,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
+   detail:`Held on the face · ${f.phase==='landed'?'Rode it out':'Hold it to bank'}`});}
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  // Named for the trick feed; values reuse the snap's until scoring is redesigned.
@@ -303,7 +307,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=isLipBlast(flair.mode)?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=isLipBlast(flair.mode)||flair.mode==='face'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      return updateCombo(events,elapsed);
     }
    }

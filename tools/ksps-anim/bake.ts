@@ -37,12 +37,28 @@ const authored=(n:string)=>clips.find(c=>c.name===n);
 const reference=samplePose(model,authored('Trim')!,0);
 const r=createRetargeter(model,reference);
 const bindRoot=r.restLocal.get('root')!.q.clone();
+// The driver's leg length (as the retargeter measures it), and KSPS's stance ankles' midpoint in the capture frame
+// (both feet locked to the deck: ksps2capture.py prints them as L ~(0.37, 0.10, -0.07), R ~(-0.33, 0.11, -0.07)).
+model.updateMatrixWorld(true);
+const wp=(n:string)=>model.getObjectByName(n)!.getWorldPosition(new T.Vector3());
+const driverLeg=wp('thigh_l').distanceTo(wp('calf_l'))+wp('calf_l').distanceTo(wp('foot_l'));
+const KSPS_STANCE_ANKLES=new T.Vector3(.02,.10,-.07);
 const out:T.AnimationClip[]=[],report:unknown[]=[];
 for(const file of readdirSync(IN).filter(f=>f.endsWith('.json')).sort()){
  const cap:KspsCapture=JSON.parse(readFileSync(IN+file,'utf8'));
  const frames=cap.joints.map(f=>f.map(v=>new T.Vector3(v[0],v[1],v[2])));
  const leg=frames.map(captureLegLength).sort((a,b)=>a-b)[Math.floor(frames.length/2)];
  const poses:Pose[]=frames.map(j=>r.solve(j,leg));
+ // The retargeter stands the solved pelvis over the reference stance's ankles. KSPS moves the feet off that spot (a
+ // hang ten walks them to the nose, a head stand puts them in the air, a kickflip tucks them up off the deck): carry
+ // the ankles' displacement from KSPS's stance (scaled to the driver's legs) into the pelvis.
+ const scale=driverLeg/Math.max(.2,leg);
+ poses.forEach((pose,i)=>{
+  const j=frames[i],mid=j[7].clone().add(j[8]).multiplyScalar(.5),delta=mid.sub(KSPS_STANCE_ANKLES).multiplyScalar(scale);
+  if(delta.lengthSq()<1e-8)return;
+  r.applyPose(pose);const pelvis=model.getObjectByName('pelvis')!,parent=pelvis.parent!;parent.updateMatrixWorld(true);
+  const world=parent.localToWorld(pose.get('pelvis')!.p.clone()).add(delta);pose.get('pelvis')!.p.copy(parent.worldToLocal(world));
+ });
  // The root track is the board's tilt (game: authoredBoardTilt(root, bind) = root · bind⁻¹, heading removed).
  const source=authored(cap.name),rootSource=authored(cap.rootClip??cap.name);
  let rootTrack:T.QuaternionKeyframeTrack|undefined;

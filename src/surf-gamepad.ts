@@ -1,5 +1,6 @@
 import {selectAerialGrab} from './surf-aerial-grabs';
 import {createAirChordGate,selectAirTrick} from './surf-air-tricks';
+import {selectFaceTrick} from './surf-face-trick';
 export interface SurfPad {index:number;id:string;connected:boolean;mapping:string;axes:readonly number[];buttons:readonly {pressed:boolean;value:number}[]}
 export function stickAxis(value=0){
  if(!Number.isFinite(value))return 0;
@@ -14,7 +15,7 @@ export function createSurfGamepad(config:{kspsChords?:boolean}={}){
  const chordGate=createAirChordGate(),now=()=>typeof performance!=='undefined'?performance.now()/1000:0;
  return {read(pads:readonly (SurfPad|null)[],focused=true,airborne=false,plan:'classic'|'flow'='classic'){
   const pad=pads.find(p=>p?.connected&&p.mapping==='standard');
-  const neutral={pump:0,turnIntensity:0,weight:0,connected:false,active:false,rail:0,foreAft:0,stall:0,drive:0,armDrag:0,leftDrag:0,rightDrag:0,crouch:0,power:0,grab:0,triangle:0,boost:false,airSpin:0,aerial:false,aerialGrab:null as ReturnType<typeof selectAerialGrab>,trick:selectAirTrick(false,0,0),restart:false,pause:false,entryLeft:false,entryRight:false,entryConfirm:false};
+  const neutral={pump:0,turnIntensity:0,weight:0,connected:false,active:false,rail:0,foreAft:0,stall:0,drive:0,armDrag:0,leftDrag:0,rightDrag:0,crouch:0,power:0,grab:0,triangle:0,boost:false,airSpin:0,aerial:false,aerialGrab:null as ReturnType<typeof selectAerialGrab>,trick:selectAirTrick(false,0,0),faceTrick:null as ReturnType<typeof selectFaceTrick>,restart:false,pause:false,entryLeft:false,entryRight:false,entryConfirm:false};
   if(!pad){identity='';restartArmed=restartLatched=false;previousCross=previousOptions=previousDpadLeft=previousDpadRight=false;return {...neutral,status:pads.some(p=>p?.connected)?'Controller detected, but mapping unsupported. Keyboard remains available.':'Controller: press a button with the wave page focused.'};}
   const key=`${pad.index}:${pad.id}`;
   if(identity!==key){restartArmed=restartLatched=false;previousCross=previousOptions=previousDpadLeft=previousDpadRight=false;identity=key;}
@@ -47,8 +48,9 @@ export function createSurfGamepad(config:{kspsChords?:boolean}={}){
    const family=chordGate(button(2),grab>0,triangle,now(),config.kspsChords,airborne&&cross),chord=family==='circle-triangle'||family==='cross-circle';
    const aerialGrab=chord?null:selectAerialGrab(grab>0,directed?Math.round(Math.cos(sector*Math.PI/4)):0,directed?Math.round(Math.sin(sector*Math.PI/4)):0);
    const trick=selectAirTrick(airborne&&!!family,x,y,family??'square');
+   const faceTrick=!airborne&&chord?selectFaceTrick(x,y):null;
    return {...neutral,connected:true,active:rail!==0||foreAft!==0||pump>0||crouch>0||grab>0||cross||button(2)||trick.held||turnIntensity>0,
-    rail,foreAft,drive:airborne?0:Math.max(0,-foreAft),stall:airborne?0:Math.max(Number(button(2)),foreAft),pump,crouch,grab,triangle:triangle&&!airborne?1:0,aerial:cross,aerialGrab,trick,airSpin:spin*.65,turnIntensity,weight:y,restart,pause,entryLeft,entryRight,entryConfirm,
+    rail,foreAft,drive:airborne?0:Math.max(0,-foreAft),stall:airborne?0:Math.max(Number(button(2)),foreAft),pump,crouch,grab:!airborne&&chord?0:grab,triangle:triangle&&!airborne&&!chord?1:0,aerial:cross,aerialGrab,trick,faceTrick,airSpin:spin*.65,turnIntensity,weight:y,restart,pause,entryLeft,entryRight,entryConfirm,
     status:`Plan B · rail ${Math.round(rail*100)}% · turn ${Math.round(turnIntensity*100)}% · pump ${Math.round(pump*100)}% · tuck ${Math.round(crouch*100)}%`};
   }
   const square=!!pad.buttons[2]?.pressed;
@@ -78,7 +80,9 @@ export function createSurfGamepad(config:{kspsChords?:boolean}={}){
   const aerialGrab=chord?null:selectAerialGrab(grab>0,dpadX||dpadY?dpadX:grabX,dpadX||dpadY?dpadY:grabY);
   // Preserve physical directions before takeoff for the short input buffer.
   const trick=selectAirTrick(!!family,dpadX||dpadY?dpadX:stickX,dpadX||dpadY?dpadY:stickY,family??'square');
-  return {pump:0,turnIntensity:0,weight:0,connected:true,active:rail!==0||foreAft!==0||crouch!==0||power!==0||grab!==0||boost||aerial||armDrag>0||trick.held,rail,foreAft,stall,drive,armDrag,leftDrag,rightDrag,airSpin,crouch,power,grab,triangle:triangle&&!airborne?1:0,boost,aerial,aerialGrab,trick,restart,pause,entryLeft,entryRight,entryConfirm,
+  // On the face the easy chord (○ + △) is a face trick (surf-face-trick.ts): no rail grab, cutback or △ move with it.
+  const faceTrick=!airborne&&chord?selectFaceTrick(stickX,stickY):null;
+  return {pump:0,turnIntensity:0,weight:0,connected:true,active:rail!==0||foreAft!==0||crouch!==0||power!==0||grab!==0||boost||aerial||armDrag>0||trick.held,rail,foreAft,stall,drive,armDrag,leftDrag,rightDrag,airSpin,crouch,power,grab:!airborne&&chord?0:grab,triangle:triangle&&!airborne&&!chord?1:0,boost,aerial,aerialGrab,trick,faceTrick,restart,pause,entryLeft,entryRight,entryConfirm,
    status:`Controller ready · rail ${Math.round(rail*100)}% · back/front ${Math.round(foreAft*100)}% · compress ${Math.round(crouch*100)}%${stall?' · HOLD BACK: STALL':''}${drive?' · FORWARD: DRIVE':''}${power?' · POWER TURN':''}${triangle&&airborne?' · SIGNATURE AIR':square&&airborne?' · FLIP / SPIN':''}${grab?' · RAIL GRAB':''}${boost?' · BOOST':''}${leftDrag?(airborne?' · SPIN LEFT':' · LEFT WALL'):''}${rightDrag?(airborne?' · SPIN RIGHT':' · RIGHT WALL'):''}${aerial?' · AIR LOADED':''}`};
  }};
 }

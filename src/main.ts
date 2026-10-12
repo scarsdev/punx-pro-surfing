@@ -1,4 +1,5 @@
 import {BarrelCameraRig} from './barrel-camera';
+import {selectFaceTrick,type FaceTrickId} from './surf-face-trick';
 import {createSurfJudgingHud} from './surf-judging-hud';
 import {createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
@@ -1816,6 +1817,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
  /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
+ /** Start a face trick now if he is riding the face (dev; surf-face-trick.ts). */
+ faceTrick(id:FaceTrickId){devFaceTrick=id;return true;},
  /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
  clip(name?:string,time=0){return surferLab.inspectClip(name,time);},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
@@ -1835,7 +1838,8 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let devFaceTrick:FaceTrickId|null=null;
+let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback. */
@@ -1994,8 +1998,11 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // stays free for the air. A Circle press on the face is a cutback, held good a
   // moment so a press just before the face qualifies still counts.
   const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
-  const circleNow=!scripted&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
-  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  // ○ + △ held together riding the face: a face trick (?motion=ksps; surf-face-trick.ts), not the cutback or △ moves.
+  const keyFaceChord=!padSteering&&kspsAirChordsEnabled()&&m.aerial.phase==='grounded'&&rideKeys.has('KeyE')&&rideKeys.has('KeyT');
+  m.faceTrickRequest=devFaceTrick??(scripted?null:padSteering?padInput.faceTrick:keyFaceChord?selectFaceTrick(Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'))):null);devFaceTrick=null;
+  const circleNow=!scripted&&!keyFaceChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
+  m.triangle=!scripted&&!popHeld&&!keyFaceChord&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
   m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
@@ -3500,7 +3507,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode); // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode)&&surfMotion.tailFlair.mode!=='face'; // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();
