@@ -22,15 +22,19 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
  }
  assert.equal(positions.size,11);
 });
-test('Down the line sits between the medium follow and the drone, behind the rider, aimed on down the line',()=>{
- // (The user, Oct 2026: "somewhere between medium from behind + drone follow from above but aimed more down the line".)
- const i=input();const r=(v:'follow-medium'|'line-follow'|'drone-follow')=>{const c=new GameCameraRig();c.update(v,i,0);return c;};
- const medium=r('follow-medium'),line=r('line-follow'),drone=r('drone-follow');
- assert.ok(line.position.y>medium.position.y&&line.position.y<drone.position.y,'between them in height');
- assert.ok(line.position.x<i.rider.x,'behind the rider, up the line');
- assert.ok(line.target.x>i.rider.x+10,'aimed well down the line');
- assert.ok(line.target.x-i.rider.x>medium.target.x-i.rider.x+8,'further down the line than the medium follow looks');
+test('Down the line: a low drone close behind the rider looking on down the line, the wall running away in frame',()=>{
+ // (The user, Oct 2026, flying the camera to it: "see right down the line and also see the barrel ... focused on the surfer".)
+ for(const h of [-1,1]){
+  const i=input(h),r=new GameCameraRig();r.update('line-follow',i,0);
+  assert.ok(r.position.x*h<i.rider.x-6,'behind the rider, up the line');
+  assert.ok(r.position.y<8&&r.position.y>3,'low, about five metres over the water');
+  assert.ok(r.position.distanceTo(new Vector3(i.rider.x*h,i.rider.y,i.rider.z))<14,'close: the surfer large in frame');
+  assert.ok(r.target.x*h>i.rider.x,'looking on down the line');
+  assert.ok(r.target.z<r.position.z,'turned toward the wave');
+  visible(r,i,[i.rider,i.crest.clone().add(new Vector3(60,0,0)),i.crest.clone().add(new Vector3(-3,0,0))]);
+ }
 });
+
 test('follow views stay behind, drones stay overhead, jetski looks back from the shoulder',()=>{
  const i=input();const poses=Object.fromEntries(GAME_CAMERA_PRESETS.map(({value})=>{const r=new GameCameraRig();r.update(value,i,0);return [value,r];}));
  for(const id of ['follow-close','follow-medium'])assert(poses[id].position.x<i.rider.x);
@@ -57,6 +61,7 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   // The jetskis stay on the water too (the shoulder jetski joined them, Oct 2026).
   if(filmsFromWater(value)||value==='beach-follow'||value==='beach-filmer'||value==='paddle-out')assert.deepEqual(r.position,original);
   else if(value==='shore-drone')assert(r.position.y<4,'stays low over the shoreline; zooms instead');
+  else if(value==='line-follow')assert(r.position.y<10,'Down the line stays low out in front of the wave; zooms instead');
   else assert(r.position.y>i.rider.y);
  }
 });
