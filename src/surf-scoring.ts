@@ -313,10 +313,12 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    }
 
    if(m.reason||a?.phase==='wipeout'){
-    add(finishTurn(true));
-    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Missed landing · air not banked'));air=undefined;}
+    // An exit (?motion=ksps) ends the ride on purpose: the air banks, the combo is kept.
+    const exit=!!a?.exitMove;
+    add(finishTurn(!exit));
+    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),!exit,exit?`${a!.failure} · into the water on purpose`:'Missed landing · air not banked'));air=undefined;}
     if(tube){add(settle(scoreTube(tube),true,'Wipeout · barrel not banked'));tube=undefined;}
-    return updateCombo(events,elapsed,true);
+    return updateCombo(events,elapsed,!exit);
    }
    const flying=a?.phase==='launch'||a?.phase==='flight';
    if(flying&&a){

@@ -14,7 +14,7 @@ import {sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,section
 import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
-import {bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode} from './surf-air-tricks';
+import {AIR_TRICKS,isExitAir,type AirTrickId,bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode} from './surf-air-tricks';
 import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-trick-transform';
 import {superWedgeArmed,superWedgeFlight,sampleSuperWedgeFlight,SUPER_WEDGE,type SuperWedgeFlight} from './super-wedge';
 
@@ -36,7 +36,7 @@ export interface AerialState {
  /** Scoring telemetry only: manual/coasting spin excludes automatic catch yaw. */
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
- moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
+ moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;/** The exit he bailed with (?motion=ksps), ending the ride on purpose. */exitMove?:AirTrickId;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
 }
 export interface AerialControl {held:boolean;catchMode?:AirCatchMode;carryAssist?:boolean;spin?:number;tilt?:Quat;grab?:AerialGrabId|null;trick?:AirTrickInput}
 const clamp=MathUtils.clamp,V=(a:Vec)=>new Vector3(...a),q=(a:Quat)=>new Quaternion(...a);
@@ -374,6 +374,11 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    // landing (hard-landing limit, speed kept) as the plain arc would have hit.
    const judged=a.impact/Math.sqrt((profile??PLAIN_AIR).strong/AIR_GRAVITY);
    const perfectCatch=!a.perfectLandingRequired||perfectFinishCatch(a.trick,a.moves);
+   // An exit (?motion=ksps): into the water on purpose. The ride ends as an exit, not a missed landing.
+   if(isExitAir(a.trick.id)&&a.trick.phase==='executing'){
+    a.exitMove=a.trick.id!;a.phase='wipeout';a.time=0;a.failure=`Exit · ${AIR_TRICKS[a.trick.id!].name}`;a.lastResult='Exit';
+    a.position=p.toArray() as Vec;a.velocity=velocity.toArray() as Vec;m.x=p.x;return true;
+   }
    if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&judged<13){
     // Reject a board catch that would put the rider's head/torso in the lip
     // before incrementing landings or allowing Auto catch to bank the air.

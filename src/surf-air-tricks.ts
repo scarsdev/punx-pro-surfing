@@ -8,8 +8,9 @@ export type AirTrickId='backflip'|'rodeo'|'christ'|'shoveit'|'superman'|'mctwist
  * are two-button chords + direction (the user, 12 Oct 2026): ○ + △ first, the adjacent pair that is easiest on a pad,
  * then ✕ + ○ ("x+circle is the next easiest"; ✕ only launches, so it is free in the air). □ + △ ("harder") and the
  * opposite pairs are not used. */
-export type KspsAirTrickId='front-flip'|'right-flip'|'left-flip'|'air-walk'|'helicopter'|'sun-child'|'tweaker'|'nacnac'|'cross-air'|'indian'|'monkeyman'|'jc-air'|'heelflip'|'lien'|'nuclear'|'roastbeef';
-export type AirTrickFamily='square'|'triangle'|'circle-triangle'|'cross-circle';
+export type KspsAirTrickId='front-flip'|'right-flip'|'left-flip'|'air-walk'|'helicopter'|'sun-child'|'tweaker'|'nacnac'|'cross-air'|'indian'|'monkeyman'|'jc-air'|'heelflip'|'lien'|'nuclear'|'roastbeef'
+ |'pressure-drop'|'fist-pump'|'back-flop'|'tuck-and-roll'|'nose-dive'|'cannonball-exit'|'flapper'|'indy-bail';
+export type AirTrickFamily='square'|'triangle'|'circle-triangle'|'cross-circle'|'square-triangle';
 export type AirCatchMode='auto'|'manual';
 export type AirTrickTiming='sloppy'|'clean'|'perfect';
 export interface AirTrickResult {id:AirTrickId;turns:1|2|3;timing:AirTrickTiming}
@@ -64,8 +65,22 @@ export const AIR_TRICKS={
  heelflip:{name:'Heelflip',family:'cross-circle',direction:'↘',key:'—',rate:Math.PI*2/.67,points:800},
  monkeyman:{name:'Monkeyman',family:'cross-circle',direction:'↙',key:'—',rate:Math.PI*2/1.0,points:1250},
  nuclear:{name:'Nuclear Grab',family:'cross-circle',direction:'↖',key:'—',rate:Math.PI*2/1.0,points:1000},
+ // □ + △: KSPS's exits, ending the ride on purpose: he bails off the board in style and hits the water (no catch; the
+ // pose holds until touchdown, which ends the ride as an exit, banked, not a wipeout). KSPS's own combos: → → △
+ // Pressure Drop, ← ← △ Fist Pump, ↓ ↓ △ Back Flop, ↑ ↑ △ Tuck & Roll, → △ Nose Dive, ← △ Cannonball, ↓ △ Flapper,
+ // ↑ △ Indy Bail, folded onto the eight directions.
+ 'pressure-drop':{name:'Pressure Drop',family:'square-triangle',direction:'→',key:'—',rate:Math.PI*2/.77,points:1100,exit:true},
+ 'fist-pump':{name:'Fist Pump',family:'square-triangle',direction:'←',key:'—',rate:Math.PI*2/1.0,points:1000,exit:true},
+ 'back-flop':{name:'Back Flop',family:'square-triangle',direction:'↓',key:'—',rate:Math.PI*2/1.0,points:1000,exit:true},
+ 'tuck-and-roll':{name:'Tuck & Roll',family:'square-triangle',direction:'↑',key:'—',rate:Math.PI*2/1.0,points:1100,exit:true},
+ 'nose-dive':{name:'Nose Dive',family:'square-triangle',direction:'↗',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ 'cannonball-exit':{name:'Cannonball Exit',family:'square-triangle',direction:'↖',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ flapper:{name:'Flapper',family:'square-triangle',direction:'↘',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
+ 'indy-bail':{name:'Indy Bail',family:'square-triangle',direction:'↙',key:'—',rate:Math.PI*2/1.0,points:900,exit:true},
 } as const;
-export const isKspsAirTrick=(id:AirTrickId|null):id is KspsAirTrickId=>!!id&&(AIR_TRICKS[id].family==='circle-triangle'||AIR_TRICKS[id].family==='cross-circle');
+export const isKspsAirTrick=(id:AirTrickId|null):id is KspsAirTrickId=>!!id&&(AIR_TRICKS[id].family==='circle-triangle'||AIR_TRICKS[id].family==='cross-circle'||AIR_TRICKS[id].family==='square-triangle');
+/** An exit (□ + △, ?motion=ksps): no catch; touchdown ends the ride on purpose (surf-aerial.ts). */
+export const isExitAir=(id:AirTrickId|null)=>!!id&&'exit' in AIR_TRICKS[id];
 /** The KSPS chords are offered only with ?motion=ksps, where their animation exists. */
 export function kspsAirChordsEnabled(search:string=typeof location!=='undefined'?location.search:''){return new URLSearchParams(search).get('motion')==='ksps';}
 /** Which trick family the held face buttons select: a two-button chord (with KSPS's airs enabled) before a single
@@ -73,6 +88,7 @@ export function kspsAirChordsEnabled(search:string=typeof location!=='undefined'
 export function airTrickChordFamily(square:boolean,circle:boolean,triangle:boolean,cross=false,chords=kspsAirChordsEnabled()):AirTrickFamily|null{
  if(chords&&circle&&triangle)return 'circle-triangle';
  if(chords&&cross&&circle)return 'cross-circle';
+ if(chords&&square&&triangle)return 'square-triangle';
  return triangle?'triangle':square?'square':null;
 }
 /** Chords are never pressed in one instant. A △ pressed a moment before its ○ has already started the signature: within
@@ -88,20 +104,21 @@ export function createAirChordGate(together=AIR_CHORD_TOGETHER){
   for(const [k,v] of [['square',square],['circle',circle],['triangle',triangle],['cross',cross]] as const){if(!v)down[k]=-1;else if(down[k]<0)down[k]=now;}
   if(!chords){latched=null;return airTrickChordFamily(square,circle,triangle,false,false);}
   // A chord, once made, holds until either of its buttons is let go.
-  if(latched==='circle-triangle'&&circle&&triangle||latched==='cross-circle'&&cross&&circle)return latched;
+  if(latched==='circle-triangle'&&circle&&triangle||latched==='cross-circle'&&cross&&circle||latched==='square-triangle'&&square&&triangle)return latched;
   latched=null;
   const pair=(a:keyof typeof down,b:keyof typeof down)=>down[a]>=0&&down[b]>=0&&Math.abs(down[a]-down[b])<=together;
   if(chords&&pair('circle','triangle'))return latched='circle-triangle';
   if(chords&&pair('cross','circle'))return latched='cross-circle';
+  if(chords&&pair('square','triangle'))return latched='square-triangle';
   const family=airTrickChordFamily(square,circle,triangle,false,false);
   return family;
  };
 }
 const keyboardChordGate=createAirChordGate();
-/** Keyboard chords for KSPS's airs (E = ○, T = △, Shift = ✕, with the arrows), or null when not chording. */
+/** Keyboard chords for KSPS's airs (E = ○, T = △, Shift = ✕, Q = □, with the arrows), or null when not chording. */
 export function keyboardAirChord(keys:ReadonlySet<string>,chords=kspsAirChordsEnabled(),now=typeof performance!=='undefined'?performance.now()/1000:0):AirTrickInput|null{
  const family=keyboardChordGate(keys.has('KeyQ'),keys.has('KeyE'),keys.has('KeyT'),now,chords,keys.has('ShiftLeft')||keys.has('ShiftRight'));
- if(family!=='circle-triangle'&&family!=='cross-circle')return null;
+ if(family!=='circle-triangle'&&family!=='cross-circle'&&family!=='square-triangle')return null;
  const x=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')),y=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
  return selectAirTrick(true,x,y,family);
 }
@@ -182,15 +199,21 @@ export function airTrickTimingGrade(t:AirTrickState):AirTrickTiming|null{
 export const airTrickCanCatch=(t:AirTrickState)=>airTrickTimingGrade(t)!==null;
 export const airTrickReady=(t:AirTrickState)=>!t.id||t.phase==='caught';
 export const airTrickLastChance=(t:AirTrickState)=>!!t.lastChance&&(t.phase==='failed'&&!!t.retryReset&&t.retryReset.releaseValue===undefined||t.phase==='retry'||t.phase==='recovering');
-/** A signature started by a △ that has just become ○ + △ gives way to the chord's KSPS trick (AIR_CHORD_WINDOW). */
+/** A trick started by a △ or □ that has just become a chord gives way to the chord's KSPS trick (AIR_CHORD_WINDOW). */
 function chordTakesOver(t:AirTrickState,input:AirTrickInput|undefined){
- if(t.phase!=='executing'||!t.id||AIR_TRICKS[t.id].family!=='triangle'||!input?.held||!input.id||!isKspsAirTrick(input.id))return;
+ const family=t.id?AIR_TRICKS[t.id].family:null;
+ if(t.phase!=='executing'||!t.id||family!=='triangle'&&family!=='square'||!input?.held||!input.id||!isKspsAirTrick(input.id))return;
  const elapsed=isExtensionAir(t.id)?t.heldTime:t.rotation/AIR_TRICKS[t.id].rate;
  if(elapsed>AIR_CHORD_WINDOW)return;
  Object.assign(t,{id:input.id,rotation:0,heldTime:0,weight:0,autoDuration:t.catchMode==='auto'?automaticAirDuration(input.id):t.autoDuration});
 }
 export function stepAirTrick(t:AirTrickState,input:AirTrickInput|undefined,dt:number,flightTime:number,height:number,mermaidGrace=false,remainingTime=Infinity,canStart=true){
  chordTakesOver(t,input);
+ // An exit plays through and holds its last pose: there is no catch, touchdown ends the ride (surf-aerial.ts).
+ if(t.phase==='executing'&&isExitAir(t.id)&&dt>0){
+  t.remainingTime=remainingTime;t.heldTime+=dt;t.weight=1;t.rotation=full*Math.min(.999,t.heldTime*AIR_TRICKS[t.id!].rate/full);
+  t.message='Exit · ride it into the water';return;
+ }
  if(t.catchMode==='auto'){stepAutomaticAirTrick(t,input,dt,flightTime,height,remainingTime,canStart);return;}
  if(!(dt>0)||!Number.isFinite(dt))return;
  t.remainingTime=remainingTime;

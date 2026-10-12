@@ -1,4 +1,4 @@
-import {airTrickBinding,airTrickKeyboardKeys,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
+import {isExitAir,airTrickBinding,airTrickKeyboardKeys,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Quaternion} from 'three';
@@ -16,7 +16,8 @@ import {isAirborne} from './surf-aerial';
 
 const dt=1/120,full=2*Math.PI;
 const release:AirTrickInput={held:false,id:null};
-const ids=Object.keys(AIR_TRICKS) as AirTrickId[];
+// (Exits, ?motion=ksps, never land: they end the ride on purpose; surf-auto-air.test.ts covers them.)
+const ids=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>!isExitAir(id));
 function tick(t:AirTrickState,input=release,step=dt,time=5,height=5){stepAirTrick(t,input,step,1,height,false,time);}
 function miss(id:AirTrickId='backflip',degrees=90){
  const t=createAirTrick(true,'manual');
@@ -137,7 +138,7 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
   else if(t.phase==='retry'&&mode!=='none')held=mode==='second-miss'||airTrickTimingValue(t)>=340;
   else if(t.phase==='executing')held=isExtensionAir(id)?t.heldTime<.30:t.rotation<310*Math.PI/180;
   pad.buttons[0].pressed=normal?a.landings===0&&a.phase==='grounded'&&m.u<.234:superAirDemoHeld(m);
-  pad.buttons[2].pressed=held&&binding?.family==='square';pad.buttons[3].pressed=held&&(binding?.family==='triangle'||binding?.family==='circle-triangle');
+  pad.buttons[2].pressed=held&&(binding?.family==='square'||binding?.family==='square-triangle');pad.buttons[3].pressed=held&&(binding?.family==='triangle'||binding?.family==='circle-triangle'||binding?.family==='square-triangle');
   // (KSPS's airs: two-button chords, ○ + △ and ✕ + ○.)
   pad.buttons[1].pressed=held&&(binding?.family==='circle-triangle'||binding?.family==='cross-circle');if(held&&binding?.family==='cross-circle')pad.buttons[0].pressed=true;pad.axes=held&&binding&&t.phase!=='retry'?[binding.x,binding.y,0,0]:[0,0,0,0];
   const mapped=reader.read([pad],true,isAirborne(a));

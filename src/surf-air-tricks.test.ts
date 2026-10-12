@@ -1,4 +1,4 @@
-import {airTrickBinding,airTrickChordFamily,airTrickKeyboardKeys,createAirChordGate,isKspsAirTrick,keyboardAirChord,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
+import {airTrickBinding,airTrickChordFamily,airTrickKeyboardKeys,createAirChordGate,isExitAir,isKspsAirTrick,keyboardAirChord,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {AIR_TRICKS,createAirTrick,stepAirTrick,airTrickReady,airTrickDemoInput,selectAirTrick,keyboardAirTrick,type AirTrickId} from './surf-air-tricks';
@@ -155,9 +155,18 @@ test('a chord needs both buttons down together; a △ a moment early gives way t
  assert.equal(keyboardAirChord(new Set(['KeyE','KeyT','ArrowUp']),false,0),null,'keyboard chords need ?motion=ksps too');
 });
 test('every KSPS air completes one cycle and is caught in auto catch, the flips through a full turn',()=>{
- for(const id of (Object.keys(AIR_TRICKS) as AirTrickId[]).filter(isKspsAirTrick)){
+ for(const id of (Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>isKspsAirTrick(id)&&!isExitAir(id))){
   const t=createAirTrick(false,'auto');let caught=false;
   for(let i=0;i<Math.ceil(2.5/DT)&&!caught;i++){stepAirTrick(t,{held:i<4,id,strength:1},DT,i*DT,3,false,10);caught=t.phase==='caught';}
   assert.ok(caught,`${id} is caught`);assert.ok(airTrickReady(t),`${id} leaves the rider ready to land`);
  }
+});
+test('exits (□ + △) play through with no catch and hold their last pose for the water',()=>{
+ assert.equal(airTrickChordFamily(true,false,true,false,true),'square-triangle');
+ assert.equal(selectAirTrick(true,1,0,'square-triangle').id,'pressure-drop');
+ const exits=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(isExitAir);assert.equal(exits.length,8);
+ const t=createAirTrick(false,'auto');
+ for(let i=0;i<Math.ceil(2.5/DT);i++)stepAirTrick(t,{held:i<4,id:'back-flop',strength:1},DT,i*DT,3,false,10);
+ assert.equal(t.phase,'executing','never caught');assert.equal(airTrickReady(t),false);
+ assert.ok(t.rotation<Math.PI*2&&t.rotation>Math.PI*2*.99,'held at the end of its animation');
 });
