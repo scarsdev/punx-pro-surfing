@@ -1985,7 +1985,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const circleNow=!scripted&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
   m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
-  m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
+  m.circle=circleNow;m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;

@@ -47,8 +47,9 @@ export interface TailFlairState {
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
  out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
- /** Cutback: how far (m) the drive back toward the curl has left to run;
-  * ridden backside (toes on the rail) rather than frontside. */
+ /** Cutback: how far (m) the curl is ahead, which the drive back toward it
+  * cannot run past (into the barrel); ridden backside (toes on the rail)
+  * rather than frontside. */
  driveLeft?:number;backside?:boolean;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */

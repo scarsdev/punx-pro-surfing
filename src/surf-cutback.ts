@@ -25,8 +25,11 @@ const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2
  * into the lip, an automatic second loop that left him in the flats or in the
  * foam. Handed back pointing at the curl he turns back down the line himself;
  * that turn bites hard and tight, like the bottom turn out of an air
- * (armCutbackRedirect, surf-dynamics.ts), and the drive stops while the curl is
- * still far enough off to make it.
+ * (armCutbackRedirect, surf-dynamics.ts). The player (Oct 12) cut the automatic
+ * drive back toward the curl too, which took him too far back into it: let
+ * Circle go any time in the arc and the ride is his as it comes round, well off
+ * the curl; hold it on past the arc and the drive slingshots him back toward
+ * the curl for as long as he holds, into the barrel if he holds too long.
  *
  * Kinematic like the other shaped moves, but the board travels the arc at its
  * speed, so the turn has real width. Wave-local heading: 0 down the line,
@@ -45,11 +48,12 @@ export const CUTBACK={
  /** Height (shares of the face) it rises over the top first; where the arc
   * comes round, at least this far under where it started, within these. */crestRise:.02,arcDrop:.18,arcEnd:[.35,.48] as readonly [number,number],
  /** Speed through the arc, as a share of the entry speed (it bleeds a little). */bleed:.82,
- /** Driving back toward the curl: nose this far (rad) down from straight back
-  * along the line, sinking this much (share of the face), the speed coming back
-  * to this share; until the curl is this close ahead (m), plus the distance it
-  * peels in this long (s): time for the turn back down the line on a fast wall
-  * too; or for this long (s). */driveDown:.12,driveSink:.05,driveSpeed:.95,handGap:8,handLead:.8,driveMax:.9,
+ /** Driving back toward the curl, only with Circle still held past the arc:
+  * nose this far (rad) down from straight back along the line, sinking this
+  * much (share of the face), the speed coming back to this share; for as long
+  * as Circle is held, at most driveMax s, or until it reaches the curl (into
+  * the barrel). Let go, it rolls out over letGo s (the board frame easing off,
+  * no pop) and the ride is his. */driveDown:.12,driveSink:.05,driveSpeed:.95,driveMax:1.6,letGo:.15,
  /** Top-turn rail roll (rad) through the arc, easing flat through the drive. */railArc:.6,railDrive:0,
 };
 /** The u at a share of the face's height on this wave at x (0 bottom, 1 crest line). */
@@ -72,8 +76,12 @@ export function cutbackPeelRate(time:number,s:WaveSettings){
  const p=waveLifecycle(time,s).peelTime;
  return Math.max(0,(peelPosition(p+.5,s)-peelPosition(p,s))/.5);
 }
-/** How far ahead of the curl (m) the drive hands the ride back. */
-export const cutbackHandGap=(time:number,s:WaveSettings)=>CUTBACK.handGap+CUTBACK.handLead*cutbackPeelRate(time,s);
+/** How long (s) the drive back toward the curl runs: on while Circle is held
+ * past the arc, then the roll-out once it is let go. */
+export function cutbackDriveTime(f:TailFlairState){
+ const C=CUTBACK;
+ return f.letGo?Math.min(C.driveMax,Math.max(0,(f.held??0)-C.arc)+C.letGo):C.driveMax;
+}
 /** The spray (same meaning as SNAP_RELEASE_SPRAY): the bottom turn's curtain
  * and a few droplets off the rail, and the streaky thrown mass
  * (surf-spray-cloud.ts) swept round off the outside of the turn: the big
@@ -94,7 +102,7 @@ export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:Wa
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'cutback',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,startSpeed:m.speed,
   exitHeading:-Math.PI+C.driveDown,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,
   backside:m.backside,peakU:cutbackShareU(m.x,time,s,Math.min(.98,top+C.crestRise)),
-  pathU:[cutbackShareU(m.x,time,s,end),cutbackShareU(m.x,time,s,Math.max(.2,end-C.driveSink)),0],driveLeft:cutbackCurlGap(m,time,s)-cutbackHandGap(time,s)});
+  pathU:[cutbackShareU(m.x,time,s,end),cutbackShareU(m.x,time,s,Math.max(.2,end-C.driveSink)),0],driveLeft:cutbackCurlGap(m,time,s),held:0,letGo:false});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -125,11 +133,11 @@ export function cutbackRail(f:TailFlairState){
 }
 /** 0-1 how fully the shaped-move board frame owns the board: in off the ride's
  * own frame, back out as the drive ends (its last ~0.15 s, or its last couple
- * of metres). */
+ * of metres to the curl). */
 export function cutbackFrameWeight(f:TailFlairState){
  const C=CUTBACK;
  if(f.phase==='pivot')return smooth(f.time/.12);
- if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-(C.driveMax-.15))/.15),smooth((f.driveLeft??3)/2.5));
+ if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-(cutbackDriveTime(f)-C.letGo))/C.letGo),smooth((f.driveLeft??3)/2.5));
  return 0;
 }
 
@@ -138,7 +146,9 @@ export function cutbackFrameWeight(f:TailFlairState){
 export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
  const before=m.heading,C=CUTBACK,[arcU,driveU]=f.pathU??[.2,.19,0];
  let speed=f.entrySpeed,heading=m.heading;
- const left=cutbackCurlGap(m,time,s)-cutbackHandGap(time,s);
+ // Circle held from the press (until first let go) carries it on into the drive.
+ if(!f.letGo){if(m.circle)f.held=(f.held??0)+dt;else f.letGo=true;}
+ const left=cutbackCurlGap(m,time,s);
  if(f.phase==='pivot'){
   const g=clamp(f.time/C.arc,0,1),start=f.entryHeading,end=-Math.PI;
   heading=start+(end-start)*hermite(g,C.arcIn,C.arcOut);
@@ -156,8 +166,8 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   m.u=f.entryU+(driveU-f.entryU)*smooth(f.slideTime/C.driveMax);
   speed=f.entrySpeed*(C.bleed+(C.driveSpeed-C.bleed)*smooth(p));
   f.weight=1;
-  // In the pocket, the curl close enough ahead (or the drive run its course): his again.
-  if(left<=0||f.slideTime>=C.driveMax){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
+  // Circle let go (its roll-out run), held to the longest drive, or slung right back into the curl: his again.
+  if(left<=0||f.slideTime>=cutbackDriveTime(f)){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
  }
  m.heading=angle(heading);f.heading=m.heading;f.driveLeft=left;f.pitch=0;f.exposure=0;
  if(m.lipCarve.active)resetLipCarve(m.lipCarve);
