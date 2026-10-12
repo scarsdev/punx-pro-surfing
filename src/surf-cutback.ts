@@ -51,12 +51,11 @@ export const CUTBACK={
  /** ...at least this fast (m/s), and out ahead of the curl at least this far
   * (m) plus the distance it peels in this long (s): room to carve round and
   * back to it. */minSpeed:7.5,minGap:5,minLead:2.7,
- /** The arc (s), from the entry heading round to pointing back at the curl,
-  * in two parts. The draw: slowly round over the top to `draw` rad for the
-  * first drawShare of the arc, leaving quickly off a climb (drawIn, times the
-  * draw's mean rate) and slowest in the middle, drawOut as it ends. The whip:
-  * the rest of the way round, fast (whipIn times its mean rate) and easing to
-  * whipOut as it comes round. */arc:1.15,draw:-.8,drawShare:.64,drawIn:2.4,drawOut:.9,whipIn:1.3,whipOut:.25,
+ /** The arc (s), from the entry heading round to pointing back at the curl:
+  * one smooth turn, its rate easing in from arcIn and out to arcOut times the
+  * mean (never more than ~1.2 times it), so the carve's curvature never jumps:
+  * a surfboard carves round arcs, never a corner (the player, Oct 12: the old
+  * slow draw then a whip round hooked a point at the bottom). */arc:1.15,arcIn:.45,arcOut:.8,
  /** How far down the face the arc carries him: planned to fall this share of
   * the face's height from the top of the arc, measured on the face where it
   * starts; the face lower down is flatter, so it lands ~.6 under the top (the
@@ -79,14 +78,11 @@ export const CUTBACK={
   * as the arc comes round (the clip: crouched and near flat heading back), and
   * flat through the drive: a quick hand-off to the turn back down the line. */railArc:.6,railOut:.35,railDrive:0,
 };
-/** The heading through the arc at progress g (0-1) from the entry heading:
- * drawn slowly round over the top, then whipped round to pointing back at the
- * curl (-pi). Always the top-turn way (heading decreasing). */
+/** The heading through the arc at progress g (0-1) from the entry heading,
+ * round to pointing back at the curl (-pi) in one smooth turn. Always the
+ * top-turn way (heading decreasing). */
 export function cutbackArcHeading(start:number,g:number){
- const C=CUTBACK,a=C.drawShare,draw=Math.min(start,C.draw);
- g=clamp(g,0,1);
- if(g<=a)return start+(draw-start)*hermite(g/a,C.drawIn,C.drawOut);
- return draw+(-Math.PI-draw)*hermite((g-a)/(1-a),C.whipIn,C.whipOut);
+ return start+(-Math.PI-start)*hermite(clamp(g,0,1),CUTBACK.arcIn,CUTBACK.arcOut);
 }
 /** The u at a share of the face's height on this wave at x (0 bottom, 1 crest line). */
 export function cutbackShareU(x:number,time:number,s:WaveSettings,share:number){
@@ -114,11 +110,13 @@ export function cutbackDriveTime(f:TailFlairState){
  const C=CUTBACK;
  return f.letGo?Math.min(C.driveMax,Math.max(0,(f.held??0)-(f.arcTime??C.arc))+C.letGo):C.driveMax;
 }
-/** The spray (same meaning as SNAP_RELEASE_SPRAY): the bottom turn's curtain
- * and a few droplets off the rail, and the streaky thrown mass
- * (surf-spray-cloud.ts) swept round off the outside of the turn: the big
- * arcing fan in the clips and the player's photos. */
-export const CUTBACK_SPRAY={curtainLoad:1.5,dropletLoad:.3,density:.5,dropletSize:.35,cloud:.85,tailArm:.85};
+/** The spray: a bottom turn's (surf-carve-spray.ts and the rail curtain; the
+ * player, Oct 12: its "cool fan of spray"), thrown off the outside of the
+ * carve as hard as a full Square bottom turn at its drive (load) while the
+ * cutback's rail is set, so it builds as the rail bites and eases as he comes
+ * off it round the end. (Its own thrown cloud and sheet read as cotton wool
+ * and as a fan of hair.) */
+export const CUTBACK_SPRAY={load:2.1};
 /** Still projecting up the face off a bottom turn, well under the lip: a
  * Circle press waits for the top (the caller keeps it good meanwhile). */
 export function cutbackProjecting(m:DynamicRide,time:number,s:WaveSettings){
@@ -188,14 +186,9 @@ export function cutbackClip(f:TailFlairState){
  }
  return {time:K.arc+K.drive*clamp((f.phase==='slide'?f.slideTime:K.driveIn)/K.driveIn,0,1),slide:0};
 }
-/** 0-1 how hard spray is thrown off the rail: building as it bites, strongest
- * round the bottom of the arc, fading through the drive. */
-export function cutbackFan(f:TailFlairState){
- const C=CUTBACK;
- if(f.phase==='pivot'){const g=f.time/(f.arcTime??C.arc);return .35+.65*smooth((g-.15)/.35);}
- if(f.phase==='slide')return 1-.8*smooth(f.slideTime/.5);
- return 0;
-}
+/** How hard the cutback throws its bottom-turn spray: CUTBACK_SPRAY.load while
+ * the rail is fully set, with the rail as it bites and comes off. */
+export function cutbackSprayLoad(f:TailFlairState){return CUTBACK_SPRAY.load*cutbackRail(f)/CUTBACK.railArc;}
 /** Top-turn rail roll (rad). */
 export function cutbackRail(f:TailFlairState){
  const C=CUTBACK;
