@@ -96,3 +96,21 @@ test('the lip stays a lip: the cross-section never crosses itself, and from in f
   }
  }
 });
+test('the tube deepens gradually: no wall jutting out at the barrel\'s mouth',()=>{
+ // (The curve's wall stands 2-3 m further back than STAB's low down. Handed over with the lip's pitch alone, it came
+ // back to STAB's face within the few metres of the mouth: "a huge lump at the barrel exit region", "that bulge isn't
+ // realistic" (user, 12 Oct 2026). Measured: where the face reaches 1, 2 and 3 m, every metre from 8 m inside the tube
+ // to 18 m ahead; its sharpest along-shore kink must stay close to STAB's own.)
+ const kink=(s:WaveSettings,t:number,peel:number)=>{
+  const at=(x:number)=>{const c=waveColumn(peel+x,t,s,1),tr=sampleWaveAt(c,1/7);return [1,2,3].map(y=>{let prev=tr;
+   for(let j=1;j<=400;j++){const p=sampleWaveAt(c,1/7+j/400*2/7);if(p[1]-tr[1]>=y&&prev[1]-tr[1]<y)return prev[2]+(p[2]-prev[2])*(y-(prev[1]-tr[1]))/(p[1]-prev[1]);prev=p;}return NaN;});};
+  const W:number[][]=[];for(let x=-8;x<=18;x++)W.push(at(x));
+  let m=0;for(let i=1;i<W.length-1;i++)for(let h=0;h<3;h++){const k=Math.abs(W[i-1][h]-2*W[i][h]+W[i+1][h]);if(k>m)m=k;}return m;
+ };
+ for(const id of ['pipeline','jbay','snapper','desert-point']){
+  const s=ride(id),t=30,peel=peelPosition(t,s);
+  setBarrelCurve(false);const stab=kink(s,t,peel);
+  setBarrelCurve(true);const curve=kink(s,t,peel);setBarrelCurve(false);
+  assert.ok(curve<=stab+.1,`${id}: the wall kinks ${curve.toFixed(2)} m along the shore against STAB's ${stab.toFixed(2)} m`);
+ }
+});

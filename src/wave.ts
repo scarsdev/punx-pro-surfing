@@ -12,7 +12,7 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
-import {barrelCurveEnabled,barrelCurveFor,barrelCurvePoint,barrelCurveShare} from './barrel-curve';
+import {BARREL_CURVE,barrelCurveEnabled,barrelCurveFor,barrelCurvePoint,barrelCurveShare} from './barrel-curve';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
@@ -239,6 +239,16 @@ export function breakDistance(x:number,time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
  return s.profile&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
 }
+/** breakDistance with a shoal's lead averaged over `span` metres either side along the shore. A section down the line
+ * can break within a couple of metres of the open shoulder beside it; shapes eased in by the distance behind the curl
+ * (the barrel curve's hand-over, barrel-curve.ts) would step in there. */
+export function easedBreakDistance(x:number,time:number,s:WaveSettings,span:number){
+ s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
+ if(!s.profile||s.secret)return d;
+ const list=waveLineSections(s);if(!list.length)return d;
+ let lead=0;for(let i=-2;i<=2;i++)lead+=(3-Math.abs(i))*lineLeadAt(list,x+i*span/2);
+ return d+lead/9;
+}
 /** A section down the line breaking ahead of the curl now (game time), and where its two arms' whitewater
  * lands from: its down-line arm's landing edge with the broken water back to the peak behind it, and its
  * arm thrown back toward the curl, with the broken water forward to the peak (from the curl's own landing
@@ -308,6 +318,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   s=resolveSessionWaveSettings(s);const conditions=s.conditions;
   const distance=breakDistance(x,time,s);
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
+  const curveDistance=barrelCurveEnabled()&&!giant?easedBreakDistance(x,time,s,BARREL_CURVE.handOverEase):0;
   const section=s.profile?localSection(s,x):undefined;
   const ovalWeight=waveBarrelRoundness(s,section?.section.box);
   const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=smooth(.25,1,variance);
@@ -402,7 +413,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   if(lipFloor>th+1e-9)crest={...crest,th:lipFloor,outerTip:[reach+lipFloor*.45*curl,tipY+lipFloor*(1-curl)],outerCrown:[0,crownY+lipFloor]};
   // The barrel as one continuous curve (barrel-curve.ts, ?barrel=curve): face, roof and lip on one curl through the
   // same trough, crown height and tip.
-  const barrelCurve=barrelCurveEnabled()&&!giant?barrelCurveFor(trough,crest.tip,crownY,crest.th,crest.reach,curl,crumble):undefined;
+  const barrelCurve=barrelCurveEnabled()&&!giant?barrelCurveFor(trough,crest.tip,crownY,crest.th,crest.reach,curl,crumble,curveDistance/(16*foldSpan*lipLead)):undefined;
   const ovalBarrel=giant||ovalWeight>0;
   // Oval cross-section terms are constant along u for this column.
   const open=ovalBarrel?giant?smooth(-100,-30,distance):curl*ovalWeight:0;
