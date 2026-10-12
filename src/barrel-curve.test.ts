@@ -80,3 +80,19 @@ test('an unbroken shoulder keeps STAB\'s face; the curve comes in as the lip pit
  const stab=sampleWave(x,.25,t,s);
  try{setBarrelCurve(true);assert.deepEqual(sampleWave(x,.25,t,s),stab);}finally{setBarrelCurve(false);}
 });
+test('the lip stays a lip: the cross-section never crosses itself, and from in front it is no taller than STAB\'s',()=>{
+ // (With the roof on the curve and the outer side STAB's, the curve's roof rose through the outer lip. The outer side now
+ // follows the curve too, capped at STAB's crest height so no hump shows from in front.)
+ const cross=(a:number[],b:number[],c:number[],d:number[])=>{const o=(p:number[],q:number[],r:number[])=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0;};
+ for(const id of ['pipeline','g-land','jbay','snapper']){
+  const s=ride(id),t=30,peel=peelPosition(t,s);
+  for(const back of [-8,-4,0,4,8,14]){
+   setBarrelCurve(false);const top=(c:ReturnType<typeof waveColumn>)=>{let m=-Infinity;for(let j=0;j<=80;j++)m=Math.max(m,sampleWaveAt(c,j/80)[1]);return m;};
+   const stabTop=top(waveColumn(peel-back,t,s,1));
+   setBarrelCurve(true);const c=waveColumn(peel-back,t,s,1);setBarrelCurve(false);
+   const pts:number[][]=[];for(let j=0;j<=160;j++){const p=sampleWaveAt(c,1/7+j/160*4/7);pts.push([p[2],p[1]]);}
+   for(let i=0;i<pts.length-1;i++)for(let j=i+2;j<pts.length-1;j++)assert.ok(!cross(pts[i],pts[i+1],pts[j],pts[j+1]),`${id} ${back} m behind: the cross-section crosses itself`);
+   assert.ok(top(c)<=stabTop+.1,`${id} ${back} m behind: ${top(c).toFixed(2)} m tall against STAB's ${stabTop.toFixed(2)} m`);
+  }
+ }
+});

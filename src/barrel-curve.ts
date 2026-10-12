@@ -15,10 +15,10 @@
  * bottom point the floor runs level. The wall then rises round off the floor, steep low down: a hollow face (user, 12 Oct
  * 2026, from inside the tube: "the lower face isn't curved and hollow but flattened").
  *
- * In the wave it shapes only the face and the roof (u 1/7-3/7), at most `strength`, easing back to STAB's roof before
- * the tip. STAB keeps the tip, the lip's outer side, the crest and the back, which carried the look the user liked
- * from in front. (barrelCurvePoint also describes the lip's outer side: the spiral pushed out by the lip's thickness.)
- * It eases in as the lip pitches (curl) and stays out of a crumbling crest. */
+ * In the wave it shapes the face, the roof, the lip's nose and its outer side (u 1/7-5/7), easing back to STAB's just
+ * before the crest line. The lip's outer side is the spiral pushed out by the lip's thickness and capped at STAB's crest
+ * height, so the front-on silhouette stays STAB's. It eases in as the lip pitches (curl) and stays out of a crumbling
+ * crest. */
 export const BARREL_CURVE={
  /** The curl's centre: this share of the lip's reach shoreward of the crown line. Further out carries the crest forward
   * of the shoulder's, a bulge from in front (user, 12 Oct 2026); .1 keeps it within ~0.6 m. */
@@ -28,11 +28,18 @@ export const BARREL_CURVE={
  /** Pitch (wave.ts curl) over which the curve takes over from STAB's own shape: an unbroken shoulder keeps STAB's face.
   * Long, so the shoulder hands over to the curl gradually instead of a rounder section appearing beside it. */
  fadeIn:[.05,.9] as const,
- /** How fully the curve replaces STAB's face and roof at most, and the stretch of roof (u) over which it eases back to
-  * STAB's before the lip's tip. The tip, the lip's outer side, the crest line and the back stay STAB's, so from in front
-  * the wave keeps STAB's silhouette (user, 12 Oct 2026: blend further to keep the STAB wave's realism from the front);
-  * only the face's sweep up into the tube's ceiling, the corner seen from inside, follows the curve. */
- strength:.8,roofFade:[.32,3/7] as const,
+ /** How fully the curve replaces STAB's cross-section, from the trough over the face, the roof and the lip's nose to its
+  * outer side, and the stretch (u) over which it eases back to STAB's just before the crest line. The lip's outer side
+  * follows the same curve, pushed out by the lip's thickness, so the roof can't poke through it. It is capped at STAB's
+  * crest height, so from in front the wave keeps STAB's silhouette with no hump (user, 12 Oct 2026). The crest line and
+  * the back stay STAB's. (At 80%, with STAB's roof and outer lip kept, the curve's roof rose up to 0.6 m through STAB's
+  * outer lip and STAB's corner still showed: "top of wave face to barrel curve is still looking pretty right-angled".) */
+ strength:1,outerFade:[.66,5/7] as const,
+ /** How square the floor-to-wall corner of the tube is: 1 is a level floor turning up into a round wall, 0 a straight
+  * ramp from the trough to the face. The user found 1 "a tad too square like a floor and a wall" and asked for 20% less
+  * (12 Oct 2026). Below 1, the corner is drawn that share of the way toward the straight line, easing back to the
+  * spiral before the face. */
+ square:.8,
  /** How far round the spiral the tip may sit, past the crown (radians): a lip curled further is held there. */
  tipSweep:[.15,Math.PI*1.1] as const,
  /** Points sampled along the trough-to-crown stretch to space it evenly (u follows the length along the curve, so the
@@ -63,8 +70,8 @@ const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/
 const BOTTOM=-.5*Math.PI,CROWN=-1.5*Math.PI;
 /** How much of the curve the wave takes at u (0-1), for a column whose curve has come in by `weight`. */
 export function barrelCurveShare(weight:number,u:number){
- if(u<1/7||u>3/7)return 0;
- const [a,b]=BARREL_CURVE.roofFade,t=Math.max(0,Math.min(1,(u-a)/(b-a)));
+ if(u<1/7||u>5/7)return 0;
+ const [a,b]=BARREL_CURVE.outerFade,t=Math.max(0,Math.min(1,(u-a)/(b-a)));
  return weight*BARREL_CURVE.strength*(1-t*t*(3-2*t));
 }
 /** The tip's angle round a centre, unwrapped to lie past the crown (decreasing along the curve), within tipSweep. */
@@ -109,11 +116,23 @@ export function barrelCurveRadius(b:BarrelCurve,phi:number){return b.cy*Math.exp
 const spiral=(b:BarrelCurve,phi:number,out=0):P=>{const r=barrelCurveRadius(b,phi)+out;return [b.cz+r*Math.cos(phi),b.cy+r*Math.sin(phi)];};
 /** Trough to crown at raw position s (0-1): the level floor, then the spiral from the bottom up the wall to the crown. */
 function lowerPoint(b:BarrelCurve,s:number):P{
- if(s<=b.s1){const t=b.s1>0?s/b.s1:1;return [b.trough[0]+(b.bottom[0]-b.trough[0])*t,b.trough[1]];}
+ if(s<=b.s1){const t=b.s1>0?s/b.s1:1;return softenCorner(b,s,[b.trough[0]+(b.bottom[0]-b.trough[0])*t,b.trough[1]]);}
  // (A growing spiral bottoms out just past straight down, a few centimetres under the floor: held at sea level there.)
  const phi=BOTTOM+(s-b.s1)/Math.max(1e-9,1-b.s1)*(CROWN-BOTTOM),p=spiral(b,phi);
  if(phi>-Math.PI&&p[1]<b.trough[1])p[1]=b.trough[1];
- return p;
+ return softenCorner(b,s,p);
+}
+/** Below full squareness the floor-to-face corner is drawn part way toward the straight line from the trough to the face:
+ * none at the trough (the floor stays level there), fully through the corner, easing back to the spiral before the
+ * face. The face above, the roof and the lip are untouched (user: "just the floor to wave face curve"). */
+function softenCorner(b:BarrelCurve,s:number,p:P):P{
+ const pull=1-BARREL_CURVE.square,face=b.s1+(1-b.s1)/2;
+ if(pull<=0||s>=face)return p;
+ // (Only the corner: none at the trough, so the floor there stays level; fully through the corner; none at the face.)
+ const t=s/face,st=(a:number,c:number)=>{const x=Math.max(0,Math.min(1,(t-a)/(c-a)));return x*x*(3-2*x);},w=pull*st(0,.35)*(1-st(.6,1));
+ if(w<=0)return p;
+ const f=spiral(b,-Math.PI),line:P=[b.trough[0]+(f[0]-b.trough[0])*t,b.trough[1]+(f[1]-b.trough[1])*t];
+ return [p[0]+(line[0]-p[0])*w,p[1]+(line[1]-p[1])*w];
 }
 const bez=(a:P,c1:P,c2:P,d:P,t:number):P=>{const m=1-t,w0=m*m*m,w1=3*m*m*t,w2=3*m*t*t,w3=t*t*t;return [w0*a[0]+w1*c1[0]+w2*c2[0]+w3*d[0],w0*a[1]+w1*c1[1]+w2*c2[1]+w3*d[1]];};
 /** The curve at STAB's u (1/7 trough, 2/7 crown, 3/7 inner tip, 4/7 outer tip, 5/7 outer crown): [z, y]. */
@@ -125,12 +144,14 @@ export function barrelCurvePoint(b:BarrelCurve,u:number):P{
  }
  if(u<=3/7)return spiral(b,CROWN+(u-2/7)*7*(b.phiP-CROWN));
  const c=Math.cos(b.phiP),s=Math.sin(b.phiP);
+ // (The lip's outer side, and its nose, never rise above STAB's crest height: no hump from in front.)
+ const top=b.h+b.th;
  if(u<=4/7){
   // The lip's nose: round from the inner tip out to the outer, carrying on along the curl's direction there.
   const n=b.th*.6,a=spiral(b,b.phiP),q=spiral(b,b.phiP,b.th);
-  return bez(a,[a[0]+s*n,a[1]-c*n],[q[0]+s*n,q[1]-c*n],q,(u-3/7)*7);
+  const p=bez(a,[a[0]+s*n,a[1]-c*n],[q[0]+s*n,q[1]-c*n],q,(u-3/7)*7);p[1]=Math.min(p[1],top);return p;
  }
- return spiral(b,b.phiP+(Math.min(5/7,u)-4/7)*7*(CROWN-b.phiP),b.th);
+ const p=spiral(b,b.phiP+(Math.min(5/7,u)-4/7)*7*(CROWN-b.phiP),b.th);p[1]=Math.min(p[1],top);return p;
 }
 /** Where the back of the wave starts from (the outer crown, u 5/7) on the curve. */
 export const barrelCurveOuterCrown=(b:BarrelCurve):P=>[b.cz,b.h+b.th];
