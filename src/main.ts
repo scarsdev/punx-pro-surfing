@@ -1,5 +1,5 @@
 import {BarrelCameraRig} from './barrel-camera';
-import {selectFaceTrick,type FaceTrickId} from './surf-face-trick';
+import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
 import {createSurfJudgingHud} from './surf-judging-hud';
 import {createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
@@ -1557,7 +1557,7 @@ function pollSurfGamepad(){
  const inputBlocked=sfxMixer.active||sessionDesk?.active||studio?.active;
  const focused=!inputBlocked&&!document.hidden&&document.hasFocus();
  const airborne=!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight');
- try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan);}
+ try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan,!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside);}
  catch{padInput=gamepad.read([]);padInput.status='Browser gamepad access unavailable. Keyboard remains available.';}
  if(inputBlocked){clearRideKeys();padSteering=false;return;}
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
@@ -1817,8 +1817,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
  /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
- /** Start a face trick now if he is riding the face (dev; surf-face-trick.ts). */
- faceTrick(id:FaceTrickId){devFaceTrick=id;return true;},
+ /** Start a face or tube trick now if he is where it is done (dev; surf-face-trick.ts); a held one holds until
+  * faceTrick(null). */
+ faceTrick(id:FaceTrickId|null){devFaceTrick=id;return true;},
  /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
  clip(name?:string,time=0){return surferLab.inspectClip(name,time);},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
@@ -1998,9 +1999,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // stays free for the air. A Circle press on the face is a cutback, held good a
   // moment so a press just before the face qualifies still counts.
   const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
-  // ○ + △ held together riding the face: a face trick (?motion=ksps; surf-face-trick.ts), not the cutback or △ moves.
-  const keyFaceChord=!padSteering&&kspsAirChordsEnabled()&&m.aerial.phase==='grounded'&&rideKeys.has('KeyE')&&rideKeys.has('KeyT');
-  m.faceTrickRequest=devFaceTrick??(scripted?null:padSteering?padInput.faceTrick:keyFaceChord?selectFaceTrick(Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'))):null);devFaceTrick=null;
+  // A chord held riding: a face trick (○ + △) or, in the tube, a tube trick (○ + △, ✕ + ○) (?motion=ksps;
+  // surf-face-trick.ts), not the cutback, rail grab or △ moves. Keyboard: E + T, Shift + E, with the arrows.
+  const keyPoseFamily:PoseTrickFamily|null=!padSteering&&kspsAirChordsEnabled()&&m.aerial.phase==='grounded'&&rideKeys.has('KeyE')?rideKeys.has('KeyT')?'circle-triangle':m.barrel.inside&&(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))?'cross-circle':null:null;
+  const keyFaceChord=!!keyPoseFamily;
+  const poseChord=padSteering?padInput.poseChord:keyPoseFamily?{family:keyPoseFamily,x:Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),y:Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'))}:null;
+  m.faceTrickRequest=devFaceTrick??(scripted||!poseChord?null:selectPoseTrick(m.barrel.inside?'tube':'face',poseChord.family,poseChord.x,poseChord.y));
+  if(devFaceTrick&&!FACE_TRICKS[devFaceTrick].hold)devFaceTrick=null;
   const circleNow=!scripted&&!keyFaceChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
   m.triangle=!scripted&&!popHeld&&!keyFaceChord&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;

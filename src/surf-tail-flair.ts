@@ -95,7 +95,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(f.mode==='release')return stepSnapRelease(m,f,rail,dt,time,s);
  if(f.mode==='cutback')return stepCutback(m,f,rail,dt,time,s);
  if(f.mode==='floater')return stepFloater(m,f,rail,dt,time,s);
- if(f.mode==='face')return stepFaceTrick(m,f);
+ if(f.mode==='face')return stepFaceTrick(m,f,m.faceTrickRequest??null);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
