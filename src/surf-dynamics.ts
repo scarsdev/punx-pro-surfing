@@ -3,7 +3,7 @@ import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
 import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
-import {cutbackEligible} from './surf-cutback';
+import {cutbackEligible,cutbackProjecting} from './surf-cutback';
 import {floaterEligible} from './surf-floater';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {snapReleaseU} from './surf-frontside-snap';
@@ -356,7 +356,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
  // A Circle press out on the face going along the line: a cutback round to
  // pointing back at the curl (surf-cutback.ts).
- if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&cutbackEligible(m,time,s)&&startCutbackMove(m,time,s)){m.circleBuffer=0;return;}
+ // Pressed on the way up a projection, it waits for the climb to top out and lays over from the top.
+ if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')){
+  if(cutbackProjecting(m,time,s))m.circleBuffer=Math.max(m.circleBuffer??0,2*dt);
+  else if(cutbackEligible(m,time,s)&&startCutbackMove(m,time,s)){m.circleBuffer=0;return;}
+ }
  if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
   &&rail>REO_RAIL&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;

@@ -36,6 +36,7 @@ import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trick
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
+import {cutbackShareU} from './surf-cutback';
 import {floaterSkill} from './surf-floater';
 import {getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
@@ -1798,12 +1799,13 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * the lip: a backside reo on a backside wave, a frontside snap to tail release
   * on a frontside one (with `triangle` held, the snap to tail release); push =
   * seconds to hold the push (0: just the flick). */
- /** Out on the face going along the line, press Circle: a cutback (dev). */
- cutback(fromFoam?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=.25,v=Math.max(11,m.speed);
+ /** Out on the face going along the line, press Circle: a cutback (dev). `projecting`: instead low on the
+  * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top. */
+ cutback(fromFoam?:number,projecting=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
   // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
-  Object.assign(m,{u:.222,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devCutback=true;return true;},
+  Object.assign(m,{u:projecting?cutbackShareU(m.x,surfStartTime+m.age,settings,.3):.222,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devCutback=true;return true;},
  /** Ride the Super Wedge (dev): onto its speed pad as the wave reaches it, then up and off the lip (super-wedge.ts). */
  superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
  /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */

@@ -51,6 +51,8 @@ export interface TailFlairState {
   * cannot run past (into the barrel); ridden backside (toes on the rail)
   * rather than frontside. */
  driveLeft?:number;backside?:boolean;
+ /** Cutback: the arc's planned length (s) and carve speed (m/s), sized so its low point lands where planned. */
+ arcTime?:number;arcSpeed?:number;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
