@@ -9,6 +9,7 @@ import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPar
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
 import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
@@ -3022,8 +3023,9 @@ function updateWave(updateRider=true,cullOffscreen=false){
  chandeliers.mesh.visible&&=crestSpray.mesh.visible;
  // (A crumbling lip feathers at any water style: Beran's, wave.ts RAGGED_LIP; the user's photo of it.)
  arcadeCrest.mesh.visible=(surfaceStyle.value>=2||!!raggedLip(effectsWave))&&(byId('surface') as HTMLSelectElement).value==='water';
- // (Beran's crest feathers in full: tall ribbons streaming off the whole leading crest, at any water style.)
- if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5||!!raggedLip(effectsWave),raggedLip(effectsWave)?2.2:1);
+ // (Beran's crest feathers in full: tall ribbons streaming off the whole leading crest, at any water style, riding
+ // its lip as it throws: arcade-crest.ts LIP_FEATHER.)
+ if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5||!!raggedLip(effectsWave),raggedLip(effectsWave)?2.2:1,!!raggedLip(effectsWave));
  // The explosion behind the curl: B, the impact wall, at Beran or with ?explosion=b; A, the whitewater pool's own,
  // elsewhere or with ?explosion=a (and on the secret set).
  const wallExplosion=!effectsWave.secret&&(explosionChoice==='b'||explosionChoice!=='a'&&!!raggedLip(effectsWave));
@@ -3078,7 +3080,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=performanceWave(settings.profile?.id)?0:1;
   // The beach cameras see the rider through the set's waves rolling in between them (LINEUP_GHOST).
   const beachView=cameraControl.value==='beach-follow'||cameraControl.value==='beach-filmer';
   const lineupNow=performance.now(),lineupDt=Math.min(.1,Math.max(0,(lineupNow-lineupAheadAt)/1000));lineupAheadAt=lineupNow;

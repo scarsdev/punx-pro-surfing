@@ -6,6 +6,7 @@ import {createWhitewater,impactAnchor} from './whitewater';
 import {curtainAerosolScale} from './arcade-crest';
 import {createWater,createLightingUniforms} from './water';
 import {ShaderLib} from 'three';
+import {performanceWave} from './initial-breaks';
 
 test('V5 thins curtain aerosol without reducing the steep leading shoulder or impact zone',()=>{
  for(const d of [-100,-30,-10,-4])assert.equal(curtainAerosolScale(d,defaults),1);
@@ -91,4 +92,20 @@ test('V5 foam reuses its pool, scrubs deterministically, responds to size and re
  fx.update(26,defaults,900,[0,-5],1);assert.deepEqual(snapshot(),legacy);
  Object.values(g.attributes).forEach((a,i)=>assert.equal(a,attrs[i]));
  g.dispose();fx.mesh.material.dispose();
+});
+
+test("a barrel's lip carries its water in falling streaks, never torn white patches, and a wave that throws no curtain has none",()=>{
+ // (The user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip now looks too clear and perfect"; and of
+ // Pipeline's lip: "remove pipeline for sure".)
+ const water=createWater(createLightingUniforms());
+ const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
+ water.material.onBeforeCompile(shader as never,undefined as never);
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('float rsLip=reefLipStreaks*vFlow.z*lipState.y'),'the lip, from just ahead of the curl back');
+ assert.ok(f.includes('rsBody=mix(rsBody,.45*bands+.55*strands,rsLip)'),'its whitewater frays into strands, not patches');
+ assert.ok(f.includes('rsVeil=reefLipStreaks*barrelZones.x*'),'the thrown curtain veiled in strands');
+ assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('rsVeil=reefLipStreaks'));
+ assert.equal(water.reef.reefLipStreaks.value,1);
+ assert.equal(performanceWave('lowers')!==undefined,true,'(Lowers throws no curtain: main.ts sets its reefLipStreaks to 0)');
+ water.material.dispose();water.reef.reefMap.value.dispose();
 });

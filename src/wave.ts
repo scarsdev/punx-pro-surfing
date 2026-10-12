@@ -626,7 +626,9 @@ export function foamColumn(x:number,time:number,s:WaveSettings){
  const pitch=localWavePitch(s,x);s=localWaveSettings(s,x);
  const barrel=barrelDimensions(s);
  const broken=smooth(barrel.closure,barrel.closure+barrel.closureLength,d);
- const crestAlong=pitch*smooth(-4,4,d);
+ // The lip's tip whitens once it has landed, not while it throws: there the sea's foam tore it into white patches on
+ // the lip (Pipeline's; the user, Oct 2026: "all lips need that removed").
+ const crestAlong=pitch*smooth(-4,4,d)*(giant?1:smooth(barrel.contact-2,barrel.contact,d));
  // Face foam inside the tube: anchored deep, by the foamball, its front
  // breathing out toward the mouth and back (barrelFoamReach). It widens up the
  // face the deeper it is, with soft streaks along the flow rather than blobs.

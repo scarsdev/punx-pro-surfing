@@ -74,3 +74,15 @@ test("Lowers breaks like Trestles: a green lip, whitewater pouring down the face
  const pipe=createBreakProfile('pipeline',1),ps={...ridingDefaults,profile:pipe},px=breakPosition(pipe,.3);
  assert.ok(surfaceFoamAt(foamColumn(px,breakPeelTime(pipe,px-5,ps.speed),ps),3/7)<.05);
 });
+
+test('no lip is whitened while it throws: its tip goes white only once it has landed',()=>{
+ // (The user, Oct 2026: "all lips need that removed" — the sea's foam tore Pipeline's thrown lip into white patches.)
+ for(const id of ['pipeline','teahupoo','jbay','cloudbreak','snapper','beran'] as const){
+  const p=createBreakProfile(id,1),s={...ridingDefaults,profile:p},x=breakPosition(p,.3),b=barrelDimensions(s,x);
+  const at=(d:number)=>foamColumn(x,breakPeelTime(p,x+d,s.speed),s);
+  for(const d of [-3,0,b.contact-2.1])assert.ok(at(d).crestAlong<1e-6,`${id}: the lip ${d.toFixed(1)} m past the curl`);
+  assert.ok(at(b.contact+1).crestAlong>.5,`${id}: the landed lip`);
+ }
+ const pipe=createBreakProfile('pipeline',1),ps={...ridingDefaults,profile:pipe},px=breakPosition(pipe,.3);
+ assert.ok(surfaceFoamAt(foamColumn(px,breakPeelTime(pipe,px,ps.speed),ps),3/7)<.05,'the curl');
+});

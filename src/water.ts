@@ -248,10 +248,36 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float rsPx=length(fwidth(waterWorld));
     float rsBig=fbm(rsQ*.12),rsMid=fbm(rsQ*.5+7.3),rsFine=noise(rsQ*2.4+3.1);
     float rsBody=rsBig*.6+mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx))*.3+mix(.5,rsFine,1.-smoothstep(.05,.25,rsPx))*.1;
-    float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
+    // A barrel's lip carries its water in streaks falling down it (the user, Oct 2026, of Louis Vuitton's SS27 wave:
+    // "the barrel lip now looks too clear and perfect"): the thrown curtain is veiled in fine white strands of falling
+    // water, sparse up top and thicker toward its falling edge, glassy between; and where the whitewater behind it
+    // thins it frays into those strands, never torn white patches (Pipeline's, noise to the user). Far off, where a
+    // pixel spans several strands, they average into a faint sheen. (reefLipStreaks 0: a wave that throws no curtain.)
+    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.27,.32,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
+     *smoothstep(-16.,-6.,lipState.x-vFlow.x+lineLead(vFlow.x));
+    float rsVeil=0.;
+    if(rsLip>0.){
+     // Strands about 8 cm across and a few metres long, wandering, over broad bands of heavier and lighter falling
+     // water; all running down the lip as it falls.
+     float fall=waterWorld.y*.6+waveTime*1.4;
+     float lane=vFlow.x*11.+1.4*noise(vec2(vFlow.x*.9,waterWorld.y*.25));
+     float near=1.-smoothstep(.2,.6,rsPx*11.),finer=1.-smoothstep(.2,.6,rsPx*27.);
+     float strands=.6*mix(.5,noise(vec2(lane,fall*.5)),near)
+      +.4*mix(.5,noise(vec2(vFlow.x*27.+.6*noise(vec2(vFlow.x*2.,waterWorld.y*.4)),fall*1.1+3.7)),finer);
+     float bands=noise(vec2(vFlow.x*.6+.8*noise(vec2(vFlow.x*.13,waterWorld.y*.05)),fall*.08+1.3));
+     rsBody=mix(rsBody,.45*bands+.55*strands,rsLip);
+     // The thrown curtain's own veil: translucent, heavier toward the edge it falls from (its outer face runs from
+     // u 5/7 down to the lip's edge at about 1/2).
+     float toEdge=1.-smoothstep(.5,.7,vFlow.y);
+     // (Glittering with droplets toward its edge, where it breaks up as it falls.)
+     float grain=mix(.5,noise(vec2(vFlow.x*55.,waterWorld.y*7.+waveTime*5.)),1.-smoothstep(.2,.6,rsPx*55.));
+     rsVeil=reefLipStreaks*barrelZones.x*((.1+.26*toEdge)*(.35*bands+.65*smoothstep(.42,.8,strands))+.3*toEdge*smoothstep(.72,.95,grain));
+    }
+    // (On the lip the whitewater frays softly into its strands, not into teeth.)
+    float rsSoft=mix(clamp(fwidth(rsBody)*1.5,.03,.14),.17,rsLip);
     float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
     rsFoam=max(rsFoam,smoothstep(.8,.97,coverage)); // fully broken water: solid white
-    foam=max(rsFoam,art*attached);
+    foam=max(max(rsFoam,rsVeil),art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
    }
    if(reefCrumble>0.){
