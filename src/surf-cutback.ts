@@ -20,7 +20,12 @@ const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2
  *
  * The arc's timing is from the player's clips (Oct 2026, ~/Downloads/FS
  * cutback.mp4 and backside cutback.mp4: slow over the top while the rail
- * bites, then round hard, ~3 rad/s, spray arcing up off the tail). The player
+ * bites, then round hard, spray arcing up off the tail), and since Oct 12 the
+ * one the player picked as the cutback to replicate, ~/Downloads/FS tube to
+ * cutback.mp4: up off the bottom turn and along the top (3.33 s), drawn
+ * slowly round over it (to ~-.8 rad by 3.93, ~1.3 rad/s, the rail biting and
+ * a fan going up over the back), then whipped round (~5.5 rad/s) through
+ * straight down (4.07) to pointing back at the curl mid-face (4.33). The player
  * (Oct 7) cut what followed: the drive down to the bottom and the rebound up
  * into the lip, an automatic second loop that left him in the flats or in the
  * foam. Handed back pointing at the curl he turns back down the line himself;
@@ -42,9 +47,12 @@ export const CUTBACK={
  /** ...at least this fast (m/s), and out ahead of the curl at least this far
   * (m) plus the distance it peels in this long (s): room to carve round and
   * back to it. */minSpeed:7.5,minGap:5,minLead:2,
- /** The arc (s), from the entry heading round to pointing back at the curl:
-  * leaving slow (slope, times the mean rate) over the top, still turning as
-  * it comes round. */arc:1,arcIn:.35,arcOut:.8,
+ /** The arc (s), from the entry heading round to pointing back at the curl,
+  * in two parts. The draw: slowly round over the top to `draw` rad for the
+  * first drawShare of the arc, leaving quickly off a climb (drawIn, times the
+  * draw's mean rate) and slowest in the middle, drawOut as it ends. The whip:
+  * the rest of the way round, fast (whipIn times its mean rate) and easing to
+  * whipOut as it comes round. */arc:1.15,draw:-.8,drawShare:.64,drawIn:2.4,drawOut:.9,whipIn:1.3,whipOut:.25,
  /** Height (shares of the face) it rises over the top first; where the arc
   * comes round, at least this far under where it started, within these. */crestRise:.02,arcDrop:.18,arcEnd:[.35,.48] as readonly [number,number],
  /** Speed through the arc, as a share of the entry speed (it bleeds a little). */bleed:.82,
@@ -56,6 +64,15 @@ export const CUTBACK={
   * no pop) and the ride is his. */driveDown:.12,driveSink:.05,driveSpeed:.95,driveMax:1.6,letGo:.15,
  /** Top-turn rail roll (rad) through the arc, easing flat through the drive. */railArc:.6,railDrive:0,
 };
+/** The heading through the arc at progress g (0-1) from the entry heading:
+ * drawn slowly round over the top, then whipped round to pointing back at the
+ * curl (-pi). Always the top-turn way (heading decreasing). */
+export function cutbackArcHeading(start:number,g:number){
+ const C=CUTBACK,a=C.drawShare,draw=Math.min(start,C.draw);
+ g=clamp(g,0,1);
+ if(g<=a)return start+(draw-start)*hermite(g/a,C.drawIn,C.drawOut);
+ return draw+(-Math.PI-draw)*hermite((g-a)/(1-a),C.whipIn,C.whipOut);
+}
 /** The u at a share of the face's height on this wave at x (0 bottom, 1 crest line). */
 export function cutbackShareU(x:number,time:number,s:WaveSettings,share:number){
  const y=(u:number)=>faceContact(x,u,time,s).position.y,base=y(1/7),height=Math.max(.1,y(2/7)-base);
@@ -110,10 +127,23 @@ export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:Wa
 /** The cutback clip timeline (s): the arc, then the drive's pose, held until
  * the ride is his again. (The clips still carry the old rebound keys after
  * 1.45 s; they are never reached.) */
-export const CUTBACK_CLIP={arc:1.05,drive:.28,driveIn:.4};
+export const CUTBACK_CLIP={arc:1.05,drive:.28,driveIn:.4,
+ /** The arc pacing the clips' key poses were posed against (cubic Hermite
+  * slopes, Oct 5): the arc's clip time follows how far round the board has
+  * come in that pacing, so the body keeps up with the board through the draw and the whip. */
+ pace:[.35,.8] as const};
+/** Clip progress (0-1) at which the posed pacing has come `r` of the way round. */
+function posedAt(r:number){
+ const [s0,s1]=CUTBACK_CLIP.pace;let lo=0,hi=1;
+ for(let i=0;i<20;i++){const mid=(lo+hi)/2;if(hermite(mid,s0,s1)<r)lo=mid;else hi=mid;}
+ return (lo+hi)/2;
+}
 export function cutbackClip(f:TailFlairState){
  const C=CUTBACK,K=CUTBACK_CLIP;
- if(f.phase==='pivot')return {time:K.arc*clamp(f.time/C.arc,0,1),slide:0};
+ if(f.phase==='pivot'){
+  const g=clamp(f.time/C.arc,0,1),start=f.entryHeading??0;
+  return {time:K.arc*(g>=1?1:posedAt((start-cutbackArcHeading(start,g))/(start+Math.PI))),slide:0};
+ }
  return {time:K.arc+K.drive*clamp((f.phase==='slide'?f.slideTime:K.driveIn)/K.driveIn,0,1),slide:0};
 }
 /** 0-1 how hard spray is thrown off the rail: building as it bites, strongest
@@ -150,11 +180,11 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
  if(!f.letGo){if(m.circle)f.held=(f.held??0)+dt;else f.letGo=true;}
  const left=cutbackCurlGap(m,time,s);
  if(f.phase==='pivot'){
-  const g=clamp(f.time/C.arc,0,1),start=f.entryHeading,end=-Math.PI;
-  heading=start+(end-start)*hermite(g,C.arcIn,C.arcOut);
-  // Over the top first (a touch higher), then down the face to mid-face.
-  const rise=Math.sin(Math.PI*clamp(g/.4,0,1));
-  m.u=f.entryU+((f.peakU??f.entryU)-f.entryU)*rise+(arcU-f.entryU)*Math.pow(smooth((g-.2)/.8),1.15);
+  const g=clamp(f.time/C.arc,0,1);
+  heading=cutbackArcHeading(f.entryHeading,g);
+  // Up along the top through the draw (a touch higher), then down the face to mid-face as it whips round.
+  const rise=Math.sin(Math.PI*clamp(g/C.drawShare,0,1));
+  m.u=f.entryU+((f.peakU??f.entryU)-f.entryU)*rise+(arcU-f.entryU)*Math.pow(smooth((g-.4)/.6),1.15);
   speed=f.entrySpeed*(1-(1-C.bleed)*smooth(g));
   f.weight=smooth(g/.2);
   if(f.time>=C.arc){f.phase='slide';f.time=0;f.slideTime=0;f.entryU=m.u;}

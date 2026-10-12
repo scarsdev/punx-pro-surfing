@@ -56,7 +56,11 @@ test('the arc follows the clips: over the top, round through straight down, mid-
  // Mid-face now, not the bottom: the player (Oct 7) cut the drive down to the flats.
  assert.ok(end.share>CUTBACK.arcEnd[0]-.03&&end.share<CUTBACK.arcEnd[1]+.03,`mid-face (${end.share.toFixed(2)})`);
  const down=arc.find(p=>p.heading<-Math.PI/2)!;
- assert.ok(down.age>.45&&down.age<.75,`straight down the face a little past halfway (${down.age.toFixed(2)} s)`);
+ // Paced to FS tube to cutback.mp4 (Oct 12): a slow draw over the top, then whipped round, straight down at ~.85 s.
+ assert.ok(down.age>.7&&down.age<.95,`straight down the face once the draw over the top gives way to the whip (${down.age.toFixed(2)} s)`);
+ const drawn=arc.find(p=>p.age>=CUTBACK.arc*CUTBACK.drawShare*.9)!,whip=arc.find(p=>p.age>=CUTBACK.arc*(CUTBACK.drawShare+.5*(1-CUTBACK.drawShare)))!;
+ assert.ok(wrap(arc[0].heading-drawn.heading)<1.6,`the draw comes only part way round over the top (${drawn.heading.toFixed(2)})`);
+ assert.ok(wrap(drawn.heading-whip.heading)>1.2,`then the whip, quickly through the rest (${drawn.heading.toFixed(2)} -> ${whip.heading.toFixed(2)})`);
  assert.ok(arc[Math.floor(arc.length*.2)].share>arc[0].share-.03,'still up on the shoulder while the rail bites');
 });
 
