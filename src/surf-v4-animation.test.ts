@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { authoredBoardTilt, createV4Animation, createV4ClipController, type V4AnimationInput } from './surf-v4-animation';
+import { authoredBoardTilt, BOARD_SPIN_TRACK, createV4Animation, createV4ClipController, type V4AnimationInput } from './surf-v4-animation';
 
 const base: V4AnimationInput = { dt: 1 / 60, age: 0, lean: 0, compression: .25, power: 0, grab: 0, u: .2, yawRate: 0, stanceSign: 1 };
 function clock(controller: ReturnType<typeof createV4ClipController>) {
@@ -326,4 +326,18 @@ test('a trick or grab with its own body clip plays it in flight: spins by the po
   // Without those clips (the default game), tricks and grabs keep the plain flight clip and their procedural poses.
   const plain=createV4ClipController({Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75});
   assert.equal(plain.update(flight({trick:{id:'backflip',turn:.25,held:.1},grab:{id:'indy',held:.2}})).clipName,'AirFlight');
+});
+test('a board-flip clip turns the board on its own channel (?motion=ksps kickflips): weighted, mirrored for the other stance, kept off the body',()=>{
+  const { model, pelvis, clips } = rig();
+  const flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
+  clips.push(new THREE.AnimationClip('AirTrick_kickflip-indy', 1, [
+    new THREE.QuaternionKeyframeTrack('pelvis.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    new THREE.QuaternionKeyframeTrack(BOARD_SPIN_TRACK, [0, 1], [...flip.toArray(), ...flip.toArray()]),
+  ]));
+  const a = createV4Animation(model, clips);
+  a.sample('Trim', 0); assert.equal(a.boardSpinWeight, 0); assert.ok(a.boardSpin.angleTo(new THREE.Quaternion()) < 1e-6, 'no flip without the track');
+  a.sample('AirTrick_kickflip-indy', .5); assert.equal(a.boardSpinWeight, 1); assert.ok(a.boardSpin.angleTo(flip) < 1e-5);
+  a.sample('AirTrick_kickflip-indy', .5, -1);
+  assert.ok(a.boardSpin.angleTo(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.2)) < 1e-5, 'goofy flips the other way');
+  assert.ok(pelvis.quaternion.angleTo(new THREE.Quaternion()) < 1e-6, 'the board track never reaches a bone');
 });

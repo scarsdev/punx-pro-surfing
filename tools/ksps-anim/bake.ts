@@ -15,10 +15,20 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import * as T from 'three';
 import {loadDriver} from '../mocap/driver';
 import {createRetargeter,captureLegLength,samplePose,posesToClip,type Pose} from '../mocap/retarget';
+import {BOARD_SPIN_TRACK} from '../../src/surf-v4-animation';
 
 const ROOT=new URL('../../',import.meta.url).pathname;
 const IN=ROOT+'public/ksps-local/ksps-captures/',OUT=ROOT+'public/ksps-local/surfer-ksps/';
-type KspsCapture={name:string;fps:number;duration:number;rootFrom:'board'|'authored';joints:number[][][];board:number[][]|null};
+type KspsCapture={name:string;fps:number;duration:number;rootFrom:'board'|'authored';joints:number[][][];board:number[][]|null;
+ /** A board flip under the rider per frame (x,y,z,w; board frame): written to BOARD_SPIN_TRACK. */
+ spin?:number[][]|null;
+ /** 'authored' root: borrow this V4 clip's root track (default: the clip's own name), re-timed by [clip time, its time]. */
+ rootClip?:string|null;rootWarp?:[number,number][]|null};
+const warp=(points:[number,number][]|null|undefined,t:number)=>{
+ if(!points?.length)return t;if(t<=points[0][0])return points[0][1];
+ for(let i=1;i<points.length;i++){const [a,sa]=points[i-1],[b,sb]=points[i];if(t<=b)return sa+(sb-sa)*(t-a)/Math.max(1e-9,b-a);}
+ return points[points.length-1][1];
+};
 
 const {model,clips}=await loadDriver();
 const authored=(n:string)=>clips.find(c=>c.name===n);
@@ -32,13 +42,13 @@ for(const file of readdirSync(IN).filter(f=>f.endsWith('.json')).sort()){
  const leg=frames.map(captureLegLength).sort((a,b)=>a-b)[Math.floor(frames.length/2)];
  const poses:Pose[]=frames.map(j=>r.solve(j,leg));
  // The root track is the board's tilt (game: authoredBoardTilt(root, bind) = root · bind⁻¹, heading removed).
- const source=authored(cap.name);
+ const source=authored(cap.name),rootSource=authored(cap.rootClip??cap.name);
  let rootTrack:T.QuaternionKeyframeTrack|undefined;
- if(cap.rootFrom==='authored'&&source)rootTrack=source.tracks.find(t=>/(^|\.)root\.quaternion$/.test(t.name)) as T.QuaternionKeyframeTrack|undefined;
+ if(cap.rootFrom==='authored'&&rootSource)rootTrack=rootSource.tracks.find(t=>/(^|\.)root\.quaternion$/.test(t.name)) as T.QuaternionKeyframeTrack|undefined;
  poses.forEach((pose,i)=>{
   const root=pose.get('root');if(!root)return;
   if(cap.rootFrom==='board'&&cap.board){const b=cap.board[i];root.q.copy(new T.Quaternion(b[0],b[1],b[2],b[3]).multiply(bindRoot)).normalize();}
-  else if(rootTrack){const interp=new T.QuaternionLinearInterpolant(rootTrack.times,rootTrack.values,4,new Float32Array(4)),v=interp.evaluate(Math.min(i/cap.fps,source!.duration));root.q.set(v[0],v[1],v[2],v[3]).normalize();}
+  else if(rootTrack){const interp=new T.QuaternionLinearInterpolant(rootTrack.times,rootTrack.values,4,new Float32Array(4)),v=interp.evaluate(Math.min(warp(cap.rootWarp,i/cap.fps),rootSource!.duration));root.q.set(v[0],v[1],v[2],v[3]).normalize();}
  });
  // A bone turning more than 45 degrees in one 60 Hz frame is the retarget's basis flipping (a foot pointing along
  // the deck normal in a rodeo or a superman), not motion: bridge it from the frames either side.
@@ -52,11 +62,15 @@ for(const file of readdirSync(IN).filter(f=>f.endsWith('.json')).sort()){
    i=j;
   }
  }
- const c=posesToClip(cap.name,poses,cap.fps);out.push(c);
+ const c=posesToClip(cap.name,poses,cap.fps);
+ if(cap.spin){const times=cap.spin.map((_,i)=>i/cap.fps),values:number[]=[];let prev:T.Quaternion|undefined;
+  for(const v of cap.spin){const q=new T.Quaternion(v[0],v[1],v[2],v[3]);if(prev&&prev.dot(q)<0)q.set(-q.x,-q.y,-q.z,-q.w);values.push(q.x,q.y,q.z,q.w);prev=q;}
+  c.tracks.push(new T.QuaternionKeyframeTrack(BOARD_SPIN_TRACK,times,values));}
+ out.push(c);
  let maxStep=0,worst='';for(let i=1;i<poses.length;i++)for(const [k,v] of poses[i]){const a=v.q.angleTo(poses[i-1].get(k)!.q);if(a>maxStep){maxStep=a;worst=`${k} @${i}`;}}
  const tilt=poses.map(p=>2*Math.acos(Math.min(1,Math.abs(p.get('root')!.q.clone().multiply(bindRoot.clone().invert()).w)))*180/Math.PI);
  report.push({name:cap.name,frames:poses.length,duration:+c.duration.toFixed(3),captureLegMetres:+leg.toFixed(3),rootFrom:cap.rootFrom,
-  maxBoardTiltDeg:+Math.max(...tilt).toFixed(1),maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),worstStep:worst,replaces:source?'V4 clip':'move clip'});
+  maxBoardTiltDeg:+Math.max(...tilt).toFixed(1),boardSpin:!!cap.spin,maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),worstStep:worst,replaces:source?'V4 clip':'move clip'});
 }
 mkdirSync(OUT,{recursive:true});
 writeFileSync(OUT+'clips.json',JSON.stringify({clips:out.map(c=>T.AnimationClip.toJSON(c))}));

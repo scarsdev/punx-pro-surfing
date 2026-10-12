@@ -501,7 +501,13 @@ export interface V4Animation {
   /** Original pose time for contact overlays authored against the 2.2s study. */
   readonly poseTime:number;
   readonly boardTilt: THREE.Quaternion;
+  /** A board flip under the rider (a clip's `kspsBoard.quaternion` track: ?motion=ksps kickflips and shove-its), in
+   * the board's own frame, and how much of the blended pose carries one (0-1). Identity with weight 0 otherwise. */
+  readonly boardSpin: THREE.Quaternion;
+  readonly boardSpinWeight: number;
 }
+/** The track a clip carries a board flip on (see V4Animation.boardSpin). */
+export const BOARD_SPIN_TRACK='kspsBoard.quaternion';
 
 /** Times and weights are shared by body and hidden root proxy. The real root
  * never receives authored position, rotation or scale; physics owns its transform. */
@@ -522,28 +528,36 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
   const proxy = new THREE.Bone(); proxy.name = 'root';
   const rest = root.quaternion.clone(); proxy.quaternion.copy(rest);
   const proxyMixer = new THREE.AnimationMixer(proxy);
+  const spinProxy = new THREE.Object3D(); spinProxy.name = 'kspsBoard';
+  const spinMixer = new THREE.AnimationMixer(spinProxy);
   const bodyActions = new Map<string, THREE.AnimationAction>();
   const proxyActions = new Map<string, THREE.AnimationAction>();
+  const spinActions = new Map<string, THREE.AnimationAction>();
+  const spinning = new Set<string>();
   for (const source of playback) {
     const body = source.clone();
-    body.tracks = body.tracks.filter(track => !['position', 'quaternion', 'scale'].includes(rootBinding(track, root) || ''));
+    body.tracks = body.tracks.filter(track => !['position', 'quaternion', 'scale'].includes(rootBinding(track, root) || '')&&track.name!==BOARD_SPIN_TRACK);
+    const spinTrack = source.tracks.find(track => track.name === BOARD_SPIN_TRACK);
+    if (spinTrack) spinning.add(source.name);
+    const spinClip = new THREE.AnimationClip(source.name, source.duration, [spinTrack ? spinTrack.clone()
+      : new THREE.QuaternionKeyframeTrack(BOARD_SPIN_TRACK, [0, source.duration], [0, 0, 0, 1, 0, 0, 0, 1])]);
     const rootTrack = source.tracks.find(track => rootBinding(track, root) === 'quaternion');
     const rotation = rootTrack ? rootTrack.clone()
       : new THREE.QuaternionKeyframeTrack('root.quaternion', [0, source.duration], [...rest.toArray(), ...rest.toArray()]);
     rotation.name = 'root.quaternion';
     const proxyClip = new THREE.AnimationClip(source.name, source.duration, [rotation]);
-    for (const [mixer, clip, actions] of [[bodyMixer, body, bodyActions], [proxyMixer, proxyClip, proxyActions]] as const) {
+    for (const [mixer, clip, actions] of [[bodyMixer, body, bodyActions], [proxyMixer, proxyClip, proxyActions], [spinMixer, spinClip, spinActions]] as const) {
       const action = mixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true;
       actions.set(source.name, action);
     }
   }
-  const boardTilt = new THREE.Quaternion();
-  let current = controller.frame, disposed = false;
+  const boardTilt = new THREE.Quaternion(), boardSpin = new THREE.Quaternion();
+  let current = controller.frame, disposed = false, boardSpinWeight = 0;
 
   function apply(frame: V4ClipFrame, stanceSign: 1 | -1) {
     const active = new Map(frame.layers.map(layer => [layer.name, layer]));
-    for (const actions of [bodyActions, proxyActions]) {
+    for (const actions of [bodyActions, proxyActions, spinActions]) {
       for (const [name, action] of actions) {
         const layer = active.get(name);
         if (!layer || layer.weight <= 0) { action.stop(); continue; }
@@ -551,8 +565,12 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
         action.setEffectiveWeight(layer.weight); action.time = layer.time; action.play();
       }
     }
-    bodyMixer.update(0); proxyMixer.update(0);
+    bodyMixer.update(0); proxyMixer.update(0); spinMixer.update(0);
     boardTilt.copy(authoredBoardTilt(proxy.quaternion, rest, stanceSign));
+    boardSpinWeight = Math.min(1, frame.layers.reduce((sum, layer) => sum + (spinning.has(layer.name) ? layer.weight : 0), 0));
+    boardSpin.copy(spinProxy.quaternion).normalize();
+    // (The opposite stance is the character reflected through local Z: a turn about x or y runs the other way.)
+    if (stanceSign === -1) boardSpin.set(-boardSpin.x, -boardSpin.y, boardSpin.z, boardSpin.w);
     current = frame;
   }
   apply(current, 1);
@@ -569,18 +587,20 @@ export function createV4Animation(model: THREE.Object3D, clips: THREE.AnimationC
     },
     reset(entry = false) {
       if (disposed) return;
-      bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
+      bodyMixer.stopAllAction(); proxyMixer.stopAllAction(); spinMixer.stopAllAction();
       apply(controller.reset(entry), 1);
     },
     dispose() {
       if (disposed) return;
-      disposed = true; bodyMixer.stopAllAction(); proxyMixer.stopAllAction();
-      bodyMixer.uncacheRoot(model); proxyMixer.uncacheRoot(proxy);
+      disposed = true; bodyMixer.stopAllAction(); proxyMixer.stopAllAction(); spinMixer.stopAllAction();
+      bodyMixer.uncacheRoot(model); proxyMixer.uncacheRoot(proxy); spinMixer.uncacheRoot(spinProxy);
     },
     get status() { return current.status; },
     get clipName() { return current.clipName; },
     get clipTime() { return current.clipTime; },
     get poseTime(){return current.clipTime/(current.clipName.startsWith('PowerCarve')?powerScale:1);},
     boardTilt,
+    boardSpin,
+    get boardSpinWeight() { return boardSpinWeight; },
   };
 }

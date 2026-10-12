@@ -234,7 +234,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let carveContact:ReturnType<typeof createV4CarveContact>|undefined,carveContactAge=0;
  let v4:ReturnType<typeof createV4Animation>|undefined,v4Clips:T.AnimationClip[]|undefined;
  let v4Load:'idle'|'loading'|'ready'|'failed'='idle',entry=false,lastAge=0;
- const authoredTilt=new T.Quaternion();
+ const authoredTilt=new T.Quaternion(),clipSpin=new T.Quaternion();
  let bodyInput:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyPreview:HumanoidRideInput={lean:0,compression:.25,rearLoad:.5};
  const bodyKeys=['lean','compression','rearLoad','power','grab','yawRate','balanceRoll','grabRail','armDrag'] as const;
@@ -351,10 +351,11 @@ export function createSurferLab(nativeModelUrl?:string){
    const handOnRail=dynamic&&dynamic.aerial.phase!=='grounded'?0:Math.max(bodyInput.grab??0,lateDrop);
    const dropRail=lateDrop>(bodyInput.grab??0);
    railGrab?.update(handOnRail,dropRail||grabRail>=0?1:-1,stanceSign,v4.clipName,v4.boardTilt,Math.max(grabRail===1?pigdogWeight:0,lateDrop),dropRail);
-   footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
    // (A grab or trick playing its own body clip, ?motion=ksps, skips the procedural grab and trick poses; the clip
    // tips the board itself, below.)
    const airClipDriven=(v4.clipName.startsWith('AirTrick_')||v4.clipName.startsWith('AirGrab_'))&&capturedClips.has(v4.clipName);
+   // (A board-flip clip lifts the feet off the deck while the board turns under them: no deck contact then.)
+   if(!(airClipDriven&&v4.boardSpinWeight>.5))footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
    airGrab?.update(airClipDriven?null:dynamic?.aerial.grab.id??null,airClipDriven?0:dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
    airTrickPose?.update(dynamic?.aerial.phase==='flight'&&!airClipDriven?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
@@ -810,6 +811,13 @@ export function createSurferLab(nativeModelUrl?:string){
      boardGroup.quaternion.multiply(airTrickPose.assemblyTweak);
      boardVisual.root.position.copy(airTrickPose.boardOffset);boardVisual.root.quaternion.copy(airTrickPose.boardRotation);
      boardVisual.root.quaternion.multiply(airTrickBoardRotation(air.trick,surferStanceSign(stance,handedness),boardSpin));
+    }
+    // A board-flip clip (?motion=ksps kickflip, shove-it): its own flip turns the board under the lifted feet, in
+    // place of the procedural one (a varial sexchange keeps its opposed half-turn).
+    if(visual==='authored'&&air.phase==='flight'&&v4&&v4.boardSpinWeight>0&&capturedClips.has(v4.clipName)){
+     clipSpin.copy(v4.boardSpin);
+     if(air.trick?.id==='varial-sexchange')clipSpin.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-airTrickVisualAngle(air.trick)));
+     boardVisual.root.position.multiplyScalar(1-v4.boardSpinWeight);boardVisual.root.quaternion.slerp(clipSpin,v4.boardSpinWeight);
     }
    }
    // Water contact owns the final hull position. A lip-entry body tuck must
