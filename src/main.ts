@@ -129,7 +129,7 @@ import type {WindPreset} from './wind';
 import {createWeatherClouds} from './weather-clouds';
 import {WEATHER_PRESETS,readWeather,saveWeather,sanitizeWeather,resolveWeather,weatherWind,type WeatherSelection} from './weather';
 import {createWeatherRain} from './weather-rain';
-import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery} from './water-v5';
+import {enhancedWhitewaterForStyle,visualWindGust,waterArtFromQuery,lvCurtainFromQuery,LV_WATER_ART} from './water-v5';
 import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOcean,createOpenOceanUniforms} from './open-ocean';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
@@ -635,10 +635,12 @@ const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lig
 let waterChosen=waterModelChosen(new URLSearchParams(location.search));
 {const m=waterModelFromQuery(new URLSearchParams(location.search),defaultWaterModel(readCoastScenery(new URLSearchParams(location.search),localStorage)));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
-styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
+styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
+// V4 · LV curtain: V1's water (surfaceStyle 0) with the streaked barrel curtain (water-v5.ts).
+let lvCurtain=lvCurtainFromQuery(new URLSearchParams(location.search));
 const waterArtSelect=styleControl.querySelector('select')!;
-waterArtSelect.value=String(surfaceStyle.value);
+waterArtSelect.value=String(lvCurtain?LV_WATER_ART:surfaceStyle.value);
 document.getElementById('surface')!.parentElement!.before(styleControl);
 const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
@@ -693,10 +695,11 @@ function updateTransmission(){
  document.getElementById('wave-clarity-value')!.textContent=`${Math.round(waveClarity.value*100)}%`;
 }
 function setWaterArt(value:number){
- surfaceStyle.value=value;waterArtSelect.value=String(value);
+ lvCurtain=value===LV_WATER_ART;if(lvCurtain)value=0;
+ surfaceStyle.value=value;waterArtSelect.value=String(lvCurtain?LV_WATER_ART:value);
  setWaveDetailIndex(geometry,surfaceStyle.value>=2?arcadeIndex:detailedIndex);
  oceanWater.surfaceStyle.value=surfaceStyle.value>=2?surfaceStyle.value:1;
- const url=new URL(location.href);url.searchParams.set('water',String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
+ const url=new URL(location.href);url.searchParams.set('water',lvCurtain?String(LV_WATER_ART):String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
  boostPreview=0;stepBoost(boost,false,false,0);updateTransmission();updateWave();
 }
 waterArtSelect.addEventListener('change',()=>setWaterArt(Number(waterArtSelect.value)));
@@ -3080,7 +3083,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=performanceWave(settings.profile?.id)?0:1;
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
   // The beach cameras see the rider through the set's waves rolling in between them (LINEUP_GHOST).
   const beachView=cameraControl.value==='beach-follow'||cameraControl.value==='beach-filmer';
   const lineupNow=performance.now(),lineupDt=Math.min(.1,Math.max(0,(lineupNow-lineupAheadAt)/1000));lineupAheadAt=lineupNow;
@@ -3228,7 +3231,7 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation());
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation());
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;

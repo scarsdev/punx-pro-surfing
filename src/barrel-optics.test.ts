@@ -7,6 +7,7 @@ import {curtainAerosolScale} from './arcade-crest';
 import {createWater,createLightingUniforms} from './water';
 import {ShaderLib} from 'three';
 import {performanceWave} from './initial-breaks';
+import {lvCurtainFromQuery,waterArtFromQuery} from './water-v5';
 
 test('V5 thins curtain aerosol without reducing the steep leading shoulder or impact zone',()=>{
  for(const d of [-100,-30,-10,-4])assert.equal(curtainAerosolScale(d,defaults),1);
@@ -94,18 +95,25 @@ test('V5 foam reuses its pool, scrubs deterministically, responds to size and re
  g.dispose();fx.mesh.material.dispose();
 });
 
-test("a barrel's lip carries its water in falling streaks, never torn white patches, and a wave that throws no curtain has none",()=>{
- // (The user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip now looks too clear and perfect"; and of
- // Pipeline's lip: "remove pipeline for sure".)
+test("V4 · LV curtain: a barrel's lip carries its water in falling streaks with a foam line along its lip line, and only in V4",()=>{
+ // (The user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip now looks too clear and perfect"; then "make
+ // sure this gets added to a v4 LV water art direction so it doesnt ruin any other water art direction versions".)
  const water=createWater(createLightingUniforms());
  const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
  water.material.onBeforeCompile(shader as never,undefined as never);
  const f=shader.fragmentShader;
- assert.ok(f.includes('float rsLip=reefLipStreaks*vFlow.z*lipState.y'),'the lip, from just ahead of the curl back');
- assert.ok(f.includes('rsBody=mix(rsBody,.45*bands+.55*strands,rsLip)'),'its whitewater frays into strands, not patches');
- assert.ok(f.includes('rsVeil=reefLipStreaks*barrelZones.x*'),'the thrown curtain veiled in strands');
- assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('rsVeil=reefLipStreaks'));
- assert.equal(water.reef.reefLipStreaks.value,1);
- assert.equal(performanceWave('lowers')!==undefined,true,'(Lowers throws no curtain: main.ts sets its reefLipStreaks to 0)');
+ assert.ok(f.includes('float rsLip=reefLipStreaks*vFlow.z*lipState.y'),'the lip, from just ahead of the curl back, only with reefLipStreaks');
+ assert.ok(f.includes('rsFoam=mix(rsFoam,clamp(lv,0.,1.),rsLip)'),'its whitewater drawn as threads, not torn patches');
+ assert.ok(f.includes('lvFalling(vec2(lane,y*.3),6.*.3,t)')&&f.includes('lvFalling(sp,9.*4.,t)'),'threads and droplets falling down it');
+ assert.ok(f.includes('float lvHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031)'),'(hashed without sine: it stays exact at the arguments falling reaches)');
+ assert.ok(f.includes('float thrown=smoothstep(-6.,barrelBounds.x,behind)')&&f.includes('width=mix(.3,1.4,thrown)*uPerMetre')&&f.includes('float lipLine=(1.-landed)*'),'whitewater along its falling lip line, thickening as it falls');
+ assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('float lv=density*'),'(the curtain is known before its threads are drawn)');
+ assert.equal(water.reef.reefLipStreaks.value,0,'off unless V4 turns it on (main.ts), so no other water art direction changes');
+ assert.equal(lvCurtainFromQuery(new URLSearchParams('water=4')),true);
+ assert.equal(waterArtFromQuery(new URLSearchParams('water=4')),0,'V4 draws on V1');
+ assert.equal(lvCurtainFromQuery(new URLSearchParams('graphics=4')),false,'graphics=4 alone keeps V3 water');
+ assert.equal(waterArtFromQuery(new URLSearchParams('graphics=4')),2);
+ for(const w of ['1','2','3','5'])assert.equal(lvCurtainFromQuery(new URLSearchParams(`water=${w}`)),false);
+ assert.ok(performanceWave('lowers'),'(Lowers throws no curtain: main.ts keeps reefLipStreaks 0 there even in V4)');
  water.material.dispose();water.reef.reefMap.value.dispose();
 });

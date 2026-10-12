@@ -56,6 +56,16 @@ ${weatherSkyGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
+// V4 · LV curtain's noise (water.ts realSea): hashed without sine (fract(sin) falls apart on the GPU at the large
+// arguments a fast-falling pattern reaches), and falling by two cross-faded phases that keep its arguments small: the
+// pattern at q streams down (-q.y) at v units a second, with no reset ever seen.
+float lvHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float lvNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(lvHash(i),lvHash(i+vec2(1,0)),f.x),mix(lvHash(i+vec2(0,1)),lvHash(i+vec2(1,1)),f.x),f.y);}
+float lvFalling(vec2 q,float v,float t){
+ float pa=fract(t*.2),pb=fract(t*.2+.5),w=1.-abs(2.*pa-1.);
+ float a=lvNoise(vec2(q.x,q.y+pa*5.*v)),b=lvNoise(vec2(q.x+31.7,q.y+pb*5.*v+11.3));
+ return .5+(mix(b,a,w)-.5)/max(.7,length(vec2(w,1.-w)));
+}
 // Visible sun or moon, its glow, a warm band along the horizon beneath it and,
 // at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
 // Water sets this: a reflected disc on calm distant water reads as a second
@@ -248,36 +258,67 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float rsPx=length(fwidth(waterWorld));
     float rsBig=fbm(rsQ*.12),rsMid=fbm(rsQ*.5+7.3),rsFine=noise(rsQ*2.4+3.1);
     float rsBody=rsBig*.6+mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx))*.3+mix(.5,rsFine,1.-smoothstep(.05,.25,rsPx))*.1;
-    // A barrel's lip carries its water in streaks falling down it (the user, Oct 2026, of Louis Vuitton's SS27 wave:
-    // "the barrel lip now looks too clear and perfect"): the thrown curtain is veiled in fine white strands of falling
-    // water, sparse up top and thicker toward its falling edge, glassy between; and where the whitewater behind it
-    // thins it frays into those strands, never torn white patches (Pipeline's, noise to the user). Far off, where a
-    // pixel spans several strands, they average into a faint sheen. (reefLipStreaks 0: a wave that throws no curtain.)
-    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.27,.32,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
+    // V4 · LV curtain (water-v5.ts reefLipStreaks; the user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip
+    // now looks too clear and perfect"): a barrel's thrown curtain is white water falling down it. Fine strands, a few
+    // centimetres to a hand across, over broad lighter and heavier bands, thicker and whiter the further it has
+    // fallen, glassy blue between; flecked with droplets that stream down faster than the strands; a ragged foam line
+    // along its lip line; and where the whitewater behind it thins it frays into the strands, never torn white
+    // patches. Far off, where a pixel spans several strands, they average into a sheen. (0 everywhere else.)
+    // (Down the face too: once the lip lands, the whitewater's face is the low part of the sheet, u .1-.3.)
+    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.08,.13,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
      *smoothstep(-16.,-6.,lipState.x-vFlow.x+lineLead(vFlow.x));
-    float rsVeil=0.;
-    if(rsLip>0.){
-     // Strands about 8 cm across and a few metres long, wandering, over broad bands of heavier and lighter falling
-     // water; all running down the lip as it falls.
-     float fall=waterWorld.y*.6+waveTime*1.4;
-     float lane=vFlow.x*11.+1.4*noise(vec2(vFlow.x*.9,waterWorld.y*.25));
-     float near=1.-smoothstep(.2,.6,rsPx*11.),finer=1.-smoothstep(.2,.6,rsPx*27.);
-     float strands=.6*mix(.5,noise(vec2(lane,fall*.5)),near)
-      +.4*mix(.5,noise(vec2(vFlow.x*27.+.6*noise(vec2(vFlow.x*2.,waterWorld.y*.4)),fall*1.1+3.7)),finer);
-     float bands=noise(vec2(vFlow.x*.6+.8*noise(vec2(vFlow.x*.13,waterWorld.y*.05)),fall*.08+1.3));
-     rsBody=mix(rsBody,.45*bands+.55*strands,rsLip);
-     // The thrown curtain's own veil: translucent, heavier toward the edge it falls from (its outer face runs from
-     // u 5/7 down to the lip's edge at about 1/2).
-     float toEdge=1.-smoothstep(.5,.7,vFlow.y);
-     // (Glittering with droplets toward its edge, where it breaks up as it falls.)
-     float grain=mix(.5,noise(vec2(vFlow.x*55.,waterWorld.y*7.+waveTime*5.)),1.-smoothstep(.2,.6,rsPx*55.));
-     rsVeil=reefLipStreaks*barrelZones.x*((.1+.26*toEdge)*(.35*bands+.65*smoothstep(.42,.8,strands))+.3*toEdge*smoothstep(.72,.95,grain));
-    }
-    // (On the lip the whitewater frays softly into its strands, not into teeth.)
-    float rsSoft=mix(clamp(fwidth(rsBody)*1.5,.03,.14),.17,rsLip);
+    float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
     float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
     rsFoam=max(rsFoam,smoothstep(.8,.97,coverage)); // fully broken water: solid white
-    foam=max(max(rsFoam,rsVeil),art*attached);
+    float uPerMetre=fwidth(vFlow.y)/max(1e-4,rsPx); // (outside the branch below: derivatives need every pixel)
+    if(rsLip>0.){
+     // Falling (the user's LV clip, in motion: blue water with white streaming down it in columns, the white flickering
+     // and breaking up as it goes): the threads at about 6 m/s, their dashes at 8, the droplets at 9-10, as water
+     // does a few metres down a fall. On the outer face it falls from the crest (u 5/7) to the lip line (about 4/7
+     // seen from the beach): fallen, 0 at the top, 1 at the lip line.
+     // (Its streaks fall at a slant, down toward the curl, as in the user's frame: x leans with the fall.)
+     float y=waterWorld.y,t=waveTime,x0=mod(vFlow.x,256.),x=x0+.3*y;
+     float fallen=1.-smoothstep(.57,.71,vFlow.y);
+     float near=1.-smoothstep(.2,.6,rsPx*11.),finer=1.-smoothstep(.2,.6,rsPx*27.),speck=1.-smoothstep(.25,.7,rsPx*22.);
+     float lane=x*11.+2.2*lvFalling(vec2(x*.9,y*.25),.15,t)+.8*lvNoise(vec2(x*2.3,y*.6));
+     // Threads: thin bright lines of falling water (ridges of a noise stretched down the fall), a hand to a few
+     // centimetres across, each breaking up along its length into dashes falling faster than it.
+     float thread=pow(clamp(1.-abs(2.*lvFalling(vec2(lane,y*.3),6.*.3,t)-1.),0.,1.),3.);
+     float hair=pow(clamp(1.-abs(2.*lvFalling(vec2(x*27.+.6*lvNoise(vec2(x*2.,y*.4)),y*.6+3.7),7.*.6,t)-1.),0.,1.),4.);
+     float dashes=smoothstep(.25,.7,lvFalling(vec2(lane*.7+5.1,y*1.7),8.*1.7,t));
+     float threads=mix(.3,max(thread*(.45+.55*dashes),.8*mix(.3,hair,finer)),near);
+     // Columns of heavier and lighter falling water, clumps tumbling down them, droplets glittering: short streaks
+     // of white at a slant, coarse enough to read from 10-20 m.
+     float bands=lvFalling(vec2(x*.6+.8*lvNoise(vec2(x*.13,y*.05)),y*.05+1.3),3.*.05,t);
+     float clumps=mix(.5,lvFalling(vec2(x*4.3,y*1.1+7.7),7.*1.1,t),near);
+     vec2 sp=mat2(.97,.24,-.24,.97)*vec2(x*22.+2.*lvNoise(vec2(x*3.,y*1.5)),y*4.);
+     float speckle=mix(.5,lvFalling(sp,9.*4.,t),speck);
+     // How white it is: in motion it is blue water with white streaming down it in columns, the threads between them
+     // faint, a little up top and more toward the lip line; and the whitewater the lip lands in, for its first
+     // 15-20 m (then solid white). Columns and threads drawn as whiteness directly (a threshold over their sum turned
+     // the whole curtain white), speckled, never a flat white plane or torn patches.
+     float behind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     float streaming=1.-smoothstep(barrelBounds.x+8.,barrelBounds.x+22.,behind);
+     float density=max(coverage*.85,barrelZones.x*(.15+.6*fallen));
+     float columns=smoothstep(.42,.72,bands),strands=smoothstep(.3,.75,threads);
+     // (White or clear, not grey: a middling foam reads as milky water. Threads alone between the columns; in them,
+     // granular white water, speckled and clumped.)
+     float granular=columns*smoothstep(.45,.7,.6*speckle+.4*clumps);
+     float lv=density*max(.85*strands,.95*granular);
+     lv=mix(rsFoam,lv,streaming);
+     // The whitewater along its falling lip line (the user, Oct 2026: "as the curtain throws the whitewater thickens
+     // across the falling lip line edge"): thin where the lip pitches, thickening as it falls to its landing, mostly
+     // up its outer face; ragged and frothy, streaming down.
+     // (Measured in metres, through the sheet's own u per metre here: the lip's u stretches over metres of face as it
+     // lands. Gone where it lands: there it is whitewater.)
+     float thrown=smoothstep(-6.,barrelBounds.x,behind),landed=smoothstep(barrelBounds.x,barrelBounds.x+3.,behind);
+     float width=mix(.3,1.4,thrown)*uPerMetre*(.65+.7*lvFalling(vec2(x*1.3,.5),1.,t))*(.85+.3*lvFalling(vec2(x*7.,y*1.2),6.*1.2,t));
+     float off=vFlow.y-.56;
+     float lipLine=(1.-landed)*(1.-smoothstep(width*.5,width,off>0.?off:-off*2.2));
+     lv=max(lv,barrelZones.x*lipLine*(.88+.12*smoothstep(.3,.7,speckle)));
+     rsFoam=mix(rsFoam,clamp(lv,0.,1.),rsLip);
+    }
+    foam=max(rsFoam,art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
    }
    if(reefCrumble>0.){
