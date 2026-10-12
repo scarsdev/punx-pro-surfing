@@ -42,7 +42,13 @@ export const SHORE_DRONE={eye:2,clearance:1.2,clearanceHeights:.15,maxLiftHeight
  * line turned `yaw` rad toward the wave and `pitch` rad down, through a `lens`-degree lens: the rider large in the
  * near corner, the barrel beside the camera on the wave's side of the frame, the wall running away down the line to
  * the horizon across the rest. */
-export const LINE_VIEW={back:6,backHeights:.3,shoreward:1.6,up:4,upHeights:.25,yaw:.38,pitch:.15,lens:52};
+export const LINE_VIEW={back:6,backHeights:.3,shoreward:1.6,up:4,upHeights:.25,yaw:.38,pitch:.15,lens:52,
+ /** With the barrel near (the rider within `barrel` m down the line of it; then: "i cant see barrel at the same time
+  * as down the line like i could with my reference framing"), the camera keeps at least `barrelBack` m up the line
+  * of it and `barrelGap` m (plus wave heights) to the beach side, and turns midway between it and the wall running
+  * away (as far as `turnMost` rad), its lens just wide enough (`lensLeast` to `lensMost` degrees), so the barrel, the
+  * rider and the line all share the frame and the rider stays as large as that allows. */
+ barrel:25,barrelBack:6,barrelGap:8,barrelGapHeights:.5,turnMost:1,lensLeast:36,lensMost:66,start:3};
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
@@ -101,6 +107,9 @@ export interface GameCameraInput extends SurfCameraInput {
  /** The shown coast's ground height (m) at a wave-local point (break-environment.ts groundAt), where it has one: a
   * low drone keeps off the rocks and the sand (Snapper's point). */
  ground?:(x:number,z:number)=>number|undefined;
+ /** Wave-local x where the ride's wave starts breaking (the takeoff): up the line of it a point break's rocks stand
+  * (Snapper's, right beside the takeoff), so Down the line keeps no more than LINE_VIEW.start m up the line of it. */
+ lineStart?:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -384,16 +393,39 @@ export class GameCameraRig {
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
    if(lineView){
-    // Low out in front of the wave, looking across the face down the line from beside the barrel (LINE_VIEW).
-    const camX=rider.x-LINE_VIEW.back-LINE_VIEW.backHeights*height,camZ=rider.z+LINE_VIEW.shoreward;
+    // Low, close behind the rider, looking on down the line (LINE_VIEW); with the barrel near, up the line of it too.
+    const barrel=input.apex,near=!!barrel&&rider.x-barrel.x<LINE_VIEW.barrel;
+    let camX=rider.x-LINE_VIEW.back-LINE_VIEW.backHeights*height,camZ=rider.z+LINE_VIEW.shoreward;
+    if(near){camX=Math.min(camX,barrel!.x-LINE_VIEW.barrelBack);camZ=Math.max(camZ,barrel!.z+LINE_VIEW.barrelGap+LINE_VIEW.barrelGapHeights*height);}
+    if(input.lineStart!==undefined)camX=Math.max(camX,input.lineStart-LINE_VIEW.start);
+    camX=Math.min(camX,rider.x-LINE_VIEW.start); // (never down the line of the rider)
     let camY=LINE_VIEW.up+LINE_VIEW.upHeights*height;
-    // (Up off the rocks and the sand, where it flies over them: Snapper's point.)
-    const g=input.ground?.(camX,camZ);if(g!==undefined)camY=Math.max(camY,g+3);
+    // Off the rocks and the sand (Snapper's point, up the line of its takeoff): down the line toward the rider, then in
+    // toward the wave, until it is over water; up off them if it still is not.
+    if(input.ground){
+     const dry=()=>{const g=input.ground!(camX,camZ);return g!==undefined&&g>-.3;};
+     for(let k=0;k<40&&dry()&&camX<rider.x-3;k++)camX+=1.5;
+     for(let k=0;k<40&&dry()&&camZ>crest.z+4;k++)camZ-=1.5;
+     const g=input.ground(camX,camZ);if(g!==undefined)camY=Math.max(camY,g+3);
+     // And high enough that its sightline to the rider clears the rocks between (a pilot lifting over them).
+     for(let k=1;k<10;k++){
+      const t=k/10,gk=input.ground(camX+(rider.x-camX)*t,camZ+(rider.z-camZ)*t);
+      if(gk!==undefined&&gk>-.3)camY=Math.max(camY,Math.min(30,(gk+1.2-(rider.y+.9)*t)/(1-t)));
+     }
+    }
     this.desiredPosition.set(camX*h,camY,camZ);
-    // On down the line, turned toward the wave (seaward, -z) and down.
+    // On down the line, turned toward the wave (seaward, -z) and down: with the barrel near, midway between it and
+    // the wall 80 m on down the line, the lens opened as far as that takes.
+    let yaw=LINE_VIEW.yaw;lens=LINE_VIEW.lens;
+    if(near){
+     const toBarrel=Math.atan2(camZ-barrel!.z,barrel!.x-camX),toLine=Math.atan2(camZ-crest.z,rider.x+80-camX);
+     yaw=clamp((toBarrel+toLine)/2,LINE_VIEW.yaw,LINE_VIEW.turnMost);
+     const half=Math.max(toBarrel-yaw,yaw-toLine)/.85,aspect=Math.max(.45,input.aspect);
+     // (Only as wide as that takes: the longer lens keeps the rider large.)
+     lens=clamp(2*Math.atan(Math.tan(Math.min(half,1.4))/aspect)*180/Math.PI,LINE_VIEW.lensLeast,LINE_VIEW.lensMost);
+    }
     const c=Math.cos(LINE_VIEW.pitch)*20;
-    this.desiredTarget.set((camX+Math.cos(LINE_VIEW.yaw)*c)*h,camY-Math.sin(LINE_VIEW.pitch)*20,camZ-Math.sin(LINE_VIEW.yaw)*c);
-    lens=LINE_VIEW.lens;
+    this.desiredTarget.set((camX+Math.cos(yaw)*c)*h,camY-Math.sin(LINE_VIEW.pitch)*20,camZ-Math.sin(yaw)*c);
     // In the air it looks up at the rider (and zooms out: zoomLens). On the wave the rider stays inside the frame on
     // a narrow screen: the aim swings back toward them as far as it takes.
     const R=this.point.set(rider.x*h,rider.y+.9,rider.z),B=this.mark.set(rider.x*h,rider.y+.2,rider.z);

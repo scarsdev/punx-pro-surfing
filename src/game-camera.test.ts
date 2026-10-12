@@ -32,6 +32,13 @@ test('Down the line: a low drone close behind the rider looking on down the line
   assert.ok(r.target.x*h>i.rider.x,'looking on down the line');
   assert.ok(r.target.z<r.position.z,'turned toward the wave');
   visible(r,i,[i.rider,i.crest.clone().add(new Vector3(60,0,0)),i.crest.clone().add(new Vector3(-3,0,0))]);
+  // The barrel just up the line of the rider (the user: "i cant see barrel at the same time as down the line"): the
+  // barrel, the rider and the wall on down the line all in frame together.
+  for(const behind of [2,8,16]){
+   const b={...input(h),apex:new Vector3(40-behind,3.5,47)},c=new GameCameraRig();c.update('line-follow',b,0);
+   visible(c,b,[b.rider,b.apex!,b.crest.clone().add(new Vector3(70,0,0))]);
+   assert.ok(c.position.y<9,'still low');
+  }
  }
 });
 
