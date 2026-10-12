@@ -136,3 +136,27 @@ test('a held climb swept past the window leaves where it entered it, but a stale
  // Steps skipped in between (an air, a tail flair, the lip in a tube) leave the old u behind.
  assert.equal(tryAerialLaunch(stale,true,DT,TIME+3*DT,defaults),false);assert.equal(stale.u,.258);
 });
+
+test('a late release on the step that carries the climb past the window still launches, at any step rate',()=>{
+ // Held below the held window on one check, released on the next with the board already past .255.
+ for(const id of ['jbay','cloudbreak','snapper'] as const){
+  const s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;
+  for(const hz of [30,60,120])for(const across of [6,10,14,20])for(const along of [4,7])for(const release of [.236,.24,.245,.248]){
+   const m=startUnchargedRide(setup.time,s),heading=Math.atan2(across,along),label=`${id} ${hz} Hz, climbing ${across} m/s, released at ${release}`;
+   Object.assign(m,setup,{speed:Math.hypot(along,across),heading,course:heading,velocityAlong:along,velocityAcross:across});
+   for(let f=0;f<hz*2&&!m.reason&&m.aerial.phase==='grounded';f++)stepDynamicRide(m,0,1/hz,setup.time+m.age,s,1,0,0,0,0,{held:m.u<release});
+   assert.notEqual(m.aerial.phase,'grounded',`${label}: never launched`);
+   assert.ok(m.aerial.lipU!>=LIP_AIR_U.min&&m.aerial.lipU!<=LIP_AIR_U.max,`${label}: leaves from inside the release window`);
+  }
+ }
+});
+
+test('released on the check that overshoots the window, it leaves from where the climb entered it',()=>{
+ const m=loaded(.248);
+ assert.equal(tryAerialLaunch(m,true,DT,TIME,defaults),false);
+ m.u=.258;const stale=structuredClone(m);
+ assert.ok(tryAerialLaunch(m,false,DT,TIME+DT,defaults));
+ assert.equal(m.aerial.lipU,.248);assert.equal(m.aerial.superAir,null);
+ assert.ok(m.aerial.lastResult.startsWith('Lip launch'),'the timed release, full pop');
+ assert.equal(tryAerialLaunch(stale,false,DT,TIME+3*DT,defaults),false,'not from a stale check');
+});

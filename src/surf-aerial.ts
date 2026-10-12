@@ -37,7 +37,7 @@ export interface AerialState {
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
  moves:AirMove[];remainingTime?:number;perfectLandingRequired?:boolean;finishAirLanded?:boolean;carryAssisted?:boolean;/** Rocket/hang/fall gravity for this lip air (air-gravity.ts). */airProfile?:AirProfile;lipCrossing?:{position:Vec;normal:Vec;u:number;flightTime:number;touchdownTime?:number};pierceLip?:boolean;pierceTime?:number;pierceContact?:boolean;
- /** The last grounded launch check: the board's u then and the time its step ends, so a held climb that crosses the whole lip window within one step still launches. */
+ /** The last grounded launch check: the board's u then and the time its step ends, so a climb that overshoots the lip window within one step (held, or released on that step) still launches. */
  lipCheck?:{u:number;end:number};
 }
 export interface AerialControl {held:boolean;catchMode?:AirCatchMode;carryAssist?:boolean;spin?:number;tilt?:Quat;grab?:AerialGrabId|null;trick?:AirTrickInput}
@@ -111,13 +111,14 @@ export const SECTION_AIR={lift:1.18,
 export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number,s:WaveSettings,tilt?:Quat,spin=0){
  s=resolveSessionWaveSettings(s);
  const a=m.aerial;if(a.phase!=='grounded'||dt<=0||!Number.isFinite(dt))return false;
- // Held X leaves as the climb reaches the held window, but a fast climb on a
- // coarse step can cross the whole window between two checks. Then it leaves
- // from where the climb entered the window, as a finer step would have. Only
- // the check one step back counts: skipped steps (airs, tail flairs, the lip
- // in a tube) leave a stale u that is not this climb.
- const last=a.lipCheck,swept=held&&!!last&&Math.abs(last.end-time)<dt*.01&&last.u<=LIP_AIR_U.max&&m.u>LIP_AIR_U.max;
- const u=swept?Math.max(last.u,LIP_AIR_U.held):m.u;
+ // A fast climb on a coarse step can carry the board past the top of the lip
+ // window between two checks: across the whole held window, or on the very
+ // check that registers a late release. Then it leaves from where the climb
+ // entered its window this step (held from .249, released from .235), as a
+ // finer step would have. Only the check one step back counts: skipped steps
+ // (airs, tail flairs, the lip in a tube) leave a stale u that is not this climb.
+ const last=a.lipCheck,swept=!!last&&Math.abs(last.end-time)<dt*.01&&last.u<=LIP_AIR_U.max&&m.u>LIP_AIR_U.max;
+ const u=swept?Math.max(last.u,held?LIP_AIR_U.held:LIP_AIR_U.min):m.u;
  if(last){last.u=m.u;last.end=time+dt;}else a.lipCheck={u:m.u,end:time+dt};
  // Compression in a tube is a tuck/pump, never a roof launch. Query the
  // current water before stepBarrel runs so a first covered frame is protected
@@ -150,7 +151,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // on flat water or a stalled/broadside board cannot manufacture a lip air.
  const c=faceContact(m.x,u,time,s);
  if((!heldLaunch&&a.releaseCharge<.12)||u<LIP_AIR_U.min||u>LIP_AIR_U.max||m.speed<5||m.velocityAcross<2||Math.sin(m.heading)<.30||c.across.y<.55)return false;
- m.u=u; // A swept held climb leaves the face where it entered the window.
+ m.u=u; // A swept climb leaves the face where it entered the window.
  const tangent=c.along.clone().multiplyScalar(m.velocityAlong).addScaledVector(c.across,m.velocityAcross);
  const carry=wavePointVelocity(m.x,m.u,time,s);
  // KS-style projection rises above the lip. Preserve down-line carry, convert
