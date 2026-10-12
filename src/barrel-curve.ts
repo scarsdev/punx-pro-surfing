@@ -25,9 +25,19 @@ export const BARREL_CURVE={
  centreReach:.1,
  /** The range the centre's height is solved in, as shares of the wave's height. */
  centreRange:[.2,.8] as const,
- /** Pitch (wave.ts curl) over which the curve takes over from STAB's own shape: an unbroken shoulder keeps STAB's face.
-  * Long, so the shoulder hands over to the curl gradually instead of a rounder section appearing beside it. */
- fadeIn:[.05,.9] as const,
+ /** Pitch (wave.ts curl) the curve needs to come in at all: an unpitched crest keeps STAB's face. (Where along the
+  * shore it takes over is `handOver`.) */
+ fadeIn:[0,.3] as const,
+ /** Where along the shore the curve takes over from STAB's own shape, in lengths of the lip's build: -1 is where the lip
+  * starts to pitch out on the shoulder, 0 the curl, positive inside the tube. The curve's wall stands 2-3 m further back
+  * than STAB's low down; handed over with the pitch alone, that all happened in the few metres of the mouth and the wall
+  * jutted out there: "a huge lump at the barrel exit region" (user, 12 Oct 2026). Spread from the shoulder into the tube,
+  * the tube deepens gradually as you go in. */
+ handOver:[-.8,.5] as const,
+ /** Metres either side along the shore over which a down-the-line section's lead is averaged for the hand-over
+  * (wave.ts easedBreakDistance): a section breaking within a couple of metres of the open shoulder otherwise brings
+  * the curve in as a step. */
+ handOverEase:6,
  /** How fully the curve replaces STAB's cross-section, from the trough over the face, the roof and the lip's nose to its
   * outer side, and the stretch (u) over which it eases back to STAB's just before the crest line. The lip's outer side
   * follows the same curve, pushed out by the lip's thickness, so the roof can't poke through it. It is capped at STAB's
@@ -80,10 +90,11 @@ function tipAngle(tip:P,cz:number,cy:number){
  return Math.max(CROWN-BARREL_CURVE.tipSweep[1],Math.min(CROWN-BARREL_CURVE.tipSweep[0],phi));
 }
 /** One column's curve from STAB's landmarks: the trough, the lip tip, the crown height `h`, the lip's thickness `th`,
- * how far the lip reaches shoreward of the crown, and its pitch (wave.ts waveColumn). Undefined while STAB's shape
- * holds (no pitch, or a crumbling crest). */
-export function barrelCurveFor(trough:P,tip:P,h:number,th:number,reach:number,curl:number,crumble=0):BarrelCurve|undefined{
- const weight=smooth(BARREL_CURVE.fadeIn[0],BARREL_CURVE.fadeIn[1],curl)*(1-crumble);
+ * how far the lip reaches shoreward of the crown, its pitch, and where the column sits along the shore in lengths of the
+ * lip's build (BARREL_CURVE.handOver; by default read off the pitch) (wave.ts waveColumn). Undefined while STAB's shape
+ * holds (no pitch, the shoulder, or a crumbling crest). */
+export function barrelCurveFor(trough:P,tip:P,h:number,th:number,reach:number,curl:number,crumble=0,along=curl-1):BarrelCurve|undefined{
+ const weight=smooth(BARREL_CURVE.fadeIn[0],BARREL_CURVE.fadeIn[1],curl)*smooth(BARREL_CURVE.handOver[0],BARREL_CURVE.handOver[1],along)*(1-crumble);
  if(weight<=0||h<=.1)return undefined;
  // (The centre moves out with the lip as it pitches, gently at first (pitch squared): the pitch builds smoothly along the
  // shore, so the crest eases shoreward with it instead of sliding along the shoulder and folding the face.)
