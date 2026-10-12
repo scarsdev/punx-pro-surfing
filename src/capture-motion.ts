@@ -9,15 +9,20 @@ export const CAPTURE_CLIPS_URL='/assets/surfer-capture/clips.json';
 export const KIMODO_CLIPS_URL='/assets/surfer-kimodo/clips.json';
 /** ?motion=keypose: moves authored from key poses matched to the references (tools/keypose). */
 export const KEYPOSE_CLIPS_URL='/assets/surfer-keypose/clips.json';
+/** ?motion=ksps: a local study (12 Oct 2026) of six moves animated from Kelly Slater's Pro Surfer's clips (turns, the
+ * frontside snap, cutback and floater, a plain air), retargeted by tools/ksps-anim/bake.ts. The clips come from the
+ * user's own disc and live only in the git-excluded public/ksps-local/; they never ship. Without them the authored
+ * clips play as usual. */
+export const KSPS_CLIPS_URL='/ksps-local/surfer-ksps/clips.json';
 /** Moves with no authored V4 clip, authored from key poses (tools/keypose) and
  * always loaded: BacksideReo/BacksideReoSlide (backside_reo.py) and
  * FrontsideSnapRelease/FrontsideSnapReleaseSlide (frontside_snap_release.py). */
 export const MOVE_CLIPS_URL='/assets/surfer-moves/clips.json';
 export function captureMotionRequested(search:string=typeof location!=='undefined'?location.search:''){
- const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo'||m==='keypose';
+ const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo'||m==='keypose'||m==='ksps';
 }
 export function captureClipsUrl(search:string=typeof location!=='undefined'?location.search:''){
- const m=new URLSearchParams(search).get('motion');return m==='kimodo'?KIMODO_CLIPS_URL:m==='keypose'?KEYPOSE_CLIPS_URL:CAPTURE_CLIPS_URL;
+ const m=new URLSearchParams(search).get('motion');return m==='kimodo'?KIMODO_CLIPS_URL:m==='keypose'?KEYPOSE_CLIPS_URL:m==='ksps'?KSPS_CLIPS_URL:CAPTURE_CLIPS_URL;
 }
 export function parseCaptureClips(data:unknown):T.AnimationClip[]{
  const clips=(data as {clips?:unknown[]})?.clips;

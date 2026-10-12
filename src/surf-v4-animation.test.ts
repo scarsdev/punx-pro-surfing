@@ -312,3 +312,18 @@ test('a backside reo plays its key-pose clip on the move clock, the hung pose bl
  assert.ok(Math.abs(hung.layers.reduce((a,l)=>a+l.weight,0)-1)<1e-6,'weights still sum to one');
  assert.equal(clock(createV4ClipController())(.3,reo(.2,0)).clipName,'TopCarve','authored set unchanged');
 });
+test('a trick or grab with its own body clip plays it in flight: spins by the point of the turn, holds by time held',()=>{
+  // (?motion=ksps: the user, 12 Oct 2026, "use ksps animations so we wouldn't rely on our air grab/flip/trick animations".)
+  const durations={Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75,AirTrick_backflip:1,AirTrick_judo:1,AirGrab_indy:1};
+  const flight=(aerial:Partial<NonNullable<V4AnimationInput['aerial']>>):V4AnimationInput=>({dt:1/60,age:1,lean:0,compression:0,power:0,grab:0,u:.3,yawRate:0,stanceSign:1,
+    aerial:{phase:'flight',time:.4,progress:.4,impact:0,spin:0,...aerial}});
+  const c=createV4ClipController(durations);
+  let f=c.update(flight({trick:{id:'backflip',turn:.25,held:.1}}));
+  assert.equal(f.clipName,'AirTrick_backflip');assert.ok(Math.abs(f.clipTime-.25)<1e-9,'the tuck follows the spin');
+  f=c.update(flight({trick:{id:'judo',held:.3}}));assert.equal(f.clipName,'AirTrick_judo');assert.ok(Math.abs(f.clipTime-.3)<1e-9);
+  f=c.update(flight({grab:{id:'indy',held:2}}));assert.equal(f.clipName,'AirGrab_indy');assert.equal(f.clipTime,1,'held past its end, the grab holds its last pose');
+  f=c.update(flight({trick:{id:'backflip',turn:.5,held:0},grab:{id:'indy',held:0}}));assert.equal(f.clipName,'AirTrick_backflip','a trick outranks a grab');
+  // Without those clips (the default game), tricks and grabs keep the plain flight clip and their procedural poses.
+  const plain=createV4ClipController({Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75});
+  assert.equal(plain.update(flight({trick:{id:'backflip',turn:.25,held:.1},grab:{id:'indy',held:.2}})).clipName,'AirFlight');
+});

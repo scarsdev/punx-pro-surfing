@@ -14,3 +14,6 @@ public/audio/user-library/*
 tools/mocap/_out/
 # Lip moves filmed from play by the dev move recorder (src/move-recorder.ts)
 debug/recordings/
+
+# Study data extracted from the user's own Kelly Slater's Pro Surfer disc (KSPS grids, ?motion=ksps clips): never commit or ship.
+public/ksps-local/

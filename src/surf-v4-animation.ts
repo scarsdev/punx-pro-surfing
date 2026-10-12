@@ -9,6 +9,12 @@ export interface V4AerialInput {
   spin: number;
   /** No trick, grab or spin is being performed: a plain air may use a style variant. */
   plain?: boolean;
+  /** An air trick under way: its id, how far through the current revolution a spinning one is (0-1), and how long
+   * it has been held. With a clip named `AirTrick_<id>` loaded (?motion=ksps), the flight body plays that clip: a
+   * spinning trick at its point of the turn (so the tuck stays with the spin), a held one by the time held. */
+  trick?: { id: string; turn?: number; held: number };
+  /** An air grab held now (id, seconds held): with `AirGrab_<id>` loaded, the flight body plays it by time held. */
+  grab?: { id: string; held: number };
 }
 
 /** Physical continuation state supplied by the ride solver while a committed
@@ -199,10 +205,19 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     if (input.aerial) {
       const aerial = input.aerial;
       // A plain backside air flies the spread-arms style when it is loaded.
-      const requested = aerial.phase==='flight'&&aerial.plain&&input.stanceSign===1&&durations.AirSpread>0?'AirSpread'
+      // A trick or grab with its own body clip (tricks first): a spin's clip time is the point of the turn, so the
+      // tuck stays with the spin; a held trick or grab plays by the time held (crossfading in as the hand reaches).
+      const trickClip = aerial.phase==='flight'&&aerial.trick&&durations['AirTrick_'+aerial.trick.id]>0?'AirTrick_'+aerial.trick.id
+        :aerial.phase==='flight'&&aerial.grab&&durations['AirGrab_'+aerial.grab.id]>0?'AirGrab_'+aerial.grab.id:'';
+      const clipClock:{turn?:number;held:number}|undefined = trickClip.startsWith('AirTrick_')?aerial.trick:aerial.grab;
+      const requested = trickClip ? trickClip
+        :aerial.phase==='flight'&&aerial.plain&&input.stanceSign===1&&durations.AirSpread>0?'AirSpread'
         :{ load: 'AirLaunch', launch: 'AirLaunch', flight: 'AirFlight', landing: 'AirLand', wipeout: 'Wipeout' }[aerial.phase];
       const next = available(requested);
-      const sampleTime = aerial.phase === 'load' ? 0 : aerial.phase === 'flight'
+      const sampleTime = aerial.phase === 'load' ? 0 : trickClip
+        ? (clipClock?.turn!==undefined ? Math.max(0, Math.min(1, finite(clipClock.turn))) * duration(next)
+          : Math.max(0, Math.min(duration(next), finite(clipClock?.held ?? 0))))
+        : aerial.phase === 'flight'
         ? Math.max(0, Math.min(1, finite(aerial.progress))) * duration(next)
         : Math.max(0, Math.min(duration(next), finite(aerial.time)));
       select(next, sampleTime);

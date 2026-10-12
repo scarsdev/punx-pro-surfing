@@ -90,7 +90,8 @@ import {createSurfTurnGaze} from './surf-turn-gaze';
 import {createAirTrickPose,airTrickPoseAmount} from './surf-air-trick-pose';
 import {createAirLipPiercePose} from './surf-lip-pierce-pose';
 import {deformLipSurface} from './surf-lip-deformation';
-import {airTrickBoardRotation} from './surf-air-trick-transform';
+import {airTrickBoardRotation,airTrickVisualAngle} from './surf-air-trick-transform';
+import {AIR_TRICKS,type AirTrickState} from './surf-air-tricks';
 import {createV4CarveContact} from './surf-v4-carve-contact';
 import {placeV4Stance} from './surf-v4-stance';
 import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stance';
@@ -144,6 +145,13 @@ export function capBoardTilt(up:T.Vector3,forward:T.Vector3,max:number){
  return up.copy(level).multiplyScalar(Math.cos(capped)).addScaledVector(side,Math.sin(capped)).normalize();
 }
 
+/** An air trick under way, for its own body clip (?motion=ksps): id, progress through the current revolution of a
+ * spinning one (0-1), seconds held. Spins count while turning, held tricks while posed. */
+function trickTurn(t:AirTrickState|null|undefined){
+ if(!t?.id||t.phase==='caught'||t.phase==='failed')return undefined;
+ if(AIR_TRICKS[t.id].rate>0){const angle=airTrickVisualAngle(t);return angle===0?undefined:{id:t.id,turn:Math.abs(angle)/(Math.PI*2),held:t.heldTime};}
+ return t.weight>.01?{id:t.id,held:t.heldTime}:undefined;
+}
 export function createSurferLab(nativeModelUrl?:string){
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
@@ -190,6 +198,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const clothFlow=new T.Vector3(),clothLocalFlow=new T.Vector3(),clothRotation=new T.Quaternion();
  let waterSurface:Parameters<typeof planingBoardContact>[5];
  let reoBoard:{tail:number;centre:number;nose:number;weight:number;up?:number[]}|undefined;
+ let clipInspect:{name:string;time:number}|undefined;
  const reoUp=new T.Vector3(),reoInverse=new T.Quaternion();
  const lipFanAim=new T.Vector3(),faceUp=new T.Vector3();
  /** Strength of the continuous spray wall for a shaped lip move (0 = none). */
@@ -281,7 +290,9 @@ export function createSurferLab(nativeModelUrl?:string){
     bodyContact=undefined;human.root.scale.z=stanceSign;return;
    }
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
-   v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance,carve360:dynamic.tailFlair.mode==='carve360',move:dynamic.tailFlair.mode==='reo'?{clip:'BacksideReo',hold:'BacksideReoSlide',...backsideReoClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='release'?{clip:dynamic.tailFlair.release===false?'FrontsideReo':'FrontsideSnapRelease',hold:'FrontsideSnapReleaseSlide',...snapReleaseClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='cutback'?{clip:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',hold:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',...cutbackClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='floater'?{clip:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',hold:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',...floaterClip(dynamic.tailFlair)}:undefined}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,barrel:dynamic?{inside:dynamic.barrel.inside,drag:dynamic.barrel.dragRequest,tall:dynamic.barrel.headClearance>.6}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin,plain:!dynamic.aerial.trick?.id&&!dynamic.aerial.grab.id&&Math.abs(dynamic.aerial.spin)<.6}:undefined});
+   v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance,carve360:dynamic.tailFlair.mode==='carve360',move:dynamic.tailFlair.mode==='reo'?{clip:'BacksideReo',hold:'BacksideReoSlide',...backsideReoClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='release'?{clip:dynamic.tailFlair.release===false?'FrontsideReo':'FrontsideSnapRelease',hold:'FrontsideSnapReleaseSlide',...snapReleaseClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='cutback'?{clip:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',hold:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',...cutbackClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='floater'?{clip:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',hold:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',...floaterClip(dynamic.tailFlair)}:undefined}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,barrel:dynamic?{inside:dynamic.barrel.inside,drag:dynamic.barrel.dragRequest,tall:dynamic.barrel.headClearance>.6}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin,plain:!dynamic.aerial.trick?.id&&!dynamic.aerial.grab.id&&Math.abs(dynamic.aerial.spin)<.6,trick:trickTurn(dynamic.aerial.trick),grab:dynamic.aerial.grab.id&&dynamic.aerial.grab.weight>.01?{id:dynamic.aerial.grab.id,held:dynamic.aerial.grab.heldTime}:undefined}:undefined});
+   // Dev: hold one clip's pose at a time (V4Animation.sample) to inspect it on the real rider, board and wave.
+   if(clipInspect)v4.sample(clipInspect.name,clipInspect.time,stanceSign);
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
    const captureDriven=capturedClips.has(v4.clipName);
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','BottomTurnHeel','TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
@@ -341,9 +352,12 @@ export function createSurferLab(nativeModelUrl?:string){
    const dropRail=lateDrop>(bodyInput.grab??0);
    railGrab?.update(handOnRail,dropRail||grabRail>=0?1:-1,stanceSign,v4.clipName,v4.boardTilt,Math.max(grabRail===1?pigdogWeight:0,lateDrop),dropRail);
    footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
-   airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
+   // (A grab or trick playing its own body clip, ?motion=ksps, skips the procedural grab and trick poses; the clip
+   // tips the board itself, below.)
+   const airClipDriven=(v4.clipName.startsWith('AirTrick_')||v4.clipName.startsWith('AirGrab_'))&&capturedClips.has(v4.clipName);
+   airGrab?.update(airClipDriven?null:dynamic?.aerial.grab.id??null,airClipDriven?0:dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
-   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
+   airTrickPose?.update(dynamic?.aerial.phase==='flight'&&!airClipDriven?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
    if(dynamic&&flairLive)flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
    windupPose?.update(dynamic?airWindupPoseAmount(dynamic.aerial.windup,dynamic.aerial.phase,dynamic.aerial.flightTime):0,stanceSign);
    const tailLoading=!!dynamic&&dynamic.aerial.phase==='grounded'&&!tailFlairActive(dynamic.tailFlair)&&dynamic.grab<.01&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
@@ -492,6 +506,9 @@ export function createSurferLab(nativeModelUrl?:string){
   set waterSurface(value:Parameters<typeof planingBoardContact>[5]){waterSurface=value;},
   /** Dev: hull gaps to the water (m) at the tail, centre and nose while the reo frame owns the board. */
   get reoBoard(){return reoBoard;},
+  /** Dev: hold the rider in one clip's pose (`name` at `time` s), or back to live riding (no name). Returns the
+   * loaded clip names, and which of them came from a ?motion= set. */
+  inspectClip(name?:string,time=0){clipInspect=name?{name,time}:undefined;return {clips:v4Clips?.map(c=>c.name)??[],captured:[...capturedClips]};},
   get clipName(){return v4?.clipName;},
   sprayMaterials:[carveSpray.material,wake.sprayMaterial,aerialSplash.mesh.material,lipPierceEffect.sprayMaterial],
   /** The lip moves' spray cloud: big puffs, faded well before they meet the water. */
@@ -787,6 +804,8 @@ export function createSurferLab(nativeModelUrl?:string){
     // The grab tips the rendered board into the hand. The flight orientation,
     // trajectory and landing solver continue to own the untweaked carrier.
     if(visual==='authored'&&air.phase==='flight'&&airGrab)boardGroup.quaternion.multiply(airGrab.boardTweak);
+    // A grab or trick clip's own board tweak (its root track, heading removed: v4.boardTilt).
+    if(visual==='authored'&&air.phase==='flight'&&v4&&(v4.clipName.startsWith('AirTrick_')||v4.clipName.startsWith('AirGrab_'))&&capturedClips.has(v4.clipName))boardGroup.quaternion.multiply(v4.boardTilt);
     if(visual==='authored'&&air.phase==='flight'&&airTrickPose){
      boardGroup.quaternion.multiply(airTrickPose.assemblyTweak);
      boardVisual.root.position.copy(airTrickPose.boardOffset);boardVisual.root.quaternion.copy(airTrickPose.boardRotation);
