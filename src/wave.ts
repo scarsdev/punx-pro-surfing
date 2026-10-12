@@ -12,7 +12,7 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
-import {barrelCurveEnabled,barrelCurveFor,barrelCurveOuterCrown,barrelCurvePoint} from './barrel-curve';
+import {barrelCurveEnabled,barrelCurveFor,barrelCurvePoint,barrelCurveShare} from './barrel-curve';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
@@ -488,12 +488,10 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    p[0]=cr.arcRadius*Math.sin(angle)+cr.th*.45*cr.curl*fraction;
    p[1]=h+cr.th-cr.arcDepth*(1-Math.cos(angle))-cr.th*cr.curl*t;
   }
-  // The barrel as one continuous curve (barrel-curve.ts): the face, roof, lip and the start of the back follow the curl.
-  const bc=c.barrelCurve;
-  if(bc&&u>=1/7&&i<=5){
-   const q:P=i===5?bezier(barrelCurveOuterCrown(bc),[bc.cz-Math.max(5,cr.reach*1.3),bc.h+bc.th],[-Math.max(6,cr.reach*1.6),0],[-15,0],v-i):barrelCurvePoint(bc,u);
-   p=[mix(p[0],q[0],bc.weight),mix(p[1],q[1],bc.weight)];
-  }
+  // The barrel as one continuous curve (barrel-curve.ts): the face's sweep up into the roof follows the curl, blended
+  // with STAB's own shape; the tip, the lip's outer side, the crest and the back stay STAB's.
+  const bc=c.barrelCurve,share=bc?barrelCurveShare(bc.weight,u):0;
+  if(share>0){const q=barrelCurvePoint(bc!,u);p=[mix(p[0],q[0],share),mix(p[1],q[1],share)];}
   // The shape control blends the entire almond cross-section into the
   // secret-wave oval. Face, apron, roof, curtain and back move together;
   // the normal wave's crown stays on its existing crest line.
