@@ -2,7 +2,7 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
 import {cutbackEligible} from './surf-cutback';
 import {floaterEligible} from './surf-floater';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
@@ -342,13 +342,17 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  //   snap's hit, then straight back down the face (surf-frontside-snap.ts). The
  //   board's path is the wave's, so backside it is the same move, mirrored by
  //   the rider's stance.
+ // - The rebound out of a roundhouse: pointing back at the curl, a backside
+ //   rider faces the lip, so Triangle and Square are the frontside snap and
+ //   re-entry, reflected along the line (backsideRebound, surf-tail-flair.ts).
  // - Triangle held climbing at a section down the line about to throw (line-sections.ts): a floater, locking
  //   onto its lip like a grind, along it while held and down with its lip (surf-floater.ts).
  if(RIDE_PACE.snap&&m.triangle&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&floaterEligible(m,time,s)&&startFloaterMove(m))return;
  const lipApproach=RIDE_PACE.snap&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
  const reentryU=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004);
  if(lipApproach&&m.triangle){
-  if(m.backside?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
+  // Out of a roundhouse, pointing back at the curl, a backside rider's hit is frontside (backsideRebound).
+  if(m.backside&&!backsideRebound(m)?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
  }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
  // A Circle press out on the face going along the line: a cutback round to
  // pointing back at the curl (surf-cutback.ts).

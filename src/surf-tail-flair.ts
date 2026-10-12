@@ -196,14 +196,22 @@ export function startBacksideReo(m:DynamicRide){
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
+/** The rebound out of a roundhouse cutback: a backside rider carved round and
+ * climbing back into the lip pointing at the curl (past vertical, as far as
+ * the carving 360's) faces the wave. Their hit off it is frontside, heels and
+ * chest to the lip, turning the other way round from a backside hit, never a
+ * backside re-entry or fin blast (the player, Oct 2026: the figure 8). */
+export const backsideRebound=(m:Pick<DynamicRide,'backside'|'heading'>)=>!!m.backside&&Math.cos(m.heading)<-Math.sin(CARVE_360_PAST);
 /** Frontside at the lip, arriving near vertical: with Triangle the snap to
  * tail release, else (steering into the top turn) the frontside re-entry
- * (surf-frontside-snap.ts). */
+ * (surf-frontside-snap.ts). A backside rider's rebound (backsideRebound) gets
+ * the same frontside move, reflected along the line. */
 export function startFrontsideSnapRelease(m:DynamicRide,release=true){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ const rebound=backsideRebound(m);
  // (The re-entry runs backside too, mirrored by the stance: remember which, for its name.)
- if(!startSnapRelease(m,createTailFlair(),release))return false;
- m.tailFlair.backside=!!m.backside;return true;
+ if(!startSnapRelease(m,createTailFlair(),release,rebound))return false;
+ m.tailFlair.backside=!!m.backside&&!rebound;return true;
 }
 /** Cutback: out on the face going along the line, a carve round to pointing
  * back at the curl (surf-cutback.ts). */
