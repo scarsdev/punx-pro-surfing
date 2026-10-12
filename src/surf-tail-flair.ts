@@ -53,6 +53,10 @@ export interface TailFlairState {
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
+ /** Backside re-entry (Square) and cutback (Circle): seconds the move's button
+  * stayed held from the start, until it was first let go (letGo). Held longer,
+  * the move goes further round. */
+ held?:number;letGo?:boolean;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,

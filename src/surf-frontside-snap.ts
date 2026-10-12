@@ -1,6 +1,6 @@
 import {faceContact} from './surf-contact';
 import {resetLipCarve} from './surf-lip-carve';
-import {reoLipU,reoVerticality} from './surf-backside-reo';
+import {REO,reoLipU,reoVerticality} from './surf-backside-reo';
 import type {WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 import type {TailFlairState} from './surf-tail-flair';
@@ -64,7 +64,15 @@ export const SNAP_RELEASE={
   * face (this far toward the line, rad) in `drop` s, the spin dying as it goes
   * (no more rotation once off the lip: the backside reo's rule), falling hard
   * (m/s), then `regrab` s driving off down the face, ready for the next move. */
- reo:{drop:.3,exitLine:.3,regrab:.25,fallSpeed:8},
+ reo:{drop:.3,exitLine:.3,regrab:.25,fallSpeed:8,
+  /** Backside, how long Square stays held from the hit takes the drop on
+   * round, as the push does the backside fin blast's (the player, Oct 2026):
+   * a tap (up to `tap` s) comes down angled down the line, held `full` s it
+   * goes on through straight down to as far round as the fin blast's push
+   * (REO.extraMax past 6 o'clock), the nose back at the curl. It costs speed:
+   * riding out at keep[0] (a tap) down to keep[1] (held) of the approach
+   * speed, never under minExit m/s. */
+  hold:{tap:.12,full:.55,keep:[.85,.6] as const,minExit:6.5}},
  /** Speeds (m/s): along the line hung at the crest; falling from the crest
   * (the clip: ~6, a fifth of the face in .13 s); at least exitSpeed riding out. */
  hangSpeed:.3,fallSpeed:6,exitSpeed:11,
@@ -116,6 +124,12 @@ const dropTimeOf=(f:TailFlairState)=>f.release===false?SNAP_RELEASE.reo.drop:dro
 /** The drive off's length for this move. */
 const regrabOf=(f:TailFlairState)=>f.release===false?SNAP_RELEASE.reo.regrab:SNAP_RELEASE.regrab;
 
+/** Backside, 0-1 how far round the Square re-entry has been held (0 a tap). */
+const reentryHoldShare=(f:TailFlairState)=>{const H=SNAP_RELEASE.reo.hold;return clamp(((f.held??0)-H.tap)/(H.full-H.tap),0,1);};
+/** Where the held backside re-entry comes down: from angled down the line round to the nose back at the curl. */
+const reentryHoldExit=(f:TailFlairState)=>-Math.PI/2+SNAP_RELEASE.reo.exitLine-(SNAP_RELEASE.reo.exitLine+REO.extraMax)*reentryHoldShare(f);
+/** The speed the held backside re-entry rides out at: less the further round it came. */
+const reentryHoldSpeed=(f:TailFlairState)=>{const H=SNAP_RELEASE.reo.hold;return Math.max(H.minExit,(f.startSpeed??0)*(H.keep[0]+(H.keep[1]-H.keep[0])*reentryHoldShare(f)));};
 /** The re-entry's exit heading in the move's own frame: angled down the line,
  * ready to link. Reflected (the rebound) that is past straight down, so it too
  * comes down aimed down the line: the figure 8 closed. */
@@ -244,6 +258,9 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  const flip=f.yawDir===1,before=m.heading,down=-Math.PI/2,S=SNAP_RELEASE;
  if(flip)m.heading=angle(Math.PI-m.heading);
  const push=smooth(((flip?rail:-rail)-.3)/.4);
+ // Backside, Square held from the hit (until first let go) takes the re-entry's drop further round.
+ const hold=f.release===false&&!!f.backside&&!flip;
+ if(hold&&!f.letGo&&(f.phase==='pivot'||f.phase==='slide')){if(m.square)f.held=(f.held??0)+dt;else f.letGo=true;}
  // Push held through the snap takes the tail all the way round (set once the tail lets go).
  if(f.phase==='pivot')f.pushMax=Math.max(f.pushMax??0,push);
  const hangRate=S.hangTurn/S.hang,sweep=f.sweep??Math.PI/2;
@@ -279,9 +296,9 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   // The frontside re-entry: no tail release. Off the crest the board comes
   // round only to straight down the face, the spin dying as it goes, and he
   // drops hard back down it.
-  const R=S.reo,p=clamp(f.slideTime/R.drop,0,1),end=reentryExit(flip),span=end+S.hangTurn;
+  const R=S.reo,p=clamp(f.slideTime/R.drop,0,1),end=hold?reentryHoldExit(f):reentryExit(flip),span=end+S.hangTurn;
   const raw=-S.hangTurn+span*hermite(p,clamp(hangRate*R.drop/Math.abs(span),0,3),0);
-  m.heading=angle(raw);f.extra=0;
+  m.heading=angle(raw);f.extra=hold?Math.max(0,down-raw):0;
   m.u=hungU+(dropU-hungU)*Math.pow(p,1.3);
   const v=1+(R.fallSpeed-1)*smooth(p);along=v*Math.cos(raw);across=v*Math.sin(raw);
   f.weight=1;
@@ -308,7 +325,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   const r=clamp(f.time/regrabOf(f),0,1);
   m.heading=angle(f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);
-  const v=f.entrySpeed+(Math.max(S.exitSpeed,(f.startSpeed??0)*.85)-f.entrySpeed)*Math.pow(r,1.1);
+  const v=f.entrySpeed+((hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85))-f.entrySpeed)*Math.pow(r,1.1);
   along=v*Math.cos(m.heading)+(f.release===false?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(m.heading);
   f.weight=f.returnWeight*(1-smooth(r/.5));
   if(r>=1){f.phase='landed';f.weight=0;m.heading=angle(f.exitHeading);}
