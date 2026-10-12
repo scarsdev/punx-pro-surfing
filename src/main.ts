@@ -66,7 +66,7 @@ import {createWaterProbe} from './water-probe';
 import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
-import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
+import {createLineupWaves,lineupCrestsAhead,LINEUP_GHOST} from './lineup-waves';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createImpactWall} from './impact-wall';
@@ -830,7 +830,7 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 /** The wave under the rider: the secret wave, a fork's inside branch, or the break's wave. */
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
-const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
+const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);let lineupAhead=1,lineupAheadAt=0;waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material,impactWall.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
@@ -1759,6 +1759,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument). */
  seeThrough(mode?:'screen'|'three',backFaces?:boolean){seeThroughOverride=mode??null;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
  graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio(),seeThrough:seeMode,copies:seeThroughCopy.copies};},
+ /** Review: the section warning's turn (section-cue.ts): how far (0-1), toward what, at wave x. */
+ sectionCue(){return {weight:+sectionCue.weight.toFixed(3),kind:sectionCue.kind,x:+sectionCue.x.toFixed(1)};},
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
@@ -3076,7 +3078,11 @@ function updateWave(updateRider=true,cullOffscreen=false){
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
   clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;
-  lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld});
+  // The beach cameras see the rider through the set's waves rolling in between them (LINEUP_GHOST).
+  const beachView=cameraControl.value==='beach-follow'||cameraControl.value==='beach-filmer';
+  const lineupNow=performance.now(),lineupDt=Math.min(.1,Math.max(0,(lineupNow-lineupAheadAt)/1000));lineupAheadAt=lineupNow;
+  lineupAhead+=((beachView?LINEUP_GHOST.opacity:1)-lineupAhead)*(1-Math.exp(-lineupDt/LINEUP_GHOST.ease));
+  lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld,ahead:lineupAhead});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();
  const stride=surfaceStyle.value>=2?2:1;

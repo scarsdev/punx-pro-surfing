@@ -7,6 +7,7 @@ const UP=new Vector3(0,1,0);
 export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
  {value:'follow-medium',label:'Medium follow behind'},
+ {value:'line-follow',label:'Down the line · see sections coming'},
  {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
  {value:'beach-filmer',label:'Beach filmer · zoom lens'},
@@ -33,6 +34,13 @@ export const SHORE_DRONE={eye:2,clearance:1.2,clearanceHeights:.15,maxLiftHeight
  /** Down the line from the rider (m): side-on from the unbroken side, as behind the rider its own wave's
   * whitewater rolls in between. */
  ahead:6};
+/** Down the line (user, Oct 2026: "somewhere between medium from behind + drone follow from above but aimed more down
+ * the line so user can really see closeout sections better"): this far behind the rider up the line (m, plus
+ * wave heights), up (m, plus wave heights) and out in front of the face (m); aimed `ahead` m (plus wave heights) down
+ * the line from the rider at `aimUp` of their height off the water, through a `lens`-degree lens: the rider sits low
+ * in the near third of the frame and the wall running away down the line, with whatever is breaking on it, fills
+ * the rest. */
+export const LINE_VIEW={behind:13,behindHeights:1.2,up:8,upHeights:.6,out:6,ahead:16,aheadHeights:2.2,aimUp:.6,lens:56};
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
@@ -110,15 +118,42 @@ export class GameCameraRig {
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
- private mark=new Vector3();
+ private mark=new Vector3();private across=new Vector3();private upward=new Vector3();
  reset(){this.initialized=false;}
  /** A section coming (section-cue.ts): a follow camera swings round behind the rider, so what is breaking down
   * the line comes into view; returns how far (0-1), for the aim to lead toward it too. (A closeout standing up
   * behind the rider is left to the automatic camera: a follow camera would have to turn right round.) */
  private sectionTurn(input:GameCameraInput,h:number){
-  const w=input.sectionAt&&input.sectionAt.x>input.rider.x?Math.max(0,Math.min(1,input.sectionCue??0)):0;
+  const w=this.sectionWeight(input);
   if(w>0)this.offset.applyAxisAngle(UP,-h*SECTION_CUE.swing*w);
   return w;
+ }
+ /** How far to turn to a section coming down the line ahead of the rider (0-1); none behind them. */
+ private sectionWeight(input:GameCameraInput){return input.sectionAt&&input.sectionAt.x>input.rider.x?clamp(input.sectionCue??0,0,1):0;}
+ /** A section coming (section-cue.ts), for the chase cameras: aim between the rider and it, then open the lens (to
+  * SECTION_CUE.chaseLens at most) and past that back off, until both sit inside SECTION_CUE.chaseFrame of the frame,
+  * so the player sees it coming all the way in. Returns the lens. */
+ private frameSection(input:GameCameraInput,h:number,lens:number,w:number){
+  if(w<=0)return lens;
+  const c=SECTION_CUE,R=this.point.set(input.rider.x*h,input.rider.y+.9,input.rider.z),S=this.mark.set(input.sectionAt!.x*h,input.sectionAt!.y,input.sectionAt!.z);
+  this.desiredTarget.lerp(this.step.copy(R).lerp(S,c.chaseAim),w);
+  // The lens each needs: across (by the aspect) and up, in the camera's own axes.
+  const aspect=Math.max(.45,input.aspect),P=this.desiredPosition;
+  const need=()=>{
+   const f=this.delta.subVectors(this.desiredTarget,P).normalize(),right=this.across.crossVectors(f,UP).normalize(),up=this.upward.crossVectors(right,f);
+   let t=0;
+   for(const q of [R,S]){const v=this.step.subVectors(q,P),z=Math.max(.5,v.dot(f));t=Math.max(t,Math.abs(v.dot(up))/z,Math.abs(v.dot(right))/(z*aspect));}
+   return t/c.chaseFrame;
+  };
+  let t=need();
+  const most=Math.tan(c.chaseLens*Math.PI/360);
+  if(t>most){
+   // Wider than the lens goes: back off along the view until both fit.
+   const away=this.delta.subVectors(P,this.desiredTarget),k=Math.min(2.2,1+(t/most-1)*w);
+   P.copy(this.desiredTarget).addScaledVector(away,k);t=need();
+  }
+  const needed=2*Math.atan(Math.min(t,most))*180/Math.PI;
+  return Math.max(lens,lens+(needed-lens)*w);
  }
  /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
   * of the barrel): it backs off down the line and a little out to sea (a quarter as far again), the
@@ -291,7 +326,6 @@ export class GameCameraRig {
    const section=this.sectionTurn(input,h);
    this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
    this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
-   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
    lens=KELLY_FOV;
    if(open>0){
     // Lens wide enough that rider and apex both sit inside the frame.
@@ -304,6 +338,7 @@ export class GameCameraRig {
     const need=2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.8)*180/Math.PI;
     lens=Math.min(KELLY_FOV_MAX,Math.max(lens,lens+(need-lens)*open));
    }
+   lens=this.frameSection(input,h,lens,section);
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
@@ -323,22 +358,28 @@ export class GameCameraRig {
    const shore=Math.sign(this.offset.z)||1,halfWidth=distance*Math.tan(lens*Math.PI/360)*Math.max(.45,input.aspect);
    this.desiredTarget.addScaledVector(this.offset,shore*SHOULDER_JETSKI.shoreward*halfWidth);
   }else{
+   const lineView=preset==='line-follow';
    if(preset==='follow-close'||kelly)this.offset.set(-6.8*h,2.7,5.5);
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);
+   else if(lineView)this.offset.set(-(LINE_VIEW.behind+LINE_VIEW.behindHeights*height)*h,LINE_VIEW.up+LINE_VIEW.upHeights*height,LINE_VIEW.out);
    else if(preset==='drone-close')this.offset.set(-5*h,10+height*.35,7);
    else this.offset.set(-9*h,23+height*.7,13);
    // In a loaded turn the follow lens pulls in closer and lower so the whole
    // arc and its spray curtain fill the frame (Kelly Slater's Pro Surfer).
    const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
-   const section=follow&&!airborne&&tube===0?this.sectionTurn(input,h):0;
+   const section=!airborne&&tube===0?follow?this.sectionTurn(input,h):this.sectionWeight(input):0;
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
-   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
-   if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
+   if(lineView){
+    // Looking along the wave, down the line from the rider (LINE_VIEW).
+    this.desiredTarget.set((rider.x+LINE_VIEW.ahead+LINE_VIEW.aheadHeights*height)*h,rider.y*LINE_VIEW.aimUp+.4,rider.z);
+    lens=LINE_VIEW.lens;
+   }
+   if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+(lineView?3:7));
    // Through the bottom turn the lens swings up to eye the lip it is about to
    // hit (the camera stays put; only its aim moves), then returns to the
    // rider as the carve comes back down the face.
@@ -349,6 +390,7 @@ export class GameCameraRig {
     // bottom of the frame; keep the aim mostly on the rider then.
     this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus*(1-.7*clamp(input.carveFocus??0,0,1)));
    }
+   lens=this.frameSection(input,h,lens,section);
   }
   // A sphere around the rendered carrier keeps board spins and inverted poses
   // framed at narrow aspect ratios without orbiting with each trick rotation.

@@ -12,7 +12,7 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,11); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer (Oct 2026)
+ assert.equal(GAME_CAMERA_PRESETS.length,12); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line (Oct 2026)
  assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
@@ -20,7 +20,16 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,10);
+ assert.equal(positions.size,11);
+});
+test('Down the line sits between the medium follow and the drone, behind the rider, aimed on down the line',()=>{
+ // (The user, Oct 2026: "somewhere between medium from behind + drone follow from above but aimed more down the line".)
+ const i=input();const r=(v:'follow-medium'|'line-follow'|'drone-follow')=>{const c=new GameCameraRig();c.update(v,i,0);return c;};
+ const medium=r('follow-medium'),line=r('line-follow'),drone=r('drone-follow');
+ assert.ok(line.position.y>medium.position.y&&line.position.y<drone.position.y,'between them in height');
+ assert.ok(line.position.x<i.rider.x,'behind the rider, up the line');
+ assert.ok(line.target.x>i.rider.x+10,'aimed well down the line');
+ assert.ok(line.target.x-i.rider.x>medium.target.x-i.rider.x+8,'further down the line than the medium follow looks');
 });
 test('follow views stay behind, drones stay overhead, jetski looks back from the shoulder',()=>{
  const i=input();const poses=Object.fromEntries(GAME_CAMERA_PRESETS.map(({value})=>{const r=new GameCameraRig();r.update(value,i,0);return [value,r];}));
