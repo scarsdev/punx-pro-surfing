@@ -40,6 +40,10 @@ export const SECTION_CUE={
   * the way from the rider to it and fit both inside this share of the frame, opening the lens up to `chaseLens`
   * degrees, then backing off. */
  swing:.75,chaseAim:.45,chaseFrame:.82,chaseLens:68,
+ /** The drones favour the rider (user, Oct 2026: "make the drone favour the rider more ... get closer in to the
+  * surfer": backing off to fit the section left them tiny): they aim only this share of the way to it, open the lens
+  * to `lens` at most and never back off, and lean in this share closer. */
+ drone:{aim:.16,lens:60,closer:.3},
  /** Beach cameras: they aim this share of the way to the section and open the lens to fit it and the rider
   * inside this share of the frame. */
  pan:.5,frame:.8,

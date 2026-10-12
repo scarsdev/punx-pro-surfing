@@ -132,11 +132,12 @@ export class GameCameraRig {
  private sectionWeight(input:GameCameraInput){return input.sectionAt&&input.sectionAt.x>input.rider.x?clamp(input.sectionCue??0,0,1):0;}
  /** A section coming (section-cue.ts), for the chase cameras: aim between the rider and it, then open the lens (to
   * SECTION_CUE.chaseLens at most) and past that back off, until both sit inside SECTION_CUE.chaseFrame of the frame,
-  * so the player sees it coming all the way in. Returns the lens. */
- private frameSection(input:GameCameraInput,h:number,lens:number,w:number){
+  * so the player sees it coming all the way in. A drone favours the rider (SECTION_CUE.drone): it leans only a
+  * little toward it, opens the lens less and never backs off. Returns the lens. */
+ private frameSection(input:GameCameraInput,h:number,lens:number,w:number,drone=false){
   if(w<=0)return lens;
   const c=SECTION_CUE,R=this.point.set(input.rider.x*h,input.rider.y+.9,input.rider.z),S=this.mark.set(input.sectionAt!.x*h,input.sectionAt!.y,input.sectionAt!.z);
-  this.desiredTarget.lerp(this.step.copy(R).lerp(S,c.chaseAim),w);
+  this.desiredTarget.lerp(this.step.copy(R).lerp(S,drone?c.drone.aim:c.chaseAim),w);
   // The lens each needs: across (by the aspect) and up, in the camera's own axes.
   const aspect=Math.max(.45,input.aspect),P=this.desiredPosition;
   const need=()=>{
@@ -146,8 +147,8 @@ export class GameCameraRig {
    return t/c.chaseFrame;
   };
   let t=need();
-  const most=Math.tan(c.chaseLens*Math.PI/360);
-  if(t>most){
+  const most=Math.tan((drone?c.drone.lens:c.chaseLens)*Math.PI/360);
+  if(t>most&&!drone){
    // Wider than the lens goes: back off along the view until both fit.
    const away=this.delta.subVectors(P,this.desiredTarget),k=Math.min(2.2,1+(t/most-1)*w);
    P.copy(this.desiredTarget).addScaledVector(away,k);t=need();
@@ -369,6 +370,9 @@ export class GameCameraRig {
    const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
    const section=!airborne&&tube===0?follow?this.sectionTurn(input,h):this.sectionWeight(input):0;
+   const drone=preset==='drone-follow'||preset==='drone-close';
+   // (A drone leans in on the rider as a section comes: SECTION_CUE.drone.)
+   if(drone&&section>0)this.offset.multiplyScalar(1-SECTION_CUE.drone.closer*section);
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
@@ -390,7 +394,7 @@ export class GameCameraRig {
     // bottom of the frame; keep the aim mostly on the rider then.
     this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus*(1-.7*clamp(input.carveFocus??0,0,1)));
    }
-   lens=this.frameSection(input,h,lens,section);
+   lens=this.frameSection(input,h,lens,section,drone);
   }
   // A sphere around the rendered carrier keeps board spins and inverted poses
   // framed at narrow aspect ratios without orbiting with each trick rotation.

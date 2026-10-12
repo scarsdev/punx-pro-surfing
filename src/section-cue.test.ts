@@ -104,10 +104,24 @@ test('the follow cameras swing round behind the rider toward the section too',()
 });
 
 test('every chase camera keeps the rider and the section ahead in frame together as it comes',()=>{
- // Follows, Kelly, the drones and Down the line: the drones ignored it before, the follows only nudged their aim.
- for(const preset of ['follow-close','follow-medium','kelly-follow','line-follow','drone-follow','drone-close'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
+ // Follows, Kelly and Down the line: the follows only nudged their aim before.
+ for(const preset of ['follow-close','follow-medium','kelly-follow','line-follow'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
   const b=gameInput(surfInput(1,h,ahead)),cued=new GameCameraRig();cued.update(preset,b,0);
   for(const p of [b.rider,b.sectionAt!])assert.ok(framed(project(cued.position,cued.target,cued.fov,b.aspect,p,h)),`${preset} ${ahead} m: rider and section in frame (${h})`);
+ }
+});
+
+test('the drones favour the rider as a section comes: they lean toward it, in closer, never backing off',()=>{
+ // (The user, Oct 2026: "make the drone favour the rider more ... get closer in to the surfer".)
+ for(const preset of ['drone-follow','drone-close'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
+  const plain=new GameCameraRig(),cued=new GameCameraRig(),b=gameInput(surfInput(1,h,ahead));
+  plain.update(preset,gameInput(surfInput(0,h,ahead)),0);cued.update(preset,b,0);
+  assert.ok(framed(project(cued.position,cued.target,cued.fov,b.aspect,b.rider,h)),`${preset}: the rider in frame (${h})`);
+  assert.ok(cued.target.x*h>plain.target.x*h+1,`${preset}: it looks toward the section (${h})`);
+  // (Never backed off; the high drone leans in, the close one is already down at its floor over the crest.)
+  assert.ok(cued.position.distanceTo(b.rider)<=plain.position.distanceTo(b.rider)+1e-6,`${preset}: not backed off (${h})`);
+  if(preset==='drone-follow')assert.ok(cued.position.distanceTo(b.rider)<plain.position.distanceTo(b.rider)-2,`in closer (${h})`);
+  assert.ok(cued.fov<=SECTION_CUE.drone.lens+1e-9,`${preset}: the lens opens a little at most`);
  }
 });
 
