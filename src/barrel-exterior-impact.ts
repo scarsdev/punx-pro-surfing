@@ -50,7 +50,10 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  // The entire silhouette stays behind the landed lip.
  const forward=s.secret?5:5*scale;
  // Lobes of one strike spread unevenly along the wave, not stacked on its centre.
- const x=Math.min(p.x+forward+(pocket-p.pocket)*.92+(r-.5)*(rolling?5:2.6)*scale,strike-radius-.65*scale);
+ // (A performance wave keeps no tube open behind its lip: its lobes stop short of the landing unevenly, each its own
+ // way back, so the strike's front is ragged rather than one ruler-straight edge across the face.)
+ const holdBack=plume<1?radius*(.3+.6*random(p.seed+lobe*13+5))+1.4*scale*(random(p.seed+lobe*7+3)-.5):radius;
+ const x=Math.min(p.x+forward+(pocket-p.pocket)*.92+(r-.5)*(rolling?5:2.6)*scale,strike-holdBack-.65*scale);
  // Shoreward ejection and gravity act on the same birth event. Keep the
  // underside seated in the wash, instead of floating detached clouds above it.
  const lift=Math.max(0,(rolling?1.3:2.8)*power*tall*age-2.1*age*age)*scale;
@@ -59,7 +62,9 @@ export function exteriorImpactParticle(index:number,time:number,s:WaveSettings,b
  const z=p.z+s.waveSpeed/3.6*age+.5*scale+shore*age/(1+age*.42)*scale;
  const landed=p.landed*smooth(.01,.08,impactAge(x+radius,time,s));
  const envelope=smooth(0,.045,a)*(1-smooth(.48,.99,a));
- const alpha=landed*envelope*(fringe?.24:rolling?.87:.96)*taper;
+ // (Its lobes thin out toward that front instead of ending on a hard line.)
+ const front=plume<1?.35+.65*smooth(0,radius*.9,strike-holdBack*.3-x):1;
+ const alpha=landed*envelope*(fringe?.24:rolling?.87:.96)*taper*front;
  return {x,y,z,width,height,alpha,age,seed:p.seed+lobe*11,variant:lobe===0||lobe===2?4:Math.floor(random(p.seed+lobe*89+3)*4),
   angle:(r-.5)*.34+Math.sin(age*1.3+q*6)*.06,drift:windDrift(age,fringe?.28:.04),burst};
 }
