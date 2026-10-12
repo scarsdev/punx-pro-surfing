@@ -3,29 +3,33 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
 import {impactAge,peelPosition,ridingDefaults,sampleTravellingWave,sectionAhead,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
-import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
+import {faceContact} from './surf-contact';
+import {tailFlairActive} from './surf-tail-flair';
 import {setRidePace} from './ride-pace';
 import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipReach} from './surf-floater';
 import {QUIVER} from './surf-quiver';
 import {SURFERS} from './surf-roster';
-import type {LineSection} from './line-sections';
+import type {LineSection,LineSectionKind} from './line-sections';
 
 const ride=(id:BreakId):WaveSettings=>({...ridingDefaults,height:4,profile:createBreakProfile(id,1)});
 const dt=1/60;
-/** The first waves (from 1 up) with a fast section. */
-function sectionWaves(s:WaveSettings,n:number){
+/** The first waves (from 1 up) with a fast section (or a backdoor). */
+function sectionWaves(s:WaveSettings,n:number,kind:LineSectionKind='section'){
  const out:{v:number;o:LineSection}[]=[];
- for(let v=1;v<600&&out.length<n;v++){setBreakVariant(s.profile!,v);const o=waveLineSections(s).find(q=>q.kind==='section');if(o)out.push({v,o});}
+ for(let v=1;v<600&&out.length<n;v++){setBreakVariant(s.profile!,v);const o=waveLineSections(s).find(q=>q.kind===kind);if(o)out.push({v,o});}
  return out;
 }
+// (Toward the beach as surf-floater.ts measures it: to the flat water in front, not the foot of a hollow face.)
 const across=(x:number,u:number,t:number,s:WaveSettings)=>{
- const c=sampleTravellingWave(x,2/7,t,s),f=sampleTravellingWave(x,FLOATER.exitU,t,s),p=sampleTravellingWave(x,u,t,s),L=Math.hypot(f[0]-c[0],f[2]-c[2]);
+ const c=sampleTravellingWave(x,2/7,t,s),f=sampleTravellingWave(x,0,t,s),p=sampleTravellingWave(x,u,t,s),L=Math.hypot(f[0]-c[0],f[2]-c[2]);
  return ((p[0]-c[0])*(f[0]-c[0])+(p[2]-c[2])*(f[2]-c[2]))/L;
 };
 type Try={skill?:number;drive?:number;hold?:number;button?:'triangle'|'square'};
 /** A rider driving down the line low on the face, `gap` m ahead of the curl at peel time `start`, climbing at the
- * section once it is near with the button held; on the lip, Triangle held `hold` s and drive held. */
-function attempt(s:WaveSettings,o:LineSection,start:number,gap:number,v0:number,{skill=0,drive=0,hold=0,button='triangle'}:Try={}){
+ * section once it is near with the button held; on the lip, Triangle held `hold` s and drive held. `watch` sees
+ * each frame after it is stepped (with the ride's speed before it). */
+function attempt(s:WaveSettings,o:LineSection,start:number,gap:number,v0:number,{skill=0,drive=0,hold=0,button='triangle'}:Try={},watch?:(m:DynamicRide,time:number,speed:number)=>void){
  const game=start+40/(s.waveSpeed/3.6)+29/s.speed,m=startDynamicRide(game,s);
  Object.assign(m,{x:peelPosition(start,s)+gap,u:.2,heading:0,course:0,velocityAlong:v0,velocityAcross:0,speed:v0,floaterSkill:skill});
  const r={started:false,reason:'',landed:false,roof:0,top:0,path:[] as {phase:string;sweep:number;ground:number[];crest:number;weight:number;clip:number}[],
@@ -34,8 +38,9 @@ function attempt(s:WaveSettings,o:LineSection,start:number,gap:number,v0:number,
   const time=game+m.age,near=!!sectionAhead(m.x,waveLifecycle(time,s).peelTime,s,FLOATER.ahead,FLOATER.soon),f=m.tailFlair,on=f.mode==='floater'&&f.phase!=='idle';
   m.triangle=button==='triangle'&&(on?f.phase==='pivot'||(f.phase==='slide'&&f.slideTime<hold):near);
   m.square=button==='square'&&near;
-  const sweep=f.sweep??0,x0=m.x;
+  const sweep=f.sweep??0,x0=m.x,speed=m.speed;
   stepDynamicRide(m,Math.max(-1,Math.min(1,near||on?(.6-m.heading)*3:(.2-m.u)*30-m.heading*1.5)),dt,time,s,0,-1,1,0,0,undefined,{stall:0,drive:on?drive:1,armDrag:0});
+  watch?.(m,game+m.age,speed);
   if(f.mode!=='floater'||f.phase==='idle')continue;
   r.started=true;const t=game+m.age;
   if(f.phase==='landed'){r.landed=true;r.after.push({u:m.u,heading:m.heading,speed:m.speed});continue;}
@@ -133,6 +138,60 @@ test('the board rides on top of the lip, comes down all the way, and never jumps
    assert.ok(Math.abs(b.weight-a.weight)<.25,'eased in and out of the ride\'s own frame');
    assert.ok(b.clip>=a.clip-1e-9,'the clip runs forward');
   }
+ }
+});
+
+/** How far the board may move in a frame beyond the ride's speed (m), against the wave (its travel toward the beach
+ * carries the board with it): anywhere, the quickest moves (the 0.3 s climb onto a tall lip, the drop off the end of
+ * a section down the open face) running ~0.4 m a frame past the ride's speed; where the move hands over from one
+ * part to the next (onto the lip, off it, landing, back to the ride), only a little. The jumps were metres: the way
+ * down started at the crest line with the board on a roof 6 m behind it; on Beran's hollow faces the way to the
+ * beach flipped mid-fall and the ride was handed back on the flats. */
+const NO_JUMP={frame:.5,handover:.2};
+/** The board as drawn (surfer-lab.ts: the ride's own place on the face, eased into floaterFrame's), against the wave. */
+function drawn(m:DynamicRide,t:number,s:WaveSettings){
+ const p=faceContact(m.x,m.u,t,s).position,f=m.tailFlair,frame=tailFlairActive(f)&&f.mode==='floater'?floaterFrame(f,m.x,t,s):undefined;
+ if(frame)p.lerp(frame.position,frame.weight);
+ p.z-=waveLifecycle(t,s).z;
+ return p;
+}
+/** Every frame of the floaters on a break's first two waves with its line sections, approached early and late at
+ * two speeds, held to the most it can ride (skilled, pumping or not; unskilled), from the climb to half a second after
+ * the ride is handed back (a wipeout takes the board on from where it was drawn): how much further the board moved
+ * than the ride's speed carries it, between which parts of the move, and the longest ride along the lip. */
+function drawnSteps(id:BreakId,kind:LineSectionKind){
+ setRidePace('tight');
+ try{
+  const s=ride(id),steps:{excess:number;at:string;handover:boolean}[]=[];let longest=0;
+  for(const {v,o} of sectionWaves(s,2,kind)){
+   setBreakVariant(s.profile!,v);
+   for(const after of [0,.6])for(const gap of [4,7])for(const v0 of [8,12])for(const opts of [{skill:1,drive:1,hold:9},{skill:1,drive:0,hold:9},{skill:0,drive:1,hold:1.4}]){
+    let last:{p:ReturnType<typeof drawn>;part:string}|undefined,landed=0;
+    attempt(s,o,o.onset-1.5+after,gap,v0,opts,(m,t,speed)=>{
+     // (Triangle held near the lip can make a snap to tail release first: only the floater's frames count.)
+     const f=m.tailFlair,floater=f.mode==='floater'&&f.phase!=='idle',part=floater?`${f.phase}${f.sweep?'+':''}`:'ride';
+     if(m.reason||landed>30)return;
+     const p=drawn(m,t,s);
+     if(last&&floater)steps.push({excess:p.distanceTo(last.p)-Math.max(speed,m.speed)*dt,at:`${last.part} to ${part}`,handover:last.part!==part});
+     if(floater&&(f.phase==='slide'||f.phase==='reentry'&&!f.sweep))longest=Math.max(longest,f.slideTime);
+     if(floater&&f.phase==='landed')landed++;
+     last={p,part};
+    });
+   }
+  }
+  setBreakVariant(s.profile!,0);
+  return {steps,longest};
+ }finally{setRidePace('classic');}
+}
+
+test('the board never jumps: through floaters to the longest on J-Bay, Snapper and Beran, no frame moves it further than its speed carries it',()=>{
+ for(const [id,kind] of [['jbay','section'],['snapper','section'],['beran','backdoor']] as const){
+  const {steps,longest}=drawnSteps(id,kind);
+  assert.ok(steps.length>1000&&longest>=FLOATER.roofMax*2,`${id}: floaters ridden, to the longest (${longest.toFixed(2)} s)`);
+  const worst=(list:typeof steps)=>list.reduce((a,b)=>b.excess>a.excess?b:a);
+  const frame=worst(steps),handover=worst(steps.filter(q=>q.handover));
+  assert.ok(frame.excess<NO_JUMP.frame,`${id}: ${frame.excess.toFixed(2)} m past its speed in a frame (${frame.at})`);
+  assert.ok(handover.excess<NO_JUMP.handover,`${id}: ${handover.excess.toFixed(2)} m past its speed handing over (${handover.at})`);
  }
 });
 
