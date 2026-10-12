@@ -67,7 +67,7 @@ function fly(id:AirTrickId,breakId:BreakId|'basic',hz:number,gesture:'tap'|'hold
  const m=startDynamicRide(setup.time,s);Object.assign(m,setup);if(breakId==='basic')m.aerial.superAirReady=false;
  const scoring=createSurfScoring(),events:TrickScore[]=[];
  const pad:SurfPad={index:0,id:'auto flight',mapping:'standard',connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
- const reader=createSurfGamepad(),binding=airTrickBinding(id)!;
+ const reader=createSurfGamepad({kspsChords:true}),binding=airTrickBinding(id)!;
  let fired=false,gestureAge=0,landedAt:number|null=null,bankedAt:number|null=null,bankedPoints=0,peak=0;
  for(let frame=0;frame<hz*6&&!m.reason;frame++){
   const a=m.aerial,inAir=a.phase==='flight'||a.phase==='launch';
@@ -77,7 +77,9 @@ function fly(id:AirTrickId,breakId:BreakId|'basic',hz:number,gesture:'tap'|'hold
   const direction=gesture!=='button-first'||gestureAge>=.07;
   pad.axes=direction?[binding.x,binding.y,0,0]:[0,0,0,0];
   pad.buttons[0].pressed=breakId==='basic'?a.landings===0&&a.phase==='grounded':superAirDemoHeld(m);
-  pad.buttons[2].pressed=held&&binding.family==='square';pad.buttons[3].pressed=held&&binding.family==='triangle';
+  pad.buttons[2].pressed=held&&binding.family==='square';pad.buttons[3].pressed=held&&(binding.family==='triangle'||binding.family==='circle-triangle');
+  // (KSPS's airs: two-button chords, ○ + △ and ✕ + ○.)
+  pad.buttons[1].pressed=held&&(binding.family==='circle-triangle'||binding.family==='cross-circle');if(held&&binding.family==='cross-circle')pad.buttons[0].pressed=true;
   const input=reader.read([pad],true,inAir);
   // Grounded approach rail is part of the fixed setup; airborne input is the real mapping.
   stepDynamicRide(m,inAir?input.rail:0,dt,setup.time+m.age,s,0,0,0,0,0,{held:input.aerial,trick:input.trick,grab:input.aerialGrab,spin:forcedSpin&&a.flightTime>.85?forcedSpin:input.airSpin},{stall:0,armDrag:0});

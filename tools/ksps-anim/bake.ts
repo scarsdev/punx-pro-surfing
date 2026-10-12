@@ -15,13 +15,15 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import * as T from 'three';
 import {loadDriver} from '../mocap/driver';
 import {createRetargeter,captureLegLength,samplePose,posesToClip,type Pose} from '../mocap/retarget';
-import {BOARD_SPIN_TRACK} from '../../src/surf-v4-animation';
+import {BOARD_OFFSET_TRACK,BOARD_SPIN_TRACK} from '../../src/surf-v4-animation';
 
 const ROOT=new URL('../../',import.meta.url).pathname;
 const IN=ROOT+'public/ksps-local/ksps-captures/',OUT=ROOT+'public/ksps-local/surfer-ksps/';
 type KspsCapture={name:string;fps:number;duration:number;rootFrom:'board'|'authored';joints:number[][][];board:number[][]|null;
  /** A board flip under the rider per frame (x,y,z,w; board frame): written to BOARD_SPIN_TRACK. */
  spin?:number[][]|null;
+ /** Where the flip carries the board per frame (m, board frame): written to BOARD_OFFSET_TRACK. */
+ spinPos?:number[][]|null;
  /** 'authored' root: borrow this V4 clip's root track (default: the clip's own name), re-timed by [clip time, its time]. */
  rootClip?:string|null;rootWarp?:[number,number][]|null};
 const warp=(points:[number,number][]|null|undefined,t:number)=>{
@@ -65,7 +67,8 @@ for(const file of readdirSync(IN).filter(f=>f.endsWith('.json')).sort()){
  const c=posesToClip(cap.name,poses,cap.fps);
  if(cap.spin){const times=cap.spin.map((_,i)=>i/cap.fps),values:number[]=[];let prev:T.Quaternion|undefined;
   for(const v of cap.spin){const q=new T.Quaternion(v[0],v[1],v[2],v[3]);if(prev&&prev.dot(q)<0)q.set(-q.x,-q.y,-q.z,-q.w);values.push(q.x,q.y,q.z,q.w);prev=q;}
-  c.tracks.push(new T.QuaternionKeyframeTrack(BOARD_SPIN_TRACK,times,values));}
+  c.tracks.push(new T.QuaternionKeyframeTrack(BOARD_SPIN_TRACK,times,values));
+  if(cap.spinPos)c.tracks.push(new T.VectorKeyframeTrack(BOARD_OFFSET_TRACK,times,cap.spinPos.flat()));}
  out.push(c);
  let maxStep=0,worst='';for(let i=1;i<poses.length;i++)for(const [k,v] of poses[i]){const a=v.q.angleTo(poses[i-1].get(k)!.q);if(a>maxStep){maxStep=a;worst=`${k} @${i}`;}}
  const tilt=poses.map(p=>2*Math.acos(Math.min(1,Math.abs(p.get('root')!.q.clone().multiply(bindRoot.clone().invert()).w)))*180/Math.PI);
@@ -73,6 +76,7 @@ for(const file of readdirSync(IN).filter(f=>f.endsWith('.json')).sort()){
   maxBoardTiltDeg:+Math.max(...tilt).toFixed(1),boardSpin:!!cap.spin,maxPerFrameRotationDeg:+(maxStep*180/Math.PI).toFixed(1),worstStep:worst,replaces:source?'V4 clip':'move clip'});
 }
 mkdirSync(OUT,{recursive:true});
-writeFileSync(OUT+'clips.json',JSON.stringify({clips:out.map(c=>T.AnimationClip.toJSON(c))}));
+// (Five decimals is well under a millimetre and a hundredth of a degree, and roughly halves the file to load.)
+writeFileSync(OUT+'clips.json',JSON.stringify({clips:out.map(c=>T.AnimationClip.toJSON(c))},(_,v)=>typeof v==='number'?Math.round(v*1e5)/1e5:v));
 writeFileSync(OUT+'report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));

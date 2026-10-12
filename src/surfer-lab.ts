@@ -817,7 +817,7 @@ export function createSurferLab(nativeModelUrl?:string){
     if(visual==='authored'&&air.phase==='flight'&&v4&&v4.boardSpinWeight>0&&capturedClips.has(v4.clipName)){
      clipSpin.copy(v4.boardSpin);
      if(air.trick?.id==='varial-sexchange')clipSpin.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-airTrickVisualAngle(air.trick)));
-     boardVisual.root.position.multiplyScalar(1-v4.boardSpinWeight);boardVisual.root.quaternion.slerp(clipSpin,v4.boardSpinWeight);
+     boardVisual.root.position.lerp(v4.boardSpinOffset,v4.boardSpinWeight);boardVisual.root.quaternion.slerp(clipSpin,v4.boardSpinWeight);
     }
    }
    // Water contact owns the final hull position. A lip-entry body tuck must

@@ -31,6 +31,10 @@ export function airTrickRotation(t:AirTrickTransformState,out=new Quaternion()){
   out.setFromAxisAngle(new Vector3(0,1,0),yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(.45,0,1).normalize(),inversion));
  }
  if(t.id==='backflip')out.setFromAxisAngle(new Vector3(0,0,1),angle);
+ // KSPS's flips (?motion=ksps): front over the nose, and the two side flips heels- and toes-over-head.
+ if(t.id==='front-flip')out.setFromAxisAngle(new Vector3(0,0,1),-angle);
+ if(t.id==='right-flip')out.setFromAxisAngle(new Vector3(1,0,0),angle);
+ if(t.id==='left-flip')out.setFromAxisAngle(new Vector3(1,0,0),-angle);
  if(t.id==='mctwist')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*1.5-retryYaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(.15,0,1).normalize(),angle));
  if(t.id==='miller-flip')out.setFromAxisAngle(new Vector3(0,1,0),-angle).multiply(new Quaternion().setFromAxisAngle(new Vector3(.55,0,1).normalize(),-angle));
  if(t.id==='madonna')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*.5-retryYaw);

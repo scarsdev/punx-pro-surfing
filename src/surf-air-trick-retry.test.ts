@@ -128,7 +128,7 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
  prior.pressure=0;for(let i=0;i<20;i++){prior.age+=dt;score.step(prior,dt);}
  const bankedBefore=score.total;assert.ok(bankedBefore>0);assert.equal(score.combo.count,1);
  const pad={index:0,id:'DualSense last chance',connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
- const reader=createSurfGamepad(),binding=airTrickBinding(id);
+ const reader=createSurfGamepad({kspsChords:true}),binding=airTrickBinding(id);
  let launched=false,missed=false,retried=false,landedAt:number|undefined,bankedAt:number|undefined;
  for(let frame=0;frame<hz*8&&!m.reason&&!events.some(e=>e.kind==='air');frame++){
   const a=m.aerial,t=a.trick;
@@ -137,7 +137,9 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
   else if(t.phase==='retry'&&mode!=='none')held=mode==='second-miss'||airTrickTimingValue(t)>=340;
   else if(t.phase==='executing')held=isExtensionAir(id)?t.heldTime<.30:t.rotation<310*Math.PI/180;
   pad.buttons[0].pressed=normal?a.landings===0&&a.phase==='grounded'&&m.u<.234:superAirDemoHeld(m);
-  pad.buttons[2].pressed=held&&binding?.family==='square';pad.buttons[3].pressed=held&&binding?.family==='triangle';pad.axes=held&&binding&&t.phase!=='retry'?[binding.x,binding.y,0,0]:[0,0,0,0];
+  pad.buttons[2].pressed=held&&binding?.family==='square';pad.buttons[3].pressed=held&&(binding?.family==='triangle'||binding?.family==='circle-triangle');
+  // (KSPS's airs: two-button chords, ○ + △ and ✕ + ○.)
+  pad.buttons[1].pressed=held&&(binding?.family==='circle-triangle'||binding?.family==='cross-circle');if(held&&binding?.family==='cross-circle')pad.buttons[0].pressed=true;pad.axes=held&&binding&&t.phase!=='retry'?[binding.x,binding.y,0,0]:[0,0,0,0];
   const mapped=reader.read([pad],true,isAirborne(a));
   if(!binding)mapped.trick=mappedKeyboard(new Set(held?airTrickKeyboardKeys(id):[]));
   stepDynamicRide(m,mapped.rail,1/hz,setup.time+m.age,s,0,0,mapped.power,0,0,{held:mapped.aerial,trick:mapped.trick},{stall:0,armDrag:0});
