@@ -19,7 +19,7 @@ import {createReplayStudio,applyStudioCamera} from './replay-studio';
 import {playstylePresentation} from './surf-playstyle';
 import type {CommunityForecast} from './surf-community-types';
 import {createTubeDisciplineHud} from './surf-tube-hud';
-import {deformLipSurface,refineLipSampleX,type LipDeformationImpact} from './surf-lip-deformation';
+import {deformLipSurface,refineLipSampleX,LIP_DEFORMATION_LIFETIME,type LipDeformationImpact} from './surf-lip-deformation';
 import {readTubeProgress,saveTubeProgress,recordTubeExit,barrelSkillLevel} from './surf-tube-progress';
 import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge} from './wave-surface-distance';
 import {lowerSeaUnderReefDraw} from './reef-sea';
@@ -3032,7 +3032,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const lipAge=lipHit?.touchdownTime===undefined?-1:time-lipHit.touchdownTime;
  // The impulse travels with this patch of water, not with the surfer. It
  // reshapes the actual lit mesh while leaving the lower planing face intact.
- const lipImpact:LipDeformationImpact|undefined=lipHit&&lipAge>=0&&lipAge<1.1?{
+ const lipImpact:LipDeformationImpact|undefined=lipHit&&lipAge>=0&&lipAge<LIP_DEFORMATION_LIFETIME?{
   center:sampleTravellingWave(lipHit.position[0],lipHit.u,time,effectsWave),normal:lipHit.normal,age:lipAge,strength:1
  }:undefined;
  if(!studioWorld)hiddenVisual.update(time,hiddenPath,surfMotion?.x??hiddenPath.entrance,settings,effectsWave.secret?lipImpact:undefined);else hiddenVisual.root.visible=false;
