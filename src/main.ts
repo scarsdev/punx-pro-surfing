@@ -1740,7 +1740,7 @@ function stepPlacement(realDt:number){
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
- cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{flare:CINE_LENS.flare,vignette:CINE_LENS.vignette}:{flare:0,vignette:0});return {...cineLens};},
+ cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain}:{vignette:0,grain:0});return {...cineLens};},
  /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */

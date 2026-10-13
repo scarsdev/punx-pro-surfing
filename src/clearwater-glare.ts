@@ -25,7 +25,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
-  glareOn:{value:1},cineFlare:{value:0},cineVignette:{value:0},cineAspect:{value:1}};
+  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -65,20 +65,22 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     vec4 light=texture2D(tBlur,vUv+vec2(0.,f)*blurTexel);
     glow+=light.rgb*w*glareVisibility(receiver,light.a);weight+=w;
    }
-   // The filmed views' lens (cine-lens.ts): anamorphic streaks off the same highlights, and a vignette.
-   gl_FragColor=vec4(cineLens(c+glow/weight*.18*glareOn,vUv,tBlur),1.);
+   // The filmed views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
+   gl_FragColor=vec4(cineLens(c+glow/weight*.18*glareOn,vUv),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
+   gl_FragColor.rgb=cineGrainAt(gl_FragColor.rgb,gl_FragCoord.xy);
   }`});
  const quad=new FullScreenQuad(extract);
  function release(){targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
  const restore=()=>release();renderer.domElement.addEventListener('webglcontextrestored',restore);
  return {
-  /** `enabled`: the clearwater glare; `lens`: the filmed views' flares and vignette (cine-lens.ts). Either runs the pass. */
+  /** `enabled`: the clearwater glare; `lens`: the filmed views' vignette and grain (cine-lens.ts). Either runs the pass. */
   render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
-   const cine=!!lens&&(lens.flare>0||lens.vignette>0);
+   const cine=!!lens&&(lens.vignette>0||lens.grain>0);
    if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
-   uniforms.glareOn.value=enabled?1:0;uniforms.cineFlare.value=lens?.flare??0;uniforms.cineVignette.value=lens?.vignette??0;
+   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?.grain??0;
+   uniforms.cineFrame.value=(uniforms.cineFrame.value+1)%997; // (a new grain every frame)
    renderer.getDrawingBufferSize(size);
    if(!targets){
     const small=()=>nameRenderTarget(new T.WebGLRenderTarget(Math.ceil(size.x/4),Math.ceil(size.y/4),{type:T.HalfFloatType,depthBuffer:false}),'Glare');
