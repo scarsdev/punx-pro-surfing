@@ -3,38 +3,42 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackPeelRate,cutbackShare,cutbackShareU} from './surf-cutback';
+import {CUTBACK,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
 import {faceContact} from './surf-contact';
-import {createSurfScoring} from './surf-scoring';
+import {createSurfScoring,type TrickScore} from './surf-scoring';
 
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** Out on the face going along the line, `gap` m out ahead of the curl (on the
  * shoulder, with room to cut back). `circle` presses Circle on the first step,
- * held `hold` s (0: a tap); `redirect` is the rail steered once the ride is handed back. */
-function ride(o:{circle?:boolean;double?:boolean;hold?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number}={}){
+ * held until the hold gauge reads `gauge` (CUTBACK_HOLD; 100, a perfect hold, unless `hold`), or held `hold` s
+ * (9: never let go); `redirect` is the rail steered once the ride is handed back. */
+function ride(o:{circle?:boolean;double?:boolean;hold?:number;gauge?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number}={}){
  setRidePace('tight');
  try{
   const m:DynamicRide=startDynamicRide(t,s),h=o.heading??.25,backside=o.backside??false,scoring=createSurfScoring();
   m.x=peelPosition(waveLifecycle(t,s).peelTime,s)+(o.gap??20);
   Object.assign(m,{u:o.share!==undefined?cutbackShareU(m.x,t,s,o.share):o.u??.222,heading:h,course:h,speed:11,velocityAlong:11*Math.cos(h),velocityAcross:11*Math.sin(h),backside});
-  type Sample={age:number;heading:number;phase:string;u:number;share:number;x:number;y:number;gap:number;bank:number};
-  const r={m,path:[] as Sample[],after:[] as Sample[],start:NaN,names:[] as string[],snap:NaN};
+  type Sample={age:number;heading:number;phase:string;u:number;share:number;x:number;y:number;gap:number;bank:number;speed:number};
+  const r={m,path:[] as Sample[],after:[] as Sample[],start:NaN,names:[] as string[],scores:[] as TrickScore[],snap:NaN};
+  const gauge=o.gauge??(o.hold===undefined?100:undefined);let released=false;
   for(let i=0;i<(o.seconds??2.6)*120&&!m.reason;i++){
    // The game holds a press good 0.3 s (main.ts).
-   m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);m.circle=!!o.circle&&i*dt<(o.hold??0);
+   m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);
+   if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&cutbackHoldGauge(f)>=gauge)released=true;m.circle=!!o.circle&&!released;}
+   else m.circle=!!o.circle&&i*dt<(o.hold??0);
    // A double tap: the second press a tenth of a second after the first (main.ts sets this the same way).
    m.circleDouble=o.double&&i===12?.3:Math.max(0,(m.circleDouble??0)-dt);
    const f=m.tailFlair,handed=f.mode==='cutback'&&f.phase==='landed';
    stepDynamicRide(m,f.mode==='cutback'?handed?o.redirect??0:0:o.rail??0,dt,t+m.age,s);m.backside=backside;
    if(f.mode==='cutback'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
-    const p={age:m.age-r.start,heading:m.heading,phase:f.phase,u:m.u,share:cutbackShare(m.x,t+m.age,s,m.u),x:m.x,y:faceContact(m.x,m.u,t+m.age,s).position.y,gap:cutbackCurlGap(m,t+m.age,s),bank:m.bank};
+    const p={age:m.age-r.start,heading:m.heading,phase:f.phase,u:m.u,share:cutbackShare(m.x,t+m.age,s,m.u),x:m.x,y:faceContact(m.x,m.u,t+m.age,s).position.y,gap:cutbackCurlGap(m,t+m.age,s),bank:m.bank,speed:m.speed};
     (f.phase==='landed'?r.after:r.path).push(p);
     // The ride's own first step after the hand-off arms the redirect.
     if(r.after.length===2)r.snap=landingSnap(m,0);
    }
-   for(const e of scoring.step(m,dt,1))r.names.push(e.name);
+   for(const e of scoring.step(m,dt,1)){r.names.push(e.name);r.scores.push(e);}
   }
   return r;
  }finally{setRidePace('classic');}
@@ -73,15 +77,16 @@ test('the arc follows the clip: laid over from the top of the projection, one bi
  assert.ok((down.age-top.age)/(end.age-top.age)>.55&&(down.age-top.age)/(end.age-top.age)<.85,'straight down most of the way round (the clip: ~.7 of it)');
 });
 
-test('let go in the arc, the ride is his as it comes round; held on, the drive slings him back at the curl, into the barrel held too long',()=>{
+test('let go as it comes round, the ride is his, swinging down toward the beach; held on a little, the drive takes him back toward the curl first',()=>{
  // The player (Oct 7) cut the rebound into the lip: the old automatic second
  // loop off the foam that left him in the flats or in the whitewater. The
  // player (Oct 12): the automatic drive back to the curl took him too far into it.
+ // (Oct 13: held on past the power end now spins him out, not on into the barrel: the hold gauge test.)
  for(const gap of [20,35]){
-  const tap=ride({circle:true,gap}),held=ride({circle:true,gap,hold:CUTBACK.arc+.3}),slung=ride({circle:true,gap,hold:9,seconds:4});
-  assert.ok(tap.path.every(p=>p.phase==='pivot'||p.phase==='slide'),'only the arc and its roll-out');
-  const hand=tap.after[0],heldHand=held.after[0],slungHand=slung.after[0];
-  assert.ok(hand&&heldHand&&slungHand,'handed back');
+  const perfect=ride({circle:true,gap}),late=ride({circle:true,gap,gauge:118});
+  assert.ok(perfect.path.every(p=>p.phase==='pivot'||p.phase==='slide'),'only the arc and its swing down');
+  const hand=perfect.after[0],lateHand=late.after[0];
+  assert.ok(hand&&lateHand,'handed back');
   // The player (Oct 13): saving him from the curl every time got tiring, so let go he swings back down
   // toward the beach as the arc comes round, and is handed back set for the next bottom turn.
   assert.ok(hand.age<=CUTBACK.arc+CUTBACK.exitTime+2*dt,`let go: as the arc comes round and swings down (${hand.age.toFixed(2)} s)`);
@@ -90,18 +95,53 @@ test('let go in the arc, the ride is his as it comes round; held on, the drive s
   // the next bottom turn starts, but still on the face, clear of its floor (~.005), not pinned on the flats.
   assert.ok(hand.share>.02&&hand.share<.4,`low on the face (${hand.share.toFixed(3)})`);
   assert.ok(hand.gap>gap/2,`well off the curl (${hand.gap.toFixed(1)} m)`);
-  // (Let go, the swing down follows the drive: Oct 13.)
-  assert.ok(Math.abs(heldHand.age-(CUTBACK.arc+.3+CUTBACK.exitTime))<.05,`held on, the drive runs while held (${heldHand.age.toFixed(2)} s)`);
-  assert.ok(heldHand.gap<hand.gap-2,`and takes him back toward the curl (${heldHand.gap.toFixed(1)} < ${hand.gap.toFixed(1)} m)`);
-  // (The arc's own length depends on where it starts: time the drive from its end.)
-  const slungDrive=slungHand.age-slung.path.filter(p=>p.phase==='pivot').at(-1)!.age;
-  assert.ok(slungHand.gap<1||slungDrive>=CUTBACK.driveMax-2*dt,`held too long, slung back to the curl (${slungHand.gap.toFixed(1)} m)`);
+  // Held on past the arc: it drives back toward the curl while held, then the swing down.
+  assert.ok(lateHand.age>hand.age+.1,`held on, the drive runs while held (${lateHand.age.toFixed(2)} s against ${hand.age.toFixed(2)} s)`);
+  assert.ok(lateHand.gap<hand.gap-1,`and takes him back toward the curl (${lateHand.gap.toFixed(1)} < ${hand.gap.toFixed(1)} m)`);
  }
- assert.ok(ride({circle:true,gap:20,hold:9,seconds:4}).after[0].gap<1,'from 20 m out, right into it');
  const r=ride({circle:true,seconds:2.6});
  const later=r.after.find(p=>p.age>=r.after[0].age+.3)!;
  // Pointing toward the beach now (Oct 13), but still no turn back down the line of its own: that is the player's.
  assert.ok(Math.cos(later.heading)<.3,`no turn back of its own: that is the player's (${later.heading.toFixed(2)})`);
+});
+
+test('the hold gauge: let go too soon a sloppy speed carve, about as it comes round a perfect cutback, held on too long he spins out',()=>{
+ // The player (Oct 13): a single press has no skill; the hold is timed, and the timing boosts or costs the combo.
+ const card=(r:ReturnType<typeof ride>)=>r.scores.find(e=>/cutback|speed carve/i.test(e.name))!;
+ for(const gap of [20,35]){
+  const sloppy=ride({circle:true,gap,gauge:CUTBACK_HOLD.good/2}),good=ride({circle:true,gap,gauge:(CUTBACK_HOLD.good+CUTBACK_HOLD.perfect[0])/2});
+  const perfect=ride({circle:true,gap}),spun=ride({circle:true,gap,hold:9,seconds:4});
+  for(const [r,timing,name] of [[sloppy,'sloppy','Frontside speed carve'],[good,'good','Frontside cutback'],[perfect,'perfect','Frontside cutback'],[spun,'spun','Frontside cutback']] as const){
+   assert.ok(card(r),`${timing}: banked`);
+   assert.equal(card(r).timing,timing);assert.equal(card(r).name,name,timing);
+  }
+  // Too soon: converted to the speed carve, cut short before it wraps round toward the curl, and slower out of it.
+  assert.ok(Math.min(...sloppy.path.map(p=>p.heading))>CUTBACK.exit-.25,'the sloppy one never wraps round toward the curl');
+  assert.ok(sloppy.after[0].speed<perfect.after[0].speed,`and comes out slower (${sloppy.after[0].speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
+  // The timing is a booster or a deduction on the move's points.
+  assert.ok(card(perfect).multiplier!>card(good).multiplier!&&card(good).multiplier!>1,'perfect boosts most, good a little');
+  assert.ok(card(sloppy).multiplier!<1&&card(spun).multiplier!<card(sloppy).multiplier!,'sloppy costs, spinning out costs more');
+  assert.ok(card(perfect).points>card(good).points&&card(good).points>card(spun).points&&card(good).points>card(sloppy).points,
+   `points: perfect ${card(perfect).points}, good ${card(good).points}, sloppy ${card(sloppy).points}, spun ${card(spun).points}`);
+  // Spun out: the board spins on round past pointing at the curl, scrubs off most of its speed, and comes
+  // back down the face slowly once the fins bite again.
+  const slide=spun.path.filter(p=>p.phase==='slide');
+  assert.ok(Math.min(...slide.map(p=>wrap(p.heading+Math.PI)))<-.6,'spins on round past pointing at the curl');
+  const hand=spun.after[0];
+  assert.ok(hand.speed<perfect.after[0].speed*.7,`slow out of it (${hand.speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.2,`then back down the face toward the beach (${hand.heading.toFixed(2)})`);
+ }
+});
+
+test('the hold gauge on the turn-timing dial: its perfect window on the dial\'s perfect band, shown while Circle is held',()=>{
+ const f={phase:'pivot',mode:'cutback',time:0,slideTime:0,arcTime:1,held:0,letGo:false} as unknown as Parameters<typeof cutbackHoldMeter>[0];
+ const at=(gauge:number)=>cutbackHoldMeter({...f,held:gauge/100});
+ assert.equal(at(50).timing,'sloppy');assert.equal(at(75).timing,'good');assert.equal(at(100).timing,'perfect');assert.equal(at(120).timing,'good');
+ assert.equal(cutbackTimingAt(CUTBACK_HOLD.spin),'spun');
+ assert.ok(at(CUTBACK_HOLD.perfect[0]).degrees<at(CUTBACK_HOLD.perfect[1]).degrees,'it fills as he holds');
+ assert.ok(at(50).active&&!cutbackHoldMeter({...f,held:.5,letGo:true}).active&&!cutbackHoldMeter({...f,held:.5,speedCarve:true}).active,'only while held, and not on a speed carve');
+ assert.equal(at(100).kind,'cutback');assert.equal(at(100).readout,'100%');
+ assert.ok(Math.abs(cutbackHoldGauge({...f,held:.5})-50)<1e-9);
 });
 
 test('let go, the swing down toward the beach runs on from the carve with no kink in the line',()=>{
@@ -124,7 +164,8 @@ test('let go, the swing down toward the beach runs on from the carve with no kin
 test('a double tap is the speed carve: the same arc, cut short as it comes round toward the beach',()=>{
  // The player (Oct 13): not every carve wraps all the way round into a full cutback.
  for(const gap of [20,35]){
-  const full=ride({circle:true,gap}),speed=ride({circle:true,double:true,gap});
+  // (A double tap: pressed, let go and pressed again within a few tenths of a second.)
+  const full=ride({circle:true,gap}),speed=ride({circle:true,double:true,gap,gauge:5});
   const hand=speed.after[0];
   assert.ok(hand,'handed back');
   const cut=speed.path.filter(p=>p.phase==='pivot');
@@ -133,6 +174,7 @@ test('a double tap is the speed carve: the same arc, cut short as it comes round
   assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`handed back pointing down the face toward the beach (${hand.heading.toFixed(2)})`);
   assert.ok(hand.age<full.after[0].age-.3,`and sooner than the full cutback (${hand.age.toFixed(2)} s against ${full.after[0].age.toFixed(2)} s)`);
   assert.ok(speed.names.includes('Frontside speed carve'),speed.names.join());
+  assert.equal(speed.scores.find(e=>e.name==='Frontside speed carve')!.timing,undefined,'on purpose: not graded as a sloppy cutback');
  }
 });
 

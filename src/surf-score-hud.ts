@@ -11,7 +11,9 @@ export type {SurfArcHudAnchor} from './surf-arc-hud-layout';
 
 const number=new Intl.NumberFormat('en-US');
 const write=(element:HTMLElement,text:string)=>{if(element.textContent!==text)element.textContent=text;};
-const timingLabel=(score:TrickScore)=>score.status!=='bailed'&&score.timing&&score.timing!=='clean'?score.timing.toUpperCase():'';
+/** A timing grade as shown: the cutback's held-too-long grade reads as what happened. */
+const timingText=(timing:string)=>timing==='spun'?'SPUN OUT':timing.toUpperCase();
+const timingLabel=(score:TrickScore)=>score.status!=='bailed'&&score.timing&&score.timing!=='clean'?timingText(score.timing):'';
 const factIcons={
  air:'M3 17c4-10 12-13 18-8M16 5l5 4-5 3M4 21h6',
  landing:'m5 8 4 4 7-7M3 18c3 2 5-2 8 0s5-2 10 0',
@@ -43,7 +45,7 @@ const scoreFacts=(score:TrickScore):ScoreFact[]=>{
   {value:String(Math.round(score.rotation)),unit:'°',label:'Turn arc',icon:'rail',tone:'gold'},
   {value:score.duration.toFixed(1),unit:'s',label:'On rail',icon:'time',tone:'mint'},
  ];
- if(score.timing)facts.push({value:score.timing.toUpperCase(),label:'Release timing',icon:'time',tone:score.timing==='perfect'?'mint':score.timing==='good'?'gold':'coral'});
+ if(score.timing)facts.push({value:timingText(score.timing),label:'Release timing',icon:'time',tone:score.timing==='perfect'?'mint':score.timing==='good'?'gold':'coral'});
  return facts;
 };
 
@@ -99,6 +101,8 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
  let shownTotal:number|null=null,totalTarget=0,totalFrom=0,totalProgress=1;
  const arcGet=(name:string)=>arcRoot.querySelector<HTMLElement>(name)!;
  const arcMeter=arcGet('.square-arc-meter'),arcFill=arcRoot.querySelector<SVGElement>('.square-arc-fill')!,arcNeedle=arcRoot.querySelector<SVGElement>('.square-arc-needle')!,arcGrade=arcGet('.square-arc-grade'),arcDegrees=arcGet('.square-arc-degrees');
+ // The same dial shows the cutback's hold gauge (surf-cutback.ts cutbackHoldMeter): its own titles and readout.
+ const arcTitle=arcGet('.square-arc-heading span'),arcPrompt=arcGet('.square-arc-readout span');
  const stamp=get('.trick-stamp'),state=get('.trick-state'),points=get('.trick-points'),name=get('.trick-name'),rating=get('.trick-rating'),detail=get('.trick-detail');
  const bonus=get('.trick-bonus'),plus=get('.trick-plus'),verdict=get('.trick-verdict'),award=get('.trick-award');
  const fireTitle=get('.super-air-title'),titleFire=createSuperAirTitleFire(fireTitle);
@@ -167,10 +171,13 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
     arcNeedle.style.setProperty('--arc-needle-angle',`${-Math.min(150,Math.max(0,arc.degrees))*(ARC_SWEEP_DEG/150)}deg`);
     arcMeter.style.setProperty('--arc-target',`${arc.targetProgress*100}%`);
     arcMeter.dataset.timing=arc.timing??'hold';
+    const cutback=arc.kind==='cutback',kind=cutback?'cutback':'square';
+    if(arcMeter.dataset.kind!==kind){arcMeter.dataset.kind=kind;arcMeter.setAttribute('aria-label',cutback?'Cutback hold timing':'Square carve arc timing');}
+    write(arcTitle,cutback?'CUTBACK HOLD':'TURN TIMING');write(arcPrompt,cutback?'RELEASE CIRCLE':'RELEASE SQUARE');
     arcMeter.setAttribute('aria-valuenow',String(Math.min(150,Math.max(0,Math.round(arc.degrees)))));
-    arcMeter.setAttribute('aria-valuetext',`${Math.round(arc.degrees)} degrees${arc.timing?`, ${arc.timing} release`:', hold'}`);
-    write(arcDegrees,`${Math.round(arc.degrees)}°`);
-    write(arcGrade,arc.timing?arc.timing.toUpperCase():'HOLD');
+    arcMeter.setAttribute('aria-valuetext',`${arc.readout??`${Math.round(arc.degrees)} degrees`}${arc.timing?`, ${arc.timing==='spun'?'spun out':`${arc.timing} release`}`:', hold'}`);
+    write(arcDegrees,arc.readout??`${Math.round(arc.degrees)}°`);
+    write(arcGrade,arc.timing?timingText(arc.timing):'HOLD');
    }else{delete arcMeter.dataset.timing;if(!showBalance){arcRoot.hidden=true;arcPosition=null;}}
    const celebrating=!!shown&&life<3.6;
    const displayed=selectSuperAirDisplay(score.active,celebrating?shown:null);

@@ -20,7 +20,9 @@ export interface SquareArcMeterState {
  progress:number;
  targetProgress:number;
  eligible:boolean;
- timing:SquareArcTiming|null;
+ timing:SquareArcTiming|'spun'|null;
+ /** Another move's gauge drawn on the same dial (the cutback's hold, surf-cutback.ts): its own titles and readout. */
+ kind?:'cutback';readout?:string;
 }
 
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));
@@ -45,4 +47,4 @@ export function squareArcMeterState(arc:number,active:boolean):SquareArcMeterSta
   eligible:degrees>=SQUARE_ARC_MIN_DEG,timing:active?squareArcTiming(degrees):null};
 }
 
-export const squareArcMultiplier=(timing:SquareArcTiming|null|undefined)=>timing==='perfect'?1.35:timing==='good'?1.15:timing==='sloppy'?.85:1;
+export const squareArcMultiplier=(timing:SquareArcTiming|'spun'|null|undefined)=>timing==='perfect'?1.35:timing==='good'?1.15:timing==='sloppy'?.85:timing==='spun'?.6:1;

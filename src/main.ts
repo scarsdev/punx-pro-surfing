@@ -37,7 +37,7 @@ import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trick
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
-import {cutbackShareU} from './surf-cutback';
+import {cutbackHoldGauge,cutbackShareU} from './surf-cutback';
 import {floaterSkill} from './surf-floater';
 import {getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
@@ -1819,8 +1819,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * seconds to hold the push (0: just the flick). */
  /** Out on the face going along the line, press Circle: a cutback (dev). `projecting`: instead low on the
   * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top.
-  * `double`: Circle double-tapped, the speed carve. */
- cutback(fromFoam?:number,projecting=false,double=false){devCutbackDouble=double;if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
+  * `double`: Circle double-tapped, the speed carve. `gauge`: Circle held until the hold gauge reads this
+  * (surf-cutback.ts CUTBACK_HOLD: 100 perfect, under 60 sloppy, 125 or more spins out). */
+ cutback(fromFoam?:number,projecting=false,double=false,gauge=100){devCutbackDouble=double;devCutbackGauge=gauge;if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
   // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
@@ -1846,7 +1847,7 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback. */
@@ -1927,7 +1928,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  // The tail flair's balance slide steers unhanded; the reo's tailslide is an ordinary push.
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
- if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'){devCutback=false;if(devCutbackDouble){m.circleDouble=MOVE_BUTTON_BUFFER;devCutbackDouble=false;}}}
+ if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&(devCutbackDouble||f.phase==='landed'||cutbackHoldGauge(f)>=devCutbackGauge)){devCutback=false;if(devCutbackDouble){m.circleDouble=MOVE_BUTTON_BUFFER;devCutbackDouble=false;}}}
  // Dev (__breakwaterDev.floater): as the wave's next section down the line starts to pitch, climbing at it: a floater.
  if(devFloater&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
   const pt=waveLifecycle(t,s).peelTime,o=waveLineSections(s).find(q=>pt>q.onset-.5&&pt<q.onset+.4);

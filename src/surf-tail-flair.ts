@@ -64,6 +64,9 @@ export interface TailFlairState {
   * round pointing at the beach; and the swing back down the face it hands back
   * on: when it began (slide s), the heading it began from, and its turn rate (rad/s), from the one it began on. */
  speedCarve?:boolean;swingAt?:number;exitFrom?:number;exitRate?:number;
+ /** Cutback: how the Circle hold was timed (surf-cutback.ts CUTBACK_HOLD; none for a double-tapped speed
+  * carve), and when (slide s) a hold past the power end spun the tail out. */
+ timing?:'sloppy'|'good'|'perfect'|'spun';spinAt?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,

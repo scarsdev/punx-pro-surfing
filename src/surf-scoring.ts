@@ -12,6 +12,7 @@ import {SUPER_AIR,cleanSuperAirContact} from './surf-super-air';
 import {AUTO_AIR,AIR_TRICKS,airMoveLabel,airTrickTargetTurns,airSequenceTiming,type AirMove,type AirTrickId,type AirTrickTiming} from './surf-air-tricks';
 import {createSurfCombo} from './surf-combo';
 import {squareArcMeterState,squareArcMultiplier,squareArcTiming,type SquareArcMeterState,type SquareArcTiming} from './surf-arc-meter';
+import {cutbackHoldMeter} from './surf-cutback';
 
 export const PERFORMANCE_RATINGS=['kookin','who cares','yeah bruh','sick bruh','wow dawg'] as const;
 export type ScoreKind='turn'|'air'|'barrel';
@@ -21,7 +22,7 @@ export interface TrickScore {
  detail:string;duration:number;held:number;rotation:number;landingAngle:number|null;
  provisional?:boolean;rawPoints?:number;rideOutBonus?:number;superAir?:boolean;multiplier?:number;hiddenPath?:boolean;mermaidBonus?:number;
  /** A barrel entered through a double-up's back door (break-pacing.ts): BACKDOOR_BONUS. */backdoor?:boolean;
- timing?:AirTrickTiming|SquareArcTiming;moves?:readonly AirMove[];
+ timing?:AirTrickTiming|SquareArcTiming|'spun';moves?:readonly AirMove[];
  basis?:ScoreBasis;factors?:ScoreFactors;airHeight?:number;barrelRiskBase?:number;
 }
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));
@@ -64,8 +65,10 @@ export function scoreTailFlair(f:TailFlairState):TrickScore{
    detail:`${(f.extra??0)>.3?'Tail slid past 180':'Tail out the top'} · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='release')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:f.release===false?`${f.backside?'Backside':'Frontside'} re-entry`:(f.extra??0)>.3?'Frontside snap to tail release':'Frontside snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
    detail:`${f.release===false?'Hit the lip, straight back down':(f.extra??0)>.3?'Tail released past 180':'Snapped off the top'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
- if(f.mode==='cutback')return card({basis:{difficulty:D.tailFlair+(f.speedCarve?150:300),input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} ${f.speedCarve?'speed carve':'cutback'}`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:f.speedCarve?Math.round(Math.abs((f.entryHeading??0)-(f.exitFrom??0))*180/Math.PI):180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
-   detail:`Carved back to the curl · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
+ // The cutback's hold gauge (surf-cutback.ts CUTBACK_HOLD) boosts or costs it like the Square carve's release.
+ if(f.mode==='cutback')return card({basis:{difficulty:D.tailFlair+(f.speedCarve?150:300),input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} ${f.speedCarve?'speed carve':'cutback'}`,
+  quality:f.timing==='perfect'?.95:f.timing==='sloppy'?.6:f.timing==='spun'?.4:.85,...(f.timing?{timing:f.timing,multiplier:squareArcMultiplier(f.timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:f.speedCarve?Math.round(Math.abs((f.entryHeading??0)-(f.exitFrom??0))*180/Math.PI):180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`${f.timing==='spun'?'Pushed too hard · spun out':f.timing==='sloppy'?'Let go too soon · a speed carve':'Carved back to the curl'} · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='floater')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} floater`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
    detail:`Over the section on its roof, down with the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
@@ -304,6 +307,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     }
     if(tailFlairActive(flair)){
      balanceMeter=isLipBlast(flair.mode)?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     if(flair.mode==='cutback')arcMeter=cutbackHoldMeter(flair); // its hold gauge on the turn-timing dial
      return updateCombo(events,elapsed);
     }
    }
