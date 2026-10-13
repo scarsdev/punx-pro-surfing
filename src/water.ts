@@ -66,6 +66,28 @@ float lvFalling(vec2 q,float v,float t){
  float a=lvNoise(vec2(q.x,q.y+pa*5.*v)),b=lvNoise(vec2(q.x+31.7,q.y+pb*5.*v+11.3));
  return .5+(mix(b,a,w)-.5)/max(.7,length(vec2(w,1.-w)));
 }
+// V4's inner-wall scales (water.ts): in a share fill of staggered cells (p in cells, x across, y up), a scale of water
+// sheeting down the wall: a crescent, white along its lower rim (thickest at its bottom), each its own size, with a
+// bright head at its foot and faint arms trailing up from it. Crowded, they read as the scalloped wall of the clip.
+float lvScales(vec2 p,float fill){
+ float s=0.;
+ for(int j=-1;j<=0;j++){
+  float row=floor(p.y)+float(j),px=p.x-.5*mod(row,2.);
+  for(int i=-1;i<=1;i++){
+   vec2 cell=vec2(floor(px)+float(i),row);
+   if(lvHash(cell)>fill)continue;
+   float size=.5+.55*lvHash(cell+1.9)*lvHash(cell+2.6)+.2*lvHash(cell+4.4),spread=.35+.35*lvHash(cell+8.3);
+   vec2 head=vec2(cell.x+.5+.8*(lvHash(cell+7.1)-.5),row+.2+.65*lvHash(cell+3.3));
+   vec2 d=(vec2(px,p.y)-head)/size;
+   float below=clamp(-d.y/.17,0.,1.);
+   float rim=(1.-smoothstep(.3*below,.3*below+.12,abs(length(d/vec2(.32,.18))-1.)))*smoothstep(.02,-.06,d.y)*(.4+.6*below);
+   float core=1.-smoothstep(.05,.11,length((d+vec2(0.,.18))*vec2(1.,1.4)));
+   float arm=(1.-smoothstep(.02,.05,abs(abs(d.x)-d.y*spread)))*smoothstep(0.,.08,d.y)*(1.-smoothstep(.15,.55,d.y));
+   s=max(s,max(max(rim,core),.15*arm)*(.3+.7*lvHash(cell+5.7)*lvHash(cell+6.2)));
+  }
+ }
+ return s;
+}
 // Visible sun or moon, its glow, a warm band along the horizon beneath it and,
 // at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
 // Water sets this: a reflected disc on calm distant water reads as a second
@@ -264,8 +286,9 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // fallen, glassy blue between; flecked with droplets that stream down faster than the strands; a ragged foam line
     // along its lip line; and where the whitewater behind it thins it frays into the strands, never torn white
     // patches. Far off, where a pixel spans several strands, they average into a sheen. (0 everywhere else.)
-    // (Down the face too: once the lip lands, the whitewater's face is the low part of the sheet, u .1-.3.)
-    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.08,.13,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
+    // (Down the face too: once the lip lands, the whitewater's face is the low part of the sheet, from 1/7; not the
+    // flats in front of it, where its threads lay down as long streaks.)
+    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.12,.15,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
      *smoothstep(-16.,-6.,lipState.x-vFlow.x+lineLead(vFlow.x));
     float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
     float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
@@ -317,6 +340,37 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      float lipLine=(1.-landed)*(1.-smoothstep(width*.5,width,off>0.?off:-off*2.2));
      lv=max(lv,barrelZones.x*lipLine*(.88+.12*smoothstep(.3,.7,speckle)));
      rsFoam=mix(rsFoam,clamp(lv,0.,1.),rsLip);
+    }
+    // V4's inner wall (the user, Oct 2026: "add the inner wall scales"; then "they fall down the face with gravity
+    // like effect and occurance rate increases toward the bottom of the wave face leaving the top 25% nearly ripple
+    // free"): the face under the curtain and on ahead of it carries water sheeting down in scales, each a crescent
+    // with a bright foot and faint arms trailing up the wall. They fall from rest at the face's top (reefFaceTop),
+    // gathering speed as water does (v = sqrt(2 g s) after s m), in rows evenly spaced in time, so they spread and
+    // stretch as they fall; none in the top quarter, crowding toward the bottom; gone where the lip lands
+    // (whitewater). Far off, where a pixel spans a scale, they average into a faint sheen.
+    // (The face only: u from 1/7, where the flats in front of it end.)
+    float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)*(1.-smoothstep(.27,.31,vFlow.y));
+    if(rsWall>0.){
+     float wallBehind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     rsWall*=smoothstep(-60.,-35.,wallBehind)*(1.-smoothstep(barrelBounds.x-1.,barrelBounds.x+1.,wallBehind));
+     float fell=max(0.,reefFaceTop-waterWorld.y),down=clamp(fell/reefFaceTop,0.,1.);
+     // (Fewer under the lip: the barrel's inside is sheltered from the wind that ripples the open face. The user, Oct
+     // 2026: "less prevalent ripples inside the barrel lip curved section".)
+     float sheltered=smoothstep(-5.,2.,wallBehind);
+     float fill=.9*pow(smoothstep(.22,.95,down),1.2)*mix(1.,.18,sheltered);
+     // Fall time from the top (s), the water already moving a little as it leaves it, its speed levelling off at about
+     // 6 m/s down the sheet (1.8 m down); 14 rows a second, scales about 70 cm apart across: rows ~30 cm apart a
+     // quarter of the way down, ~40 cm by the bottom.
+     float fallen=fell+.15,fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943;
+     vec2 wp=vec2(mod(vFlow.x,256.)/.7,(waveTime-fallTime)*14.);
+     // (Warped off its grid: rows that wander and bunch, as the water does; each stretch of the wall on its own beat,
+     // never one row straight across it.)
+     wp.y+=3.*lvNoise(vec2(wp.x*.13,.5))+1.5*lvNoise(vec2(wp.x*.41,3.5));
+     wp+=vec2(.9*lvNoise(wp*vec2(.21,.17)+3.1)-.45,.7*lvNoise(wp*vec2(.17,.23)+8.7)-.35);
+     float resolved=1.-smoothstep(.04,.12,rsPx);
+     float sheet=.07*fill*smoothstep(.6,.88,lvFalling(vec2(mod(vFlow.x,256.)*7.,fallTime*3.),3.,waveTime));
+     float scales=mix(fill*.06,max(lvScales(wp,fill),sheet),resolved);
+     rsFoam=max(rsFoam,rsWall*scales*mix(.45,.8,down));
     }
     foam=max(rsFoam,art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it

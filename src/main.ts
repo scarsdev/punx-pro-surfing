@@ -175,6 +175,7 @@ import {surferFacing,surferStanceSign,type SurferStance} from './surfer-stance';
 import {createBodyMotion,stepBodyMotion} from './surf-body-motion';
 import {createLiveSurfMotion,stepLiveSurfMotion} from './live-surf-motion';
 import {stepGrabRail,wantsPigdog} from './surf-grab';
+import {createCrestMist} from './crest-mist';
 import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
@@ -825,6 +826,8 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{natureGulls.dispose();barrelMist
 const blowoutWhiteout=document.body.appendChild(Object.assign(document.createElement('div'),{id:'blowout-whiteout'}));
 Object.assign(blowoutWhiteout.style,{position:'fixed',inset:'0',background:'radial-gradient(ellipse at 50% 55%,rgba(250,253,255,.96),rgba(236,244,248,.88))',opacity:'0',pointerEvents:'none',zIndex:'5'});
 const arcadeCrest=createArcadeCrest();
+// V4 · LV curtain's crest mist (crest-mist.ts).
+const crestMist=createCrestMist();
 for(const spray of [crestSpray,barrelSpit])spray.mesh.material.uniforms.spraySun=lighting.skySun;
 const hiddenVisual=createHiddenPathVisual(lighting,clearwaterUniforms,nagiWater);waveWorld.add(hiddenVisual.root);
 breakEnvironment.bind(hiddenVisual.water.reef);
@@ -836,7 +839,7 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);let lineupAhead=1,lineupAheadAt=0;waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
-const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh]);
+const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material,impactWall.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
@@ -872,16 +875,16 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
-const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
+const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
 // (Not the lineup's waves: seen from behind, the player's usual view of the set ahead, their whitewater faces showed
 // through their backs as a milky band. A broken wave's back is opaque with bubbles.)
 seeThroughCopy.addSheets(wave,aFrameMirror.root,hiddenVisual.root,forkVisual.root);
 // Soft foam depth: mirrored effects stay out like their sources, and both wave
 // halves write depth only on their own side of the peak. Otherwise the unclipped
 // halves and billboard rectangles cut hard straight edges through the whitewater.
-softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,chandeliers.mesh,impactWall.mesh].map(o=>aFrameMirror.copyOf(o)!));
+softParticles.exclude(...[foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh].map(o=>aFrameMirror.copyOf(o)!));
 softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
@@ -3029,6 +3032,9 @@ function updateWave(updateRider=true,cullOffscreen=false){
  // (Beran's crest feathers in full: tall ribbons streaming off the whole leading crest, at any water style, riding
  // its lip as it throws: arcade-crest.ts LIP_FEATHER.)
  if(arcadeCrest.mesh.visible)arcadeCrest.update(time,effectsWave,visualWind,v5||!!raggedLip(effectsWave),raggedLip(effectsWave)?2.2:1,!!raggedLip(effectsWave));
+ // (V4 · LV curtain only: its mist streaming back off the crest, wherever the curtain throws.)
+ crestMist.mesh.visible=lvCurtain&&!effectsWave.secret&&!performanceWave(effectsWave.profile?.id)&&(byId('surface') as HTMLSelectElement).value==='water';
+ if(crestMist.mesh.visible)crestMist.update(time,effectsWave,visualWind);
  // The explosion behind the curl: B, the impact wall, at Beran or with ?explosion=b; A, the whitewater pool's own,
  // elsewhere or with ?explosion=a (and on the secret set).
  const wallExplosion=!effectsWave.secret&&(explosionChoice==='b'||explosionChoice!=='a'&&!!raggedLip(effectsWave));
@@ -3078,6 +3084,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const pocket=peelPosition(state.peelTime,settings),local=localWaveSettings(settings,pocket);
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));
+ // (V4: where the face's water starts to fall, just ahead of the curl: water.ts reefFaceTop.)
+ if(lvCurtain)waveReef.reefFaceTop.value=Math.max(1,sampleTravellingWave(pocket+8,.29,time,settings)[1]);
  setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);
@@ -3538,7 +3546,7 @@ function frame(now:number){
  const islandFinish=rideFinish.active&&rideFinish.id==='cloudbreak';
  // Hide only the gameplay water for the separate, authored resort lagoon.
  // Visibility is restored in the same frame, including after renderer errors.
- const concealed=islandFinish?[sky,wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root,shadowSun,light]:rideFinish.active&&finishScene.waterDiagnostics?.state==='ready'?[ocean,wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root]:[];
+ const concealed=islandFinish?[sky,wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,hiddenVisual.root,shadowSun,light]:rideFinish.active&&finishScene.waterDiagnostics?.state==='ready'?[ocean,wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root]:[];
  lighting.weatherTime.value=time;
  if(sky.visible&&!islandFinish){const cloudStart=performance.now();weatherClouds.update(renderer);profiler.record('Cloud panorama submit',performance.now()-cloudStart);}
  weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);

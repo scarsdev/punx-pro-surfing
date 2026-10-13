@@ -109,6 +109,22 @@ test("V4 · LV curtain: a barrel's lip carries its water in falling streaks with
  assert.ok(f.includes('float thrown=smoothstep(-6.,barrelBounds.x,behind)')&&f.includes('width=mix(.3,1.4,thrown)*uPerMetre')&&f.includes('float lipLine=(1.-landed)*'),'whitewater along its falling lip line, thickening as it falls');
  assert.ok(f.indexOf('vec2 barrelZones=')<f.indexOf('float lv=density*'),'(the curtain is known before its threads are drawn)');
  assert.equal(water.reef.reefLipStreaks.value,0,'off unless V4 turns it on (main.ts), so no other water art direction changes');
+});
+
+test("V4 · LV curtain: the face's ripples fall with gravity, crowd toward its foot, leave its top quarter clear and thin out under the lip",()=>{
+ // (The user, Oct 2026: "add the inner wall scales"; "they fall down the face with gravity like effect and occurance
+ // rate increases toward the bottom of the wave face leaving the top 25% nearly ripple free"; "less prevalent ripples
+ // inside the barrel lip curved section".)
+ const water=createWater(createLightingUniforms());
+ const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader};
+ water.material.onBeforeCompile(shader as never,undefined as never);
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)'),'the face only, only in V4');
+ assert.ok(f.includes('fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943'),'falling from rest at its top, gathering speed');
+ assert.ok(f.includes('pow(smoothstep(.22,.95,down),1.2)'),'none in the top quarter, crowding toward the foot');
+ assert.ok(f.includes('float sheltered=smoothstep(-5.,2.,wallBehind)')&&f.includes('mix(1.,.18,sheltered)'),'sparse under the lip');
+ assert.ok(f.includes('float lvScales(vec2 p,float fill)'));
+ water.material.dispose();water.reef.reefMap.value.dispose();
  assert.equal(lvCurtainFromQuery(new URLSearchParams('water=4')),true);
  assert.equal(waterArtFromQuery(new URLSearchParams('water=4')),0,'V4 draws on V1');
  assert.equal(lvCurtainFromQuery(new URLSearchParams('graphics=4')),false,'graphics=4 alone keeps V3 water');
