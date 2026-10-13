@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import {createLineupWindow} from './lineup-window';
 import {createWater,setWaterSeeThrough,type createLightingUniforms,type SeeThroughMode} from './water';
 import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
@@ -43,11 +42,8 @@ export function lineupRunsOut(s:WaveSettings){
  for(let x=breakPosition(s.profile,0);x<=end;x+=20)if(breakShoreZ(s.profile,x)<Infinity)return false;
  return true;
 }
-/** The beach cameras see the rider through the set's waves ahead of theirs, rolling in between them and the beach
- * (user, Oct 2026: "everytime theres a wave in front of the camera for the first 40% of the wave ... as its a
- * simulation can we make those waves transparent or semi-transparent"): drawn this opaque, eased in and out over
- * `ease` s as the view changes. */
-export const LINEUP_GHOST={opacity:.28,ease:.35};
+/** Whether the set's wave `n` places from the ridden one (ahead, inshore: positive) is drawn (LineupWaveOptions.ahead). */
+export const lineupWaveDrawn=(n:number,ahead:boolean|undefined)=>n<=0||ahead!==false;
 /** How far inside the break line (m of travel) a wave's whitewater dies short of the beach, and over how far. */
 export const LINEUP_INSIDE=[220,120] as const;
 
@@ -90,16 +86,16 @@ export interface LineupWaveOptions {
  /** Screen pixels per metre at 1 m away, as for the ridden wave's whitewater. */
  pixelScale:number;
  show:boolean;
- /** How opaque the set's waves ahead of the ridden one are drawn (LINEUP_GHOST; 1, the usual): their water and
-  * their broken water's billows. */
- ahead?:number;
+ /** false: the set's waves ahead of the ridden one, rolling in between the beach and the rider, are not drawn
+  * (the beach cameras). The user, Oct 2026: "everytime theres a wave in front of the camera for the first 40% of
+  * the wave"; drawn see-through instead (Oct 12), they still hid the rider and broke up into blocky pixels, and
+  * the user asked for them off in those two views (Oct 13). */
+ ahead?:boolean;
 }
 
 export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const root=new THREE.Group();root.name='Lineup · the rest of the set, breaking';root.visible=false;
- // The beach cameras' clear window round the rider (lineup-window.ts), on the set's water and whitewater.
- const clearWindow=createLineupWindow();
- const whitewater=createLineupWhitewater(MAX,NX,foamTint,clearWindow);root.add(whitewater.mesh);
+ const whitewater=createLineupWhitewater(MAX,NX,foamTint);root.add(whitewater.mesh);
  const index:number[]=[];
  for(let i=0;i<NX;i++)for(let j=0;j<NU;j++){const a=i*(NU+1)+j,b=a+NU+1;index.push(a,b,a+1,b,b+1,a+1);}
  const indexAttribute=new THREE.Uint16BufferAttribute(index,1);
@@ -111,12 +107,9 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
-  const water=createWater(lighting,experiment,undefined,nagi,clearWindow);
+  const water=createWater(lighting,experiment,undefined,nagi);
   // (Its sun glints spread wide: seen from behind against the sun they stood in flecks and streaks down its back.)
-  water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15',CW_GHOST_WINDOW:''};
-  // (Blended from the start, opaque until a beach camera fades it (LINEUP_GHOST): switching it later recompiles
-  // the water's shader mid-ride.)
-  water.material.transparent=true;
+  water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15'};
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });
@@ -124,7 +117,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
  /** The open sea's swell lines where a wave of the set stands up (centre z, half-width, weight): the line
   * makes way as the wave rises out of it. From the last update (the sea is shaped before the waves). */
  const quiet:number[]=[];let frameNo=0;
- return {root,waters:waves.map(w=>w.water),quiet,whitewater,clearWindow,
+ return {root,waters:waves.map(w=>w.water),quiet,whitewater,
   update(s:WaveSettings,frame:SwellTrainFrame|undefined,o:LineupWaveOptions){
    const list=o.show&&frame&&s.profile&&!s.secret?lineupFor(s.profile.id):undefined;
    quiet.length=0;root.visible=!!list;
@@ -134,7 +127,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse));
    o.world.worldToLocal(o.camera.getWorldPosition(eye));
    waves.forEach((w,k)=>{
-    const n=list[k];if(n===undefined){w.mesh.visible=false;whitewater.show(k,false);return;}
+    const n=list[k];if(n===undefined||!lineupWaveDrawn(n,o.ahead)){w.mesh.visible=false;whitewater.show(k,false);return;}
     // This wave's own clock: the set's lines are a spacing apart and travel at the wave's speed.
     const travel=frame.crestZ+n*frame.spacing,t=(travel+48)/c,state=waveLifecycle(t,s);
     if(n<0&&state.build>0)quiet.push(travel,Math.min(40,frame.spacing*.32),smooth(0,.35,state.build)); // (clear of the next line)
@@ -152,7 +145,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const far=Math.hypot(Math.max(0,xStart-eye.x,eye.x-xEnd),eye.z-travel,eye.y),every=far<220?2:far<480?3:4;
     if(w.mesh.visible&&(frameNo+k)%every)return;
     w.mesh.visible=true;whitewater.show(k,true);whitewater.texture.needsUpdate=true;
-    const landed=smooth(.96,1,state.breaking),ghost=n>0?o.ahead??1:1;
+    const landed=smooth(.96,1,state.breaking);
     for(let i=0;i<=NX;i++){
      const x=crestSampleX(i,NX,pocket),column=travellingWaveColumn(x,t,s,state),foamColumn=travellingFoamColumn(x,t,s,state);
      // (Up the point, behind the takeoff, it gives way to the sea: upThePoint.)
@@ -174,7 +167,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
       const q=sampleTravellingWaveAt(column,m===0?.19:m===1?3/7:.6),o4=a+m*row,seaY=oceanSwell(x,q[2],o.time)*.5+o.seaLevel;
       anchors[o4]=q[0];anchors[o4+1]=seaY+(q[1]*fade-seaY)*along;anchors[o4+2]=q[2];
      }
-     anchors[a+3]=landed*fade*along*ghost;anchors[a+row+3]=localWaveSettings(s,x).height*fade;anchors[a+2*row+3]=barrelDimensions(s,x).depth;
+     anchors[a+3]=landed*fade*along;anchors[a+row+3]=localWaveSettings(s,x).height*fade;anchors[a+2*row+3]=barrelDimensions(s,x).depth;
     }
     updateWaveSurfaceDistance(w.p,w.distance,NX,NU);
     for(const name of ['position','foamWeight','surfaceFlow','surfaceDistance'])w.g.attributes[name].needsUpdate=true;
@@ -184,7 +177,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     water.barrelBounds.value.set(...barrelOpticsBounds(localWaveSettings(s,pocket)));
     water.surfaceStyle.value=o.style;water.waveClarity.value=o.clarity;water.surfaceWind.value.copy(o.wind);
     setWaterSeeThrough(m,o.transmission,o.seeThrough);
-    m.thickness=o.thickness;m.opacity=ghost;m.depthWrite=ghost>=1;
+    m.thickness=o.thickness;
    });
   },
   dispose(){for(const w of waves){w.g.dispose();w.water.material.dispose();}whitewater.dispose();root.removeFromParent();}
