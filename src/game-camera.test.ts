@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -12,7 +12,7 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,12); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line (Oct 2026)
+ assert.equal(GAME_CAMERA_PRESETS.length,13); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead (Oct 2026)
  assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
@@ -20,7 +20,7 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,11);
+ assert.equal(positions.size,12); // (the jetski on the wave ahead adds its own spot, Oct 13)
 });
 test('Down the line: a low drone close behind the rider looking on down the line, the wall running away in frame',()=>{
  // (The user, Oct 2026, flying the camera to it: "see right down the line and also see the barrel ... focused on the surfer".)
@@ -268,4 +268,34 @@ test('the beach filmer keeps the far coast behind the rider in the top of its fr
  assert.ok(coast.coast<1&&coast.coast>.2,`the coast's waterline in the top of the frame (${coast.coast.toFixed(2)})`);
  assert.ok(coast.rider<0&&coast.rider>-.8,`the rider below the middle (${coast.rider.toFixed(2)})`);
  assert.ok(coast.fov>without.fov,'by opening the lens');
+});
+
+test('Jetski on the wave ahead: on the back of the next wave in, near its crest, zooming in on the rider\'s face; it stays on that wave',()=>{
+ // The player (Oct 13): "a camera man that rides on a jetski on the crest (near the lip to barrel apex) of the wave
+ // prior", with the zoom lens, staying on the wave ahead.
+ for(const h of [-1,1]){
+  const i={...input(h),foreground:[170,3,110,3.5]},r=new GameCameraRig();r.update('set-jetski',i,0);
+  assert.ok(Math.abs(r.position.z-(110-SET_JETSKI.back))<1e-6,`on the back of the nearest wave in, just behind its crest (${r.position.z})`);
+  assert.ok(r.position.z>i.rider.z,'inshore of the rider, looking back at the face');
+  assert.ok(Math.abs(r.position.y-(3.5+SET_JETSKI.eye))<.1,`up at that wave's crest (${r.position.y.toFixed(2)} m)`);
+  assert.ok(Math.abs(r.position.x-(i.rider.x+SET_JETSKI.ahead)*h)<1e-6,'level with the rider, just down the line');
+  assert.ok(r.target.z<r.position.z,'facing out to sea, at the rider');
+  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,1.8,0))]);
+  // The zoom: opens wide, zooms in on the rider and creeps tighter.
+  const opening=r.fov;for(let n=0;n<180;n++){i.time+=1/60;r.update('set-jetski',i,1/60);}
+  assert.ok(r.fov<opening/1.6,`zoomed in (${opening.toFixed(1)} to ${r.fov.toFixed(1)} degrees)`);
+  // ...to the rider with the wave round him (SET_JETSKI.half / halfHeights each side), not the whole bay.
+  const halfAt=Math.tan(r.fov*Math.PI/360)*r.position.distanceTo(r.target),want=Math.max(SET_JETSKI.half,i.height*SET_JETSKI.halfHeights);
+  assert.ok(halfAt>want*(1-SET_JETSKI.creep)*.95&&halfAt<want*1.05,`${halfAt.toFixed(1)} m of frame either side of him`);
+  visible(r,i,[i.rider,i.rider.clone().add(new Vector3(0,1.8,0))]);
+  // The set's waves travel in together: it rides along on the same wave.
+  for(let n=0;n<60;n++){i.rider.z+=.2;i.crest.z+=.2;i.foreground=[170+.2*(n+1),3,110+.2*(n+1),3.5];i.time+=1/60;r.update('set-jetski',i,1/60);}
+  assert.ok(Math.abs(r.position.z-(122-SET_JETSKI.back))<.2,`still on that wave (${r.position.z.toFixed(1)})`);
+  // Gone short of the beach: it holds its place in from the rider's wave, on the flat water.
+  const gap=r.position.z-i.crest.z;i.foreground=[];
+  for(let n=0;n<120;n++){i.rider.z+=.2;i.crest.z+=.2;i.time+=1/60;r.update('set-jetski',i,1/60);}
+  assert.ok(Math.abs(r.position.z-i.crest.z-gap)<.2,'the same gap to the rider\'s wave');
+  assert.ok(r.position.y<i.shoulder.y+SET_JETSKI.eye+.5,'down on the water');
+ }
+ assert.ok(filmsFromWater('set-jetski'),'its own lens through the barrel, as the other jetskis');
 });

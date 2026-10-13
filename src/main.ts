@@ -145,7 +145,7 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -2872,6 +2872,8 @@ function updateSurfCamera(dt:number,snap=false){
   // its sightline crosses them (its own x, just down the line, and the rider's), now and 0.6 s on as they roll in.
   shoreDroneCrests.length=0;
   if(preset==='shore-drone')for(let k=0;k<4;k++){lineupCrestsAhead(settings,lastSwellFrame,k<2?p.x+SHORE_DRONE.ahead:p.x,k&1?.6:0,shoreDroneScratch);for(const v of shoreDroneScratch)shoreDroneCrests.push(v);}
+  // The jetski on the wave ahead rides that wave's crest, where it is level with the rider (just down the line).
+  else if(preset==='set-jetski'){lineupCrestsAhead(settings,lastSwellFrame,p.x+SET_JETSKI.ahead,0,shoreDroneScratch);for(const v of shoreDroneScratch)shoreDroneCrests.push(v);}
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}

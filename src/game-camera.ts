@@ -17,6 +17,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
  {value:'shoulder-jetski',label:'Shoulder jetski'},
+ {value:'set-jetski',label:'Jetski on the wave ahead · zoom'},
 ] as const;
 /** Shoulder jetski: further onto the shoulder than the jetski, up on the wave's
  * unbroken face ahead of the surfer (at least `ahead` m down the line, or this
@@ -24,6 +25,15 @@ export const GAME_CAMERA_PRESETS=[
  * (m), a wider lens (deg) and the aim swung this share of the half frame toward
  * the shore, so the beach and the coast behind it fill the background. */
 export const SHOULDER_JETSKI={ahead:16,aheadHeights:3.5,u:.2,eye:2.2,fov:48,shoreward:.4};
+/** Jetski on the wave ahead (the player, Oct 13: "a camera man that rides on a jetski on the crest (near the lip
+ * to barrel apex) of the wave prior", with a zoom lens, staying on that wave): on the back of the next wave in,
+ * `back` m seaward of its crest, `ahead` m down the line of the rider, eye `eye` m over its crest, filming back at
+ * the rider's face (the zoom keeps the lip and barrel behind him in frame). The set's waves travel together, so it keeps its place on that wave all ride; with none in
+ * view (not yet built, or gone short of the beach) it holds the same gap in from the rider's wave (`standoff` m
+ * to start), eased over `ease` s. The zoom, as the beach filmer's: about `half` m of frame either side of the rider
+ * (or `halfHeights` wave heights), opening `punch` times wider and zooming in over `punchTime` s, then creeping
+ * `creep` tighter over `creepTime` s. */
+export const SET_JETSKI={back:3,ahead:4,eye:1.8,nearest:6,standoff:45,ease:.6,half:5.5,halfHeights:1.3,punch:2.2,punchTime:1.2,creep:.15,creepTime:8};
 /** Shoreline drone: eye height over the water (m) with nothing in the way; how far its sightline to the
  * rider keeps above a foreground crest (m, plus this share of the wave height); the most it climbs
  * (wave heights above its eye); and how fast it climbs over a wave / settles back after (time constants, s). */
@@ -74,7 +84,7 @@ export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
 /** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
-export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski';
+export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
 export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value);
 export interface GameCameraInput extends SurfCameraInput {
@@ -128,6 +138,8 @@ export class GameCameraRig {
  private kellyOpen=0;
  /** The shoreline drone's climb over foreground waves (m above its eye height), eased. */
  private droneLift=0;
+ /** The jetski on the wave ahead: its gap in from the rider's wave's crest (m) and the height it rides at (m), eased. */
+ private setGap=0;private setLift=0;
  private zoomAge=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
@@ -203,9 +215,9 @@ export class GameCameraRig {
   const filmer=preset==='beach-filmer',beachCam=preset==='beach-follow'||filmer;
   const tripod=beachCam||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
-  const shoulderJetski=preset==='shoulder-jetski';
+  const shoulderJetski=preset==='shoulder-jetski',setJetski=preset==='set-jetski';
   // (Down the line, a low drone out in front of the wave, zooms out to an air rather than climbing after it.)
-  const zoomLens=tripod||preset==='jetski'||shoulderJetski||preset==='shore-drone'||preset==='line-follow'&&airborne;
+  const zoomLens=tripod||preset==='jetski'||shoulderJetski||setJetski||preset==='shore-drone'||preset==='line-follow'&&airborne;
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
@@ -360,6 +372,23 @@ export class GameCameraRig {
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
    if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
+  }else if(setJetski){
+   // On the back of the next wave in, just behind its crest (input.foreground: the set's crests ahead of the
+   // ridden one), filming back at the rider's face; the nearest wave ahead is the same wave all ride.
+   const fg=input.foreground,J=SET_JETSKI;let crestZ=Infinity,crestY=0;
+   if(fg)for(let k=0;k+1<fg.length;k+=2)if(fg[k]>rider.z+J.nearest&&fg[k]<crestZ){crestZ=fg[k];crestY=fg[k+1];}
+   const water=Math.max(input.shoulder.y,0),seen=crestZ<Infinity;
+   if(first){this.setGap=seen?crestZ-J.back-crest.z:J.standoff;this.setLift=seen?crestY:water;}
+   const ease=first||snap?1:1-Math.exp(-clamp(dt,0,.1)/J.ease);
+   if(seen)this.setGap+=(crestZ-J.back-crest.z-this.setGap)*ease;
+   this.setLift+=((seen?crestY:water)-this.setLift)*ease;
+   this.desiredPosition.set((rider.x+J.ahead)*h,Math.max(water,this.setLift)+J.eye+Math.sin(input.time*1.8)*.08,crest.z+this.setGap);
+   // The zoom: a fresh view opens wide and zooms in on the rider, then creeps in tighter while they ride.
+   const halfFrame=Math.max(J.half,height*J.halfHeights,3/Math.max(.45,input.aspect));
+   lens=clamp(2*Math.atan(halfFrame/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,input.lensFloor??.2,65);
+   if(first)this.zoomAge=0;else this.zoomAge+=clamp(dt,0,.1);
+   const k=clamp(this.zoomAge/J.punchTime,0,1);
+   lens*=(1-J.creep*clamp(this.zoomAge/J.creepTime,0,1))*(1+(J.punch-1)*Math.pow(1-k,3));
   }else if(shoulderJetski){
    // Up on the shoulder ahead, riding it like the jetski rides the flats.
    const s=input.shoulderFace??input.shoulder;
