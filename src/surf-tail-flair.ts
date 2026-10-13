@@ -70,6 +70,8 @@ export interface TailFlairState {
  /** Cutback: how the Circle hold was timed (surf-cutback.ts CUTBACK_HOLD; none for a double-tapped speed
   * carve), and when (slide s) a hold past the power end spun the tail out. */
  timing?:'sloppy'|'good'|'perfect'|'spun';spinAt?:number;
+ /** Cutback: seconds Circle stayed held on after the tail spun out (held through the whole slide-out, he loses it). */
+ overHeld?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,

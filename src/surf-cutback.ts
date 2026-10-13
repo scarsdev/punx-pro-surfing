@@ -104,9 +104,11 @@ export const CUTBACK={
  * cost the combo). Circle is held from the start of the carve; the gauge is how long, against the carve's own
  * arc time (100: held until it comes round). Let go under `good` and it is a sloppy cutback, converted to the
  * speed carve; from `good` it is a good cutback, perfect inside `perfect`, good again (late) after it; still
- * held at `spin` he pushes too hard at the power end and the tail spins out. Scored by squareArcMultiplier
- * (surf-arc-meter.ts), as the Square power carve's release is. */
+ * held at `spin` he pushes too hard at the power end and the tail spins out; held on through that whole
+ * slide-out (CUTBACK.spinTime; the player, Oct 13) he loses it and wipes out (CUTBACK_HELD_TOO_LONG). Scored
+ * by squareArcMultiplier (surf-arc-meter.ts), as the Square power carve's release is. */
 export const CUTBACK_HOLD={good:60,perfect:[88,110] as const,spin:125};
+export const CUTBACK_HELD_TOO_LONG='Held the cutback too long · the tail spun out and he lost it. Let go of Circle as it comes round.';
 export type CutbackTiming=NonNullable<TailFlairState['timing']>;
 /** The hold gauge now (% of the arc's time). */
 export function cutbackHoldGauge(f:TailFlairState){return 100*(f.held??0)/Math.max(.1,f.arcTime??CUTBACK.arc);}
@@ -120,9 +122,10 @@ export function cutbackTimingAt(gauge:number):CutbackTiming{
 export function cutbackHoldMeter(f:TailFlairState):SquareArcMeterState{
  const H=CUTBACK_HOLD,[p0,p1]=SQUARE_ARC_PERFECT_WINDOW,gauge=cutbackHoldGauge(f);
  const dial=clamp(p0+(gauge-H.perfect[0])*(p1-p0)/(H.perfect[1]-H.perfect[0]),0,SQUARE_ARC_METER_MAX_DEG);
- const active=f.mode==='cutback'&&!f.letGo&&!f.speedCarve&&(f.phase==='pivot'||f.phase==='slide');
+ // Held, and on through a spin-out (its warning, SPUN OUT, while there is still time to let go).
+ const active=f.mode==='cutback'&&(f.phase==='pivot'||f.phase==='slide')&&(!f.letGo&&!f.speedCarve||spinning(f));
  return {active,arc:0,degrees:dial,progress:dial/SQUARE_ARC_METER_MAX_DEG,targetProgress:SQUARE_ARC_TARGET_DEG/SQUARE_ARC_METER_MAX_DEG,
-  eligible:active,timing:active?cutbackTimingAt(gauge):null,kind:'cutback',readout:`${Math.round(gauge)}%`};
+  eligible:active,timing:active?f.timing==='spun'?'spun':cutbackTimingAt(gauge):null,kind:'cutback',readout:`${Math.round(gauge)}%`};
 }
 /** The heading through the arc at progress g (0-1) from the entry heading,
  * round to pointing back at the curl (-pi) in one smooth turn. Always the
@@ -228,7 +231,7 @@ export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:Wa
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'cutback',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,startSpeed:m.speed,
   exitHeading:-Math.PI+C.driveDown,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,
   backside:m.backside,arcTime:plan.time,arcSpeed:plan.speed,driveLeft:cutbackCurlGap(m,time,s),held:0,letGo:false,
-  speedCarve:(m.circleDouble??0)>0,swingAt:undefined,exitFrom:undefined,exitRate:undefined,timing:undefined,spinAt:undefined});
+  speedCarve:(m.circleDouble??0)>0,swingAt:undefined,exitFrom:undefined,exitRate:undefined,timing:undefined,spinAt:undefined,overHeld:0});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -293,6 +296,11 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   if(m.circle)f.held=(f.held??0)+dt;
   else{f.letGo=true;if(!f.speedCarve){f.timing=cutbackTimingAt(cutbackHoldGauge(f));if(f.timing==='sloppy')f.speedCarve=true;}}
   if(!f.letGo&&!f.speedCarve&&cutbackHoldGauge(f)>=CUTBACK_HOLD.spin){f.letGo=true;f.timing='spun';}
+ }
+ // Still holding on as the tail slides out: held through the whole slide-out, he loses it.
+ if(f.timing==='spun'&&m.circle){
+  f.overHeld=(f.overHeld??0)+dt;
+  if(f.overHeld>=C.spinTime){m.reason=CUTBACK_HELD_TOO_LONG;f.phase='failed';f.weight=0;return true;}
  }
  const left=cutbackCurlGap(m,time,s);
  if(f.phase==='pivot'){

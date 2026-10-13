@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,CUTBACK_HOLD,CUTBACK_TOO_HIGH,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
+import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,CUTBACK_TOO_HIGH,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
 import {faceContact} from './surf-contact';
 import {createSurfScoring,type TrickScore} from './surf-scoring';
 
@@ -25,7 +25,8 @@ function ride(o:{circle?:boolean;double?:boolean;hold?:number;gauge?:number;rail
   for(let i=0;i<(o.seconds??2.6)*120&&!m.reason;i++){
    // The game holds a press good 0.3 s (main.ts).
    m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);
-   if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&cutbackHoldGauge(f)>=gauge)released=true;m.circle=!!o.circle&&!released;}
+   // (Holding for the gauge, it lets go as soon as the tail spins out; `hold` keeps holding on through it.)
+   if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&(cutbackHoldGauge(f)>=gauge||f.timing==='spun'))released=true;m.circle=!!o.circle&&!released;}
    else m.circle=!!o.circle&&i*dt<(o.hold??0);
    // A double tap: the second press a tenth of a second after the first (main.ts sets this the same way).
    m.circleDouble=o.double&&i===12?.3:Math.max(0,(m.circleDouble??0)-dt);
@@ -110,7 +111,8 @@ test('the hold gauge: let go too soon a sloppy speed carve, about as it comes ro
  const card=(r:ReturnType<typeof ride>)=>r.scores.find(e=>/cutback|speed carve/i.test(e.name))!;
  for(const gap of [20,35]){
   const sloppy=ride({circle:true,gap,gauge:CUTBACK_HOLD.good/2}),good=ride({circle:true,gap,gauge:(CUTBACK_HOLD.good+CUTBACK_HOLD.perfect[0])/2});
-  const perfect=ride({circle:true,gap}),spun=ride({circle:true,gap,hold:9,seconds:4});
+  // (Spun: held past the power end, let go as the tail spins out; held on through it is the wipeout below.)
+  const perfect=ride({circle:true,gap}),spun=ride({circle:true,gap,gauge:999,seconds:4});
   for(const [r,timing,name] of [[sloppy,'sloppy','Frontside speed carve'],[good,'good','Frontside cutback'],[perfect,'perfect','Frontside cutback'],[spun,'spun','Frontside cutback']] as const){
    assert.ok(card(r),`${timing}: banked`);
    assert.equal(card(r).timing,timing);assert.equal(card(r).name,name,timing);
@@ -133,6 +135,17 @@ test('the hold gauge: let go too soon a sloppy speed carve, about as it comes ro
  }
 });
 
+test('held on through the spin-out, he loses it: a wipeout (the player, Oct 13: punish holding Circle too long)',()=>{
+ for(const gap of [20,35]){
+  const r=ride({circle:true,gap,hold:9,seconds:4});
+  assert.equal(r.m.reason,CUTBACK_HELD_TOO_LONG,`gap ${gap}`);
+  assert.ok(r.after.length===0,'never handed back');
+  assert.ok(!r.scores.some(e=>/cutback/i.test(e.name)&&e.status==='banked'),'not banked');
+  // Let go once it has spun out, he rides it out (slowly): the spin-out of the gauge test.
+  assert.equal(ride({circle:true,gap,gauge:999,seconds:4}).m.reason,'');
+ }
+});
+
 test('the hold gauge on the turn-timing dial: its perfect window on the dial\'s perfect band, shown while Circle is held',()=>{
  const f={phase:'pivot',mode:'cutback',time:0,slideTime:0,arcTime:1,held:0,letGo:false} as unknown as Parameters<typeof cutbackHoldMeter>[0];
  const at=(gauge:number)=>cutbackHoldMeter({...f,held:gauge/100});
@@ -141,6 +154,10 @@ test('the hold gauge on the turn-timing dial: its perfect window on the dial\'s 
  assert.ok(at(CUTBACK_HOLD.perfect[0]).degrees<at(CUTBACK_HOLD.perfect[1]).degrees,'it fills as he holds');
  assert.ok(at(50).active&&!cutbackHoldMeter({...f,held:.5,letGo:true}).active&&!cutbackHoldMeter({...f,held:.5,speedCarve:true}).active,'only while held, and not on a speed carve');
  assert.equal(at(100).kind,'cutback');assert.equal(at(100).readout,'100%');
+ // Spun out: it stays up, warning, through the slide-out (let go now or wipe out), then goes.
+ const spun={...f,phase:'slide',held:1.25,letGo:true,timing:'spun',spinAt:0,slideTime:CUTBACK.spinTime/2} as typeof f;
+ assert.ok(cutbackHoldMeter(spun).active&&cutbackHoldMeter(spun).timing==='spun','SPUN OUT while it slides out');
+ assert.ok(!cutbackHoldMeter({...spun,slideTime:CUTBACK.spinTime+.01}).active,'gone once it has');
  assert.ok(Math.abs(cutbackHoldGauge({...f,held:.5})-50)<1e-9);
 });
 
