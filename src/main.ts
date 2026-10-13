@@ -69,6 +69,7 @@ import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
+import {advanceCineLens,CINE_LENS,createCineLens,filmedView} from './cine-lens';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createImpactWall} from './impact-wall';
@@ -976,6 +977,8 @@ airLens.enabled=new URLSearchParams(location.search).get('airDof')!=='0';
 // Motion blur on the rider through tricks (src/trick-motion-blur.ts): on unless switched off in the pause menu.
 const trickBlur=createTrickMotionBlur(renderer,camera,surferLab.focusSubjects),trickBlurStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 trickBlur.enabled=readTrickBlur(trickBlurStorage,new URLSearchParams(location.search));let trickBlurStrength=0;
+// The filmed views' lens (cine-lens.ts): on while one of them is driving the camera (updateSurfCamera), eased.
+const cineLens=createCineLens();let cineView=false,devCine:boolean|undefined;
 const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(trickBlurStorage,enabled);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
 let inspectAirLens=false,inspectSuperLanding=false;
@@ -1736,6 +1739,8 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
+ cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{flare:CINE_LENS.flare,vignette:CINE_LENS.vignette}:{flare:0,vignette:0});return {...cineLens};},
  /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
@@ -2716,7 +2721,7 @@ function superWedgeCamera(a:AerialState,dt:number){
  cameraReadout.textContent='Super Wedge · over the Rock';
 }
 function updateSurfCamera(dt:number,snap=false){
- beachLensBlur=0;
+ beachLensBlur=0;cineView=false;
  // POV tilts the camera's up vector and shifts its lens; every other view starts level and centred.
  if(povActive){camera.clearViewOffset();camera.updateProjectionMatrix();}
  povActive=false;camera.up.set(0,1,0);
@@ -2877,6 +2882,7 @@ function updateSurfCamera(dt:number,snap=false){
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
+  cineView=filmedView(preset);
   gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
@@ -3610,7 +3616,7 @@ function frame(now:number){
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
   clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
-   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture);
+   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt));
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
    moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),

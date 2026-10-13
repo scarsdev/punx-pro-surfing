@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
+import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -23,7 +24,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  const size=new T.Vector2(),clear=new T.Color(),viewport=new T.Vector4(),scissor=new T.Vector4();
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
- const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far}};
+ const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
+  glareOn:{value:1},cineFlare:{value:0},cineVignette:{value:0},cineAspect:{value:1}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -52,7 +54,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
   }`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 blurTexel;${depthGLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 blurTexel;uniform float glareOn;${depthGLSL}${CINE_LENS_GLSL}
   void main(){
    vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
@@ -63,7 +65,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     vec4 light=texture2D(tBlur,vUv+vec2(0.,f)*blurTexel);
     glow+=light.rgb*w*glareVisibility(receiver,light.a);weight+=w;
    }
-   gl_FragColor=vec4(c+glow/weight*.18,1.);
+   // The filmed views' lens (cine-lens.ts): anamorphic streaks off the same highlights, and a vignette.
+   gl_FragColor=vec4(cineLens(c+glow/weight*.18*glareOn,vUv,tBlur),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`});
@@ -71,15 +74,18 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  function release(){targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
  const restore=()=>release();renderer.domElement.addEventListener('webglcontextrestored',restore);
  return {
-  render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined){
-   if(disposed||!enabled){if(targets)release();draw();return;}
+  /** `enabled`: the clearwater glare; `lens`: the filmed views' flares and vignette (cine-lens.ts). Either runs the pass. */
+  render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
+   const cine=!!lens&&(lens.flare>0||lens.vignette>0);
+   if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
+   uniforms.glareOn.value=enabled?1:0;uniforms.cineFlare.value=lens?.flare??0;uniforms.cineVignette.value=lens?.vignette??0;
    renderer.getDrawingBufferSize(size);
    if(!targets){
     const small=()=>nameRenderTarget(new T.WebGLRenderTarget(Math.ceil(size.x/4),Math.ceil(size.y/4),{type:T.HalfFloatType,depthBuffer:false}),'Glare');
     targets={scene:nameRenderTarget(new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),'Main scene'),bright:small(),blur:small()};
     uniforms.tScene.value=targets.scene.texture;uniforms.tBright.value=targets.bright.texture;uniforms.tBlur.value=targets.blur.texture;
    }else if(targets.scene.width!==size.x||targets.scene.height!==size.y){targets.scene.setSize(size.x,size.y);targets.bright.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));targets.blur.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));}
-   uniforms.texel.value.set(1/size.x,1/size.y);uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);
+   uniforms.texel.value.set(1/size.x,1/size.y);uniforms.cineAspect.value=size.x/Math.max(1,size.y);uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);
    uniforms.near.value=camera.near;uniforms.far.value=camera.far;
    const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel(),auto=renderer.autoClear,alpha=renderer.getClearAlpha(),scissorTest=renderer.getScissorTest();
    renderer.getClearColor(clear);renderer.getViewport(viewport);renderer.getScissor(scissor);
