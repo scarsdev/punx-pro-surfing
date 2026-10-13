@@ -10,6 +10,8 @@
  * (straight wrist, flat open palm), e.g. a palm laid on the water.
  * "palms": [{r:{w,dir,normal}},...] per frame sets a hand's world frame (fingers
  * direction, palm normal; feet frame), e.g. a palm flat on the water.
+ * "look": [[joint,w],...] per frame turns the face toward that SMPL joint (weight
+ * 0-1), e.g. the foot a rider watches through a turn (not on mirrored segments).
  */
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import * as T from 'three';
@@ -31,8 +33,10 @@ for(const seg of segments){
  const leg=frames.map(captureLegLength).sort((a,b)=>a-b)[Math.floor(frames.length/2)];
  const palmFrames:any[]|undefined=capture.palms?.slice(seg.start,seg.end+1);
  const V=(a:number[])=>new T.Vector3(...a);
- let poses:Pose[]=frames.map((j,i)=>{const p=palmFrames?.[i];if(!p||seg.mirror)return r.solve(j,leg);
-  return r.solve(j,leg,Object.fromEntries(Object.entries(p).map(([k,v]:[string,any])=>[k,{w:v.w,dir:V(v.dir),normal:V(v.normal)}])));});
+ const lookFrames:[number,number][]|undefined=capture.look?.slice(seg.start,seg.end+1);
+ let poses:Pose[]=frames.map((j,i)=>{const p=palmFrames?.[i],l=lookFrames?.[i],look=l&&!seg.mirror?{joint:l[0],w:l[1]}:undefined;
+  if(!p||seg.mirror)return r.solve(j,leg,undefined,look);
+  return r.solve(j,leg,Object.fromEntries(Object.entries(p).map(([k,v]:[string,any])=>[k,{w:v.w,dir:V(v.dir),normal:V(v.normal)}])),look);});
  const open:[number,number][]|undefined=capture.openHands?.slice(seg.start,seg.end+1);
  if(open)poses.forEach((pose,i)=>{
   const [l,rr]=seg.mirror?[open[i][1],open[i][0]]:open[i];

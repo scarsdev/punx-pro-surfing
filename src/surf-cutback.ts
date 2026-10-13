@@ -76,7 +76,7 @@ export const CUTBACK={
   * no pop) and the ride is his. */driveDown:.05,driveSpeed:.95,driveMax:1.6,letGo:.15,
  /** Top-turn rail roll (rad) through the arc, coming off it to railOut of that
   * as the arc comes round (the clip: crouched and near flat heading back), and
-  * flat through the drive: a quick hand-off to the turn back down the line. */railArc:.6,railOut:.35,railDrive:0,
+  * flat through the drive: a quick hand-off to the turn back down the line. */railArc:.85,railOut:.35,railDrive:0,
 };
 /** The heading through the arc at progress g (0-1) from the entry heading,
  * round to pointing back at the curl (-pi) in one smooth turn. Always the
@@ -110,13 +110,24 @@ export function cutbackDriveTime(f:TailFlairState){
  const C=CUTBACK;
  return f.letGo?Math.min(C.driveMax,Math.max(0,(f.held??0)-(f.arcTime??C.arc))+C.letGo):C.driveMax;
 }
-/** The spray: a bottom turn's (surf-carve-spray.ts and the rail curtain; the
- * player, Oct 12: its "cool fan of spray"), thrown off the outside of the
- * carve as hard as a full Square bottom turn at its drive (load) while the
- * cutback's rail is set, so it builds as the rail bites and eases as he comes
- * off it round the end. (Its own thrown cloud and sheet read as cotton wool
- * and as a fan of hair.) */
-export const CUTBACK_SPRAY={load:2.1};
+/** The spray: a bottom turn's droplets and rail curtain (surf-carve-spray.ts,
+ * surf-spray-curtain.ts; the player, Oct 12: its "cool fan of spray"), thrown
+ * off the outside of the carve as hard as a full Square bottom turn at its drive
+ * (load) while the cutback's rail is set, so it builds as the rail bites and
+ * eases as he comes off it round the end. Against the player's photos and
+ * notes (Oct 13):
+ *  - the curtain (the fan he liked, until then seen only at the top, thrown over
+ *    the lip) runs harder (curtain, x load) and each strip is fanned
+ *    (curtainSpread, rad) from toward the tail to toward the nose, so it opens
+ *    wide all through the turn;
+ *  - the droplets are bigger and more of them, lifted well clear of the face and
+ *    fanned (spread) either side of square to the rail;
+ *  - both are thrown with the face's own travel (the face ran on through spray
+ *    thrown without it and left it behind the wave), and what comes back down
+ *    lands on the face and fades there like the wake (surf-spray-landing.ts).
+ * (Its own thrown cloud read as cotton wool; a thick sheet as a sail, a fan of
+ * hair or a silk ribbon.) */
+export const CUTBACK_SPRAY={load:2.1,curtain:1.2,curtainSpread:1.4,droplets:{dropletSize:.5,mist:.3,density:2.6,lift:1.7,spread:1.2}};
 /** Still projecting up the face off a bottom turn, well under the lip: a
  * Circle press waits for the top (the caller keeps it good meanwhile). */
 export function cutbackProjecting(m:DynamicRide,time:number,s:WaveSettings){
