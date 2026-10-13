@@ -3084,8 +3084,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const pocket=peelPosition(state.peelTime,settings),local=localWaveSettings(settings,pocket);
  const barrel=barrelDimensions(settings,pocket);
  barrelBounds.value.set(...barrelOpticsBounds(local));
- // (V4: where the face's water starts to fall, just ahead of the curl: water.ts reefFaceTop.)
- if(lvCurtain)waveReef.reefFaceTop.value=Math.max(1,sampleTravellingWave(pocket+8,.29,time,settings)[1]);
+ // (V4: the face's top, the crest's height just ahead of the curl, where its water starts to fall: water.ts reefFaceTop.)
+ if(lvCurtain){let top=1;for(const u of [.29,2.5/7,3/7])top=Math.max(top,sampleTravellingWave(pocket+12,u,time,settings)[1]);waveReef.reefFaceTop.value=top;}
  setText(byId('barrel-size'),`Hollow length ${barrel.depth.toFixed(1)} m · throw ${barrel.projection.toFixed(1)} m`);
  {const waveType=byId<HTMLSelectElement>('wave-type'),hollow=String(settings.hollow);if(waveType.value!==hollow)waveType.value=hollow;}
  updateSeaSurface(!paused);

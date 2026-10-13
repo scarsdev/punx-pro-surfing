@@ -350,7 +350,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // free"): the face under the curtain and on ahead of it carries water sheeting down in scales, each a crescent
     // with a bright foot and faint arms trailing up the wall. They fall from rest at the face's top (reefFaceTop),
     // gathering speed as water does (v = sqrt(2 g s) after s m), in rows evenly spaced in time, so they spread and
-    // stretch as they fall; none in the top quarter, crowding toward the bottom; gone where the lip lands
+    // stretch as they fall; none in the top 30%, crowding toward the bottom; gone where the lip lands
     // (whitewater). Far off, where a pixel spans a scale, they average into a faint sheen.
     // (The face only: u from 1/7, where the flats in front of it end.)
     float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)*(1.-smoothstep(.27,.31,vFlow.y));
@@ -361,7 +361,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      // (Fewer under the lip: the barrel's inside is sheltered from the wind that ripples the open face. The user, Oct
      // 2026: "less prevalent ripples inside the barrel lip curved section".)
      float sheltered=smoothstep(-5.,2.,wallBehind);
-     float fill=pow(smoothstep(.22,.95,down),1.1)*mix(1.,.18,sheltered);
+     // (None at all in the face's top 30%: the user, Oct 2026, "none present for the top 25-30% of the wave face".)
+     float fill=pow(smoothstep(.3,.95,down),1.1)*mix(1.,.18,sheltered);
      // Fall time from the top (s), the water already moving a little as it leaves it, its speed levelling off at about
      // 6 m/s down the sheet (1.8 m down); 14 rows a second, scales about 70 cm apart across: rows ~30 cm apart a
      // quarter of the way down, ~40 cm by the bottom.
@@ -376,7 +377,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      // (Fine grain between: droplets glinting on the falling sheet.)
      float grain=smoothstep(.8,.97,lvFalling(vec2(mod(vFlow.x,256.)*30.,fallTime*40.),40.,waveTime))*(1.-smoothstep(.01,.03,rsPx));
      // (Subtle, as the clip's: measured against its wall, a fine soft texture rather than marks on it.)
-     float scales=mix(fill*.035,max(.18*lvScales(wp,fill),max(sheet,.11*grain*fill)),resolved);
+     float scales=mix(fill*.028,max(.145*lvScales(wp,fill),max(.8*sheet,.09*grain*fill)),resolved);
      rsFoam=max(rsFoam,rsWall*scales*mix(.7,1.,down));
     }
     foam=max(rsFoam,art*attached);
