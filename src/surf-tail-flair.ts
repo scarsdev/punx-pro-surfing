@@ -15,7 +15,9 @@ const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 // Raise the tail centreline another six inches about the midpoint lip pivot.
 export const TAIL_FLAIR_SLIDE_PITCH=-Math.asin(Math.sin(.38)+.1524/(BOARD.length/2));
 export type TailFlairPhase='idle'|'pivot'|'slide'|'reentry'|'landed'|'failed';
-export interface TailFlairControl {held:boolean;eligible:boolean}
+export interface TailFlairControl {held:boolean;eligible:boolean;
+ /** R1 held with Circle (G with E): under the tight pace Circle alone is the cutback, so the lip slide is this chord. */
+ chord?:boolean}
 export interface TailFlairState {
  phase:TailFlairPhase;time:number;slideTime:number;balance:number;balanceVelocity:number;
  difficulty:number;dangerTime:number;controlSum:number;entryHeading:number;entryU:number;
@@ -93,10 +95,10 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(!control?.held)f.releaseRequired=false;
  if(!tailFlairActive(f)){
   if(f.phase==='failed'||m.aerial.phase!=='grounded'||m.aerial.groundGrabBlocked||m.takeoff&&m.takeoff.phase!=='riding')return false;
-  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge: Circle at the lip
-  // is a misjudged cutback (a wipeout, cutbackTooHigh), not this lip slide (the player, Oct 13: its wobble
-  // read as a fit). The classic pace keeps it.
-  if(RIDE_PACE.snap)return false;
+  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge: Circle alone at the
+  // lip is a misjudged cutback (a wipeout, cutbackTooHigh), and this lip slide is R1 + Circle (the player,
+  // Oct 13: keep Circle simple on the face, and the lip move a formal move of its own). The classic pace keeps Circle.
+  if(RIDE_PACE.snap&&!control?.chord)return false;
   if(!control?.held||!control.eligible||f.releaseRequired||m.u<.258||m.speed<7||m.velocityAcross<1.2||rail>-.18)return false;
   Object.assign(f,createTailFlair(),{phase:'pivot',id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading:-.8,releaseRequired:true});
   resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
