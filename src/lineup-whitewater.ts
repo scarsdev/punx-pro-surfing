@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createLineupWindow,LINEUP_WINDOW_GLSL,type LineupWindow} from './lineup-window';
 import {followLight} from './effect-light';
 import {foamRadianceGLSL} from './foam';
 
@@ -20,7 +21,8 @@ export function billowColumn(behind:number,nx:number){
  return Math.min(nx-.001,Math.max(0,(f>=-64?.15+.7*(f+64)/160:.15*(f+600)/536)*nx));
 }
 
-export function createLineupWhitewater(waves:number,nx:number,foamTint:{value:THREE.Color}){
+/** `clearWindow`: the beach cameras' clear window round the rider (lineup-window.ts). */
+export function createLineupWhitewater(waves:number,nx:number,foamTint:{value:THREE.Color},clearWindow?:LineupWindow){
  const columns=nx+1,anchors=new Float32Array(columns*waves*ANCHOR_ROWS*4);
  const texture=new THREE.DataTexture(anchors,columns,waves*ANCHOR_ROWS,THREE.RGBAFormat,THREE.FloatType);
  texture.minFilter=texture.magFilter=THREE.NearestFilter;texture.needsUpdate=true;
@@ -39,10 +41,10 @@ export function createLineupWhitewater(waves:number,nx:number,foamTint:{value:TH
  geometry.setAttribute('position',new THREE.BufferAttribute(point,3));
  geometry.setAttribute('billowSeed',new THREE.BufferAttribute(seed,4));
  const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
-  uniforms:{anchors:{value:texture},waveOn:{value:new Array<number>(waves).fill(0)},foamTime:{value:0},pixelScale:{value:700},foamTint},
+  uniforms:{anchors:{value:texture},waveOn:{value:new Array<number>(waves).fill(0)},foamTime:{value:0},pixelScale:{value:700},foamTint,...(clearWindow??createLineupWindow())},
   defines:{WAVES:waves,NX:nx.toFixed(1)},
   vertexShader:`uniform sampler2D anchors;uniform float waveOn[WAVES];uniform float foamTime,pixelScale;
- attribute vec4 billowSeed;varying float opacity;varying float seed;
+ attribute vec4 billowSeed;varying float opacity;varying float seed;varying vec3 ghostAt;
  float sm(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
  void main(){
   int k=int(position.x+.5);float behind=position.y,kind=position.z;
@@ -90,11 +92,13 @@ export function createLineupWhitewater(waves:number,nx:number,foamTint:{value:TH
   }
   opacity=min(1.,alpha*strength);
   vec4 view=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*view;
+  ghostAt=vec3(gl_Position.xy/gl_Position.w,-view.z);
   gl_PointSize=clamp(size*pixelScale/max(.5,-view.z),1.,160.);
   // (A billow under a pixel fades rather than sparkling.)
   opacity*=sm(.5,2.5,size*pixelScale/max(.5,-view.z));
  }`,
-  fragmentShader:`varying float opacity;varying float seed;uniform float foamTime;uniform vec3 foamTint;
+  fragmentShader:`varying float opacity;varying float seed;varying vec3 ghostAt;uniform float foamTime;uniform vec3 foamTint;
+ ${LINEUP_WINDOW_GLSL}
  ${foamRadianceGLSL}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -106,7 +110,8 @@ export function createLineupWhitewater(waves:number,nx:number,foamTint:{value:TH
   float edge=1.-smoothstep(.42,1.,r+(lump-.5)*.4);
   vec3 n=normalize(vec3(p.x,-p.y,sqrt(max(.01,1.-r*r))));
   float shade=clamp(.2+.6*clamp(dot(n,normalize(vec3(-.4,.65,.65))),0.,1.)+.2*lump,0.,1.);
-  gl_FragColor=vec4(foamRadiance(shade,detail,foamTint),edge*(.6+.4*smoothstep(.15,.65,detail))*opacity);
+  // (Inside the beach cameras' window round the rider, a billow in front of him clears as a whole.)
+  gl_FragColor=vec4(foamRadiance(shade,detail,foamTint),edge*(.6+.4*smoothstep(.15,.65,detail))*opacity*ghostWindowAlpha(ghostAt.xy,ghostAt.z));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`});

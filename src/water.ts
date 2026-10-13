@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {LINEUP_WINDOW_GLSL,type LineupWindow} from './lineup-window';
 import {addOpenOcean} from './open-ocean-shader';
 import type {OpenOceanUniforms} from './open-ocean';
 import {createReefUniforms,reefOpticsDeclarations,reefOpticsFragment} from './reef-optics';
@@ -147,7 +148,8 @@ export function createSky(lighting:ReturnType<typeof createLightingUniforms>,exp
  #include <colorspace_fragment>
  }` }));
 }
-/** `nagi`: water model D's open ocean (nagi-ocean-shader.ts), compiled in while
+/** `ghostWindow`: the beach cameras' clear window (lineup-window.ts), for the set's waves (its define on).
+ * `nagi`: water model D's open ocean (nagi-ocean-shader.ts), compiled in while
  * D is chosen; the material with `distant` is the flat sea, which also carries
  * its long swell and drops the distant-ocean trial meanwhile (texture units). */
 // The see-through in 'screen' mode (screen-refraction.ts): three's transmission is off (material.transmission 0, so it
@@ -181,7 +183,7 @@ export function setWaterSeeThrough(material:THREE.MeshPhysicalMaterial,amount:nu
  const transmission=screen?0:amount;
  if(material.transmission!==transmission){if((material.transmission>0)!==(transmission>0))material.needsUpdate=true;material.transmission=transmission;}
 }
-export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
+export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms},ghostWindow?:LineupWindow){
  const clock={value:0};
  const reef=createReefUniforms();
  const surfaceStyle={value:1};
@@ -709,6 +711,14 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   const withNagi=!!experiment&&!!nagi?.programs.on;
   if(experiment&&distant&&!withNagi)addOpenOcean(shader,distant);
   if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
+  // The beach cameras' clear window round the rider (lineup-window.ts): the set's waves only (CW_GHOST_WINDOW).
+  if(ghostWindow){
+   Object.assign(shader.uniforms,ghostWindow);
+   shader.fragmentShader='#ifdef CW_GHOST_WINDOW\n'+LINEUP_WINDOW_GLSL+'#endif\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`#ifdef CW_GHOST_WINDOW
+    {vec4 ghostClip=ghostProjection*vec4(-vViewPosition,1.);gl_FragColor.a*=ghostWindowAlpha(ghostClip.xy/ghostClip.w,vViewPosition.z);}
+   #endif
+   #include <tonemapping_fragment>`);
+  }
  };
  material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
  if(experiment&&nagi)nagi.programs.add(material);

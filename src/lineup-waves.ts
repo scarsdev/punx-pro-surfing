@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createLineupWindow} from './lineup-window';
 import {createWater,setWaterSeeThrough,type createLightingUniforms,type SeeThroughMode} from './water';
 import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
@@ -96,7 +97,9 @@ export interface LineupWaveOptions {
 
 export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
  const root=new THREE.Group();root.name='Lineup · the rest of the set, breaking';root.visible=false;
- const whitewater=createLineupWhitewater(MAX,NX,foamTint);root.add(whitewater.mesh);
+ // The beach cameras' clear window round the rider (lineup-window.ts), on the set's water and whitewater.
+ const clearWindow=createLineupWindow();
+ const whitewater=createLineupWhitewater(MAX,NX,foamTint,clearWindow);root.add(whitewater.mesh);
  const index:number[]=[];
  for(let i=0;i<NX;i++)for(let j=0;j<NU;j++){const a=i*(NU+1)+j,b=a+NU+1;index.push(a,b,a+1,b,b+1,a+1);}
  const indexAttribute=new THREE.Uint16BufferAttribute(index,1);
@@ -108,9 +111,9 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
-  const water=createWater(lighting,experiment,undefined,nagi);
+  const water=createWater(lighting,experiment,undefined,nagi,clearWindow);
   // (Its sun glints spread wide: seen from behind against the sun they stood in flecks and streaks down its back.)
-  water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15'};
+  water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15',CW_GHOST_WINDOW:''};
   // (Blended from the start, opaque until a beach camera fades it (LINEUP_GHOST): switching it later recompiles
   // the water's shader mid-ride.)
   water.material.transparent=true;
@@ -121,7 +124,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
  /** The open sea's swell lines where a wave of the set stands up (centre z, half-width, weight): the line
   * makes way as the wave rises out of it. From the last update (the sea is shaped before the waves). */
  const quiet:number[]=[];let frameNo=0;
- return {root,waters:waves.map(w=>w.water),quiet,whitewater,
+ return {root,waters:waves.map(w=>w.water),quiet,whitewater,clearWindow,
   update(s:WaveSettings,frame:SwellTrainFrame|undefined,o:LineupWaveOptions){
    const list=o.show&&frame&&s.profile&&!s.secret?lineupFor(s.profile.id):undefined;
    quiet.length=0;root.visible=!!list;
