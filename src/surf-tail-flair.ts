@@ -97,9 +97,9 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(!control?.held)f.releaseRequired=false;
  if(!tailFlairActive(f)){
   if(f.phase==='failed'||m.aerial.phase!=='grounded'||m.aerial.groundGrabBlocked||m.takeoff&&m.takeoff.phase!=='riding')return false;
-  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge: Circle alone at the
-  // lip is a misjudged cutback (a wipeout, cutbackTooHigh), and this lip slide is R1 + Circle (the player,
-  // Oct 13: keep Circle simple on the face, and the lip move a formal move of its own). The classic pace keeps Circle.
+  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge, and this lip slide is
+  // R1 + Circle (the player, Oct 13: keep Circle simple on the face, and the lip move a formal move of its own; its
+  // wobble on a Circle press too high for a cutback read as a fit). The classic pace keeps Circle.
   if(RIDE_PACE.snap&&!control?.chord)return false;
   if(!control?.held||!control.eligible||f.releaseRequired||m.u<.258||m.speed<7||m.velocityAcross<1.2||rail>-.18)return false;
   Object.assign(f,createTailFlair(),{phase:'pivot',id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading:-.8,releaseRequired:true});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,CUTBACK_TOO_HIGH,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
+import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
 import {faceContact} from './surf-contact';
 import {createSurfScoring,type TrickScore} from './surf-scoring';
 
@@ -213,19 +213,6 @@ test('the turn back down the line is as quick as it was from mid-face',{todo:'KI
   const r=ride({circle:true,backside,gap,redirect:1,seconds:4.5}),hand=r.after[0],back=r.after.find(p=>Math.cos(p.heading)>.8);
   assert.ok(back&&back.age-hand.age<1.1,`back down the line in ${back?(back.age-hand.age).toFixed(2):'never'} s`);
  }
-});
-
-test('Circle pressed at the lip, too high to lay a cutback over, is a misjudged turn: a wipeout, not a wobble',()=>{
- // The player (Oct 13): from too high the rider rotated and wobbled (the old lip slide took the press); it
- // should be a wipeout, a misjudged turn that has lost control. Pressed lower, it is still the cutback.
- for(const rail of [0,-.6])for(const heading of [.3,.6]){
-  const high=ride({circle:true,share:.96,heading,rail,seconds:1});
-  assert.equal(high.m.reason,CUTBACK_TOO_HIGH,`share .96, heading ${heading}, rail ${rail}`);
-  assert.ok(high.path.length===0&&high.m.tailFlair.phase==='idle','no move started: no cutback, no lip slide');
-  assert.ok(!Number.isNaN(ride({circle:true,share:.75,heading,rail}).start),'a little lower, the cutback');
- }
- // Pressed on the way up a climb too steep to top out under the lip: carried on into it, the same.
- assert.equal(ride({circle:true,share:.75,heading:.9,rail:-.6,seconds:1}).m.reason,CUTBACK_TOO_HIGH);
 });
 
 test('the room it takes grows with how fast the wave peels',()=>{

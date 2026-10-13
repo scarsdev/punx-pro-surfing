@@ -197,13 +197,6 @@ export function cutbackEligible(m:DynamicRide,time:number,s:WaveSettings){
  if(m.u>reoLipU(m.x,time,s,m.u)-C.belowLip)return false;
  return cutbackShare(m.x,time,s,m.u)>=C.minShare;
 }
-/** A cutback from too high (the player, Oct 13): Circle pressed on the face, not in a move, going along or up the
- * face, above where a cutback can lay over under the lip. A misjudged turn: he loses the rail over the lip and
- * wipes out (surf-dynamics.ts), rather than a cutback, nothing, or the old lip slide's wobble. */
-export const CUTBACK_TOO_HIGH='Cutback from too high · lost the rail over the lip. Lay it over under the lip.';
-export function cutbackTooHigh(m:DynamicRide,time:number,s:WaveSettings){
- return m.u>reoLipU(m.x,time,s,m.u)-CUTBACK.belowLip&&m.heading>CUTBACK.minHeading&&!m.barrel.inside&&!m.lipCarve.active;
-}
 /** The carve's speed at progress g: easing in from the entry speed to `speed`. */
 const arcSpeed=(entry:number,speed:number,g:number)=>speed+(entry-speed)*(1-smooth(g/CUTBACK.easeIn));
 /** Plan the arc from here: its length (s) and the carve speed that takes it
