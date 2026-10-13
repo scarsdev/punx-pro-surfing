@@ -60,6 +60,10 @@ export interface TailFlairState {
   * stayed held from the start, until it was first let go (letGo). Held longer,
   * the move goes further round. */
  held?:number;letGo?:boolean;
+ /** Cutback: a speed carve (Circle double-tapped), its arc cut short as it comes
+  * round pointing at the beach; and the swing back down the face it hands back
+  * on: when it began (slide s), the heading it began from, and its turn rate (rad/s), from the one it began on. */
+ speedCarve?:boolean;swingAt?:number;exitFrom?:number;exitRate?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,

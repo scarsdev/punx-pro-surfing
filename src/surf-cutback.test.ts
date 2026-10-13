@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackPeelRate,cutbackShare,cutbackShareU} from './surf-cutback';
+import {CUTBACK,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackPeelRate,cutbackShare,cutbackShareU} from './surf-cutback';
 import {faceContact} from './surf-contact';
 import {createSurfScoring} from './surf-scoring';
 
@@ -12,7 +12,7 @@ const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** Out on the face going along the line, `gap` m out ahead of the curl (on the
  * shoulder, with room to cut back). `circle` presses Circle on the first step,
  * held `hold` s (0: a tap); `redirect` is the rail steered once the ride is handed back. */
-function ride(o:{circle?:boolean;hold?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number}={}){
+function ride(o:{circle?:boolean;double?:boolean;hold?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number}={}){
  setRidePace('tight');
  try{
   const m:DynamicRide=startDynamicRide(t,s),h=o.heading??.25,backside=o.backside??false,scoring=createSurfScoring();
@@ -23,6 +23,8 @@ function ride(o:{circle?:boolean;hold?:number;rail?:number;backside?:boolean;u?:
   for(let i=0;i<(o.seconds??2.6)*120&&!m.reason;i++){
    // The game holds a press good 0.3 s (main.ts).
    m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);m.circle=!!o.circle&&i*dt<(o.hold??0);
+   // A double tap: the second press a tenth of a second after the first (main.ts sets this the same way).
+   m.circleDouble=o.double&&i===12?.3:Math.max(0,(m.circleDouble??0)-dt);
    const f=m.tailFlair,handed=f.mode==='cutback'&&f.phase==='landed';
    stepDynamicRide(m,f.mode==='cutback'?handed?o.redirect??0:0:o.rail??0,dt,t+m.age,s);m.backside=backside;
    if(f.mode==='cutback'&&f.phase!=='idle'){
@@ -80,13 +82,16 @@ test('let go in the arc, the ride is his as it comes round; held on, the drive s
   assert.ok(tap.path.every(p=>p.phase==='pivot'||p.phase==='slide'),'only the arc and its roll-out');
   const hand=tap.after[0],heldHand=held.after[0],slungHand=slung.after[0];
   assert.ok(hand&&heldHand&&slungHand,'handed back');
-  assert.ok(hand.age<=CUTBACK.arc+CUTBACK.letGo+2*dt,`let go: as the arc comes round (${hand.age.toFixed(2)} s)`);
-  assert.ok(Math.cos(hand.heading)<-.95,`pointing at the curl (${hand.heading.toFixed(2)})`);
-  // Carved down the face now, as in the clip, not handed back mid-face (Oct 12); the smooth arc lands a
-  // little under its planned floor, still on the face, not the flats.
-  assert.ok(hand.share>.2&&hand.share<.5,`low on the face (${hand.share.toFixed(2)})`);
+  // The player (Oct 13): saving him from the curl every time got tiring, so let go he swings back down
+  // toward the beach as the arc comes round, and is handed back set for the next bottom turn.
+  assert.ok(hand.age<=CUTBACK.arc+CUTBACK.exitTime+2*dt,`let go: as the arc comes round and swings down (${hand.age.toFixed(2)} s)`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12&&Math.sin(hand.heading)<-.8,`pointing down the face toward the beach (${hand.heading.toFixed(2)})`);
+  // Carved down the face as in the clip, then swung down toward the beach (Oct 13): handed back low, where
+  // the next bottom turn starts, but still on the face, clear of its floor (~.005), not pinned on the flats.
+  assert.ok(hand.share>.02&&hand.share<.4,`low on the face (${hand.share.toFixed(3)})`);
   assert.ok(hand.gap>gap/2,`well off the curl (${hand.gap.toFixed(1)} m)`);
-  assert.ok(Math.abs(heldHand.age-(CUTBACK.arc+.3+CUTBACK.letGo))<.05,`held on, the drive runs while held (${heldHand.age.toFixed(2)} s)`);
+  // (Let go, the swing down follows the drive: Oct 13.)
+  assert.ok(Math.abs(heldHand.age-(CUTBACK.arc+.3+CUTBACK.exitTime))<.05,`held on, the drive runs while held (${heldHand.age.toFixed(2)} s)`);
   assert.ok(heldHand.gap<hand.gap-2,`and takes him back toward the curl (${heldHand.gap.toFixed(1)} < ${hand.gap.toFixed(1)} m)`);
   // (The arc's own length depends on where it starts: time the drive from its end.)
   const slungDrive=slungHand.age-slung.path.filter(p=>p.phase==='pivot').at(-1)!.age;
@@ -95,7 +100,40 @@ test('let go in the arc, the ride is his as it comes round; held on, the drive s
  assert.ok(ride({circle:true,gap:20,hold:9,seconds:4}).after[0].gap<1,'from 20 m out, right into it');
  const r=ride({circle:true,seconds:2.6});
  const later=r.after.find(p=>p.age>=r.after[0].age+.3)!;
- assert.ok(Math.cos(later.heading)<-.9,'no turn back of its own: that is the player\'s');
+ // Pointing toward the beach now (Oct 13), but still no turn back down the line of its own: that is the player's.
+ assert.ok(Math.cos(later.heading)<.3,`no turn back of its own: that is the player's (${later.heading.toFixed(2)})`);
+});
+
+test('let go, the swing down toward the beach runs on from the carve with no kink in the line',()=>{
+ // The player (Oct 12): surfboards don't turn sharp corners. The turn rate runs straight on from the carve's,
+ // the pull back toward the beach eases in, and it has stopped turning by the time the ride is his.
+ for(const gap of [20,35]){
+  const r=ride({circle:true,gap}),moves=r.path;
+  const rate=(i:number)=>wrap(moves[i].heading-moves[i-1].heading)/(moves[i].age-moves[i-1].age);
+  const first=moves.findIndex(p=>p.phase==='slide');
+  assert.ok(Math.abs(rate(first)-rate(first-1))<.3,`no step in the turn rate into the swing (${rate(first-1).toFixed(2)} -> ${rate(first).toFixed(2)} rad/s)`);
+  const acc=(i:number)=>(rate(i)-rate(i-1))/(moves[i].age-moves[i-1].age);
+  let peak=0;for(let i=first+1;i<moves.length;i++)peak=Math.max(peak,Math.abs(acc(i)));
+  const onset=Math.max(...moves.slice(first+1).filter(p=>p.age-moves[first].age<.03).map((p,i)=>Math.abs(acc(first+1+i))));
+  assert.ok(onset<peak/3,`the pull eases in (${onset.toFixed(0)} against a peak of ${peak.toFixed(0)} rad/s²)`);
+  assert.ok(Math.abs(rate(moves.length-1))<.6,`settled by the hand-off (${rate(moves.length-1).toFixed(2)} rad/s)`);
+  assert.ok(moves.slice(first).some(p=>wrap(p.heading-moves[first].heading)>.8),'it swings round the other way, back down the face');
+ }
+});
+
+test('a double tap is the speed carve: the same arc, cut short as it comes round toward the beach',()=>{
+ // The player (Oct 13): not every carve wraps all the way round into a full cutback.
+ for(const gap of [20,35]){
+  const full=ride({circle:true,gap}),speed=ride({circle:true,double:true,gap});
+  const hand=speed.after[0];
+  assert.ok(hand,'handed back');
+  const cut=speed.path.filter(p=>p.phase==='pivot');
+  for(const p of cut){const same=full.path.find(q=>Math.abs(q.age-p.age)<1e-6);assert.ok(same&&Math.abs(wrap(same.heading-p.heading))<1e-6,'the same arc as the cutback, up to the cut');}
+  assert.ok(Math.min(...speed.path.map(p=>p.heading))>CUTBACK.exit-.25,'never wraps round toward the curl');
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`handed back pointing down the face toward the beach (${hand.heading.toFixed(2)})`);
+  assert.ok(hand.age<full.after[0].age-.3,`and sooner than the full cutback (${hand.age.toFixed(2)} s against ${full.after[0].age.toFixed(2)} s)`);
+  assert.ok(speed.names.includes('Frontside speed carve'),speed.names.join());
+ }
 });
 
 test('handed back, the turn back down the line bites hard, frontside and backside, and makes it',()=>{
@@ -139,10 +177,14 @@ test('clip timeline and the board frame are continuous through the phases',()=>{
  assert.equal(cutbackFrameWeight({...f,time:1}),1);
  assert.equal(cutbackFrameWeight({...f,phase:'slide',driveLeft:5}),1);
  assert.equal(cutbackFrameWeight({...f,phase:'slide',driveLeft:0}),0);
- // Let go in the arc: the roll-out eases the board frame off, no pop at the hand-off.
+ // Let go in the arc: the swing down eases the board frame off (Oct 13: over the swing, not a short roll-out), no pop at the hand-off.
  const letGo={...f,phase:'slide',held:.4,letGo:true,driveLeft:5} as typeof f;
  assert.equal(cutbackFrameWeight(letGo),1);
- assert.ok(cutbackFrameWeight({...letGo,slideTime:CUTBACK.letGo/2})>.3);
- assert.equal(cutbackFrameWeight({...letGo,slideTime:CUTBACK.letGo}),0);
+ assert.ok(cutbackFrameWeight({...letGo,slideTime:CUTBACK.exitTime/2})>.3);
+ assert.equal(cutbackFrameWeight({...letGo,slideTime:CUTBACK.exitTime}),0);
+ // A speed carve, cut short: its clip runs on from where the arc was cut.
+ const cut={...f,phase:'pivot',time:.6,entryHeading:.3,speedCarve:true} as typeof f;
+ const at=cutbackClip(cut).time,heading=cutbackArcHeading(.3,.6/CUTBACK.arc);
+ assert.ok(Math.abs(cutbackClip({...cut,phase:'slide',time:0,slideTime:0,exitFrom:heading}).time-at)<1e-9,'no jump in the body where the carve is cut');
  assert.equal(cutbackFrameWeight({...f,phase:'landed'}),0);
 });

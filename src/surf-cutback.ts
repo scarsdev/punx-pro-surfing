@@ -72,8 +72,22 @@ export const CUTBACK={
   * nose this far (rad) down from straight back along the line, the speed
   * coming back to this share; for as long
   * as Circle is held, at most driveMax s, or until it reaches the curl (into
-  * the barrel). Let go, it rolls out over letGo s (the board frame easing off,
-  * no pop) and the ride is his. */driveDown:.05,driveSpeed:.95,driveMax:1.6,letGo:.15,
+  * the barrel). */driveDown:.05,driveSpeed:.95,driveMax:1.6,
+ /** Let go (a tap: as the arc comes round; held: wherever the drive has got
+  * to), the nose swings back down the face toward the beach, to exit (rad:
+  * down the face, a touch back toward the curl), on from however it was turning
+  * (carving on at that rate while the pull eases in over exitRamp s, then
+  * critically damped over exitSettle s: the line has no kink), and after
+  * exitTime s the ride is his, the speed coming back to exitSpeed of the entry
+  * speed, set for the next bottom turn (the player, Oct 13: saving him from the
+  * curl after every cutback got tiring). Its rail: exitBank (rad per rad/s of
+  * turn); the board frame eases off through it. */
+ exit:-2,exitSettle:.065,exitRamp:.13,exitTime:.48,exitSpeed:.85,exitBank:.1,
+ /** The speed carve (Circle double-tapped; the player, Oct 13: not every carve
+  * wraps all the way round): the same arc, cut once it has come within
+  * speedLead (rad) of exit and settling onto it the same way. A double tap
+  * once it has come more than speedLate past exit is a full cutback. */
+ speedLead:.3,speedLate:.3,
  /** Top-turn rail roll (rad) through the arc, coming off it to railOut of that
   * as the arc comes round (the clip: crouched and near flat heading back), and
   * flat through the drive: a quick hand-off to the turn back down the line. */railArc:.85,railOut:.35,railDrive:0,
@@ -104,11 +118,12 @@ export function cutbackPeelRate(time:number,s:WaveSettings){
  const p=waveLifecycle(time,s).peelTime;
  return Math.max(0,(peelPosition(p+.5,s)-peelPosition(p,s))/.5);
 }
-/** How long (s) the drive back toward the curl runs: on while Circle is held
- * past the arc, then the roll-out once it is let go. */
+/** How long (s) the drive back toward the curl runs: while Circle is held past
+ * the arc, at most driveMax; none for a speed carve. The swing down follows. */
 export function cutbackDriveTime(f:TailFlairState){
  const C=CUTBACK;
- return f.letGo?Math.min(C.driveMax,Math.max(0,(f.held??0)-(f.arcTime??C.arc))+C.letGo):C.driveMax;
+ if(f.speedCarve)return 0;
+ return f.letGo?Math.min(C.driveMax,Math.max(0,(f.held??0)-(f.arcTime??C.arc))):C.driveMax;
 }
 /** The spray: a bottom turn's droplets and rail curtain (surf-carve-spray.ts,
  * surf-spray-curtain.ts; the player, Oct 12: its "cool fan of spray"), thrown
@@ -170,7 +185,8 @@ export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:Wa
  plan=planCutbackArc(m.speed,m.heading,faceTo(target)+plan.rise,Math.max(0,top-target));
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'cutback',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,startSpeed:m.speed,
   exitHeading:-Math.PI+C.driveDown,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,
-  backside:m.backside,arcTime:plan.time,arcSpeed:plan.speed,driveLeft:cutbackCurlGap(m,time,s),held:0,letGo:false});
+  backside:m.backside,arcTime:plan.time,arcSpeed:plan.speed,driveLeft:cutbackCurlGap(m,time,s),held:0,letGo:false,
+  speedCarve:(m.circleDouble??0)>0,swingAt:undefined,exitFrom:undefined,exitRate:undefined});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -190,10 +206,15 @@ function posedAt(r:number){
  return (lo+hi)/2;
 }
 export function cutbackClip(f:TailFlairState){
- const C=CUTBACK,K=CUTBACK_CLIP;
+ const C=CUTBACK,K=CUTBACK_CLIP,start=f.entryHeading??0;
  if(f.phase==='pivot'){
-  const g=clamp(f.time/(f.arcTime??C.arc),0,1),start=f.entryHeading??0;
+  const g=clamp(f.time/(f.arcTime??C.arc),0,1);
   return {time:K.arc*(g>=1?1:posedAt((start-cutbackArcHeading(start,g))/(start+Math.PI))),slide:0};
+ }
+ // A speed carve, cut short: the rest of the turn's body (round to the drive's crouch) through its swing down.
+ if(f.speedCarve&&f.phase==='slide'){
+  const cut=K.arc*posedAt(clamp((start-(f.exitFrom??-Math.PI))/(start+Math.PI),0,1));
+  return {time:cut+(K.arc+K.drive-cut)*smooth(f.slideTime/C.exitTime),slide:0};
  }
  return {time:K.arc+K.drive*clamp((f.phase==='slide'?f.slideTime:K.driveIn)/K.driveIn,0,1),slide:0};
 }
@@ -208,12 +229,12 @@ export function cutbackRail(f:TailFlairState){
  return 0;
 }
 /** 0-1 how fully the shaped-move board frame owns the board: in off the ride's
- * own frame, back out as the drive ends (its last ~0.15 s, or its last couple
- * of metres to the curl). */
+ * own frame, back out through the swing down (or over its last couple of
+ * metres to the curl). */
 export function cutbackFrameWeight(f:TailFlairState){
  const C=CUTBACK;
  if(f.phase==='pivot')return smooth(f.time/.12);
- if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-(cutbackDriveTime(f)-C.letGo))/C.letGo),smooth((f.driveLeft??3)/2.5));
+ if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-cutbackDriveTime(f))/C.exitTime),smooth((f.driveLeft??3)/2.5));
  return 0;
 }
 
@@ -230,16 +251,34 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   heading=cutbackArcHeading(f.entryHeading,g);
   speed=arcSpeed(f.entrySpeed,f.arcSpeed??f.entrySpeed*C.bleed,g);
   f.weight=smooth(g/.2);
-  if(f.time>=T){f.phase='slide';f.time=0;f.slideTime=0;f.entryU=m.u;f.entrySpeed=speed;}
+  // A double tap: the speed carve, cut short as it comes round toward the beach and settling onto it.
+  if(!f.speedCarve&&(m.circleDouble??0)>0&&heading>C.exit-C.speedLate)f.speedCarve=true;
+  if(f.speedCarve&&heading<=C.exit+C.speedLead){f.phase='slide';f.time=0;f.slideTime=0;f.entryU=m.u;f.entrySpeed=speed;f.swingAt=0;f.exitFrom=heading;f.exitRate=angle(heading-before)/dt;}
+  else if(f.time>=T){
+   // The step's time past the arc's end carries on at the arc's end rate: clamped at its end, that step
+   // turned only part of the way, a dip in the turn rate the swing would carry on from.
+   heading+=(-Math.PI-f.entryHeading)*C.arcOut/T*(f.time-T);
+   f.phase='slide';f.time=0;f.slideTime=0;f.entryU=m.u;f.entrySpeed=speed;
+  }
  }else if(f.phase==='slide'){
-  f.slideTime+=dt;
-  // Driving back toward the curl, the nose easing a touch down the face, speed coming back.
-  const p=clamp(f.slideTime/.4,0,1);
-  heading=-Math.PI+C.driveDown*smooth(p);
-  speed=f.entrySpeed+((f.startSpeed??f.entrySpeed)*C.driveSpeed-f.entrySpeed)*smooth(p);
-  f.weight=1;
-  // Circle let go (its roll-out run), held to the longest drive, or slung right back into the curl: his again.
-  if(left<=0||f.slideTime>=cutbackDriveTime(f)){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
+  f.slideTime+=dt;f.weight=1;
+  if(f.swingAt===undefined&&f.slideTime<=cutbackDriveTime(f)){
+   // Held on: driving back toward the curl, the nose easing a touch down the face, speed coming back.
+   const p=clamp(f.slideTime/.4,0,1);
+   heading=-Math.PI+C.driveDown*smooth(p);
+   speed=f.entrySpeed+((f.startSpeed??f.entrySpeed)*C.driveSpeed-f.entrySpeed)*smooth(p);
+  }else{
+   // Let go: the nose swings back down the face toward the beach, on from however it was turning: it
+   // carves on at that rate while the pull toward the beach eases in (no flick), then settles critically damped.
+   if(f.swingAt===undefined){f.swingAt=f.slideTime-dt;f.exitFrom=before;f.exitRate=m.yawRate;}
+   const t=f.slideTime-f.swingAt,k=C.exitSettle,pull=smooth(t/C.exitRamp),r=f.exitRate??0;
+   f.exitRate=r+pull*(-2*r/k-angle(before-C.exit)/(k*k))*dt;
+   heading=before+f.exitRate*dt;
+   speed=m.speed+((f.startSpeed??f.entrySpeed)*C.exitSpeed-m.speed)*(1-Math.exp(-dt/.25));
+   if(t>=C.exitTime){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
+  }
+  // Slung right back into the curl: his again.
+  if(left<=0&&f.phase!=='landed'){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
  }
  m.heading=angle(heading);f.heading=m.heading;f.driveLeft=left;f.pitch=0;f.exposure=0;
  if(m.lipCarve.active)resetLipCarve(m.lipCarve);
@@ -256,6 +295,8 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
  // is when the ride is handed back, for the turn back down the line to roll on from.
  const rail01=cutbackRail(f)/C.railArc;
  if(f.phase!=='landed'){m.bank=-.62*rail01;m.lean=m.bank*1.45;m.compression=.7+.25*rail01;}
+ // Swinging down: on the rail the turn asks for, flat again as it settles (the ride's own takes over).
+ if(f.phase==='slide'&&f.swingAt!==undefined){m.bank=clamp(C.exitBank*angle(heading-before)/dt,-.62,.62);m.lean=m.bank*1.45;}
  m.rollRate=0;m.rearLoad=f.phase==='pivot'?.7:.55;
  m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
  m.yawRate=f.phase==='landed'?0:angle(m.heading-before)/dt;

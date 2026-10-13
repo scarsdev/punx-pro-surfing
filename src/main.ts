@@ -1818,8 +1818,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   * on a frontside one (with `triangle` held, the snap to tail release); push =
   * seconds to hold the push (0: just the flick). */
  /** Out on the face going along the line, press Circle: a cutback (dev). `projecting`: instead low on the
-  * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top. */
- cutback(fromFoam?:number,projecting=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
+  * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top.
+  * `double`: Circle double-tapped, the speed carve. */
+ cutback(fromFoam?:number,projecting=false,double=false){devCutbackDouble=double;if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
   // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
@@ -1845,11 +1846,13 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback. */
-const MOVE_BUTTON_BUFFER=.3;let circleWasHeld=false;
+const MOVE_BUTTON_BUFFER=.3;let circleWasHeld=false,circleSincePress=1e9;
+/** Two Circle presses within this (s): a double tap, the speed carve (surf-cutback.ts). */
+const CIRCLE_DOUBLE_TAP=.35;
 /** A Square press on the way up the face still counts at the lip (s). */
 const LIP_PRESS_BUFFER=.5;let squareWasHeld=false;
 /** The snap to tail release's hit: a freeze-frame the instant the snap is
@@ -1924,7 +1927,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  // The tail flair's balance slide steers unhanded; the reo's tailslide is an ordinary push.
  if(!carvingTest&&!(isDynamic(m)&&m.tailFlair.phase==='slide'&&!isLipBlast(m.tailFlair.mode)))rail=handedRail(rail,handedness);
  // Dev (__breakwaterDev.reo): flick into the top turn at the lip, then hold the push.
- if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle')devCutback=false;}
+ if(devCutback&&isDynamic(m)){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'){devCutback=false;if(devCutbackDouble){m.circleDouble=MOVE_BUTTON_BUFFER;devCutbackDouble=false;}}}
  // Dev (__breakwaterDev.floater): as the wave's next section down the line starts to pitch, climbing at it: a floater.
  if(devFloater&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
   const pt=waveLifecycle(t,s).peelTime,o=waveLineSections(s).find(q=>pt>q.onset-.5&&pt<q.onset+.4);
@@ -2007,7 +2010,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const circleNow=!scripted&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
   m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
-  m.circle=circleNow;m.circleBuffer=circleNow&&!circleWasHeld?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
+  const circlePress=circleNow&&!circleWasHeld;circleSincePress+=dt;
+  m.circleDouble=circlePress&&circleSincePress<=CIRCLE_DOUBLE_TAP?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleDouble??0)-dt);if(circlePress)circleSincePress=0;
+  m.circle=circleNow;m.circleBuffer=circlePress?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
