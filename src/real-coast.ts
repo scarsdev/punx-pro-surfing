@@ -43,6 +43,15 @@ export interface RealCoastLook {
  /** With filmFrom, the beach camera's depth of field (air-lens.ts strength, 0-1): focused on the rider,
   * the far shore soft as through a long lens. */
  filmBlur?:number;
+ /** With filmFrom, how high (m) over the sand the beach camera stands: raised a little, its sightline clears the
+  * set's inside waves rolling between it and the rider (default 1.7, eye height on the sand). */
+ filmEye?:number;
+ /** With filmFrom and a far island: the Beach filmer chooses its spot on the sand so the rider stands in front of
+  * the island's towns (Temae: Papeete and the houses up Tahiti's hills behind the wave, user Oct 2026). */
+ filmToward?:boolean;
+ /** With filmFrom: the Beach filmer camera (game-camera.ts BEACH_FILMER), far up the beach on a terrace this high
+  * (m) through a lens no wider than this (degrees): the far coast pulled in close behind the rider. */
+ filmer?:{eye:number;lens:number};
  /** Slope (0 flat .. 1 cliff) where bare rock takes over. */
  rockSlope:number;
  sand:string;rock:string;veg:string;ground:string;
@@ -178,7 +187,11 @@ REAL_COASTS.beran={...reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,pal
 // ~330 m off the sand.) The peel quickens down the line (initial-breaks.ts paces): open, then squared up. The takeoff at the tip of the point (the coast's
 // x -520: up the line of it the shore turns away, down the line Temae beach runs ~900 m before the
 // airport's land juts out). Tahiti looming larger than life across the channel, as in the long-lens photos.
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.09};
+// (Its beach camera stands a little up off the sand, 7 m, so the set's inside waves don't hide the rider; its Beach
+// filmer stands lower, 4 m, under the beachfront palms' crowns (higher, its long lens looks down on the rider and Papeete
+// leaves the top of the frame), far up the beach where the rider lines up in front of Papeete across the channel,
+// through a zoom down to 0.7 deg that pulls Tahiti in close behind the wave: user Oct 2026.)
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.09,filmEye:7,filmToward:true,filmer:{eye:4,lens:.7}};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -755,7 +768,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
      addHaze(material,farHaze,`far-island-towns-${block?'blocks':'houses'}-${id}`,shader=>farIslandTownShader(shader,block));
     }
     towns.userData.dryLand=true;root.add(towns);
+    // The towns' middle (the biggest set: the houses), for the beach camera to line up behind the rider.
+    const biggest=(towns.children as THREE.InstancedMesh[]).reduce<THREE.InstancedMesh|undefined>((a,m)=>!a||m.count>a.count?m:a,undefined);
+    if(biggest){biggest.computeBoundingSphere();farFilmPoint=biggest.boundingSphere!.center.clone().applyMatrix4(biggest.matrix).applyMatrix4(towns.matrix);}
    }
+   if(!farFilmPoint){geometry.computeBoundingSphere();farFilmPoint=geometry.boundingSphere!.center.clone();}
    const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
@@ -905,6 +922,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  root.matrixAutoUpdate=false;let parentFit:{fit:{shear:number;across:number;offset:number};matrix:THREE.Matrix4;peakX?:number;length?:number}|undefined;
  const placement=new THREE.Matrix4(),unplace=new THREE.Matrix4(),beachAt=new THREE.Vector3();
  // The distant island's cloud cap takes the sky's colour (white puffs read wrong at sunset).
+ // Where the beach camera lines the rider up against the far island (look.filmToward): its towns' middle, coast frame.
+ let farFilmPoint:THREE.Vector3|undefined;
  let farCloudMaterial:THREE.SpriteMaterial|undefined;const tintFarClouds=()=>{farCloudMaterial?.color.setRGB(1,1,1).lerp(haze.hazeColor.value,.6);};
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
@@ -936,21 +955,25 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Placed along the reef (look.alongReef), where someone filming stands on the real beach: from the
    * reef at (x, z) (the break root's parent space, as the cameras' points) straight in to the waterline,
    * then `inland` m on (negative: standing in the shallows at the water's edge, clear of the beachfront
-   * houses and palms, which stand right at the waterline at Temae), at eye height; undefined until loaded,
-   * or for a coast placed otherwise. */
-  beach(x:number,z:number,inland=-3):[number,number,number]|undefined{
+   * houses and palms, which stand right at the waterline at Temae), at eye height; where the land juts out
+   * past the reef (Temae's airport point), back out to its waterline. Undefined until loaded, or for a
+   * coast placed otherwise. */
+  beach(x:number,z:number,inland=-3,eye=look?.filmEye??1.7):[number,number,number]|undefined{
    const d=loaded;if(!d||!meta||!look?.alongReef||!parentFit)return undefined;
    const [,b]=meta.shore,l=Math.hypot(1,b),nx=-b/l,nz=1/l,p=beachAt.set(x,0,z).applyMatrix4(unplace),x0=p.x,z0=p.z;
-   for(let s=0;s<900;s+=2){
-    const h=sampleHeight(d,x0+nx*s,z0+nz*s);
-    if(h>0){const t=s+inland;beachAt.set(x0+nx*t,0,z0+nz*t);beachAt.y=Math.max(0,sampleHeight(d,beachAt.x,beachAt.z))+1.7;beachAt.applyMatrix4(placement);return [beachAt.x,beachAt.y,beachAt.z];}
-   }
+   const at=(t:number):[number,number,number]=>{beachAt.set(x0+nx*t,0,z0+nz*t);beachAt.y=Math.max(0,sampleHeight(d,beachAt.x,beachAt.z))+eye;beachAt.applyMatrix4(placement);return [beachAt.x,beachAt.y,beachAt.z];};
+   if(sampleHeight(d,x0,z0)>0){for(let s=-2;s>-900;s-=2)if(sampleHeight(d,x0+nx*s,z0+nz*s)<=0)return at(s+2+inland);return undefined;}
+   for(let s=0;s<900;s+=2)if(sampleHeight(d,x0+nx*s,z0+nz*s)>0)return at(s+inland);
    return undefined;
   },
   /** How far down the line of the rider the beach camera stands on this coast (look.filmFrom). */
   get filmFrom(){return look?.alongReef?look.filmFrom:undefined;},
   get filmLens(){return look?.alongReef?look.filmLens:undefined;},
   get filmBlur(){return look?.alongReef?look.filmBlur:undefined;},
+  get filmer(){return look?.alongReef?look.filmer:undefined;},
+  /** The point the beach camera lines the rider up against (look.filmToward: the far island's towns), once loaded; in the
+   * frame beach() answers in. */
+  get filmToward():[number,number,number]|undefined{if(!look?.alongReef||!look.filmToward||!farFilmPoint)return undefined;const w=farFilmPoint.clone().applyMatrix4(placement);return [w.x,w.y,w.z];},
   /** Whether `to` is in sight from `from` (both in the break root's parent space) over water: once the
    * sightline leaves the filmer's own sand it stays over the water, with no ground above the waterline
    * (a curve of the beach with its palms and houses) between. True when not loaded. */

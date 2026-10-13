@@ -42,6 +42,11 @@ export function lineupRunsOut(s:WaveSettings){
  for(let x=breakPosition(s.profile,0);x<=end;x+=20)if(breakShoreZ(s.profile,x)<Infinity)return false;
  return true;
 }
+/** The beach cameras see the rider through the set's waves ahead of theirs, rolling in between them and the beach
+ * (user, Oct 2026: "everytime theres a wave in front of the camera for the first 40% of the wave ... as its a
+ * simulation can we make those waves transparent or semi-transparent"): drawn this opaque, eased in and out over
+ * `ease` s as the view changes. */
+export const LINEUP_GHOST={opacity:.28,ease:.35};
 /** How far inside the break line (m of travel) a wave's whitewater dies short of the beach, and over how far. */
 export const LINEUP_INSIDE=[220,120] as const;
 
@@ -84,6 +89,9 @@ export interface LineupWaveOptions {
  /** Screen pixels per metre at 1 m away, as for the ridden wave's whitewater. */
  pixelScale:number;
  show:boolean;
+ /** How opaque the set's waves ahead of the ridden one are drawn (LINEUP_GHOST; 1, the usual): their water and
+  * their broken water's billows. */
+ ahead?:number;
 }
 
 export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
@@ -103,6 +111,9 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
   const water=createWater(lighting,experiment,undefined,nagi);
   // (Its sun glints spread wide: seen from behind against the sun they stood in flecks and streaks down its back.)
   water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15'};
+  // (Blended from the start, opaque until a beach camera fades it (LINEUP_GHOST): switching it later recompiles
+  // the water's shader mid-ride.)
+  water.material.transparent=true;
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;mesh.visible=false;root.add(mesh);
   return {g,p,foam,flow,distance,water,mesh};
  });
@@ -138,7 +149,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const far=Math.hypot(Math.max(0,xStart-eye.x,eye.x-xEnd),eye.z-travel,eye.y),every=far<220?2:far<480?3:4;
     if(w.mesh.visible&&(frameNo+k)%every)return;
     w.mesh.visible=true;whitewater.show(k,true);whitewater.texture.needsUpdate=true;
-    const landed=smooth(.96,1,state.breaking);
+    const landed=smooth(.96,1,state.breaking),ghost=n>0?o.ahead??1:1;
     for(let i=0;i<=NX;i++){
      const x=crestSampleX(i,NX,pocket),column=travellingWaveColumn(x,t,s,state),foamColumn=travellingFoamColumn(x,t,s,state);
      // (Up the point, behind the takeoff, it gives way to the sea: upThePoint.)
@@ -160,7 +171,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
       const q=sampleTravellingWaveAt(column,m===0?.19:m===1?3/7:.6),o4=a+m*row,seaY=oceanSwell(x,q[2],o.time)*.5+o.seaLevel;
       anchors[o4]=q[0];anchors[o4+1]=seaY+(q[1]*fade-seaY)*along;anchors[o4+2]=q[2];
      }
-     anchors[a+3]=landed*fade*along;anchors[a+row+3]=localWaveSettings(s,x).height*fade;anchors[a+2*row+3]=barrelDimensions(s,x).depth;
+     anchors[a+3]=landed*fade*along*ghost;anchors[a+row+3]=localWaveSettings(s,x).height*fade;anchors[a+2*row+3]=barrelDimensions(s,x).depth;
     }
     updateWaveSurfaceDistance(w.p,w.distance,NX,NU);
     for(const name of ['position','foamWeight','surfaceFlow','surfaceDistance'])w.g.attributes[name].needsUpdate=true;
@@ -170,7 +181,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     water.barrelBounds.value.set(...barrelOpticsBounds(localWaveSettings(s,pocket)));
     water.surfaceStyle.value=o.style;water.waveClarity.value=o.clarity;water.surfaceWind.value.copy(o.wind);
     setWaterSeeThrough(m,o.transmission,o.seeThrough);
-    m.thickness=o.thickness;
+    m.thickness=o.thickness;m.opacity=ghost;m.depthWrite=ghost>=1;
    });
   },
   dispose(){for(const w of waves){w.g.dispose();w.water.material.dispose();}whitewater.dispose();root.removeFromParent();}

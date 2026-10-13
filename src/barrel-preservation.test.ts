@@ -60,17 +60,29 @@ test('Lowers is a performance wave: no tube to ride but on a rare cover-up, and 
  for(const id of ['snapper','pipeline','teahupoo','jbay'] as const)assert.equal(performanceWave(id),undefined,id);
 });
 
-test("Lowers breaks like Trestles: a white lip edge and whitewater pouring down the face behind the curl, a clean face ahead",()=>{
+test("Lowers breaks like Trestles: a green lip, whitewater pouring down the face behind the curl, a clean face ahead",()=>{
  // (The user, Oct 2026: "replicate the look of the way this wave breaks" — the Trestles clips.)
  const p=createBreakProfile('lowers',1),s={...ridingDefaults,profile:p},x=breakPosition(p,.3),b=barrelDimensions(s,x);
  const at=(d:number)=>{const time=breakPeelTime(p,x+d,s.speed);return foamColumn(x,time,s);};
  // Well ahead of the curl: no foam on the face or the lip.
  for(const u of [.15,.2,.25,3/7])assert.ok(surfaceFoamAt(at(-25),u)<.05,`ahead u ${u}`);
- // As it pitches, a few metres before the curl, the lip's edge is white; the face below it is not.
- assert.ok(surfaceFoamAt(at(-5),3/7)>.5);assert.ok(surfaceFoamAt(at(-1),.18)<.05);
+ // As it pitches the lip stays green (white patches on it read as noise, Oct 2026), and the face below it clear.
+ for(const u of [.35,3/7,.5])assert.ok(surfaceFoamAt(at(-5),u)<.05,`lip u ${u}`);assert.ok(surfaceFoamAt(at(-1),.18)<.05);
  // Behind the landing the whitewater pours down the face.
  for(const u of [.2,.25])assert.ok(surfaceFoamAt(at(b.contact+8),u)>.8,`behind u ${u}`);
  // Other breaks keep their own breaking: a glassy lip until the curl.
  const pipe=createBreakProfile('pipeline',1),ps={...ridingDefaults,profile:pipe},px=breakPosition(pipe,.3);
  assert.ok(surfaceFoamAt(foamColumn(px,breakPeelTime(pipe,px-5,ps.speed),ps),3/7)<.05);
+});
+
+test('no lip is whitened while it throws: its tip goes white only once it has landed',()=>{
+ // (The user, Oct 2026: "all lips need that removed" — the sea's foam tore Pipeline's thrown lip into white patches.)
+ for(const id of ['pipeline','teahupoo','jbay','cloudbreak','snapper','beran'] as const){
+  const p=createBreakProfile(id,1),s={...ridingDefaults,profile:p},x=breakPosition(p,.3),b=barrelDimensions(s,x);
+  const at=(d:number)=>foamColumn(x,breakPeelTime(p,x+d,s.speed),s);
+  for(const d of [-3,0,b.contact-2.1])assert.ok(at(d).crestAlong<1e-6,`${id}: the lip ${d.toFixed(1)} m past the curl`);
+  assert.ok(at(b.contact+1).crestAlong>.5,`${id}: the landed lip`);
+ }
+ const pipe=createBreakProfile('pipeline',1),ps={...ridingDefaults,profile:pipe},px=breakPosition(pipe,.3);
+ assert.ok(surfaceFoamAt(foamColumn(px,breakPeelTime(pipe,px,ps.speed),ps),3/7)<.05,'the curl');
 });

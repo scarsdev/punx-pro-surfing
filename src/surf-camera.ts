@@ -1,4 +1,5 @@
 import {Box3,Quaternion,Vector3} from 'three';
+import {SECTION_CUE} from './section-cue';
 
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export function surfCameraViewport(width:number,height:number,panel:{left:number;top:number;height:number}){
@@ -15,6 +16,9 @@ export interface SurfCameraInput {
  line?:number; yawRate?:number; pressure?:number; style?:'planning'|'action';tube?:number;power?:number;
  opportunity?:Vector3;anticipation?:number;
  lip?:Vector3; // The throwing edge, separate from the higher rear crown.
+ /** A section coming down the line (section-cue.ts: a section, a backdoor or fast section), wave-local, and 0-1
+  * how far to turn toward it. */
+ sectionAt?:Vector3;sectionCue?:number;
 }
 
 export function surfCameraShot(input:Pick<SurfCameraInput,'course'|'airHeight'|'line'|'yawRate'|'pressure'|'power'|'airborne'>){
@@ -66,6 +70,8 @@ export class SurfCameraRig {
   this.shot.yaw+=(-.65-this.shot.yaw)*lowFace;
   this.shot.lift+=(2.4-this.shot.lift)*lowFace;
   const anticipation=action&&!airborne&&!tube&&airHeight<.3?clamp(input.anticipation??0,0,1):0;
+  // A section coming: turn round to show it down the line (section-cue.ts).
+  const section=action&&!airborne&&!tube&&airHeight<.3&&input.sectionAt?clamp(input.sectionCue??0,0,1):0;
   const lead=(action?Math.max(this.shot.lead,1.6*face):clamp(1.8+speed*.17,2.4,4.3))+anticipation*3;
   const groundY=rider.y-Math.max(0,airHeight);
   this.anchor.set(rider.x*handedness,groundY+Math.max(0,airHeight)*.45,rider.z);
@@ -76,6 +82,7 @@ export class SurfCameraRig {
   // The old board-height target and partial-crest fit cropped the next decision.
   this.desiredTarget.y+=Math.max(0,crest.y-this.desiredTarget.y)*.4*face;
   this.desiredTarget.z+=(crest.z-this.desiredTarget.z)*.18*face;
+  if(section>0){this.point.copy(input.sectionAt!);this.point.x*=handedness;this.desiredTarget.lerp(this.point,section*SECTION_CUE.aim);}
   if(airborne){
    // Follow the airborne board directly. Framing the sea below pulls high airs away.
    this.anchor.set(rider.x*handedness,rider.y,rider.z);
@@ -93,6 +100,9 @@ export class SurfCameraRig {
   if(action){
    this.shot.yaw+=(-.7-this.shot.yaw)*anticipation*.65;
    this.shot.lift+=anticipation*.8;
+   // (Round behind the rider to look down the line at it; ahead of them, looking back, at a closeout behind them.)
+   if(section>0)this.shot.yaw+=((input.sectionAt!.x>=rider.x?1:-1)*SECTION_CUE.yaw-this.shot.yaw)*section;
+   this.shot.lift+=section*SECTION_CUE.lift;
    this.offset.set(Math.sin(this.shot.yaw)*this.shot.distance*handedness,this.shot.lift,
     Math.cos(this.shot.yaw)*this.shot.distance);
    if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
@@ -113,7 +123,7 @@ export class SurfCameraRig {
   }
   let distance=this.offset.length();this.forward.copy(this.offset).normalize().negate();
   this.right.crossVectors(this.forward,newUp).normalize();this.up.crossVectors(this.right,this.forward);
-  if(!giant)distance=this.fitDistance(input,this.desiredTarget,distance,airborne?.90:.82,airborne?.86:.76,tube,face,anticipation);
+  if(!giant)distance=this.fitDistance(input,this.desiredTarget,distance,airborne?.90:.82,airborne?.86:.76,tube,face,anticipation,section);
   this.desiredPosition.copy(this.desiredTarget).addScaledVector(this.forward,-distance);
   if(snap||!this.initialized){this.position.copy(this.desiredPosition);this.target.copy(this.desiredTarget);this.initialized=true;}
   else{
@@ -128,12 +138,12 @@ export class SurfCameraRig {
    this.forward.subVectors(this.target,this.position).normalize();
    this.right.crossVectors(this.forward,newUp).normalize();this.up.crossVectors(this.right,this.forward);
    const current=this.position.distanceTo(this.target);
-   const safe=this.fitDistance(input,this.target,current,airborne?.96:.9,airborne?.94:.86,tube,face,anticipation);
+   const safe=this.fitDistance(input,this.target,current,airborne?.96:.9,airborne?.94:.86,tube,face,anticipation,section);
    if(safe>current)this.position.addScaledVector(this.forward,current-safe);
   }
   this.previous.copy(this.anchor);
  }
- private fitDistance(input:SurfCameraInput,target:Vector3,distance:number,marginX:number,marginY:number,tube:number,face:number,anticipation:number){
+ private fitDistance(input:SurfCameraInput,target:Vector3,distance:number,marginX:number,marginY:number,tube:number,face:number,anticipation:number,section=0){
   const action=input.style!=='planning',tan=Math.tan(input.fov*Math.PI/360),aspect=Math.max(.45,input.aspect);
   if(input.airborne){
    // These small local envelopes rotate with the rendered carrier: launch
@@ -160,15 +170,16 @@ export class SurfCameraRig {
    }
    return distance;
   }
-  for(let i=0;i<6;i++){
+  // (6: the section coming, part of the way down the line to it, as the camera turns toward it.)
+  for(let i=0;i<7;i++){
    if(tube>.1&&i>=2)continue;
    if(i===4&&!action)continue;
-   const p=i<2?input.rider:i===2?input.crest:i===3?input.ahead:i===4?input.lip:anticipation>0?input.opportunity:undefined;
+   const p=i<2?input.rider:i===2?input.crest:i===3?input.ahead:i===4?input.lip:i===5?(anticipation>0?input.opportunity:undefined):section>0?input.sectionAt:undefined;
    if(!p)continue;
    this.point.copy(p);
    if(action&&i>=2){
-    const context=i===5?anticipation:(i===2?Math.max(.35,this.shot.context):this.shot.context);
-    this.point.lerpVectors(input.rider,p,i===5?context:context+(1-context)*face);
+    const context=i===5?anticipation:i===6?section*SECTION_CUE.fit:(i===2?Math.max(.35,this.shot.context):this.shot.context);
+    this.point.lerpVectors(input.rider,p,i>=5?context:context+(1-context)*face);
    }
    this.point.x*=input.handedness;this.point.y+=i===1?1.85:0;this.point.sub(target);
    const z=this.point.dot(this.forward);
