@@ -7,6 +7,7 @@ import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
 import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
 import {startFloater,stepFloater} from './surf-floater';
+import {RIDE_PACE} from './ride-pace';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -92,6 +93,10 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(!control?.held)f.releaseRequired=false;
  if(!tailFlairActive(f)){
   if(f.phase==='failed'||m.aerial.phase!=='grounded'||m.aerial.groundGrabBlocked||m.takeoff&&m.takeoff.phase!=='riding')return false;
+  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge: Circle at the lip
+  // is a misjudged cutback (a wipeout, cutbackTooHigh), not this lip slide (the player, Oct 13: its wobble
+  // read as a fit). The classic pace keeps it.
+  if(RIDE_PACE.snap)return false;
   if(!control?.held||!control.eligible||f.releaseRequired||m.u<.258||m.speed<7||m.velocityAcross<1.2||rail>-.18)return false;
   Object.assign(f,createTailFlair(),{phase:'pivot',id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading:-.8,releaseRequired:true});
   resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;

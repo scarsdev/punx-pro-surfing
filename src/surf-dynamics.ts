@@ -2,8 +2,8 @@ import {RIDE_PACE} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
-import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
-import {cutbackEligible,cutbackProjecting} from './surf-cutback';
+import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,tailFlairActive,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
+import {CUTBACK_TOO_HIGH,cutbackEligible,cutbackProjecting,cutbackTooHigh} from './surf-cutback';
 import {floaterEligible} from './surf-floater';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {snapReleaseU} from './surf-frontside-snap';
@@ -120,6 +120,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
+ // A Circle press in the air is the grab, not a cutback waiting for the face.
+ if(m.aerial.phase!=='grounded')m.circleBuffer=0;
+ // A Circle press at the lip, above where a cutback can lay over (cutbackTooHigh): a misjudged turn, a wipeout.
+ // (A press on the way up a projection is held good until the climb tops out: carried on into the lip, too.)
+ if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&!tailFlairActive(m.tailFlair)&&m.tailFlair.phase!=='failed'&&m.aerial.phase==='grounded'
+  &&(!m.takeoff||m.takeoff.phase==='riding')&&!cutbackEligible(m,time,s)&&cutbackTooHigh(m,time,s)){m.reason=CUTBACK_TOO_HIGH;m.circleBuffer=0;return;}
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  armCutbackRedirect(m);
  const local=localWaveSettings(s,m.x);
