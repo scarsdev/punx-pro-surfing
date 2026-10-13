@@ -7,10 +7,11 @@
  * - Film grain: fine noise over the finished picture, new every frame, `size` screen points across (the page's own
  *   pixels, whatever the render resolution: at 1.5x on a 2x screen, render-pixel grain was smoothed away), `grain`
  *   its strength in the mid-tones (as film shows it), `shadows` and `highlights` of that in the blacks and the
- *   whites (the player, Oct 14: "turn up the film grain ... until its noticeable"; 6%, 45% and 30% didn't show).
+ *   whites (the player, Oct 14: "turn up the film grain ... until its noticeable": 6%, 45% and 30% didn't show,
+ *   14%, 65% and 60% was "too much"; "go middle of the road").
  * Eased in and out over `ease` s as the view changes. */
 export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-filmer','beach-follow'] as readonly string[],
- vignette:.6,inner:.3,grain:.14,size:1.6,shadows:.65,highlights:.6,ease:.4};
+ vignette:.6,inner:.3,grain:.1,size:1.6,shadows:.55,highlights:.45,ease:.4};
 export interface CineLens {vignette:number;grain:number}
 export const createCineLens=():CineLens=>({vignette:0,grain:0});
 /** Whether a view is filmed through the cinematic lens. */
