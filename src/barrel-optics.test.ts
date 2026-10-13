@@ -121,7 +121,7 @@ test("V4 · LV curtain: the face's ripples fall with gravity, crowd toward its f
  const f=shader.fragmentShader;
  assert.ok(f.includes('float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)'),'the face only, only in V4');
  assert.ok(f.includes('fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943'),'falling from rest at its top, gathering speed');
- assert.ok(f.includes('pow(smoothstep(.22,.95,down),1.2)'),'none in the top quarter, crowding toward the foot');
+ assert.ok(f.includes('pow(smoothstep(.22,.95,down),1.1)'),'none in the top quarter, crowding toward the foot');
  assert.ok(f.includes('float sheltered=smoothstep(-5.,2.,wallBehind)')&&f.includes('mix(1.,.18,sheltered)'),'sparse under the lip');
  assert.ok(f.includes('float lvScales(vec2 p,float fill)'));
  water.material.dispose();water.reef.reefMap.value.dispose();

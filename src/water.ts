@@ -66,9 +66,9 @@ float lvFalling(vec2 q,float v,float t){
  float a=lvNoise(vec2(q.x,q.y+pa*5.*v)),b=lvNoise(vec2(q.x+31.7,q.y+pb*5.*v+11.3));
  return .5+(mix(b,a,w)-.5)/max(.7,length(vec2(w,1.-w)));
 }
-// V4's inner-wall scales (water.ts): in a share fill of staggered cells (p in cells, x across, y up), a scale of water
-// sheeting down the wall: a crescent, white along its lower rim (thickest at its bottom), each its own size, with a
-// bright head at its foot and faint arms trailing up from it. Crowded, they read as the scalloped wall of the clip.
+// V4's face ripples (water.ts): in a share fill of staggered cells (p in cells, x across, y up), a scallop of water
+// sheeting down the wall: the soft, frayed lower rim of a small shell shape, grey-white, fading at its tips, each its
+// own size and strength. Crowded, they overlap into the soft shingled texture of the clip's wall, not marks on it.
 float lvScales(vec2 p,float fill){
  float s=0.;
  for(int j=-1;j<=0;j++){
@@ -76,14 +76,18 @@ float lvScales(vec2 p,float fill){
   for(int i=-1;i<=1;i++){
    vec2 cell=vec2(floor(px)+float(i),row);
    if(lvHash(cell)>fill)continue;
-   float size=.5+.55*lvHash(cell+1.9)*lvHash(cell+2.6)+.2*lvHash(cell+4.4),spread=.35+.35*lvHash(cell+8.3);
-   vec2 head=vec2(cell.x+.5+.8*(lvHash(cell+7.1)-.5),row+.2+.65*lvHash(cell+3.3));
-   vec2 d=(vec2(px,p.y)-head)/size;
-   float below=clamp(-d.y/.17,0.,1.);
-   float rim=(1.-smoothstep(.3*below,.3*below+.12,abs(length(d/vec2(.32,.18))-1.)))*smoothstep(.02,-.06,d.y)*(.4+.6*below);
-   float core=1.-smoothstep(.05,.11,length((d+vec2(0.,.18))*vec2(1.,1.4)));
-   float arm=(1.-smoothstep(.02,.05,abs(abs(d.x)-d.y*spread)))*smoothstep(0.,.08,d.y)*(1.-smoothstep(.15,.55,d.y));
-   s=max(s,max(max(rim,core),.15*arm)*(.3+.7*lvHash(cell+5.7)*lvHash(cell+6.2)));
+   float size=.75+.5*lvHash(cell+1.9);
+   vec2 c=vec2(cell.x+.5+.5*(lvHash(cell+7.1)-.5),row+.6+.25*lvHash(cell+3.3));
+   vec2 d=(vec2(px,p.y)-c)/size;
+   float fray=lvNoise(vec2(d.x*7.+cell.x*3.7,cell.y*1.3+d.y*3.));
+   float r=length(d/vec2(.6,.45))+.18*(fray-.5);
+   float rim=(1.-smoothstep(0.,.3,abs(r-1.)))*smoothstep(.15,-.3,d.y)*(1.-smoothstep(.45,.62,abs(d.x)));
+   // (Granular: the rim breaks into clumps of droplets, never a clean line. Above it, inside the shell, faint streaks
+   // of the water feeding it rise and fade: a soft lit shingle with a bright frayed foot.)
+   float clumps=smoothstep(.3,.8,lvNoise(d*vec2(16.,9.)+cell*5.3));
+   float trail=(1.-smoothstep(.7,1.,r))*smoothstep(-.45,-.1,d.y)*(1.-smoothstep(-.1,.35,d.y))*(1.-smoothstep(.35,.6,abs(d.x)))
+    *smoothstep(.3,.85,lvNoise(vec2(d.x*34.+cell.x*7.,d.y*2.5)));
+   s=max(s,max(rim*(.25+.75*clumps),.45*trail)*(.3+.7*lvHash(cell+5.7))*(.6+.4*fray));
   }
  }
  return s;
@@ -357,20 +361,23 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      // (Fewer under the lip: the barrel's inside is sheltered from the wind that ripples the open face. The user, Oct
      // 2026: "less prevalent ripples inside the barrel lip curved section".)
      float sheltered=smoothstep(-5.,2.,wallBehind);
-     float fill=.9*pow(smoothstep(.22,.95,down),1.2)*mix(1.,.18,sheltered);
+     float fill=pow(smoothstep(.22,.95,down),1.1)*mix(1.,.18,sheltered);
      // Fall time from the top (s), the water already moving a little as it leaves it, its speed levelling off at about
      // 6 m/s down the sheet (1.8 m down); 14 rows a second, scales about 70 cm apart across: rows ~30 cm apart a
      // quarter of the way down, ~40 cm by the bottom.
      float fallen=fell+.15,fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943;
-     vec2 wp=vec2(mod(vFlow.x,256.)/.7,(waveTime-fallTime)*14.);
+     vec2 wp=vec2(mod(vFlow.x,256.)/.4,(waveTime-fallTime)*22.);
      // (Warped off its grid: rows that wander and bunch, as the water does; each stretch of the wall on its own beat,
      // never one row straight across it.)
      wp.y+=3.*lvNoise(vec2(wp.x*.13,.5))+1.5*lvNoise(vec2(wp.x*.41,3.5));
      wp+=vec2(.9*lvNoise(wp*vec2(.21,.17)+3.1)-.45,.7*lvNoise(wp*vec2(.17,.23)+8.7)-.35);
-     float resolved=1.-smoothstep(.04,.12,rsPx);
-     float sheet=.07*fill*smoothstep(.6,.88,lvFalling(vec2(mod(vFlow.x,256.)*7.,fallTime*3.),3.,waveTime));
-     float scales=mix(fill*.06,max(lvScales(wp,fill),sheet),resolved);
-     rsFoam=max(rsFoam,rsWall*scales*mix(.45,.8,down));
+     float resolved=1.-smoothstep(.07,.18,rsPx);
+     float sheet=.035*fill*smoothstep(.6,.88,lvFalling(vec2(mod(vFlow.x,256.)*7.,fallTime*3.),3.,waveTime));
+     // (Fine grain between: droplets glinting on the falling sheet.)
+     float grain=smoothstep(.8,.97,lvFalling(vec2(mod(vFlow.x,256.)*30.,fallTime*40.),40.,waveTime))*(1.-smoothstep(.01,.03,rsPx));
+     // (Subtle, as the clip's: measured against its wall, a fine soft texture rather than marks on it.)
+     float scales=mix(fill*.035,max(.18*lvScales(wp,fill),max(sheet,.11*grain*fill)),resolved);
+     rsFoam=max(rsFoam,rsWall*scales*mix(.7,1.,down));
     }
     foam=max(rsFoam,art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
