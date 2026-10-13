@@ -25,7 +25,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
-  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0}};
+  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -87,7 +87,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     targets={scene:nameRenderTarget(new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),'Main scene'),bright:small(),blur:small()};
     uniforms.tScene.value=targets.scene.texture;uniforms.tBright.value=targets.bright.texture;uniforms.tBlur.value=targets.blur.texture;
    }else if(targets.scene.width!==size.x||targets.scene.height!==size.y){targets.scene.setSize(size.x,size.y);targets.bright.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));targets.blur.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));}
-   uniforms.texel.value.set(1/size.x,1/size.y);uniforms.cineAspect.value=size.x/Math.max(1,size.y);uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);
+   uniforms.texel.value.set(1/size.x,1/size.y);uniforms.cineAspect.value=size.x/Math.max(1,size.y);uniforms.cinePixel.value=renderer.getPixelRatio();uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);
    uniforms.near.value=camera.near;uniforms.far.value=camera.far;
    const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel(),auto=renderer.autoClear,alpha=renderer.getClearAlpha(),scissorTest=renderer.getScissorTest();
    renderer.getClearColor(clear);renderer.getViewport(viewport);renderer.getScissor(scissor);

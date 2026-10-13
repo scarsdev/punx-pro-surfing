@@ -4,11 +4,13 @@
  * follow cameras the game is played from.
  * - Vignette: the frame darkening toward its corners, by `vignette` at the very corner, starting `inner` of the
  *   way out from the centre.
- * - Film grain: fine noise over the finished picture, new every frame, `size` pixels across, `grain` its strength
- *   in the mid-tones (as film shows it), `shadows` and `highlights` of that in the blacks and the whites.
+ * - Film grain: fine noise over the finished picture, new every frame, `size` screen points across (the page's own
+ *   pixels, whatever the render resolution: at 1.5x on a 2x screen, render-pixel grain was smoothed away), `grain`
+ *   its strength in the mid-tones (as film shows it), `shadows` and `highlights` of that in the blacks and the
+ *   whites (the player, Oct 14: "turn up the film grain ... until its noticeable"; 6%, 45% and 30% didn't show).
  * Eased in and out over `ease` s as the view changes. */
 export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-filmer','beach-follow'] as readonly string[],
- vignette:.6,inner:.3,grain:.06,size:1.5,shadows:.45,highlights:.3,ease:.4};
+ vignette:.6,inner:.3,grain:.14,size:1.6,shadows:.65,highlights:.6,ease:.4};
 export interface CineLens {vignette:number;grain:number}
 export const createCineLens=():CineLens=>({vignette:0,grain:0});
 /** Whether a view is filmed through the cinematic lens. */
@@ -22,8 +24,8 @@ export function advanceCineLens(lens:CineLens,on:boolean,dt:number){
 }
 /** GLSL: cineLens darkens linear scene colour `c` at vUv toward the corners (aspect: the frame's width over its
  * height); cineGrain adds the grain to the finished, display-ready colour at a fragment (cineFrame: a new seed
- * every frame). */
-export const CINE_LENS_GLSL=`uniform float cineVignette,cineGrain,cineAspect,cineFrame;
+ * every frame; cinePixel: render pixels per screen point). */
+export const CINE_LENS_GLSL=`uniform float cineVignette,cineGrain,cineAspect,cineFrame,cinePixel;
 vec3 cineLens(vec3 c,vec2 uv){
  if(cineVignette>0.){
   float r=length((uv-.5)*vec2(cineAspect,1.))/length(vec2(cineAspect,1.)*.5);
@@ -35,7 +37,7 @@ float cineHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);ret
 vec3 cineGrainAt(vec3 c,vec2 fragCoord){
  if(cineGrain<=0.)return c;
  // Two octaves: the grain, and a softer clump of it, so it reads as emulsion rather than per-pixel static.
- vec2 p=floor(fragCoord/${CINE_LENS.size.toFixed(2)})+vec2(cineFrame*37.,cineFrame*91.);
+ vec2 p=floor(fragCoord/(${CINE_LENS.size.toFixed(2)}*cinePixel))+vec2(cineFrame*37.,cineFrame*91.);
  float n=(cineHash(p)-.5)*.75+(cineHash(floor(p*.5)+71.)-.5)*.5;
  float l=dot(c,vec3(.2126,.7152,.0722));
  float tone=mix(${CINE_LENS.shadows.toFixed(2)},1.,smoothstep(0.,.35,l))*mix(1.,${CINE_LENS.highlights.toFixed(2)},smoothstep(.6,1.,l));

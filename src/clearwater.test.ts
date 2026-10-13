@@ -71,7 +71,8 @@ test('B glare allocates lazily, restores renderer state after failure and releas
  const view=new T.Vector4(1,2,640,360),scissor=new T.Vector4(3,4,500,300),clear=new T.Color(.1,.2,.3);
  const renderer={
   domElement:{addEventListener(){},removeEventListener(){removed++;}},autoClear:false,
-  getDrawingBufferSize:(v:T.Vector2)=>v.set(640,360),getRenderTarget:()=>target,
+  // (getPixelRatio: the filmed views' grain is sized in screen points, cine-lens.ts, Oct 14.)
+  getDrawingBufferSize:(v:T.Vector2)=>v.set(640,360),getPixelRatio:()=>1,getRenderTarget:()=>target,
   setRenderTarget:(value:T.WebGLRenderTarget|null)=>{target=value;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   getViewport:(v:T.Vector4)=>v.copy(view),setViewport:(v:T.Vector4)=>view.copy(v),
   getScissor:(v:T.Vector4)=>v.copy(scissor),setScissor:(v:T.Vector4)=>scissor.copy(v),
