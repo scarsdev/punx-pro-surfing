@@ -6,6 +6,7 @@ import {loadWorldPolygons} from './tour-globe-data';
 import {createPlayerSelect} from './player-select';
 import {createSelectPadInput} from './player-select-input';
 import {createFreeSurfHeightModal} from './free-surf-height-modal';
+import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
 import {readCareer,writeCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
@@ -317,7 +318,7 @@ function render(){
    playConfirm('freesurf','surf-here');
    // The location and wave are chosen: load the stage while the surfer is picked.
    const venue=selected,url=stageUrl(venue,height),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${height} M`);},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
   });
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});
