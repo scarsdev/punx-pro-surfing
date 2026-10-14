@@ -65,4 +65,6 @@ test('sunset: blue overhead, a pink dusk band and pink away from the sun, peach 
  // The sand stirred into the water (Snapper, Skeleton Bay, Waimea) takes the time of day's light.
  const src=readFileSync('src/water.ts','utf8');
  for(const name of ['sedimentLight','sandLit','shoreLit'])assert.match(src,new RegExp(`vec3 ${name}=[^;]*waterLight;`),name);
+ // (user, Oct 2026, black crosses over the jetski camera's view away from the sun: pow of a dot rounded past -1 is NaN.)
+ assert.ok(src.includes('pow(clamp(dot(flatD,flatS)*.5+.5,0.,1.),1.6)'),'the gradient\'s sun side is clamped before its pow');
 });

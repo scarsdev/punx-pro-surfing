@@ -76,7 +76,9 @@ vec3 skyGradient(vec3 d,vec3 horizon,vec3 zenith,float k){
  float t=pow(clamp(d.y,0.,1.),k);vec3 plain=mix(horizon,zenith,t);
  if(skyDusk.w<=0.)return plain;
  vec3 flatD=normalize(vec3(d.x,0.,d.z)+vec3(1e-5,0.,0.)),flatS=normalize(vec3(skySun.x,0.,skySun.z)+vec3(1e-5,0.,0.));
- vec3 low=mix(skyDusk.rgb,horizon,pow(dot(flatD,flatS)*.5+.5,1.6));
+ // (Clamped: straight away from the sun the dot rounds just past -1, and pow of a negative is NaN, which the glare and
+ // blur passes spread into black crosses.)
+ vec3 low=mix(skyDusk.rgb,horizon,pow(clamp(dot(flatD,flatS)*.5+.5,0.,1.),1.6));
  vec3 c=t<.45?mix(low,skyDusk.rgb,t/.45):mix(skyDusk.rgb,zenith,(t-.45)/.55);
  return mix(plain,c,skyDusk.w);
 }
