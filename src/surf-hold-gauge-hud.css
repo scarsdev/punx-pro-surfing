@@ -1,0 +1,58 @@
+/* The hold gauge (surf-hold-gauge-hud.ts): a neon cockpit instrument (Evangelion's HUDs) low along the bottom centre,
+   laid back in perspective like a floor display so it sits under the action, not in the rider's way. */
+#hold-gauge{--hg-amber:#ffb020;--hg-sloppy:#ff7a1a;--hg-good:#ffd23a;--hg-perfect:#3dff9a;--hg-lame:#ff2a4a;--hg-line:#ffb02099;
+ position:fixed;left:50%;bottom:clamp(6px,2.4vh,26px);width:min(600px,52vw);z-index:45;pointer-events:none;
+ transform:translateX(-50%) perspective(900px) rotateX(34deg);transform-origin:50% 100%;
+ font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;color:#ffe9c2}
+#hold-gauge[hidden]{display:none}
+#hold-gauge .hg-panel{position:relative;padding:10px 18px 10px;
+ background:linear-gradient(180deg,#0a0d14b8,#05070cd9);clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%,0 14px);
+ box-shadow:inset 0 0 0 1px var(--hg-line),inset 0 0 26px #ff8a0026}
+/* Scanlines over the panel. */
+#hold-gauge .hg-panel::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 3px)}
+#hold-gauge .hg-corner{position:absolute;width:16px;height:16px;border:2px solid var(--hg-amber);filter:drop-shadow(0 0 4px var(--hg-amber))}
+#hold-gauge .hg-tl{top:4px;left:4px;border-right:0;border-bottom:0}#hold-gauge .hg-tr{top:4px;right:4px;border-left:0;border-bottom:0}
+#hold-gauge .hg-bl{bottom:4px;left:4px;border-right:0;border-top:0}#hold-gauge .hg-br{bottom:4px;right:4px;border-left:0;border-top:0}
+#hold-gauge .hg-head{display:flex;align-items:center;gap:10px;margin:0 6px 8px}
+#hold-gauge .hg-tag{font:900 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:#05070c;background:var(--hg-amber);padding:3px 10px 3px 8px;
+ clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);box-shadow:0 0 12px var(--hg-amber)}
+#hold-gauge .hg-jp{font:700 11px/1 system-ui,sans-serif;letter-spacing:.2em;color:var(--hg-amber);opacity:.85}
+#hold-gauge .hg-line{flex:1;height:1px;background:linear-gradient(90deg,var(--hg-line),transparent)}
+#hold-gauge .hg-readout{font:700 20px/1 ui-monospace,Menlo,monospace;letter-spacing:.06em;color:#fff3dc;text-shadow:0 0 8px var(--hg-amber);font-variant-numeric:tabular-nums}
+/* The segmented bar: each segment its zone's colour, dim until the hold lights it. */
+#hold-gauge .hg-track{position:relative;height:26px;margin:0 6px}
+#hold-gauge .hg-segs{display:flex;gap:3px;height:100%}
+#hold-gauge .hg-segs i{flex:1;transform:skewX(-20deg);background:currentColor;opacity:.2;transition:opacity .06s}
+#hold-gauge .hg-segs i.on{opacity:1;box-shadow:0 0 8px currentColor}
+#hold-gauge .hg-segs i[data-zone='sloppy']{color:var(--hg-sloppy)}
+#hold-gauge .hg-segs i[data-zone='good']{color:var(--hg-good)}
+#hold-gauge .hg-segs i[data-zone='perfect']{color:var(--hg-perfect);opacity:.42;margin:-6px 0}
+#hold-gauge .hg-segs i[data-zone='perfect'].on{opacity:1}
+#hold-gauge .hg-segs i[data-zone='lame']{color:var(--hg-lame);background:repeating-linear-gradient(-45deg,var(--hg-lame) 0 3px,#300810 3px 6px)}
+/* The marker: a bright needle with its tip. */
+#hold-gauge .hg-marker{position:absolute;top:-12px;bottom:-12px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 10px #fff,0 0 22px var(--hg-amber);transition:left .04s linear}
+#hold-gauge .hg-marker::before{content:'';position:absolute;top:-9px;left:50%;transform:translateX(-50%);border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+#hold-gauge .hg-zones{display:flex;margin:9px 6px 0;font:800 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em}
+#hold-gauge .hg-zones span{text-align:center;white-space:nowrap;overflow:hidden;border-left:1px solid #ffffff26;padding-top:3px}
+#hold-gauge .hg-zones span:first-child{border-left:0}
+#hold-gauge .hg-zones span[data-narrow='true']{color:transparent}
+#hold-gauge .hg-zones span[data-zone='sloppy']{color:var(--hg-sloppy)}
+#hold-gauge .hg-zones span[data-zone='good']{color:var(--hg-good)}
+#hold-gauge .hg-zones span[data-zone='perfect']{color:var(--hg-perfect);text-shadow:0 0 8px var(--hg-perfect)}
+#hold-gauge .hg-zones span[data-zone='lame']{color:var(--hg-lame)}
+#hold-gauge .hg-foot{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:8px 6px 0}
+#hold-gauge .hg-grade{font:italic 900 34px/1 system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 0 14px currentColor}
+#hold-gauge .hg-prompt{font:700 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;color:#ffe9c2b3}
+#hold-gauge[data-grade='hold'] .hg-grade{color:#ffe9c2;font-size:24px;text-shadow:0 0 8px var(--hg-amber)}
+#hold-gauge[data-grade='sloppy'] .hg-grade{color:var(--hg-sloppy)}
+#hold-gauge[data-grade='good'] .hg-grade{color:var(--hg-good)}
+#hold-gauge[data-grade='perfect'] .hg-grade{color:var(--hg-perfect)}
+#hold-gauge[data-grade='lame'] .hg-grade{color:var(--hg-lame)}
+/* Lame: the frame turns to warning red. */
+#hold-gauge[data-grade='lame']{--hg-amber:#ff2a4a;--hg-line:#ff2a4a99}
+/* Let go: the needle stops, the grade punches in. */
+#hold-gauge[data-released='true'] .hg-grade{animation:hg-punch .28s cubic-bezier(.2,.8,.2,1)}
+#hold-gauge[data-released='true'] .hg-marker{transition:none}
+@keyframes hg-punch{from{transform:scale(1.4);opacity:.4}to{transform:none;opacity:1}}
+@media(max-width:760px){#hold-gauge{width:92vw;transform:translateX(-50%) perspective(700px) rotateX(28deg)}#hold-gauge .hg-grade{font-size:26px}#hold-gauge .hg-zones{font-size:8px;letter-spacing:.06em}#hold-gauge .hg-prompt{display:none}#hold-gauge .hg-track{height:22px}}
+@media(prefers-reduced-motion:reduce){#hold-gauge .hg-marker,#hold-gauge .hg-segs i{transition:none}#hold-gauge[data-released='true'] .hg-grade{animation:none}}

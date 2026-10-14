@@ -35,7 +35,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;squareBuffer?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;/** Seconds Square has been held down (0 while up), and how long the last hold lasted: the frontside re-entry's gauge counts from the press (user, Oct 2026: it showed too late for a short-held move). */squareHeld?:number;squareLastHold?:number;/** A frontside rider climbing at the lip with Square pressed, the re-entry about to go: its gauge shows already. */reentryArmed?:boolean;squareBuffer?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -117,8 +117,13 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
  const next=Math.max(0,left-dt);if(next>0)landingWindow.set(m,next);else landingWindow.delete(m);
  return next/LANDING_SNAP_SECONDS;
 }
+/** How high up the face (u) a frontside climb with Square held arms the re-entry's gauge (DynamicRide.reentryArmed). */
+export const REENTRY_ARM_U=.18;
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
+ // Square's hold, from the press (the frontside re-entry's gauge counts it, surf-frontside-snap.ts).
+ if(m.square)m.squareHeld=(m.squareHeld??0)+dt;else{if((m.squareHeld??0)>0)m.squareLastHold=m.squareHeld;m.squareHeld=0;}
+ m.reentryArmed=false;
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
@@ -358,6 +363,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   // Out of a roundhouse, pointing back at the curl, a backside rider's hit is frontside (backsideRebound).
   if(m.backside&&!backsideRebound(m)?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
  }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
+ // Pressed on the way up, frontside, climbing the upper face: the re-entry is coming, its gauge up from the press.
+ if(RIDE_PACE.snap&&m.square&&(!m.backside||backsideRebound(m))&&m.u>=REENTRY_ARM_U&&m.velocityAcross>m.speed*.6&&m.speed>=6
+  &&m.aerial.phase==='grounded'&&!m.barrel.inside&&(m.tailFlair.phase==='idle'||m.tailFlair.phase==='landed'))m.reentryArmed=true;
  // A Circle press out on the face going along the line: a cutback round to
  // pointing back at the curl (surf-cutback.ts).
  // Pressed on the way up a projection, it waits for the climb to top out and lays over from the top.

@@ -1,4 +1,5 @@
 import {faceContact} from './surf-contact';
+import {HOLD_GAUGES,gaugeBar,gaugeProgress} from './surf-hold-gauge';
 import {resetLipCarve} from './surf-lip-carve';
 import {reoLipU} from './surf-backside-reo';
 import {peelPosition,sampleTravellingWave,waveLifecycle,type WaveSettings} from './wave';
@@ -115,15 +116,18 @@ export const CUTBACK={
  * held at `spin` he pushes too hard at the power end and the tail spins out; held on through that whole
  * slide-out (CUTBACK.spinTime; the player, Oct 13) he loses it and wipes out (CUTBACK_HELD_TOO_LONG). Scored
  * by squareArcMultiplier (surf-arc-meter.ts), as the Square power carve's release is. */
-export const CUTBACK_HOLD={good:60,perfect:[88,110] as const,spin:125};
+export const CUTBACK_HOLD={good:HOLD_GAUGES.cutback.good,perfect:HOLD_GAUGES.cutback.perfect,spin:HOLD_GAUGES.cutback.late,
+ /** Still held this far into the spin-out (the gauge's last sloppy passed): a Lame (surf-hold-gauge.ts), unless he
+  * holds on through the whole slide-out and wipes out. */
+ lame:HOLD_GAUGES.cutback.lame};
 export const CUTBACK_HELD_TOO_LONG='Held the cutback too long · the tail spun out and he lost it. Let go of Circle as it comes round.';
 export type CutbackTiming=NonNullable<TailFlairState['timing']>;
-/** The hold gauge now (% of the arc's time). */
-export function cutbackHoldGauge(f:TailFlairState){return 100*(f.held??0)/Math.max(.1,f.arcTime??CUTBACK.arc);}
+/** The hold gauge now (% of the arc's time): Circle held, on into the spin-out. */
+export function cutbackHoldGauge(f:TailFlairState){return 100*((f.held??0)+(f.overHeld??0))/Math.max(.1,f.arcTime??CUTBACK.arc);}
 /** How a release at this gauge is graded. */
 export function cutbackTimingAt(gauge:number):CutbackTiming{
  const H=CUTBACK_HOLD;
- return gauge>=H.spin?'spun':gauge<H.good?'sloppy':gauge>=H.perfect[0]&&gauge<=H.perfect[1]?'perfect':'good';
+ return gauge>=H.lame?'lame':gauge>=H.spin?'spun':gauge<H.good?'sloppy':gauge>=H.perfect[0]&&gauge<=H.perfect[1]?'perfect':'good';
 }
 /** The hold gauge on the HUD's turn-timing dial (surf-score-hud.ts), its perfect window on the dial's
  * perfect band, while Circle is still held. */
@@ -133,7 +137,8 @@ export function cutbackHoldMeter(f:TailFlairState):SquareArcMeterState{
  // Held, and on through a spin-out (its warning, SPUN OUT, while there is still time to let go).
  const active=f.mode==='cutback'&&(f.phase==='pivot'||f.phase==='slide')&&(!f.letGo&&!f.speedCarve||spinning(f));
  return {active,arc:0,degrees:dial,progress:dial/SQUARE_ARC_METER_MAX_DEG,targetProgress:SQUARE_ARC_TARGET_DEG/SQUARE_ARC_METER_MAX_DEG,
-  eligible:active,timing:active?f.timing==='spun'?'spun':cutbackTimingAt(gauge):null,kind:'cutback',readout:`${Math.round(gauge)}%`};
+  eligible:active,timing:active?f.timing==='lame'?'lame':f.timing==='spun'&&gauge<H.lame?'spun':cutbackTimingAt(gauge):null,kind:'cutback',readout:`${Math.round(gauge)}%`,
+  bar:gaugeBar(HOLD_GAUGES.cutback),at:gaugeProgress(HOLD_GAUGES.cutback,gauge)};
 }
 /** The heading through the arc at progress g (0-1) from the entry heading,
  * round to pointing back at the curl (-pi) in one smooth turn. Always the
@@ -174,7 +179,9 @@ export function cutbackDriveTime(f:TailFlairState){
  return Math.max(0,(f.letGo?(f.held??0):CUTBACK_HOLD.spin/100*T)-T);
 }
 /** Spinning out (held past the power end) this step. */
-const spinning=(f:TailFlairState)=>f.timing==='spun'&&f.phase==='slide'&&f.spinAt!==undefined&&f.slideTime-f.spinAt<CUTBACK.spinTime;
+/** Spun out at the power end (a Lame, still held past the last sloppy, is one too). */
+const spunOut=(f:TailFlairState)=>f.timing==='spun'||f.timing==='lame';
+const spinning=(f:TailFlairState)=>spunOut(f)&&f.phase==='slide'&&f.spinAt!==undefined&&f.slideTime-f.spinAt<CUTBACK.spinTime;
 /** The spray: a bottom turn's droplets and rail curtain (surf-carve-spray.ts,
  * surf-spray-curtain.ts; the player, Oct 12: its "cool fan of spray"), thrown
  * off the outside of the carve as hard as a full Square bottom turn at its drive
@@ -294,7 +301,7 @@ export function cutbackRail(f:TailFlairState){
 export function cutbackFrameWeight(f:TailFlairState){
  const C=CUTBACK;
  if(f.phase==='pivot')return smooth(f.time/.12);
- if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-cutbackDriveTime(f)-(f.timing==='spun'?C.spinTime:0))/C.exitTime),smooth((f.driveLeft??3)/2.5));
+ if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-cutbackDriveTime(f)-(spunOut(f)?C.spinTime:0))/C.exitTime),smooth((f.driveLeft??3)/2.5));
  return 0;
 }
 
@@ -313,8 +320,10 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   if(!f.letGo&&!f.speedCarve&&cutbackHoldGauge(f)>=CUTBACK_HOLD.spin){f.letGo=true;f.timing='spun';}
  }
  // Still holding on as the tail slides out: held through the whole slide-out, he loses it.
- if(f.timing==='spun'&&m.circle){
+ if((f.timing==='spun'||f.timing==='lame')&&m.circle){
   f.overHeld=(f.overHeld??0)+dt;
+  // Past the gauge's last sloppy it is a Lame (scored apart, surf-scoring.ts), whenever he lets go now.
+  if(cutbackHoldGauge(f)>=CUTBACK_HOLD.lame)f.timing='lame';
   if(f.overHeld>=C.spinTime){m.reason=CUTBACK_HELD_TOO_LONG;f.phase='failed';f.weight=0;return true;}
  }
  const left=cutbackCurlGap(m,time,s);
@@ -334,7 +343,7 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   }
  }else if(f.phase==='slide'){
   f.slideTime+=dt;f.weight=1;
-  if(f.timing==='spun'&&f.swingAt===undefined&&(f.spinAt===undefined||f.slideTime-f.spinAt<C.spinTime)){
+  if(spunOut(f)&&f.swingAt===undefined&&(f.spinAt===undefined||f.slideTime-f.spinAt<C.spinTime)){
    // Spun out: the tail lets go and the board spins on round the top-turn way, fast at first and slowing as
    // it skids; it travels on more the way it was going than the way it points, scrubbing off speed.
    if(f.spinAt===undefined){f.spinAt=f.slideTime-dt;f.exitFrom=before;}
@@ -354,7 +363,7 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
    f.exitRate=r+pull*(-2*r/k-angle(before-C.exit)/(k*k))*dt;
    heading=before+f.exitRate*dt;
    // Back up to speed for the next bottom turn; less of it after a sloppy cutback, little after a spin-out.
-   const share=f.timing==='spun'?C.spinSpeed:f.timing==='sloppy'?C.sloppySpeed:C.exitSpeed;
+   const share=spunOut(f)?C.spinSpeed:f.timing==='sloppy'?C.sloppySpeed:C.exitSpeed;
    speed=m.speed+((f.startSpeed??f.entrySpeed)*share-m.speed)*(1-Math.exp(-dt/.25));
    if(t>=C.exitTime){f.phase='landed';f.weight=0;f.exitHeading=angle(heading);}
   }

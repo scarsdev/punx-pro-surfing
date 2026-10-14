@@ -5,7 +5,9 @@
  * posture/load, while course is the distance the board actually travelled
  * through the turn.
  */
-export type SquareArcTiming='perfect'|'good'|'sloppy';
+import {HOLD_GAUGES,gaugeBar,gaugeProgress,type GaugeBar} from './surf-hold-gauge';
+/** 'lame': carved on past the last sloppy (HOLD_GAUGES.carve.lame): over-cooked, a Lame (surf-hold-gauge.ts). */
+export type SquareArcTiming='perfect'|'good'|'sloppy'|'lame';
 
 export const SQUARE_ARC_TARGET_DEG=90;
 export const SQUARE_ARC_MIN_DEG=25;
@@ -21,8 +23,11 @@ export interface SquareArcMeterState {
  targetProgress:number;
  eligible:boolean;
  timing:SquareArcTiming|'spun'|null;
- /** Another move's gauge drawn on the same dial (the cutback's hold, surf-cutback.ts): its own titles and readout. */
- kind?:'cutback';readout?:string;
+ /** Another move's gauge on the same HUD (the cutback's hold, surf-cutback.ts; the frontside re-entry's,
+  * surf-frontside-snap.ts): its own titles and readout. */
+ kind?:'cutback'|'reentry';readout?:string;
+ /** The timing bar (surf-hold-gauge.ts): its zones, and where the marker is along it (0-1). */
+ bar?:GaugeBar;at?:number;
 }
 
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));
@@ -32,6 +37,7 @@ const toDegrees=(arc:number)=>Math.abs(arc)*180/Math.PI;
 export function squareArcTiming(degrees:number):SquareArcTiming|null {
  const arc=Math.abs(Number.isFinite(degrees)?degrees:0);
  if(arc<SQUARE_ARC_MIN_DEG)return null;
+ if(arc>=HOLD_GAUGES.carve.lame)return 'lame';
  if(arc>=SQUARE_ARC_PERFECT_WINDOW[0]&&arc<=SQUARE_ARC_PERFECT_WINDOW[1])return 'perfect';
  if(arc>=SQUARE_ARC_GOOD_WINDOW[0]&&arc<=SQUARE_ARC_GOOD_WINDOW[1])return 'good';
  return 'sloppy';
@@ -44,7 +50,8 @@ export function squareArcMeterState(arc:number,active:boolean):SquareArcMeterSta
  const safeArc=Number.isFinite(arc)?arc:0, degrees=toDegrees(safeArc);
  return {active,arc:safeArc,degrees,progress:clamp(degrees/SQUARE_ARC_METER_MAX_DEG),
   targetProgress:SQUARE_ARC_TARGET_DEG/SQUARE_ARC_METER_MAX_DEG,
-  eligible:degrees>=SQUARE_ARC_MIN_DEG,timing:active?squareArcTiming(degrees):null};
+  eligible:degrees>=SQUARE_ARC_MIN_DEG,timing:active?squareArcTiming(degrees):null,
+  bar:gaugeBar(HOLD_GAUGES.carve),at:gaugeProgress(HOLD_GAUGES.carve,degrees)};
 }
 
 export const squareArcMultiplier=(timing:SquareArcTiming|'spun'|null|undefined)=>timing==='perfect'?1.35:timing==='good'?1.15:timing==='sloppy'?.85:timing==='spun'?.6:1;

@@ -4,6 +4,8 @@ import {REO,reoLipU,reoVerticality} from './surf-backside-reo';
 import type {WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 import type {TailFlairState} from './surf-tail-flair';
+import {HOLD_GAUGES,gaugeBar,gaugeProgress,gradeHold,type HoldGrade} from './surf-hold-gauge';
+import type {SquareArcMeterState} from './surf-arc-meter';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -104,7 +106,16 @@ export const SNAP_RELEASE={
  * Hung there `hold` s, the tail in the lip, centred over the board; then he rolls back down the face from
  * `fallStart` to `fallSpeed` m/s over `drop` s (no more rotation once off the lip), and drives off for `regrab` s
  * into the next bottom turn. */
-export const FRONTSIDE_REENTRY={swing:.42,hitShare:.5,load:.5,whip:1.5,arrive:.3,breach:.45,clear:.06,overhang:-.45,hold:.1,drop:.32,fallStart:2,fallSpeed:10,regrab:.25,exitLine:.3} as const;
+export const FRONTSIDE_REENTRY={swing:.42,hitShare:.5,load:.5,whip:1.5,arrive:.3,breach:.45,clear:.06,overhang:-.45,hold:.1,drop:.32,fallStart:2,fallSpeed:10,regrab:.25,exitLine:.3,
+ /** Square held (HOLD_GAUGES.reentry; user, Oct 2026: "the board should tweak above the lip less and more as per button
+  * hold time"): a tap leaves the tail at the lip, held to the middle of perfect the rear quarter goes clear of the top,
+  * held on to the Lame point it pushes on up into the curling lip (to `overOverhang`) until the board from `overBreach`
+  * m behind its middle back (its rear 0.75 m) is clear of the top. */
+ overBreach:.15,overOverhang:-.85,
+ /** A tap: the board held this low that its tail end (`tail` m behind its middle) stays `tapUnder` m under the top. */
+ tail:.9,tapUnder:.12,
+ /** Riding out at this share of the usual speed by grade. */
+ exit:{perfect:1,good:.95,sloppy:.82,lame:.6} as const satisfies Record<HoldGrade,number>} as const;
 /** The frontside re-entry itself: Square (no tail release), the frontside way (a backside rider's rebound too). */
 export const isFrontsideReentry=(f:Pick<TailFlairState,'release'|'backside'>)=>f.release===false&&!f.backside;
 /** The top of the standing face (u) at x: the highest point at most topMax
@@ -142,13 +153,13 @@ const hitTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.swin
  * board's rear quarter (FRONTSIDE_REENTRY.breach m behind its middle), pointing back up the face at the exit heading
  * as the nose comes down, stands `clear` m above the top of the wave there; never where the face has curled over
  * past FRONTSIDE_REENTRY.overhang. */
-export function reentryHoldU(x:number,time:number,s:WaveSettings,peak:number,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine){
+export function reentryHoldU(x:number,time:number,s:WaveSettings,peak:number,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine,breach:number=FRONTSIDE_REENTRY.breach,overhang:number=FRONTSIDE_REENTRY.overhang){
  const R=FRONTSIDE_REENTRY,up=Math.abs(Math.sin(exit));let top=-Infinity;
  for(let u=.12;u<=.5;u+=.004)top=Math.max(top,faceContact(x,u,time,s).position.y);
  let best=peak;
  for(let u=peak;u<=peak+.03;u+=.001){
-  const c=faceContact(x,u,time,s);if(c.normal.y<R.overhang)break;
-  best=u;if(c.position.y+R.breach*up*c.across.y>=top+R.clear)break;
+  const c=faceContact(x,u,time,s);if(c.normal.y<overhang)break;
+  best=u;if(c.position.y+breach*up*c.across.y>=top+R.clear)break;
  }
  return best;
 }
@@ -186,6 +197,40 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
   release,exitHeading:release?-Math.PI/2-SNAP_RELEASE.extraFlick:reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
+}
+
+/** The frontside re-entry's tap height (u): from the top of the standing face `peak` down until the board's tail end,
+ * pointing back up the face as the nose comes down, sits FRONTSIDE_REENTRY.tapUnder m under the top of the wave. */
+export function reentryTapU(x:number,time:number,s:WaveSettings,peak:number,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine){
+ const R=FRONTSIDE_REENTRY,up=Math.abs(Math.sin(exit));let top=-Infinity;
+ for(let u=.12;u<=.5;u+=.004)top=Math.max(top,faceContact(x,u,time,s).position.y);
+ for(let u=peak;u>=peak-.06;u-=.001){const c=faceContact(x,u,time,s);if(c.position.y+R.tail*up*c.across.y<=top-R.tapUnder)return u;}
+ return peak-.06;
+}
+/** The frontside re-entry's hold, graded so far (as it would be let go now). */
+export const reentryGrade=(f:TailFlairState):HoldGrade=>f.timing==='lame'?'lame':f.letGo&&f.timing&&f.timing!=='spun'?f.timing:gradeHold(HOLD_GAUGES.reentry,f.held??0);
+/** How far up the frontside re-entry's tail goes, from its hold: 0 a tap (the tail just under the lip), 1 held to the middle
+ * of perfect (its rear quarter clear of the top), 2 held to the Lame point (FRONTSIDE_REENTRY.overBreach out). */
+export function reentryTweak(held:number){
+ const G=HOLD_GAUGES.reentry,mid=(G.perfect[0]+G.perfect[1])/2;
+ return held<=mid?clamp(held/mid,0,1):1+clamp((held-mid)/(G.lame-mid),0,1);
+}
+/** Start the frontside re-entry's hold from the press: held so far `held` s (Square still down if `down`; let go already
+ * on the way up, it is graded there and then). */
+export function carryReentryHold(f:TailFlairState,held:number,down:boolean){
+ f.held=Math.max(0,held);if(!down){f.letGo=true;f.timing=gradeHold(HOLD_GAUGES.reentry,f.held);}
+}
+/** The frontside re-entry's gauge before the hit: pressed on the way up (DynamicRide.reentryArmed), held `held` s. */
+export function reentryPressMeter(held:number):SquareArcMeterState{
+ const G=HOLD_GAUGES.reentry;
+ return {active:true,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:true,
+  timing:gradeHold(G,held),kind:'reentry',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
+}
+/** The frontside re-entry's hold gauge for the HUD, while Square is still held (surf-score-hud.ts). */
+export function reentryHoldMeter(f:TailFlairState):SquareArcMeterState{
+ const G=HOLD_GAUGES.reentry,held=f.held??0,active=isFrontsideReentry(f)&&!f.letGo&&f.phase!=='landed'&&f.phase!=='idle';
+ return {active,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:active,
+  timing:active?reentryGrade(f):null,kind:'reentry',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
 }
 
 /** The FrontsideSnapRelease clip timeline (s), one authored pass: the snap
@@ -309,14 +354,28 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  const hangRate=S.hangTurn/S.hang,sweep=f.sweep??Math.PI/2;
  if(!Number.isFinite(f.peakU)){f.peakU=snapReleaseTopU(m.x,time,s,f.entryU);f.pathU=snapReleasePathU(m.x,time,s,f.peakU);}
  const frontside=isFrontsideReentry(f);
- if(frontside&&!Number.isFinite(f.holdU))f.holdU=reentryHoldU(m.x,time,s,f.peakU??m.u);
+ if(frontside&&!Number.isFinite(f.holdU)){
+  f.holdU=reentryHoldU(m.x,time,s,f.peakU??m.u);
+  f.holdOverU=Math.max(f.holdU,reentryHoldU(m.x,time,s,f.peakU??m.u,-Math.PI/2+FRONTSIDE_REENTRY.exitLine,FRONTSIDE_REENTRY.overBreach,FRONTSIDE_REENTRY.overOverhang));
+  f.holdTapU=Math.min(f.holdU,reentryTapU(m.x,time,s,f.peakU??m.u));
+ }
+ // The frontside re-entry's Square hold (HOLD_GAUGES.reentry), graded as it is let go; held on past the last sloppy
+ // it is a Lame (scored apart, surf-scoring.ts) whenever he lets go.
+ if(frontside&&!f.letGo&&f.phase!=='landed'){
+  if(m.square)f.held=(f.held??0)+dt;else{f.letGo=true;f.timing=gradeHold(HOLD_GAUGES.reentry,f.held??0);}
+  if(!f.letGo&&(f.held??0)>=HOLD_GAUGES.reentry.lame)f.timing='lame';
+ }
+ // How high it pushes on the crest: from its tail just under the top (a tap) to the rear quarter clear (perfect)
+ // and on out (held long).
+ const tweak=reentryTweak(f.held??0),reentryTop=frontside?(tweak<=1?(f.holdTapU??m.u)+((f.holdU??m.u)-(f.holdTapU??m.u))*tweak
+  :(f.holdU??m.u)+((f.holdOverU??f.holdU??m.u)-(f.holdU??m.u))*(tweak-1)):m.u;
  const peak=f.peakU??m.u,[hungU,dropU,settleU]=f.pathU??[peak-.02,peak-.035,peak-.045];
  let along=0,across=0;
  if(f.phase==='pivot'&&frontside){
   // The frontside re-entry: one swing from the climb round to the nose down the face, slow as the rail loads,
   // whipped through the crest; up to the crest by the hit and held there pivoting, so the tail swings up through
   // the top of the lip as the nose comes down; then hung a beat, the tail in the lip, centred over the board.
-  const R=FRONTSIDE_REENTRY,g=clamp(f.time/R.swing,0,1),end=-Math.PI/2+(flip?-1:1)*R.exitLine,top=f.holdU??peak;
+  const R=FRONTSIDE_REENTRY,g=clamp(f.time/R.swing,0,1),end=-Math.PI/2+(flip?-1:1)*R.exitLine,top=reentryTop;
   // (Two halves meeting at the hit at the same turn rate: up to along the crest, the same for the rebound reflected,
   // then on round to this move's own exit.)
   const T=R.swing,h=R.hitShare,spanA=Math.max(.05,f.entryHeading),spanB=Math.abs(end),rate=R.whip*spanA/(h*T);
@@ -330,9 +389,12 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   f.slideTime+=dt;f.controlSum+=dt;
   // No tail release and no more rotation once off the lip: he rolls back down from the top of the crest the way
   // the board points, faster and faster, into the next bottom turn.
-  const R=FRONTSIDE_REENTRY,p=clamp(f.slideTime/R.drop,0,1),end=-Math.PI/2+(flip?-1:1)*R.exitLine,top=f.holdU??peak;
+  const R=FRONTSIDE_REENTRY,p=clamp(f.slideTime/R.drop,0,1),end=-Math.PI/2+(flip?-1:1)*R.exitLine;
+  // (From where the push left it: its height as he set off down, held there.)
+  if(f.slideTime<=dt+1e-9)f.entryU=reentryTop;
+  const top=f.entryU;
   m.heading=angle(end);f.extra=0;m.u=top+(dropU-top)*p*p;
-  const v=R.fallStart+(R.fallSpeed-R.fallStart)*p;along=v*Math.cos(end);across=v*Math.sin(end);
+  const v=(R.fallStart+(R.fallSpeed-R.fallStart)*p)*(reentryGrade(f)==='lame'?R.exit.lame:1);along=v*Math.cos(end);across=v*Math.sin(end);
   f.weight=1;
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='pivot'){
@@ -393,7 +455,8 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   const r=clamp(f.time/regrabOf(f),0,1);
   m.heading=angle(f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);
-  const v=f.entrySpeed+((hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85))-f.entrySpeed)*Math.pow(r,1.1);
+  const target=hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85)*(frontside?FRONTSIDE_REENTRY.exit[reentryGrade(f)]:1);
+  const v=f.entrySpeed+(target-f.entrySpeed)*Math.pow(r,1.1);
   along=v*Math.cos(m.heading)+(f.release===false?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(m.heading);
   f.weight=f.returnWeight*(1-smooth(r/.5));
   if(r>=1){f.phase='landed';f.weight=0;m.heading=angle(f.exitHeading);}

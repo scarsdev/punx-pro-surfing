@@ -4,7 +4,7 @@ import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
 import type {DynamicRide} from './surf-dynamics';
 import {REO,reoLipU,reoVerticality,stepBacksideReo} from './surf-backside-reo';
-import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
+import {carryReentryHold,startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
 import {startFloater,stepFloater} from './surf-floater';
 import {RIDE_PACE} from './ride-pace';
@@ -46,8 +46,11 @@ export interface TailFlairState {
  /** Snap to tail release: the face heights (u) it falls to, hung, dropping and
   * riding out. Cutback: where the arc comes round, where the drive sinks to (the third unused). */
  pathU?:[number,number,number];
- /** Frontside re-entry: the height (u) held on the crest while the tail swings up through the lip (reentryHoldU). */
- holdU?:number;
+ /** Frontside re-entry: the height (u) held on the crest while the tail swings up through the lip (reentryHoldU), and
+  * held on past perfect, the height it can push on up to (more of the tail out the top). */
+ holdU?:number;holdOverU?:number;
+ /** Frontside re-entry: the height (u) a tap leaves it at, its tail just under the top of the wave. */
+ holdTapU?:number;
  /** Floater: how far out (m) toward the beach from the crest line the board is on the way down, its height (m)
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
@@ -61,9 +64,9 @@ export interface TailFlairState {
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
- /** Backside re-entry (Square) and cutback (Circle): seconds the move's button
+ /** Backside re-entry (Square), frontside re-entry (Square) and cutback (Circle): seconds the move's button
   * stayed held from the start, until it was first let go (letGo). Held longer,
-  * the move goes further round. */
+  * the move goes further round (the frontside re-entry: its tail further out the top). */
  held?:number;letGo?:boolean;
  /** Cutback: a speed carve (Circle double-tapped), its arc cut short as it comes
   * round pointing at the beach; and the swing back down the face it hands back
@@ -71,7 +74,7 @@ export interface TailFlairState {
  speedCarve?:boolean;swingAt?:number;exitFrom?:number;exitRate?:number;
  /** Cutback: how the Circle hold was timed (surf-cutback.ts CUTBACK_HOLD; none for a double-tapped speed
   * carve), and when (slide s) a hold past the power end spun the tail out. */
- timing?:'sloppy'|'good'|'perfect'|'spun';spinAt?:number;
+ timing?:'sloppy'|'good'|'perfect'|'spun'|'lame';spinAt?:number;
  /** Cutback: seconds Circle stayed held on after the tail spun out (held through the whole slide-out, he loses it). */
  overHeld?:number;
 }
@@ -236,7 +239,10 @@ export function startFrontsideSnapRelease(m:DynamicRide,release=true){
  const rebound=backsideRebound(m);
  // (The re-entry runs backside too, mirrored by the stance: remember which, for its name.)
  if(!startSnapRelease(m,createTailFlair(),release,rebound))return false;
- m.tailFlair.backside=!!m.backside&&!rebound;return true;
+ m.tailFlair.backside=!!m.backside&&!rebound;
+ // The frontside re-entry's hold counts from the press, pressed on the way up (its gauge was already showing).
+ if(!release&&!m.tailFlair.backside)carryReentryHold(m.tailFlair,m.square?m.squareHeld??0:m.squareLastHold??0,!!m.square);
+ return true;
 }
 /** Cutback: out on the face going along the line, a carve round to pointing
  * back at the curl (surf-cutback.ts). */

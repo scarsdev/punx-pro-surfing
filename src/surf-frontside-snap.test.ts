@@ -12,14 +12,17 @@ const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** Climb steeply toward the lip, frontside, and steer by `steer(m)` (rail, + into the face). */
 /** With `triangle` held it is the snap to tail release; with `square` instead, the frontside re-entry. */
-function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean}={}){
+/** `squareHold`: Square held only this long (s) from the move's start, then let go (the frontside re-entry's gauge). */
+function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean;squareHold?:number}={}){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
   Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});
   const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
-   m.triangle=o.triangle??true;m.square=o.square??false;stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
+   m.triangle=o.triangle??true;m.square=o.square??false;
+   if(o.squareHold!==undefined&&!Number.isNaN(r.start))m.square=m.age-r.start<o.squareHold;
+   stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
    if(f.mode==='release'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
     r.peak=f.peakU??NaN;
@@ -92,7 +95,7 @@ test('the fall follows the clip in shares of the face height, whatever the wave'
 // The player's mapping (Oct 6): the re-entry is on Square (it was steering in with no button, which
 // blocked airs off the lip).
 test('with Square (not Triangle) the same lip hit is the frontside re-entry: straight back down the face, ready to link',()=>{
- const r=ride(flick,{triangle:false,square:true}),hs=r.headings.filter(h=>h.phase!=='landed');
+ const r=ride(flick,{triangle:false,square:true,squareHold:.35}),hs=r.headings.filter(h=>h.phase!=='landed');
  assert.ok(!Number.isNaN(r.start),'it starts');assert.equal(r.landed?.reason,'');
  // The hit: along the crest, up at the top of the face (or a touch above it, the tail going through the lip).
  const hit=hs.find(h=>h.heading<=0)!;
@@ -130,7 +133,7 @@ test('hit from up in the lip already, it never climbs past the crest line',()=>{
 // high-then-back down"; "if the tail (rear 25% of the board) breaches the top of the wave thats even better"; "staying
 // centred over the board ready to complete the move and go into the next bottom turn with momentum".)
 test('the frontside re-entry is one swing: the tail goes up through the top of the lip as the nose comes down, then he rolls down with speed',()=>{
- const r=ride(flick,{triangle:false,square:true}),L=1.8,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine;
+ const r=ride(flick,{triangle:false,square:true,squareHold:.35}),L=1.8,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine;
  assert.equal(r.landed?.reason,'');
  // One continuous swing: from the climb to the nose down, never stalling at the crest (the old hang).
  const swing=r.headings.filter(h=>h.phase==='pivot'&&h.age<=FRONTSIDE_REENTRY.swing+dt);
@@ -158,4 +161,49 @@ test('the backside re-entry and the snap to tail release keep their own timing (
  const back=ride(flick,{triangle:false,square:true,backside:true}),hit=back.headings.find(h=>h.age>=SNAP_RELEASE.snap)!;
  assert.ok(Math.abs(hit.heading)<.12&&Math.abs(hit.u-back.peak)<.004,'backside: the same hit at the top of the face, along the crest, at the snap');
  assert.ok(back.headings.some(h=>h.phase==='slide'&&h.age>=SNAP_RELEASE_PIVOT-dt),'backside: its pivot lasts the snap and the hang');
+});
+
+// (user, Oct 2026: "give it some variance by holding SQUARE button too short or too long"; "the board should tweak above
+// the lip less and more as per button hold time"; held past the last sloppy, a Lame.)
+test('the frontside re-entry\'s Square hold: graded tap to Lame, the tail further out the top the longer it is held',()=>{
+ const L=1.8,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine;
+ const tail=(hold:number)=>{
+  const r=ride(flick,{triangle:false,square:true,squareHold:hold});let best=-Infinity;
+  for(const h of r.headings.filter(h=>h.phase==='pivot'&&h.heading<=exit+.05)){
+   const time=t+r.start+h.age,c=faceContact(h.x,h.u,time,s),fwd=c.along.clone().multiplyScalar(Math.cos(h.heading)).addScaledVector(c.across,Math.sin(h.heading));
+   let top=-Infinity;for(let u=.12;u<=.5;u+=.004)top=Math.max(top,sampleTravellingWave(h.x,u,time,s)[1]);
+   // How much of the board is out above the top of the wave (share of its length).
+   let out=0;for(let k=0;k<=20;k++)if(c.position.clone().addScaledVector(fwd,L*(k/20-.5)).y>top)out++;
+   best=Math.max(best,out/21);
+  }
+  return {r,best,timing:r.m.tailFlair.timing,speed:r.landed?.speed??0};
+ };
+ const tap=tail(.05),perfect=tail(.35),long=tail(.6),lame=tail(2);
+ assert.equal(tap.timing,'sloppy');assert.equal(perfect.timing,'perfect');assert.equal(long.timing,'sloppy');assert.equal(lame.timing,'lame');
+ assert.equal(tail(.22).timing,'good');assert.equal(tail(.47).timing,'good');
+ assert.ok(perfect.best>=.25,`held to perfect its rear quarter is out the top (${Math.round(perfect.best*100)}% of the board)`);
+ assert.ok(tap.best<perfect.best-.1,`a tap leaves less of it out (${Math.round(tap.best*100)}% vs ${Math.round(perfect.best*100)}%)`);
+ assert.ok(long.best>perfect.best+.04,`held long more of it goes out the top (${Math.round(long.best*100)}%)`);
+ assert.ok(perfect.speed>10&&lame.speed<perfect.speed*.75,`a Lame comes out slow (${lame.speed.toFixed(1)} vs ${perfect.speed.toFixed(1)} m/s)`);
+});
+
+// (user, Oct 2026: "feel like the rentry gauge isnt showing itself quick enough as the re-entry is a much shorter held
+// button move".) Pressed on the way up, the gauge is up from the press and the hold counts from it.
+test('Square pressed climbing to the lip: the re-entry\'s gauge shows before the hit and its hold counts from the press',()=>{
+ setRidePace('tight');
+ try{
+  const m=startDynamicRide(t,s),h=1.45,scoring=createSurfScoring();
+  Object.assign(m,{u:.19,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside:false});
+  let pressedAt=NaN,shownBefore=false,heldAtStart=NaN;
+  for(let i=0;i<120&&!m.reason;i++){
+   m.square=true;m.triangle=false;if(Number.isNaN(pressedAt))pressedAt=m.age;
+   const before=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle';
+   stepDynamicRide(m,flick(m),dt,t+m.age,s);m.backside=false;scoring.step(m,dt,1,{squareHeld:true});
+   const started=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle';
+   if(!started&&scoring.arcMeter.active&&scoring.arcMeter.kind==='reentry')shownBefore=true;
+   if(started&&!before){heldAtStart=m.tailFlair.held??0;break;}
+  }
+  assert.ok(shownBefore,'the gauge is up before the hit');
+  assert.ok(heldAtStart>dt*2,`the hold carried into the move from the press (${heldAtStart.toFixed(3)} s)`);
+ }finally{setRidePace('classic');}
 });

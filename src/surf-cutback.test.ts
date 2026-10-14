@@ -14,20 +14,22 @@ const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
  * shoulder, with room to cut back). `circle` presses Circle on the first step,
  * held until the hold gauge reads `gauge` (CUTBACK_HOLD; 100, a perfect hold, unless `hold`), or held `hold` s
  * (9: never let go); `redirect` is the rail steered once the ride is handed back. */
-function ride(o:{circle?:boolean;double?:boolean;hold?:number;gauge?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number}={}){
+/** `throughSpin`: holding for the gauge, hold on into the spin-out too (past the last sloppy: a Lame); `startTotal`: points already on the ride. */
+function ride(o:{circle?:boolean;double?:boolean;hold?:number;gauge?:number;rail?:number;backside?:boolean;u?:number;share?:number;heading?:number;gap?:number;redirect?:number;seconds?:number;throughSpin?:boolean;startTotal?:number}={}){
  setRidePace('tight');
  try{
   const m:DynamicRide=startDynamicRide(t,s),h=o.heading??.25,backside=o.backside??false,scoring=createSurfScoring();
   m.x=peelPosition(waveLifecycle(t,s).peelTime,s)+(o.gap??20);
   Object.assign(m,{u:o.share!==undefined?cutbackShareU(m.x,t,s,o.share):o.u??.222,heading:h,course:h,speed:11,velocityAlong:11*Math.cos(h),velocityAcross:11*Math.sin(h),backside});
   type Sample={age:number;heading:number;phase:string;u:number;share:number;x:number;y:number;gap:number;bank:number;speed:number};
-  const r={m,path:[] as Sample[],after:[] as Sample[],start:NaN,names:[] as string[],scores:[] as TrickScore[],snap:NaN};
+  const r={m,path:[] as Sample[],after:[] as Sample[],start:NaN,names:[] as string[],scores:[] as TrickScore[],snap:NaN,scoring};
+  if(o.startTotal)scoring.awardWaveBonus(o.startTotal);
   const gauge=o.gauge??(o.hold===undefined?100:undefined);let released=false;
   for(let i=0;i<(o.seconds??2.6)*120&&!m.reason;i++){
    // The game holds a press good 0.3 s (main.ts).
    m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);
    // (Holding for the gauge, it lets go as soon as the tail spins out; `hold` keeps holding on through it.)
-   if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&(cutbackHoldGauge(f)>=gauge||f.timing==='spun'))released=true;m.circle=!!o.circle&&!released;}
+   if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&(cutbackHoldGauge(f)>=gauge||f.timing==='spun'&&!o.throughSpin))released=true;m.circle=!!o.circle&&!released;}
    else m.circle=!!o.circle&&i*dt<(o.hold??0);
    // A double tap: the second press a tenth of a second after the first (main.ts sets this the same way).
    m.circleDouble=o.double&&i===12?.3:Math.max(0,(m.circleDouble??0)-dt);
@@ -292,4 +294,21 @@ test('clip timeline and the board frame are continuous through the phases',()=>{
  const at=cutbackClip(cut).time,heading=cutbackArcHeading(.3,.6/CUTBACK.arc);
  assert.ok(Math.abs(cutbackClip({...cut,phase:'slide',time:0,slideTime:0,exitFrom:heading}).time-at)<1e-9,'no jump in the body where the carve is cut');
  assert.equal(cutbackFrameWeight({...f,phase:'landed'}),0);
+});
+
+// (user, Oct 2026: "if a user holds it past the last sloppy it can become a new 'Lame' move which deducts points and ends
+// combo run. Add Lame to the all gauged moves".)
+test('held on into the spin-out past the last sloppy, let go before he loses it: a Lame, points off and the combo over',()=>{
+ for(const backside of [false,true]){
+  const gap=35;
+  const r=ride({circle:true,backside,gap,gauge:CUTBACK_HOLD.lame+5,throughSpin:true,seconds:4,startTotal:1000});
+  assert.equal(r.m.reason,'',`no wipeout: let go in time (${backside?'backside':'frontside'})`);
+  assert.equal(r.m.tailFlair.timing,'lame');
+  const lame=r.scores.find(e=>e.lame);
+  assert.ok(lame&&lame.name==='Lame'&&lame.points<0,`a Lame card, points off (${lame?.points})`);
+  assert.equal(r.scoring.total,1000+lame!.points,'taken off the ride');
+  assert.equal(r.scoring.combo.count,0,'the combo run ended');
+ }
+ // Let go in the spin-out before the last sloppy ends, it is still only sloppy (spun out).
+ assert.equal(ride({circle:true,gap:35,gauge:CUTBACK_HOLD.spin+5,throughSpin:true,seconds:4}).m.tailFlair.timing,"spun");
 });
