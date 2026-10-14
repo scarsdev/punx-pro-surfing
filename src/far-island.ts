@@ -13,6 +13,12 @@ export const FAR_ISLAND={
  /** Coastal plain (m) where the towns are, and the share of its cells that read as buildings. */
  town:55,townShare:.38,
  forest:new THREE.Color(0x2b4630),valley:new THREE.Color(0x203826),ridge:new THREE.Color(0x4d5d4c),plain:new THREE.Color(0x56704b),roofs:new THREE.Color(0xe4e0d4),
+ /** Its trees (the user, Oct 2026: "add low cost tropical vegetation ... so the island doesnt look so computer
+  * generated and dull"): the coast's own grown palms and trees as impostor cards (coast-impostors.ts), only on
+  * ground the break can see (farIslandSightline), per cell: `plain` on the coastal plain under `plainTop` m (palms
+  * `plainPalms` of them, among the town's houses), `slope` up to `slopeTop` m (palms `slopePalms`); above, the
+  * canopy shader. Heights (m), at most `max` in all. */
+ plants:{plain:9,plainTop:60,plainPalms:.55,slope:3,slopeTop:420,slopePalms:.15,palm:[15,24] as const,tree:[11,19] as const,max:60000,eye:4},
  /** The cloud cap over its high ground (every one of the user's photos has it): puffs over cells above
   * `above` m, how many, their width range (m) and how far above the ground (m). Each stands `clear` m in front of
   * all the land behind it as seen from the break (cloudStandoff): flat billboards kilometres wide stood in the
@@ -24,16 +30,17 @@ export const FAR_ISLAND={
  /** The towns' buildings (the user's long-lens photos of Papeete from Temae): blocks per fully built
   * cell, at most `max`; footprints and storeys (m) for houses and for the waterfront blocks (the most built
   * cells below `tall.below` m, `tall.share` of them), all `scale`d; their walls (white: they read as pale
-  * specks against the dark hills through the haze). */
- buildings:{perCell:3.5,max:20000,scale:1,house:{width:[6,11] as const,height:[3,5.5] as const},
+  * specks against the dark hills through the haze). Since Oct 14 (the user: the little white houses "look weird
+  * and fake"): along the waterfront only, fewer, their roofs muted, among the trees (farIslandPlants). */
+ buildings:{perCell:1.6,max:20000,scale:1,house:{width:[6,11] as const,height:[3,5.5] as const},
   /** Hotels and apartment blocks (flat roofs, balconies) on the most built low ground: footprint, depth, height. */
   tall:{below:30,built:.6,share:.18,width:[14,40] as const,depth:[10,16] as const,height:[9,24] as const},
   /** Up the hills (above `plain` m) houses only to `top` m, in clusters (`clusters` of the ground, at
    * ~`cluster` cells across), and none on slopes steeper than `steep` (rise per metre, as drawn). */
-  hills:{plain:40,top:320,cluster:3,clusters:.3,steep:.9},
+  hills:{plain:40,top:40,cluster:3,clusters:.3,steep:.9},
   walls:[0xf7f5ef,0xefebe2,0xe6e3dc,0xdfe5e8,0xeee4d2,0xd6d8d2,0xc9cdc8,0xe2d6c4,0xf0e2b8,0xd8e4ec,0xf0d8d0].map(c=>new THREE.Color(c)),
   /** Tin roofs (red, rust, green, grey, blue) and the blocks' concrete. */
-  roofs:[0x8c2f24,0x6e2a22,0x9a4b32,0x3f5a48,0x5a6068,0x37506b,0x7d3a2a].map(c=>new THREE.Color(c)),slab:new THREE.Color(0x8a8a84),
+  roofs:[0x8c2f24,0x6e2a22,0x9a4b32,0x3f5a48,0x5a6068,0x37506b,0x7d3a2a].map(c=>new THREE.Color(c).lerp(new THREE.Color(0x5a5f58),.45)),slab:new THREE.Color(0x8a8a84),
   /** Storey height (m), window spacing along a wall (m), and the windows' and glass's colour. */
   storey:3,bay:2.8,glass:new THREE.Color(0x1d2328)},
 };
@@ -135,6 +142,54 @@ export function farIslandClouds(meta:FarIslandGrid,heights:Float32Array,presence
  return group;
 }
 
+/** Which cells of land the break at `from` (an eye FAR_ISLAND.plants.eye m up) can see over the land in front of
+ * them: near to far, each cell's angle of elevation against the highest yet in the bearings it spans (bins of ~0.03
+ * degrees). (Nothing is planted out of sight: the cards stand a hair in front of their slope, and behind a ridge
+ * that would show them through it.) */
+export function farIslandSightline(meta:FarIslandGrid,heights:Float32Array,presence:FarIslandPresence,from:[number,number]){
+ const {nx,step}=meta,eye=FAR_ISLAND.plants.eye,cells:number[]=[],dist=new Float32Array(heights.length),bear=new Float32Array(heights.length);
+ let lo=Infinity,hi=-Infinity;
+ for(let k=0;k<heights.length;k++){
+  if(heights[k]<=FAR_ISLAND.sea)continue;
+  const x=meta.x0+presence.shift[0]+(k%nx)*step-from[0],z=meta.z0+presence.shift[1]+Math.floor(k/nx)*step-from[1];
+  dist[k]=Math.hypot(x,z);bear[k]=Math.atan2(z,x);lo=Math.min(lo,bear[k]);hi=Math.max(hi,bear[k]);cells.push(k);
+ }
+ const visible=new Uint8Array(heights.length);if(!cells.length)return visible;
+ const bin=.0005,n=Math.ceil((hi-lo)/bin)+2,top=new Float32Array(n).fill(-Infinity);
+ cells.sort((a,b)=>dist[a]-dist[b]);
+ for(const k of cells){
+  const d=dist[k],e=(heights[k]*presence.lift-eye)/d,half=step*.5/d,b0=Math.max(0,Math.floor((bear[k]-half-lo)/bin)),b1=Math.min(n-1,Math.ceil((bear[k]+half-lo)/bin));
+  // Seen if it clears the land in front in any bearing it spans (a tree's height of slack: its crown shows).
+  const crown=(heights[k]*presence.lift+15-eye)/d;let seen=false;for(let b=b0;b<=b1;b++)if(crown>=top[b]){seen=true;break;}
+  if(seen)visible[k]=1;
+  for(let b=b0;b<=b1;b++)if(e>top[b])top[b]=e;
+ }
+ return visible;
+}
+/** The island's trees (FAR_ISLAND.plants): feet on the drawn ground, scattered in the cells the break can see, a
+ * few metres sunk; palms and trees with their own tints. (Positions in the coast's frame, as the island's mesh.) */
+export function farIslandPlants(meta:FarIslandGrid,heights:Float32Array,presence:FarIslandPresence,from:[number,number],seed=23){
+ const P=FAR_ISLAND.plants,{nx,nz,step}=meta,visible=farIslandSightline(meta,heights,presence,from);
+ let s=seed;const rng=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+ const h=(i:number,j:number)=>heights[Math.min(nz-1,Math.max(0,j))*nx+Math.min(nx-1,Math.max(0,i))];
+ const ground=(x:number,z:number)=>{
+  const fx=(x-meta.x0-presence.shift[0])/step,fz=(z-meta.z0-presence.shift[1])/step,i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j,L=presence.lift;
+  const a=h(i,j),b=h(i+1,j),d=h(i,j+1),e=h(i+1,j+1),raw=u+v<=1?a+(b-a)*u+(d-a)*v:e+(d-e)*(1-u)+(b-e)*(1-v);
+  return {y:raw*L,raw};
+ };
+ const palms:{x:number;y:number;z:number;h:number;rot:number;tint:number}[]=[],trees:typeof palms=[];
+ for(let k=0;k<heights.length&&palms.length+trees.length<P.max;k++){
+  if(!visible[k])continue;const y=heights[k];
+  const plain=y<P.plainTop,count=plain?P.plain:y<P.slopeTop?P.slope*(1-.5*(y-P.plainTop)/(P.slopeTop-P.plainTop)):0;
+  const cx=meta.x0+presence.shift[0]+(k%nx)*step,cz=meta.z0+presence.shift[1]+Math.floor(k/nx)*step;
+  for(let n=Math.floor(count+rng());n>0;n--){
+   const x=cx+(rng()-.5)*step,z=cz+(rng()-.5)*step,g=ground(x,z);if(g.raw<=FAR_ISLAND.sea+.5)continue;
+   const palm=rng()<(plain?P.plainPalms:P.slopePalms),range=palm?P.palm:P.tree,ht=range[0]+rng()*(range[1]-range[0]);
+   (palm?palms:trees).push({x,y:g.y-1,z,h:ht,rot:rng()*Math.PI*2,tint:rng()});
+  }
+ }
+ return {palms,trees,visible};
+}
 /** The towns as buildings (unit boxes, instanced) on the built-up cells: ~perCell per fully built cell,
  * scattered within it, set into the ground at their lowest corner so none floats; tall white blocks on
  * the most built low ground (Papeete's waterfront), houses elsewhere and up the hills. Only on ground

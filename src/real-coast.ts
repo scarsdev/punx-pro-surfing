@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPresence,farIslandTownShader} from './far-island';
+import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPlants,farIslandPresence,farIslandTownShader} from './far-island';
 import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
@@ -633,6 +633,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  const farTint=new THREE.Color(),farHazeColor={value:haze.hazeColor.value.clone().multiply(farTint.setRGB(...(look?.far?.hazeTint??[1,1,1])))};
  // Real style in the browser: distant plants as impostors of the grown ones, and baked sun shadows.
  const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze):undefined;
+ // (And the distant island's own trees, under its lighter haze: far-island.ts farIslandPlants.)
+ let farImpostors:ReturnType<typeof createImpostors>|undefined;
  const baker=haze.coastLight?createCoastShadowBaker():undefined;
  root.userData.coastLight=haze.coastLight;root.userData.impostors=impostors; // (for the dev tools)
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
@@ -773,6 +775,19 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     if(biggest){biggest.computeBoundingSphere();farFilmPoint=biggest.boundingSphere!.center.clone().applyMatrix4(biggest.matrix).applyMatrix4(towns.matrix);}
    }
    if(!farFilmPoint){geometry.computeBoundingSphere();farFilmPoint=geometry.boundingSphere!.center.clone();}
+   // Its trees (the user, Oct 2026: "low cost tropical vegetation"): the coast's grown palms and trees as cards, on
+   // the ground the break can see, under the island's own haze and lit as the coast's are. Held a couple of depth
+   // steps in front of their slope, as the buildings are (20 km off the wide views resolve depth to ~240 m).
+   if(style==='real'&&typeof document!=='undefined'){
+    const plants=farIslandPlants(island.meta,island.heights,presence,[data.meta.xPeak,0]);
+    farImpostors=createImpostors({...haze,...farHaze});
+    for(const [species,list,frame] of [['palm',plants.palms,160],['tree',plants.trees,128]] as const)for(let v=0;v<2;v++){
+     // (No scene fog, as the island has none: the weather's fog swallows land 30-40 km out, and painted these trees
+     // its grey-blue.)
+     const k=farImpostors.kind(species,v,frame);k.material.fog=false;k.material.polygonOffset=true;k.material.polygonOffsetFactor=-1;k.material.polygonOffsetUnits=-2;
+     root.add(farImpostors.mesh(k,list.filter((_,i)=>i%2===v),`Distant ${far.name} ${species}s (impostors)`));
+    }
+   }
    const clouds=farIslandClouds(island.meta,island.heights,presence,5,[data.meta.xPeak,0]);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
@@ -912,6 +927,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   baking=true;
   try{
    if(impostors?.pending&&impostors.bakePending(renderer))shadowDirty=true;
+   if(farImpostors?.pending)farImpostors.bakePending(renderer);
    if(baker&&(shadowDirty||bakedSun.dot(sunW)<.9995)){
     const x=150,center=root.localToWorld(new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x+150));
     baker.bake(renderer,root,cl,sunW,center);bakedSun.copy(sunW);shadowDirty=false;
@@ -992,5 +1008,5 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Each frame before the render, paused or not: the near plants' level of detail follows the camera. */
   followCamera(camera:THREE.Camera){featureLod(root.worldToLocal(camera.getWorldPosition(lodAt)));},
   get style(){return style;},
-  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();baker?.dispose();}};
+  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();farImpostors?.dispose();baker?.dispose();}};
 }

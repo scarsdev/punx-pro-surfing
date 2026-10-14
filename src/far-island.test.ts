@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {cloudStandoff,farIslandBuildings,farIslandGeometry,FAR_ISLAND} from './far-island';
+import {cloudStandoff,farIslandBuildings,farIslandGeometry,farIslandPlants,farIslandSightline,FAR_ISLAND} from './far-island';
 import * as THREE from 'three';
 import {REAL_COASTS,realCoastReefPlacement} from './real-coast';
 import {reefLine} from './reef-topography';
@@ -114,4 +114,22 @@ test("the island's cloud cap stands in front of the land it covers, so no ridge 
  // Out over open sky, nothing to stand clear of: left where it was.
  const high=new THREE.Vector3(25000,9000,0),left=cloudStandoff(meta,heights,presence,from,high,w,h);
  assert.ok(left.distanceTo(high)<1e-6);
+});
+
+test("the island's trees stand only where the break can see them: on its plain and lower slopes, none behind a ridge",()=>{
+ // (The user, Oct 2026: "add low cost tropical vegetation" to Tahiti. Held a hair in front of their slope, a tree
+ // behind a ridge would show through it: none are planted there.)
+ // Land 20-26 km off: a coastal plain (20 m), a ridge (600 m) at 22 km, a valley (100 m) behind it, then hills.
+ const nx=61,nz=11,meta={x0:20000,z0:-500,step:100,nx,nz},heights=new Float32Array(nx*nz);
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=i*100;heights[j*nx+i]=x<1000?20:x<2000?20+580*(x-1000)/1000:x<2400?600:x<3000?100:100+(x-3000)*.15;}
+ const presence={lift:1,shift:[0,0] as [number,number]},from:[number,number]=[0,0];
+ const seen=farIslandSightline(meta,heights,presence,from),col=(x:number)=>seen[5*nx+Math.round(x/100)];
+ assert.equal(col(500),1,'the plain in front');assert.equal(col(2200),1,'the ridge');assert.equal(col(2700),0,'the valley behind it');
+ const {palms,trees}=farIslandPlants(meta,heights,presence,from),all=[...palms,...trees];
+ assert.ok(all.length>0);
+ for(const p of all){const i=Math.round((p.x-meta.x0)/100),j=Math.round((p.z-meta.z0)/100);assert.equal(seen[Math.min(nz-1,Math.max(0,j))*nx+Math.min(nx-1,Math.max(0,i))],1,`a tree at ${(p.x-meta.x0).toFixed(0)} m where the break can't see`);}
+ const plain=all.filter(p=>p.x-meta.x0<1000).length/10,slope=all.filter(p=>p.x-meta.x0>=1000&&p.x-meta.x0<2000).length/10;
+ assert.ok(plain>slope,'thickest on the plain, among the town');
+ assert.ok(all.every(p=>p.y<=FAR_ISLAND.plants.slopeTop*presence.lift),'none above the slopes (the canopy shader up there)');
+ assert.ok(palms.length>0&&trees.length>0,'palms and trees');
 });

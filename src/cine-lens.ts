@@ -18,7 +18,10 @@
  *   water in front are left out of it, so nothing of them haloes into the soft background round his silhouette.
  * Eased in and out over `ease` s as the view changes. */
 export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-filmer','beach-follow'] as readonly string[],
- vignette:.6,inner:.3,grain:.1,size:1.6,shadows:.55,highlights:.45,behind:30,behindShare:.2,ramp:60,rampShare:.4,soften:1.3,ease:.4};
+ vignette:.6,inner:.3,grain:.1,size:1.6,shadows:.55,highlights:.45,behind:30,behindShare:.2,ramp:60,rampShare:.4,soften:1.3,
+ /** Further off the lens blurs more (depth of field): softer by this share from farFrom to farTo m (the user, Oct 14, of
+  * Tahiti across the channel: "a tad more blur ... play it off as lens DOF"). */
+ softenFar:1.1,farFrom:2500,farTo:12000,ease:.4};
 /** `focus`: the rider's distance from the camera along its view (m), where the background begins behind him. */
 export interface CineLens {vignette:number;grain:number;soften:number;focus:number}
 export const createCineLens=():CineLens=>({vignette:0,grain:0,soften:0,focus:0});
@@ -51,9 +54,11 @@ vec3 cineSoftAt(vec3 c,vec2 uv,float depth,sampler2D scene,sampler2D depthMap,ve
  if(cineSoften<=0.||share<=0.)return c;
  // A small disc of samples (golden angle: no pattern), leaving out any from the foreground: no halo round the rider.
  float from=cineBackgroundFrom();vec3 sum=c;float weight=1.;
+ // (Wider far off: the lens's depth of field, CINE_LENS.softenFar.)
+ float radius=cineSoften*(1.+${CINE_LENS.softenFar.toFixed(3)}*smoothstep(${CINE_LENS.farFrom.toFixed(1)},${CINE_LENS.farTo.toFixed(1)},depth));
  for(int i=0;i<12;i++){
   float fi=float(i)+.5,a=fi*2.39996323;
-  vec2 q=uv+vec2(cos(a),sin(a))*sqrt(fi/12.)*.5*cineSoften*cinePixel*texel;
+  vec2 q=uv+vec2(cos(a),sin(a))*sqrt(fi/12.)*.5*radius*cinePixel*texel;
   float w=step(from,viewDepth(texture2D(depthMap,q).r));
   sum+=texture2D(scene,q).rgb*w;weight+=w;
  }
