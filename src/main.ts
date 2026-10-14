@@ -146,7 +146,7 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -978,7 +978,7 @@ airLens.enabled=new URLSearchParams(location.search).get('airDof')!=='0';
 const trickBlur=createTrickMotionBlur(renderer,camera,surferLab.focusSubjects),trickBlurStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 trickBlur.enabled=readTrickBlur(trickBlurStorage,new URLSearchParams(location.search));let trickBlurStrength=0;
 // The filmed views' lens (cine-lens.ts): on while one of them is driving the camera (updateSurfCamera), eased.
-const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3();let cineView=false,devCine:boolean|undefined;
+const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3(),filmedNearDirection=new THREE.Vector3();let cineView=false,devCine:boolean|undefined;
 const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(trickBlurStorage,enabled);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
 let inspectAirLens=false,inspectSuperLanding=false;
@@ -3515,7 +3515,9 @@ function frame(now:number){
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
  updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
  if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
- if((!povActive||flyAround.active)&&camera.near!==.1){camera.near=.1;camera.updateProjectionMatrix();}
+ // The filmed views draw from further out (game-camera.ts FILMED_NEAR): the far coast resolves without stripes.
+ {const near=flyAround.active||povActive||!cineView?.1:filmedNear(camera.position,camera.getWorldDirection(filmedNearDirection),camera.fov,ocean.position.y,previousRider);
+  if((!povActive||flyAround.active)&&Math.abs(camera.near-near)>1e-3){camera.near=near;camera.updateProjectionMatrix();}}
  // Candid, non-perfect framing on every camera (off with reduced motion).
  if(!reducedMotion.matches&&cameraShakeOn&&!flyAround.active){shakeTime+=paused?0:dt;const [px,py,pz]=cameraShake(shakeTime);camera.rotateX(px);camera.rotateY(py);camera.rotateZ(pz);
   // The blowout's blast rattles the lens.

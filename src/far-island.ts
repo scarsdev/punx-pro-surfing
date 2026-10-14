@@ -146,6 +146,9 @@ export function farIslandBuildings(meta:FarIslandGrid,heights:Float32Array,built
   const items=list.filter(o=>o.block===block),geometry=block?blockGeometry():houseGeometry();
   // (A little of their own light: white walls in the shade still read pale across the channel, as in the photos.)
   const material=new THREE.MeshStandardMaterial({roughness:.85,metalness:0,fog:false,emissive:0xffffff,emissiveIntensity:.07});
+  // Held a couple of depth steps in front of the hillside they stand on: 20 km off, a wall and the slope a few
+  // metres behind it otherwise fight for the same depth and stripe (with the filmed views' near plane, game-camera.ts).
+  material.polygonOffset=true;material.polygonOffsetFactor=-1;material.polygonOffsetUnits=-2;
   material.userData.townShader=farIslandTownShader;
   const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));mesh.count=items.length;
   mesh.name=block?'Distant island towns: hotels and flats':'Distant island towns: houses';mesh.frustumCulled=false;

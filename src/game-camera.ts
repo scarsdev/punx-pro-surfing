@@ -83,6 +83,20 @@ export const BEACH_FILMER={half:4.2,halfHeights:1.15,punch:2.4,punchTime:1.5,cre
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
+/** The filmed views' near plane (the player, Oct 14: Papeete's houses across the channel at Temae striped with the
+ * hill behind them). The depth buffer resolves about z^2 / (near x 2^24) m at z: at 0.1 m and 20 km, ~240 m, so a
+ * house and the hillside a few metres behind it fought. A filmed view has nothing right at its lens: the near plane
+ * goes out to `share` of where the bottom of its frame meets the water or sand (taking the eye as at most `eye` m
+ * up, so it never clips what is in frame), at most `rider` of the way to the rider, and never past `most` m. */
+export const FILMED_NEAR={share:.5,eye:2.5,rider:.3,most:25,least:.1};
+/** The near plane (m) for a filmed view at `position` looking along unit `direction` through `fov` (degrees). */
+export function filmedNear(position:Vector3,direction:Vector3,fov:number,seaLevel:number,rider:Vector3){
+ const N=FILMED_NEAR,half=fov*Math.PI/360,eye=clamp(position.y-seaLevel,.3,N.eye);
+ const bottom=Math.asin(clamp(-direction.y,-1,1))+half;
+ const ground=bottom>.005?eye/Math.sin(bottom)*Math.cos(half):Infinity;
+ const toRider=(rider.x-position.x)*direction.x+(rider.y-position.y)*direction.y+(rider.z-position.z)*direction.z;
+ return clamp(Math.min(N.share*ground,N.rider*Math.max(0,toRider),N.most),N.least,N.most);
+}
 /** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
 export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */

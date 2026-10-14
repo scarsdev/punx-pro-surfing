@@ -76,3 +76,13 @@ test('the distant island\'s towns stand on its built-up ground facing the break,
   assert.ok(Math.abs(p.y-ground)<1e-3&&sink>.5&&sc.y>=FAR_ISLAND.buildings.house.height[0],`base ${p.y.toFixed(1)}, ground ${ground.toFixed(1)}, sink ${sink}`);
  }
 });
+
+test('the far towns are held just in front of their hillside, so 20 km off they do not stripe with it',async()=>{
+ // The player (Oct 14): Papeete's houses at Temae striped with the hill behind them.
+ const {farIslandBuildings:build}=await import('./far-island');
+ const nx=8,nz=8,heights=new Float32Array(nx*nz).fill(20),built=new Float32Array(nx*nz).fill(1);
+ const group=build({x0:0,z0:0,step:100,nx,nz},heights,built,{lift:1,shift:[0,0]},[400,-5000]);
+ let mesh:any;group.traverse((o:any)=>{if(o.isInstancedMesh)mesh=o;});
+ assert.ok(mesh,'buildings drawn');
+ assert.ok(mesh.material.polygonOffset&&mesh.material.polygonOffsetUnits<0&&mesh.material.polygonOffsetFactor<=0,'pulled toward the camera in the depth test');
+});

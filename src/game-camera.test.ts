@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
+import {FILMED_NEAR,GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,filmedNear,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -298,4 +298,22 @@ test('Jetski on the wave ahead: on the back of the next wave in, near its crest,
   assert.ok(r.position.y<i.shoulder.y+SET_JETSKI.eye+.5,'down on the water');
  }
  assert.ok(filmsFromWater('set-jetski'),'its own lens through the barrel, as the other jetskis');
+});
+
+test('filmed views draw from further out, so the far coast resolves, but never clip what is in their frame',()=>{
+ // The player (Oct 14): Papeete's houses at Temae striped with the hill behind them (depth precision at 20 km).
+ const at=(eye:number,riderAt:Vector3,fov:number)=>{const p=new Vector3(0,eye,0),d=riderAt.clone().sub(p).normalize();return {p,d,near:filmedNear(p,d,fov,0,riderAt)};};
+ // The beach filmer: a long lens from the sand at a rider 200 m out.
+ const filmer=at(2,new Vector3(0,1.5,-200),5);
+ assert.ok(filmer.near>=10,`well out (${filmer.near.toFixed(1)} m): 100x the precision of 0.1 m`);
+ // Never past where the bottom of the frame meets the water, nor past the rider's share.
+ for(const [eye,dist,fov] of [[2,200,5],[1.8,40,48],[1.8,60,6],[3,120,15]] as const){
+  const {p,d,near}=at(eye,new Vector3(0,1,-dist),fov),half=fov*Math.PI/360;
+  const bottom=Math.asin(-d.y)+half,hit=Math.min(eye,FILMED_NEAR.eye)/Math.sin(bottom)*Math.cos(half);
+  assert.ok(near<=hit*FILMED_NEAR.share+1e-9&&near<hit,`clear of the water at the frame's foot (${near.toFixed(1)} of ${hit.toFixed(1)} m)`);
+  assert.ok(near<=dist*FILMED_NEAR.rider+1e-9,'well short of the rider');assert.ok(near>=FILMED_NEAR.least&&near<=FILMED_NEAR.most);
+  void p;
+ }
+ // A wide, low shot keeps a short near plane.
+ assert.ok(at(1.8,new Vector3(0,1,-40),48).near<3);
 });
