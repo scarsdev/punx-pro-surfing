@@ -25,7 +25,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
-  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0}};
+  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -54,10 +54,12 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
   }`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 blurTexel;uniform float glareOn;${depthGLSL}${CINE_LENS_GLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;${depthGLSL}${CINE_LENS_GLSL}
   void main(){
    vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
+   // The filmed views' background, softened a little (cine-lens.ts).
+   c=cineSoftAt(c,vUv,receiver,tScene,tDepth,texel);
    // Second separable axis is gathered continuously, unlike the previous
    // sparse aperture taps that made a constellation of white blobs.
    for(int i=-6;i<=6;i++){
@@ -75,11 +77,11 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  function release(){targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
  const restore=()=>release();renderer.domElement.addEventListener('webglcontextrestored',restore);
  return {
-  /** `enabled`: the clearwater glare; `lens`: the filmed views' vignette and grain (cine-lens.ts). Either runs the pass. */
+  /** `enabled`: the clearwater glare; `lens`: the filmed views' softening, vignette and grain (cine-lens.ts). Either runs the pass. */
   render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
-   const cine=!!lens&&(lens.vignette>0||lens.grain>0);
+   const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0);
    if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
-   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?.grain??0;uniforms.cineFocus.value=lens?.focus??0;
+   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?.grain??0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
    uniforms.cineFrame.value=(uniforms.cineFrame.value+1)%997; // (a new grain every frame)
    renderer.getDrawingBufferSize(size);
    if(!targets){
