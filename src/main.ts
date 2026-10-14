@@ -118,7 +118,7 @@ import {createHeatVersusGate} from './heat-versus-state';
 import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
+import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,lightingGradeOf,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
 import {createScreenRefraction,WATER_RENDER_ORDER} from './screen-refraction';
 import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, type ReefDrawSample, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
@@ -900,6 +900,7 @@ let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
  setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
  document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
+ clearwaterGlare.setGrade(lightingGradeOf(name)); // golden hour's warm white balance
  setEffectLight(p.effect,conditions.dark); // wake, spray and whitewater follow the light
  lighting.weatherSky.value.set(1,conditions.cover,conditions.dark,conditions.cloudSpeed);
  breakEnvironment.setPhotoLighting(Math.max(conditions.dark,p.night*.8));
@@ -928,10 +929,10 @@ function applyLighting(name:LightingPreset){
  scene.environment=next.texture;environment?.dispose();environment=next;generator.dispose();
 }
 const lightingControl=document.createElement('label');
-lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="afternoon">Afternoon Glow</option><option value="moonlight">Moonlight</option></select>';
+lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="golden">Golden Hour</option><option value="afternoon">Afternoon Glow</option><option value="moonlight">Moonlight</option></select>';
 document.getElementById('surface')!.parentElement!.before(lightingControl);
 lightingControl.querySelector('select')!.addEventListener('change',e=>applyLighting((e.target as HTMLSelectElement).value as LightingPreset));
-// ?lighting=afternoon|moonlight lets a special stage open at sunset or by moonlight.
+// ?lighting=golden|afternoon|moonlight lets a special stage open in golden hour, at sunset or by moonlight.
 // The pause menu's time of day is saved; a stage URL overrides it for that visit.
 const LIGHTING_STORAGE='breakwater.timeOfDay';
 const savedLighting=(()=>{try{return localStorage.getItem(LIGHTING_STORAGE);}catch{return null;}})();

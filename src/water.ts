@@ -20,6 +20,12 @@ const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
  morning:{effect:[.9,.84,.76],sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
  midday:{effect:[1,1,1],sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
+ // Golden hour: the sun ~8 deg up, out to sea behind the wave like the sunset's but well before it, its light golden
+ // and still strong (the user, Oct 2026: sunset "is like 5 mins before dark", aim for "that golden period so the
+ // lights golden coloured but not so little light yet"). The sky is gold at the horizon and a soft cyan-blue overhead
+ // (blending through a neutral, not lavender): the water's colour comes from its light, so a deep orange sky would
+ // turn the faces grey.
+ golden:{effect:[.92,.76,.56],sun:[.62,.14,-.77],top:[.14,.32,.6],horizon:[1,.76,.44],cloud:[1,.78,.48],warmth:.55,key:0xffb455,intensity:2.6,fill:0xb4c8da,exposure:1.15,disc:[.016,.9,0,.5],discColor:[1,.76,.4],night:0,followWave:true,sunPath:[1,.72,.38,.8],seabedLift:[4,.55],grade:[1.22,1.04,.68]},
  afternoon:{effect:[.52,.36,.27],sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true,sunPath:[1,.5,.14,.9],seabedLift:[7,.32]},
  moonlight:{effect:[.16,.18,.25],sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
 };
@@ -29,6 +35,9 @@ export type LightingPreset=keyof typeof lightingPresets;
  * of the sky reflection the surface keeps (1 = physical). */
 const seabedLiftOf=(name:LightingPreset)=>(lightingPresets[name] as {seabedLift?:number[]}).seabedLift??[0,1];
 const sunPathOf=(name:LightingPreset)=>(lightingPresets[name] as {sunPath?:number[]}).sunPath??[0,0,0,0];
+/** The picture's white balance under the preset (linear rgb multipliers, clearwater-glare.ts): neutral but for golden
+ * hour, whose warm cast is most of what reads as golden light (the scenery and sea keep their own colours). */
+export const lightingGradeOf=(name:LightingPreset)=>(lightingPresets[name] as {grade?:readonly number[]}).grade??[1,1,1];
 // Until weather-clouds.ts marches its panorama: no cloud, full transmittance.
 let clearCloudPanorama:THREE.DataTexture|undefined;
 const noCloudPanorama=()=>{if(!clearCloudPanorama){clearCloudPanorama=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);clearCloudPanorama.needsUpdate=true;}return clearCloudPanorama;};

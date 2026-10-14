@@ -1,5 +1,5 @@
 import {WEATHER_PRESETS,CLOUD_OPTIONS,WIND_OPTIONS,resolveWeather,type WeatherSelection,type WeatherPreset,type CloudChoice,type WindChoice} from './weather';
-export const TIME_OF_DAY_OPTIONS=[['morning','Morning'],['midday','Midday'],['afternoon','Sunset'],['moonlight','Moonlight']] as const;
+export const TIME_OF_DAY_OPTIONS=[['morning','Morning'],['midday','Midday'],['golden','Golden Hour'],['afternoon','Sunset'],['moonlight','Moonlight']] as const;
 export type TimeOfDay=typeof TIME_OF_DAY_OPTIONS[number][0];
 export interface PauseWeatherControl {get:()=>WeatherSelection;set:(next:WeatherSelection)=>void;timeOfDay?:{get:()=>TimeOfDay;set:(next:TimeOfDay)=>void}}
 const icons={

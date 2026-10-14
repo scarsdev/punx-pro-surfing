@@ -25,7 +25,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
-  glareOn:{value:1},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
+  glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -54,7 +54,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
   }`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;${depthGLSL}${CINE_LENS_GLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CINE_LENS_GLSL}
   void main(){
    vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
@@ -67,8 +67,9 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     vec4 light=texture2D(tBlur,vUv+vec2(0.,f)*blurTexel);
     glow+=light.rgb*w*glareVisibility(receiver,light.a);weight+=w;
    }
-   // The filmed views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
-   gl_FragColor=vec4(cineLens(c+glow/weight*.18*glareOn,vUv),1.);
+   // The time of day's white balance (water.ts lightingPresets grade: golden hour's warm light), then the filmed
+   // views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
+   gl_FragColor=vec4(cineLens((c+glow/weight*.18*glareOn)*gradeTint,vUv),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
    gl_FragColor.rgb=cineGrainAt(gl_FragColor.rgb,gl_FragCoord.xy,receiver);
@@ -104,6 +105,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     renderer.setRenderTarget(target,face,mip);quad.material=composite;quad.render(renderer);
    }finally{renderer.setRenderTarget(target,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(clear,alpha);renderer.autoClear=auto;}
   },
+  /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs. */
+  setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);},
   get diagnostics(){return {passes:targets?3:0,targets:targets?3:0,textureMiB:targets?(targets.scene.width*targets.scene.height*12+targets.bright.width*targets.bright.height*16)/1048576:0};},
   dispose(){if(disposed)return;disposed=true;release();extract.dispose();blur.dispose();composite.dispose();quad.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restore);}
  };
