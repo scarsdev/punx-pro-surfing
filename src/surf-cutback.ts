@@ -46,12 +46,19 @@ const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2
  * +pi/2 straight up the face; it always turns the top-turn way (heading
  * decreasing). */
 export const CUTBACK={
- /** A Circle press on the face at least this high (share of the face's height, crest 1)... */minShare:.42,
- /** ...and this far under the lip (u)... */belowLip:.008,
- /** ...travelling along the line (heading, rad; climbing steeply at the lip is the snap or reo)... */minHeading:-.5,maxHeading:.85,
+ /** A Circle press on the face at least this high (share of the face's height, crest 1); pressed right up at the
+  * lip it starts from belowLip (u) under it, laid over from the top (the player, Oct 14: a press as he came to the
+  * top was refused there, which is where the big arc starts from)... */minShare:.36,belowLip:.008,
+ /** ...travelling along the line or climbing to the top (heading, rad; climbing steeper than maxHeading, or climbing
+  * faster than maxClimb of his speed, a press waits for the climb to top out: a snap or reo is Triangle or Square)... */
+ minHeading:-.5,maxHeading:1.05,maxClimb:.88,
  /** ...at least this fast (m/s), and out ahead of the curl at least this far
-  * (m) plus the distance it peels in this long (s): room to carve round and
-  * back to it. */minSpeed:7.5,minGap:5,minLead:2.7,
+  * (m) plus the distance it peels in this long (s), never under minRoom: room to carve round in front of it and
+  * turn back down the line before the curl reaches him (cutbackRoom). Measured, Oct 14, both stances, turning straight
+  * back down the line: clear from 16 m ahead at 5 m/s of peel, 23 at 6.5, 29 at 8, 33 at 9.5, 39 at 11, a little more
+  * laid over from right up at the lip; this asks ~1.5 m more. (The old room, 5 m + 2.7 s, let him in to be caught by
+  * the lip from 8 m/s of peel.) */
+ minSpeed:6.5,minGap:-2,minLead:4.1,minRoom:8,
  /** The arc (s), from the entry heading round to pointing back at the curl:
   * one smooth turn, its rate easing in from arcIn and out to arcOut times the
   * mean (never more than ~1.2 times it), so the carve's curvature never jumps:
@@ -66,8 +73,9 @@ export const CUTBACK={
  /** The carve's speed, set at the start so the arc reaches that low point (the
   * clip: a steady ~7 m/s), as a share of the entry speed within these; it eases
   * in from the entry speed over the first easeIn of the arc. */carve:[.45,.95] as readonly [number,number],easeIn:.2,
- /** A press on the way up a projection (climbing faster than this, m/s, still
-  * this far, u, under the lip) is held good until the climb tops out. */topClimb:3,topBelowLip:.012,
+ /** A press on the way up a projection (climbing faster than this, m/s) is held good until the climb tops out, right
+  * up into the lip (it lays over from just under it): no longer refused for topping out too close to it. */
+ topClimb:3,
  /** Speed through the drive, as a share of the entry speed, coming back to driveSpeed. */bleed:.82,
  /** Driving back toward the curl, only with Circle still held past the arc:
   * nose this far (rad) down from straight back along the line, the speed
@@ -148,6 +156,10 @@ export function cutbackShare(x:number,time:number,s:WaveSettings,u:number){
 export function cutbackCurlGap(m:{x:number},time:number,s:WaveSettings){
  return m.x-peelPosition(waveLifecycle(time,s).peelTime,s);
 }
+/** How far (m) out ahead of the curl a cutback needs to start (CUTBACK.minGap, minLead, minRoom). */
+export function cutbackRoom(time:number,s:WaveSettings){
+ const C=CUTBACK;return Math.max(C.minRoom,C.minGap+C.minLead*cutbackPeelRate(time,s));
+}
 /** How fast (m/s) the curl is peeling down the line here and now. */
 export function cutbackPeelRate(time:number,s:WaveSettings){
  const p=waveLifecycle(time,s).peelTime;
@@ -181,22 +193,27 @@ const spinning=(f:TailFlairState)=>f.timing==='spun'&&f.phase==='slide'&&f.spinA
  * (Its own thrown cloud read as cotton wool; a thick sheet as a sail, a fan of
  * hair or a silk ribbon.) */
 export const CUTBACK_SPRAY={load:2.1,curtain:1.2,curtainSpread:1.4,droplets:{dropletSize:.5,mist:.3,density:2.6,lift:1.7,spread:1.2}};
-/** Still projecting up the face off a bottom turn, well under the lip: a
- * Circle press waits for the top (the caller keeps it good meanwhile). */
+/** Still projecting up the face off a bottom turn: a Circle press waits for the top (the caller keeps it good
+ * meanwhile). */
 export function cutbackProjecting(m:DynamicRide,time:number,s:WaveSettings){
  const C=CUTBACK;
- return m.velocityAcross>C.topClimb&&m.heading>0&&m.heading<Math.PI/2&&m.u<reoLipU(m.x,time,s,m.u)-C.topBelowLip;
+ return m.velocityAcross>C.topClimb&&m.heading>0&&m.heading<Math.PI/2;
+}
+/** Why a Circle press can't start a cutback here, or undefined if it can. (The caller has checked it is grounded
+ * and not mid-move.) */
+export function cutbackRefusal(m:DynamicRide,time:number,s:WaveSettings){
+ const C=CUTBACK;
+ if(m.speed<C.minSpeed)return 'slow';
+ if(m.barrel.inside)return 'barrel';
+ if(m.heading<C.minHeading)return 'heading down';
+ if(m.heading>C.maxHeading||m.velocityAcross>m.speed*C.maxClimb)return 'climbing steep';
+ if(cutbackCurlGap(m,time,s)<cutbackRoom(time,s))return 'near curl';
+ if(cutbackShare(m.x,time,s,Math.min(m.u,reoLipU(m.x,time,s,m.u)-C.belowLip))<C.minShare)return 'too low';
+ return undefined;
 }
 /** Can a Circle press start a cutback here? (The caller has checked it is
  * grounded and not mid-move.) */
-export function cutbackEligible(m:DynamicRide,time:number,s:WaveSettings){
- const C=CUTBACK;
- if(m.speed<C.minSpeed||m.barrel.inside||m.lipCarve.active)return false;
- if(m.heading<C.minHeading||m.heading>C.maxHeading||m.velocityAcross>m.speed*.75)return false;
- if(cutbackCurlGap(m,time,s)<C.minGap+C.minLead*cutbackPeelRate(time,s))return false;
- if(m.u>reoLipU(m.x,time,s,m.u)-C.belowLip)return false;
- return cutbackShare(m.x,time,s,m.u)>=C.minShare;
-}
+export function cutbackEligible(m:DynamicRide,time:number,s:WaveSettings){return cutbackRefusal(m,time,s)===undefined;}
 /** The carve's speed at progress g: easing in from the entry speed to `speed`. */
 const arcSpeed=(entry:number,speed:number,g:number)=>speed+(entry-speed)*(1-smooth(g/CUTBACK.easeIn));
 /** Plan the arc from here: its length (s) and the carve speed that takes it
@@ -211,7 +228,10 @@ export function planCutbackArc(entry:number,heading:number,drop:number,share:num
  return {time:T,speed,rise:arc(speed).rise};
 }
 export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:WaveSettings){
- const C=CUTBACK,here=cutbackShare(m.x,time,s,m.u);
+ const C=CUTBACK;
+ // Pressed right up at the lip (or riding it), it lays over from just under it.
+ m.u=Math.min(m.u,reoLipU(m.x,time,s,m.u)-C.belowLip);
+ const here=cutbackShare(m.x,time,s,m.u);
  // The face (m, along it) from here down to a height.
  const faceTo=(share:number)=>{const to=cutbackShareU(m.x,time,s,share);let d=0,prev=faceContact(m.x,m.u,time,s).position;
   for(let i=1;i<=24;i++){const p=faceContact(m.x,m.u+(to-m.u)*i/24,time,s).position;d+=p.distanceTo(prev);prev=p;}return d;};
@@ -224,7 +244,7 @@ export function startCutback(m:DynamicRide,fresh:TailFlairState,time:number,s:Wa
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'cutback',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,startSpeed:m.speed,
   exitHeading:-Math.PI+C.driveDown,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,
   backside:m.backside,arcTime:plan.time,arcSpeed:plan.speed,driveLeft:cutbackCurlGap(m,time,s),held:0,letGo:false,
-  speedCarve:(m.circleDouble??0)>0,swingAt:undefined,exitFrom:undefined,exitRate:undefined,timing:undefined,spinAt:undefined,overHeld:0});
+  speedCarve:(m.circleDouble??0)>0&&!!m.circleWaited,swingAt:undefined,exitFrom:undefined,exitRate:undefined,timing:undefined,spinAt:undefined,overHeld:0});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -284,10 +304,12 @@ export function stepCutback(m:DynamicRide,f:TailFlairState,rail:number,dt:number
  const before=m.heading,C=CUTBACK,T=f.arcTime??C.arc;
  let speed=f.entrySpeed,heading=m.heading,travel:number|undefined;
  // The hold gauge (CUTBACK_HOLD): Circle held from the start of the carve, graded as it is let go; let go
- // too soon it is a sloppy cutback, converted to the speed carve. Still held at the power end, the tail spins out.
+ // too soon it is a sloppy cutback. Still held at the power end, the tail spins out.
  if(!f.letGo){
   if(m.circle)f.held=(f.held??0)+dt;
-  else{f.letGo=true;if(!f.speedCarve){f.timing=cutbackTimingAt(cutbackHoldGauge(f));if(f.timing==='sloppy')f.speedCarve=true;}}
+  // (Let go too soon it is a sloppy cutback, scored low and slower out of it, but still the whole carve: cut
+  // short to the speed carve it read as a misfire to the player, Oct 14. The speed carve is the double tap.)
+  else{f.letGo=true;if(!f.speedCarve)f.timing=cutbackTimingAt(cutbackHoldGauge(f));}
   if(!f.letGo&&!f.speedCarve&&cutbackHoldGauge(f)>=CUTBACK_HOLD.spin){f.letGo=true;f.timing='spun';}
  }
  // Still holding on as the tail slides out: held through the whole slide-out, he loses it.

@@ -37,7 +37,7 @@ import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trick
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
-import {cutbackHoldGauge,cutbackShareU} from './surf-cutback';
+import {cutbackCurlGap,cutbackHoldGauge,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU} from './surf-cutback';
 import {floaterSkill} from './surf-floater';
 import {getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
@@ -1855,8 +1855,11 @@ const sectionCue=createSectionCue();
 const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
-/** Seconds a Circle press stays good for a cutback. */
-const MOVE_BUTTON_BUFFER=.3;let circleWasHeld=false,circleSincePress=1e9;
+/** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
+ * cutback can start (the player, Oct 14: a press coming to the top was too often refused or misread). */
+const MOVE_BUTTON_BUFFER=.3,CIRCLE_HOLD_ARM=1.2;let circleWasHeld=false,circleSincePress=1e9,circleHeldFor=0;
+/** Dev: why the pending Circle press couldn't start a cutback, logged if it runs out (debug/recordings/*-cutback-refused). */
+let circleRefusal:Record<string,string|number>|undefined;
 /** Two Circle presses within this (s): a double tap, the speed carve (surf-cutback.ts). */
 const CIRCLE_DOUBLE_TAP=.35;
 /** A Square press on the way up the face still counts at the lip (s). */
@@ -2020,7 +2023,11 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.floaterSkill=rideFloaterSkill;
   const circlePress=circleNow&&!circleWasHeld;circleSincePress+=dt;
   m.circleDouble=circlePress&&circleSincePress<=CIRCLE_DOUBLE_TAP?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleDouble??0)-dt);if(circlePress)circleSincePress=0;
-  m.circle=circleNow;m.circleBuffer=circlePress?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
+  // (A press made in the air is the grab, not a cutback on landing. Held down on the face, a press stays good until
+  // the cutback can start, up to CIRCLE_HOLD_ARM.)
+  circleHeldFor=circlePress?0:circleHeldFor+dt;
+  const circleArmed=circleNow&&circleHeldFor<CIRCLE_HOLD_ARM&&(m.circleBuffer??0)>0;
+  m.circle=circleNow;m.circleBuffer=circlePress&&m.aerial.phase==='grounded'?MOVE_BUTTON_BUFFER:circleArmed?Math.max(m.circleBuffer??0,2*dt):Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
@@ -2043,6 +2050,19 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
   else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'?true:airCarryAssist,catchMode:careerSession?.stage==='local'?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
+  if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
+   const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
+   if(pending&&!(f.mode==='cutback'&&f.phase!=='idle'&&f.phase!=='landed')){
+    const lip=m.aerial.phase!=='grounded'?'air':f.phase!=='idle'&&f.phase!=='landed'?`in ${f.mode}`:m.takeoff&&m.takeoff.phase!=='riding'?'takeoff':cutbackRefusal(m,t+dt,settings)??'waiting at the top';
+    circleRefusal={move:f.id,reason:lip,brk:settings.profile?.id??'',u:+m.u.toFixed(3),share:+cutbackShare(m.x,t+dt,settings,m.u).toFixed(2),heading:+m.heading.toFixed(2),speed:+m.speed.toFixed(1),
+     climb:+(m.velocityAcross/Math.max(.1,m.speed)).toFixed(2),gap:+cutbackCurlGap(m,t+dt,settings).toFixed(1),room:+cutbackRoom(t+dt,settings).toFixed(1),sincePress:+circleHeldFor.toFixed(2)};
+   }else if(!pending&&circleRefusal){
+    // (Logged unless a new move started: its id moved on.)
+    if(f.id===circleRefusal.move)void fetch('/__move-recorder',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'cutback-refused',frames:[{t:+t.toFixed(2),...circleRefusal}]})}).catch(()=>{});
+    circleRefusal=undefined;
+   }
+  }
   if(!carvingTest&&!superAirDemo)hiddenPath.after(m,t+dt,settings,secretDemo||(padSteering?padInput.foreAft<-.35:rideKeys.has('KeyW')||rideKeys.has('ArrowUp')));
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
