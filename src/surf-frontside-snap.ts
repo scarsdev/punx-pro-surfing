@@ -220,17 +220,19 @@ export function reentryTweak(held:number){
 export function carryReentryHold(f:TailFlairState,held:number,down:boolean){
  f.held=Math.max(0,held);if(!down){f.letGo=true;f.timing=gradeHold(HOLD_GAUGES.reentry,f.held);}
 }
-/** The frontside re-entry's gauge before the hit: pressed on the way up (DynamicRide.reentryArmed), held `held` s. */
-export function reentryPressMeter(held:number):SquareArcMeterState{
+/** The frontside re-entry's gauge before the hit: pressed on the way up (DynamicRide.reentryArmed), held `held` s
+ * (`released`: let go already, a tap with the press still pending, so its result). */
+export function reentryPressMeter(held:number,released=false):SquareArcMeterState{
  const G=HOLD_GAUGES.reentry;
- return {active:true,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:true,
+ return {active:!released,released,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:true,
   timing:gradeHold(G,held),kind:'reentry',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
 }
-/** The frontside re-entry's hold gauge for the HUD, while Square is still held (surf-score-hud.ts). */
+/** The frontside re-entry's hold gauge for the HUD (surf-score-hud.ts): live while Square is still held; let go before
+ * the hit, its result. */
 export function reentryHoldMeter(f:TailFlairState):SquareArcMeterState{
- const G=HOLD_GAUGES.reentry,held=f.held??0,active=isFrontsideReentry(f)&&!f.letGo&&f.phase!=='landed'&&f.phase!=='idle';
- return {active,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:active,
-  timing:active?reentryGrade(f):null,kind:'reentry',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
+ const G=HOLD_GAUGES.reentry,held=f.held??0,moving=isFrontsideReentry(f)&&f.phase!=='landed'&&f.phase!=='idle',active=moving&&!f.letGo;
+ return {active,released:moving&&!!f.letGo,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:active,
+  timing:moving?reentryGrade(f):null,kind:'reentry',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
 }
 
 /** The FrontsideSnapRelease clip timeline (s), one authored pass: the snap

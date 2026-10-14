@@ -28,6 +28,8 @@ export interface SquareArcMeterState {
  kind?:'cutback'|'reentry';readout?:string;
  /** The timing bar (surf-hold-gauge.ts): its zones, and where the marker is along it (0-1). */
  bar?:GaugeBar;at?:number;
+ /** Let go already, before the gauge was ever up (a tap on the way to the lip): not live, but its result is shown. */
+ released?:boolean;
 }
 
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));

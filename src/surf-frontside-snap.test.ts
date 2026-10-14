@@ -188,22 +188,45 @@ test('the frontside re-entry\'s Square hold: graded tap to Lame, the tail furthe
 });
 
 // (user, Oct 2026: "feel like the rentry gauge isnt showing itself quick enough as the re-entry is a much shorter held
-// button move".) Pressed on the way up, the gauge is up from the press and the hold counts from it.
-test('Square pressed climbing to the lip: the re-entry\'s gauge shows before the hit and its hold counts from the press',()=>{
+// button move"; then "the re-entry gauge rarely shows even if i hold square it doesnt show".) Pressed low on the climb,
+// the gauge is up from the press and the hold counts from it; a tap let go on the way up still shows its result.
+/** Climb from `u` with Square down for `hold` s from the first step (the game's press buffer kept as main.ts does), the
+ * scorer's gauge read each step until the re-entry has gone. `heldBefore`: Square already held this long (a power carve). */
+function climbWithSquare(u:number,hold:number,heldBefore=0){
  setRidePace('tight');
  try{
-  const m=startDynamicRide(t,s),h=1.45,scoring=createSurfScoring();
-  Object.assign(m,{u:.19,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside:false});
-  let pressedAt=NaN,shownBefore=false,heldAtStart=NaN;
-  for(let i=0;i<120&&!m.reason;i++){
-   m.square=true;m.triangle=false;if(Number.isNaN(pressedAt))pressedAt=m.age;
-   const before=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle';
-   stepDynamicRide(m,flick(m),dt,t+m.age,s);m.backside=false;scoring.step(m,dt,1,{squareHeld:true});
-   const started=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle';
-   if(!started&&scoring.arcMeter.active&&scoring.arcMeter.kind==='reentry')shownBefore=true;
-   if(started&&!before){heldAtStart=m.tailFlair.held??0;break;}
+  const m=startDynamicRide(t,s),h=1.3,scoring=createSurfScoring();
+  Object.assign(m,{u,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside:false,squareHeld:heldBefore});
+  const r={firstShownU:NaN,heldAtArm:NaN,before:[] as {active:boolean;released:boolean;timing:string|null}[],atStart:undefined as undefined|{active:boolean;released:boolean;timing:string|null},letGo:false,held:NaN};
+  let was=heldBefore>0,age=0;
+  for(let i=0;i<240&&!m.reason;i++){
+   const down=age<hold;m.square=down;m.triangle=false;m.squareBuffer=down&&!was?.5:Math.max(0,(m.squareBuffer??0)-dt);was=down;
+   const going=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle';
+   stepDynamicRide(m,flick(m),dt,t+m.age,s);m.backside=false;scoring.step(m,dt,1,{squareHeld:down});age+=dt;
+   const started=m.tailFlair.mode==='release'&&m.tailFlair.phase!=='idle',a=scoring.arcMeter,g={active:a.active,released:!!a.released,timing:a.timing??null};
+   if(a.kind==='reentry'&&(a.active||a.released)&&Number.isNaN(r.firstShownU)){r.firstShownU=m.u;r.heldAtArm=m.squareHeld??0;}
+   if(!started&&a.kind==='reentry')r.before.push(g);
+   if(started&&!going){r.atStart=a.kind==='reentry'?g:undefined;r.letGo=!!m.tailFlair.letGo;r.held=m.tailFlair.held??0;break;}
   }
-  assert.ok(shownBefore,'the gauge is up before the hit');
-  assert.ok(heldAtStart>dt*2,`the hold carried into the move from the press (${heldAtStart.toFixed(3)} s)`);
+  return r;
  }finally{setRidePace('classic');}
+}
+test('Square pressed low on the climb: the re-entry\'s gauge is up from the press, before the hit, and its hold counts from it',()=>{
+ const r=climbWithSquare(.15,.45);
+ assert.ok(r.firstShownU<.16,`the gauge is up low on the climb (u ${r.firstShownU.toFixed(3)})`);
+ assert.ok(r.before.some(g=>g.active),'live before the hit');
+ assert.ok(r.atStart?.active,'still live as the move starts');
+ assert.ok(r.held>dt*4,`the hold carried into the move from the press (${r.held.toFixed(3)} s)`);
+});
+test('A Square tap let go on the way up: the re-entry still goes, and its gauge shows the tap\'s result',()=>{
+ const r=climbWithSquare(.15,.05);
+ assert.ok(r.atStart,'the re-entry went from the pending press');
+ assert.ok(r.letGo,'let go before the hit');
+ assert.ok(r.before.some(g=>g.released&&g.timing==='sloppy'),'the tap\'s result shows on the way up');
+ assert.equal(r.atStart?.released,true,'and as the move starts');assert.equal(r.atStart?.timing,'sloppy');
+});
+test('Square held already through a power carve: the re-entry\'s gauge starts its hold fresh when it comes up',()=>{
+ const r=climbWithSquare(.13,1.2,.6);
+ assert.ok(r.heldAtArm<=.1+dt,`the hold restarts at the climb (${r.heldAtArm.toFixed(3)} s, not 0.6)`);
+ assert.notEqual(r.atStart?.timing,'lame','not Lame from the carve before it');
 });

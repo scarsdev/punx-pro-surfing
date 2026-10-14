@@ -43,6 +43,22 @@ export function gaugeBar(z:GaugeZones):GaugeBar{
  const at=(v:number)=>Math.max(0,Math.min(1,v/z.max));
  return [at(z.good),at(z.perfect[0]),at(z.perfect[1]),at(z.late),at(z.lame),1];
 }
+/** Dead centre (user, Oct 2026: "if the user times the perfect so it executes on the central bar of the gauge then make a
+ * perfect celebratory animation across the gauge area and give me a sfx event for that also"): let go in the middle
+ * `share` of the PERFECT zone, the gauge celebrates and HOLD_BULLSEYE_EVENT plays. */
+export const BULLSEYE={share:1/3} as const;
+/** The audio slot (audio-allocations.ts) for a dead-centre perfect. */
+export const HOLD_BULLSEYE_EVENT='sfx:hold-perfect-centre';
+/** Whether a release at `value` is dead centre. */
+export function isBullseye(z:GaugeZones,value:number){
+ const [a,b]=z.perfect,half=(b-a)*BULLSEYE.share/2;
+ return Number.isFinite(value)&&Math.abs(value-(a+b)/2)<=half;
+}
+/** The dead-centre band along the bar (shares), from its zones. */
+export function bullseyeBand(bar:GaugeBar):readonly [number,number]{
+ const a=bar[1],b=bar[2],half=(b-a)*BULLSEYE.share/2,c=(a+b)/2;
+ return [c-half,c+half];
+}
 /** Where `value` sits along the bar (0-1). */
 export const gaugeProgress=(z:GaugeZones,value:number)=>Math.max(0,Math.min(1,(Number.isFinite(value)?value:0)/z.max));
 /** The multiplier each grade puts on the move's points (Lame is scored apart: LAME). */

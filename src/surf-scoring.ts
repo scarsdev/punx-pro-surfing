@@ -450,8 +450,9 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     const timing=turn.square&&turn.duration>=.35&&degrees(turn.arc)>=25?squareArcTiming(degrees(turn.arc)):undefined;
     active=hiddenPathScore(scoreTurn(timing?{...turn,timing}:turn),turn.bonus);
    }
-   // Square pressed climbing at the lip, frontside: the re-entry's gauge from the press, before the hit.
-   if(dynamic&&m.reentryArmed)arcMeter=reentryPressMeter(m.squareHeld??0);
+   // Square pressed climbing the face, frontside: the re-entry's gauge from the press, before the hit (a tap let go
+   // already: its result).
+   if(dynamic&&m.reentryArmed)arcMeter=m.square?reentryPressMeter(m.squareHeld??0):reentryPressMeter(m.squareLastHold??0,true);
    return updateCombo(events,elapsed);
   }
  };

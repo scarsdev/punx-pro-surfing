@@ -74,7 +74,8 @@ const ARC_NEEDLE_TIP=arcPoint(0,53);
 
 /** Presentation owns only the display lifetime. All points and ratings come
  * from the fixed-step scorer; pause freezes the celebration and live estimate. */
-export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:()=>void){
+/** `onBullseye`: a held move let go dead centre on its gauge (surf-hold-gauge-hud.ts), for its sound. */
+export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:()=>void,onBullseye?:()=>void){
  const root=document.createElement('section');root.id='surf-score-hud';root.hidden=true;root.setAttribute('aria-label','Surf score');
  root.innerHTML=`<div class="surf-score-total"><span class="score-total-burst" aria-hidden="true">${Array.from({length:10},()=>'<i></i>').join('')}</span><span class="score-total-scan" aria-hidden="true"></span><div class="score-total-topline"><span class="score-total-label">RIDE SCORE</span><span class="score-total-live" aria-hidden="true"><i></i> LIVE / HEAT</span></div><div class="score-total-readout"><strong class="score-total-value" data-score="0">0</strong><span class="score-total-units" aria-hidden="true">PTS</span></div><div class="score-total-footer"><span class="score-total-caption">MAKE YOUR LINE</span><span class="score-total-session" aria-hidden="true">SESSION TOTAL</span></div><div class="score-total-track" aria-hidden="true">${Array.from({length:14},()=>'<i></i>').join('')}</div><span class="score-total-side-stamp" aria-hidden="true">SCORE<br>ATTACK</span></div>
  <div class="trick-stamp" hidden>
@@ -93,7 +94,7 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
  document.body.append(arcRoot);
  // The hold gauges (the Square carve's arc, the cutback's and frontside re-entry's holds): one big timing bar in the
  // modern style (surf-hold-gauge-hud.ts), in place of the old turn-timing dial.
- const holdGauge=createHoldGaugeHud();
+ const holdGauge=createHoldGaugeHud(document.body,{onBullseye});
  const balancePanel=document.createElement('div');balancePanel.className='flair-balance-meter';balancePanel.hidden=true;
  balancePanel.innerHTML=`<svg class="flair-balance-svg" viewBox="0 0 300 116" role="meter" aria-label="Tail flair balance" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><defs><clipPath id="flair-fluid-clip"><path d="M16 18 Q150 82 284 18 L270 6 Q150 58 30 6 Z"/></clipPath><linearGradient id="flair-fluid-color" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f8ffa3"/><stop offset=".4" stop-color="#50ffe2"/><stop offset="1" stop-color="#009bc0"/></linearGradient></defs><path class="flair-balance-shell" d="M16 18 Q150 82 284 18 L270 6 Q150 58 30 6 Z"/><g clip-path="url(#flair-fluid-clip)"><path class="flair-fluid"/><path class="flair-fluid-foam"/><g class="flair-fluid-bubbles"><circle cx="110" cy="47" r="3"/><circle cx="163" cy="45" r="2"/><circle cx="193" cy="39" r="3"/></g></g><path class="flair-balance-rim" d="M16 18 Q150 82 284 18 M30 6 Q150 58 270 6"/><path class="flair-balance-safe" d="M131 41 Q150 44 169 41"/><path class="flair-balance-centre" d="M150 29 V54"/><circle class="flair-balance-pointer" cx="150" cy="43" r="7"/><text class="flair-balance-grade" x="150" y="18" text-anchor="middle">CENTRE</text><text class="flair-balance-time" x="150" y="79" text-anchor="middle">0.0s</text><text class="flair-balance-hint" x="150" y="101" text-anchor="middle">← BALANCE → · RELEASE ○</text></svg>`;
  arcRoot.append(balancePanel);

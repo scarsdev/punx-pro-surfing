@@ -117,13 +117,16 @@ export function landingSnap(m:{aerial:{phase:string}},dt:number){
  const next=Math.max(0,left-dt);if(next>0)landingWindow.set(m,next);else landingWindow.delete(m);
  return next/LANDING_SNAP_SECONDS;
 }
-/** How high up the face (u) a frontside climb with Square held arms the re-entry's gauge (DynamicRide.reentryArmed). */
-export const REENTRY_ARM_U=.18;
+/** Where a frontside climb with Square pressed arms the re-entry's gauge (DynamicRide.reentryArmed): from this high up
+ * the face (u), pointed up it at least this much (velocity across / speed, about 30 deg), and so from the press low on
+ * the climb, not only in the last moment before the hit (user, Oct 2026: "the re-entry gauge rarely shows even if i hold
+ * square"). A press held already (through a power carve) starts the gauge's hold fresh, at most `grace` s in. */
+export const REENTRY_ARM={u:.12,climb:.5,grace:.1} as const;
 export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,s:WaveSettings,crouch=0,foreAft=0,power=0,grab=0,boost=0,aerial?:AerialControl,barrelControl?:BarrelControl,lipExtension=false,flairControl?:TailFlairControl,flow?:{turn:number;pumpAcceleration:number;tuck:number}){
  if(m.reason||dt<=0)return;
  // Square's hold, from the press (the frontside re-entry's gauge counts it, surf-frontside-snap.ts).
  if(m.square)m.squareHeld=(m.squareHeld??0)+dt;else{if((m.squareHeld??0)>0)m.squareLastHold=m.squareHeld;m.squareHeld=0;}
- m.reentryArmed=false;
+ const reentryWasArmed=!!m.reentryArmed;m.reentryArmed=false;
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
@@ -363,9 +366,13 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   // Out of a roundhouse, pointing back at the curl, a backside rider's hit is frontside (backsideRebound).
   if(m.backside&&!backsideRebound(m)?m.u>=Math.min(SNAP_U,reoLipU(m.x,time,s,m.u)-.004)&&startBacksideReo(m):m.u>=reentryU&&startFrontsideSnapRelease(m,true))return;
  }else if(lipApproach&&(m.square||(m.squareBuffer??0)>0)&&m.u>=reentryU&&startFrontsideSnapRelease(m,false)){m.squareBuffer=0;return;}
- // Pressed on the way up, frontside, climbing the upper face: the re-entry is coming, its gauge up from the press.
- if(RIDE_PACE.snap&&m.square&&(!m.backside||backsideRebound(m))&&m.u>=REENTRY_ARM_U&&m.velocityAcross>m.speed*.6&&m.speed>=6
-  &&m.aerial.phase==='grounded'&&!m.barrel.inside&&(m.tailFlair.phase==='idle'||m.tailFlair.phase==='landed'))m.reentryArmed=true;
+ // Pressed on the way up, frontside, climbing the face (held, or a tap still pending): the re-entry is coming, its
+ // gauge up from the press.
+ if(RIDE_PACE.snap&&(m.square||(m.squareBuffer??0)>0)&&(!m.backside||backsideRebound(m))&&m.u>=REENTRY_ARM.u&&m.velocityAcross>m.speed*REENTRY_ARM.climb&&m.speed>=6
+  &&m.aerial.phase==='grounded'&&!m.barrel.inside&&(m.tailFlair.phase==='idle'||m.tailFlair.phase==='landed')){
+  if(m.square&&!reentryWasArmed)m.squareHeld=Math.min(m.squareHeld??0,REENTRY_ARM.grace);
+  m.reentryArmed=true;
+ }
  // A Circle press out on the face going along the line: a cutback round to
  // pointing back at the curl (surf-cutback.ts).
  // Pressed on the way up a projection, it waits for the climb to top out and lays over from the top.

@@ -360,7 +360,7 @@ const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan
   handledHighSpinScoreId=score.id;
   highSpinCueActive=true;highSpinCueStarts=highSpinAudio.status.starts;highSpinAudio.reset();highSpinAudio.update(true,paused||document.hidden);void highSpinAudio.unlock();
  }
-},()=>actionAudio.scoreSmash());
+},()=>actionAudio.scoreSmash(),()=>actionAudio.holdBullseye());
 const comboHud=createSurfComboHud();
 const profiler=new FrameProfiler();
 const insideOption=document.createElement('option');insideOption.value='inside';insideOption.textContent='Inside barrel';document.getElementById('camera')!.append(insideOption);
@@ -3655,7 +3655,10 @@ function frame(now:number){
    moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
     rail:+m.pressure.toFixed(2),across:+m.velocityAcross.toFixed(2),mode:f.mode??null,phase:f.phase,time:+f.time.toFixed(3),extra:+(f.extra??0).toFixed(3),weight:+f.weight.toFixed(3),
     backside:!!m.backside,clip:surferLab.clipName??null,gapTail:b?+b.tail.toFixed(3):null,gapCentre:b?+b.centre.toFixed(3):null,gapNose:b?+b.nose.toFixed(3):null,frameWeight:b?+b.weight.toFixed(2):null,
-    hand:handedness,brk:settings.profile?.id??null},tailFlairActive(f)?f.mode??'flair':undefined);}
+    hand:handedness,brk:settings.profile?.id??null,
+    // The move buttons' holds and the hold gauges' grades, to see a "the gauge didn't show" report in the frames.
+    square:m.square?1:0,squareHeld:+(m.squareHeld??0).toFixed(3),reentryArmed:m.reentryArmed?1:0,release:f.release??null,held:+(f.held??0).toFixed(3),letGo:f.letGo?1:0,timing:f.timing??null,
+    gauge:document.getElementById('hold-gauge')?.hidden===false?1:0,plan:activeControlPlan},tailFlairActive(f)?f.mode??'flair':undefined);}
  }finally{concealed.forEach((o,i)=>o.visible=visibility[i]);scene.fog=savedFog;if(povActive)surferLab.setFirstPerson(false);}
  if(inspectCloseoutAt&&waveCloseout.carrying&&waveCloseout.age>=inspectCloseoutAt){inspectCloseoutAt=0;if(!paused)togglePause();}
  const closeoutDiagnostic=document.getElementById('closeout-inspector-status');

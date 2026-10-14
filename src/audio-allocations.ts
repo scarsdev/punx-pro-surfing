@@ -1,3 +1,4 @@
+import {HOLD_BULLSEYE_EVENT} from './surf-hold-gauge';
 import {MAP_ANNOUNCEMENT_EVENTS,MAP_ARRIVAL_AUDIO} from './map-announcement-events';
 import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL} from './section-call-events';
 import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
@@ -60,6 +61,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:barrel-blowout',name:'Barrel blowout warning',category:'Ride & effects',note:'Plays the moment a barrel starts to blow out (about 0.7 s before the spray blast shoves you toward the lip), so the surfer can prepare. Heavy reefs, long barrels only. Silent until you assign an SFX.'},
  {id:'sfx:flowmeter-full',name:'Flowmeter gauge full',category:'Ride & effects',note:'Plays once when the visible Flowmeter reaches full capacity and the next-air Super Air becomes ready. Silent until you assign an SFX. Separate from Orb filling and Super Air launch.'},
  {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a landed air combo enters the Flowmeter orb. Plays once per combo of two or more air elements; standalone moves and later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
+ {id:HOLD_BULLSEYE_EVENT,name:'Hold gauge · dead-centre perfect',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment you let go of a held move\'s button (the frontside re-entry\'s Square, the cutback\'s Circle, the power carve\'s Square) right on the centre bar of the gauge\'s PERFECT zone, as the gauge celebrates. Silent until assigned.'+VARIED},
  {id:'sfx:super-air',name:'Super Air · SFX',category:'Ride & effects',note:'Sound effect when you launch a Super Air. Plays once alongside the Super Air announcer; separate from the approach cue and sustained fire effect.'},
  ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],variations:TRICK_VARIATIONS,note:'When execution begins.'+VARIED})),
  ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',variations:TRICK_VARIATIONS,note:'When the grab engages in flight.'+VARIED})),
