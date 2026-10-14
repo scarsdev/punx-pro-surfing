@@ -2,6 +2,7 @@ import {AIR_G,airApexHeight,stepAirVertical} from './air-gravity';
 import {formulaPoints} from './surf-score-formula';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {setRideSpeed} from './ride-pace';
 import {Vector3,Quaternion} from 'three';
 import {SUPER_AIR,superAirAtLaunch,superAirLaunchLift,type SuperAirApproach} from './surf-super-air';
 import {createBreakProfile,breakPosition,breakPeelTime} from './break-profile';
@@ -116,7 +117,9 @@ test('pooled rail flames attach to the board, freeze on pause and extinguish on 
  flames.update(undefined,pos,q,0);assert.equal(flames.mesh.visible,false);flames.dispose();
 });
 test('real held/released approach launches, lands and banks on both breaks; no seeded charge or forced landing',t=>{
- for(const id of ['cloudbreak','jbay'] as const){
+ // (At full speed and at the game's RIDER SPEED, 90% since Oct 14: ride-pace.ts.)
+ for(const speed of [1,.9])for(const id of ['cloudbreak','jbay'] as const){
+  setRideSpeed(speed);
   const s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;
   const m=startDynamicRide(setup.time,s);Object.assign(m,setup);m.aerial.trick.catchMode='manual';const score=createSurfScoring(),phases=new Set<string>();
   const events:TrickScore[]=[];
@@ -124,8 +127,9 @@ test('real held/released approach launches, lands and banks on both breaks; no s
    stepDynamicRide(m,0,DT,setup.time+m.age,s,0,0,0,0,0,{held:superAirDemoHeld(m)},{stall:0,armDrag:0});
    phases.add(m.aerial.phase);events.push(...score.step(m,DT));
   }
-  t.diagnostic(JSON.stringify({id,phase:m.aerial.phase,age:m.age,events}));
-  assert.ok(phases.has('flight')&&phases.has('landing'));assert.equal(events.length,1);assert.equal(events[0].status,'banked');assert.equal(events[0].multiplier,2);
+  setRideSpeed(1);
+  t.diagnostic(JSON.stringify({id,speed,phase:m.aerial.phase,age:m.age,events}));
+  assert.ok(phases.has('flight')&&phases.has('landing'));assert.equal(events.length,1);assert.equal(events[0].status,'banked');assert.equal(events[0].multiplier,2,`${id} at ${speed*100}%`);
  }
 });
 

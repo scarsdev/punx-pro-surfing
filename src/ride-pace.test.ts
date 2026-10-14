@@ -47,7 +47,7 @@ test('projection: release the rail climbing out of a bottom turn and the board f
  setRidePace('classic');
 });
 
-test('RIDER SPEED slows his cruise on the wave, never the power line that launches the big airs',()=>{
+test('RIDER SPEED slows his cruise along the line, never the climb to the lip or the power line that launch the big airs',()=>{
  // (The player, Oct 14: "it feels a tad too fast". Scaling the top speed too cost airtime, as slowing the pace did.)
  try{
   const full=cruise('tight');
@@ -56,6 +56,7 @@ test('RIDER SPEED slows his cruise on the wave, never the power line that launch
   assert.ok(slower<full-.8,`cruises slower: ${slower.toFixed(1)} against ${full.toFixed(1)} m/s`);
   assert.equal(powerCarveSpeedCeiling(8,1),RIDE_PACE.topMax>8*2.4?8*2.4:RIDE_PACE.topMax,'a loaded power line still reaches the pace top speed');
   assert.equal(powerCarveSpeedCeiling(8,0),RIDE_PACE.cruise*.9);
+  assert.equal(powerCarveSpeedCeiling(8,0,Math.sin(1.1)),RIDE_PACE.cruise,'projecting up the face to the lip, driven as at full pace');
   setRideSpeed(5);assert.equal(RIDE_PACE.speedScale,1.1,'kept in range');setRideSpeed(Number.NaN);assert.equal(RIDE_PACE.speedScale,1);
   assert.deepEqual([...RIDE_SPEEDS],[1,.95,.9,.85]);
  }finally{setRideSpeed(1);setRidePace('classic');}

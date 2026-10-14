@@ -74,10 +74,12 @@ export function railRedirect(along:number,across:number,yaw:number,capacity:numb
  * This changes forward work only, never position, heading or the wave clock. */
 /** Cruising pace comes from RIDE_PACE (ride-pace.ts): classic 16 m/s, or the
  * tight ~11 m/s experiment that keeps turns compact and near the pocket. */
-export function powerCarveSpeedCeiling(peelSpeed:number,carry:number){
- // (The rider speed scales the cruise only: a loaded power line still reaches the pace's top speed, the rocket for
- // big airs, which slowing everything lost: ride-pace.ts.)
- const base=rideCruise(),top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4*RIDE_PACE.topScale,RIDE_PACE.cruise,RIDE_PACE.topMax);
+export function powerCarveSpeedCeiling(peelSpeed:number,carry:number,climb=0){
+ // (The rider speed scales the cruise along the line only: projecting up the face to the lip (`climb`, the sine of
+ // the heading) the wave drives him as at full pace, and a loaded power line still reaches the pace's top speed,
+ // the rocket for big airs: slowing the climb too cost the launches' run-up and landed them back in the curl.)
+ const base=rideCruise()+(RIDE_PACE.cruise-rideCruise())*clamp((climb-.35)/.4,0,1);
+ const top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4*RIDE_PACE.topScale,RIDE_PACE.cruise,RIDE_PACE.topMax);
  return base+(top-base)*clamp(Number.isFinite(carry)?carry:0,0,1);
 }
 /** Arcade approximation of work supplied by the moving wave to a planing
@@ -268,7 +270,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // its existing tuning. Raise sustained speed and acceleration through forces,
  // preserving steering, braking and continuous transfer/return velocities.
  const bigWave=s.secret?.boardSpeedScale??1;
- const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry)*bigWave)*bigWave*board.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
+ const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave)*bigWave*board.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
  const carveResistance=faceCarveResistance(vf,m.power,local.height);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
  m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;

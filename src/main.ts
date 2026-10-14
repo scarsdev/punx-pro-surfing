@@ -210,10 +210,10 @@ const routeQuery=new URLSearchParams(location.search);
 const explosionChoice=routeQuery.get('explosion');
 // Tight riding pace (Kelly Slater's-style cadence) unless ?pace=classic.
 setRidePace(routeQuery.get('pace')==='classic'?'classic':'tight');
-// RIDER SPEED (pause menu; ?speed=90 for 90%): the rider's cruise on the wave, saved. 95% by default (the player, Oct 14:
-// "it feels a tad too fast"; 90% cost some air launches: ride-pace.ts).
-const RIDER_SPEED_STORAGE='breakwater.riderSpeed';
-setRideSpeed((()=>{const q=Number(routeQuery.get('speed'));if(q>0)return q/100;try{const v=Number(localStorage.getItem(RIDER_SPEED_STORAGE));if(v>0)return v;}catch{}return .95;})());
+// RIDER SPEED (pause menu; ?speed=95 for 95%): the rider's cruise on the wave, saved. 90% by default (the player, Oct 14:
+// "it feels a tad too fast", then "90% feels better, make it the default").
+const RIDER_SPEED_STORAGE='breakwater.riderSpeed',RIDER_SPEED_DEFAULT=.9;
+setRideSpeed((()=>{const q=Number(routeQuery.get('speed'));if(q>0)return q/100;try{const v=Number(localStorage.getItem(RIDER_SPEED_STORAGE));if(v>0)return v;}catch{}return RIDER_SPEED_DEFAULT;})());
 const requestedMode=routeQuery.get('mode');
 let cultureCareer=readCultureCareer((()=>{try{return localStorage;}catch{return undefined;}})());
 const careerRequested=routeQuery.get('career')==='1';
