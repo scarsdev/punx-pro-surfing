@@ -16,10 +16,10 @@
 .wave-height-picker{gap:clamp(8px,3vw,44px)}
 .wave-height-picker output{display:flex;align-items:center;justify-content:center;width:min(74vw,720px);font:400 clamp(22px,3.3vw,38px)/1.1 var(--sm-mark,sans-serif);min-height:2.2em}
 .wave-height-picker output b{font:inherit;letter-spacing:.06em;text-transform:uppercase;text-align:center;text-wrap:balance}
-/* MOST POPULAR in small type over the popular size's name (free-surf-height.ts); its line is kept on the others so the
-   name holds still. */
+/* MOST POPULAR in small gold type over the popular size's name (free-surf-height.ts), noticeable against the cream;
+   its line is kept on the others so the name holds still. */
 .wave-height-picker output{flex-direction:column;gap:8px}
-.wave-height-popular{font:500 10px var(--sm-ui,system-ui);letter-spacing:.42em;margin-right:-.42em;color:var(--sm-cream-2,rgba(244,238,230,.78));visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s}
+.wave-height-popular{font:700 13px var(--sm-ui,system-ui);letter-spacing:.36em;margin-right:-.36em;color:#ffcf4a;text-shadow:0 0 12px rgba(255,190,60,.55),0 1px 6px rgba(3,14,30,.7);visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s}
 .wave-height-modal.popular .wave-height-popular{visibility:visible;opacity:1}
 /* The original wave (free-surf-height-wave.ts) under the name, growing and shrinking with the swell (6 m fills its
    box), surging, its foam shimmering and spray rising off the lip. It moves unless the player paused the menus'
