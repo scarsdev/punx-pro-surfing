@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
+import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
+import {reoLipU} from './surf-backside-reo';
 import {faceContact} from './surf-contact';
 import {createSurfScoring,type TrickScore} from './surf-scoring';
 
@@ -50,7 +51,7 @@ test('Circle out on the shoulder is the cutback; a hard rail alone, low on the f
  assert.ok(Number.isNaN(ride({rail:-1}).start),'a hard top-turn rail alone stays an ordinary turn');
  assert.ok(Number.isNaN(ride({circle:true,u:.15,heading:0}).start),'not low on the face');
  // Room to carve round and back to the curl, more on a faster wall.
- const room=CUTBACK.minGap+CUTBACK.minLead*cutbackPeelRate(t,s);
+ const room=cutbackRoom(t,s);
  // (A press stays good 0.3 s while he pulls away from the curl, ~2 m.)
  assert.ok(Number.isNaN(ride({circle:true,gap:room-3}).start),'not with the curl right there');
  assert.ok(!Number.isNaN(ride({circle:true,gap:room+.5}).start));
@@ -106,19 +107,20 @@ test('let go as it comes round, the ride is his, swinging down toward the beach;
  assert.ok(Math.cos(later.heading)<.3,`no turn back of its own: that is the player's (${later.heading.toFixed(2)})`);
 });
 
-test('the hold gauge: let go too soon a sloppy speed carve, about as it comes round a perfect cutback, held on too long he spins out',()=>{
+test('the hold gauge: let go too soon a sloppy cutback, about as it comes round a perfect one, held on too long he spins out',()=>{
  // The player (Oct 13): a single press has no skill; the hold is timed, and the timing boosts or costs the combo.
  const card=(r:ReturnType<typeof ride>)=>r.scores.find(e=>/cutback|speed carve/i.test(e.name))!;
  for(const gap of [20,35]){
   const sloppy=ride({circle:true,gap,gauge:CUTBACK_HOLD.good/2}),good=ride({circle:true,gap,gauge:(CUTBACK_HOLD.good+CUTBACK_HOLD.perfect[0])/2});
   // (Spun: held past the power end, let go as the tail spins out; held on through it is the wipeout below.)
   const perfect=ride({circle:true,gap}),spun=ride({circle:true,gap,gauge:999,seconds:4});
-  for(const [r,timing,name] of [[sloppy,'sloppy','Frontside speed carve'],[good,'good','Frontside cutback'],[perfect,'perfect','Frontside cutback'],[spun,'spun','Frontside cutback']] as const){
+  for(const [r,timing,name] of [[sloppy,'sloppy','Frontside cutback'],[good,'good','Frontside cutback'],[perfect,'perfect','Frontside cutback'],[spun,'spun','Frontside cutback']] as const){
    assert.ok(card(r),`${timing}: banked`);
    assert.equal(card(r).timing,timing);assert.equal(card(r).name,name,timing);
   }
-  // Too soon: converted to the speed carve, cut short before it wraps round toward the curl, and slower out of it.
-  assert.ok(Math.min(...sloppy.path.map(p=>p.heading))>CUTBACK.exit-.25,'the sloppy one never wraps round toward the curl');
+  // Too soon: still the whole carve round toward the curl (cut short to the speed carve it read as a misfire to the
+  // player, Oct 14), scored low and slower out of it.
+  assert.ok(Math.min(...sloppy.path.map(p=>p.heading))<-2.6,'the sloppy one still carves round toward the curl');
   assert.ok(sloppy.after[0].speed<perfect.after[0].speed,`and comes out slower (${sloppy.after[0].speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
   // The timing is a booster or a deduction on the move's points.
   assert.ok(card(perfect).multiplier!>card(good).multiplier!&&card(good).multiplier!>1,'perfect boosts most, good a little');
@@ -196,7 +198,7 @@ test('a double tap is the speed carve: the same arc, cut short as it comes round
 });
 
 test('handed back, the turn back down the line bites hard, frontside and backside, and makes it',()=>{
- for(const backside of [false,true])for(const gap of [CUTBACK.minGap+CUTBACK.minLead*cutbackPeelRate(t,s)+.5,20,35]){
+ for(const backside of [false,true])for(const gap of [cutbackRoom(t,s)+.5,20,35]){
   const r=ride({circle:true,backside,gap,redirect:1,seconds:4.5});
   assert.equal(r.m.reason,'',`gap ${gap.toFixed(1)}: not caught by the curl`);
   assert.ok(r.snap>.95,'the redirect bites like the bottom turn out of an air');
@@ -209,7 +211,7 @@ test('handed back, the turn back down the line bites hard, frontside and backsid
 });
 
 test('the turn back down the line is as quick as it was from mid-face',{todo:'KI-9 the clip-matched carve hands back lower and slower, so the turn back takes ~1.3 s, not 1.1. See KNOWN_ISSUES.md'},()=>{
- for(const backside of [false,true])for(const gap of [CUTBACK.minGap+CUTBACK.minLead*cutbackPeelRate(t,s)+.5,20,35]){
+ for(const backside of [false,true])for(const gap of [cutbackRoom(t,s)+.5,20,35]){
   const r=ride({circle:true,backside,gap,redirect:1,seconds:4.5}),hand=r.after[0],back=r.after.find(p=>Math.cos(p.heading)>.8);
   assert.ok(back&&back.age-hand.age<1.1,`back down the line in ${back?(back.age-hand.age).toFixed(2):'never'} s`);
  }
@@ -219,6 +221,50 @@ test('the room it takes grows with how fast the wave peels',()=>{
  // (The drive no longer hands back at a set gap from the curl: it runs while Circle is held.)
  const fast={...s,speed:8};
  assert.ok(cutbackPeelRate(t,fast)>cutbackPeelRate(t,s)+2);
+ assert.ok(cutbackRoom(t,fast)>cutbackRoom(t,s)+8,'and the room with it');
+});
+
+test('a cutback from the room it asks for, at any peel, turns back down the line clear of the curl',()=>{
+ // Measured Oct 14: the old room (5 m + 2.7 s of peel) let him in to be caught by the lip from 8 m/s of peel.
+ for(const speed of [5,8,11]){
+  const ss={...s,speed};Object.assign(s,ss);
+  try{
+   for(const backside of [false,true]){
+    const r=ride({circle:true,backside,gap:cutbackRoom(t,s)+.5,redirect:1,seconds:4.5});
+    assert.ok(!Number.isNaN(r.start),`peel ${speed}: started`);assert.equal(r.m.reason,'',`peel ${speed} ${backside?'backside':'frontside'}: clear of the curl`);
+   }
+  }finally{Object.assign(s,ridingDefaults);}
+ }
+});
+
+test('coming to the top for it, a Circle press is taken: right up at the lip, climbing hard into it, or riding it',()=>{
+ // The player (Oct 14): "many times when i approach the top of the wave to draw a big arcing cutback it either
+ // misfires or the game doesnt allow it". A press that topped out too close to the lip was refused there.
+ const lipShare=(gap:number)=>{const x=peelPosition(waveLifecycle(t,s).peelTime,s)+gap;return cutbackShare(x,t,s,reoLipU(x,t,s,.25));};
+ for(const backside of [false,true]){
+  // Right up at the lip, going along it.
+  const atLip=ride({circle:true,backside,share:Math.min(.99,lipShare(30)),heading:.1,gap:30});
+  assert.ok(!Number.isNaN(atLip.start),'taken right up at the lip');
+  assert.equal(atLip.m.reason,'');
+  // Climbing hard into the lip (steeper than it can lay over from): it waits for the top, then lays over.
+  const climb=ride({circle:true,backside,share:.6,heading:1.2,gap:30});
+  assert.ok(!Number.isNaN(climb.start),'taken once the climb tops out');
+  assert.equal(climb.m.reason,'');
+  assert.ok(climb.path[0].share>.7,`laid over from the top (${climb.path[0].share.toFixed(2)})`);
+ }
+});
+
+test('why a press is refused is named (the dev log of refused presses)',()=>{
+ setRidePace('tight');
+ try{
+  const m:DynamicRide=startDynamicRide(t,s);m.x=peelPosition(waveLifecycle(t,s).peelTime,s)+30;
+  Object.assign(m,{u:cutbackShareU(m.x,t,s,.7),heading:.2,course:.2,speed:11,velocityAlong:11*Math.cos(.2),velocityAcross:11*Math.sin(.2)});
+  assert.equal(cutbackRefusal(m,t,s),undefined);
+  assert.equal(cutbackRefusal({...m,speed:5},t,s),'slow');
+  assert.equal(cutbackRefusal({...m,x:m.x-25},t,s),'near curl');
+  assert.equal(cutbackRefusal({...m,u:cutbackShareU(m.x,t,s,.2)},t,s),'too low');
+  assert.equal(cutbackRefusal({...m,heading:-1},t,s),'heading down');
+ }finally{setRidePace('classic');}
 });
 
 test('the trick feed names it frontside and backside',()=>{
