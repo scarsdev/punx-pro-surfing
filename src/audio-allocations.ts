@@ -1,3 +1,4 @@
+import {HOLD_BULLSEYE_EVENT} from './surf-hold-gauge';
 import {MAP_ANNOUNCEMENT_EVENTS,MAP_ARRIVAL_AUDIO} from './map-announcement-events';
 import {SECTION_CALL_EVENTS,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL} from './section-call-events';
 import {SUPER_AIR_ROTATION_MILESTONES,rotationVoiceEvent} from './surf-air-rotation-milestones';
@@ -7,7 +8,7 @@ import {SCORE_VOICE_EVENTS} from './score-announcer';
 import {projectAudio,connectProjectEditor,projectRequest,uploadProjectMedia} from './audio-project';
 import {BUILTIN_CLIPS} from './audio-library';
 import {createTrackOrder} from './audio-order';
-import {FREE_SURF_HEIGHTS} from './free-surf-height';
+import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
 import {SURFER_IDS} from './surf-roster';
 export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
 export type AudioAssignment={clip:string|null;volume:number;clips?:string[];shuffle?:boolean;offsetSeconds?:number};
@@ -20,7 +21,7 @@ const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-in
 const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
 const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air',
  // Every other move the scoring banks by name (surf-scoring.ts): the lip moves, cutbacks, floaters and backdoor barrels.
- 'Frontside cutback','Backside cutback','Frontside floater','Backside floater','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
+ 'Frontside cutback','Backside cutback','Frontside speed carve','Backside speed carve','Frontside floater','Backside floater','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
  'Backside fin blast','Backside fin blast to tailslide','Vertical snap','Tail blast','Carving 360','Backdoor barrel ride','Backdoor deep barrel'];
 /** A trick's call can have up to this many recordings, so the same move done over and over isn't the same line (user, Oct 2026). */
 export const TRICK_VARIATIONS=4;
@@ -60,12 +61,13 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:barrel-blowout',name:'Barrel blowout warning',category:'Ride & effects',note:'Plays the moment a barrel starts to blow out (about 0.7 s before the spray blast shoves you toward the lip), so the surfer can prepare. Heavy reefs, long barrels only. Silent until you assign an SFX.'},
  {id:'sfx:flowmeter-full',name:'Flowmeter gauge full',category:'Ride & effects',note:'Plays once when the visible Flowmeter reaches full capacity and the next-air Super Air becomes ready. Silent until you assign an SFX. Separate from Orb filling and Super Air launch.'},
  {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a landed air combo enters the Flowmeter orb. Plays once per combo of two or more air elements; standalone moves and later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
+ {id:HOLD_BULLSEYE_EVENT,name:'Hold gauge · dead-centre perfect',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment you let go of a held move\'s button (the frontside re-entry\'s Square, the cutback\'s Circle, the power carve\'s Square) right on the centre bar of the gauge\'s PERFECT zone, as the gauge celebrates. Silent until assigned.'+VARIED},
  {id:'sfx:super-air',name:'Super Air · SFX',category:'Ride & effects',note:'Sound effect when you launch a Super Air. Plays once alongside the Super Air announcer; separate from the approach cue and sustained fire effect.'},
  ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],variations:TRICK_VARIATIONS,note:'When execution begins.'+VARIED})),
  ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',variations:TRICK_VARIATIONS,note:'When the grab engages in flight.'+VARIED})),
  ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',variations:TRICK_VARIATIONS,note:'When the completed move is banked.'+VARIED})),
  // Free Surf's wave height picker: a call for each size (free-surf-height-modal.ts).
- ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${h} m`,category:'Menus & buttons',note:`Calls ${h} m as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${h} metres!"). Silent until assigned.`})),
+ ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${freeSurfHeightName(h)}`,category:'Menus & buttons',note:`Calls "${freeSurfHeightName(h)}" (${h} m) as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${freeSurfHeightName(h)}!"). Silent until assigned.`})),
  // (The first locations' name callouts are their map announcements, above.)
  ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)&&!Object.values(MAP_ARRIVAL_AUDIO).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})).map(e=>WIPEOUT_CLIPS.some(c=>e.id==='sound:'+c)?{...e,variations:TRICK_VARIATIONS,note:'Plays as the surfer wipes out, with the impact, splash and music together.'+VARIED}:e),
 ];

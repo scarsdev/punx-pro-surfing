@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startDynamicRide as startUnchargedRide,stepDynamicRide} from './surf-dynamics';
-import {tryAerialLaunch,stepAerial} from './surf-aerial';
+import {tryAerialLaunch,stepAerial,LIP_AIR_U} from './surf-aerial';
 import {AIR_G,airApexHeight} from './air-gravity';
 import {defaults,ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
 import {createBreakProfile,breakPosition,breakPeelTime} from './break-profile';
@@ -106,3 +106,57 @@ test('a fresh hold after release can launch again, while holding through recover
  m.u=.25;assert.ok(tryAerialLaunch(m,true,DT,TIME,defaults));
 });
 
+
+test('held X launches on every climb through the lip window, at any step rate or climb speed',()=>{
+ // A fast climb on a coarse step can cross the whole held window between two checks; it must still launch.
+ for(const id of ['jbay','cloudbreak','snapper'] as const){
+  const s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;
+  for(const hz of [30,60,120])for(const across of [6,8,10,12,14,16])for(const along of [4,7]){
+   const m=startUnchargedRide(setup.time,s),heading=Math.atan2(across,along),label=`${id} ${hz} Hz, climbing ${across} m/s, ${along} m/s along`;
+   Object.assign(m,setup,{speed:Math.hypot(along,across),heading,course:heading,velocityAlong:along,velocityAcross:across});
+   let reached=-1,launched=-1;
+   for(let f=0;f<hz*2&&!m.reason&&launched<0;f++){
+    if(reached<0&&m.u>=LIP_AIR_U.held)reached=f;
+    stepDynamicRide(m,0,1/hz,setup.time+m.age,s,1,0,0,0,0,{held:true});
+    if(m.aerial.phase!=='grounded')launched=f;
+   }
+   assert.ok(launched>=0,`${label}: never launched`);
+   assert.equal(launched,reached,`${label}: launches on the first check at or past the held window`);
+   assert.ok(m.aerial.lipU!>=LIP_AIR_U.held&&m.aerial.lipU!<=LIP_AIR_U.max,`${label}: leaves from inside the held window`);
+  }
+ }
+});
+
+test('a held climb swept past the window leaves where it entered it, but a stale check does not count',()=>{
+ const m=loaded(.248);
+ assert.equal(tryAerialLaunch(m,true,DT,TIME,defaults),false);
+ m.u=.258;const stale=structuredClone(m);
+ assert.ok(tryAerialLaunch(m,true,DT,TIME+DT,defaults));
+ assert.equal(m.aerial.lipU,LIP_AIR_U.held);assert.equal(m.u,LIP_AIR_U.held);
+ // Steps skipped in between (an air, a tail flair, the lip in a tube) leave the old u behind.
+ assert.equal(tryAerialLaunch(stale,true,DT,TIME+3*DT,defaults),false);assert.equal(stale.u,.258);
+});
+
+test('a late release on the step that carries the climb past the window still launches, at any step rate',()=>{
+ // Held below the held window on one check, released on the next with the board already past .255.
+ for(const id of ['jbay','cloudbreak','snapper'] as const){
+  const s={...ridingDefaults,profile:createBreakProfile(id)},setup=superAirPracticeSetup(s)!;
+  for(const hz of [30,60,120])for(const across of [6,10,14,20])for(const along of [4,7])for(const release of [.236,.24,.245,.248]){
+   const m=startUnchargedRide(setup.time,s),heading=Math.atan2(across,along),label=`${id} ${hz} Hz, climbing ${across} m/s, released at ${release}`;
+   Object.assign(m,setup,{speed:Math.hypot(along,across),heading,course:heading,velocityAlong:along,velocityAcross:across});
+   for(let f=0;f<hz*2&&!m.reason&&m.aerial.phase==='grounded';f++)stepDynamicRide(m,0,1/hz,setup.time+m.age,s,1,0,0,0,0,{held:m.u<release});
+   assert.notEqual(m.aerial.phase,'grounded',`${label}: never launched`);
+   assert.ok(m.aerial.lipU!>=LIP_AIR_U.min&&m.aerial.lipU!<=LIP_AIR_U.max,`${label}: leaves from inside the release window`);
+  }
+ }
+});
+
+test('released on the check that overshoots the window, it leaves from where the climb entered it',()=>{
+ const m=loaded(.248);
+ assert.equal(tryAerialLaunch(m,true,DT,TIME,defaults),false);
+ m.u=.258;const stale=structuredClone(m);
+ assert.ok(tryAerialLaunch(m,false,DT,TIME+DT,defaults));
+ assert.equal(m.aerial.lipU,.248);assert.equal(m.aerial.superAir,null);
+ assert.ok(m.aerial.lastResult.startsWith('Lip launch'),'the timed release, full pop');
+ assert.equal(tryAerialLaunch(stale,false,DT,TIME+3*DT,defaults),false,'not from a stale check');
+});

@@ -54,6 +54,8 @@ export interface LineSectionBreak {
   * of it, or they have broken and closed before the rider gets there, and their barrels no faster than a rider
   * drives (the usual 2.5 times the curl is for a curl at a third of a rider's speed). */
  lead?:number;run?:number;
+ /** Metres kept between its shoals (LINE_SECTIONS.gap otherwise): a break with many sections packs them closer. */
+ gap?:number;
  /** Shoals always there, breaking on every wave: `at` m down the line from the break's start (its peak) to where
   * its edge pitches, how far out its edge stands (`out`, m), its ramp's length (`width`, m) and seaward face. */
  fixed?:readonly {kind:LineSectionKind;at:number;out:number;width:number;face:number}[];
@@ -93,6 +95,10 @@ export const LINE_SECTIONS={
   waimea:{shoals:[0,0],pool:{},fire:0,run:.18,fixed:[{kind:'backdoor',at:10,out:54,width:150,face:.24}]},
   // Teahupoʻo's single slab: no shoals down the line.
   teahupoo:{shoals:[0,0],pool:{},fire:0},
+  // Temae (user, Oct 13 2026: "more frequent backdoor barrel sections ... 3-4 per full wave"): backdoor ledges only,
+  // closer together than usual (gap), and every wave breaks on all of them: four down the reef where they fit,
+  // three on a seed that lays them out wider.
+  temae:{shoals:[4,4],pool:{backdoor:1},fire:1,gap:34},
   // Beran's curl runs at ~12 m/s, about a rider's speed (break-pacing.ts pace 1.75): its banks stand 0.4 as far out,
   // so a backdoor section pitches just ahead of a rider racing the curl, and its barrel runs about as fast as the
   // curl and a rider, not 2.5x the curl (the user, Oct 2026: "Ive tried to backdoor barell this section and
@@ -158,7 +164,8 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
   const sh:Shoal={kind,x:lo+rng()*(hi-lo),reach,width,edge:k.edge,lip:out*lead,ramp,fall:k.fall,face};
   const [a,b]=shoalExtent(sh);
   if(a<lo-30||b>hi)continue;
-  if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+LINE_SECTIONS.gap&&b>c-LINE_SECTIONS.gap;}))continue;
+  const gap=config.gap??LINE_SECTIONS.gap;
+  if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+gap&&b>c-gap;}))continue;
   if(!rideable(p,a-40,b))continue;
   list.push(sh);
  }

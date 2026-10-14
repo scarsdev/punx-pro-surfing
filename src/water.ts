@@ -20,6 +20,12 @@ const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
  morning:{effect:[.9,.84,.76],sun:[-.85,.28,.4],top:[.065,.22,.43],horizon:[.85,.65,.48],cloud:[1,.86,.72],warmth:.35,key:0xffe1be,intensity:2,fill:0xb9d9ed,exposure:1,...noDisc},
  midday:{effect:[1,1,1],sun:[-.25,.95,.3],top:[.035,.22,.5],horizon:[.48,.72,.88],cloud:[.96,.98,1],warmth:0,key:0xfff7ec,intensity:2.7,fill:0xc1eaff,exposure:1,...noDisc},
+ // Golden hour: the sun ~8 deg up, out to sea behind the wave like the sunset's but well before it, its light golden
+ // and still strong (the user, Oct 2026: sunset "is like 5 mins before dark", aim for "that golden period so the
+ // lights golden coloured but not so little light yet"). The sky is gold at the horizon and a soft cyan-blue overhead
+ // (blending through a neutral, not lavender): the water's colour comes from its light, so a deep orange sky would
+ // turn the faces grey.
+ golden:{effect:[.92,.76,.56],sun:[.62,.14,-.77],top:[.14,.32,.6],horizon:[1,.76,.44],cloud:[1,.78,.48],warmth:.55,key:0xffb455,intensity:2.6,fill:0xb4c8da,exposure:1.15,disc:[.016,.9,0,.5],discColor:[1,.76,.4],night:0,followWave:true,sunPath:[1,.72,.38,.8],seabedLift:[4,.55],grade:[1.22,1.04,.68]},
  afternoon:{effect:[.52,.36,.27],sun:[.62,.03,-.78],top:[.1,.02,.03],horizon:[.9,.13,.015],cloud:[1,.45,.14],warmth:.9,key:0xff7a3d,intensity:1.7,fill:0x9a86b8,exposure:.9,disc:[.02,1,0,.7],discColor:[1,.26,.02],night:0,followWave:true,sunPath:[1,.5,.14,.9],seabedLift:[7,.32]},
  moonlight:{effect:[.16,.18,.25],sun:[.5,.075,-.86],top:[.008,.01,.028],horizon:[.045,.04,.05],cloud:[.6,.43,.22],warmth:0,key:0xb8c4e0,intensity:.55,fill:0x2a3550,exposure:.7,disc:[.055,.14,1,.06],discColor:[.8,.5,.23],night:1,followWave:true},
 };
@@ -29,6 +35,9 @@ export type LightingPreset=keyof typeof lightingPresets;
  * of the sky reflection the surface keeps (1 = physical). */
 const seabedLiftOf=(name:LightingPreset)=>(lightingPresets[name] as {seabedLift?:number[]}).seabedLift??[0,1];
 const sunPathOf=(name:LightingPreset)=>(lightingPresets[name] as {sunPath?:number[]}).sunPath??[0,0,0,0];
+/** The picture's white balance under the preset (linear rgb multipliers, clearwater-glare.ts): neutral but for golden
+ * hour, whose warm cast is most of what reads as golden light (the scenery and sea keep their own colours). */
+export const lightingGradeOf=(name:LightingPreset)=>(lightingPresets[name] as {grade?:readonly number[]}).grade??[1,1,1];
 // Until weather-clouds.ts marches its panorama: no cloud, full transmittance.
 let clearCloudPanorama:THREE.DataTexture|undefined;
 const noCloudPanorama=()=>{if(!clearCloudPanorama){clearCloudPanorama=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);clearCloudPanorama.needsUpdate=true;}return clearCloudPanorama;};
@@ -56,6 +65,42 @@ ${weatherSkyGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.57+noise(p*2.03+13.)*.28+noise(p*4.09+37.)*.15;}
+// V4 · LV curtain's noise (water.ts realSea): hashed without sine (fract(sin) falls apart on the GPU at the large
+// arguments a fast-falling pattern reaches), and falling by two cross-faded phases that keep its arguments small: the
+// pattern at q streams down (-q.y) at v units a second, with no reset ever seen.
+float lvHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float lvNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(lvHash(i),lvHash(i+vec2(1,0)),f.x),mix(lvHash(i+vec2(0,1)),lvHash(i+vec2(1,1)),f.x),f.y);}
+float lvFalling(vec2 q,float v,float t){
+ float pa=fract(t*.2),pb=fract(t*.2+.5),w=1.-abs(2.*pa-1.);
+ float a=lvNoise(vec2(q.x,q.y+pa*5.*v)),b=lvNoise(vec2(q.x+31.7,q.y+pb*5.*v+11.3));
+ return .5+(mix(b,a,w)-.5)/max(.7,length(vec2(w,1.-w)));
+}
+// V4's face ripples (water.ts): in a share fill of staggered cells (p in cells, x across, y up), a scallop of water
+// sheeting down the wall: the soft, frayed lower rim of a small shell shape, grey-white, fading at its tips, each its
+// own size and strength. Crowded, they overlap into the soft shingled texture of the clip's wall, not marks on it.
+float lvScales(vec2 p,float fill){
+ float s=0.;
+ for(int j=-1;j<=0;j++){
+  float row=floor(p.y)+float(j),px=p.x-.5*mod(row,2.);
+  for(int i=-1;i<=1;i++){
+   vec2 cell=vec2(floor(px)+float(i),row);
+   if(lvHash(cell)>fill)continue;
+   float size=.75+.5*lvHash(cell+1.9);
+   vec2 c=vec2(cell.x+.5+.5*(lvHash(cell+7.1)-.5),row+.6+.25*lvHash(cell+3.3));
+   vec2 d=(vec2(px,p.y)-c)/size;
+   float fray=lvNoise(vec2(d.x*7.+cell.x*3.7,cell.y*1.3+d.y*3.));
+   float r=length(d/vec2(.6,.45))+.18*(fray-.5);
+   float rim=(1.-smoothstep(0.,.3,abs(r-1.)))*smoothstep(.15,-.3,d.y)*(1.-smoothstep(.45,.62,abs(d.x)));
+   // (Granular: the rim breaks into clumps of droplets, never a clean line. Above it, inside the shell, faint streaks
+   // of the water feeding it rise and fade: a soft lit shingle with a bright frayed foot.)
+   float clumps=smoothstep(.3,.8,lvNoise(d*vec2(16.,9.)+cell*5.3));
+   float trail=(1.-smoothstep(.7,1.,r))*smoothstep(-.45,-.1,d.y)*(1.-smoothstep(-.1,.35,d.y))*(1.-smoothstep(.35,.6,abs(d.x)))
+    *smoothstep(.3,.85,lvNoise(vec2(d.x*34.+cell.x*7.,d.y*2.5)));
+   s=max(s,max(rim*(.25+.75*clumps),.45*trail)*(.3+.7*lvHash(cell+5.7))*(.6+.4*fray));
+  }
+ }
+ return s;
+}
 // Visible sun or moon, its glow, a warm band along the horizon beneath it and,
 // at night, stars. Clipped at the horizon so a setting disc sinks into the sea.
 // Water sets this: a reflected disc on calm distant water reads as a second
@@ -248,9 +293,102 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float rsPx=length(fwidth(waterWorld));
     float rsBig=fbm(rsQ*.12),rsMid=fbm(rsQ*.5+7.3),rsFine=noise(rsQ*2.4+3.1);
     float rsBody=rsBig*.6+mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx))*.3+mix(.5,rsFine,1.-smoothstep(.05,.25,rsPx))*.1;
+    // V4 · LV curtain (water-v5.ts reefLipStreaks; the user, Oct 2026, of Louis Vuitton's SS27 wave: "the barrel lip
+    // now looks too clear and perfect"): a barrel's thrown curtain is white water falling down it. Fine strands, a few
+    // centimetres to a hand across, over broad lighter and heavier bands, thicker and whiter the further it has
+    // fallen, glassy blue between; flecked with droplets that stream down faster than the strands; a ragged foam line
+    // along its lip line; and where the whitewater behind it thins it frays into the strands, never torn white
+    // patches. Far off, where a pixel spans several strands, they average into a sheen. (0 everywhere else.)
+    // (Down the face too: once the lip lands, the whitewater's face is the low part of the sheet, from 1/7; not the
+    // flats in front of it, where its threads lay down as long streaks.)
+    float rsLip=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.12,.15,vFlow.y)*(1.-smoothstep(.73,.8,vFlow.y))
+     *smoothstep(-16.,-6.,lipState.x-vFlow.x+lineLead(vFlow.x));
     float rsSoft=clamp(fwidth(rsBody)*1.5,.03,.14);
     float rsFoam=smoothstep(1.-coverage-rsSoft,1.-coverage+rsSoft,rsBody*.9+.06);
     rsFoam=max(rsFoam,smoothstep(.8,.97,coverage)); // fully broken water: solid white
+    float uPerMetre=fwidth(vFlow.y)/max(1e-4,rsPx); // (outside the branch below: derivatives need every pixel)
+    if(rsLip>0.){
+     // Falling (the user's LV clip, in motion: blue water with white streaming down it in columns, the white flickering
+     // and breaking up as it goes): the threads at about 6 m/s, their dashes at 8, the droplets at 9-10, as water
+     // does a few metres down a fall. On the outer face it falls from the crest (u 5/7) to the lip line (about 4/7
+     // seen from the beach): fallen, 0 at the top, 1 at the lip line.
+     // (Its streaks fall at a slant, down toward the curl, as in the user's frame: x leans with the fall.)
+     float y=waterWorld.y,t=waveTime,x0=mod(vFlow.x,256.),x=x0+.3*y;
+     float fallen=1.-smoothstep(.57,.71,vFlow.y);
+     float near=1.-smoothstep(.2,.6,rsPx*11.),finer=1.-smoothstep(.2,.6,rsPx*27.),speck=1.-smoothstep(.25,.7,rsPx*22.);
+     float lane=x*11.+2.2*lvFalling(vec2(x*.9,y*.25),.15,t)+.8*lvNoise(vec2(x*2.3,y*.6));
+     // Threads: thin bright lines of falling water (ridges of a noise stretched down the fall), a hand to a few
+     // centimetres across, each breaking up along its length into dashes falling faster than it.
+     float thread=pow(clamp(1.-abs(2.*lvFalling(vec2(lane,y*.3),6.*.3,t)-1.),0.,1.),3.);
+     float hair=pow(clamp(1.-abs(2.*lvFalling(vec2(x*27.+.6*lvNoise(vec2(x*2.,y*.4)),y*.6+3.7),7.*.6,t)-1.),0.,1.),4.);
+     float dashes=smoothstep(.25,.7,lvFalling(vec2(lane*.7+5.1,y*1.7),8.*1.7,t));
+     float threads=mix(.3,max(thread*(.45+.55*dashes),.8*mix(.3,hair,finer)),near);
+     // Columns of heavier and lighter falling water, clumps tumbling down them, droplets glittering: short streaks
+     // of white at a slant, coarse enough to read from 10-20 m.
+     float bands=lvFalling(vec2(x*.6+.8*lvNoise(vec2(x*.13,y*.05)),y*.05+1.3),3.*.05,t);
+     float clumps=mix(.5,lvFalling(vec2(x*4.3,y*1.1+7.7),7.*1.1,t),near);
+     vec2 sp=mat2(.97,.24,-.24,.97)*vec2(x*22.+2.*lvNoise(vec2(x*3.,y*1.5)),y*4.);
+     float speckle=mix(.5,lvFalling(sp,9.*4.,t),speck);
+     // How white it is: in motion it is blue water with white streaming down it in columns, the threads between them
+     // faint, a little up top and more toward the lip line; and the whitewater the lip lands in, for its first
+     // 15-20 m (then solid white). Columns and threads drawn as whiteness directly (a threshold over their sum turned
+     // the whole curtain white), speckled, never a flat white plane or torn patches.
+     float behind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     float streaming=1.-smoothstep(barrelBounds.x+8.,barrelBounds.x+22.,behind);
+     float density=max(coverage*.85,barrelZones.x*(.15+.6*fallen));
+     float columns=smoothstep(.42,.72,bands),strands=smoothstep(.3,.75,threads);
+     // (White or clear, not grey: a middling foam reads as milky water. Threads alone between the columns; in them,
+     // granular white water, speckled and clumped.)
+     float granular=columns*smoothstep(.45,.7,.6*speckle+.4*clumps);
+     float lv=density*max(.85*strands,.95*granular);
+     lv=mix(rsFoam,lv,streaming);
+     // The whitewater along its falling lip line (the user, Oct 2026: "as the curtain throws the whitewater thickens
+     // across the falling lip line edge"): thin where the lip pitches, thickening as it falls to its landing, mostly
+     // up its outer face; ragged and frothy, streaming down.
+     // (Measured in metres, through the sheet's own u per metre here: the lip's u stretches over metres of face as it
+     // lands. Gone where it lands: there it is whitewater.)
+     float thrown=smoothstep(-6.,barrelBounds.x,behind),landed=smoothstep(barrelBounds.x,barrelBounds.x+3.,behind);
+     float width=mix(.3,1.4,thrown)*uPerMetre*(.65+.7*lvFalling(vec2(x*1.3,.5),1.,t))*(.85+.3*lvFalling(vec2(x*7.,y*1.2),6.*1.2,t));
+     float off=vFlow.y-.56;
+     float lipLine=(1.-landed)*(1.-smoothstep(width*.5,width,off>0.?off:-off*2.2));
+     lv=max(lv,barrelZones.x*lipLine*(.88+.12*smoothstep(.3,.7,speckle)));
+     rsFoam=mix(rsFoam,clamp(lv,0.,1.),rsLip);
+    }
+    // V4's inner wall (the user, Oct 2026: "add the inner wall scales"; then "they fall down the face with gravity
+    // like effect and occurance rate increases toward the bottom of the wave face leaving the top 25% nearly ripple
+    // free"): the face under the curtain and on ahead of it carries water sheeting down in scales, each a crescent
+    // with a bright foot and faint arms trailing up the wall. They fall from rest at the face's top (reefFaceTop),
+    // gathering speed as water does (v = sqrt(2 g s) after s m), in rows evenly spaced in time, so they spread and
+    // stretch as they fall; none in the top 30%, crowding toward the bottom; gone where the lip lands
+    // (whitewater). Far off, where a pixel spans a scale, they average into a faint sheen.
+    // (The face only: u from 1/7, where the flats in front of it end.)
+    float rsWall=reefLipStreaks*vFlow.z*lipState.y*smoothstep(.145,.16,vFlow.y)*(1.-smoothstep(.27,.31,vFlow.y));
+    if(rsWall>0.){
+     float wallBehind=lipState.x-vFlow.x+lineLead(vFlow.x);
+     rsWall*=smoothstep(-60.,-35.,wallBehind)*(1.-smoothstep(barrelBounds.x-1.,barrelBounds.x+1.,wallBehind));
+     float fell=max(0.,reefFaceTop-waterWorld.y),down=clamp(fell/reefFaceTop,0.,1.);
+     // (Fewer under the lip: the barrel's inside is sheltered from the wind that ripples the open face. The user, Oct
+     // 2026: "less prevalent ripples inside the barrel lip curved section".)
+     float sheltered=smoothstep(-5.,2.,wallBehind);
+     // (None at all in the face's top 30%: the user, Oct 2026, "none present for the top 25-30% of the wave face".)
+     float fill=pow(smoothstep(.3,.95,down),1.1)*mix(1.,.18,sheltered);
+     // Fall time from the top (s), the water already moving a little as it leaves it, its speed levelling off at about
+     // 6 m/s down the sheet (1.8 m down); 14 rows a second, scales about 70 cm apart across: rows ~30 cm apart a
+     // quarter of the way down, ~40 cm by the bottom.
+     float fallen=fell+.15,fallTime=fallen<1.8?sqrt(2.*fallen/9.81):.6058+(fallen-1.8)/5.943;
+     vec2 wp=vec2(mod(vFlow.x,256.)/.4,(waveTime-fallTime)*22.);
+     // (Warped off its grid: rows that wander and bunch, as the water does; each stretch of the wall on its own beat,
+     // never one row straight across it.)
+     wp.y+=3.*lvNoise(vec2(wp.x*.13,.5))+1.5*lvNoise(vec2(wp.x*.41,3.5));
+     wp+=vec2(.9*lvNoise(wp*vec2(.21,.17)+3.1)-.45,.7*lvNoise(wp*vec2(.17,.23)+8.7)-.35);
+     float resolved=1.-smoothstep(.07,.18,rsPx);
+     float sheet=.035*fill*smoothstep(.6,.88,lvFalling(vec2(mod(vFlow.x,256.)*7.,fallTime*3.),3.,waveTime));
+     // (Fine grain between: droplets glinting on the falling sheet.)
+     float grain=smoothstep(.8,.97,lvFalling(vec2(mod(vFlow.x,256.)*30.,fallTime*40.),40.,waveTime))*(1.-smoothstep(.01,.03,rsPx));
+     // (Subtle, as the clip's: measured against its wall, a fine soft texture rather than marks on it.)
+     float scales=mix(fill*.028,max(.145*lvScales(wp,fill),max(.8*sheet,.09*grain*fill)),resolved);
+     rsFoam=max(rsFoam,rsWall*scales*mix(.7,1.,down));
+    }
     foam=max(rsFoam,art*attached);
     cells=mix(.5,rsMid,1.-smoothstep(.3,1.5,rsPx)); // billows shade the foam, they do not hole it
    }

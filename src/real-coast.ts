@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPresence,farIslandTownShader} from './far-island';
+import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPlants,farIslandPresence,farIslandTownShader} from './far-island';
 import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
@@ -41,7 +41,9 @@ export interface RealCoastLook {
  /** With filmFrom, the beach camera's narrowest lens (degrees): the photos' long lens, never tighter. */
  filmLens?:number;
  /** With filmFrom, the beach camera's depth of field (air-lens.ts strength, 0-1): focused on the rider,
-  * the far shore soft as through a long lens. */
+  * the far shore soft as through a long lens. (Temae .6: a 600 mm f/4 on a rider ~150 m out blurs infinity ~27 px
+  * across at 1080p, ~.6 of the lens's widest; the user, Oct 14: "more blur like a long lens would bring 600mm
+  * telephoto canon", where .09 left Tahiti's houses and trees in detail.) */
  filmBlur?:number;
  /** With filmFrom, how high (m) over the sand the beach camera stands: raised a little, its sightline clears the
   * set's inside waves rolling between it and the rider (default 1.7, eye height on the sand). */
@@ -191,7 +193,7 @@ REAL_COASTS.beran={...reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,pal
 // filmer stands lower, 4 m, under the beachfront palms' crowns (higher, its long lens looks down on the rider and Papeete
 // leaves the top of the frame), far up the beach where the rider lines up in front of Papeete across the channel,
 // through a zoom down to 0.7 deg that pulls Tahiti in close behind the wave: user Oct 2026.)
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.09,filmEye:7,filmToward:true,filmer:{eye:4,lens:.7}};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.6,filmEye:7,filmToward:true,filmer:{eye:4,lens:.7}};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
@@ -633,6 +635,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  const farTint=new THREE.Color(),farHazeColor={value:haze.hazeColor.value.clone().multiply(farTint.setRGB(...(look?.far?.hazeTint??[1,1,1])))};
  // Real style in the browser: distant plants as impostors of the grown ones, and baked sun shadows.
  const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze):undefined;
+ // (And the distant island's own trees, under its lighter haze: far-island.ts farIslandPlants.)
+ let farImpostors:ReturnType<typeof createImpostors>|undefined;
  const baker=haze.coastLight?createCoastShadowBaker():undefined;
  root.userData.coastLight=haze.coastLight;root.userData.impostors=impostors; // (for the dev tools)
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
@@ -773,7 +777,20 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     if(biggest){biggest.computeBoundingSphere();farFilmPoint=biggest.boundingSphere!.center.clone().applyMatrix4(biggest.matrix).applyMatrix4(towns.matrix);}
    }
    if(!farFilmPoint){geometry.computeBoundingSphere();farFilmPoint=geometry.boundingSphere!.center.clone();}
-   const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
+   // Its trees (the user, Oct 2026: "low cost tropical vegetation"): the coast's grown palms and trees as cards, on
+   // the ground the break can see, under the island's own haze and lit as the coast's are. Held a couple of depth
+   // steps in front of their slope, as the buildings are (20 km off the wide views resolve depth to ~240 m).
+   if(style==='real'&&typeof document!=='undefined'){
+    const plants=farIslandPlants(island.meta,island.heights,presence,[data.meta.xPeak,0]);
+    farImpostors=createImpostors({...haze,...farHaze});
+    for(const [species,list,frame] of [['palm',plants.palms,160],['tree',plants.trees,128]] as const)for(let v=0;v<2;v++){
+     // (No scene fog, as the island has none: the weather's fog swallows land 30-40 km out, and painted these trees
+     // its grey-blue.)
+     const k=farImpostors.kind(species,v,frame);k.material.fog=false;k.material.polygonOffset=true;k.material.polygonOffsetFactor=-1;k.material.polygonOffsetUnits=-2;
+     root.add(farImpostors.mesh(k,list.filter((_,i)=>i%2===v),`Distant ${far.name} ${species}s (impostors)`));
+    }
+   }
+   const clouds=farIslandClouds(island.meta,island.heights,presence,5,[data.meta.xPeak,0]);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
   }).catch(error=>console.warn(`${id}: distant ${far.name} unavailable`,error));}
@@ -912,6 +929,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   baking=true;
   try{
    if(impostors?.pending&&impostors.bakePending(renderer))shadowDirty=true;
+   if(farImpostors?.pending)farImpostors.bakePending(renderer);
    if(baker&&(shadowDirty||bakedSun.dot(sunW)<.9995)){
     const x=150,center=root.localToWorld(new THREE.Vector3(x,0,meta.shore[0]+meta.shore[1]*x+150));
     baker.bake(renderer,root,cl,sunW,center);bakedSun.copy(sunW);shadowDirty=false;
@@ -992,5 +1010,5 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   /** Each frame before the render, paused or not: the near plants' level of detail follows the camera. */
   followCamera(camera:THREE.Camera){featureLod(root.worldToLocal(camera.getWorldPosition(lodAt)));},
   get style(){return style;},
-  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();baker?.dispose();}};
+  dispose(){if(disposed)return;disposed=true;root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());impostors?.dispose();farImpostors?.dispose();baker?.dispose();}};
 }

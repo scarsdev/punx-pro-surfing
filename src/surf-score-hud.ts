@@ -5,13 +5,16 @@ import {createSuperAirTitleFire} from './surf-super-air-title-fire';
 import {showSuperAirTitle,selectSuperAirDisplay,superAirTitleMarkup} from './surf-super-air-title';
 import {placeBalanceHud,placeSurfArcHud,type SurfArcHudAnchor} from './surf-arc-hud-layout';
 import './surf-score-hud.css';
+import {createHoldGaugeHud} from './surf-hold-gauge-hud';
 import './surf-score-island.css';
 
 export type {SurfArcHudAnchor} from './surf-arc-hud-layout';
 
 const number=new Intl.NumberFormat('en-US');
 const write=(element:HTMLElement,text:string)=>{if(element.textContent!==text)element.textContent=text;};
-const timingLabel=(score:TrickScore)=>score.status!=='bailed'&&score.timing&&score.timing!=='clean'?score.timing.toUpperCase():'';
+/** A timing grade as shown: the cutback's held-too-long grade reads as what happened. */
+const timingText=(timing:string)=>timing==='spun'?'SPUN OUT':timing.toUpperCase();
+const timingLabel=(score:TrickScore)=>score.status!=='bailed'&&score.timing&&score.timing!=='clean'?timingText(score.timing):'';
 const factIcons={
  air:'M3 17c4-10 12-13 18-8M16 5l5 4-5 3M4 21h6',
  landing:'m5 8 4 4 7-7M3 18c3 2 5-2 8 0s5-2 10 0',
@@ -24,6 +27,8 @@ const factIcons={
 };
 type ScoreFact={value:string;unit?:string;label:string;icon:keyof typeof factIcons;tone:'gold'|'mint'|'blue'|'coral'};
 const scoreFacts=(score:TrickScore):ScoreFact[]=>{
+ // A Lame (a gauged move held past its last sloppy, surf-hold-gauge.ts): the points it cost, the combo gone.
+ if(score.lame)return [{value:String(score.points),unit:'pts',label:'Held too long',icon:'reset',tone:'coral'},{value:'Over',label:'Combo run',icon:'rough',tone:'coral'}];
  if(score.status==='bailed')return [{value:'Reset',label:'Find your line',icon:'reset',tone:'coral'}];
  if(score.name==='Tail flair')return [{value:score.duration.toFixed(1),unit:'s',label:'Lip slide',icon:'time',tone:'gold'},{value:score.status==='banked'?'Made':'Re-enter',label:'To bank',icon:'landing',tone:'mint'}];
  if(score.kind==='air'){
@@ -43,7 +48,7 @@ const scoreFacts=(score:TrickScore):ScoreFact[]=>{
   {value:String(Math.round(score.rotation)),unit:'°',label:'Turn arc',icon:'rail',tone:'gold'},
   {value:score.duration.toFixed(1),unit:'s',label:'On rail',icon:'time',tone:'mint'},
  ];
- if(score.timing)facts.push({value:score.timing.toUpperCase(),label:'Release timing',icon:'time',tone:score.timing==='perfect'?'mint':score.timing==='good'?'gold':'coral'});
+ if(score.timing)facts.push({value:timingText(score.timing),label:'Release timing',icon:'time',tone:score.timing==='perfect'?'mint':score.timing==='good'?'gold':'coral'});
  return facts;
 };
 
@@ -69,7 +74,8 @@ const ARC_NEEDLE_TIP=arcPoint(0,53);
 
 /** Presentation owns only the display lifetime. All points and ratings come
  * from the fixed-step scorer; pause freezes the celebration and live estimate. */
-export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:()=>void){
+/** `onBullseye`: a held move let go dead centre on its gauge (surf-hold-gauge-hud.ts), for its sound. */
+export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:()=>void,onBullseye?:()=>void){
  const root=document.createElement('section');root.id='surf-score-hud';root.hidden=true;root.setAttribute('aria-label','Surf score');
  root.innerHTML=`<div class="surf-score-total"><span class="score-total-burst" aria-hidden="true">${Array.from({length:10},()=>'<i></i>').join('')}</span><span class="score-total-scan" aria-hidden="true"></span><div class="score-total-topline"><span class="score-total-label">RIDE SCORE</span><span class="score-total-live" aria-hidden="true"><i></i> LIVE / HEAT</span></div><div class="score-total-readout"><strong class="score-total-value" data-score="0">0</strong><span class="score-total-units" aria-hidden="true">PTS</span></div><div class="score-total-footer"><span class="score-total-caption">MAKE YOUR LINE</span><span class="score-total-session" aria-hidden="true">SESSION TOTAL</span></div><div class="score-total-track" aria-hidden="true">${Array.from({length:14},()=>'<i></i>').join('')}</div><span class="score-total-side-stamp" aria-hidden="true">SCORE<br>ATTACK</span></div>
  <div class="trick-stamp" hidden>
@@ -86,6 +92,9 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
  const arcRoot=document.createElement('section');arcRoot.id='surf-arc-world-hud';arcRoot.hidden=true;arcRoot.setAttribute('aria-label','Power carve arc');
  arcRoot.innerHTML=`<div class="square-arc-meter" hidden role="meter" aria-label="Square carve arc timing" aria-valuemin="0" aria-valuemax="150" aria-valuenow="0"><div class="square-arc-heading"><span>TURN TIMING</span><b class="square-arc-grade">HOLD</b></div><div class="square-arc-dial"><svg class="square-arc-svg" viewBox="0 0 220 106" focusable="false" aria-hidden="true"><path class="square-arc-track" pathLength="150" d="${ARC_TRACK_PATH}"/><path class="square-arc-perfect" pathLength="150" d="${ARC_TRACK_PATH}"/><path class="square-arc-fill" pathLength="150" d="${ARC_TRACK_PATH}"/>${ARC_TICKS}<g class="square-arc-needle"><line x1="${ARC_CENTER_X}" y1="${ARC_CENTER_Y}" x2="${ARC_NEEDLE_TIP.x.toFixed(2)}" y2="${ARC_NEEDLE_TIP.y.toFixed(2)}"/><circle cx="${ARC_NEEDLE_TIP.x.toFixed(2)}" cy="${ARC_NEEDLE_TIP.y.toFixed(2)}" r="3.3"/></g><circle class="square-arc-hub" cx="${ARC_CENTER_X}" cy="${ARC_CENTER_Y}" r="5"/>${ARC_LABELS}${ARC_PERFECT_LABEL}</svg></div><div class="square-arc-readout"><strong class="square-arc-degrees">0°</strong><span>RELEASE SQUARE</span></div></div>`;
  document.body.append(arcRoot);
+ // The hold gauges (the Square carve's arc, the cutback's and frontside re-entry's holds): one big timing bar in the
+ // modern style (surf-hold-gauge-hud.ts), in place of the old turn-timing dial.
+ const holdGauge=createHoldGaugeHud(document.body,{onBullseye});
  const balancePanel=document.createElement('div');balancePanel.className='flair-balance-meter';balancePanel.hidden=true;
  balancePanel.innerHTML=`<svg class="flair-balance-svg" viewBox="0 0 300 116" role="meter" aria-label="Tail flair balance" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><defs><clipPath id="flair-fluid-clip"><path d="M16 18 Q150 82 284 18 L270 6 Q150 58 30 6 Z"/></clipPath><linearGradient id="flair-fluid-color" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f8ffa3"/><stop offset=".4" stop-color="#50ffe2"/><stop offset="1" stop-color="#009bc0"/></linearGradient></defs><path class="flair-balance-shell" d="M16 18 Q150 82 284 18 L270 6 Q150 58 30 6 Z"/><g clip-path="url(#flair-fluid-clip)"><path class="flair-fluid"/><path class="flair-fluid-foam"/><g class="flair-fluid-bubbles"><circle cx="110" cy="47" r="3"/><circle cx="163" cy="45" r="2"/><circle cx="193" cy="39" r="3"/></g></g><path class="flair-balance-rim" d="M16 18 Q150 82 284 18 M30 6 Q150 58 270 6"/><path class="flair-balance-safe" d="M131 41 Q150 44 169 41"/><path class="flair-balance-centre" d="M150 29 V54"/><circle class="flair-balance-pointer" cx="150" cy="43" r="7"/><text class="flair-balance-grade" x="150" y="18" text-anchor="middle">CENTRE</text><text class="flair-balance-time" x="150" y="79" text-anchor="middle">0.0s</text><text class="flair-balance-hint" x="150" y="101" text-anchor="middle">← BALANCE → · RELEASE ○</text></svg>`;
  arcRoot.append(balancePanel);
@@ -99,6 +108,8 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
  let shownTotal:number|null=null,totalTarget=0,totalFrom=0,totalProgress=1;
  const arcGet=(name:string)=>arcRoot.querySelector<HTMLElement>(name)!;
  const arcMeter=arcGet('.square-arc-meter'),arcFill=arcRoot.querySelector<SVGElement>('.square-arc-fill')!,arcNeedle=arcRoot.querySelector<SVGElement>('.square-arc-needle')!,arcGrade=arcGet('.square-arc-grade'),arcDegrees=arcGet('.square-arc-degrees');
+ // The same dial shows the cutback's hold gauge (surf-cutback.ts cutbackHoldMeter): its own titles and readout.
+ const arcTitle=arcGet('.square-arc-heading span'),arcPrompt=arcGet('.square-arc-readout span');
  const stamp=get('.trick-stamp'),state=get('.trick-state'),points=get('.trick-points'),name=get('.trick-name'),rating=get('.trick-rating'),detail=get('.trick-detail');
  const bonus=get('.trick-bonus'),plus=get('.trick-plus'),verdict=get('.trick-verdict'),award=get('.trick-award');
  const fireTitle=get('.super-air-title'),titleFire=createSuperAirTitleFire(fireTitle);
@@ -114,7 +125,7 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
   update(score:SurfScoring,dt:number,enabled:boolean,paused=false,wipeout=false,replay=false){
    root.hidden=!enabled;document.body.classList.toggle('surf-scoring',enabled);arcRoot.dataset.paused=String(paused);
    root.dataset.paused=String(paused);
-   if(!enabled){shown=null;life=0;stampKey='';announcement.textContent='';fireTitle.hidden=true;titleFire.update(0,false,paused,reduced.matches);arcMeter.hidden=true;arcEnabled=false;arcRoot.hidden=true;arcPosition=null;delete root.dataset.fireTitle;return;}
+   if(!enabled){holdGauge.update(null,0,true);shown=null;life=0;stampKey='';announcement.textContent='';fireTitle.hidden=true;titleFire.update(0,false,paused,reduced.matches);arcMeter.hidden=true;arcEnabled=false;arcRoot.hidden=true;arcPosition=null;delete root.dataset.fireTitle;return;}
    if(!score.last){shown=null;life=0;write(announcement,'');}
    if(score.last&&score.last!==shown){
     shown=score.last;life=0;
@@ -147,7 +158,9 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
    const pendingMoves=score.combo.flowMode&&score.combo.phase==='linking'?score.combo.count:0,bankedMoves=score.count-pendingMoves;
    write(caption,score.combo.flowMode?(wipeout?`${bankedMoves} BANKED · UNBANKED LINE LOST`:paused?'PAUSED':pendingMoves?`${bankedMoves} BANKED · ${pendingMoves} IN COMBO`:bankedMoves?`${bankedMoves} ${bankedMoves===1?'MOVE':'MOVES'} BANKED`:'MAKE YOUR LINE'):wipeout?`RIDE OVER · ${score.count} BANKED`:paused?'PAUSED':score.count?`${score.count} ${score.count===1?'MOVE':'MOVES'} BANKED`:'MAKE YOUR LINE');
    const arc=score.arcMeter,flair=score.balanceMeter,showBalance=!!flair&&!wipeout,showArc=!!arc?.active&&!wipeout&&!showBalance;
-   arcEnabled=showArc||showBalance;arcRoot.hidden=!arcEnabled||!arcPosition;
+   holdGauge.update(arc,paused?0:dt,wipeout||showBalance||replay||!enabled);
+   // (The old dial stays hidden: the hold gauge draws the timing now.)
+   arcEnabled=showBalance;arcRoot.hidden=!arcEnabled||!arcPosition;
    balancePanel.hidden=!showBalance;arcRoot.setAttribute('aria-label',showBalance?'Tail flair balance':'Power carve timing');
    if(showBalance&&flair){
     const v=Math.max(-1,Math.min(1,flair.balance)),t=(v+1)/2;
@@ -161,17 +174,8 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
     balancePanel.dataset.danger=String(Math.abs(v)>.72);balancePanel.dataset.phase=flair.phase;
     write(balanceTime,`${flair.slideTime.toFixed(1)}s`);write(balanceGrade,flair.phase==='pivot'?'FINS OUT':flair.phase==='reentry'?'RE-ENTRY':Math.abs(v)>.72?'CORRECT!':flair.slideTime>1.5?'HOLD STEADY':'CENTRE');
    }
-   arcMeter.hidden=!showArc;
-   if(showArc){
-    arcFill.style.setProperty('--arc-progress',String((arc.progress*150).toFixed(2)));
-    arcNeedle.style.setProperty('--arc-needle-angle',`${-Math.min(150,Math.max(0,arc.degrees))*(ARC_SWEEP_DEG/150)}deg`);
-    arcMeter.style.setProperty('--arc-target',`${arc.targetProgress*100}%`);
-    arcMeter.dataset.timing=arc.timing??'hold';
-    arcMeter.setAttribute('aria-valuenow',String(Math.min(150,Math.max(0,Math.round(arc.degrees)))));
-    arcMeter.setAttribute('aria-valuetext',`${Math.round(arc.degrees)} degrees${arc.timing?`, ${arc.timing} release`:', hold'}`);
-    write(arcDegrees,`${Math.round(arc.degrees)}°`);
-    write(arcGrade,arc.timing?arc.timing.toUpperCase():'HOLD');
-   }else{delete arcMeter.dataset.timing;if(!showBalance){arcRoot.hidden=true;arcPosition=null;}}
+   arcMeter.hidden=true;delete arcMeter.dataset.timing;
+   if(!showBalance){arcRoot.hidden=true;arcPosition=null;}
    const celebrating=!!shown&&life<3.6;
    const displayed=selectSuperAirDisplay(score.active,celebrating?shown:null);
    const wasVisible=!stamp.hidden;
@@ -187,14 +191,14 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
     root.dataset.kind=displayed.kind;root.dataset.phase=displayed.status;root.dataset.tier=String(displayed.tier);
     root.dataset.superAir=String(!!displayed.superAir);root.dataset.multiplier=String(displayed.multiplier??1);
     root.dataset.timing=displayed.status==='banked'?displayed.timing??'':'';
-    write(state,displayed.status==='bailed'?'MOVE LOST':pending?(displayed.kind==='air'?(displayed.landingAngle===null?'IN THE AIR':'RIDE IT OUT'):displayed.kind==='barrel'?'IN THE TUBE':'ON THE RAIL'):score.combo.flowMode&&displayed.points===0?'NO SECTION WINDOW':displayed.provisional?'FLOW · UNBANKED':displayed.hiddenPath?'SECRET WAVE':displayed.superAir?'SUPER AIR':displayed.kind==='air'?'AIR LANDED':displayed.kind==='barrel'?'BARREL BANKED':'TURN BANKED');
+    write(state,displayed.lame?'LAME · COMBO OVER':displayed.status==='bailed'?'MOVE LOST':pending?(displayed.kind==='air'?(displayed.landingAngle===null?'IN THE AIR':'RIDE IT OUT'):displayed.kind==='barrel'?'IN THE TUBE':'ON THE RAIL'):score.combo.flowMode&&displayed.points===0?'NO SECTION WINDOW':displayed.provisional?'FLOW · UNBANKED':displayed.hiddenPath?'SECRET WAVE':displayed.superAir?'SUPER AIR':displayed.kind==='air'?'AIR LANDED':displayed.kind==='barrel'?'BARREL BANKED':'TURN BANKED');
     bonus.hidden=displayed.status==='bailed'||(displayed.multiplier??1)<=1;
     write(bonus,`×${displayed.multiplier??1}${pending?' PENDING':''}`);
     plus.hidden=displayed.status!=='banked';write(points,number.format(displayed.points));
     root.dataset.wideScore=String(number.format(displayed.points).length>=7);
     const trickName=displayed.name.replace(/^Super air · /,'');
     root.dataset.longName=String(trickName.length>36);
-    write(name,trickName);write(rating,pending?'MAKE IT COUNT':displayed.rideOutBonus?`SMOOTH RIDE-OUT +${displayed.rideOutBonus}`:timingLabel(displayed)||displayed.rating.toUpperCase());
+    write(name,trickName);write(rating,displayed.lame?'HELD TOO LONG':pending?'MAKE IT COUNT':displayed.rideOutBonus?`SMOOTH RIDE-OUT +${displayed.rideOutBonus}`:timingLabel(displayed)||displayed.rating.toUpperCase());
     const performance=scoreFacts(displayed);detail.title=displayed.detail;
     facts.forEach((fact,i)=>{
      const value=performance[i];fact.el.hidden=!value;if(!value)return;

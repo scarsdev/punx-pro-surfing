@@ -1,3 +1,4 @@
+import {MOTION_KEY,motionReduced} from './motion-preference';
 import {surferProfile,surferForName} from './surf-roster';
 import {stabLogoMarkup} from './stab-logo';
 import {paintSurferPortrait} from './player-select';
@@ -19,11 +20,11 @@ export function createHeatVersus(){
  const clock=createVersusClock();
  const motionButton=root.querySelector<HTMLButtonElement>('.versus-motion')!;
  let motionOn=true;
- function readMotion(){motionOn=!matchMedia('(prefers-reduced-motion: reduce)').matches;try{const saved=localStorage.getItem('breakwater-versus-motion');if(saved!==null)motionOn=saved==='full';}catch{}}
+ function readMotion(){motionOn=!motionReduced();}
  readMotion();
  function motionLabel(){root.dataset.motion=motionOn?'full':'reduced';motionButton.textContent=motionOn?'Motion on':'Motion off';motionButton.setAttribute('aria-pressed',String(motionOn));}
  motionLabel();
- motionButton.onclick=()=>{motionOn=!motionOn;try{localStorage.setItem('breakwater-versus-motion',motionOn?'full':'reduced');}catch{}motionLabel();};
+ motionButton.onclick=()=>{motionOn=!motionOn;try{localStorage.setItem(MOTION_KEY,motionOn?'full':'reduced');}catch{}motionLabel();};
  const skip=root.querySelector<HTMLButtonElement>('.versus-skip')!,sound=root.querySelector<HTMLButtonElement>('.versus-sound')!,loading=root.querySelector<HTMLElement>('.versus-loading')!;
  let generation=0,visible=false,disposed=false,frame=0,last=0,done:(()=>void)|undefined;
  try{standardAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');finalAudio.setMuted(standardAudio.muted);}catch{}

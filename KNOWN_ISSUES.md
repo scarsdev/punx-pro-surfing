@@ -71,6 +71,20 @@ ahead of the peel at Beran and 4.3 m at Waimea, against the test's 4.5 m.
 - **Options:** accept a smaller margin at the fastest break (an air there is meant to be harder), or let
   the carry respond faster when the peel is fast (this would change every break's air feel).
 
+## KI-9 Turning back down the line after the Circle cutback takes longer
+`surf-cutback.test.ts` "the turn back down the line is as quick as it was from mid-face". The player
+asked (12 Oct 2026) for the Circle cutback to match ~/Downloads/FS tube to cutback.mp4: one big
+carve from the top of the face down to about a third of the way up it, at the clip's ~7 m/s, not
+the old hairpin along the top. Handed back there, a full rail back down the line takes 1.29-1.31 s
+to point down the line, against the old 1.1 s from mid-face at ~10 m/s. It still bites (the landing
+snap) and makes it from the closest start the cutback allows (which grew from 15 m to 18.5 m ahead of
+the curl on the default wave, minLead 2 -> 2.7 s).
+- **Cause:** speed. At the hand-off the carve is at ~6.7 m/s; the turn back reaches 1.12 s if the
+  carve runs at 9 m/s, but then the arc carves down to 0.14 of the face, nearly off the bottom.
+- **Options:** accept the slower turn back (the clip's rider also comes out of the turn slow and
+  drives into the foam); let the speed come back faster after the arc; or carve faster and shallower
+  than the clip.
+
 ## Other gameplay observations from the test repair (not failing)
 - **Stick-back brakes hard:** since 27 Sep, pulling the stick diagonally back while turning
   applies the tail brake at once. This is easy to do by accident on an analog stick.

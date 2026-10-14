@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createSurfSprayMaterial} from './surf-spray-material';
+import {SPRAY_LANDING,type FaceProfile} from './surf-spray-landing';
 
 /** A real particle stream for turn spray. Water leaves the tail rail every
  * frame, sub-frame interpolated along the board's path, then flies, falls and
@@ -37,16 +38,30 @@ export interface CarveSprayEmit {
  /** Droplet size multiplier (default 1): over a lip move's continuous wall
   * they are a fine texture, not soft white clumps. */
  dropletSize?:number;
+ /** Lift multiplier (default 1): a cutback's droplets rise well clear of the face. */
+ lift?:number;
+ /** Fan width (rad, default 0): the throw swung either side of square to the rail toward nose and
+  * tail, so the spray leaves as a broad fan rather than a single column. */
+ spread?:number;
+ /** World velocity every throw carries on top (m/s): the face's own travel toward the beach. The throw
+  * is relative to the face, so without it the face ran on through the spray and left it behind the wave. */
+ carry?:T.Vector3;
+ /** Droplets that come back down onto the face land on it and fade there (surf-spray-landing.ts; needs
+  * the face passed to update). */
+ land?:boolean;
 }
 /** The lip slide's spray fan: how much higher and wider it throws than a carve,
  * and how far back (against the travel) the sheet is flung. */
 export const LIP_FAN={lift:1.6,throw:.55,back:.55,density:3.2,life:.8,opacity:1.3,
  /** Droplet speed (m/s) and the arc width (rad) of the fan; droplet size gain. */speed:15,spread:1.5,size:2.2};
 const fanDir=new T.Vector3(),fanAxis=new T.Vector3();
-export function createCarveSpray(){
+/** `face`: where landing droplets come down (surf-spray-landing.ts). */
+export function createCarveSpray(face?:FaceProfile){
  const N=CARVE_SPRAY_CAPACITY;
  const pos=new Float32Array(N*3),vel=new Float32Array(N*3),age=new Float32Array(N).fill(1e9),life=new Float32Array(N),size=new Float32Array(N),mistA=new Float32Array(N),look=new Float32Array(N),seed=new Float32Array(N),peak=new Float32Array(N);
  const strength=new Float32Array(N),radius=new Float32Array(N);
+ // Landed on the face: where (u up it, x along it), at what age, and how it looked as it hit.
+ const landable=new Uint8Array(N),landU=new Float32Array(N).fill(-1),landX=new Float32Array(N),landAge=new Float32Array(N),landPeak=new Float32Array(N),landR=new Float32Array(N);
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('velocity',new T.BufferAttribute(vel,3).setUsage(T.DynamicDrawUsage));
@@ -65,6 +80,7 @@ export function createCarveSpray(){
   const r1=rand(),r2=rand(),r3=rand(),r4=rand(),load=Math.min(1.8,e.load);
   const s=e.side||(r4<.5?-1:1);
   side.crossVectors(e.tangent,e.normal).normalize().multiplyScalar(s);
+  if(e.spread){const a=(rand()-.5)*e.spread;side.multiplyScalar(Math.cos(a)).addScaledVector(e.tangent,Math.sin(a));}
   // Spread the release along the rear third of the rail and back along this
   // frame's path, so emission is continuous in space as well as time.
   p.copy(from).lerp(e.point,fraction).addScaledVector(e.tangent,-(r1*.55))
@@ -73,10 +89,11 @@ export function createCarveSpray(){
   // (70% soft mist swelling 4x and hanging for 1.5 s read as diesel smoke.)
   const mist=r3<(e.mist??.25)?1:0;
   const fan=Math.min(1,e.fan??0);
-  const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8)*(1+LIP_FAN.throw*fan),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85)*(1+LIP_FAN.lift*fan*(.6+.8*r2));
+  const throwOut=(1.8+load*(5.5+r2*3.5))*(mist?1:.8)*(1+LIP_FAN.throw*fan),lift=(1.4+load*(3.4+r3*2.6))*(mist?1.05:.85)*(1+LIP_FAN.lift*fan*(.6+.8*r2))*(e.lift??1);
   const v=new T.Vector3().copy(e.tangent).multiplyScalar(e.speed*(.25+.45*r1))
    .addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.6).addScaledVector(up,lift*.5)
    .addScaledVector(e.tangent,(r4-.5)*1.4-LIP_FAN.back*fan*e.speed*(.3+.5*r1));
+  if(e.carry)v.add(e.carry);
   if(fan>0){
    // The lip fan (photo reference): flung up and back over the lip, out to
    // sea (wave-local -z), spread across a wide arc behind the tail.
@@ -98,8 +115,9 @@ export function createCarveSpray(){
   const white=clamp01(e.whiten??0);
   life[i]*=e.linger??1;
   mistA[i]=mist;look[i]=mist?1:white*(.55+.35*r4);seed[i]=r2;peak[i]=(mist?.35+.4*white:1)*Math.min(1,.45+.55*load);
+  landable[i]=e.land?1:0;landU[i]=-1;
  }
- function reset(){age.fill(1e9);strength.fill(0);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
+ function reset(){age.fill(1e9);strength.fill(0);landU.fill(-1);hasLast=false;carry=0;live=0;geometry.setDrawRange(0,0);mesh.visible=false;}
  return {mesh,material,reset,
   /** Advance by simulation dt (0 while paused holds everything still). */
   update(dt:number,emit:CarveSprayEmit|undefined){
@@ -115,7 +133,15 @@ export function createCarveSpray(){
    live=0;
    for(let i=0;i<N;i++){
     if(age[i]>=life[i]){strength[i]=0;continue;}
-    age[i]+=dt;const a=age[i]/life[i];
+    age[i]+=dt;
+    if(landU[i]>=0){
+     // Landed: held on the face (it rides it like the wake), spreading a little as it fades.
+     const k=(age[i]-landAge[i])/SPRAY_LANDING.dropletFade;
+     if(k>=1||!face?.ready){age[i]=life[i];strength[i]=0;continue;}
+     face.at(landU[i],landX[i],p);pos[i*3]=p.x;pos[i*3+1]=p.y;pos[i*3+2]=p.z;
+     live++;radius[i]=landR[i]*(1+.6*k);strength[i]=landPeak[i]*(1-k);continue;
+    }
+    const a=age[i]/life[i];
     if(a>=1){strength[i]=0;continue;}
     live++;
     const drag=Math.exp(-(mistA[i]?1.1:.35)*dt);
@@ -123,6 +149,11 @@ export function createCarveSpray(){
     pos[i*3]+=vel[i*3]*dt;pos[i*3+1]+=vel[i*3+1]*dt;pos[i*3+2]+=vel[i*3+2]*dt;
     radius[i]=size[i]*(1+a*(mistA[i]?1.3:.35));
     strength[i]=peak[i]*Math.min(1,a*14)*Math.pow(1-a,mistA[i]?1.3:.8);
+    // Falling back onto the face: it lands there (still, so it draws as a dot, not a streak).
+    if(landable[i]&&face?.ready&&age[i]>SPRAY_LANDING.minFlight&&vel[i*3+1]<0){
+     const u=face.landing(pos[i*3],pos[i*3+1],pos[i*3+2]);
+     if(u>=0){landU[i]=u;landX[i]=pos[i*3];landAge[i]=age[i];landPeak[i]=strength[i];landR[i]=radius[i];life[i]=age[i]+SPRAY_LANDING.dropletFade;vel[i*3]=vel[i*3+1]=vel[i*3+2]=0;}
+    }
    }
    for(const k of ['position','velocity','strength','radius','mist'])geometry.attributes[k].needsUpdate=true;
    geometry.setDrawRange(0,N);mesh.visible=live>0;

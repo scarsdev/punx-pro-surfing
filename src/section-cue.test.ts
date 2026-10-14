@@ -8,21 +8,25 @@ import {defaults,sampleTravellingWave,waveLineSections,type WaveSettings} from '
 import {createBreakProfile,setBreakVariant} from './break-profile';
 import {AUDIO_EVENTS} from './audio-allocations';
 
-test('the cue turns toward a section as it comes, holds, eases most of the way back, and lets go once the rider is there',()=>{
+test('the cue turns toward a section as it comes, holds on it while it comes, and hands the view back as the rider gets there',()=>{
+ // (The user, Oct 2026: "cameras arent turning towards closeout section smartly yet": it eased back while it was still coming.)
  const c=SECTION_CUE,cue=createSectionCue(),dt=1/60;
  const at=(due:number,showing=true):SectionAhead[]=>[{id:'section@100',kind:'section',x:100,due,showing}];
  assert.equal(cue.step(0,at(c.sectionLead+.5)),undefined,'not yet');
  assert.equal(cue.step(.1,at(2,false)),undefined,'not before it is about to pitch');
  assert.equal(cue.step(.2,at(c.sectionLead-.1)),'section','starts: its sound plays');
- let t=.2,last=0,peak=0;
- const run=(until:number,due:(t:number)=>number)=>{for(;t<until;t+=dt){assert.equal(cue.step(t,at(due(t))),undefined);assert.ok(Math.abs(cue.weight-last)<.05,`smooth at ${t.toFixed(2)}`);last=cue.weight;peak=Math.max(peak,cue.weight);}};
- run(.2+c.turn+c.hold/2,()=>2);
- assert.equal(cue.weight,1,'held on it');assert.equal(cue.x,100);
- run(.2+c.turn+c.hold+c.back+.3,()=>1);
- assert.ok(Math.abs(cue.weight-c.rest)<1e-9,'eased back, still keeping an eye on it');
- run(t+.3,()=>0);
- assert.ok(cue.weight<c.rest,'letting go once the rider is there');
- run(t+c.fade,()=>-1);
+ let t=.2,last=0;
+ const due0=c.sectionLead-.1,due=(t:number)=>due0-(t-.2);
+ const run=(until:number)=>{for(;t<until;t+=dt){assert.equal(cue.step(t,at(due(t))),undefined);assert.ok(Math.abs(cue.weight-last)<.05,`smooth at ${t.toFixed(2)}`);last=cue.weight;}};
+ run(.2+c.turn+.05);
+ assert.ok(cue.weight>.99,'turned to it');assert.equal(cue.x,100);
+ run(.2+due0-c.release-.05);
+ assert.ok(cue.weight>.99,'still on it while it comes');
+ run(.2+due0-c.release/2);
+ assert.ok(cue.weight<.75&&cue.weight>.25,'handing the view back as the rider gets near');
+ run(.2+due0+.02);
+ assert.ok(cue.weight<.02,'back in the usual frame as they get there');
+ run(t+c.fade);
  assert.equal(cue.weight,0);
  // Once is enough: the same section never cues again, the next one does.
  assert.equal(cue.step(t+1,at(2)),undefined);
@@ -96,6 +100,28 @@ test('the follow cameras swing round behind the rider toward the section too',()
   // One behind the rider is left alone (they would have to turn right round).
   const a=new GameCameraRig(),c=new GameCameraRig();a.update(preset,gameInput(surfInput(0,h)),0);c.update(preset,gameInput(surfInput(1,h,-22)),0);
   assert.ok(a.position.distanceTo(c.position)<1e-6);
+ }
+});
+
+test('every chase camera keeps the rider and the section ahead in frame together as it comes',()=>{
+ // Follows, Kelly and Down the line: the follows only nudged their aim before.
+ for(const preset of ['follow-close','follow-medium','kelly-follow','line-follow'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
+  const b=gameInput(surfInput(1,h,ahead)),cued=new GameCameraRig();cued.update(preset,b,0);
+  for(const p of [b.rider,b.sectionAt!])assert.ok(framed(project(cued.position,cued.target,cued.fov,b.aspect,p,h)),`${preset} ${ahead} m: rider and section in frame (${h})`);
+ }
+});
+
+test('the drones favour the rider as a section comes: they lean toward it, in closer, never backing off',()=>{
+ // (The user, Oct 2026: "make the drone favour the rider more ... get closer in to the surfer".)
+ for(const preset of ['drone-follow','drone-close'] as const)for(const h of [-1,1])for(const ahead of [25,40]){
+  const plain=new GameCameraRig(),cued=new GameCameraRig(),b=gameInput(surfInput(1,h,ahead));
+  plain.update(preset,gameInput(surfInput(0,h,ahead)),0);cued.update(preset,b,0);
+  assert.ok(framed(project(cued.position,cued.target,cued.fov,b.aspect,b.rider,h)),`${preset}: the rider in frame (${h})`);
+  assert.ok(cued.target.x*h>plain.target.x*h+1,`${preset}: it looks toward the section (${h})`);
+  // (Never backed off; the high drone leans in, the close one is already down at its floor over the crest.)
+  assert.ok(cued.position.distanceTo(b.rider)<=plain.position.distanceTo(b.rider)+1e-6,`${preset}: not backed off (${h})`);
+  if(preset==='drone-follow')assert.ok(cued.position.distanceTo(b.rider)<plain.position.distanceTo(b.rider)-2,`in closer (${h})`);
+  assert.ok(cued.fov<=SECTION_CUE.drone.lens+1e-9,`${preset}: the lens opens a little at most`);
  }
 });
 

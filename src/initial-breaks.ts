@@ -27,9 +27,8 @@ export interface InitialBreak {
   * over .15), and this share of the usual throw: the lip pitches short and low over a clean face, no foam spilling
   * down it, and its landing throws up `plume` of the usual impact plume (whitewater.ts). On `coverUp.chance` of its
   * waves, one short hollow section (`shape`, about `length` m) somewhere in `window` (ride progress): a quick cover-up.
-  * `white` (wave.ts foamColumn): the lip's edge crumbles white as it pitches, from `ahead` m before the curl (`lip`), the
-  * whitewater pours down the face as soon as it lands, and the crest feathers white just ahead (`feather`, 0-1). */
- performance?:{hollow:number;throw:number;plume:number;white:{lip:number;ahead:number;feather:number};coverUp:{chance:number;window:readonly [number,number];length:number;shape:readonly [number,number,number,number,number,number,number,number]}};
+  * `white.pour` (wave.ts foamColumn, 0-1): the whitewater pours down the face as soon as the lip lands. */
+ performance?:{hollow:number;throw:number;plume:number;white:{pour:number};coverUp:{chance:number;window:readonly [number,number];length:number;shape:readonly [number,number,number,number,number,number,number,number]}};
  length:number;minLength:number;maxLength:number;recommendedHeight:number;intent:string;lon:number;lat:number;offset:[number,number];
  swell:string;description:string;source:string;clarity:number;fog:number;
  coast:{shore:number;curve:number;slope:number;beach:number;hill:number;vegetation:number;palms:number;houses:number;seed:number;sand:number;green:number};
@@ -108,7 +107,7 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  // A performance wave (user, Oct 2026: "trestles doesnt barrel its a high performance, turn and air wave but is
  // rarely hollow enough to get barrelled"): its walls stay under the tube, one wave in eight has a quick cover-up.
  lowers:{
-  aFrame:true,performance:{hollow:.06,throw:.32,plume:.55,white:{lip:1,ahead:9,feather:0},coverUp:{chance:.125,window:[.3,.8],length:24,shape:[.95,1.02,.86,.9,.92,.48,.7,.08]}},
+  aFrame:true,performance:{hollow:.06,throw:.32,plume:.55,white:{pour:1},coverUp:{chance:.125,window:[.3,.8],length:24,shape:[.95,1.02,.86,.9,.92,.48,.7,.08]}},
   name:'Lower Trestles',region:'California',country:'United States',hand:-1,archetype:'beach',substrate:'boulder',length:416,minLength:180,maxLength:728,recommendedHeight:3,
   intent:'Pick the left or right off the peak, build speed, link rail turns and release off the lip.',lon:242.411,lat:33.381,offset:[-123,47],swell:'S–SW groundswell',
   description:'A cobblestone and sand bank with an A-frame peak and repeatable performance walls both ways. Low coastal bluffs, dry scrub and the railway bridge frame the shore.',source:'https://content.govdelivery.com/accounts/CNRA/bulletins/422522e',clarity:.22,fog:0x69888b,

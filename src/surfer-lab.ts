@@ -16,7 +16,7 @@ import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
 import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY,reoUprightShare} from './surf-backside-reo-frame';
 /** Scratch: the board's nose in world space (reoUprightShare). */
 const reoNose=new T.Vector3();
-import {cutbackClip,cutbackFan,cutbackFrameWeight,cutbackRail,CUTBACK_SPRAY} from './surf-cutback';
+import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
 import {floaterClip,floaterFan,floaterFrame} from './surf-floater';
 import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
 import {tailFlairFrame} from './surf-tail-flair-frame';
@@ -29,6 +29,7 @@ import {authoredRideOrientation} from './surf-authored-frame';
 import * as T from 'three';
 import {faceContact,projectToFace} from './surf-contact';
 import {sampleTravellingWave,peelPosition,waveLifecycle,oceanSwell,type WaveSettings} from './wave';
+import {createFaceProfile} from './surf-spray-landing';
 import type {SurfMotion} from './surf-motion';
 import {surferPose} from './surf-pose';
 import {BOARD,boardRocker} from './surf-board';
@@ -157,8 +158,10 @@ export function createSurferLab(nativeModelUrl?:string){
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
  const wake=createSurfWake();root.add(wake.mesh);
- const carveSpray=createCarveSpray();root.add(carveSpray.mesh);
- const sprayCurtain=createSprayCurtain();root.add(sprayCurtain.mesh);
+ // The face where a cutback's spray comes back down (surf-spray-landing.ts): sampled while it can land.
+ const sprayFace=createFaceProfile();let sprayFaceHold=0;
+ const carveSpray=createCarveSpray(sprayFace);root.add(carveSpray.mesh);
+ const sprayCurtain=createSprayCurtain(sprayFace);root.add(sprayCurtain.mesh);
  // The continuous wall a hard lip move throws (surf-spray-wall.ts).
  const sprayWall=createSprayWall();root.add(sprayWall.mesh);
  const sprayCloud=createSprayCloud();root.add(sprayCloud.mesh);
@@ -201,7 +204,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let reoBoard:{tail:number;centre:number;nose:number;weight:number;up?:number[]}|undefined;
  let clipInspect:{name:string;time:number}|undefined;
  const reoUp=new T.Vector3(),reoInverse=new T.Quaternion();
- const lipFanAim=new T.Vector3(),faceUp=new T.Vector3();
+ const lipFanAim=new T.Vector3(),faceUp=new T.Vector3(),faceCarry=new T.Vector3();
  /** Strength of the continuous spray wall for a shaped lip move (0 = none). */
  const P_WALL=(f:{mode?:string})=>f.mode==='release'?SNAP_RELEASE_SPRAY.wall:REO_SPRAY.wall;
  let workingRailGap:number|undefined;
@@ -547,7 +550,7 @@ export function createSurferLab(nativeModelUrl?:string){
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
   },
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
-  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayWall.reset();sprayCloud.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
+  resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayFace.clear();sprayFaceHold=0;sprayWall.reset();sprayCloud.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},
   get boardOrientation(){return boardGroup.quaternion;},
   /** Surfer POV (world space): the head joint, the board's position, nose and deck normal. */
   povFrame(head:T.Vector3,board:T.Vector3,nose:T.Vector3,deck:T.Vector3){
@@ -854,18 +857,23 @@ export function createSurferLab(nativeModelUrl?:string){
     // he is about to hit. Through a reo or snap to tail release: down the face.
     const climbing=!!dynamic&&!reoMove&&dynamic.tailFlair.phase!=='pivot'&&dynamic.velocityAcross>dynamic.speed*.55&&u<.26?1:0;
     // Otherwise look at the upcoming crest itself, not a fixed heading or the board.
-    // A cutback looks back over his shoulder at the curl it is carving back to. A floater looks ahead down the
+    // A backside cutback looks back over his shoulder at the curl it is carving back to; a frontside one leaves
+    // the head to its clip (the player's photos, Oct 13: at his front foot through the turn, his back foot as it
+    // finishes; this gaze had him looking back at the barrel). A floater looks ahead down the
     // line (player, 8 Oct: not out to sea): along the section on its top, then at the landing ahead.
     const lip=new T.Vector3(...(reoMove?.mode==='cutback'?sampleTravellingWave(x-4,.17,time,s):reoMove?sampleTravellingWave(x+2.5,.14,time,s)
      :floaterMove?sampleTravellingWave(x+Math.max(4,(motion?.speed??0)*.6),floaterMove.phase==='reentry'?.14:2/7,time,s)
      :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
      :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
-    turnGaze.update(dt,reoMove||floaterMove?1:Math.max(commitment,climbing),lip,eligible);
+    turnGaze.update(dt,reoMove?.mode==='cutback'&&!reoMove.backside?0:reoMove||floaterMove?1:Math.max(commitment,climbing),lip,eligible);
    }
    const history=motion?.path??[];
    wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    {// Continuous turn spray off the tail rail (surf-carve-spray.ts).
     const sprayDt=Number.isFinite(sprayAge)&&motion?Math.max(0,motion.age-sprayAge):0;sprayAge=motion?.age??NaN;
+    // A cutback's spray lands on the face: sample it through the turn and while what landed fades.
+    sprayFaceHold=dynamic&&tailFlairActive(dynamic.tailFlair)&&dynamic.tailFlair.mode==='cutback'?3.5:Math.max(0,sprayFaceHold-sprayDt);
+    if(sprayFaceHold>0&&motion)sprayFace.update(x,time,s);else sprayFace.clear();
     const grounded=!!motion&&(!air||!isAirborne(air));
     const blastW=dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?1:0;
     const bank=motion?.bank??0,load=Math.max(Math.sqrt(Math.min(1,Math.abs(bank)/.6))*(.55+.45*(dynamic?.power??0)),blastW*1.6,(flair?.weight??0)*.9);
@@ -882,12 +890,13 @@ export function createSurferLab(nativeModelUrl?:string){
      // gone by the time the rider rocks back down the face.
      // Reo: thrown as the tail comes free over the lip, a lighter sheet while it
      // slides, gone once the fins bite again (backsideReoFan).
-     const blastFan=tf?.mode==='reo'?backsideReoFan(tf):tf?.mode==='release'?snapReleaseFan(tf):tf?.mode==='cutback'?cutbackFan(tf):tf?.mode==='floater'?floaterFan(tf):tf&&isLipBlast(tf.mode)?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
+     const blastFan=tf?.mode==='reo'?backsideReoFan(tf):tf?.mode==='release'?snapReleaseFan(tf):tf?.mode==='cutback'?0:tf?.mode==='floater'?floaterFan(tf):tf&&isLipBlast(tf.mode)?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      // Covered: the rear half of the board churns foam all round as it fights to hold its line.
      const tubeChurn=dynamic?.barrel.inside&&!fan?.42:0;
-     const turnLoad=Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
+     // The cutback throws a bottom turn's spray, its fan as big as a full Square bottom turn's at the drive while its rail is set (cutbackSprayLoad).
+     const turnLoad=tf?.mode==='cutback'?cutbackSprayLoad(tf):Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
      // Churn hugs the rail: low and slow, never a tower of spray.
      const emit:CarveSprayEmit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
      // The reo fan is droplets and mist off the tail; only a thin sheet joins them.
@@ -904,25 +913,32 @@ export function createSurferLab(nativeModelUrl?:string){
      // (its arm from the pivot times the spin, square to the board on the face),
      // so the throw swings round with the board instead of standing up like a
      // blowhole, on top of the tail's own travel through the world.
-     if(tf&&(tf.mode==='release'||tf.mode==='cutback')&&fan>0&&dynamic){
+     if(tf&&tf.mode==='release'&&fan>0&&dynamic){
       // The tail's own travel through the world (the wave carries him toward
       // the beach at its speed): without it the cloud was left behind the face.
       if(cloudTracked&&sprayDt>1e-4){cloudStep.copy(point).sub(cloudPrev).divideScalar(sprayDt);cloudVel.lerp(cloudStep,1-Math.exp(-sprayDt/.05));}else cloudVel.set(0,0,0);
       cloudEmit.carry.copy(cloudVel);
       cloudPrev.copy(point);cloudTracked=true;
-      const P=tf.mode==='cutback'?CUTBACK_SPRAY:SNAP_RELEASE_SPRAY,h=dynamic.heading,w=dynamic.yawRate*P.tailArm;cloudAcross.crossVectors(c.normal,c.along).normalize();
+      const P=SNAP_RELEASE_SPRAY,h=dynamic.heading,w=dynamic.yawRate*P.tailArm;cloudAcross.crossVectors(c.normal,c.along).normalize();
       cloudEmit.sweep.copy(c.along).multiplyScalar(w*Math.sin(h)).addScaledVector(cloudAcross,-w*Math.cos(h));
       cloudEmit.point.copy(point);cloudEmit.out.copy(c.normal);cloudEmit.strength=fan*P.cloud;sprayCloud.update(sprayDt,cloudEmit);
      }else{sprayCloud.update(sprayDt,undefined);cloudTracked=false;}
-     if(tf&&(tf.mode==='release'||tf.mode==='cutback')){
+     if(tf&&tf.mode==='release'){
       // The snap throws the way a bottom turn does (strips and droplets off the
       // rail, square to the board), on the side the tail sweeps toward: the
       // sign of the spin. Through the snap that swings the throw round with the
       // board; the streaky splashes of the cloud carry most of the mass.
-      const R=tf.mode==='cutback'?CUTBACK_SPRAY:SNAP_RELEASE_SPRAY;emit.side=dynamic&&Math.abs(dynamic.yawRate)>.3?Math.sign(dynamic.yawRate):-1;emit.fan=0;emit.speed=Math.max(motion.speed,4);
+      const R=SNAP_RELEASE_SPRAY;emit.side=dynamic&&Math.abs(dynamic.yawRate)>.3?Math.sign(dynamic.yawRate):-1;emit.fan=0;emit.speed=Math.max(motion.speed,4);
       emit.load=R.curtainLoad*fan;sprayCurtain.update(sprayDt,emit);
       carveSpray.update(sprayDt,{...emit,load:R.dropletLoad*fan,density:R.density,dropletSize:R.dropletSize});
-     }else if(tf&&isShapedLipMove(tf.mode)){const P=REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
+     }else if(tf&&isShapedLipMove(tf.mode)&&tf.mode!=='cutback'){const P=REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
+     else if(tf?.mode==='cutback'){
+      // Thrown with the face's own travel at his spot (sampled a moment apart), so the spray stays in front of
+      // the wave instead of being left behind it.
+      const a=sampleTravellingWave(x,u,time,s),b=sampleTravellingWave(x,u,time+.05,s);faceCarry.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).divideScalar(.05);
+      carveSpray.update(sprayDt,{...emit,...CUTBACK_SPRAY.droplets,carry:faceCarry,land:true});
+      sprayCurtain.update(sprayDt,{...emit,load:emit.load*CUTBACK_SPRAY.curtain,spread:CUTBACK_SPRAY.curtainSpread,carry:faceCarry,land:true});
+     }
      else{carveSpray.update(sprayDt,emit);sprayCurtain.update(sprayDt,emit);}
     }else{carveSpray.update(sprayDt,undefined);sprayCurtain.update(sprayDt,undefined);sprayWall.update(sprayDt,undefined);sprayCloud.update(sprayDt,undefined);}
    }

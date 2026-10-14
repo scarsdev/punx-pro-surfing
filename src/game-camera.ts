@@ -7,6 +7,7 @@ const UP=new Vector3(0,1,0);
 export const GAME_CAMERA_PRESETS=[
  {value:'follow-close',label:'Close follow behind'},
  {value:'follow-medium',label:'Medium follow behind'},
+ {value:'line-follow',label:'Down the line · see sections coming'},
  {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
  {value:'beach-filmer',label:'Beach filmer · zoom lens'},
@@ -16,6 +17,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'drone-close',label:'Close drone'},
  {value:'jetski',label:'From the jetski'},
  {value:'shoulder-jetski',label:'Shoulder jetski'},
+ {value:'set-jetski',label:'Jetski on the wave ahead · zoom'},
 ] as const;
 /** Shoulder jetski: further onto the shoulder than the jetski, up on the wave's
  * unbroken face ahead of the surfer (at least `ahead` m down the line, or this
@@ -23,6 +25,15 @@ export const GAME_CAMERA_PRESETS=[
  * (m), a wider lens (deg) and the aim swung this share of the half frame toward
  * the shore, so the beach and the coast behind it fill the background. */
 export const SHOULDER_JETSKI={ahead:16,aheadHeights:3.5,u:.2,eye:2.2,fov:48,shoreward:.4};
+/** Jetski on the wave ahead (the player, Oct 13: "a camera man that rides on a jetski on the crest (near the lip
+ * to barrel apex) of the wave prior", with a zoom lens, staying on that wave): on the back of the next wave in,
+ * `back` m seaward of its crest, `ahead` m down the line of the rider, eye `eye` m over its crest, filming back at
+ * the rider's face (the zoom keeps the lip and barrel behind him in frame). The set's waves travel together, so it keeps its place on that wave all ride; with none in
+ * view (not yet built, or gone short of the beach) it holds the same gap in from the rider's wave (`standoff` m
+ * to start), eased over `ease` s. The zoom, as the beach filmer's: about `half` m of frame either side of the rider
+ * (or `halfHeights` wave heights), opening `punch` times wider and zooming in over `punchTime` s, then creeping
+ * `creep` tighter over `creepTime` s. */
+export const SET_JETSKI={back:3,ahead:4,eye:1.8,nearest:6,standoff:45,ease:.6,half:5.5,halfHeights:1.3,punch:2.2,punchTime:1.2,creep:.15,creepTime:8};
 /** Shoreline drone: eye height over the water (m) with nothing in the way; how far its sightline to the
  * rider keeps above a foreground crest (m, plus this share of the wave height); the most it climbs
  * (wave heights above its eye); and how fast it climbs over a wave / settles back after (time constants, s). */
@@ -33,6 +44,21 @@ export const SHORE_DRONE={eye:2,clearance:1.2,clearanceHeights:.15,maxLiftHeight
  /** Down the line from the rider (m): side-on from the unbroken side, as behind the rider its own wave's
   * whitewater rolls in between. */
  ahead:6};
+/** Down the line (user, Oct 2026: "somewhere between medium from behind + drone follow from above but aimed more down
+ * the line so user can really see closeout sections better"; then, flying the camera to it: "heres the drone cam
+ * angle im looking for user needs to be able to see right down the line and also see the barrel" and "have it
+ * focused on the surfer"). Measured from that frame: a low drone `back` m (plus wave heights) behind the rider up the
+ * line, `shoreward` m to the beach side of them and `up` m (plus wave heights) over the water, looking on down the
+ * line turned `yaw` rad toward the wave and `pitch` rad down, through a `lens`-degree lens: the rider large in the
+ * near corner, the barrel beside the camera on the wave's side of the frame, the wall running away down the line to
+ * the horizon across the rest. */
+export const LINE_VIEW={back:6,backHeights:.3,shoreward:1.6,up:4,upHeights:.25,yaw:.38,pitch:.15,lens:52,
+ /** With the barrel near (the rider within `barrel` m down the line of it; then: "i cant see barrel at the same time
+  * as down the line like i could with my reference framing"), the camera keeps at least `barrelBack` m up the line
+  * of it and `barrelGap` m (plus wave heights) to the beach side, and turns midway between it and the wall running
+  * away (as far as `turnMost` rad), its lens just wide enough (`lensLeast` to `lensMost` degrees), so the barrel, the
+  * rider and the line all share the frame and the rider stays as large as that allows. */
+ barrel:25,barrelBack:6,barrelGap:8,barrelGapHeights:.5,turnMost:1,lensLeast:36,lensMost:66,start:3};
 /** How far the follow lens swings toward the lip in a bottom turn (0-1). */
 export const LIP_FOCUS=.45;
 /** Kelly follow: how far the aim leans from the rider to the lip ahead (0-1), and its lens. */
@@ -57,8 +83,22 @@ export const BEACH_FILMER={half:4.2,halfHeights:1.15,punch:2.4,punchTime:1.5,cre
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
 export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
+/** The filmed views' near plane (the player, Oct 14: Papeete's houses across the channel at Temae striped with the
+ * hill behind them). The depth buffer resolves about z^2 / (near x 2^24) m at z: at 0.1 m and 20 km, ~240 m, so a
+ * house and the hillside a few metres behind it fought. A filmed view has nothing right at its lens: the near plane
+ * goes out to `share` of where the bottom of its frame meets the water or sand (taking the eye as at most `eye` m
+ * up, so it never clips what is in frame), at most `rider` of the way to the rider, and never past `most` m. */
+export const FILMED_NEAR={share:.5,eye:2.5,rider:.3,most:25,least:.1};
+/** The near plane (m) for a filmed view at `position` looking along unit `direction` through `fov` (degrees). */
+export function filmedNear(position:Vector3,direction:Vector3,fov:number,seaLevel:number,rider:Vector3){
+ const N=FILMED_NEAR,half=fov*Math.PI/360,eye=clamp(position.y-seaLevel,.3,N.eye);
+ const bottom=Math.asin(clamp(-direction.y,-1,1))+half;
+ const ground=bottom>.005?eye/Math.sin(bottom)*Math.cos(half):Infinity;
+ const toRider=(rider.x-position.x)*direction.x+(rider.y-position.y)*direction.y+(rider.z-position.z)*direction.z;
+ return clamp(Math.min(N.share*ground,N.rider*Math.max(0,toRider),N.most),N.least,N.most);
+}
 /** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
-export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski';
+export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
 export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value);
 export interface GameCameraInput extends SurfCameraInput {
@@ -88,6 +128,12 @@ export interface GameCameraInput extends SurfCameraInput {
  /** The ridden wave's own crest where the shoreline drone hovers (wave-local z, height): it stays inshore
   * of it and, once it has rolled past a rider waiting behind it, sees over it. */
  waveFront?:readonly [number,number];
+ /** The shown coast's ground height (m) at a wave-local point (break-environment.ts groundAt), where it has one: a
+  * low drone keeps off the rocks and the sand (Snapper's point). */
+ ground?:(x:number,z:number)=>number|undefined;
+ /** Wave-local x where the ride's wave starts breaking (the takeoff): up the line of it a point break's rocks stand
+  * (Snapper's, right beside the takeoff), so Down the line keeps no more than LINE_VIEW.start m up the line of it. */
+ lineStart?:number;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -106,19 +152,49 @@ export class GameCameraRig {
  private kellyOpen=0;
  /** The shoreline drone's climb over foreground waves (m above its eye height), eased. */
  private droneLift=0;
+ /** The jetski on the wave ahead: its gap in from the rider's wave's crest (m) and the height it rides at (m), eased. */
+ private setGap=0;private setLift=0;
  private zoomAge=0;
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
- private mark=new Vector3();
+ private mark=new Vector3();private across=new Vector3();private upward=new Vector3();
  reset(){this.initialized=false;}
  /** A section coming (section-cue.ts): a follow camera swings round behind the rider, so what is breaking down
   * the line comes into view; returns how far (0-1), for the aim to lead toward it too. (A closeout standing up
   * behind the rider is left to the automatic camera: a follow camera would have to turn right round.) */
  private sectionTurn(input:GameCameraInput,h:number){
-  const w=input.sectionAt&&input.sectionAt.x>input.rider.x?Math.max(0,Math.min(1,input.sectionCue??0)):0;
+  const w=this.sectionWeight(input);
   if(w>0)this.offset.applyAxisAngle(UP,-h*SECTION_CUE.swing*w);
   return w;
+ }
+ /** How far to turn to a section coming down the line ahead of the rider (0-1); none behind them. */
+ private sectionWeight(input:GameCameraInput){return input.sectionAt&&input.sectionAt.x>input.rider.x?clamp(input.sectionCue??0,0,1):0;}
+ /** A section coming (section-cue.ts), for the chase cameras: aim between the rider and it, then open the lens (to
+  * SECTION_CUE.chaseLens at most) and past that back off, until both sit inside SECTION_CUE.chaseFrame of the frame,
+  * so the player sees it coming all the way in. A drone favours the rider (SECTION_CUE.drone): it leans only a
+  * little toward it, opens the lens less and never backs off. Returns the lens. */
+ private frameSection(input:GameCameraInput,h:number,lens:number,w:number,drone=false){
+  if(w<=0)return lens;
+  const c=SECTION_CUE,R=this.point.set(input.rider.x*h,input.rider.y+.9,input.rider.z),S=this.mark.set(input.sectionAt!.x*h,input.sectionAt!.y,input.sectionAt!.z);
+  this.desiredTarget.lerp(this.step.copy(R).lerp(S,drone?c.drone.aim:c.chaseAim),w);
+  // The lens each needs: across (by the aspect) and up, in the camera's own axes.
+  const aspect=Math.max(.45,input.aspect),P=this.desiredPosition;
+  const need=()=>{
+   const f=this.delta.subVectors(this.desiredTarget,P).normalize(),right=this.across.crossVectors(f,UP).normalize(),up=this.upward.crossVectors(right,f);
+   let t=0;
+   for(const q of [R,S]){const v=this.step.subVectors(q,P),z=Math.max(.5,v.dot(f));t=Math.max(t,Math.abs(v.dot(up))/z,Math.abs(v.dot(right))/(z*aspect));}
+   return t/c.chaseFrame;
+  };
+  let t=need();
+  const most=Math.tan((drone?c.drone.lens:c.chaseLens)*Math.PI/360);
+  if(t>most&&!drone){
+   // Wider than the lens goes: back off along the view until both fit.
+   const away=this.delta.subVectors(P,this.desiredTarget),k=Math.min(2.2,1+(t/most-1)*w);
+   P.copy(this.desiredTarget).addScaledVector(away,k);t=need();
+  }
+  const needed=2*Math.atan(Math.min(t,most))*180/Math.PI;
+  return Math.max(lens,lens+(needed-lens)*w);
  }
  /** The jetski where a landmark stands over the break (Waimea's church on the point, ~280 m inshore
   * of the barrel): it backs off down the line and a little out to sea (a quarter as far again), the
@@ -153,8 +229,9 @@ export class GameCameraRig {
   const filmer=preset==='beach-filmer',beachCam=preset==='beach-follow'||filmer;
   const tripod=beachCam||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
-  const shoulderJetski=preset==='shoulder-jetski';
-  const zoomLens=tripod||preset==='jetski'||shoulderJetski||preset==='shore-drone';
+  const shoulderJetski=preset==='shoulder-jetski',setJetski=preset==='set-jetski';
+  // (Down the line, a low drone out in front of the wave, zooms out to an air rather than climbing after it.)
+  const zoomLens=tripod||preset==='jetski'||shoulderJetski||setJetski||preset==='shore-drone'||preset==='line-follow'&&airborne;
   const lead=follow&&!airborne?.8:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
@@ -291,7 +368,6 @@ export class GameCameraRig {
    const section=this.sectionTurn(input,h);
    this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2);
    this.desiredPosition.copy(this.anchor).add(this.offset);this.desiredPosition.y+=.85;
-   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
    lens=KELLY_FOV;
    if(open>0){
     // Lens wide enough that rider and apex both sit inside the frame.
@@ -304,11 +380,29 @@ export class GameCameraRig {
     const need=2*Math.atan(Math.tan(half)/Math.min(1,aspect)/.8)*180/Math.PI;
     lens=Math.min(KELLY_FOV_MAX,Math.max(lens,lens+(need-lens)*open));
    }
+   lens=this.frameSection(input,h,lens,section);
   }else if(preset==='jetski'){
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
    if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
+  }else if(setJetski){
+   // On the back of the next wave in, just behind its crest (input.foreground: the set's crests ahead of the
+   // ridden one), filming back at the rider's face; the nearest wave ahead is the same wave all ride.
+   const fg=input.foreground,J=SET_JETSKI;let crestZ=Infinity,crestY=0;
+   if(fg)for(let k=0;k+1<fg.length;k+=2)if(fg[k]>rider.z+J.nearest&&fg[k]<crestZ){crestZ=fg[k];crestY=fg[k+1];}
+   const water=Math.max(input.shoulder.y,0),seen=crestZ<Infinity;
+   if(first){this.setGap=seen?crestZ-J.back-crest.z:J.standoff;this.setLift=seen?crestY:water;}
+   const ease=first||snap?1:1-Math.exp(-clamp(dt,0,.1)/J.ease);
+   if(seen)this.setGap+=(crestZ-J.back-crest.z-this.setGap)*ease;
+   this.setLift+=((seen?crestY:water)-this.setLift)*ease;
+   this.desiredPosition.set((rider.x+J.ahead)*h,Math.max(water,this.setLift)+J.eye+Math.sin(input.time*1.8)*.08,crest.z+this.setGap);
+   // The zoom: a fresh view opens wide and zooms in on the rider, then creeps in tighter while they ride.
+   const halfFrame=Math.max(J.half,height*J.halfHeights,3/Math.max(.45,input.aspect));
+   lens=clamp(2*Math.atan(halfFrame/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,input.lensFloor??.2,65);
+   if(first)this.zoomAge=0;else this.zoomAge+=clamp(dt,0,.1);
+   const k=clamp(this.zoomAge/J.punchTime,0,1);
+   lens*=(1-J.creep*clamp(this.zoomAge/J.creepTime,0,1))*(1+(J.punch-1)*Math.pow(1-k,3));
   }else if(shoulderJetski){
    // Up on the shoulder ahead, riding it like the jetski rides the flats.
    const s=input.shoulderFace??input.shoulder;
@@ -323,6 +417,7 @@ export class GameCameraRig {
    const shore=Math.sign(this.offset.z)||1,halfWidth=distance*Math.tan(lens*Math.PI/360)*Math.max(.45,input.aspect);
    this.desiredTarget.addScaledVector(this.offset,shore*SHOULDER_JETSKI.shoreward*halfWidth);
   }else{
+   const lineView=preset==='line-follow';
    if(preset==='follow-close'||kelly)this.offset.set(-6.8*h,2.7,5.5);
    else if(preset==='follow-medium')this.offset.set(-11.5*h,5.2,10);
    else if(preset==='drone-close')this.offset.set(-5*h,10+height*.35,7);
@@ -331,14 +426,62 @@ export class GameCameraRig {
    // arc and its spray curtain fill the frame (Kelly Slater's Pro Surfer).
    const carve=follow&&!airborne&&tube===0?clamp(input.carveFocus??0,0,1):0;
    if(carve>0){this.offset.x*=1-.28*carve;this.offset.z*=1-.22*carve;this.offset.y*=1-.38*carve;}
-   const section=follow&&!airborne&&tube===0?this.sectionTurn(input,h):0;
+   const section=!airborne&&tube===0?follow?this.sectionTurn(input,h):this.sectionWeight(input):0;
+   const drone=preset==='drone-follow'||preset==='drone-close';
+   // (A drone leans in on the rider as a section comes: SECTION_CUE.drone.)
+   if(drone&&section>0)this.offset.multiplyScalar(1-SECTION_CUE.drone.closer*section);
    if(follow&&tube>0){
     // Keep the lens inside the curtain, looking out alongside the rider.
     this.offset.lerp(this.point.set(-(preset==='follow-close'||kelly?6:10)*h,.5,.7),tube);
    }else if(!airborne)this.offset.z=Math.max(this.offset.z,crest.z-this.desiredTarget.z+2.5);
    this.desiredPosition.copy(this.desiredTarget).add(this.offset);
-   this.desiredTarget.x+=SECTION_CUE.followLead*section*h;
-   if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
+   if(lineView){
+    // Low, close behind the rider, looking on down the line (LINE_VIEW); with the barrel near, up the line of it too.
+    const barrel=input.apex,near=!!barrel&&rider.x-barrel.x<LINE_VIEW.barrel;
+    let camX=rider.x-LINE_VIEW.back-LINE_VIEW.backHeights*height,camZ=rider.z+LINE_VIEW.shoreward;
+    if(near){camX=Math.min(camX,barrel!.x-LINE_VIEW.barrelBack);camZ=Math.max(camZ,barrel!.z+LINE_VIEW.barrelGap+LINE_VIEW.barrelGapHeights*height);}
+    if(input.lineStart!==undefined)camX=Math.max(camX,input.lineStart-LINE_VIEW.start);
+    camX=Math.min(camX,rider.x-LINE_VIEW.start); // (never down the line of the rider)
+    let camY=LINE_VIEW.up+LINE_VIEW.upHeights*height;
+    // Off the rocks and the sand (Snapper's point, up the line of its takeoff): down the line toward the rider, then in
+    // toward the wave, until it is over water; up off them if it still is not.
+    if(input.ground){
+     const dry=()=>{const g=input.ground!(camX,camZ);return g!==undefined&&g>-.3;};
+     for(let k=0;k<40&&dry()&&camX<rider.x-3;k++)camX+=1.5;
+     for(let k=0;k<40&&dry()&&camZ>crest.z+4;k++)camZ-=1.5;
+     const g=input.ground(camX,camZ);if(g!==undefined)camY=Math.max(camY,g+3);
+     // And high enough that its sightline to the rider clears the rocks between (a pilot lifting over them).
+     for(let k=1;k<10;k++){
+      const t=k/10,gk=input.ground(camX+(rider.x-camX)*t,camZ+(rider.z-camZ)*t);
+      if(gk!==undefined&&gk>-.3)camY=Math.max(camY,Math.min(30,(gk+1.2-(rider.y+.9)*t)/(1-t)));
+     }
+    }
+    this.desiredPosition.set(camX*h,camY,camZ);
+    // On down the line, turned toward the wave (seaward, -z) and down: with the barrel near, midway between it and
+    // the wall 80 m on down the line, the lens opened as far as that takes.
+    let yaw=LINE_VIEW.yaw;lens=LINE_VIEW.lens;
+    if(near){
+     const toBarrel=Math.atan2(camZ-barrel!.z,barrel!.x-camX),toLine=Math.atan2(camZ-crest.z,rider.x+80-camX);
+     yaw=clamp((toBarrel+toLine)/2,LINE_VIEW.yaw,LINE_VIEW.turnMost);
+     const half=Math.max(toBarrel-yaw,yaw-toLine)/.85,aspect=Math.max(.45,input.aspect);
+     // (Only as wide as that takes: the longer lens keeps the rider large.)
+     lens=clamp(2*Math.atan(Math.tan(Math.min(half,1.4))/aspect)*180/Math.PI,LINE_VIEW.lensLeast,LINE_VIEW.lensMost);
+    }
+    const c=Math.cos(LINE_VIEW.pitch)*20;
+    this.desiredTarget.set((camX+Math.cos(yaw)*c)*h,camY-Math.sin(LINE_VIEW.pitch)*20,camZ-Math.sin(yaw)*c);
+    // In the air it looks up at the rider (and zooms out: zoomLens). On the wave the rider stays inside the frame on
+    // a narrow screen: the aim swings back toward them as far as it takes.
+    const R=this.point.set(rider.x*h,rider.y+.9,rider.z),B=this.mark.set(rider.x*h,rider.y+.2,rider.z);
+    if(airborne)this.desiredTarget.copy(R);
+    const aspect=Math.max(.45,input.aspect),tanV=Math.tan(lens*Math.PI/360)*.8,tanH=tanV*aspect;
+    for(let k=0;k<14&&!airborne;k++){
+     const f=this.delta.subVectors(this.desiredTarget,this.desiredPosition).normalize(),right=this.across.crossVectors(f,UP).normalize(),up=this.upward.crossVectors(right,f);
+     let out=false;
+     for(const q of [R,B]){const v=this.step.subVectors(q,this.desiredPosition),z=v.dot(f);if(z<=.5||Math.abs(v.dot(right))/z>tanH||Math.abs(v.dot(up))/z>tanV)out=true;}
+     if(!out)break;
+     this.desiredTarget.lerp(R,.2);
+    }
+   }else if(!follow)this.desiredPosition.y=Math.max(this.desiredPosition.y,crest.y+7);
    // Through the bottom turn the lens swings up to eye the lip it is about to
    // hit (the camera stays put; only its aim moves), then returns to the
    // rider as the carve comes back down the face.
@@ -349,6 +492,7 @@ export class GameCameraRig {
     // bottom of the frame; keep the aim mostly on the rider then.
     this.desiredTarget.lerp(this.point,LIP_FOCUS*lipFocus*(1-.7*clamp(input.carveFocus??0,0,1)));
    }
+   lens=this.frameSection(input,h,lens,section,drone);
   }
   // A sphere around the rendered carrier keeps board spins and inverted poses
   // framed at narrow aspect ratios without orbiting with each trick rotation.

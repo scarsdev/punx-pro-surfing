@@ -107,5 +107,5 @@ body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;wid
    (a dark teal shadow read as an aqua halo over night and sunset scenes), and the
    resting aura was lagoon cyan tuned for daylight water; at sunset and by
    moonlight it read as a blue halo. The ready and draining glows keep their colours. */
-:root[data-time-of-day=afternoon] .flow-aura{background:radial-gradient(ellipse,#ffd08a79,#ff8a4a4c 38%,#ff5f5a24 61%,transparent 74%)}
+:root[data-time-of-day=golden] .flow-aura,:root[data-time-of-day=afternoon] .flow-aura{background:radial-gradient(ellipse,#ffd08a79,#ff8a4a4c 38%,#ff5f5a24 61%,transparent 74%)}
 :root[data-time-of-day=moonlight] .flow-aura{background:radial-gradient(ellipse,#fff0c85c,#c9b48a33 38%,#8fa6d01c 61%,transparent 74%);opacity:calc(var(--flow-energy)*.8)}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {farIslandBuildings,farIslandGeometry,FAR_ISLAND} from './far-island';
+import {cloudStandoff,farIslandBuildings,farIslandGeometry,farIslandPlants,farIslandSightline,FAR_ISLAND} from './far-island';
 import * as THREE from 'three';
 import {REAL_COASTS,realCoastReefPlacement} from './real-coast';
 import {reefLine} from './reef-topography';
@@ -75,4 +75,61 @@ test('the distant island\'s towns stand on its built-up ground facing the break,
   const r=p.z/100,j0=Math.floor(r),ground=(heights[j0*nx]+(heights[(j0+1)*nx]-heights[j0*nx])*(r-j0))*presence.lift;
   assert.ok(Math.abs(p.y-ground)<1e-3&&sink>.5&&sc.y>=FAR_ISLAND.buildings.house.height[0],`base ${p.y.toFixed(1)}, ground ${ground.toFixed(1)}, sink ${sink}`);
  }
+});
+
+test('the far towns are held just in front of their hillside, so 20 km off they do not stripe with it',async()=>{
+ // The player (Oct 14): Papeete's houses at Temae striped with the hill behind them.
+ const {farIslandBuildings:build}=await import('./far-island');
+ const nx=8,nz=8,heights=new Float32Array(nx*nz).fill(20),built=new Float32Array(nx*nz).fill(1);
+ const group=build({x0:0,z0:0,step:100,nx,nz},heights,built,{lift:1,shift:[0,0]},[400,-5000]);
+ let mesh:any;group.traverse((o:any)=>{if(o.isInstancedMesh)mesh=o;});
+ assert.ok(mesh,'buildings drawn');
+ assert.ok(mesh.material.polygonOffset&&mesh.material.polygonOffsetUnits<0&&mesh.material.polygonOffsetFactor<=0,'pulled toward the camera in the depth test');
+});
+
+test("the island's cloud cap stands in front of the land it covers, so no ridge cuts through a puff",()=>{
+ // (The user, Oct 2026: Tahiti's polygons "missing and glitching constantly": billboards kilometres wide stood in its
+ // mountains, cut into jagged white patches by the ridges poking through them.)
+ // A 2 km cone 25 km off, seen from the break at the origin.
+ const meta={x0:20000,z0:-5000,step:200,nx:51,nz:51},heights=new Float32Array(51*51);
+ for(let j=0;j<51;j++)for(let i=0;i<51;i++){const r=Math.hypot(i-25,j-25)*200;heights[j*51+i]=Math.max(-1,2000-r*.4);}
+ const presence={lift:1,shift:[0,0] as [number,number]},from:[number,number]=[0,0];
+ const peak=new THREE.Vector3(25000,2000+600,0),w=4000,h=1800,at=cloudStandoff(meta,heights,presence,from,peak,w,h);
+ const d0=Math.hypot(peak.x,peak.z),d=Math.hypot(at.x,at.z);
+ assert.ok(d<d0-FAR_ISLAND.clouds.clear,`brought in front (${(d0-d).toFixed(0)} m)`);
+ assert.ok(Math.abs(Math.atan2(at.z,at.x)-Math.atan2(peak.z,peak.x))<1e-9,'on the same bearing');
+ assert.ok(at.y/d>=peak.y/d0-1e-9,'never lower on the screen than placed');
+ // On the summit: its foot overlapping it by `overlap` of its height (seen from the break).
+ const foot=(y:number)=>y*d0/d-h/2,summit=2000;
+ assert.ok(foot(at.y)<=summit,`its foot on the summit (${foot(at.y).toFixed(0)} against ${summit})`);
+ // Placed low (its lower part buried in the slopes, where the land hid it), it is raised onto the summit.
+ const low=cloudStandoff(meta,heights,presence,from,new THREE.Vector3(25000,1400,0),w,h),dl=Math.hypot(low.x,low.z);
+ assert.ok(Math.abs(low.y*d0/dl-h/2-(summit-FAR_ISLAND.clouds.overlap*h))<5,`raised: foot ${(low.y*d0/dl-h/2).toFixed(0)}`);
+ // Every land cell inside its outline, seen from the break, is behind it.
+ for(let k=0;k<heights.length;k++){
+  if(heights[k]<=FAR_ISLAND.sea)continue;
+  const x=meta.x0+(k%51)*200,z=meta.z0+Math.floor(k/51)*200,along=x,scale=d/along;
+  if(Math.abs(z*scale-at.z)<=w*(d/d0)/2&&heights[k]*scale>=at.y-h*(d/d0)/2)assert.ok(along>=d+FAR_ISLAND.clouds.clear-1,`ground ${along.toFixed(0)} m off, the puff at ${d.toFixed(0)}`);
+ }
+ // Out over open sky, nothing to stand clear of: left where it was.
+ const high=new THREE.Vector3(25000,9000,0),left=cloudStandoff(meta,heights,presence,from,high,w,h);
+ assert.ok(left.distanceTo(high)<1e-6);
+});
+
+test("the island's trees stand only where the break can see them: on its plain and lower slopes, none behind a ridge",()=>{
+ // (The user, Oct 2026: "add low cost tropical vegetation" to Tahiti. Held a hair in front of their slope, a tree
+ // behind a ridge would show through it: none are planted there.)
+ // Land 20-26 km off: a coastal plain (20 m), a ridge (600 m) at 22 km, a valley (100 m) behind it, then hills.
+ const nx=61,nz=11,meta={x0:20000,z0:-500,step:100,nx,nz},heights=new Float32Array(nx*nz);
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=i*100;heights[j*nx+i]=x<1000?20:x<2000?20+580*(x-1000)/1000:x<2400?600:x<3000?100:100+(x-3000)*.15;}
+ const presence={lift:1,shift:[0,0] as [number,number]},from:[number,number]=[0,0];
+ const seen=farIslandSightline(meta,heights,presence,from),col=(x:number)=>seen[5*nx+Math.round(x/100)];
+ assert.equal(col(500),1,'the plain in front');assert.equal(col(2200),1,'the ridge');assert.equal(col(2700),0,'the valley behind it');
+ const {palms,trees}=farIslandPlants(meta,heights,presence,from),all=[...palms,...trees];
+ assert.ok(all.length>0);
+ for(const p of all){const i=Math.round((p.x-meta.x0)/100),j=Math.round((p.z-meta.z0)/100);assert.equal(seen[Math.min(nz-1,Math.max(0,j))*nx+Math.min(nx-1,Math.max(0,i))],1,`a tree at ${(p.x-meta.x0).toFixed(0)} m where the break can't see`);}
+ const plain=all.filter(p=>p.x-meta.x0<1000).length/10,slope=all.filter(p=>p.x-meta.x0>=1000&&p.x-meta.x0<2000).length/10;
+ assert.ok(plain>slope,'thickest on the plain, among the town');
+ assert.ok(all.every(p=>p.y<=FAR_ISLAND.plants.slopeTop*presence.lift),'none above the slopes (the canopy shader up there)');
+ assert.ok(palms.length>0&&trees.length>0,'palms and trees');
 });

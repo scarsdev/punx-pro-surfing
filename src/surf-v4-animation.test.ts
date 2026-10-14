@@ -341,3 +341,40 @@ test('a board-flip clip turns the board on its own channel (?motion=ksps kickfli
   assert.ok(a.boardSpin.angleTo(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.2)) < 1e-5, 'goofy flips the other way');
   assert.ok(pelvis.quaternion.angleTo(new THREE.Quaternion()) < 1e-6, 'the board track never reaches a bone');
 });
+
+// (user, Oct 2026: "some times when the user bottom turns the game doesnt recognise it as a bottom turn and the surfer
+// stands tall and stiff like a robot": in the move recordings ~1 in 40 hard turns low on the face showed Trim, most
+// of them begun while the last turn's exit clip played, or banked by a gentle push under the stick's threshold.)
+test('a bottom turn begun while the last turn\'s exit plays shows at once, whether by the stick or the board carving',()=>{
+ for(const hz of [60,120])for(const how of ['stick','board'] as const){
+  const c=createV4ClipController(),dt=1/hz;let age=0;
+  const step=(values:Partial<V4AnimationInput>)=>{age+=dt;return c.update({...base,dt,age,...values});};
+  // A loaded top carve on the heel rail, released: its follow-through plays.
+  for(let i=0;i<hz;i++)step({lean:.8,compression:.8,u:.233,yawRate:1.4,flow:{bank:.5,releasing:false,extension:0,push:0,recovery:'face'}});
+  const exit=step({lean:0,compression:.25,u:.22,yawRate:.5,flow:{bank:.1,releasing:true,extension:.7,push:0,recovery:'face'}});
+  assert.equal(exit.clipName,'TopCarveExit',`${hz} Hz: the top carve's follow-through`);
+  for(let i=0;i<Math.ceil(hz*.1);i++)step({lean:0,compression:.25,u:.2,yawRate:0,flow:{bank:0,releasing:false,extension:0,push:0,recovery:'face'}});
+  // Down at the bottom, into the bottom turn on the toe rail before that exit is over.
+  const turn=how==='stick'?{lean:-.8,yawRate:-1.2,flow:{bank:-.5,releasing:false,extension:0,push:0,recovery:'face' as const}}
+   :{lean:-.1,yawRate:-1.1,flow:{bank:-.4,releasing:false,extension:0,push:0,recovery:'face' as const}};
+  let frame=step({compression:.3,u:.17,...turn});
+  for(let i=0;i<Math.ceil(hz*.15);i++)frame=step({compression:.3,u:.17,...turn});
+  assert.equal(frame.clipName,'BottomTurn',`${hz} Hz ${how}: the bottom turn, not the rest of the exit`);
+  assert.ok((frame.layers.find(l=>l.name==='BottomTurn')?.weight??0)>.5,`${hz} Hz ${how}: crouched into it, not standing tall`);
+ }
+});
+test('a gentle push that banks the board into a turn low on the face, or a hard swing round there, is a bottom turn',()=>{
+ const run=(values:Partial<V4AnimationInput>,seconds=.4)=>{const c=createV4ClipController(),dt=1/60;let age=0,f=c.update({...base});for(let i=0;i<seconds*60;i++){age+=dt;f=c.update({...base,dt,age,...values});}return f;};
+ const banked=run({lean:-.1,compression:.3,u:.17,yawRate:-.9,flow:{bank:-.35,releasing:false,extension:0,push:0,recovery:'face'}});
+ assert.equal(banked.clipName,'BottomTurn','banked onto the toe rail and turning, under the stick\'s threshold');
+ assert.ok((banked.layers.find(l=>l.name==='BottomTurn')?.weight??0)>.5);
+ const swung=run({lean:0,compression:.3,u:.15,yawRate:-1.8,flow:{bank:.02,releasing:false,extension:0,push:0,recovery:'face'}});
+ assert.equal(swung.clipName,'BottomTurn','swinging round hard low on the face with hardly any bank');
+ assert.ok((swung.layers.find(l=>l.name==='BottomTurn')?.weight??0)>.6);
+ // Straight trim, a banked line held without turning, and a hard swing high on the face stay as they were.
+ assert.equal(run({lean:.05,compression:.25,u:.2,yawRate:.2,flow:{bank:.12,releasing:false,extension:0,push:0,recovery:'face'}}).clipName,'Trim');
+ assert.equal(run({lean:.05,compression:.25,u:.2,yawRate:.2,flow:{bank:.3,releasing:false,extension:0,push:0,recovery:'face'}}).clipName,'Trim','a banked line, not turning');
+ assert.equal(run({lean:0,compression:.25,u:.26,yawRate:-1.8,flow:{bank:.02,releasing:false,extension:0,push:0,recovery:'face'}}).clipName,'Trim','a swing high on the face is not read as a bottom turn');
+ // Inside the tube the barrel stance holds.
+ assert.notEqual(run({lean:0,compression:.3,u:.18,yawRate:-1.8,barrel:{inside:true,drag:0,tall:true},flow:{bank:.02,releasing:false,extension:0,push:0,recovery:'face'}} as Partial<V4AnimationInput>).clipName,'BottomTurn');
+});

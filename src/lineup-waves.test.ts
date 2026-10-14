@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {lineupFor} from './lineup-waves';
+import {lineupFor,lineupWaveDrawn} from './lineup-waves';
 import {BREAK_IDS} from './break-profile';
 
 test('every break draws the waves of the set ahead of the ridden one and the next behind it',()=>{
@@ -35,4 +35,10 @@ test('the set\'s waves ahead give the shoreline drone their crests: inshore of t
  }
  assert(seen>0,'some break has a wave ahead in view');
  assert.deepEqual(lineupCrestsAhead({...ridingDefaults,profile:createBreakProfile('lowers',1)},undefined,0),[],'no swell frame yet: nothing');
+});
+
+test('the beach cameras leave out the set\'s waves rolling in between them and the rider, and only those (the user, Oct 13)',()=>{
+ for(const n of [1,2,3])assert.equal(lineupWaveDrawn(n,false),false,`wave ${n} ahead, from the beach`);
+ for(const n of [-1,-2])assert.equal(lineupWaveDrawn(n,false),true,`wave ${-n} behind, out the back, still drawn`);
+ for(const n of [-1,1,3])assert.equal(lineupWaveDrawn(n,undefined),true,'every other view draws them all');
 });
