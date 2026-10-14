@@ -18,6 +18,6 @@ test('wave-height controller moves once per tap without held-direction repeat or
  pad.buttons[0].pressed=true;assert.equal(input.read(pad,2030).confirm,true);assert.equal(input.read(pad,2040).confirm,false);
 });
 test('the picker names the swell, not metres, smallest to biggest',()=>{
- assert.deepEqual(FREE_SURF_HEIGHTS.map(freeSurfHeightName),['Kinda flat','Few little ones',"It's picking up",'Swells here','Grab your big board']);
- assert.equal(freeSurfHeightName(9),"It's picking up",'anything else reads as the default size');
+ assert.deepEqual(FREE_SURF_HEIGHTS.map(freeSurfHeightName),["Menehune's",'Head High','Overhead','Double Over','Swells here']);
+ assert.equal(freeSurfHeightName(9),'Overhead','anything else reads as the default size');
 });
