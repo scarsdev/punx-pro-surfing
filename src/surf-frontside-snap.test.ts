@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
 import {setRidePace} from './ride-pace';
-import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,snapReleaseClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
+import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,REENTRY_PIVOT,FRONTSIDE_REENTRY,snapReleaseClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
+import {sampleTravellingWave} from './wave';
 import {faceContact} from './surf-contact';
 import {createSurfScoring} from './surf-scoring';
 
@@ -93,8 +94,9 @@ test('the fall follows the clip in shares of the face height, whatever the wave'
 test('with Square (not Triangle) the same lip hit is the frontside re-entry: straight back down the face, ready to link',()=>{
  const r=ride(flick,{triangle:false,square:true}),hs=r.headings.filter(h=>h.phase!=='landed');
  assert.ok(!Number.isNaN(r.start),'it starts');assert.equal(r.landed?.reason,'');
- const hit=hs.find(h=>h.age>=SNAP_RELEASE.snap)!;
- assert.ok(Math.abs(hit.u-r.peak)<.004&&Math.abs(hit.heading)<.12,'the same hit: up at the top of the face, along the crest');
+ // The hit: along the crest, up at the top of the face (or a touch above it, the tail going through the lip).
+ const hit=hs.find(h=>h.heading<=0)!;
+ assert.ok(hit.u>=r.peak-.004&&Math.abs(hit.heading)<.15,`the hit: up at the top of the face, along the crest (u ${hit.u.toFixed(3)}, peak ${r.peak.toFixed(3)})`);
  const raw=unwrap(r.headings);for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'the top-turn way only');
  const lowest=Math.min(...raw);
  assert.ok(lowest>=-Math.PI/2+SNAP_RELEASE.reo.exitLine-.02,`no tail release past straight down (${lowest.toFixed(2)})`);
@@ -122,4 +124,38 @@ test('hit from up in the lip already, it never climbs past the crest line',()=>{
  const r=ride(m=>m.tailFlair.mode==='release'?0:-1,{u:.283,heading:1.5});
  assert.ok(!Number.isNaN(r.start),'it starts');
  assert.ok(Math.max(...r.headings.map(h=>h.u))<=.284,`stays under the crest (${Math.max(...r.headings.map(h=>h.u)).toFixed(3)})`);
+});
+
+// (user, Oct 2026: "the move isnt pushing the tail into and through the top of the lip it does more of a one-two; nose
+// high-then-back down"; "if the tail (rear 25% of the board) breaches the top of the wave thats even better"; "staying
+// centred over the board ready to complete the move and go into the next bottom turn with momentum".)
+test('the frontside re-entry is one swing: the tail goes up through the top of the lip as the nose comes down, then he rolls down with speed',()=>{
+ const r=ride(flick,{triangle:false,square:true}),L=1.8,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine;
+ assert.equal(r.landed?.reason,'');
+ // One continuous swing: from the climb to the nose down, never stalling at the crest (the old hang).
+ const swing=r.headings.filter(h=>h.phase==='pivot'&&h.age<=FRONTSIDE_REENTRY.swing+dt);
+ const turned=swing.findIndex(h=>h.heading<=exit+.01);
+ assert.ok(turned>0,'comes round to the nose pointing down the face within the swing');
+ for(let i=2;i<turned;i++){const rate=(swing[i-1].heading-swing[i].heading)/dt;assert.ok(rate>1.2,`still turning at ${swing[i].age.toFixed(2)} s (${rate.toFixed(1)} rad/s)`);}
+ // The tail through the top: with the nose down the board's rear quarter stands clear above the top of the wave.
+ let best=-Infinity;
+ for(const h of r.headings.filter(h=>h.phase==='pivot'&&h.heading<=exit+.05)){
+  const time=t+r.start+h.age,c=faceContact(h.x,h.u,time,s);
+  const fwd=c.along.clone().multiplyScalar(Math.cos(h.heading)).addScaledVector(c.across,Math.sin(h.heading));
+  let top=-Infinity;for(let u=.12;u<=.5;u+=.004)top=Math.max(top,sampleTravellingWave(h.x,u,time,s)[1]);
+  best=Math.max(best,c.position.clone().addScaledVector(fwd,-L/4).y-top);
+ }
+ assert.ok(best>0,`the board's rear quarter breaks through the top of the wave (${best.toFixed(2)} m)`);
+ // Then he rolls back down from the crest, faster and faster, with no more rotation.
+ const drop=r.headings.filter(h=>h.phase==='slide');
+ for(let i=1;i<drop.length;i++)assert.ok(drop[i].u<=drop[i-1].u+1e-9,'rolling down the face');
+ assert.ok(r.landed!.speed>10,`into the next bottom turn with speed (${r.landed!.speed.toFixed(1)} m/s)`);
+ assert.ok(REENTRY_PIVOT>FRONTSIDE_REENTRY.swing,'hung a beat with the tail in the lip');
+});
+
+test('the backside re-entry and the snap to tail release keep their own timing (only the frontside re-entry changed)',()=>{
+ // (user, Oct 2026: "backside was already perfect".) Backside, Square: the snap and the hang as before, along the crest at the snap.
+ const back=ride(flick,{triangle:false,square:true,backside:true}),hit=back.headings.find(h=>h.age>=SNAP_RELEASE.snap)!;
+ assert.ok(Math.abs(hit.heading)<.12&&Math.abs(hit.u-back.peak)<.004,'backside: the same hit at the top of the face, along the crest, at the snap');
+ assert.ok(back.headings.some(h=>h.phase==='slide'&&h.age>=SNAP_RELEASE_PIVOT-dt),'backside: its pivot lasts the snap and the hang');
 });

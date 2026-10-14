@@ -46,6 +46,8 @@ export interface TailFlairState {
  /** Snap to tail release: the face heights (u) it falls to, hung, dropping and
   * riding out. Cutback: where the arc comes round, where the drive sinks to (the third unused). */
  pathU?:[number,number,number];
+ /** Frontside re-entry: the height (u) held on the crest while the tail swings up through the lip (reentryHoldU). */
+ holdU?:number;
  /** Floater: how far out (m) toward the beach from the crest line the board is on the way down, its height (m)
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */

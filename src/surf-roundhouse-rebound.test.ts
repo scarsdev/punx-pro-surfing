@@ -112,9 +112,10 @@ test('the rebound is the frontside move reflected along the line',()=>{
    assert.ok(Math.abs(back[i].along+front[i].along)<.01&&Math.abs(back[i].across-front[i].across)<.01,'along the line reversed');
    assert.ok(Math.abs(back[i].u-front[i].u)<1e-4,'the same height on the face');assert.ok(Math.abs(back[i].bank+front[i].bank)<1e-9,'on the other rail of the board');
   }
-  // The re-entry too, until its drop comes on round to the frontside rebound's exit.
+  // The re-entry too, up to the hit (along the crest): past it each swings on round to its own exit, the rebound's
+  // aimed down the line as the frontside one's is (the frontside re-entry's swing runs on down in its pivot, Oct 2026).
   const reBack=hit(true,'square',heading).path,reFront=hit(false,'square',Math.PI-heading).path;
-  for(const [i,p] of reBack.entries())if(p.phase==='pivot')assert.ok(Math.abs(wrap(p.heading-(Math.PI-reFront[i].heading)))<1e-9);
+  for(const [i,p] of reBack.entries())if(p.phase==='pivot'&&reFront[i]?.heading>=0)assert.ok(Math.abs(wrap(p.heading-(Math.PI-reFront[i].heading)))<1e-9);
  }
 });
 
