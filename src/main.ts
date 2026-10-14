@@ -978,7 +978,7 @@ airLens.enabled=new URLSearchParams(location.search).get('airDof')!=='0';
 const trickBlur=createTrickMotionBlur(renderer,camera,surferLab.focusSubjects),trickBlurStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 trickBlur.enabled=readTrickBlur(trickBlurStorage,new URLSearchParams(location.search));let trickBlurStrength=0;
 // The filmed views' lens (cine-lens.ts): on while one of them is driving the camera (updateSurfCamera), eased.
-const cineLens=createCineLens();let cineView=false,devCine:boolean|undefined;
+const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3();let cineView=false,devCine:boolean|undefined;
 const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(trickBlurStorage,enabled);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
 let inspectAirLens=false,inspectSuperLanding=false;
@@ -3614,6 +3614,8 @@ function frame(now:number){
   const riderLive=!!surfMotion&&surferLab.enabled&&!waveCloseout.active&&!surfMotion.reason&&!surferLab.wipeout.active&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic;
   // Blur the rider through flips, and a touch through other airs and lip moves; the lens pass and its depth sit inside it.
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
+  // The grain sits on the background only, from behind the rider (cine-lens.ts): his distance along this view.
+  cineLens.focus=Math.max(1,-cineFocusPoint.copy(previousRider).applyMatrix4(camera.matrixWorldInverse).z);
   clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
    (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt));
