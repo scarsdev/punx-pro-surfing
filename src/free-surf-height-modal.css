@@ -16,10 +16,10 @@
 .wave-height-picker{gap:clamp(8px,3vw,44px)}
 .wave-height-picker output{display:flex;align-items:center;justify-content:center;width:min(74vw,720px);font:400 clamp(22px,3.3vw,38px)/1.1 var(--sm-mark,sans-serif);min-height:2.2em}
 .wave-height-picker output b{font:inherit;letter-spacing:.06em;text-transform:uppercase;text-align:center;text-wrap:balance}
-/* The scale: five bars rising with the swell, the chosen one lit. */
-.wave-height-scale{display:flex;align-items:flex-end;gap:14px;margin-top:10px;height:24px}
-.wave-height-scale span{width:18px;height:calc(6px + var(--step) * 4.5px);background:var(--sm-cream-3,rgba(244,238,230,.56));opacity:.35;transition:opacity .2s,background .2s}
-.wave-height-scale span.selected{background:var(--sm-cream,#f4eee6);opacity:1}
+/* The wave itself (free-surf-swell-wave.ts): a cream line over a faint wash, the sea fading out at either side. */
+.wave-height-swell{display:block;width:min(340px,78vw);height:auto;margin-top:4px;overflow:visible;color:var(--sm-cream,#f4eee6);filter:drop-shadow(0 1px 6px rgba(3,14,30,.5))}
+.wave-height-line{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}
+.wave-height-spray{fill:currentColor}
 #wave-height-help{margin:14px 0 0;font:400 9px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-3,rgba(244,238,230,.56))}
 .wave-height-confirm,.wave-height-back{font:500 13px var(--sm-ui,system-ui);letter-spacing:.46em;color:inherit;background:none;border:0;padding:8px 0;cursor:pointer;text-shadow:inherit;opacity:.6;transition:opacity .3s}
 .wave-height-confirm{margin-top:22px}
