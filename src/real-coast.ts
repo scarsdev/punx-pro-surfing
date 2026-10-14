@@ -41,7 +41,9 @@ export interface RealCoastLook {
  /** With filmFrom, the beach camera's narrowest lens (degrees): the photos' long lens, never tighter. */
  filmLens?:number;
  /** With filmFrom, the beach camera's depth of field (air-lens.ts strength, 0-1): focused on the rider,
-  * the far shore soft as through a long lens. */
+  * the far shore soft as through a long lens. (Temae .6: a 600 mm f/4 on a rider ~150 m out blurs infinity ~27 px
+  * across at 1080p, ~.6 of the lens's widest; the user, Oct 14: "more blur like a long lens would bring 600mm
+  * telephoto canon", where .09 left Tahiti's houses and trees in detail.) */
  filmBlur?:number;
  /** With filmFrom, how high (m) over the sand the beach camera stands: raised a little, its sightline clears the
   * set's inside waves rolling between it and the rider (default 1.7, eye height on the sand). */
@@ -191,7 +193,7 @@ REAL_COASTS.beran={...reefIsland({features:'beran',sand:0xeee8d6,haze:1/9000,pal
 // filmer stands lower, 4 m, under the beachfront palms' crowns (higher, its long lens looks down on the rider and Papeete
 // leaves the top of the frame), far up the beach where the rider lines up in front of Papeete across the channel,
 // through a zoom down to 0.7 deg that pulls Tahiti in close behind the wave: user Oct 2026.)
-REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.09,filmEye:7,filmToward:true,filmer:{eye:4,lens:.7}};
+REAL_COASTS.temae={...reefIsland({features:'temae',sand:0xece4d0,haze:1/9000}),far:{name:'Tahiti',haze:1/45000,lift:1.75,nearer:9000,hazeTint:[.6,.7,.86]},alongReef:{gap:60,at:-520,end:-60},turquoise:.85,filmFrom:80,filmLens:5,filmBlur:.6,filmEye:7,filmToward:true,filmer:{eye:4,lens:.7}};
 // Tavarua sits ~1.5 km behind the break: its palms and the bures on the cay; Viti Levu's hills far behind.
 REAL_COASTS.cloudbreak={...reefIsland({features:'cloudbreak',sand:0xece2cc,haze:1/11000,palmBand:[1300,2400],jungleBand:[2400,6000]}),trees:{count:3000,palms:0,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26]}};
 // Desert Point (Lombok): dry grass and thorn scrub over rocky volcanic hills, a few lontar palms.
