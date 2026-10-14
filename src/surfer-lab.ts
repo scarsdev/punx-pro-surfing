@@ -61,7 +61,7 @@ import {createV4RailGrab} from './surf-v4-grab';
 import {createV4AirGrab} from './surf-v4-air-grab';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4Animation} from './surf-v4-animation';
-import {captureMotionRequested,loadCaptureClips,mergeCaptureClips,MOVE_CLIPS_URL} from './capture-motion';
+import {captureMotionRequested,loadCaptureClips,mergeCaptureClips,MOVE_CLIPS_URL,STAB_TRICK_CLIPS_URL} from './capture-motion';
 import {createV4DrivePose} from './surf-v4-drive-pose';
 import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
@@ -425,9 +425,12 @@ export function createSurferLab(nativeModelUrl?:string){
   const captured=captureMotion?loadCaptureClips().catch(error=>{console.warn('Captured surfer motion unavailable; using authored clips',error);return [];}):Promise.resolve([]);
   // Key-pose clips for moves the authored packs lack (the backside reo).
   const moves=loadCaptureClips(MOVE_CLIPS_URL).catch(error=>{console.warn('Move clips unavailable',error);return [];});
-  Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured,moves]).then(([packs,captureClips,moveClips])=>{
+  // (Trial branch: STAB's own trick clips, tools/stab-tricks, over the KSPS study's of the same names; ?tricks=ksps
+  // shows KSPS's instead, to compare.)
+  const stabTricks=captureMotion&&new URLSearchParams(location.search).get('tricks')!=='ksps'?loadCaptureClips(STAB_TRICK_CLIPS_URL).catch(error=>{console.warn('STAB trick clips unavailable',error);return [];}):Promise.resolve([]);
+  Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured,moves,stabTricks]).then(([packs,captureClips,moveClips,stabTrickClips])=>{
    const gltf=packs[0];gltf.animations=[...gltf.animations.filter(c=>c.name!=='Wipeout'&&c.name!=='PowerCarve'),...packs[1].animations,...packs[2].animations,...packs[3].animations];
-   const withMoves=mergeCaptureClips(gltf.animations,moveClips),merged=mergeCaptureClips(withMoves.clips,captureClips);capturedClips=new Set([...withMoves.names,...merged.names]);
+   const withMoves=mergeCaptureClips(gltf.animations,moveClips),withCaptured=mergeCaptureClips(withMoves.clips,captureClips),merged=mergeCaptureClips(withCaptured.clips,stabTrickClips);capturedClips=new Set([...withMoves.names,...withCaptured.names,...merged.names]);
    if(!disposed){v4Clips=merged.clips;initializeV4();}
    // The game retains its remodeled body, board and materials. Only clips transfer.
    const textures=new Set<T.Texture>(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),skeletons=new Set<T.Skeleton>();

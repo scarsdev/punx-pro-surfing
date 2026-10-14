@@ -1,0 +1,66 @@
+[
+  {
+    "name": "AirTrick_heelflip",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 25.6,
+    "worstStep": "foot_l @41"
+  },
+  {
+    "name": "AirTrick_indian",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 22.7,
+    "worstStep": "foot_l @57"
+  },
+  {
+    "name": "AirTrick_lien",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 35.8,
+    "worstStep": "upperarm_l @4"
+  },
+  {
+    "name": "AirTrick_monkeyman",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 36.7,
+    "worstStep": "foot_r @3"
+  },
+  {
+    "name": "AirTrick_nacnac",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 39.3,
+    "worstStep": "upperarm_l @5"
+  },
+  {
+    "name": "AirTrick_nuclear",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 31.3,
+    "worstStep": "upperarm_r @5"
+  },
+  {
+    "name": "AirTrick_roastbeef",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 29.5,
+    "worstStep": "thigh_l @51"
+  },
+  {
+    "name": "AirTrick_tweaker",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 21.3,
+    "worstStep": "thigh_r @7"
+  }
+]

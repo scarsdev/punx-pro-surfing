@@ -18,6 +18,9 @@ export const KSPS_CLIPS_URL='/ksps-local/surfer-ksps/clips.json';
  * always loaded: BacksideReo/BacksideReoSlide (backside_reo.py) and
  * FrontsideSnapRelease/FrontsideSnapReleaseSlide (frontside_snap_release.py). */
 export const MOVE_CLIPS_URL='/assets/surfer-moves/clips.json';
+/** Trial branch (stab-tricks): STAB's own animations for KSPS's tricks, authored from key poses (tools/stab-tricks), kept
+ * apart from the game's files; loaded over the KSPS study's clips of the same names. */
+export const STAB_TRICK_CLIPS_URL='/stab-tricks/clips.json';
 export function captureMotionRequested(search:string=typeof location!=='undefined'?location.search:''){
  const m=new URLSearchParams(search).get('motion');return m==='capture'||m==='kimodo'||m==='keypose'||m==='ksps';
 }
