@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {ridingDefaults,sampleTravellingWave} from './wave';
-import {RIDE_PACE,setRidePace,type RidePace} from './ride-pace';
+import {RIDE_PACE,RIDE_SPEEDS,rideCruise,setRidePace,setRideSpeed,type RidePace} from './ride-pace';
+import {powerCarveSpeedCeiling} from './surf-dynamics';
 
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4;
 function cruise(pace:RidePace){setRidePace(pace);
@@ -44,4 +45,18 @@ test('projection: release the rail climbing out of a bottom turn and the board f
  let maxH=-9;for(let i=0;i<240&&!m.reason;i++){stepDynamicRide(m,1,1/120,t+m.age,s);maxH=Math.max(maxH,m.heading);}
  assert(maxH>2.5,`held rail turned to ${maxH.toFixed(2)} rad`);
  setRidePace('classic');
+});
+
+test('RIDER SPEED slows his cruise on the wave, never the power line that launches the big airs',()=>{
+ // (The player, Oct 14: "it feels a tad too fast". Scaling the top speed too cost airtime, as slowing the pace did.)
+ try{
+  const full=cruise('tight');
+  setRideSpeed(.9);assert.equal(rideCruise(),RIDE_PACE.cruise*.9);
+  const slower=cruise('tight');
+  assert.ok(slower<full-.8,`cruises slower: ${slower.toFixed(1)} against ${full.toFixed(1)} m/s`);
+  assert.equal(powerCarveSpeedCeiling(8,1),RIDE_PACE.topMax>8*2.4?8*2.4:RIDE_PACE.topMax,'a loaded power line still reaches the pace top speed');
+  assert.equal(powerCarveSpeedCeiling(8,0),RIDE_PACE.cruise*.9);
+  setRideSpeed(5);assert.equal(RIDE_PACE.speedScale,1.1,'kept in range');setRideSpeed(Number.NaN);assert.equal(RIDE_PACE.speedScale,1);
+  assert.deepEqual([...RIDE_SPEEDS],[1,.95,.9,.85]);
+ }finally{setRideSpeed(1);setRidePace('classic');}
 });

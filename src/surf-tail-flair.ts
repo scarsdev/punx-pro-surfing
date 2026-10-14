@@ -3,7 +3,7 @@ import {sampleTravellingWave,type WaveSettings} from './wave';
 import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
 import type {DynamicRide} from './surf-dynamics';
-import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
+import {REO,reoLipU,reoVerticality,stepBacksideReo} from './surf-backside-reo';
 import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
 import {startFloater,stepFloater} from './surf-floater';
@@ -241,6 +241,15 @@ export function startFrontsideSnapRelease(m:DynamicRide,release=true){
 export function startFloaterMove(m:DynamicRide){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
  return startFloater(m,createTailFlair());
+}
+/** R1 + Circle is the tail flair chord only this close (u) under the lip, and above it. */
+export const FLAIR_CHORD_BELOW_LIP=.015;
+/** Does R1 held with Circle read as the tail flair's chord here? Only at the lip (the player, Oct 14): anywhere else
+ * R1 is the hand drag and Circle still the cutback. Not airborne, and not in a cutback (one laid over from just under
+ * the lip with a hand dragging keeps its hold). */
+export function flairChordAt(m:DynamicRide,time:number,s:WaveSettings){
+ const f=m.tailFlair,inCutback=f.mode==='cutback'&&f.phase!=='idle'&&f.phase!=='landed'&&f.phase!=='failed';
+ return m.aerial.phase==='grounded'&&!inCutback&&m.u>=reoLipU(m.x,time,s,m.u)-FLAIR_CHORD_BELOW_LIP;
 }
 export function startCutbackMove(m:DynamicRide,time:number,s:WaveSettings){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;

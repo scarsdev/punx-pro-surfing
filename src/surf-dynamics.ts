@@ -1,4 +1,4 @@
-import {RIDE_PACE} from './ride-pace';
+import {RIDE_PACE,rideCruise} from './ride-pace';
 import {getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
@@ -75,14 +75,16 @@ export function railRedirect(along:number,across:number,yaw:number,capacity:numb
 /** Cruising pace comes from RIDE_PACE (ride-pace.ts): classic 16 m/s, or the
  * tight ~11 m/s experiment that keeps turns compact and near the pocket. */
 export function powerCarveSpeedCeiling(peelSpeed:number,carry:number){
- const base=RIDE_PACE.cruise,top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4*RIDE_PACE.topScale,base,RIDE_PACE.topMax);
+ // (The rider speed scales the cruise only: a loaded power line still reaches the pace's top speed, the rocket for
+ // big airs, which slowing everything lost: ride-pace.ts.)
+ const base=rideCruise(),top=clamp((Number.isFinite(peelSpeed)?peelSpeed:0)*2.4*RIDE_PACE.topScale,RIDE_PACE.cruise,RIDE_PACE.topMax);
  return base+(top-base)*clamp(Number.isFinite(carry)?carry:0,0,1);
 }
 /** Arcade approximation of work supplied by the moving wave to a planing
  * board. Not a fluid solver or conserved passive-ramp model. No drive at rest,
  * backwards or during a broadside slide; no target-speed reset. The lower
  * apron retains arcade planing drive so a projected bottom turn can carry. */
-export function waveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,speedCeiling=RIDE_PACE.cruise){
+export function waveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,speedCeiling=rideCruise()){
  const planing=clamp((vForward-2)/4,0,1);
  const contact=clamp((u-.025)/.075,0,1)*clamp((.32-u)/.035,0,1);
  const alignment=vForward*vForward/Math.max(1,vForward*vForward+vSide*vSide*4);
