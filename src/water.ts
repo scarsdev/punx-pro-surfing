@@ -15,6 +15,7 @@ import {sceneColor} from './screen-refraction';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
+// (At a break the sun stands where it really is instead: sun-position.ts.)
 // effect tints the unlit wake/spray/curl shaders (effect-light.ts).
 const noDisc={disc:[0,0,0,0],discColor:[0,0,0],night:0,followWave:false};
 export const lightingPresets={
@@ -48,8 +49,12 @@ export function createLightingUniforms(){return {
  /** 1 with the realistic coast: photographic sea colour and whitewater (water.ts). */
  realSea:{value:0},
 };}
-export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1){
- const p=lightingPresets[name];uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;uniforms.skySun.value.normalize();
+/** `sun`: where the sun (or moon) really stands at the break (sun-position.ts, world x, y, z); without one (the lab, the
+ * pool), the preset's own, a low sun or moon out to sea behind the wave. */
+export function setSkyLighting(uniforms:ReturnType<typeof createLightingUniforms>,name:LightingPreset,handedness=1,sun?:readonly number[]){
+ const p=lightingPresets[name];
+ if(sun)uniforms.skySun.value.fromArray(sun);else{uniforms.skySun.value.fromArray(p.sun);if(p.followWave)uniforms.skySun.value.x*=handedness;}
+ uniforms.skySun.value.normalize();
  uniforms.skyDisc.value.fromArray(p.disc);uniforms.skyDiscColor.value.fromArray(p.discColor);
  uniforms.foamTint.value.setHex(p.key);
  uniforms.skyTop.value.fromArray(p.top);uniforms.skyHorizon.value.fromArray(p.horizon);uniforms.skyCloud.value.fromArray(p.cloud);uniforms.skyWarmth.value=p.warmth;uniforms.sunPath.value.fromArray(sunPathOf(name));uniforms.seabedLift.value.fromArray(seabedLiftOf(name));

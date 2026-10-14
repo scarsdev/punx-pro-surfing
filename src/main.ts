@@ -182,6 +182,7 @@ import {createArcadeCrest} from './arcade-crest';
 import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
+import {breakSkySun} from './sun-position';
 import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
@@ -420,6 +421,8 @@ for(const [key,name,min,max,step,unit] of controlsSpec){
 const scene=new THREE.Scene();
 const wavePoolStage=isWavePool?createWavePoolStage(scene):undefined,poolRider=new THREE.Vector3();
 let handedness=-1;
+/** The sky's first lighting is done (applyLighting needs the renderer, water and weather set up). */
+let skyReady=false;
 /** A break's direction: its configured one, or at A-frame breaks the shoulder
  * the player last chose there (remembered across visits). */
 function breakHand(id:BreakId):1|-1{
@@ -514,6 +517,7 @@ function changeBreak(id:BreakId|'lab',seed=settings.profile?.seed??1,start=0,len
  const next=id==='lab'?handedness:breakHand(id);
  if(next!==handedness){handednessControl.querySelector('select')!.value=String(next);handednessControl.querySelector('select')!.dispatchEvent(new Event('change'));}
  syncBreakControls();syncShapeControls();saveBreakUrl();previewSurfer(true);syncEntryZoneFrame();
+ if(skyReady)applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset); // the sun where it stands at this break
 }
 breakSelect.addEventListener('change',()=>changeBreak(breakSelect.value as BreakId|'lab'));
 handednessControl.querySelector('select')!.addEventListener('change',()=>{
@@ -898,7 +902,10 @@ const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
 const finishHud=createRideFinishHud(()=>{if(careerSession&&heat.finished){sessionDesk?.open(true);return;}if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
- setSkyLighting(lighting,name,handedness);const p=lightingPresets[name],conditions=weatherConditions;
+ // At a break the sun (or moon) stands where it really is for the time of day (sun-position.ts): Snapper's sun sets
+ // in the west over Kirra, not out over the Pacific. An A-frame's other shoulder keeps the native coast, so its sky.
+ const breakId=settings.profile?.id,sunHand=breakId&&isAFrameBreak(breakId)?BREAK_CONFIG[breakId].hand:handedness;
+ setSkyLighting(lighting,name,handedness,breakId?breakSkySun(breakId,sunHand,name):undefined);const p=lightingPresets[name],conditions=weatherConditions;
  document.documentElement.dataset.timeOfDay=name; // HUD glows retint for sunset and night
  clearwaterGlare.setGrade(lightingGradeOf(name)); // golden hour's warm white balance
  setEffectLight(p.effect,conditions.dark); // wake, spray and whitewater follow the light
@@ -939,7 +946,7 @@ const savedLighting=(()=>{try{return localStorage.getItem(LIGHTING_STORAGE);}cat
 const routeLighting=routeQuery.get('lighting')??savedLighting;
 if(routeLighting&&routeLighting in lightingPresets)(document.getElementById('lighting') as HTMLSelectElement).value=routeLighting;
 function setTimeOfDay(next:LightingPreset){(document.getElementById('lighting') as HTMLSelectElement).value=next;applyLighting(next);try{localStorage.setItem(LIGHTING_STORAGE,next);}catch{}}
-applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset);
+applyLighting((document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset);skyReady=true;
 function setWeather(next:WeatherSelection){
  weatherSelection=sanitizeWeather(next);weatherConditions=resolveWeather(weatherSelection);windPreset=weatherConditions.wind;
  windControl.querySelector('select')!.value=windPreset;
