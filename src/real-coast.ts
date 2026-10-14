@@ -773,7 +773,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     if(biggest){biggest.computeBoundingSphere();farFilmPoint=biggest.boundingSphere!.center.clone().applyMatrix4(biggest.matrix).applyMatrix4(towns.matrix);}
    }
    if(!farFilmPoint){geometry.computeBoundingSphere();farFilmPoint=geometry.boundingSphere!.center.clone();}
-   const clouds=farIslandClouds(island.meta,island.heights,presence);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
+   const clouds=farIslandClouds(island.meta,island.heights,presence,5,[data.meta.xPeak,0]);root.add(clouds);farCloudMaterial=clouds.userData.material as THREE.SpriteMaterial|undefined;tintFarClouds();
    const disposeClouds=clouds.userData.dispose as (()=>void)|undefined;if(disposeClouds)textures.push({dispose:disposeClouds} as unknown as THREE.Texture);
    onChange();
   }).catch(error=>console.warn(`${id}: distant ${far.name} unavailable`,error));}

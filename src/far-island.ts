@@ -14,8 +14,13 @@ export const FAR_ISLAND={
  town:55,townShare:.38,
  forest:new THREE.Color(0x2b4630),valley:new THREE.Color(0x203826),ridge:new THREE.Color(0x4d5d4c),plain:new THREE.Color(0x56704b),roofs:new THREE.Color(0xe4e0d4),
  /** The cloud cap over its high ground (every one of the user's photos has it): puffs over cells above
-  * `above` m, how many, their width range (m) and how far above the ground (m). */
- clouds:{above:900,count:16,width:[2200,4800] as const,lift:[350,900] as const,opacity:.82},
+  * `above` m, how many, their width range (m) and how far above the ground (m). Each stands `clear` m in front of
+  * all the land behind it as seen from the break (cloudStandoff): flat billboards kilometres wide stood in the
+  * mountains, which cut them into jagged, flickering white patches (the user, Oct 2026). (Well clear: 25 km out,
+  * with the cameras' 0.1 m near plane, the depth buffer tells apart only ~250-300 m.) Raised so they sit on the
+  * high ground under them, overlapping it by `overlap` of their height (a cap on the summits, not a band across
+  * the slopes, which the land hid before). */
+ clouds:{above:900,count:16,width:[2200,4800] as const,lift:[350,900] as const,opacity:.82,clear:1500,overlap:.45},
  /** The towns' buildings (the user's long-lens photos of Papeete from Temae): blocks per fully built
   * cell, at most `max`; footprints and storeys (m) for houses and for the waterfront blocks (the most built
   * cells below `tall.below` m, `tall.share` of them), all `scale`d; their walls (white: they read as pale
@@ -83,8 +88,33 @@ function puffTexture(){
  }
  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
-/** The cloud cap: puffs over the island's high ground, spread so they don't stack. */
-export function farIslandClouds(meta:FarIslandGrid,heights:Float32Array,presence:FarIslandPresence={lift:1,shift:[0,0]},seed=5){
+/** Where a cloud puff centred at `p` (w m across, h tall, facing the viewer at `from`, on the sea at height 0) must
+ * stand so its whole face is in front of the land it covers: `p` brought toward the viewer until every cell of
+ * ground within its outline (seen from there) is at least FAR_ISLAND.clouds.clear m behind it. The viewer is a
+ * kilometre or two from the break at most and the island tens of kilometres off, so it holds for every camera. */
+export function cloudStandoff(meta:FarIslandGrid,heights:Float32Array,presence:FarIslandPresence,from:[number,number],p:THREE.Vector3,w:number,h:number){
+ const v=new THREE.Vector3(p.x-from[0],0,p.z-from[1]),d0=v.length();if(d0<1)return p.clone();v.divideScalar(d0);
+ // Across the line of sight, level: the puff's half width; up it, its half height. The land seen within its
+ // width, in its plane (scaled by depth, from the viewer at sea level).
+ const side=new THREE.Vector3(-v.z,0,v.x),centre=(p.x-from[0])*side.x+(p.z-from[1])*side.z,land:[number,number][]=[];
+ for(let k=0;k<heights.length;k++){
+  if(heights[k]<=FAR_ISLAND.sea)continue;
+  const x=meta.x0+presence.shift[0]+(k%meta.nx)*meta.step-from[0],z=meta.z0+presence.shift[1]+Math.floor(k/meta.nx)*meta.step-from[1];
+  const along=x*v.x+z*v.z;if(along<=0)continue;
+  const scale=d0/along;if(Math.abs((x*side.x+z*side.z)*scale-centre)<=w/2+meta.step)land.push([along,heights[k]*presence.lift*scale]);
+ }
+ // On the high ground under it: its foot overlapping the summits by `overlap` of its height, never lower than placed.
+ let top=-Infinity;for(const [,y] of land)top=Math.max(top,y);
+ const y=Math.max(p.y,top+h*(.5-FAR_ISLAND.clouds.overlap));
+ // In front of all the land its face covers.
+ let nearest=Infinity;for(const [along,ly] of land)if(ly>=y-h/2-meta.step)nearest=Math.min(nearest,along);
+ const k=Math.min(d0,nearest-FAR_ISLAND.clouds.clear)/d0;
+ // (Brought nearer along the sight line, it keeps its place on the screen: x, z and height all scale.)
+ return new THREE.Vector3(from[0]+(p.x-from[0])*k,y*k,from[1]+(p.z-from[1])*k);
+}
+/** The cloud cap: puffs over the island's high ground, spread so they don't stack, each in front of the land
+ * behind it as seen from the break at `from` (cloudStandoff). */
+export function farIslandClouds(meta:FarIslandGrid,heights:Float32Array,presence:FarIslandPresence={lift:1,shift:[0,0]},seed=5,from?:[number,number]){
  const C=FAR_ISLAND.clouds,group=new THREE.Group();group.name='Cloud cap over the distant island';
  if(typeof document==='undefined')return group;
  const highs:number[]=[];for(let k=0;k<heights.length;k++)if(heights[k]>C.above)highs.push(k);
@@ -97,8 +127,10 @@ export function farIslandClouds(meta:FarIslandGrid,heights:Float32Array,presence
   const k=highs[Math.floor(rng()*highs.length)],i=k%meta.nx,j=Math.floor(k/meta.nx);
   const p=new THREE.Vector3(meta.x0+presence.shift[0]+i*meta.step,heights[k]*presence.lift+C.lift[0]+rng()*(C.lift[1]-C.lift[0]),meta.z0+presence.shift[1]+j*meta.step);
   if(placed.some(o=>o.distanceTo(p)<C.width[0]*.7))continue;placed.push(p);
-  const w=C.width[0]+rng()*(C.width[1]-C.width[0]),sprite=new THREE.Sprite(material);
-  sprite.position.copy(p);sprite.scale.set(w,w*(.38+.14*rng()),1);group.add(sprite);
+  const w=C.width[0]+rng()*(C.width[1]-C.width[0]),h=w*(.38+.14*rng()),sprite=new THREE.Sprite(material);
+  // (Brought nearer, it shrinks by the same share, so it covers what it would have.)
+  const at=from?cloudStandoff(meta,heights,presence,from,p,w,h):p,shrink=from?Math.hypot(at.x-from[0],at.z-from[1])/Math.max(1,Math.hypot(p.x-from[0],p.z-from[1])):1;
+  sprite.position.copy(at);sprite.scale.set(w*shrink,h*shrink,1);group.add(sprite);
  }
  return group;
 }
