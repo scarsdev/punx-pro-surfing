@@ -199,6 +199,6 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
    if(noCrest>0.){
     float noBack=pow(max(dot(toEye,-normalize(skySun+worldNormal*.4)),0.),2.);
     vec3 noSun=skyCloud*weatherSun*smoothstep(0.,.12,skySun.y);
-    opticalWater+=vec3(.0159963,.1356333,.0908417)*noCrest*(.12+.6*noBack)*(mix(skyHorizon,skyTop,.5)*.4+noSun*1.6);
+    opticalWater+=vec3(.0159963,.1356333,.0908417)*noCrest*(.12+.6*noBack)*(skyAmbient(.5)*.4+noSun*1.6);
    }`);
 }

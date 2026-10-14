@@ -263,7 +263,7 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 sunT=refract(-skySun,vec3(0.,1.,0.),1./1.3335);
  float sunCos=max(.12,-sunT.y),Ts=1.-cwFresnel(max(.0,skySun.y));
  vec3 sunPower=skyCloud*6.*weatherSun*smoothstep(.0,.12,skySun.y);
- vec3 skyIrr=mix(skyHorizon,skyTop,.35)*2.5;
+ vec3 skyIrr=skyAmbient(.35)*2.5;
  // Absorption and scattering are separate: clear reef shallows transmit the
  // bottom, deep water builds its own colour over the actual refracted path.
  vec3 absorption=mix(vec3(.30,.070,.050),vec3(.40,.074,.088),step(1.5,reefBottom.x));

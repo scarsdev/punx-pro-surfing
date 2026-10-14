@@ -118,7 +118,7 @@ import {createHeatVersusGate} from './heat-versus-state';
 import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,lightingGradeOf,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
+import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,lightingGradeOf,foamOf,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
 import {createScreenRefraction,WATER_RENDER_ORDER} from './screen-refraction';
 import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, type ReefDrawSample, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
@@ -925,10 +925,11 @@ function applyLighting(name:LightingPreset){
  if(p.disc[0]>0&&!p.night)weatherFog.color.lerp(new THREE.Color().fromArray(p.horizon),.75); // sunset haze
  weatherFog.density=conditions.haze;
  breakEnvironment.setHaze(weatherFog.color);wavePoolStage?.setHaze(weatherFog.color);
- foamMaterial.color.setHex(p.key).multiply(breakLight.value);
- impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(p.key);
- crestSpray.mesh.material.uniforms.tint.value.setHex(p.key);
- barrelSpit.mesh.material.uniforms.tint.value.setHex(p.key);
+ const foamHex=foamOf(name); // (sunset's whitewater peach, not its orange key)
+ foamMaterial.color.setHex(foamHex).multiply(breakLight.value);
+ impactWhitewater.mesh.material.uniforms.foamTint.value.setHex(foamHex);
+ crestSpray.mesh.material.uniforms.tint.value.setHex(foamHex);
+ barrelSpit.mesh.material.uniforms.tint.value.setHex(foamHex);
  // Bake the sky only, never the wave itself. Release the previous target.
  weatherClouds.update(renderer,true);
  const skyScene=new THREE.Scene();const bakeSky=sky.clone();bakeSky.position.set(0,0,0);skyScene.add(bakeSky);

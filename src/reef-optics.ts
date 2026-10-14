@@ -123,7 +123,7 @@ export const reefOpticsFragment=`
     reefWater*=skyDisc.x>0.&&skyDisc.z>.5?.14:1.;
     // Broaden reflected cloud detail over visible shallows. Sharp procedural
     // cloud contours otherwise read as oily rings painted onto the bottom.
-    vec3 shallowReflection=mix(reflected,mix(skyHorizon,skyTop,.48),.58);
+    vec3 shallowReflection=mix(reflected,skyAmbient(.48),.58);
     if(coralBottom)shallowReflection*=vec3(.48,.65,.92);
     reefWater=mix(reefWater,shallowReflection,fresnel*.88);
     float clarity=bedMask*(1.-smoothstep(23.,36.,waterDepth));

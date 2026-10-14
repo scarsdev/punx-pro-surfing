@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
-import {createLightingUniforms,createSky,setSkyLighting,lightingGradeOf,lightingPresets,type LightingPreset} from './water';
+import {createLightingUniforms,createSky,setSkyLighting,lightingGradeOf,lightingPresets,foamOf,type LightingPreset} from './water';
+import {readFileSync} from 'node:fs';
 
 test('all lighting presets share live sky uniforms and normalized sun directions',()=>{
  const uniforms=createLightingUniforms(),sky=createSky(uniforms);
@@ -47,4 +48,21 @@ test('golden hour: a low golden sun out to sea, well above the sunset\'s, bright
  assert.ok(golden.intensity>sunset.intensity&&golden.exposure>sunset.exposure,'more light than sunset');
  const [r,g,b]=lightingGradeOf('golden');assert.ok(r>1&&b<1&&g>=b,'warm white balance');
  for(const name of ['morning','midday','afternoon','moonlight'] as const)assert.deepEqual(lightingGradeOf(name),[1,1,1]);
+});
+
+// (user, Oct 2026: "Can we improve the sunset lighting more than where its at now?")
+test('sunset: blue overhead, a pink dusk band and pink away from the sun, peach whitewater; the sea no longer lit dark maroon',()=>{
+ const u=createLightingUniforms(),sky=createSky(u);setSkyLighting(u,'afternoon');
+ const top=u.skyTop.value,dusk=u.skyDusk.value,horizon=u.skyHorizon.value;
+ assert.ok(top.z>top.x*2,'a blue sky overhead');assert.equal(dusk.w,1,'with a dusk');
+ assert.ok(dusk.x>dusk.y&&dusk.z>dusk.y,'the dusk pink-mauve');assert.ok(horizon.x>horizon.y&&horizon.y>horizon.z,'the glow toward the sun gold-orange');
+ assert.equal(sky.material.uniforms.skyDusk,u.skyDusk,'the sky shares it');
+ // The sea's sky light (the gradient's middle): mauve, not the old maroon (horizon+top)/2 ~ (.5,.075,.02).
+ const mid=new THREE.Vector3(dusk.x,dusk.y,dusk.z);assert.ok(mid.z>.3&&mid.y>.2,`a mauve sky light on the water (${mid.toArray().map(n=>n.toFixed(2))})`);
+ const foam=new THREE.Color(foamOf('afternoon')),key=new THREE.Color(lightingPresets.afternoon.key);
+ assert.ok(foam.g>key.g&&foam.b>key.b,'the whitewater peach, softer than the orange key');
+ for(const name of ['morning','midday','golden','moonlight'] as const){setSkyLighting(u,name);assert.equal(u.skyDusk.value.w,0,`${name}: the plain sky`);assert.equal(foamOf(name),lightingPresets[name].key);}
+ // The sand stirred into the water (Snapper, Skeleton Bay, Waimea) takes the time of day's light.
+ const src=readFileSync('src/water.ts','utf8');
+ for(const name of ['sedimentLight','sandLit','shoreLit'])assert.match(src,new RegExp(`vec3 ${name}=[^;]*waterLight;`),name);
 });
