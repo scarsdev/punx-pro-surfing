@@ -36,7 +36,8 @@ export function createFreeSurfHeightModal(){
  });
  return {
   get active(){return root.open;},
-  start(locationName:string,onConfirm:(height:number)=>void){if(root.open)return;height=DEFAULT_FREE_SURF_HEIGHT;done=onConfirm;
+  /** Open for the location, on `from` (back from the board select) or the default swell. */
+  start(locationName:string,onConfirm:(height:number)=>void,from=DEFAULT_FREE_SURF_HEIGHT){if(root.open)return;height=from;done=onConfirm;
    // It moves unless the player paused the menus' motion (home's PAUSE BACKGROUND), as the menu loops do.
    root.dataset.waveMotion=menuMotionEnabled()?'on':'off';previousFocus=document.activeElement as HTMLElement|null;root.querySelector('.wave-height-location')!.textContent=locationName;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callSize();},
   update(gamepad:Gamepad|undefined,now:number){if(!root.open)return;const intent=pad.read(gamepad,now);if(intent.dx)step(intent.dx);if(intent.back)close();else if(intent.confirm)commit();},

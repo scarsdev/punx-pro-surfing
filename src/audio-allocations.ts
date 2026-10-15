@@ -9,6 +9,7 @@ import {projectAudio,connectProjectEditor,projectRequest,uploadProjectMedia} fro
 import {BUILTIN_CLIPS} from './audio-library';
 import {createTrackOrder} from './audio-order';
 import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
+import {FREE_SURF_BOARDS,freeSurfBoardEvent,freeSurfBoardName} from './free-surf-board';
 import {SURFER_IDS} from './surf-roster';
 import {BOARD_IDS,QUIVER,isBoardId,type BoardId} from './surf-quiver';
 export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
@@ -72,6 +73,8 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',variations:TRICK_VARIATIONS,note:'When the completed move is banked.'+VARIED})),
  // Free Surf's wave height picker: a call for each size (free-surf-height-modal.ts).
  ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${freeSurfHeightName(h)}`,category:'Menus & buttons',note:`Calls "${freeSurfHeightName(h)}" (${h} m) as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${freeSurfHeightName(h)}!"). Silent until assigned.`})),
+ // Free Surf's board select (free-surf-board-modal.ts): a call for each board.
+ ...FREE_SURF_BOARDS.map(id=>({id:freeSurfBoardEvent(id),name:`Board · ${freeSurfBoardName(id,5).replace(`6'8"`,`6'8"-7'2"`)}`,category:'Menus & buttons',note:`Calls the board (${freeSurfBoardName(id,5).split(' ')[0].toLowerCase()}) as the Free Surf board picker lands on it: when it opens on it (the board made for the swell chosen), and as you move onto it. Silent until assigned.`})),
  // (The first locations' name callouts are their map announcements, above.)
  ...BUILTIN_CLIPS.filter(c=>!Object.values(specialDefaults).includes(c.id)&&!Object.values(MAP_ARRIVAL_AUDIO).includes(c.id)).map(c=>({id:'sound:'+c.id,name:soundNames[c.id.split('/').pop()!.replace(/\.[^.]+$/,'')]??c.name,defaultClip:c.id,category:c.id.includes('/music/')||c.id.includes('theme')?'Music':c.id.includes('/locations/')||c.id.includes('/map/')?'Map & travel':c.id.includes('/results/')?'Judges & results':c.id.includes('/extra/')?'Arcade extras':'Ride & effects',note:c.id==='/audio/aerial-wind.mp3'?'Atmospheric background SFX for every air, including Super Air. Fades in at takeoff, loops while airborne, then fades out over 0.45 seconds on landing. Separate from music ducking and trick voices. Assign a seamless wind or pressure loop here.':c.id.includes('506-')?'Reserved for the future continue screen.':c.id.includes('507-')||c.id.includes('qsound')?'Game-over controller cue; requires a game-over screen caller.':'Replaces this sound wherever the existing game plays it. Variants have separate slots.'})).map(e=>WIPEOUT_CLIPS.some(c=>e.id==='sound:'+c)?{...e,variations:TRICK_VARIATIONS,note:'Plays as the surfer wipes out, with the impact, splash and music together.'+VARIED}:e),
 ];

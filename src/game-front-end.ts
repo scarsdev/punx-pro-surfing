@@ -6,6 +6,8 @@ import {loadWorldPolygons} from './tour-globe-data';
 import {createPlayerSelect} from './player-select';
 import {createSelectPadInput} from './player-select-input';
 import {createFreeSurfHeightModal} from './free-surf-height-modal';
+import {createFreeSurfBoardModal} from './free-surf-board-modal';
+import type {BoardId} from './surf-quiver';
 import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
 import {readCareer,writeCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,type CareerStorage} from './tour-career';
@@ -75,6 +77,8 @@ const selection=createPlayerSelect(()=>true,freeSurfConfirmCue,()=>freeSurfConfi
 media.id='front-menu-music';media.hidden=true;media.dataset.audioRole='main-menu-or-free-surf-theme';media.dataset.audioSource=ARCADE_AUDIO.mainMenuTheme;document.body.append(media);music.setVolume(.26);
 let musicOn=(()=>{try{return localStorage.getItem('breakwater-versus-muted')!=='true';}catch{return true;}})(),frame=0,menuConfirmActive=false,menuConfirmStarts=0,freeSurfConfirmActive=false,freeSurfConfirmStarts=0,homeBackdrop:HomeAnimatedBackdropHandle|undefined;
 const waveHeightModal=createFreeSurfHeightModal();
+// After the swell, the board (free-surf-board-modal.ts): the stage then loads with both.
+const boardModal=createFreeSurfBoardModal();
 let renderedScreen:string|undefined;
 // Background loops play unless the player paused them on home (remembered).
 let homeMotion=menuMotionEnabled(),freeSurfPreview:FreeSurfAtlasPreviewHandle|undefined;
@@ -152,8 +156,8 @@ function stageAhead(url:string|undefined,kind:'freesurf'|'tour'){
 const unstage=(kind:'freesurf'|'tour')=>{if(staged?.kind===kind){staged.cancel();staged=undefined;}};
 /** The tour hub's next heat (its SURF link): prerendered while the hub is up, launched through the broadcast. */
 let hubHeat:{url:string;label:string;detail:string}|undefined,hubLoop:{url:string;loop:string}|undefined;
-function stageUrl(venue:FreeVenue,height:number){
- const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),[PRELOAD_PARAM]:'1'}).slice(2));
+function stageUrl(venue:FreeVenue,height:number,board:BoardId){
+ const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),board,[PRELOAD_PARAM]:'1'}).slice(2));
  // (The surfer is read from the saved selection: the stage is prerendered before the player has chosen.)
  q.delete('surferId');return `/?${q}`;
 }
@@ -314,12 +318,16 @@ function render(){
   heatLink.addEventListener('click',e=>{e.preventDefault();if(broadcast?.covered)return;playConfirm('menu');void launchStage(heat.url,loop,heat.label,heat.detail);});}
  host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>{
   stopMapFlight();playConfirm('freesurf','surf-here');
-  waveHeightModal.start(`${STOPS[selected].name} · ${STOPS[selected].country}`,height=>{
+  const venue=selected,where=`${STOPS[venue].name} · ${STOPS[venue].country}`;
+  // The swell, then the board for it (back from the board goes back to the swell), then the surfer.
+  const pickSwell=(from?:number)=>waveHeightModal.start(where,height=>pickBoard(height),from);
+  const pickBoard=(height:number)=>boardModal.start(where,height,board=>{
    playConfirm('freesurf','surf-here');
-   // The location and wave are chosen: load the stage while the surfer is picked.
-   const venue=selected,url=stageUrl(venue,height),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`FREE SURF · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
-  });
+   // The location, wave and board are chosen: load the stage while the surfer is picked.
+   const url=stageUrl(venue,height,board),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`FREE SURF · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
+  },()=>pickSwell(height));
+  pickSwell();
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});
  host.querySelector<HTMLButtonElement>('#enter-event')?.addEventListener('click',()=>{
@@ -332,16 +340,16 @@ function render(){
 function controls(){const selector=minimal(screen)?'.sm-list .sm-item:not(:disabled)':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.sm-top')&&!e.classList.contains('sm-atlas-dest'));}
 function navigate(direction:number){const all=controls(),i=all.indexOf(document.activeElement as HTMLElement);all[(i+direction+all.length)%all.length]?.focus({preventScroll:false});}
 function back(){if(screen==='rankings')go('tour');else if(screen==='home')go('start');else if(screen!=='start')go('home');}
-const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('sm-atlas-dest')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
+const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active||boardModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('sm-atlas-dest')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
 const unlock=()=>{if(!musicOn||selection.active)return;if(!music.status.playing)void music.unlock();if(screen==='freesurf'){void mapFlightCue.unlock();void mapArrivalCue.unlock();}};
 const visibility=()=>{if(document.hidden)stopMapFlight();};
 document.addEventListener('visibilitychange',visibility);
 document.addEventListener('keydown',keyboard);document.addEventListener('pointerdown',unlock);document.addEventListener('keydown',unlock);
-function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(screen==='start'){if(intent.confirm||intent.back)pressStart();frame=requestAnimationFrame(tick);return;}if(intent.dx||intent.dy){if(screen==='freesurf')moveMapSelection(intent.dx,intent.dy);else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')host.querySelector<HTMLButtonElement>('#surf-here')?.click();else (document.activeElement as HTMLElement)?.click();}if(intent.back)back();}frame=requestAnimationFrame(tick);}
+function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}if(boardModal.active){boardModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(screen==='start'){if(intent.confirm||intent.back)pressStart();frame=requestAnimationFrame(tick);return;}if(intent.dx||intent.dy){if(screen==='freesurf')moveMapSelection(intent.dx,intent.dy);else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')host.querySelector<HTMLButtonElement>('#surf-here')?.click();else (document.activeElement as HTMLElement)?.click();}if(intent.back)back();}frame=requestAnimationFrame(tick);}
 render();frame=requestAnimationFrame(tick);
 void loadWorldPolygons().then(polygons=>{
  if(disposed)return;
  worldPolygons=polygons;freeSurfMap?.setLand(polygons);
 }).catch(()=>{/* The map keeps its destinations and grid; only the land is missing. */});
-function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();freeSurfMap?.dispose();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
+function dispose(){customMenuCue.stop();disposed=true;waveHeightModal.dispose();boardModal.dispose();stopMapFlight();mapFlightCue.dispose();mapArrivalCue.dispose();document.removeEventListener('visibilitychange',visibility);cancelAnimationFrame(frame);selection.dispose();music.dispose();menuConfirmCue.dispose();freeSurfConfirmCue.dispose();freeSurfPreview?.dispose();freeSurfPreview=undefined;menuLoop?.dispose();menuLoop=undefined;homeBackdrop?.dispose();homeBackdrop=undefined;media.remove();freeSurfMap?.dispose();document.removeEventListener('keydown',keyboard);document.removeEventListener('keydown',unlock);document.removeEventListener('pointerdown',unlock);}
 window.addEventListener('pagehide',dispose,{once:true});if(import.meta.hot)import.meta.hot.dispose(dispose);

@@ -1,0 +1,47 @@
+/* Free Surf's board select (free-surf-board-modal.ts), in the wave height picker's quiet type
+   (free-surf-height-modal.css): the board by name, the board seen from above at its true length, its feel and three
+   slim bars, two lines to go on or back. */
+.board-select-modal{border:0;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:transparent;color:var(--sm-cream,#f4eee6);font:500 13px var(--sm-ui,system-ui);text-shadow:var(--sm-shadow);overflow:hidden}
+.board-select-modal[open]{display:grid;place-items:center}
+.board-select-modal::backdrop{background:radial-gradient(ellipse at 50% 48%,rgba(3,16,31,.5),rgba(3,16,31,.84));backdrop-filter:blur(3px)}
+.board-select-card{display:flex;flex-direction:column;align-items:center;gap:14px;animation:board-select-in .5s ease both}
+@keyframes board-select-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.board-select-kicker{font:500 10px var(--sm-ui,system-ui);letter-spacing:.42em;color:var(--sm-cream-2,rgba(244,238,230,.78))}
+.board-select-location{margin:0;font:400 11px var(--sm-mark,sans-serif);letter-spacing:.3em;text-transform:uppercase;color:var(--sm-cream-2,rgba(244,238,230,.78))}
+.board-select-card h2{margin:10px 0 0;font:500 16px var(--sm-ui,system-ui);letter-spacing:.56em;margin-right:-.56em}
+.board-select-picker{display:flex;align-items:center;gap:clamp(8px,3vw,44px);margin-top:16px}
+.board-select-picker button{font:300 30px var(--sm-ui,system-ui);color:inherit;background:none;border:0;padding:4px 10px;cursor:pointer;opacity:.75;transition:opacity .2s}
+.board-select-picker button:hover:not(:disabled){opacity:1}
+.board-select-picker button:disabled{opacity:.18;cursor:default}
+.board-select-picker output{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(74vw,720px);min-height:2.2em}
+.board-select-picker output b{font:400 clamp(22px,3.3vw,38px)/1.1 var(--sm-mark,sans-serif);letter-spacing:.06em;text-transform:uppercase;text-align:center}
+/* The swell's fit over the name: MADE FOR THIS SWELL in the height picker's MOST POPULAR gold; under- or over-gunned
+   quieter. Its line is always kept so the name holds still. */
+.board-select-fit{font:700 13px var(--sm-ui,system-ui);letter-spacing:.36em;margin-right:-.36em;color:var(--sm-cream-3,rgba(244,238,230,.56));min-height:1em}
+.board-select-modal[data-fit=made] .board-select-fit{color:#ffcf4a;text-shadow:0 0 12px rgba(255,190,60,.55),0 1px 6px rgba(3,14,30,.7)}
+.board-select-modal[data-fit=small] .board-select-fit,.board-select-modal[data-fit=big] .board-select-fit{color:#ffb08a}
+.board-select-modal[data-fit=ok] .board-select-fit{visibility:hidden}
+.board-select-made{font:500 10px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-2,rgba(244,238,230,.78))}
+/* The board from above at its true length (the gun visibly longer than the fish), glowing like the swell's wave. */
+.board-select-scene{width:min(600px,92vw);height:clamp(90px,18vh,150px);display:grid;place-items:center}
+.board-select-art{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 13px #0adae944)}
+.board-select-shape{fill:rgba(244,238,230,.08);stroke:var(--sm-cream,#f4eee6);stroke-width:2;stroke-linejoin:round;transition:d .38s cubic-bezier(.2,.8,.25,1)}
+.board-select-stringer{stroke:rgba(244,238,230,.4);stroke-width:1;stroke-dasharray:6 6;fill:none;transition:d .38s cubic-bezier(.2,.8,.25,1)}
+.board-select-fins{stroke:#4fe6f0;stroke-width:3;stroke-linecap:round;fill:none;transition:d .38s cubic-bezier(.2,.8,.25,1)}
+.board-select-modal[data-board-motion=on] .board-select-art{animation:board-select-bob 3.2s ease-in-out infinite alternate}
+@keyframes board-select-bob{from{transform:translateY(3px) rotate(-.6deg)}to{transform:translateY(-3px) rotate(.6deg)}}
+.board-select-feel{margin:2px 0 0;font:400 11px var(--sm-ui,system-ui);letter-spacing:.22em;text-transform:uppercase;color:var(--sm-cream-2,rgba(244,238,230,.78));text-align:center;max-width:min(86vw,680px)}
+.board-select-stats{display:flex;gap:clamp(14px,4vw,44px);margin:4px 0 0}
+.board-select-stats div{display:flex;flex-direction:column;align-items:center;gap:7px}
+.board-select-stats dt{font:500 9px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-3,rgba(244,238,230,.56))}
+.board-select-stats dd{margin:0;width:clamp(80px,14vw,140px);height:3px;background:rgba(244,238,230,.16)}
+.board-select-stats i{display:block;height:100%;width:calc(var(--stat,0)*100%);background:var(--sm-cream,#f4eee6);box-shadow:0 0 8px rgba(244,238,230,.45);transition:width .38s cubic-bezier(.2,.8,.25,1)}
+#board-select-help{margin:10px 0 0;font:400 9px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-3,rgba(244,238,230,.56))}
+.board-select-confirm,.board-select-back{font:500 13px var(--sm-ui,system-ui);letter-spacing:.46em;color:inherit;background:none;border:0;padding:8px 0;cursor:pointer;text-shadow:inherit;opacity:.6;transition:opacity .3s}
+.board-select-confirm{margin-top:18px}
+.board-select-back{font-size:10px;letter-spacing:.36em}
+.board-select-modal button:focus{outline:none}
+.board-select-confirm:is(:focus,:hover),.board-select-back:is(:focus,:hover){opacity:1}
+.board-select-confirm:is(:focus,:hover)::before,.board-select-confirm:is(:focus,:hover)::after{content:'';display:inline-block;width:28px;height:1px;background:currentColor;vertical-align:middle;margin:0 16px}
+.board-select-modal[data-board-motion=off] :is(.board-select-shape,.board-select-stringer,.board-select-fins,.board-select-stats i){transition:none}
+@media(prefers-reduced-motion:reduce){.board-select-card{animation:none}}

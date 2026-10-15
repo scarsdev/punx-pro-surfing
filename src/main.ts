@@ -183,6 +183,7 @@ import {createBoostState,stepBoost} from './surf-boost';
 import {setWaveDetailIndex,crestSampleX} from './wave-detail';
 import {isNewFinish,finishVenueShot} from './finish-venue-profile';
 import {breakSkySun} from './sun-position';
+import {freeSurfBoardFromQuery} from './free-surf-board';
 import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
@@ -248,6 +249,9 @@ function applyBreakTravel(){
  else if(breakTravelSet){settings.waveSpeed=ridingDefaults.waveSpeed;breakTravelSet=false;}
 }
 let sessionSetup=readSessionSetup(),sessionWaveIndex=0;
+// Free Surf's board select (free-surf-board-modal.ts) sends its board in the stage URL: it rides it, and the session
+// desk shows it.
+{const board=isFreeSurf?freeSurfBoardFromQuery(routeQuery):undefined;if(board&&!careerRequested){sessionSetup={...sessionSetup,board};saveSessionSetup(sessionSetup);}}
 if(careerSession){sessionSetup=careerSession.setup;Object.assign(settings,{height:careerSession.height});}
 let crowdWarning='',stylePunch=0;
 let studioWorld:{settings:WaveSettings;handedness:number;outfit:SurferOutfit;kit:string;weather:WeatherSelection;sky?:[number,number,number,number];sun?:number;flex?:import('./surf-quiver').BoardFlexInput;lipHit?:import('./surf-aerial').AerialState['lipCrossing']}|undefined;
