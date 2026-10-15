@@ -4,7 +4,6 @@ import {freeSurfHeightName} from './free-surf-height';
 import {menuMotionEnabled} from './menu-loop-backdrop';
 import {createSelectPadInput} from './player-select-input';
 import {QUIVER_ORDER,recommendedBoard,type BoardId} from './surf-quiver';
-import {BOARD_UNLOCKS} from './board-unlocks';
 import './free-surf-board-modal.css';
 
 /** Free Surf's board select, after the wave height (free-surf-board.ts), in the wave height picker's quiet type
@@ -34,8 +33,8 @@ export function createFreeSurfBoardModal(){
   const fit=freeSurfBoardFit(board,height),art=freeSurfBoardOutline(board,height),stats=freeSurfBoardStats(board,height),locked=!unlocked.has(board);
   root.querySelector('output b')!.textContent=freeSurfBoardName(board,height);
   root.querySelector('.board-select-made')!.textContent=`MADE FOR ${freeSurfBoardMadeFor(board).toUpperCase()}`;
-  // A board not yet earned (board-unlocks.ts): shown, with how to earn it, but not ridden.
-  root.querySelector('.board-select-fit')!.textContent=locked?`LOCKED  ·  ${BOARD_UNLOCKS[board].how}`:FIT_TAG[fit]||'·';root.dataset.fit=fit;root.dataset.board=board;root.dataset.locked=String(locked);
+  // A board not yet earned (board-unlocks.ts): shown, but not ridden.
+  root.querySelector('.board-select-fit')!.textContent=locked?'LOCKED':FIT_TAG[fit]||'·';root.dataset.fit=fit;root.dataset.board=board;root.dataset.locked=String(locked);
   // (aria-disabled, not disabled: a disabled button drops the focus out of the dialog and its keys with it.)
   confirm.setAttribute('aria-disabled',String(locked));confirm.textContent=locked?'LOCKED':'×  PADDLE OUT';
   root.querySelector('.board-select-feel')!.textContent=FREE_SURF_BOARD_FEEL[board];
