@@ -1,9 +1,10 @@
 """Frontside barrel, compressed: a looping hold inside the tube authored from key poses (the user, Oct 2026: "we need
-a button to compress in the barrel, he cant stand tall and stiff through such turbulence"). Facing the wall with
-the toe rail set in the face: a low, compact crouch, hips dropped over the feet, the back knee tucked in behind the
-front calf, chest up over the front knee, head up looking down the tube toward the exit; the front arm reaching
-ahead toward the nose at hip height, the trailing arm low in front of the knees toward the wall, both soft for
-balance. Same capture format as barrel_wide.py; a 2.4 s loop (73 frames, first == last) with living motion (the
+a button to compress in the barrel, he cant stand tall and stiff through such turbulence"). Refined to the
+user's two frontside tube photos (images 50 and 51). Facing the wall with the toe rail set in the face: a deep,
+compact crouch, hips dropped low over the feet, the back knee down near the deck and tucked in behind the front calf,
+the chest folded forward over the front knee with the head up, eyes down the tube to the exit; the front arm bent, its fist forward at
+waist-to-chest height ahead of the front knee, the forearm across; the trailing arm hanging down by the back knee, the hand just over the toe
+rail. Same capture format as barrel_wide.py; a 2.4 s loop (73 frames, first == last) with living motion (the
 knees soaking up the chop, breathing, the arms balancing).
 Usage: python barrel_crouch.py out.json"""
 import sys,json,math
@@ -14,7 +15,7 @@ ANKLE_X=.38
 DUR=2.4
 RAIL=math.radians(15)  # toe rail set in the face
 WATER_N=np.array([0,math.cos(RAIL),-math.sin(RAIL)])  # world up in the feet frame (toes down)
-LOOK=np.array([2.8,1.0,.9])  # the eyes: down the tube toward the exit ahead of the nose
+LOOK=np.array([3.2,1.1,1.1])  # the eyes: up and down the tube toward the exit ahead of the nose
 def n(v):v=np.array(v,float);return v/np.linalg.norm(v)
 def two_bone(root,target,l1,l2,pole,reach=.999):
  d=target-root;dist=min(np.linalg.norm(d),(l1+l2)*reach);dn=d/np.linalg.norm(d)
@@ -22,9 +23,9 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
 flat=lambda v:n(np.array(v,float)-WATER_N*np.dot(v,WATER_N))
-PEL=np.array([.02,.47,-.02]);TOR=[.22,.78,.5];FACE=[.42,-.2,1];HIPYAW=.18
-CURVE=.16  # a rounded, braced back
-LKNEE=np.array([.25,.45,.7]);RKNEE=np.array([.2,.2,.62])  # front knee forward over the toes; back knee dropped in behind the front calf
+PEL=np.array([.05,.41,.0]);TOR=[.3,.6,.74];FACE=[.45,-.28,1];HIPYAW=.2
+CURVE=.24  # a rounded, braced back
+LKNEE=np.array([.3,.4,.72]);RKNEE=np.array([.38,-.08,.42])  # front knee forward over the toes; back knee dropped low and in behind the front calf
 frames=[];hands=[]
 T=int(round(DUR*FPS))+1
 for f in range(T):
@@ -47,16 +48,15 @@ for f in range(T):
  lknee,lank=two_bone(lhip,lank,THIGH,SHIN,LKNEE-(lhip+lank)/2)
  rknee,rank=two_bone(rhip,rank,THIGH,SHIN,RKNEE-(rhip+rank)/2)
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
- # Front arm ahead toward the nose at hip height, a little out over the toes; trailing arm low in front of the knees,
- # toward the wall.
- hf=lsh+n(flat([1,0,0])*1-WATER_N*.55+flat([0,0,1])*.25)*(UPPER+FORE)*.93
- hb=rsh+n(flat([.35,0,0])-WATER_N*.95+flat([0,0,1])*.7)*(UPPER+FORE)*.9
+ # The front fist low and forward over the front knee; the trailing hand down by the back knee over the toe rail.
+ hf=lsh+flat(fc)*.27+flat([1,0,0])*.08-WATER_N*.16-side*.06  # the front fist forward at waist-to-chest height ahead of the front knee, forearm across (level, not along the folded chest)
+ hb=np.array([-.06,.14,.31])  # the trailing hand down by the back knee, just over the toe rail
  bal=math.sin(w+.8)
  hf=hf+WATER_N*.03*bal+flat([1,0,0])*.012*breath;hb=hb-WATER_N*.02*bal
- lpole=-flat([1,0,0])*.3-WATER_N*.6+flat([0,0,1])*.2;rpole=flat([1,0,0])*.2-WATER_N*.5-flat([0,0,1])*.5
+ lpole=-up*.55+side*.55-fc*.2;rpole=-flat([1,0,0])*.4+WATER_N*.2-flat([0,0,1])*.2
  lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
- frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.5,.5])
+ frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.15,.45])  # the front hand a loose fist, the trailing hand soft
 json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: frontside tube crouch (compressed)'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
