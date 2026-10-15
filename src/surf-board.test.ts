@@ -77,3 +77,10 @@ test('the deck pad fits the tail: inside the rail all round, three pieces apart,
  assert.equal(boardRidingSurface(.5),boardDeck(.5),'(the feet\'s riding surface is unchanged)');
  board.dispose();
 });
+test('no deck pad on the longboard; every other board keeps it',async()=>{
+ const {createSurfBoard}=await import('./surf-board-visual');
+ const board=createSurfBoard(),pads=()=>{const v:boolean[]=[];board.root.traverse(o=>{if(/traction-pad|eva-tread/.test(o.name))v.push(o.visible);});return v;};
+ assert.ok(pads().length>=7);
+ for(const id of ['fish','shortboard','stepup','gun','longboard'] as const){board.updateHandlingVisual(id);assert.ok(pads().every(v=>v===(id!=='longboard')),id);}
+ board.dispose();
+});

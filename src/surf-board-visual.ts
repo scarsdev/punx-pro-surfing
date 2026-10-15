@@ -148,6 +148,8 @@ export function createSurfBoard(){
    shell.position.needsUpdate=true;
    if(changed){shell.mesh.geometry.computeVertexNormals();shell.mesh.geometry.computeBoundingSphere();}
    if(shell.mesh.name==='swept-thruster-2'||shell.mesh.name==='fin-box-2')shell.mesh.visible=id!=='fish';
+   // No deck pad on a longboard (user, Oct 2026: "remove the tail pad from longbaord its best not to use on a longbaord").
+   if(/traction-pad|eva-tread/.test(shell.mesh.name))shell.mesh.visible=id!=='longboard';
   }
   root.name=id==='fish'?'twin-fin-fish':id==='gun'?'big-wave-gun':id==='stepup'?'step-up':id==='longboard'?'longboard':'performance-shortboard';
   root.userData.equipment=id;root.userData.flex=flex;root.userData.length=length;currentId=id;currentLength=length;lastFlex=flex;
