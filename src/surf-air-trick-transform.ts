@@ -34,7 +34,10 @@ export function airTrickRotation(t:AirTrickTransformState,out=new Quaternion()){
  if(t.id==='mctwist')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*1.5-retryYaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(.15,0,1).normalize(),angle));
  if(t.id==='miller-flip')out.setFromAxisAngle(new Vector3(0,1,0),-angle).multiply(new Quaternion().setFromAxisAngle(new Vector3(.55,0,1).normalize(),-angle));
  if(t.id==='madonna')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*.5-retryYaw);
- if(t.id==='sean-penn'||t.id==='alley-oop')out.setFromAxisAngle(new Vector3(0,1,0),-t.rotation*.5-retryYaw);
+ if(t.id==='sean-penn')out.setFromAxisAngle(new Vector3(0,1,0),-t.rotation*.5-retryYaw);
+ // Alley-oop: a full backside 360 each cycle, against the direction of travel (user's reference: John John
+ // Florence), the same way round as the sean penn's half turn; caught facing forward again.
+ if(t.id==='alley-oop')out.setFromAxisAngle(new Vector3(0,1,0),-angle);
  if(t.id==='varial-sexchange')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*.5-retryYaw);
  return out;
 }
@@ -45,7 +48,7 @@ export function airTrickPivotOffset(base:Quaternion,rotated:Quaternion,out=new V
 /** Committed half-turns transfer into carrier yaw on catch, preserving
  * orientation across the executing/caught transition and linked specials. */
 export function airTrickExitYaw(id:AirTrickId,turns:number){
- return airTrickAllowsTailLanding(id)?(id==='alley-oop'||id==='sean-penn'?-1:1)*Math.PI*turns:0;
+ return airTrickAllowsTailLanding(id)?(id==='sean-penn'?-1:1)*Math.PI*turns:0;
 }
 /** Independent board motion. Feet leave the deck in the matching pose layer. */
 export function airTrickBoardRotation(t:AirTrickTransformState,stance:1|-1,out=new Quaternion()){

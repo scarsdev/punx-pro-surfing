@@ -331,9 +331,22 @@ test('Superman holds both rails with extended legs aft and recovers without bone
 });
 
 
+test('the alley-oop is ungrabbed: feet planted, tucked, arms out, the front arm swinging up overhead to land',async()=>{
+ // (The user's reference, Oct 2026: John John Florence's alley-oop.)
+ const f=await fixture();
+ try{for(const stance of [1,-1] as const){
+  f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),head=f.point('Head');
+  f.pose.update('alley-oop',1,stance,Math.PI*2*.3);
+  for(const [i,side] of ['l','r'].entries())assert.ok(f.point(`foot_${side}`).distanceTo(feet[i])<.003,`${stance}/${side}: planted`);
+  const midHand=f.point('hand_l');
+  f.pose.update('alley-oop',1,stance,Math.PI*2*.97);
+  assert.ok(f.point('hand_l').y>midHand.y+.25,`${stance}: the front arm rises to land`);
+  assert.ok(f.point('hand_l').y>head.y-.05,`${stance}: overhead`);
+ }}finally{f.dispose();}
+});
 test('new held signature and flip grabs reach the hull with both stances',async t=>{
  const f=await fixture();const samples=[];
- try{for(const stance of [1,-1] as const)for(const id of ['mctwist','madonna','miller-flip','alley-oop','sean-penn','andrecht','judo','rocket','cannonball','truckdriver','kickflip-indy'] as const){
+ try{for(const stance of [1,-1] as const)for(const id of ['mctwist','madonna','miller-flip','sean-penn','andrecht','judo','rocket','cannonball','truckdriver','kickflip-indy'] as const){
   f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`));f.pose.update(id,1,stance,Math.PI*1.98);
   if(id!=='rocket')for(const [i,side] of ['l','r'].entries()){
    const distance=f.point(`foot_${side}`).distanceTo(feet[i]);

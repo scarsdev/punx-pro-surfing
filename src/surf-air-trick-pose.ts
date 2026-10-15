@@ -90,7 +90,7 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
    bones.forEach((b,i)=>{base[i].p.copy(b.position);base[i].q.copy(b.quaternion);});saved=true;metrics.active=id;
    const grips:Partial<Record<AirTrickPoseId,AirGrabPoseId>>={
     rodeo:'indy',mctwist:'mute',madonna:'madonna','miller-flip':'indy',
-    'sean-penn':'sean-penn',andrecht:'andrecht',judo:'judo',rocket:'rocket',cannonball:'cannonball',truckdriver:'truckdriver','alley-oop':'indy',
+    'sean-penn':'sean-penn',andrecht:'andrecht',judo:'judo',rocket:'rocket',cannonball:'cannonball',truckdriver:'truckdriver',
    };
    const cycle=(Math.abs(rotation)%(Math.PI*2))/(Math.PI*2);
    const kickflipCatch=id==='kickflip-indy'&&cycle>.66;
@@ -128,6 +128,11 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     const down=board.localToWorld(V(0,-1,0)).applyMatrix4(inverse).sub(board.localToWorld(V()).applyMatrix4(inverse)).normalize();
     const side=V().crossVectors(forward,down).normalize(),front=V().crossVectors(side,forward).normalize();
     hips.setFromRotationMatrix(new T.Matrix4().makeBasis(side,forward,front));chest.copy(hips);
+   }else if(id==='alley-oop'){
+    // The user's reference (John John Florence's alley-oop): no grab; compact, knees tucked up under him, the
+    // shoulders leading the backside spin, the arms out wide for balance.
+    move(hip,oldHip.clone().lerp(centre.clone().add(V(-.02,.5,-.03)),weight));
+    hips.setFromEuler(new T.Euler(.24,-.18,.02,'YXZ'));chest.setFromEuler(new T.Euler(.36,-.52,-.04,'YXZ'));
    }else if(id==='christ'){
     const leg=chains.find(c=>c.a.name==='thigh_l')!,length=leg.lengths[0]+leg.lengths[1];
     move(hip,oldHip.clone().lerp(centre.clone().add(V(0,.30+length*.96,.015)),weight));
@@ -207,6 +212,8 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     if(superGrip)target=superGrip.palm.clone().sub(superGrip.offset.clone().applyQuaternion(superGrip.q));
     else if(id==='christ')target=point(upper).add(V(front?1:-1,.015,0).normalize().multiplyScalar(reach));
     else if(id==='backflip')target=front?point(upper).add(V(.30,.06,-.18)):flipGrip!.wrist.clone();
+    // Alley-oop: arms spread wide through the spin; coming round to land, the front arm swings up overhead.
+    else if(id==='alley-oop')target=point(upper).add(front?V(.46,.12,-.06).lerp(V(.1,.52,-.04),T.MathUtils.smoothstep(cycle,.6,.92)):V(-.46,.16,.06));
     else target=point(upper).add(V(front?.40:-.37,front?.08:.18,front?-.12:.12));
     target=h.position.clone().lerp(target,weight);
     hinge(upper.name,target,V(front?.55:-.55,-.45,.35),weight);

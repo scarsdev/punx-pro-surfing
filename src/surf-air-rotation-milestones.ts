@@ -6,7 +6,7 @@ export const SUPER_AIR_ROTATION_MILESTONES=[540,720,900,1080,1260,1440] as const
 export const rotationVoiceEvent=(degrees:number)=>`air-rotation:${degrees}`;
 const full=Math.PI*2;
 export const degreesPerCycle=(id:AirTrickId)=>isExtensionAir(id)?0:id==='mctwist'?540:
- ['madonna','alley-oop','sean-penn'].includes(id)?180:360;
+ ['madonna','sean-penn'].includes(id)?180:360;
 /** Continuous rotation, not the rounded landing card. Completed tricks move
  * into the sequence once; the current caught trick must not be counted twice.
  * Automatic catch yaw and held extension poses are not earned rotations. */

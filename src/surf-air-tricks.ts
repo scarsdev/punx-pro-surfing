@@ -45,7 +45,9 @@ export function airTrickBinding(id:AirTrickId){
 export function airTrickKeyboardKeys(id:AirTrickId){
  const parts=AIR_TRICKS[id].key.split('+');return parts.length>1?['AltLeft',`Digit${parts[1]}`]:[`Digit${parts[0]}`];
 }
-export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='alley-oop'||id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
+/** The half-turn specials, caught tail first. (The alley-oop is a full backside 360 since Oct 2026, landing forward:
+ * the user's reference, John John Florence's alley-oop, View From A Blue Moon.) */
+export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
 export function airTrickLandingAlignment(id:AirTrickId|null,caught:boolean,rawAngle:number){
  const tailFirst=caught&&airTrickAllowsTailLanding(id)&&rawAngle>Math.PI/2;
  return {tailFirst,angle:tailFirst?Math.PI-rawAngle:rawAngle};

@@ -381,7 +381,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    const travel=rel.clone().addScaledVector(hit.normal,-normalSpeed),nose=new Vector3(1,0,0).applyQuaternion(rotation);
    const tangentNose=nose.clone().addScaledVector(hit.normal,-nose.dot(hit.normal)).normalize();
    const rawAngle=Math.acos(clamp(tangentNose.dot(travel.clone().normalize()),-1,1));
-   const landing=airTrickLandingAlignment(a.reverseLanding?'alley-oop':a.trick.id,a.trick.phase==='caught'&&steering,rawAngle);
+   const landing=airTrickLandingAlignment(a.reverseLanding?'sean-penn':a.trick.id,a.trick.phase==='caught'&&steering,rawAngle);
    a.landingAngle=landing.angle;a.tailFirst=landing.tailFirst;
    const aligned=a.landingAngle<65*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
    a.impact=Math.abs(normalSpeed);
