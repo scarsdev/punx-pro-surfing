@@ -4,7 +4,11 @@ import {createV4AirGrab,type AirGrabPoseId} from './surf-v4-air-grab';
 import {BOARD,boardWidth,boardRocker} from './surf-board';
 import type {AirTrickState,AirTrickId} from './surf-air-tricks';
 
-export type AirTrickPoseId=AirTrickId;
+/** A special's pose, or 'air-reverse': the body through a plain spin (L1 / R1) once it is well round. */
+export type AirTrickPoseId=AirTrickId|'air-reverse';
+/** How far into the spinning body (0-1) a plain spun air is: from 35 to 100 degrees round (the user's references, Oct
+ * 2026: John John Florence's frontside and Filipe Toledo's backside air reverses, the front arm thrown up overhead). */
+export const airReversePoseAmount=(spin:number)=>Number.isFinite(spin)?T.MathUtils.smoothstep(Math.abs(spin),.6,1.75):0;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const Y=V(0,1);
 /** Visual grip/body envelope only; does not complete a trick or change input.
@@ -128,6 +132,12 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     const down=board.localToWorld(V(0,-1,0)).applyMatrix4(inverse).sub(board.localToWorld(V()).applyMatrix4(inverse)).normalize();
     const side=V().crossVectors(forward,down).normalize(),front=V().crossVectors(side,forward).normalize();
     hips.setFromRotationMatrix(new T.Matrix4().makeBasis(side,forward,front));chest.copy(hips);
+   }else if(id==='air-reverse'){
+    // The spinning body (JJF, Toledo): knees bent, the shoulders leading the spin round, leaning back a little off
+    // the board, eyes over the lead shoulder to the landing.
+    const lead=Math.sign(rotation)||1;
+    move(hip,oldHip.clone().lerp(centre.clone().add(V(-.03,.56,-.02)),weight));
+    hips.setFromEuler(new T.Euler(.1,.2*lead,.02,'YXZ'));chest.setFromEuler(new T.Euler(.06,.62*lead,-.06,'YXZ'));
    }else if(id==='alley-oop'){
     // The user's reference (John John Florence's alley-oop): no grab; compact, knees tucked up under him, the
     // shoulders leading the backside spin, the arms out wide for balance.
@@ -212,6 +222,8 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     if(superGrip)target=superGrip.palm.clone().sub(superGrip.offset.clone().applyQuaternion(superGrip.q));
     else if(id==='christ')target=point(upper).add(V(front?1:-1,.015,0).normalize().multiplyScalar(reach));
     else if(id==='backflip')target=front?point(upper).add(V(.30,.06,-.18)):flipGrip!.wrist.clone();
+    // Air reverse: the front arm thrown up and back overhead, the back arm low and out over the board.
+    else if(id==='air-reverse')target=point(upper).add(front?V(-.08,.56,.05):V(-.22,-.16,.24));
     // Alley-oop: arms spread wide through the spin; coming round to land, the front arm swings up overhead.
     else if(id==='alley-oop')target=point(upper).add(front?V(.46,.12,-.06).lerp(V(.1,.52,-.04),T.MathUtils.smoothstep(cycle,.6,.92)):V(-.46,.16,.06));
     else target=point(upper).add(V(front?.40:-.37,front?.08:.18,front?-.12:.12));

@@ -88,7 +88,7 @@ const DRIVE_ROLL=1.3; // top turns only: tail and feet come up above the hips
 let spineBalance:{bone:T.Object3D;q:T.Quaternion}|undefined;
 import {createSurfBacksideTurn} from './surf-backside-turn';
 import {createSurfTurnGaze} from './surf-turn-gaze';
-import {createAirTrickPose,airTrickPoseAmount} from './surf-air-trick-pose';
+import {createAirTrickPose,airTrickPoseAmount,airReversePoseAmount} from './surf-air-trick-pose';
 import {createAirLipPiercePose} from './surf-lip-pierce-pose';
 import {deformLipSurface} from './surf-lip-deformation';
 import {airTrickBoardRotation} from './surf-air-trick-transform';
@@ -346,7 +346,9 @@ export function createSurferLab(nativeModelUrl?:string){
    footContact?.update(v4.clipName,handOnRail,v4.poseTime,flairFootAdvance);
    airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
-   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??null:null,airTrickPoseAmount(trick),stanceSign,trick?.rotation??0);
+   // A plain spun air (no special, no grab) takes the spinning body once well round: the air reverse's arm up.
+   const spun=dynamic&&!trick?.id&&!dynamic.aerial.grab.id?airReversePoseAmount(dynamic.aerial.scoringSpin):0;
+   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??(spun>0?'air-reverse':null):null,trick?.id?airTrickPoseAmount(trick):spun,stanceSign,trick?.id?trick.rotation??0:dynamic?.aerial.scoringSpin??0);
    if(dynamic&&flairLive)flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
    windupPose?.update(dynamic?airWindupPoseAmount(dynamic.aerial.windup,dynamic.aerial.phase,dynamic.aerial.flightTime):0,stanceSign);
    const tailLoading=!!dynamic&&dynamic.aerial.phase==='grounded'&&!tailFlairActive(dynamic.tailFlair)&&dynamic.grab<.01&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
