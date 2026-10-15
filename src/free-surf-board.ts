@@ -1,4 +1,4 @@
-import {QUIVER,QUIVER_ORDER,boardFit,boardLength,feetInches,getBoardHandling,isBoardId,recommendedBoard,type BoardId} from './surf-quiver';
+import {BOARD_PLANS,SWALLOW_DEPTH,QUIVER,QUIVER_ORDER,boardFit,boardLength,boardPlanShare,feetInches,getBoardHandling,isBoardId,recommendedBoard,type BoardId} from './surf-quiver';
 
 /**
  * Free Surf's board select, after the wave height (user, Oct 2026: "we need a board select screen after wave height
@@ -38,28 +38,17 @@ export function freeSurfBoardStats(id:BoardId,height:number){
 /** A board's outline seen from above (SVG path, nose to the right), at its true length and width, centred in a box
  * `width` wide and `height` tall at `scale` px an inch. */
 export function freeSurfBoardOutline(id:BoardId,boardHeight:number,width=600,height=130,scale=5.3){
- const S=SHAPES[id],len=boardLength(id,boardHeight),half=S.width*scale/2,L=len*scale,x0=(width-L)/2,cy=height/2,N=48;
- const f=(t:number)=>{ // half width (0-1) at t, 0 tail .. 1 nose
-  if(t>=S.wide){const u=(t-S.wide)/(1-S.wide);return Math.pow(Math.max(0,1-Math.pow(u,S.noseA)),S.noseB);}
-  const u=(S.wide-t)/S.wide;return S.tail+(1-S.tail)*Math.pow(Math.max(0,1-Math.pow(u,S.tailA)),.5);
- };
+ const S=BOARD_PLANS[id],len=boardLength(id,boardHeight),half=S.width*scale/2,L=len*scale,x0=(width-L)/2,cy=height/2,N=48;
+ const f=(t:number)=>boardPlanShare(id,t);
  const top:string[]=[],bottom:string[]=[];
  // (Points crowd toward the nose and tail, so a round nose stays round.)
  for(let i=0;i<=N;i++){const t=.5-.5*Math.cos(Math.PI*i/N),x=x0+t*L,w=f(t)*half;top.push(`${x.toFixed(1)} ${(cy-w).toFixed(1)}`);bottom.unshift(`${x.toFixed(1)} ${(cy+w).toFixed(1)}`);}
- const notch=S.swallow?` L${(x0+L*.07).toFixed(1)} ${cy.toFixed(1)}`:'';
+ const notch=S.swallow?` L${(x0+L*SWALLOW_DEPTH).toFixed(1)} ${cy.toFixed(1)}`:'';
  const outline=`M${top.join(' L')} L${bottom.join(' L')}${notch} Z`;
  // Fins near the tail: a twin (the fish), a thruster, or a single (the log).
  const fin=(t:number,off:number)=>`M${(x0+t*L).toFixed(1)} ${(cy+off*half).toFixed(1)} l${(-5*scale/5.3).toFixed(1)} 0`;
  const fins=S.fins==='twin'?[fin(.1,-.55),fin(.1,.55)]:S.fins==='single'?[fin(.07,0)]:[fin(.12,-.58),fin(.12,.58),fin(.05,0)];
  return {outline,stringer:`M${(x0+L*.03).toFixed(1)} ${cy} L${(x0+L*.97).toFixed(1)} ${cy}`,fins:fins.join(' '),length:len};
 }
-/** Each board's plan shape: width (in), widest point (0 tail .. 1 nose), tail width (share of the widest), the nose's and
- * tail's curves, a swallow tail, and its fins. */
-const SHAPES:Readonly<Record<BoardId,{width:number;wide:number;tail:number;noseA:number;noseB:number;tailA:number;swallow?:boolean;fins:'twin'|'thruster'|'single'}>>={
- fish:{width:21.5,wide:.44,tail:.74,noseA:2.4,noseB:.62,tailA:2.2,swallow:true,fins:'twin'},
- shortboard:{width:19,wide:.5,tail:.46,noseA:1.9,noseB:.75,tailA:2.4,fins:'thruster'},
- stepup:{width:18.75,wide:.52,tail:.34,noseA:1.8,noseB:.8,tailA:2.2,fins:'thruster'},
- gun:{width:18.75,wide:.56,tail:.14,noseA:1.6,noseB:.9,tailA:1.8,fins:'thruster'},
- longboard:{width:22.5,wide:.44,tail:.6,noseA:4.5,noseB:.5,tailA:2.6,fins:'single'},
-};
+
 export const freeSurfBoardMadeFor=(id:BoardId)=>QUIVER[id].madeFor;

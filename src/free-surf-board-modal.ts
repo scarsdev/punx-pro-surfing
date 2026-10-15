@@ -3,7 +3,8 @@ import {FREE_SURF_BOARD_FEEL,freeSurfBoardEvent,freeSurfBoardFit,freeSurfBoardMa
 import {freeSurfHeightName} from './free-surf-height';
 import {menuMotionEnabled} from './menu-loop-backdrop';
 import {createSelectPadInput} from './player-select-input';
-import {recommendedBoard,type BoardId} from './surf-quiver';
+import {QUIVER_ORDER,recommendedBoard,type BoardId} from './surf-quiver';
+import {BOARD_UNLOCKS} from './board-unlocks';
 import './free-surf-board-modal.css';
 
 /** Free Surf's board select, after the wave height (free-surf-board.ts), in the wave height picker's quiet type
@@ -28,12 +29,15 @@ export function createFreeSurfBoardModal(){
  const callBoard=()=>{boardAudio.setMuted(muted());boardAudio.setHidden(document.hidden);boardAudio.play(freeSurfBoardEvent(board));};
  const visibility=()=>{boardAudio.setHidden(document.hidden);navAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
- let board:BoardId='shortboard',height=4,done:((board:BoardId)=>void)|undefined,back:(()=>void)|undefined,previousFocus:HTMLElement|null=null;
+ let board:BoardId='shortboard',height=4,unlocked:ReadonlySet<BoardId>=new Set(QUIVER_ORDER),done:((board:BoardId)=>void)|undefined,back:(()=>void)|undefined,previousFocus:HTMLElement|null=null;
  function paint(){
-  const fit=freeSurfBoardFit(board,height),art=freeSurfBoardOutline(board,height),stats=freeSurfBoardStats(board,height);
+  const fit=freeSurfBoardFit(board,height),art=freeSurfBoardOutline(board,height),stats=freeSurfBoardStats(board,height),locked=!unlocked.has(board);
   root.querySelector('output b')!.textContent=freeSurfBoardName(board,height);
   root.querySelector('.board-select-made')!.textContent=`MADE FOR ${freeSurfBoardMadeFor(board).toUpperCase()}`;
-  root.querySelector('.board-select-fit')!.textContent=FIT_TAG[fit]||'·';root.dataset.fit=fit;root.dataset.board=board;
+  // A board not yet earned (board-unlocks.ts): shown, with how to earn it, but not ridden.
+  root.querySelector('.board-select-fit')!.textContent=locked?`LOCKED  ·  ${BOARD_UNLOCKS[board].how}`:FIT_TAG[fit]||'·';root.dataset.fit=fit;root.dataset.board=board;root.dataset.locked=String(locked);
+  // (aria-disabled, not disabled: a disabled button drops the focus out of the dialog and its keys with it.)
+  confirm.setAttribute('aria-disabled',String(locked));confirm.textContent=locked?'LOCKED':'×  PADDLE OUT';
   root.querySelector('.board-select-feel')!.textContent=FREE_SURF_BOARD_FEEL[board];
   shape.setAttribute('d',art.outline);stringer.setAttribute('d',art.stringer);fins.setAttribute('d',art.fins);
   for(const [k,v] of Object.entries(stats))root.querySelector<HTMLElement>(`[data-stat="${k}"]`)!.style.setProperty('--stat',String(v));
@@ -41,7 +45,7 @@ export function createFreeSurfBoardModal(){
  }
  function step(direction:number){const previous=board;board=stepFreeSurfBoard(board,direction);paint();if(board===previous)return;navAudio.setMuted(muted());navAudio.setHidden(document.hidden);navAudio.play('ui:default');callBoard();}
  function close(){boardAudio.stop();navAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
- function commit(){if(!root.open)return;const callback=done,value=board;close();callback?.(value);}
+ function commit(){if(!root.open||!unlocked.has(board))return;const callback=done,value=board;close();callback?.(value);}
  function goBack(){if(!root.open)return;const callback=back;close();callback?.();}
  prev.onclick=()=>step(-1);next.onclick=()=>step(1);confirm.onclick=commit;root.querySelector<HTMLButtonElement>('.board-select-back')!.onclick=goBack;
  root.addEventListener('cancel',event=>{event.preventDefault();goBack();});
@@ -55,8 +59,9 @@ export function createFreeSurfBoardModal(){
  });
  return {
   get active(){return root.open;},
-  /** Open for the location and the swell chosen (m): on the board made for it. `onBack`: back to the swell. */
-  start(locationName:string,swell:number,onConfirm:(board:BoardId)=>void,onBack?:()=>void){if(root.open)return;height=swell;board=recommendedBoard(swell);done=onConfirm;back=onBack;
+  /** Open for the location and the swell chosen (m): on the board made for it if the player has it, else the shortboard.
+   * `onBack`: back to the swell. `has`: the boards the player has (board-unlocks.ts; all by default). */
+  start(locationName:string,swell:number,onConfirm:(board:BoardId)=>void,onBack?:()=>void,has:ReadonlySet<BoardId>=new Set(QUIVER_ORDER)){if(root.open)return;height=swell;unlocked=has;const made=recommendedBoard(swell);board=unlocked.has(made)?made:'shortboard';done=onConfirm;back=onBack;
    root.dataset.boardMotion=menuMotionEnabled()?'on':'off';previousFocus=document.activeElement as HTMLElement|null;
    root.querySelector('.board-select-location')!.textContent=`${locationName}  ·  ${freeSurfHeightName(swell)}`;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callBoard();},
   update(gamepad:Gamepad|undefined,now:number){if(!root.open)return;const intent=pad.read(gamepad,now);if(intent.dx)step(intent.dx);if(intent.back)goBack();else if(intent.confirm)commit();},

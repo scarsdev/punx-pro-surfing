@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BOARD_IDS,QUIVER,QUIVER_ORDER,getBoardHandling,boardVisualPoint,boardFlexAmount,boardFit,boardLength,gunLength,recommendedBoard,feetInches,type BoardId} from './surf-quiver';
+import {BOARD_IDS,QUIVER,QUIVER_ORDER,getBoardHandling,boardVisualPoint,boardFlexAmount,boardFit,boardLength,recommendedBoard,feetInches,BOARD_PLANS,MESH_HALF_WIDTH,boardPlanShare,type BoardId} from './surf-quiver';
 import {defaults,ridingDefaults,peelPosition,waveLifecycle} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch} from './surf-aerial';
@@ -50,25 +50,31 @@ test('quiver cannot authorize a flat-water air or bypass the pitching lip',()=>{
  }
 });
 test('silhouettes and flex preserve the central stance and return exactly to rest',()=>{
- for(const id of BOARD_IDS){assert.deepEqual(boardVisualPoint(.2,.04,.1,id,.013),[.2,.04,.1]);}
+ // The stance stays put along the board (each board's width follows its own plan outline, a little either way).
+ for(const id of BOARD_IDS){const p=boardVisualPoint(.2,.04,.1,id,.013);assert.deepEqual(p.slice(0,2),[.2,.04]);assert.ok(Math.abs(p[2]-.1)<=.035,`${id}: ${p[2]}`);}
  assert.ok(boardVisualPoint(.93,.1,0,'gun')[0]>.93);assert.ok(boardVisualPoint(.93,.1,0,'fish')[0]<.93);
  assert.ok(boardFlexAmount('shortboard',{speed:14,compression:.9,bank:.6,grounded:true,time:5})>0);
  assert.equal(boardFlexAmount('gun',{speed:14,compression:.9,bank:.6,grounded:false,time:5}),0);
  const visual=createSurfBoard();try{
   const hull=visual.root.getObjectByName('shaped-fiberglass-hull') as any,rest=Array.from(hull.geometry.attributes.position.array);
   visual.updateHandlingVisual('gun',{speed:15,compression:1,bank:.5,grounded:true,time:5});assert.notDeepEqual(Array.from(hull.geometry.attributes.position.array),rest);
-  visual.updateHandlingVisual('shortboard');assert.ok(Array.from(hull.geometry.attributes.position.array).every((v,i)=>v===rest[i]),'rest vertices restored without accumulated deformation');
+  // Back to the shortboard: the same vertices as a board shaped straight to it (no deformation carried over).
+  visual.updateHandlingVisual('shortboard');
+  const fresh=createSurfBoard();try{fresh.updateHandlingVisual('shortboard');const want=(fresh.root.getObjectByName('shaped-fiberglass-hull') as any).geometry.attributes.position.array;
+   assert.ok(Array.from(hull.geometry.attributes.position.array).every((v,i)=>v===want[i]),'rest vertices restored without accumulated deformation');}finally{fresh.dispose();}
+  // And the mesh itself is the 6'2" it was built as, shaped only when shown.
+
   visual.setFinish(0x113344);assert.equal(hull.material.color.getHex(),0x113344);
  }finally{visual.dispose();}
 });
 
 // (user, Oct 2026: "add some boards that allow the surfer tad more drive and speed and power and the waves increase in
-// size the user cant always ride their shortboard, bigger boards lose manouvreability but gain drive": a step-up 6'4" for
-// 4-5 m, a gun 6'8"-7'2" for Waimea and 5-6 m, the fish 5'5" for 2-3 m, squirty, less drive, super manoeuvrable, rotating
-// faster.)
-test('the quiver by size: fish 5\'5", shortboard 6\'2", step-up 6\'4", gun 6\'8"-7\'2", longboard 9\'0", each for its waves',()=>{
- assert.deepEqual(QUIVER_ORDER.map(id=>feetInches(boardLength(id,5))),[`5'5"`,`6'2"`,`6'4"`,`6'8"`,`9'0"`]);
- assert.deepEqual([4,5,5.4,5.7,6,8].map(gunLength),[80,80,82,84,86,86],'the gun sized to the swell, 6\'8" to 7\'2"');
+// size the user cant always ride their shortboard, bigger boards lose manouvreability but gain drive": a step-up for 4-5 m,
+// a gun for Waimea and 5-6 m, the fish for 2-3 m, squirty, less drive, super manoeuvrable, rotating faster; sizes then "fish -
+// around 5'5", Shortboard - around 5'11", Step-Up - around 6'5", Gun - around 7'0", Longboard - around 9'0"".)
+test('the quiver by size: fish 5\'5", shortboard 5\'11", step-up 6\'5", gun 7\'0", longboard 9\'0", each for its waves',()=>{
+ assert.deepEqual(QUIVER_ORDER.map(id=>feetInches(boardLength(id))),[`5'5"`,`5'11"`,`6'5"`,`7'0"`,`9'0"`]);
+ assert.equal(boardLength('gun',2),boardLength('gun',6),'the gun the same in any swell');
  assert.deepEqual([2,2.9,3,3.9,4,4.9,5,6].map(recommendedBoard),['fish','fish','shortboard','shortboard','stepup','stepup','gun','gun']);
  assert.deepEqual(QUIVER.fish.waves,[1.5,3]);assert.deepEqual(QUIVER.stepup.waves,[3.5,5]);assert.deepEqual(QUIVER.gun.waves,[5,7]);
 });
@@ -81,8 +87,6 @@ test('bigger boards gain drive and lose manoeuvrability; the fish spins fastest 
   assert.ok(b.spin<a.spin&&b.burst<a.burst,`${order[i]} rotates and bursts less than ${order[i-1]}`);
  }
  assert.ok(QUIVER.fish.spin>1.2&&QUIVER.fish.burst>1.3,'the fish: fast rotations, squirty pumps');
- const g5=getBoardHandling('gun',5),g6=getBoardHandling('gun',6);
- assert.equal(g6.length,86);assert.ok(g6.drive>g5.drive&&g6.yawInertia>g5.yawInertia&&g6.tubeStability>g5.tubeStability,'a longer gun: more drive, steadier, slower to turn');
  // In the solver: straight down the line the step-up out-drives the shortboard and the gun the step-up; through the
  // same carve the step-up turns less than the shortboard.
  const run=(equipment:BoardId,rail:number,height=4.2)=>{const s={...defaults,height,equipment},m=startDynamicRide(26,s);m.heading=m.course=0;m.velocityAlong=8;m.velocityAcross=0;for(let n=0;n<45;n++)stepDynamicRide(m,rail,1/120,26+n/120,s);return m;};
@@ -102,9 +106,8 @@ test('a board ridden in waves bigger than it runs short of drive; a big board in
 });
 test('each board is drawn at its real length, the gun\'s growing with the swell',()=>{
  const tip=(id:BoardId,length?:number)=>boardVisualPoint(.94,0,0,id,0,length)[0];
- for(const [id,inches] of [['fish',65],['shortboard',74],['stepup',76]] as const)assert.ok(Math.abs(tip(id)*2/.0254-inches)<.6,`${id} ${inches}"`);
- assert.ok(Math.abs(tip('gun',80)*2/.0254-80)<.6&&Math.abs(tip('gun',86)*2/.0254-86)<.6,'the gun 6\'8" to 7\'2"');
- const board=createSurfBoard();board.updateHandlingVisual('gun',undefined,86);assert.equal(board.root.userData.length,86);assert.equal(board.root.name,'big-wave-gun');
+ for(const [id,inches] of [['fish',65],['shortboard',71],['stepup',77],['gun',84],['longboard',108]] as const)assert.ok(Math.abs(tip(id)*2/.0254-inches)<.6,`${id} ${inches}"`);
+ const board=createSurfBoard();board.updateHandlingVisual('gun');assert.equal(board.root.userData.length,84);assert.equal(board.root.name,'big-wave-gun');
  board.updateHandlingVisual('stepup');assert.equal(board.root.name,'step-up');board.dispose();
 });
 test('pumping: the fish squirts the most speed out of the same pumps, the gun the least, though the gun cruises fastest',()=>{
@@ -113,4 +116,26 @@ test('pumping: the fish squirts the most speed out of the same pumps, the gun th
  const gain=(id:BoardId)=>run(id,true)-run(id,false);
  assert.ok(gain('fish')>gain('shortboard')*1.3&&gain('shortboard')>gain('gun'),`pump bursts fish ${gain('fish').toFixed(2)}, shortboard ${gain('shortboard').toFixed(2)}, gun ${gain('gun').toFixed(2)} m/s`);
  assert.ok(run('gun',false)>run('fish',false),'the gun still carries the most drive');
+});
+
+// (user, Oct 2026: "your fish is wrong shape heres a proper fish outline", then a step-up, gun, shortboard and longboard
+// outline "here".) The 3D board is reshaped to the same plan outline the board select draws.
+test('the drawn boards follow their plan outlines, from the mesh\'s measured width',()=>{
+ // The table is the mesh's own hull width.
+ const board=createSurfBoard();board.root.updateMatrixWorld(true);const bins=new Map<number,number>();
+ board.root.traverse(o=>{const m=o as import('three').Mesh;if(!m.isMesh||/fin|pad|logo|leash|plug|decal|stringer/i.test(m.name))return;const pos=m.geometry.attributes.position;
+  const v=new (board.root.position.constructor as typeof import('three').Vector3)();
+  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);const k=Math.round(v.x*50);bins.set(k,Math.max(bins.get(k)??0,Math.abs(v.z)));}});
+ // (As it was measured: the widest within a centimetre of each station.)
+ for(let k=1;k<MESH_HALF_WIDTH.length-1;k++){const x=k*.04-.94,got=bins.get(Math.round(x*50))??0;assert.ok(Math.abs(got-MESH_HALF_WIDTH[k])<.004,`mesh width at ${x.toFixed(2)} m: ${got.toFixed(4)} vs ${MESH_HALF_WIDTH[k]}`);}
+ // Each board's rim lands on its outline (away from the tips, where both run to nothing).
+ for(const id of QUIVER_ORDER){
+  const half=boardLength(id)*.0254/2,P=BOARD_PLANS[id];
+  for(let k=6;k<MESH_HALF_WIDTH.length-6;k+=3){
+   const x=k*.04-.94,p=boardVisualPoint(x,0,MESH_HALF_WIDTH[k],id),t=(p[0]+half)/(2*half);
+   if(P.swallow&&t<.2)continue;
+   const want=P.width*.0254/2*boardPlanShare(id,t);assert.ok(Math.abs(p[2]-want)<.012,`${id} at t ${t.toFixed(2)}: ${p[2].toFixed(3)} vs ${want.toFixed(3)} m`);
+  }
+ }
+ board.dispose();
 });

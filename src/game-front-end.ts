@@ -7,6 +7,7 @@ import {createPlayerSelect} from './player-select';
 import {createSelectPadInput} from './player-select-input';
 import {createFreeSurfHeightModal} from './free-surf-height-modal';
 import {createFreeSurfBoardModal} from './free-surf-board-modal';
+import {boardsDevOpen,unlockedBoards} from './board-unlocks';
 import type {BoardId} from './surf-quiver';
 import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
@@ -326,7 +327,7 @@ function render(){
    // The location, wave and board are chosen: load the stage while the surfer is picked.
    const url=stageUrl(venue,height,board),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
    choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`FREE SURF · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
-  },()=>pickSwell(height));
+  },()=>pickSwell(height),unlockedBoards(storage,boardsDevOpen(query)));
   pickSwell();
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});

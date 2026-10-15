@@ -36,6 +36,12 @@
 .board-select-stats dt{font:500 9px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-3,rgba(244,238,230,.56))}
 .board-select-stats dd{margin:0;width:clamp(80px,14vw,140px);height:3px;background:rgba(244,238,230,.16)}
 .board-select-stats i{display:block;height:100%;width:calc(var(--stat,0)*100%);background:var(--sm-cream,#f4eee6);box-shadow:0 0 8px rgba(244,238,230,.45);transition:width .38s cubic-bezier(.2,.8,.25,1)}
+/* Locked: the board shown faintly, how to earn it in place of its fit, PADDLE OUT off. */
+.board-select-modal[data-locked=true] .board-select-fit{visibility:visible;color:var(--sm-cream-2,rgba(244,238,230,.78));text-shadow:var(--sm-shadow)}
+.board-select-modal[data-locked=true] :is(.board-select-art,.board-select-stats,.board-select-feel){opacity:.32}
+.board-select-modal[data-locked=true] output b{opacity:.55}
+.board-select-confirm[aria-disabled=true]{opacity:.25!important;cursor:default}
+.board-select-confirm[aria-disabled=true]::before,.board-select-confirm[aria-disabled=true]::after{content:none!important}
 #board-select-help{margin:10px 0 0;font:400 9px var(--sm-ui,system-ui);letter-spacing:.34em;color:var(--sm-cream-3,rgba(244,238,230,.56))}
 .board-select-confirm,.board-select-back{font:500 13px var(--sm-ui,system-ui);letter-spacing:.46em;color:inherit;background:none;border:0;padding:8px 0;cursor:pointer;text-shadow:inherit;opacity:.6;transition:opacity .3s}
 .board-select-confirm{margin-top:18px}
