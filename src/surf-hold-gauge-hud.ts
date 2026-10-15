@@ -22,7 +22,7 @@ export const HOLD_GAUGE_SEGMENTS=40;
 /** Seconds the result stays up after letting go (a dead-centre one a little longer, for its celebration). */
 export const HOLD_GAUGE_RESULT=.9,HOLD_GAUGE_BULLSEYE_RESULT=1.4;
 const RAYS=12;
-const MOVES={cutback:{name:'CUTBACK',button:'○'},reentry:{name:'RE-ENTRY',button:'□'},square:{name:'POWER CARVE',button:'□'}} as const;
+const MOVES={cutback:{name:'CUTBACK',button:'○'},reentry:{name:'RE-ENTRY',button:'□'},snap:{name:'SNAP',button:'△'},square:{name:'POWER CARVE',button:'□'}} as const;
 type Grade=keyof typeof LABELS;
 const gradeOf=(timing:SquareArcMeterState['timing']):Grade|'hold'=>timing==='spun'?'sloppy':timing??'hold';
 const gradeText=(timing:SquareArcMeterState['timing'])=>timing==='spun'?'SPUN OUT':timing?LABELS[timing]:'HOLD';

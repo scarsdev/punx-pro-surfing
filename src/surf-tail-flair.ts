@@ -68,6 +68,8 @@ export interface TailFlairState {
   * stayed held from the start, until it was first let go (letGo). Held longer,
   * the move goes further round (the frontside re-entry: its tail further out the top). */
  held?:number;letGo?:boolean;
+ /** The frontside snap: when its swing stopped (s into the pivot, from the let go) and the heading it stopped at. */
+ stopAt?:number;pivotHeading?:number;
  /** Cutback: a speed carve (Circle double-tapped), its arc cut short as it comes
   * round pointing at the beach; and the swing back down the face it hands back
   * on: when it began (slide s), the heading it began from, and its turn rate (rad/s), from the one it began on. */

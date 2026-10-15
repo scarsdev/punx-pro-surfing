@@ -58,6 +58,14 @@ export const SNAP_RELEASE={
   * fully exerting the tail into the lip as the surfer pivots in the lip". It used to spin on and ride out back at the
   * pocket, ~280 deg in all.) He never travels back toward the curl. */
  drop:.3,pivotPast:.7,exitLine:.12,
+ /** The snap held (user, Oct 2026: "by the time the surfer is into this snap and the board is at 4-5 oclock somehow
+  * surfer is pushed down the face but it should all be done and slightly hung at the apex of the lip with ability to
+  * push the tail out at times - this needs to be a hold to perfect or sloppy snap also"): Triangle held from the hit
+  * (HOLD_GAUGES.snap) pivots him in the lip, hung at its apex (sinking only `hangSink` of the hang's fall). Whipped
+  * round to straight down in `whip` s (a tap's snap), then on round while held, the tail driven out, up to `pushMax`
+  * rad past straight down at the Lame point (held to perfect, ~4:40 o'clock); let go, the swing stops over `settle` s
+  * and he drops (`drop` s). */
+ whip:.34,pushMax:1.3,settle:.06,hangSink:.25,
  /** The rebound out of a roundhouse (backsideRebound: reflected) keeps the whole release: pointing back at the curl,
   * the tail spinning on `extraFlick` rad past straight down (`extraMax` with the push held, the drop up to `holdMax` s
   * longer), leaving the hang at `spin` times the drop's mean rate, is what turns it back down the line, the figure 8
@@ -208,15 +216,31 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
  return true;
 }
 
-/** The frontside snap's one swing (not the rebound's, nor a re-entry's): from the climb round past straight down to its
- * pivot (SNAP_RELEASE.pivotPast), one continuous turn through the hit and the hang to the end of the drop, eased in as
- * the rail loads and out as the tail sets (user, Oct 2026: "its doing a 2-stage snap which we dont want - 1st stage hit
- * lip and pivot to 8 oclock, 2nd stage it then re-pivots to the actual correct location at 4-5 oclock"). `t`: seconds
- * since the climb hit. */
-export function snapSwingHeading(entryHeading:number,t:number){
- // (Leaning a little early, x^.8, so it is along the crest as the tail hits the lip, ~.2 s in.)
- const end=-(Math.PI/2+SNAP_RELEASE.pivotPast),x=Math.pow(clamp(t/(SNAP_RELEASE_PIVOT+SNAP_RELEASE.drop),0,1),.8);
- return entryHeading+(end-entryHeading)*x*x*(3-2*x);
+/** The frontside snap's pivot heading `t` s into it (not the rebound's, nor a re-entry's): one continuous swing, eased in
+ * as the rail loads, along the crest as the tail hits the lip (~.2 s), whipped round to straight down by
+ * SNAP_RELEASE.whip, then on round while Triangle stays held, the tail driven out (to pushMax at the Lame point). Let go
+ * (`stop`, s), it stops over SNAP_RELEASE.settle. One swing, no stop at 8 o'clock (user, Oct 2026: "its doing a 2-stage
+ * snap which we dont want"). */
+export function snapPivotHeading(entryHeading:number,t:number,stop=Infinity){
+ const S=SNAP_RELEASE,lame=HOLD_GAUGES.snap.lame,total=entryHeading+Math.PI/2,pushRate=S.pushMax*3/(lame-S.whip);
+ const H=(t:number)=>{
+  if(t<=S.whip){const p=clamp(t/S.whip,0,1);return entryHeading-total*hermite(p,0,clamp(pushRate*S.whip/Math.max(.1,total),0,3));}
+  const x=clamp((t-S.whip)/(lame-S.whip),0,1);return -Math.PI/2-S.pushMax*(1-Math.pow(1-x,3));
+ };
+ const at=Math.max(stop,S.whip);if(t<=at)return H(t);
+ // Let go: its rate dies away over `settle` s.
+ const rate=(H(at)-H(at-.004))/.004,q=clamp((t-at)/S.settle,0,1);
+ return H(at)+rate*S.settle*(q-q*q/2);
+}
+/** Whether this is the frontside snap (Triangle at the lip, frontside: its held pivot and gauge). */
+export const isFrontsideSnap=(f:TailFlairState)=>f.mode==='release'&&f.release!==false&&f.yawDir!==1;
+/** The frontside snap's hold, graded so far (as it would be let go now). */
+export const snapGrade=(f:TailFlairState):HoldGrade=>f.timing==='lame'?'lame':f.letGo&&f.timing&&f.timing!=='spun'?f.timing:gradeHold(HOLD_GAUGES.snap,f.held??0);
+/** The frontside snap's hold gauge for the HUD (surf-score-hud.ts): live while Triangle is held, then its result. */
+export function snapHoldMeter(f:TailFlairState):SquareArcMeterState{
+ const G=HOLD_GAUGES.snap,held=f.held??0,moving=isFrontsideSnap(f)&&f.phase!=='landed'&&f.phase!=='idle',active=moving&&!f.letGo;
+ return {active,released:moving&&!!f.letGo,arc:0,degrees:0,progress:gaugeProgress(G,held),targetProgress:gaugeProgress(G,(G.perfect[0]+G.perfect[1])/2),eligible:active,
+  timing:moving?snapGrade(f):null,kind:'snap',readout:`${held.toFixed(2)} s`,bar:gaugeBar(G),at:gaugeProgress(G,held)};
 }
 /** The frontside re-entry's tap height (u): from the top of the standing face `peak` down until the board's tail end,
  * pointing back up the face as the nose comes down, sits FRONTSIDE_REENTRY.tapUnder m under the top of the wave. */
@@ -396,6 +420,12 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   if(m.square)f.held=(f.held??0)+dt;else{f.letGo=true;f.timing=gradeHold(HOLD_GAUGES.reentry,f.held??0);}
   if(!f.letGo&&(f.held??0)>=HOLD_GAUGES.reentry.lame)f.timing='lame';
  }
+ // The frontside snap's Triangle hold (HOLD_GAUGES.snap), from the hit: graded as it is let go (Lame held past the last
+ // sloppy); at the gauge's end he lets it go himself.
+ if(oneSwing&&!f.letGo&&f.phase==='pivot'){
+  if(m.triangle&&(f.held??0)<HOLD_GAUGES.snap.max)f.held=(f.held??0)+dt;else{f.letGo=true;f.stopAt=f.time;f.timing=gradeHold(HOLD_GAUGES.snap,f.held??0);}
+  if(!f.letGo&&(f.held??0)>=HOLD_GAUGES.snap.lame)f.timing='lame';
+ }
  // How high it pushes on the crest: from its tail just under the top (a tap) to the rear quarter clear (perfect)
  // and on out (held long).
  const tweak=reentryTweak(f.held??0),reentryTop=frontside?(tweak<=1?(f.holdTapU??m.u)+((f.holdU??m.u)-(f.holdTapU??m.u))*tweak
@@ -428,12 +458,23 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   const v=(R.fallStart+(R.fallSpeed-R.fallStart)*p)*(reentryGrade(f)==='lame'?R.exit.lame:1);along=v*Math.cos(end);across=v*Math.sin(end);
   f.weight=1;
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
+ }else if(f.phase==='pivot'&&oneSwing){
+  // The frontside snap: up to the top of the standing face as the nose comes round (there by ~.14 s), and hung at
+  // the apex of the lip while it pivots (sinking only a little), projection along the line all but halted; the
+  // swing held on round by Triangle, stopping as it is let go (snapPivotHeading).
+  const stop=f.letGo?f.stopAt??f.time:Infinity;
+  m.heading=angle(snapPivotHeading(f.entryHeading,f.time,stop));
+  m.u=f.entryU+(peak-f.entryU)*smooth(f.time/.14)+(hungU-peak)*S.hangSink*smooth((f.time-.14)/.4);
+  const g=clamp(f.time/S.snap,0,1);
+  along=(f.carry??0)*(1-smooth(g/.8))+S.hangSpeed*smooth(g);across=f.entrySpeed*Math.max(0,Math.sin(f.travel??Math.PI/2))*(1-g)*(1-g);
+  f.weight=.6*smooth((g-.5)/.5)+.4*smooth((f.time-S.snap)/.15);
+  if(f.letGo&&f.time>=Math.max(stop,S.whip)+S.settle){f.pivotHeading=m.heading;f.phase='slide';f.time=0;f.slideTime=0;f.entryU=m.u;}
  }else if(f.phase==='pivot'){
   if(f.time<S.snap){
-   // Thrown round to along the crest, arriving at the hang's rate (the frontside snap: its one swing on round), carried
-   // up to the top of the standing face as the climb dies.
+   // Thrown round to along the crest, arriving at the hang's rate, carried up to the top of the standing face as the
+   // climb dies. (The rebound and the backside re-entry: the frontside snap has its own pivot above.)
    const g=f.time/S.snap;
-   m.heading=angle(oneSwing?snapSwingHeading(f.entryHeading,f.time):f.entryHeading-sweep*snapReleaseSwing(g,clamp(hangRate*S.snap/sweep,0,3)));
+   m.heading=angle(f.entryHeading-sweep*snapReleaseSwing(g,clamp(hangRate*S.snap/sweep,0,3)));
    // Up to the top as the nose comes round (the clip: there by ~2/3 of the
    // snap); straight up there with the nose still pointing up the wall, it
    // speared the curling lip.
@@ -444,7 +485,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    // Hung: the nose easing on round, projection along the line all but
    // halted, but already falling from the crest (a fifth of the face in .13 s).
    const q=clamp((f.time-S.snap)/S.hang,0,1);
-   m.heading=angle(oneSwing?snapSwingHeading(f.entryHeading,f.time):-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
+   m.heading=angle(-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
    along=S.hangSpeed;across=-S.fallSpeed*Math.min(1,q/.3);f.weight=.6+.4*smooth(q);
   }
   if(f.time>=SNAP_RELEASE_PIVOT){
@@ -476,14 +517,13 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    end=-(Math.PI/2+(f.spin??B.extraFlick));raw=-S.hangTurn-(-S.hangTurn-end)*hermite(p,B.spin,.25);
    along=S.skid*(1-smooth(p/.8))+3*Math.cos(raw)*smooth((p-.6)/.4);across=-S.fallSpeed*(1-smooth(p/.6));
   }else{
-   // The snap: the tail driven into the lip, the nose pivots on round past straight down to ~4:40 o'clock while he is
-   // still up in it (the fall starting a third of the way round), travel along the line held off (never back toward
-   // the curl), then he drops straight down the face.
-   end=-(Math.PI/2+S.pivotPast);raw=snapSwingHeading(f.entryHeading,SNAP_RELEASE_PIVOT+f.slideTime);
-   along=S.hangSpeed*(1-p)+.8*smooth(p);across=-S.fallSpeed*smooth((p-.3)/.7);
+   // The snap: pivoted in the lip and let go, he drops from its apex straight down the face, the board as it was left
+   // (never travelling back toward the curl).
+   end=f.pivotHeading??-(Math.PI/2+S.pivotPast);raw=end;
+   along=S.hangSpeed*(1-p)+.8*smooth(p);across=-S.fallSpeed*smooth(p/.5);
   }
   m.heading=angle(raw);f.extra=Math.max(0,down-raw);
-  m.u=hungU+(dropU-hungU)*(flip?smooth(p/.6):smooth((p-.3)/.7));
+  m.u=flip?hungU+(dropU-hungU)*smooth(p/.6):f.entryU+(dropU-f.entryU)*smooth(p);
   f.weight=1;
   if(p>=1){
    f.phase='reentry';f.time=0;f.entryHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=Math.max(3,Math.hypot(along,across));
@@ -497,7 +537,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   // turn goes, and he drives down the face, not back toward the curl.)
   m.heading=angle(snap?f.entryHeading+angle(f.exitHeading-f.entryHeading)*smooth(r):f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);
-  const target=hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85)*(frontside?FRONTSIDE_REENTRY.exit[reentryGrade(f)]:1);
+  const target=hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85)*(frontside?FRONTSIDE_REENTRY.exit[reentryGrade(f)]:oneSwing?FRONTSIDE_REENTRY.exit[snapGrade(f)]:1);
   const v=f.entrySpeed+(target-f.entrySpeed)*Math.pow(r,1.1);
   const travel=snap?f.exitHeading:m.heading;
   along=v*Math.cos(travel)+(f.release===false||snap?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(travel);

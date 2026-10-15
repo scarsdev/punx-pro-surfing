@@ -1859,9 +1859,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
  setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
- reo(push=0,triangle=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+ reo(push=0,triangle=false,hold?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
-  Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false,triangle,square:!triangle};return true;},
+  Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false,triangle,square:!triangle,hold,held:0};return true;},
 };
 // Dev: film the player's lip moves to debug/recordings/ for review (src/move-recorder.ts).
 const moveRecorder=import.meta.env.DEV?createMoveRecorder(renderer.domElement):undefined;
@@ -1874,7 +1874,7 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean;hold?:number;held:number}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
@@ -1987,7 +1987,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    if(m.aerial.phase!=='grounded')devSuperWedge=undefined;else{rail=m.heading<1?.8:0;devWedgeHeld=m.u<.234;}
   }
  }
- if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;
+ if(devReo&&isDynamic(m)){const f=m.tailFlair,live=(f.mode==='reo'||f.mode==='release')&&(f.phase==='pivot'||f.phase==='slide');devReo.started||=live;if(devReo.started)devReo.held+=dt;
   // Flicked about where the player does (their recorded snaps start ~u .23, the clip's at ~.78 of the face).
   if(!devReo.started){rail=m.u>=.233?-1:0;if(m.velocityAcross<0)devReo=undefined;}else if(live&&devReo.push>0){rail=-1;devReo.push-=dt;}else{rail=0;if(f.phase!=='pivot'&&f.phase!=='slide'&&f.phase!=='reentry')devReo=undefined;}}
  // A-frame: the choice stays open down the drop until the first bottom turn.
@@ -2046,7 +2046,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // (flairChordAt): anywhere else R1 is the hand drag and Circle still the cutback.
   const flairChord=carvingTest||flairChordAt(m,t,s)&&(padSteering?padInput.rightDrag>0:rideKeys.has('KeyG'));
   const circleNow=!scripted&&!flairChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
-  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle&&(devReo.hold===undefined||devReo.held<devReo.hold)||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
   const circlePress=circleNow&&!circleWasHeld;circleSincePress+=dt;
   m.circleDouble=circlePress&&circleSincePress<=CIRCLE_DOUBLE_TAP?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleDouble??0)-dt);if(circlePress)circleSincePress=0;

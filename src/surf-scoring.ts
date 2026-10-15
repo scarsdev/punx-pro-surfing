@@ -13,7 +13,7 @@ import {AUTO_AIR,AIR_TRICKS,airMoveLabel,airTrickTargetTurns,airSequenceTiming,t
 import {createSurfCombo} from './surf-combo';
 import {squareArcMeterState,squareArcMultiplier,squareArcTiming,type SquareArcMeterState,type SquareArcTiming} from './surf-arc-meter';
 import {cutbackHoldMeter} from './surf-cutback';
-import {isFrontsideReentry,reentryHoldMeter,reentryPressMeter} from './surf-frontside-snap';
+import {isFrontsideReentry,isFrontsideSnap,reentryHoldMeter,reentryPressMeter,snapHoldMeter} from './surf-frontside-snap';
 import {HOLD_GAUGES,LAME} from './surf-hold-gauge';
 
 export const PERFORMANCE_RATINGS=['kookin','who cares','yeah bruh','sick bruh','wow dawg'] as const;
@@ -73,6 +73,13 @@ export function scoreTailFlair(f:TailFlairState):TrickScore{
   return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Frontside re-entry',
    quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,...(timing?{timing,multiplier:squareArcMultiplier(timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:180,landingAngle:null,
    detail:`${timing==='perfect'?'Tail out the top, timed':timing==='sloppy'?((f.held??0)<.3?'Let go too soon · barely off the lip':'Held too long · over-cooked'):'Hit the lip, straight back down'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
+ }
+ // The frontside snap's Triangle hold (HOLD_GAUGES.snap) boosts or costs it the same way.
+ if(isFrontsideSnap(f)){
+  const timing=f.timing==='lame'||f.timing==='spun'?undefined:f.timing;
+  return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Frontside snap to tail release',
+   quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,...(timing?{timing,multiplier:squareArcMultiplier(timing)}:{}),status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
+   detail:`${timing==='perfect'?'Pivoted in the lip, tail driven out, timed':timing==='sloppy'?((f.held??0)<HOLD_GAUGES.snap.good?'Let go too soon · barely snapped':'Held too long · tail thrown out'):'Snapped off the top'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
  }
  if(f.mode==='release')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:f.release===false?`${f.backside?'Backside':'Frontside'} re-entry`:'Frontside snap to tail release',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:180+Math.round((f.extra??0)*180/Math.PI),landingAngle:null,
    detail:`${f.release===false?'Hit the lip, straight back down':'Snapped off the top, fins out, down the line'} · ${f.phase==='landed'?'Fins back in':'Ride it out to bank'}`});
@@ -326,7 +333,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     }
     if(flair.phase==='landed'){
      // Held past the gauge's last sloppy (the cutback's Circle, the frontside re-entry's Square): a Lame.
-     if(flair.timing==='lame'){add(lame(scoreTailFlair(flair),flair.mode==='cutback'?'Held the cutback too long':'Held the re-entry too long'));flairPending=false;return updateCombo(events,elapsed);}
+     if(flair.timing==='lame'){add(lame(scoreTailFlair(flair),flair.mode==='cutback'?'Held the cutback too long':isFrontsideSnap(flair)?'Held the snap too long':'Held the re-entry too long'));flairPending=false;return updateCombo(events,elapsed);}
      if(isLipBlast(flair.mode)||flair.slideTime>=.12)add(settle(hiddenPathScore(scoreTailFlair(flair),bonus)));
      flairPending=false;return updateCombo(events,elapsed);
     }
@@ -335,6 +342,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      // Their hold gauges (surf-hold-gauge.ts) on the HUD.
      if(flair.mode==='cutback')arcMeter=cutbackHoldMeter(flair);
      else if(flair.mode==='release'&&isFrontsideReentry(flair))arcMeter=reentryHoldMeter(flair);
+     else if(isFrontsideSnap(flair))arcMeter=snapHoldMeter(flair);
      return updateCombo(events,elapsed);
     }
    }

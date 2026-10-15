@@ -27,6 +27,10 @@ export const HOLD_GAUGES={
  /** Frontside re-entry: Square held from the hit, seconds (surf-frontside-snap.ts): through the swing to the nose
   * down is perfect, into the drop sloppy, and on down the face Lame. */
  reentry:{good:.16,perfect:[.28,.42],late:.52,lame:.66,max:.8},
+ /** Frontside snap: Triangle held from the hit, seconds (surf-frontside-snap.ts): a tap snaps it round to straight down,
+  * held to perfect it pivots on to 4-5 o'clock with the tail driven into the lip, held on the tail is thrown further out
+  * (the late sloppy), and on past that Lame; at `max` he lets it go himself. */
+ snap:{good:.2,perfect:[.33,.48],late:.6,lame:.78,max:.95},
 } as const satisfies Record<string,GaugeZones>;
 export type GaugeKind=keyof typeof HOLD_GAUGES;
 

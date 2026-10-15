@@ -12,8 +12,9 @@ const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** Climb steeply toward the lip, frontside, and steer by `steer(m)` (rail, + into the face). */
 /** With `triangle` held it is the snap to tail release; with `square` instead, the frontside re-entry. */
-/** `squareHold`: Square held only this long (s) from the move's start, then let go (the frontside re-entry's gauge). */
-function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean;squareHold?:number}={}){
+/** `squareHold`: Square held only this long (s) from the move's start, then let go (the frontside re-entry's gauge);
+ * `triangleHold` likewise Triangle (the snap's gauge; .4 s, perfect, by default). */
+function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean;squareHold?:number;triangleHold?:number}={}){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
@@ -22,6 +23,8 @@ function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
    m.triangle=o.triangle??true;m.square=o.square??false;
    if(o.squareHold!==undefined&&!Number.isNaN(r.start))m.square=m.age-r.start<o.squareHold;
+   // (The snap's Triangle let go after `triangleHold` s, perfect by default: held on it would be a Lame.)
+   if((o.triangle??true)&&!Number.isNaN(r.start))m.triangle=m.age-r.start<(o.triangleHold??.4);
    stepDynamicRide(m,steer(m),dt,t+m.age,s);m.backside=backside;const f=m.tailFlair;
    if(f.mode==='release'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
@@ -77,13 +80,16 @@ test('thrown 12 -> 9 o\'clock, pivoted on to 4-5 o\'clock in the lip, then down 
  assert.ok(Math.abs((praw[0]-praw[praw.length-1])-turned)<.05,'the push no longer takes it on round');
 });
 
-test('hit at the top of the face, falling from the crest even while hung, pivoting in the lip, then he drops down the face',()=>{
+test('hit at the top of the face, hung at the apex of the lip while it pivots, then he drops down the face',()=>{
  for(const steer of [flick,hold]){
   const r=ride(steer),snap=r.headings.filter(h=>h.phase==='pivot'),release=r.headings.filter(h=>h.phase==='slide'),regrab=r.headings.filter(h=>h.phase==='reentry');
   const hit=snap.find(h=>h.age>=SNAP_RELEASE.snap)!;
   assert.ok(Math.abs(hit.u-r.peak)<.004,`up at the top of the standing face for the hit (${hit.u.toFixed(3)} vs ${r.peak.toFixed(3)})`);
-  assert.ok(snap.at(-1)!.u<hit.u-.005,'already falling from the crest through the hang');
-  assert.ok(Math.abs(snap.at(-1)!.x-hit.x)<.2,'but hardly moving along the line: projection all but halted');
+  // Hung at the apex of the lip while it pivots: sinking only a little (SNAP_RELEASE.hangSink), not pushed down the face.
+  const apex=snap.filter(h=>h.age>=SNAP_RELEASE.snap);
+  assert.ok(apex.every(h=>h.u>hit.u-.012),`hung at the apex through the pivot (lowest ${Math.min(...apex.map(h=>h.u)).toFixed(3)} vs ${hit.u.toFixed(3)})`);
+  assert.ok(Math.abs(snap.at(-1)!.x-hit.x)<.3,'hardly moving along the line: projection all but halted');
+  assert.ok(release.at(-1)!.u<snap.at(-1)!.u-.02,'then he drops down the face');
   const drift=Math.max(...release.map(h=>Math.abs(h.x-release[0].x)));
   assert.ok(drift<1,`pivoting in the lip, hardly moving along the line (${drift.toFixed(2)} m)`);
   assert.ok(release.at(-1)!.age-release[0].age<.5,'the tail is only loose for a moment');
@@ -239,4 +245,20 @@ test('Square held already through a power carve: the re-entry\'s gauge starts it
  const r=climbWithSquare(.13,1.2,.6);
  assert.ok(r.heldAtArm<=.1+dt,`the hold restarts at the climb (${r.heldAtArm.toFixed(3)} s, not 0.6)`);
  assert.notEqual(r.atStart?.timing,'lame','not Lame from the carve before it');
+});
+
+// (user, Oct 2026: "slightly hung at the apex of the lip with ability to push the tail out at times - this needs to be a
+// hold to perfect or sloppy snap also".)
+test('the snap is held: a tap snaps it round to straight down, perfect pivots it on to 4-5 o\'clock, held on the tail goes out further, and past that a Lame',()=>{
+ const pivotEnd=(r:ReturnType<typeof ride>)=>clock(r.headings.filter(h=>h.phase==='pivot').at(-1)!.heading);
+ const tap=ride(flick,{triangleHold:.06}),perfect=ride(flick,{triangleHold:.4}),long=ride(flick,{triangleHold:.66}),lame=ride(flick,{triangleHold:2});
+ assert.equal(tap.m.tailFlair.timing,'sloppy');assert.equal(perfect.m.tailFlair.timing,'perfect');assert.equal(long.m.tailFlair.timing,'sloppy');assert.equal(lame.m.tailFlair.timing,'lame');
+ assert.equal(ride(flick,{triangleHold:.26}).m.tailFlair.timing,'good');
+ const t=pivotEnd(tap),p=pivotEnd(perfect),l=pivotEnd(long),x=pivotEnd(lame);
+ assert.ok(t>5.4&&t<6.2,`a tap: snapped round to about straight down (${t.toFixed(1)} o'clock)`);
+ assert.ok(p>=4&&p<=5,`perfect: pivoted on to 4-5 o'clock (${p.toFixed(1)})`);
+ assert.ok(l<p-.3&&x<=l+1e-6&&x>3,`held on, the tail goes further out (${l.toFixed(1)}, then ${x.toFixed(1)} o'clock)`);
+ // Each hung at the apex as long as it pivots, then down; a Lame comes out slow.
+ for(const r of [tap,perfect,long,lame])assert.ok(r.landed&&r.landed.across<0&&r.landed.reason==='',`rides it out down the face`);
+ assert.ok(lame.landed!.speed<perfect.landed!.speed*.8,`a Lame comes out slow (${lame.landed!.speed.toFixed(1)} vs ${perfect.landed!.speed.toFixed(1)} m/s)`);
 });
