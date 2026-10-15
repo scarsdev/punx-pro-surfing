@@ -1,4 +1,4 @@
-import {MESH_LENGTH,boardFlexAmount,boardLength,boardVisualPoint,type BoardId,type BoardFlexInput} from './surf-quiver';
+import {MESH_LENGTH,boardHasDeckPad,boardFlexAmount,boardLength,boardVisualPoint,type BoardId,type BoardFlexInput} from './surf-quiver';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BOARD,DECK_PAD,DECK_PAD_FOOT_RISE,THRUSTER_FINS,boardDeck,boardBottom,createBoardGeometry,deckPadInner,deckPadOuter,deckPadSurface} from './surf-board';
@@ -149,10 +149,10 @@ export function createSurfBoard(){
    if(changed){shell.mesh.geometry.computeVertexNormals();shell.mesh.geometry.computeBoundingSphere();}
    if(shell.mesh.name==='swept-thruster-2'||shell.mesh.name==='fin-box-2')shell.mesh.visible=id!=='fish';
    // No deck pad on a longboard (user, Oct 2026: "remove the tail pad from longbaord its best not to use on a longbaord").
-   if(/traction-pad|eva-tread/.test(shell.mesh.name))shell.mesh.visible=id!=='longboard';
+   if(/traction-pad|eva-tread/.test(shell.mesh.name))shell.mesh.visible=boardHasDeckPad(id);
   }
   root.name=id==='fish'?'twin-fin-fish':id==='gun'?'big-wave-gun':id==='stepup'?'step-up':id==='longboard'?'longboard':'performance-shortboard';
-  root.userData.equipment=id;root.userData.flex=flex;root.userData.length=length;currentId=id;currentLength=length;lastFlex=flex;
+  root.userData.equipment=id;root.userData.deckPad=boardHasDeckPad(id);root.userData.flex=flex;root.userData.length=length;currentId=id;currentLength=length;lastFlex=flex;
  };
  return {root,updateHandlingVisual,setFinish(color:number){if(Number.isFinite(color))fiberglass.color.setHex(color);},dispose(){root.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
 }

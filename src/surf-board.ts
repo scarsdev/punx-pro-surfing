@@ -42,8 +42,10 @@ export function boardBottom(x:number,z=0){
  const t=Math.max(0,Math.min(1,(x-BOARD.tail)/BOARD.length)),w=boardWidth(t),r=Math.min(1,Math.abs(z)/Math.max(1e-6,w));
  return boardRocker(x)-thickness(t)*Math.sqrt(Math.max(0,1-r*r))+.002*Math.sin(Math.PI*t)*(1-r*r);
 }
-/** EVA base, modest arch bar, and tail kick. Shared by rendering and sole IK. */
-export function boardRidingSurface(x:number,z=0){
+/** EVA base, modest arch bar, and tail kick. Shared by rendering and sole IK. `padded`: the board carries a deck pad (not
+ * the longboard, surf-quiver.ts boardHasDeckPad): without one the feet stand on the bare deck. */
+export function boardRidingSurface(x:number,z=0,padded=true){
+ if(!padded)return boardDeck(x,z);
  let pad=0;
  if(x>=TAIL_PAD.back&&x<=TAIL_PAD.front&&Math.abs(z)<=TAIL_PAD.width/2){
   const kick=Math.max(0,1-(x-TAIL_PAD.back)/.055);
@@ -74,6 +76,9 @@ export function deckPadInner(x:number){
  return x<foot?DECK_PAD.gap/2:DECK_PAD.centre*Math.sqrt(u)+DECK_PAD.gap;
 }
 /** The drawn pad's top: its foam, the kick at the tail, the centre's arch bar (as the riding surface's). */
+/** Whether the board frame the feet are fitted to carries a deck pad (its userData.deckPad, set as its board is shown;
+ * padded unless told otherwise). */
+export const framePadded=(frame?:{userData:Record<string,unknown>})=>frame?.userData.deckPad!==false;
 export function deckPadSurface(x:number,z=0){
  const kick=Math.max(0,1-(x-DECK_PAD.back)/DECK_PAD.kick);
  const arch=Math.max(0,1-Math.abs(z)/.033)*Math.max(0,Math.sin(Math.PI*(x-TAIL_PAD.back)/(TAIL_PAD.front-TAIL_PAD.back)));

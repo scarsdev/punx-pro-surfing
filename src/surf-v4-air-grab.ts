@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createHumanoidPopup,limbFrame,solveHinge} from './humanoid-popup';
-import {BOARD,RIDER_STANCE,boardWidth,boardRocker,boardRidingSurface} from './surf-board';
+import {BOARD,RIDER_STANCE,boardWidth,boardRocker,boardRidingSurface,framePadded} from './surf-board';
 import type {AerialGrabId} from './surf-aerial-grabs';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1),clamp=T.MathUtils.clamp;
@@ -93,7 +93,7 @@ export function createV4AirGrab(rig:ReturnType<typeof createHumanoidPopup>,board
   let support=-Infinity;
   for(const p of soles[side]){
    const offset=soleOffset.copy(p).applyMatrix4(m).sub(ankle);
-   support=Math.max(support,boardRidingSurface(deckTarget.x+offset.x,deckTarget.z+offset.z)-offset.y);
+   support=Math.max(support,boardRidingSurface(deckTarget.x+offset.x,deckTarget.z+offset.z,framePadded(board))-offset.y);
   }
   if(Number.isFinite(support)){
    deckTarget.y=support+.001;target.copy(board.localToWorld(deckTarget).applyMatrix4(inv));
@@ -146,7 +146,7 @@ export function createV4AirGrab(rig:ReturnType<typeof createHumanoidPopup>,board
    if(p.feetTogether){
     for(const side of ['l','r'] as const){
      const at=board.worldToLocal(model.localToWorld(footTargets[side].clone()));
-     at.x=BOARD.tail+.25;at.z=(side==='l'?-.09:.09)*stance;at.y=boardRidingSurface(at.x,at.z)+.075;
+     at.x=BOARD.tail+.25;at.z=(side==='l'?-.09:.09)*stance;at.y=boardRidingSurface(at.x,at.z,framePadded(board))+.075;
      footTargets[side].copy(board.localToWorld(at).applyMatrix4(inv));
      fitSwivel(side,footQ[side],footTargets[side]);
     }

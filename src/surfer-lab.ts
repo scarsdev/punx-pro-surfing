@@ -465,7 +465,7 @@ export function createSurferLab(nativeModelUrl?:string){
  function applyKit(){if(kitColor===undefined||!human?.clothing)return;for(const mesh of [human.clothing.shirt,human.clothing.shorts]){for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}}
  return {root,position,bodyPreview,animateBody,
   get boardForward(){return new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);},
-  setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);},
+  setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);boardGroup.userData.deckPad=boardVisual.root.userData.deckPad;},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
   setSurfer(id:SurferId){look=surferLook(id);applyLook();},
@@ -606,7 +606,7 @@ export function createSurferLab(nativeModelUrl?:string){
      if(tubeShade>.995||!m.userData.tubeBase){m.userData.tubeBase=m.color.clone();if(tubeShade>.995)continue;}
      m.color.copy(m.userData.tubeBase).multiplyScalar(tubeShade);}});}
    if(!enabled)return '';
-   applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time},boardLength(s.equipment,s.height));
+   applyKit();boardVisual.updateHandlingVisual(s.equipment,{speed:motion?.speed??0,compression:motion&&isDynamic(motion)?motion.compression:0,bank:motion&&isDynamic(motion)?motion.bank:0,grounded:!motion||!isDynamic(motion)||!isAirborne(motion.aerial),time},boardLength(s.equipment,s.height));boardGroup.userData.deckPad=boardVisual.root.userData.deckPad; // (the feet fit to boardGroup: a longboard's bare deck)
    clothMotion=motion;clothTime=time;clothSpeed=motion?.speed??0;clothAir=motion&&isDynamic(motion)&&isAirborne(motion.aerial)?1:0;
    const course=motion?.course??heading;clothFlow.set(effectWind[0]-clothSpeed*Math.cos(course),0,effectWind[1]-clothSpeed*Math.sin(course));
    if(motion&&isDynamic(motion)&&isAirborne(motion.aerial))clothFlow.set(effectWind[0]-motion.aerial.velocity[0],-motion.aerial.velocity[1],effectWind[1]-motion.aerial.velocity[2]);

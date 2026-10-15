@@ -39,6 +39,9 @@ export const feetInches=(inches:number)=>`${Math.floor(inches/12)}'${Math.round(
 /** The board's handling. (`height`: the swell, which no board's handling follows itself, boardFit aside; kept for its
  * callers.) */
 export function getBoardHandling(id?:BoardId,_height?:number):Readonly<BoardHandling>{return QUIVER[id??'shortboard']??QUIVER.shortboard;}
+/** Whether the board carries a deck pad: every board but the longboard (user, Oct 2026: "remove the tail pad from
+ * longbaord its best not to use on a longbaord"). The drawn pad and the feet's riding surface both follow it. */
+export const boardHasDeckPad=(id?:BoardId|string)=>id!=='longboard';
 /** How a board copes with this swell (m): ridden in waves over its range it runs short of drive to keep up with the
  * bigger, faster sections (7% a metre, to 80%); a board too big for the waves turns stiffly (7% a metre, to 80%). */
 export const BOARD_FIT={perMetre:.07,floor:.8} as const;

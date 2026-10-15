@@ -7,7 +7,7 @@ import {createHumanoidPopup} from './humanoid-popup';
 import {createV4Animation} from './surf-v4-animation';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4DrivePose} from './surf-v4-drive-pose';
-import {boardRidingSurface,RIDER_STANCE} from './surf-board';
+import {boardDeck,boardRidingSurface,RIDER_STANCE} from './surf-board';
 import {placeV4Stance} from './surf-v4-stance';
 
 async function fixture(){
@@ -293,4 +293,28 @@ test('tail flair advances only the front foot six inches and restores the ordina
   }
  }
  animation.dispose();rig.dispose();
+});
+
+// (user, Oct 2026: no deck pad on the longboard, "fix the foot on the longboard".)
+test('on a board with no deck pad (the longboard) the feet stand on the bare deck, not on a pad that isn\'t there',async()=>{
+ const sole=async(padded:boolean)=>{
+  const {rig,model,animation}=await fixture(),board=new T.Group();board.add(rig.root);board.userData.deckPad=padded;const contact=createV4FootContact(model,board);
+  animation.reset();placeV4Stance(rig.root,model,'Trim',0);contact.update('Trim');rig.root.updateMatrixWorld(true);
+  const body=model.getObjectByName('SuperHero_Male') as T.SkinnedMesh;body.skeleton.update();
+  const out:Record<string,{deck:number;pad:number}>={};
+  for(const side of ['l','r']){
+   let deck=Infinity,pad=Infinity;const skin=body.geometry.attributes.skinIndex,weights=body.geometry.attributes.skinWeight;
+   for(let i=0;i<skin.count;i++){
+    let weight=0;for(let k=0;k<4;k++){const name=body.skeleton.bones[skin.getComponent(i,k)].name;if(name===`foot_${side}`||name===`ball_${side}`)weight+=weights.getComponent(i,k);}
+    if(weight>.8){const p=body.localToWorld(body.getVertexPosition(i,new T.Vector3()));deck=Math.min(deck,p.y-boardDeck(p.x,p.z));pad=Math.min(pad,p.y-boardRidingSurface(p.x,p.z));}
+   }
+   out[side]={deck,pad};
+  }
+  animation.dispose();rig.dispose();return out;
+ };
+ const bare=await sole(false),padded=await sole(true);
+ for(const side of ['l','r'])assert.ok(bare[side].deck>=0&&bare[side].deck<.009,`${side}: on the bare deck (${bare[side].deck}m over it)`);
+ // The rear foot (on the pad when there is one) comes down onto the deck: by the pad's thickness.
+ const rear=['l','r'].reduce((a,b)=>padded[a].deck>padded[b].deck?a:b);
+ assert.ok(padded[rear].deck-bare[rear].deck>.003,`the rear foot drops onto the deck (${padded[rear].deck.toFixed(4)} -> ${bare[rear].deck.toFixed(4)} m)`);
 });

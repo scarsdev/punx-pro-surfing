@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {boardRidingSurface,RIDER_STANCE} from './surf-board';
+import {boardRidingSurface,framePadded,RIDER_STANCE} from './surf-board';
 import {stanceSettlement} from './surf-v4-stance';
 
 /** Final board-fit pass shared by the V3 procedural and V4 authored poses.
@@ -60,10 +60,10 @@ export function createV4FootContact(model:T.Object3D,board?:T.Object3D){
     // Centre the heel-to-toe footprint, not the off-centre ankle pivot. This
     // also handles mirrored natural/goofy stances without guessing a sign.
     deckTarget.z=-(minZ+maxZ)/2;
-    let supportedY=-Infinity;
+    let supportedY=-Infinity;const padded=framePadded(board); // (a longboard's bare deck)
     for(const p of chain.sole){
      solePoint.copy(p).applyMatrix4(footToBoard).sub(deckAnkle);
-     supportedY=Math.max(supportedY,boardRidingSurface(deckTarget.x+solePoint.x,deckTarget.z+solePoint.z)-solePoint.y);
+     supportedY=Math.max(supportedY,boardRidingSurface(deckTarget.x+solePoint.x,deckTarget.z+solePoint.z,padded)-solePoint.y);
     }
     deckTarget.y=supportedY+.001;
     target.copy(deckTarget).applyMatrix4(board.matrixWorld).applyMatrix4(inverse);
