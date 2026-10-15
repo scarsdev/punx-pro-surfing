@@ -1171,7 +1171,7 @@ entryZonePicker.addEventListener('keydown',event=>{
 const centreRail=document.createElement('button');centreRail.textContent='Release rail';centreRail.id='surfer-release';
 document.getElementById('surfer-rail')!.parentElement!.after(centreRail);
 centreRail.addEventListener('click',()=>{carvingTest=false;(document.getElementById('surfer-rail') as HTMLInputElement).value='0';rideKeys.clear();(document.activeElement as HTMLElement)?.blur();});
-const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: spin-out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
+const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. R3 / N in the tube: tuck down (frontside) or no-hands pigdog (backside); again to switch back. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: spin-out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
 const contactControls=document.createElement('details');contactControls.innerHTML='<summary>Static contact inspection</summary>';
 while(rideControls.nextSibling)contactControls.append(rideControls.nextSibling);
 // Keep model selection visible, outside the advanced contact controls.
@@ -1863,6 +1863,10 @@ let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
  * cutback can start (the player, Oct 14: a press coming to the top was too often refused or misread). */
 const MOVE_BUTTON_BUFFER=.3,CIRCLE_HOLD_ARM=1.2;let circleWasHeld=false,circleSincePress=1e9,circleHeldFor=0;
+// The tube stance switch (R3 / N): a click while covered swaps the tube stance (frontside: a compressed crouch;
+// backside: the pigdog for a no-hands pigdog); a click again swaps back. It holds through flickers at the tube's
+// mouth and resets once the rider has been out of the tube a moment (user, Oct 2026).
+const TUBE_STANCE_RESET=.5;let tubeStanceOn=false,tubeStanceWasDown=false,tubeOutFor=0;
 /** Dev: why the pending Circle press couldn't start a cutback, logged if it runs out (debug/recordings/*-cutback-refused). */
 let circleRefusal:Record<string,string|number>|undefined;
 /** Two Circle presses within this (s): a double tap, the speed carve (surf-cutback.ts). */
@@ -2038,12 +2042,20 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   if(flairChord&&!carvingTest)m.circleBuffer=0;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
-  const pigdogRequest=m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
+  const tubeStanceDown=!scripted&&(padSteering?padInput.tubeStance:rideKeys.has('KeyN'));
+  tubeOutFor=m.barrel.inside?0:tubeOutFor+dt;if(tubeOutFor>TUBE_STANCE_RESET||m.aerial.phase!=='grounded')tubeStanceOn=false;
+  if(tubeStanceDown&&!tubeStanceWasDown&&m.barrel.inside&&m.aerial.phase==='grounded')tubeStanceOn=!tubeStanceOn;tubeStanceWasDown=tubeStanceDown;
+  m.tubeStance=tubeStanceOn?m.backside?'noHands':'crouch':undefined;
+  // No hands: the rider rides off the rail, so no pigdog grab (Circle still grabs it if he wants the rail back).
+  const pigdogRequest=m.tubeStance==='noHands'?grab:m.barrel.inside||m.pigdog?Math.max(m.barrel.inside?1:0,grab):0;
   m.pigdog=wantsPigdog(m.pigdog,{requested:pigdogRequest,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
   const selection=stepGrabRail(grabRail,m.grab,m.pigdog?pigdogRequest:0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
   grabRail=selection.rail;
   const stall=m.aerial.phase!=='grounded'||carvingTest||superAirDemo||lipTrickChord?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
   const barrelDrive=carvingTest||superAirDemo?0:padSteering?padInput.drive:(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))&&m.aerial.phase==='grounded'?1:0;
+  // The tube stance holds its crouch (the lip clears a compressed rider's head, surf-barrel.ts; let go, the tube pump
+  // drives him on): deep for the frontside crouch, half for the no-hands pigdog's semi-crouch.
+  if(m.tubeStance&&m.barrel.inside)crouch=Math.max(crouch,m.tubeStance==='crouch'?.88:.5);
   const wallDrag=wallDragInputs(flow||carvingTest?0:padSteering?padInput.leftDrag:rideKeys.has('KeyF')?1:0,flow||carvingTest?0:padSteering?padInput.rightDrag:rideKeys.has('KeyG')?1:0,handedness,m.heading);
   if(flow){
    const rightX=Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),rightY=Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'));
@@ -2634,7 +2646,7 @@ document.getElementById('surfer-stop')!.addEventListener('click',()=>{stopRide()
 const onRideKeyDown=(e:KeyboardEvent)=>{
  if(!surfMotion||(e.target as HTMLElement).closest('input,select,button,textarea,[contenteditable="true"]'))return;
  if(activeControlPlan==='flow'&&['KeyV','KeyZ','KeyX'].includes(e.code)){e.preventDefault();padSteering=false;rideKeys.add(e.code);return;}
- if(['Digit0','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','AltLeft','AltRight','KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyT','KeyF','KeyG','KeyB','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();carvingTest=false;superAirDemo=false;hiddenReplay=false;padSteering=false;rideKeys.add(e.code);}
+ if(['Digit0','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9','AltLeft','AltRight','KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyT','KeyF','KeyG','KeyB','KeyN','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();carvingTest=false;superAirDemo=false;hiddenReplay=false;padSteering=false;rideKeys.add(e.code);}
 };
 const onRideKeyUp=(e:KeyboardEvent)=>rideKeys.delete(e.code);
 const clearRideKeys=()=>{cancelFlowPump(flowPump);paddlePointer=popupPointer=false;rideKeys.clear();if(!superAirReplay.active&&surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'){surfMotion.aerial.charge=0;surfMotion.aerial.wasHeld=false;surfMotion.aerial.releaseBuffer=0;}};

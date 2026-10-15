@@ -45,7 +45,8 @@ export interface V4AnimationInput {
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
-  barrel?: {inside:boolean;drag:number;tall:boolean};
+  /** Inside the tube: the hand drag, the room over his head, and the stance switched to (R3 / N): a frontside crouch or a backside no-hands pigdog. */
+  barrel?: {inside:boolean;drag:number;tall:boolean;stance?:'crouch'|'noHands'};
 }
 
 export interface V4ClipLayer { name: string; time: number; weight: number }
@@ -98,7 +99,14 @@ export const BOARD_TURN={bank:.22,yaw:.6,low:.2,hardYaw:1.2,fullYaw:2.4,interrup
 const clipRail=(clip:string)=>clip.startsWith('BottomTurnHeel')||clip.startsWith('TopCarve')||clip.startsWith('PowerCarve')?-1:1;
 /** Key-pose turns: depth committed from the bank, played at about real speed. */
 const TOE_TOP_TURNS=new Set(['TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert']);
-const BARREL_STANCES=new Set(['BarrelDrag','BarrelTall','BarrelWide']);
+const BARREL_STANCES=new Set(['BarrelDrag','BarrelTall','BarrelWide','BarrelNoHands','BarrelCrouch']);
+/** The held tube stance for this frame: backside the switched no-hands pigdog or the authored holds (the hand drag, standing tall, wide), frontside the switched crouch; undefined rides it as trim. */
+function tubeStanceClip(b:V4AnimationInput['barrel'],stanceSign:number,durations:Record<string,number>){
+  if(!b?.inside)return undefined;
+  if(stanceSign!==1)return b.stance==='crouch'&&durations.BarrelCrouch>0?'BarrelCrouch':undefined;
+  return b.stance==='noHands'&&durations.BarrelNoHands>0?'BarrelNoHands':b.drag>.2&&durations.BarrelDrag>0?'BarrelDrag'
+    :b.tall&&durations.BarrelTall>0?'BarrelTall':durations.BarrelWide>0?'BarrelWide':undefined;
+}
 const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel'||TOE_TOP_TURNS.has(clip);
 const BOTTOM_TURN_COMMIT=(bank:number)=>THREE.MathUtils.smoothstep(Math.abs(bank),.08,.28);
 const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
@@ -341,9 +349,8 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       flowWasTurning=turnRequested;
       if(flowExit){flowExit.time+=dt;if(flowExit.time>=duration(flowExit.name)){flowExit=null;flowTurn='Trim';flowStrength=0;}}
       const release=flow.releasing&&!turnRequested&&turns[flowTurn];
-      // Inside the tube (backside): a held barrel stance, by input and tube size.
-      const b=input.barrel,barrelStance=b?.inside&&input.stanceSign===1?(b.drag>.2&&durations.BarrelDrag>0?'BarrelDrag'
-        :b.tall&&durations.BarrelTall>0?'BarrelTall':durations.BarrelWide>0?'BarrelWide':undefined):undefined;
+      // Inside the tube: a held stance (tubeStanceClip), by side, the stance switched to and the tube's size.
+      const barrelStance=tubeStanceClip(input.barrel,input.stanceSign,durations);
       const active=turnRequested?flowTurn:flowExit?.name??(release?flowTurn:barrelStance??available(input.compression>.38&&!drivingOut?'Pump':'Trim'));
       let amount=turnRequested?turnStrength:flowExit?flowExit.strength*(1-THREE.MathUtils.smoothstep(flowExit.time/duration(flowExit.name),.58,1))
         :release?flowStrength*(1-THREE.MathUtils.clamp(flow.extension,0,1))
@@ -412,7 +419,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     // Never reflect the whole body to manufacture the missing opposite-side clip.
     const desired = available(powered ? (sourceRail > 0 ? 'BottomTurn' : 'PowerCarve')
       : turning ? (sourceRail > 0 ? 'BottomTurn' : 'TopCarve')
-      : pumping ? 'Pump' : 'Trim');
+      : tubeStanceClip(input.barrel, input.stanceSign, durations) ?? (pumping ? 'Pump' : 'Trim'));
 
     const turn = turns[name];
     if (turn && releasing && turns[desired]) {
@@ -466,7 +473,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     } else {
       if (name !== desired) select(desired, 0);
       time = (time + dt) % duration(name);
-      status = name === 'Pump' ? 'Pumping' : 'Trim';
+      status = name === 'Pump' ? 'Pumping' : BARREL_STANCES.has(name) ? 'Tube stance' : 'Trim';
     }
     if (status === 'Holding' && name === 'BottomTurn' && powered) status = 'Power hold · opposite rail';
     if(grabbing)status=`Grab rail carve · ${status.toLowerCase()}`;

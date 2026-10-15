@@ -301,6 +301,28 @@ test('the arsenal: top-turn variants come from the input at the turn start; barr
  assert.equal(air(true),'AirSpread');assert.equal(air(false),'AirFlight');
 });
 
+test('in the tube the switched stance (R3 / N) holds: a frontside crouch, a backside no-hands pigdog, in both control plans',()=>{
+ // (user, Oct 2026: "he cant stand tall and stiff through such turbulence"; "no-hands pigdog" at Teahupo'o.)
+ const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58,BarrelWide:2.4,BarrelCrouch:2.4,BarrelNoHands:2.4};
+ const flow={bank:0,releasing:false,extension:0,push:0,recovery:'face' as const};
+ const tube=(stance:'crouch'|'noHands'|undefined,stanceSign:1|-1,classic=false)=>{
+  const c=createV4ClipController(durations);let f=c.update({...base});
+  for(let i=0;i<45;i++)f=c.update({...base,age:i/60,stanceSign,barrel:{inside:true,drag:0,tall:false,stance},...(classic?{}:{flow})});
+  return f;
+ };
+ for(const classic of [false,true]){
+  assert.equal(tube('crouch',-1,classic).clipName,'BarrelCrouch',`frontside crouch${classic?' (classic)':''}`);
+  assert.equal(tube(undefined,-1,classic).clipName,'Trim','frontside without the switch rides as before');
+  assert.equal(tube('noHands',1,classic).clipName,'BarrelNoHands',`backside no-hands${classic?' (classic)':''}`);
+  assert.equal(tube(undefined,1,classic).clipName,classic?'BarrelWide':'BarrelWide','backside without the switch keeps its authored hold');
+  assert.ok((tube('crouch',-1,classic).layers.find(l=>l.name==='BarrelCrouch')?.weight??0)>.9,'held at full weight');
+ }
+ // Without the clips (an older asset set) nothing changes.
+ const bare=createV4ClipController({Trim:2.4,Pump:1.5});let f=bare.update({...base});
+ for(let i=0;i<30;i++)f=bare.update({...base,stanceSign:-1,barrel:{inside:true,drag:0,tall:false,stance:'crouch'},flow});
+ assert.equal(f.clipName,'Trim');
+});
+
 test('a backside reo plays its key-pose clip on the move clock, the hung pose blending in by the push; without the clip it keeps the old lip move',()=>{
  const durations={Trim:2.4,Pump:1.5,BottomTurn:2.6,BottomTurnExit:.55,TopCarve:2,TopCarveExit:.55,PowerCarve:2.2,PowerCarveExit:.58,BacksideReo:.87,BacksideReoSlide:.1};
  const reo=(time:number,slide:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time,balance:0,move:{clip:'BacksideReo',hold:'BacksideReoSlide',time,slide}}});

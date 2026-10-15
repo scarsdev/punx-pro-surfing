@@ -52,13 +52,15 @@ test('standard pad axes independently map rail, foot loading and R2 compression'
  assert.equal(opposite.rail,-input.rail);
  assert.equal(opposite.foreAft,input.foreAft);assert.equal(opposite.crouch,input.crouch);
 });
-test('R3 clicks never restart or interrupt either control plan; Options still pauses on press',()=>{
+test('R3 clicks never restart or interrupt either control plan (they only report the tube stance switch); Options still pauses on press',()=>{
+ const rest=(r:ReturnType<ReturnType<typeof createSurfGamepad>['read']>)=>{const {tubeStance:_t,active:_a,...others}=r;return others;};
  for(const plan of ['classic','flow'] as const)for(const airborne of [false,true]){
   const p=pad(),reader=createSurfGamepad();p.axes=[.5,-.4,.8,-.6];p.buttons[3].pressed=airborne;
   const before=reader.read([p],true,airborne,plan);
   for(const pressed of [true,true,false,true]){
    p.buttons[11].pressed=pressed;
-   assert.deepEqual(reader.read([p],true,airborne,plan),before,'Stick clicks leave steering and tricks intact');
+   const r=reader.read([p],true,airborne,plan);
+   assert.deepEqual(rest(r),rest(before),'Stick clicks leave steering and tricks intact');assert.equal(r.tubeStance,pressed);
   }
   reader.read([p],false,airborne,plan);assert.equal(reader.read([p],true,airborne,plan).restart,false);
   reader.read([],true,airborne,plan);assert.equal(reader.read([p],true,airborne,plan).restart,false);
@@ -215,4 +217,14 @@ test('held signature cannot restart at touchdown; a fresh grounded Triangle cann
  p.buttons[3].pressed=false;reader.read([p]);p.buttons[3].pressed=true;
  assert.equal(reader.read([p]).restart,false);
  p.buttons[11].pressed=true;assert.equal(reader.read([p]).restart,false);
+});
+
+test('R3 (a stick click) reports the tube stance switch in both plans and never catches the next wave',()=>{
+ for(const plan of ['classic','flow'] as const){
+  const p=pad(),reader=createSurfGamepad();reader.read([p],true,false,plan);
+  p.buttons[11]={pressed:true,value:1};
+  const r=reader.read([p],true,false,plan);
+  assert.equal(r.tubeStance,true,plan);assert.equal(r.restart,false,plan);
+  p.buttons[11]={pressed:false,value:0};assert.equal(reader.read([p],true,false,plan).tubeStance,false,plan);
+ }
 });

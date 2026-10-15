@@ -11,7 +11,7 @@ export function createSurfGamepad(){
  let restartArmed=false,restartLatched=false;
  return {read(pads:readonly (SurfPad|null)[],focused=true,airborne=false,plan:'classic'|'flow'='classic'){
   const pad=pads.find(p=>p?.connected&&p.mapping==='standard');
-  const neutral={pump:0,turnIntensity:0,weight:0,connected:false,active:false,rail:0,foreAft:0,stall:0,drive:0,armDrag:0,leftDrag:0,rightDrag:0,crouch:0,power:0,grab:0,triangle:0,boost:false,airSpin:0,aerial:false,aerialGrab:null as ReturnType<typeof selectAerialGrab>,trick:selectAirTrick(false,0,0),restart:false,pause:false,entryLeft:false,entryRight:false,entryConfirm:false};
+  const neutral={tubeStance:false,pump:0,turnIntensity:0,weight:0,connected:false,active:false,rail:0,foreAft:0,stall:0,drive:0,armDrag:0,leftDrag:0,rightDrag:0,crouch:0,power:0,grab:0,triangle:0,boost:false,airSpin:0,aerial:false,aerialGrab:null as ReturnType<typeof selectAerialGrab>,trick:selectAirTrick(false,0,0),restart:false,pause:false,entryLeft:false,entryRight:false,entryConfirm:false};
   if(!pad){identity='';restartArmed=restartLatched=false;previousCross=previousOptions=previousDpadLeft=previousDpadRight=false;return {...neutral,status:pads.some(p=>p?.connected)?'Controller detected, but mapping unsupported. Keyboard remains available.':'Controller: press a button with the wave page focused.'};}
   const key=`${pad.index}:${pad.id}`;
   if(identity!==key){restartArmed=restartLatched=false;previousCross=previousOptions=previousDpadLeft=previousDpadRight=false;identity=key;}
@@ -26,7 +26,9 @@ export function createSurfGamepad(){
   const restart=focused&&restartArmed&&bothTriggers;
   if(bothTriggers){restartArmed=false;restartLatched=true;}
   if(!focused)restartArmed=false;
-  // R3 stays unassigned so an accidental stick click cannot discard a ride.
+  // R3 (a stick click) never discards a ride: it only switches the tube stance (a frontside tuck, a backside
+  // no-hands pigdog) while covered.
+  const tubeStance=!!pad.buttons[11]?.pressed;
   const pause=focused&&options&&!previousOptions;
   const entryConfirm=focused&&cross&&!previousCross,entryLeft=focused&&dpadLeft&&!previousDpadLeft,entryRight=focused&&dpadRight&&!previousDpadRight;
   previousCross=cross;previousOptions=options;previousDpadLeft=dpadLeft;previousDpadRight=dpadRight;
@@ -42,7 +44,7 @@ export function createSurfGamepad(){
    const sector=Math.round(Math.atan2(y,x)/(Math.PI/4)),directed=Math.hypot(x,y)>.25;
    const aerialGrab=selectAerialGrab(grab>0,directed?Math.round(Math.cos(sector*Math.PI/4)):0,directed?Math.round(Math.sin(sector*Math.PI/4)):0);
    const trick=selectAirTrick(airborne&&(button(2)||triangle),x,y,triangle?'triangle':'square');
-   return {...neutral,connected:true,active:rail!==0||foreAft!==0||pump>0||crouch>0||grab>0||cross||button(2)||trick.held||turnIntensity>0,
+   return {...neutral,connected:true,tubeStance,active:rail!==0||foreAft!==0||pump>0||crouch>0||grab>0||cross||button(2)||trick.held||turnIntensity>0||tubeStance,
     rail,foreAft,drive:airborne?0:Math.max(0,-foreAft),stall:airborne?0:Math.max(Number(button(2)),foreAft),pump,crouch,grab,triangle:triangle&&!airborne?1:0,aerial:cross,aerialGrab,trick,airSpin:spin*.65,turnIntensity,weight:y,restart,pause,entryLeft,entryRight,entryConfirm,
     status:`Plan B · rail ${Math.round(rail*100)}% · turn ${Math.round(turnIntensity*100)}% · pump ${Math.round(pump*100)}% · tuck ${Math.round(crouch*100)}%`};
   }
@@ -71,7 +73,7 @@ export function createSurfGamepad(){
   const aerialGrab=selectAerialGrab(grab>0,dpadX||dpadY?dpadX:grabX,dpadX||dpadY?dpadY:grabY);
   // Preserve physical directions before takeoff for the short input buffer.
   const trick=selectAirTrick(square||triangle,dpadX||dpadY?dpadX:stickX,dpadX||dpadY?dpadY:stickY,triangle?'triangle':'square');
-  return {pump:0,turnIntensity:0,weight:0,connected:true,active:rail!==0||foreAft!==0||crouch!==0||power!==0||grab!==0||boost||aerial||armDrag>0||trick.held,rail,foreAft,stall,drive,armDrag,leftDrag,rightDrag,airSpin,crouch,power,grab,triangle:triangle&&!airborne?1:0,boost,aerial,aerialGrab,trick,restart,pause,entryLeft,entryRight,entryConfirm,
+  return {tubeStance,pump:0,turnIntensity:0,weight:0,connected:true,active:tubeStance||rail!==0||foreAft!==0||crouch!==0||power!==0||grab!==0||boost||aerial||armDrag>0||trick.held,rail,foreAft,stall,drive,armDrag,leftDrag,rightDrag,airSpin,crouch,power,grab,triangle:triangle&&!airborne?1:0,boost,aerial,aerialGrab,trick,restart,pause,entryLeft,entryRight,entryConfirm,
    status:`Controller ready · rail ${Math.round(rail*100)}% · back/front ${Math.round(foreAft*100)}% · compress ${Math.round(crouch*100)}%${stall?' · HOLD BACK: STALL':''}${drive?' · FORWARD: DRIVE':''}${power?' · POWER TURN':''}${triangle&&airborne?' · SIGNATURE AIR':square&&airborne?' · FLIP / SPIN':''}${grab?' · RAIL GRAB':''}${boost?' · BOOST':''}${leftDrag?(airborne?' · SPIN LEFT':' · LEFT WALL'):''}${rightDrag?(airborne?' · SPIN RIGHT':' · RIGHT WALL'):''}${aerial?' · AIR LOADED':''}`};
  }};
 }
