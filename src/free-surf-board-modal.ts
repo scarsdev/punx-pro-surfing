@@ -1,5 +1,5 @@
-import {createAssignedCues} from './audio-allocations';
-import {FREE_SURF_BOARD_FEEL,freeSurfBoardEvent,freeSurfBoardFit,freeSurfBoardMadeFor,freeSurfBoardName,freeSurfBoardOutline,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
+import {boardSelectEvent,createAssignedCues} from './audio-allocations';
+import {FREE_SURF_BOARD_FEEL,freeSurfBoardFit,freeSurfBoardMadeFor,freeSurfBoardName,freeSurfBoardOutline,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
 import {freeSurfHeightName} from './free-surf-height';
 import {menuMotionEnabled} from './menu-loop-backdrop';
 import {createSelectPadInput} from './player-select-input';
@@ -25,7 +25,7 @@ export function createFreeSurfBoardModal(){
  // Each board's own call ("Step-up!"), as the swell picker calls each size.
  const boardAudio=createAssignedCues(),navAudio=createAssignedCues();
  const muted=()=>{try{return localStorage.getItem('breakwater-versus-muted')==='true';}catch{return false;}};
- const callBoard=()=>{boardAudio.setMuted(muted());boardAudio.setHidden(document.hidden);boardAudio.play(freeSurfBoardEvent(board));};
+ const callBoard=()=>{boardAudio.setMuted(muted());boardAudio.setHidden(document.hidden);boardAudio.play(boardSelectEvent(board));};
  const visibility=()=>{boardAudio.setHidden(document.hidden);navAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
  let board:BoardId='shortboard',height=4,unlocked:ReadonlySet<BoardId>=new Set(QUIVER_ORDER),done:((board:BoardId)=>void)|undefined,back:(()=>void)|undefined,previousFocus:HTMLElement|null=null;

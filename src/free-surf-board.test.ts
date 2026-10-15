@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {FREE_SURF_BOARDS,freeSurfBoardEvent,freeSurfBoardFit,freeSurfBoardFromQuery,freeSurfBoardName,freeSurfBoardOutline,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
-import {AUDIO_EVENTS} from './audio-allocations';
+import {FREE_SURF_BOARDS,freeSurfBoardFit,freeSurfBoardFromQuery,freeSurfBoardName,freeSurfBoardOutline,freeSurfBoardStats,stepFreeSurfBoard} from './free-surf-board';
+import {AUDIO_EVENTS,boardSelectEvent} from './audio-allocations';
 import {recommendedBoard} from './surf-quiver';
 
 // (user, Oct 2026: "we need a board select screen after wave height select screen", "and 5 audio events".)
@@ -14,11 +14,11 @@ test('the board select runs the quiver smallest to biggest, without wrapping, an
  assert.equal(freeSurfBoardName('stepup'),`STEP-UP 6'5"`);assert.equal(freeSurfBoardName('gun'),`GUN 7'0"`);assert.equal(freeSurfBoardName('shortboard'),`SHORTBOARD 5'11"`);
  assert.equal(freeSurfBoardFromQuery(new URLSearchParams('board=stepup')),'stepup');assert.equal(freeSurfBoardFromQuery(new URLSearchParams('board=surfmat')),undefined);
 });
-test('five board calls you can assign, one for each board',()=>{
- const events=FREE_SURF_BOARDS.map(id=>AUDIO_EVENTS.find(e=>e.id===freeSurfBoardEvent(id)));
- assert.equal(events.filter(Boolean).length,5);
- for(const e of events)assert.ok(e&&e.category==='Menus & buttons'&&/Silent until/.test(e.note??''),e?.id);
- assert.equal(new Set(events.map(e=>e!.name)).size,5);
+test('five board calls you can assign, one for each board, the same the session desk plays',()=>{
+ const events=FREE_SURF_BOARDS.map(id=>AUDIO_EVENTS.filter(e=>e.id===boardSelectEvent(id)));
+ assert.ok(events.every(e=>e.length===1),'one slot a board, no duplicates');
+ for(const [e] of events)assert.ok(e.category==='Menus & buttons'&&/Free Surf board select/.test(e.note??'')&&/Silent until/.test(e.note??''),e.id);
+ assert.equal(new Set(events.map(([e])=>e.name)).size,5);
 });
 test('the bars and the drawn board follow the board and the swell',()=>{
  for(const id of FREE_SURF_BOARDS)for(const h of [2,4,6]){const s=freeSurfBoardStats(id,h);for(const v of Object.values(s))assert.ok(v>0&&v<=1,`${id} ${h}`);}

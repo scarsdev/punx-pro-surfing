@@ -3,11 +3,10 @@ import {BOARD_PLANS,SWALLOW_DEPTH,QUIVER,QUIVER_ORDER,boardFit,boardLength,board
 /**
  * Free Surf's board select, after the wave height (user, Oct 2026: "we need a board select screen after wave height
  * select screen", "and 5 audio events"): the quiver smallest to biggest (surf-quiver.ts), opening on the board made for
- * the chosen swell; each board's own call as the picker lands on it.
+ * the chosen swell; each board's own call as the picker lands on it (audio-allocations.ts boardSelectEvent, the same slot
+ * the session desk's quiver plays).
  */
 export const FREE_SURF_BOARDS=QUIVER_ORDER;
-/** The audio slot for a board's call (audio-allocations.ts). */
-export const freeSurfBoardEvent=(id:BoardId)=>`ui:board-${id}`;
 /** The board's name on the picker: STEP-UP 6'4" (the gun's length in this swell). */
 export const freeSurfBoardName=(id:BoardId,height?:number)=>`${id==='stepup'?'STEP-UP':id.toUpperCase()} ${feetInches(boardLength(id,height))}`;
 /** The board's feel in a line. */
