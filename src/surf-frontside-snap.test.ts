@@ -54,31 +54,41 @@ test('frontside, near vertical just under the lip, a flick into the top turn is 
 const unwrap=(hs:{heading:number;phase:string}[])=>{const move=hs.filter(h=>h.phase!=='landed'),out=[move[0].heading];for(let i=1;i<move.length;i++)out.push(out[i-1]+wrap(move[i].heading-move[i-1].heading));return out;};
 // (user, Oct 2026: "it doesnt look right and isnt great functionality for down the line combo surfing. can we chop off the
 // part that propels the surfer back to the barrel direction and just keep the first half of the move?")
-test('thrown 12 -> 9 o\'clock in the snap, the tail free at the crest, then down the face toward the shoulder: no spin back at the pocket',()=>{
- const r=ride(flick),raw=unwrap(r.headings);
- for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'always the top-turn way, never swinging back');
+// Then (user, Oct 2026): "if going up the face is 12 oclock the baord after the snap finishes at 7-8 oclock but the nose
+// should be pointing more towards 4-5 oclock from a good snap fully exerting the tail into the lip as the surfer pivots in
+// the lip". (12 up the face, 9 along the crest, 6 straight down, 3 back at the curl.)
+const clock=(heading:number)=>((9+heading/(Math.PI/6))%12+12)%12;
+test('thrown 12 -> 9 o\'clock, pivoted on to 4-5 o\'clock in the lip, then down the face: never back toward the curl',()=>{
+ const r=ride(flick),turning=r.headings.filter(h=>h.phase==='pivot'||h.phase==='slide'),raw=unwrap(turning);
+ for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'the top-turn way all through the snap and pivot');
  const along=r.headings.find(h=>h.heading<=0)!;
- assert.ok(Math.abs(along.age-SNAP_RELEASE.snap)<.03,`along the crest at the hit, ~.2 s in (${along.age.toFixed(2)} s)`);
+ assert.ok(Math.abs(along.age-SNAP_RELEASE.snap)<.03,`along the crest (9 o'clock) at the hit, ~.2 s in (${along.age.toFixed(2)} s)`);
+ const pivoted=clock(turning.at(-1)!.heading);
+ assert.ok(pivoted>=4&&pivoted<=5,`the nose pivoted round to 4-5 o'clock (${pivoted.toFixed(1)})`);
  const turned=raw[0]-raw[raw.length-1];
- assert.ok(turned>Math.PI*.55&&turned<Math.PI*.9,`the snap and a little more, ~130 deg, not the old ~280 (${(turned*180/Math.PI).toFixed(0)})`);
- assert.ok(Math.cos(r.landed!.heading)>.5&&Math.sin(r.landed!.heading)<-.5,`rides out down the face toward the shoulder (${r.landed!.heading.toFixed(2)})`);
- assert.ok(r.headings.every(h=>Math.cos(h.heading)>-.2),'never pointing back at the pocket');
- const pushed=ride(hold),praw=unwrap(pushed.headings);
+ assert.ok(turned>Math.PI*1.05&&turned<Math.PI*1.35,`~200 deg through the snap, not the old ~280 (${(turned*180/Math.PI).toFixed(0)})`);
+ // The fins grab: back round toward straight down, the way the next bottom turn goes, and he drives down the face.
+ const regrab=r.headings.filter(h=>h.phase==='reentry');
+ for(let i=1;i<regrab.length;i++)assert.ok(wrap(regrab[i].heading-regrab[i-1].heading)>=-1e-9,'coming back round the bottom-turn way');
+ const out=clock(r.landed!.heading);assert.ok(out>5.5&&out<6.5,`riding out straight down the face (${out.toFixed(1)} o'clock)`);
+ const hitX=r.headings.find(h=>h.heading<=0)!.x;
+ assert.ok(r.headings.every(h=>h.x>hitX-.3),'never travelling back toward the curl');
+ const pushed=ride(hold),praw=unwrap(pushed.headings.filter(h=>h.phase==='pivot'||h.phase==='slide'));
  assert.ok(Math.abs((praw[0]-praw[praw.length-1])-turned)<.05,'the push no longer takes it on round');
 });
 
-test('hit at the top of the face, falling from the crest even while hung, then he drops in toward the shoulder and rides out down the line',()=>{
+test('hit at the top of the face, falling from the crest even while hung, pivoting in the lip, then he drops down the face',()=>{
  for(const steer of [flick,hold]){
   const r=ride(steer),snap=r.headings.filter(h=>h.phase==='pivot'),release=r.headings.filter(h=>h.phase==='slide'),regrab=r.headings.filter(h=>h.phase==='reentry');
   const hit=snap.find(h=>h.age>=SNAP_RELEASE.snap)!;
   assert.ok(Math.abs(hit.u-r.peak)<.004,`up at the top of the standing face for the hit (${hit.u.toFixed(3)} vs ${r.peak.toFixed(3)})`);
   assert.ok(snap.at(-1)!.u<hit.u-.005,'already falling from the crest through the hang');
   assert.ok(Math.abs(snap.at(-1)!.x-hit.x)<.2,'but hardly moving along the line: projection all but halted');
-  const skid=Math.max(...release.map(h=>h.x))-release[0].x;
-  assert.ok(skid>.3&&skid<2.5,`off the crest he drops in toward the shoulder (${skid.toFixed(2)} m along the line)`);
+  const drift=Math.max(...release.map(h=>Math.abs(h.x-release[0].x)));
+  assert.ok(drift<1,`pivoting in the lip, hardly moving along the line (${drift.toFixed(2)} m)`);
   assert.ok(release.at(-1)!.age-release[0].age<.5,'the tail is only loose for a moment');
-  assert.ok(regrab.every(h=>Math.abs(wrap(h.heading-regrab[0].heading))<.02),'the fins grab and hold its line: no swing back round (it read as the tail sliding)');
-  assert.ok(r.landed&&r.landed.along>0&&r.landed.across<0,'riding out down the line, down the face: ready for the next turn');
+  assert.ok(regrab.every((h,i)=>i===0||wrap(h.heading-regrab[i-1].heading)>=-1e-9),'the fins grab and it comes round to down the face, the bottom-turn way');
+  assert.ok(r.landed&&r.landed.across<0&&r.landed.along>-.5,'riding out down the face, not back toward the curl: ready to bottom turn');
   assert.ok(r.landed!.speed>10,`projection back up (${r.landed!.speed.toFixed(1)} m/s)`);
   assert.equal(r.landed!.reason,'');
  }

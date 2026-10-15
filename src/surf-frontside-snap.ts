@@ -49,12 +49,15 @@ export const SNAP_RELEASE={
   * the face is not yet curling over (normal y at least `overhang`: the
   * throwing lip is not something to ride). */
  topMax:.283,overhang:-.1,
- /** The drop: seconds from the hang to the fins grabbing, the nose coming on round only to `exitLine` rad below along
-  * the line (down the face toward the shoulder) and the surfer driving off down the line, ready for the next turn.
-  * (User, Oct 2026: "it doesnt look right and isnt great functionality for down the line combo surfing. can we chop
-  * off the part that propels the surfer back to the barrel direction and just keep the first half of the move?": the
-  * loose tail used to spin on ~1.6 rad past straight down, back at the pocket, ~280 deg in all.) */
- drop:.26,exitLine:.8,
+ /** The snap's pivot in the lip: with the tail driven into it, the nose comes on round past straight down to `pivotPast`
+  * rad beyond it (12 o'clock up the face, 9 along the crest, 6 down: ~4:40) in `drop` s, still up in the lip as it
+  * turns, then he drops; the fins grab over `regrab` s, the board coming back round to `exitLine` rad short of straight
+  * down (toward the shoulder) as he drives down the face, ready to bottom turn down the line. (User, Oct 2026: "chop off
+  * the part that propels the surfer back to the barrel direction and just keep the first half of the move"; then "the
+  * board after the snap finishes at 7-8 oclock but the nose should be pointing more towards 4-5 oclock from a good snap
+  * fully exerting the tail into the lip as the surfer pivots in the lip". It used to spin on and ride out back at the
+  * pocket, ~280 deg in all.) He never travels back toward the curl. */
+ drop:.3,pivotPast:.7,exitLine:.12,
  /** The rebound out of a roundhouse (backsideRebound: reflected) keeps the whole release: pointing back at the curl,
   * the tail spinning on `extraFlick` rad past straight down (`extraMax` with the push held, the drop up to `holdMax` s
   * longer), leaving the hang at `spin` times the drop's mean rate, is what turns it back down the line, the figure 8
@@ -200,7 +203,7 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
  // The step may have carried the climb past the crest line this frame.
  m.u=Math.min(m.u,.28);
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:rebound?1:-1,id:m.tailFlair.id+1,entryHeading:heading,entryU:m.u,entrySpeed:m.speed,
-  release,exitHeading:release?(rebound?-Math.PI/2-SNAP_RELEASE.rebound.extraFlick:-SNAP_RELEASE.exitLine):reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
+  release,exitHeading:release?(rebound?-Math.PI/2-SNAP_RELEASE.rebound.extraFlick:-Math.PI/2+SNAP_RELEASE.exitLine):reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -247,6 +250,14 @@ export function reentryHoldMeter(f:TailFlairState):SquareArcMeterState{
 export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
 /** The FrontsideReo clip timeline (s): the same hit and hang, the drop back down the face, the drive off. */
 export const FRONTSIDE_REO_CLIP={pivot:.33,drop:.3,regrab:.25};
+/** The body's key-pose clip for the move now, or none: the frontside re-entry's own; the snap's through the hit and the
+ * hang, then none (the ride's own top-turn exit, surf-v4-animation.ts: it carves back down the line, where the release's
+ * laid-out drop pose, made for the board spinning on round under him, had him lying flat along it; user, Oct 2026:
+ * "surfer is laying flat towards the end of the snap now"); the rebound's whole release. */
+export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|undefined{
+ if(f.release===false)return 'FrontsideReo';
+ return f.yawDir===1||f.phase==='pivot'?'FrontsideSnapRelease':undefined;
+}
 export function snapReleaseClip(f:TailFlairState){
  const C=f.release===false?FRONTSIDE_REO_CLIP:SNAP_RELEASE_CLIP;
  if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/pivotTimeOf(f),0,1),slide:0};
@@ -443,9 +454,8 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='slide'){
   f.slideTime+=dt;f.controlSum+=dt;
-  // Off the crest with the tail free, the nose comes on round only to down the face toward the shoulder, the turn
-  // dying as the fins catch; the fall eases as he drops in down the line, the board starting to run the way it points
-  // (no spin on back at the pocket: SNAP_RELEASE.drop).
+  // The tail let go in the lip: the snap pivots on round past straight down (SNAP_RELEASE.drop), the rebound spins on
+  // round to down the line.
   const B=S.rebound,T=flip?reboundDrop(f.pushMax??0):S.drop,p=clamp(f.slideTime/T,0,1);
   let raw:number,end:number;
   if(flip){
@@ -454,26 +464,31 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    end=-(Math.PI/2+(f.spin??B.extraFlick));raw=-S.hangTurn-(-S.hangTurn-end)*hermite(p,B.spin,.25);
    along=S.skid*(1-smooth(p/.8))+3*Math.cos(raw)*smooth((p-.6)/.4);across=-S.fallSpeed*(1-smooth(p/.6));
   }else{
-   end=-S.exitLine;const span=end+S.hangTurn;raw=-S.hangTurn+span*hermite(p,clamp(hangRate*T/Math.abs(span),0,3),0);
-   const v=S.hangSpeed+(S.exitSpeed*.6-S.hangSpeed)*smooth(p);
-   along=v*Math.cos(raw);across=v*Math.sin(raw)-S.fallSpeed*.5*(1-smooth(p/.6));
+   // The snap: the tail driven into the lip, the nose pivots on round past straight down to ~4:40 o'clock while he is
+   // still up in it (the fall starting a third of the way round), travel along the line held off (never back toward
+   // the curl), then he drops straight down the face.
+   end=-(Math.PI/2+S.pivotPast);const span=end+S.hangTurn;raw=-S.hangTurn+span*hermite(p,clamp(hangRate*T/Math.abs(span),0,3),0);
+   along=S.hangSpeed*(1-p)+.8*smooth(p);across=-S.fallSpeed*smooth((p-.3)/.7);
   }
   m.heading=angle(raw);f.extra=Math.max(0,down-raw);
-  m.u=hungU+(dropU-hungU)*smooth(p/.6);
+  m.u=hungU+(dropU-hungU)*(flip?smooth(p/.6):smooth((p-.3)/.7));
   f.weight=1;
   if(p>=1){
    f.phase='reentry';f.time=0;f.entryHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=Math.max(3,Math.hypot(along,across));
-   f.exitHeading=end;
+   // (The rebound rides out the way it points; the snap comes back round to down the face as the fins grab.)
+   if(flip)f.exitHeading=end;
   }
  }else if(f.phase==='reentry'){
-  // The fins bite and he rides out the way the board points (the snap: down the line; the re-entries: down the
-  // face), picking up his speed.
-  const r=clamp(f.time/regrabOf(f),0,1);
-  m.heading=angle(f.exitHeading);
+  // The fins bite and he rides out (the re-entries and the rebound the way the board points), picking up his speed.
+  const r=clamp(f.time/regrabOf(f),0,1),snap=f.release!==false&&!flip;
+  // (The snap: the board comes back round from its pivot to down the face as the fins grab, the way his next bottom
+  // turn goes, and he drives down the face, not back toward the curl.)
+  m.heading=angle(snap?f.entryHeading+angle(f.exitHeading-f.entryHeading)*smooth(r):f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);
   const target=hold?reentryHoldSpeed(f):Math.max(S.exitSpeed,(f.startSpeed??0)*.85)*(frontside?FRONTSIDE_REENTRY.exit[reentryGrade(f)]:1);
   const v=f.entrySpeed+(target-f.entrySpeed)*Math.pow(r,1.1);
-  along=v*Math.cos(m.heading)+(f.release===false?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(m.heading);
+  const travel=snap?f.exitHeading:m.heading;
+  along=v*Math.cos(travel)+(f.release===false||snap?0:S.skid*.1*(1-smooth(r/.3)));across=v*Math.sin(travel);
   f.weight=f.returnWeight*(1-smooth(r/.5));
   if(r>=1){f.phase='landed';f.weight=0;m.heading=angle(f.exitHeading);}
  }
