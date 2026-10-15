@@ -208,6 +208,16 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
  return true;
 }
 
+/** The frontside snap's one swing (not the rebound's, nor a re-entry's): from the climb round past straight down to its
+ * pivot (SNAP_RELEASE.pivotPast), one continuous turn through the hit and the hang to the end of the drop, eased in as
+ * the rail loads and out as the tail sets (user, Oct 2026: "its doing a 2-stage snap which we dont want - 1st stage hit
+ * lip and pivot to 8 oclock, 2nd stage it then re-pivots to the actual correct location at 4-5 oclock"). `t`: seconds
+ * since the climb hit. */
+export function snapSwingHeading(entryHeading:number,t:number){
+ // (Leaning a little early, x^.8, so it is along the crest as the tail hits the lip, ~.2 s in.)
+ const end=-(Math.PI/2+SNAP_RELEASE.pivotPast),x=Math.pow(clamp(t/(SNAP_RELEASE_PIVOT+SNAP_RELEASE.drop),0,1),.8);
+ return entryHeading+(end-entryHeading)*x*x*(3-2*x);
+}
 /** The frontside re-entry's tap height (u): from the top of the standing face `peak` down until the board's tail end,
  * pointing back up the face as the nose comes down, sits FRONTSIDE_REENTRY.tapUnder m under the top of the wave. */
 export function reentryTapU(x:number,time:number,s:WaveSettings,peak:number,exit=-Math.PI/2+FRONTSIDE_REENTRY.exitLine){
@@ -363,6 +373,8 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  // The reflected rebound (yawDir +1) runs in its own frame, heading pi - h,
  // and is put back at the end (along-the-line motion and the rail reversed).
  const flip=f.yawDir===1,before=m.heading,down=-Math.PI/2,S=SNAP_RELEASE;
+ // (The frontside snap turns in one swing, snapSwingHeading; the rebound and the backside re-entry keep the snap, hang, drop.)
+ const oneSwing=f.release!==false&&!flip;
  if(flip)m.heading=angle(Math.PI-m.heading);
  const push=smooth(((flip?rail:-rail)-.3)/.4);
  // Backside, Square held from the hit (until first let go) takes the re-entry's drop further round.
@@ -418,10 +430,10 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='pivot'){
   if(f.time<S.snap){
-   // Thrown round to along the crest, arriving at the hang's rate, carried
+   // Thrown round to along the crest, arriving at the hang's rate (the frontside snap: its one swing on round), carried
    // up to the top of the standing face as the climb dies.
    const g=f.time/S.snap;
-   m.heading=angle(f.entryHeading-sweep*snapReleaseSwing(g,clamp(hangRate*S.snap/sweep,0,3)));
+   m.heading=angle(oneSwing?snapSwingHeading(f.entryHeading,f.time):f.entryHeading-sweep*snapReleaseSwing(g,clamp(hangRate*S.snap/sweep,0,3)));
    // Up to the top as the nose comes round (the clip: there by ~2/3 of the
    // snap); straight up there with the nose still pointing up the wall, it
    // speared the curling lip.
@@ -432,7 +444,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    // Hung: the nose easing on round, projection along the line all but
    // halted, but already falling from the crest (a fifth of the face in .13 s).
    const q=clamp((f.time-S.snap)/S.hang,0,1);
-   m.heading=angle(-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
+   m.heading=angle(oneSwing?snapSwingHeading(f.entryHeading,f.time):-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
    along=S.hangSpeed;across=-S.fallSpeed*Math.min(1,q/.3);f.weight=.6+.4*smooth(q);
   }
   if(f.time>=SNAP_RELEASE_PIVOT){
@@ -467,7 +479,7 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    // The snap: the tail driven into the lip, the nose pivots on round past straight down to ~4:40 o'clock while he is
    // still up in it (the fall starting a third of the way round), travel along the line held off (never back toward
    // the curl), then he drops straight down the face.
-   end=-(Math.PI/2+S.pivotPast);const span=end+S.hangTurn;raw=-S.hangTurn+span*hermite(p,clamp(hangRate*T/Math.abs(span),0,3),0);
+   end=-(Math.PI/2+S.pivotPast);raw=snapSwingHeading(f.entryHeading,SNAP_RELEASE_PIVOT+f.slideTime);
    along=S.hangSpeed*(1-p)+.8*smooth(p);across=-S.fallSpeed*smooth((p-.3)/.7);
   }
   m.heading=angle(raw);f.extra=Math.max(0,down-raw);
