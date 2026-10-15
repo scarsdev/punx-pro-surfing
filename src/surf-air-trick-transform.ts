@@ -1,4 +1,6 @@
-import {Quaternion,Vector3} from 'three';
+import {Euler,Quaternion,Vector3} from 'three';
+/** The alley-oop's tumble (radians): the bank into the spin halfway round, and the nose up then down through it. */
+export const ALLEY_OOP_CORK={bank:.55,pitch:.42};
 import {airTrickAllowsTailLanding,type AirTrickState,type AirTrickId} from './surf-air-tricks';
 type AirTrickTransformState=Pick<AirTrickState,'id'|'rotation'> & Partial<Pick<AirTrickState,'phase'|'weight'|'retryReset'>>;
 const full=Math.PI*2;
@@ -37,7 +39,14 @@ export function airTrickRotation(t:AirTrickTransformState,out=new Quaternion()){
  if(t.id==='sean-penn')out.setFromAxisAngle(new Vector3(0,1,0),-t.rotation*.5-retryYaw);
  // Alley-oop: a full backside 360 each cycle, against the direction of travel (user's reference: John John
  // Florence), the same way round as the sean penn's half turn; caught facing forward again.
- if(t.id==='alley-oop')out.setFromAxisAngle(new Vector3(0,1,0),-angle);
+ // Not a flat rotor: off the lip the nose comes up, through the spin the board banks into it, and coming round the
+ // nose drops toward the landing (John John's: vertical nose up, flat, vertical nose down; the user: "no angled
+ // launch and real life rotation, he just spins in air stiff like a helicopter rotor"). Both vanish at the start
+ // and the catch, so nothing snaps.
+ if(t.id==='alley-oop'){
+  const p=angle/full;
+  out.setFromAxisAngle(new Vector3(0,1,0),-angle).multiply(new Quaternion().setFromEuler(new Euler(ALLEY_OOP_CORK.bank*Math.sin(Math.PI*p),0,ALLEY_OOP_CORK.pitch*Math.sin(2*Math.PI*p),'XYZ')));
+ }
  if(t.id==='varial-sexchange')out.setFromAxisAngle(new Vector3(0,1,0),t.rotation*.5-retryYaw);
  return out;
 }
