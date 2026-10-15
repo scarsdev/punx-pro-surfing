@@ -5,7 +5,7 @@ import type {AerialGrabId} from './surf-aerial-grabs';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Y=V(0,1),clamp=T.MathUtils.clamp;
 type Side='l'|'r';
-export type AirGrabPoseId=AerialGrabId|'madonna'|'sean-penn'|'andrecht'|'cannonball'|'truckdriver'|'rocket';
+export type AirGrabPoseId=AerialGrabId|'madonna'|'sean-penn'|'andrecht'|'cannonball'|'truckdriver'|'rocket'|'air-reverse';
 type Pose={hand:Side;x:number;rail:-1|0|1;hip:T.Vector3;hips:T.Euler;chest:T.Euler;free:T.Vector3;footYaw?:[number,number];tweak:T.Euler;knees:[T.Vector3,T.Vector3];double?:boolean;secondX?:number;secondRail?:-1|0|1;kick?:Side;kickDirection?:T.Vector3;feetTogether?:boolean};
 const e=(x:number,y=0,z=0)=>new T.Euler(x,y,z,'YXZ');
 // Toe/heel are semantic model sides; only the board-space target is reflected.
@@ -30,6 +30,10 @@ const POSES:Record<AirGrabPoseId,Pose>={
  andrecht:{hand:'r',x:railX(.3),rail:-1,hip:V(-.25,.42,.12),hips:e(-.8,-.2,.18),chest:e(-1.15,-.45,.3),free:V(.10,.45,-.1),tweak:e(0),knees:[V(.15,.2,1),V(-.15,.3,1)]},
  cannonball:{hand:'l',x:BOARD.nose-.40,rail:1,hip:V(-.12,.35,-.12),hips:e(1.2,.03,0),chest:e(1.45,.05,-.3),free:V(),tweak:e(0,0,.2),knees:[V(.2,.7,.6),V(-.2,.7,.6)],double:true,secondX:BOARD.tail+.40,secondRail:1},
  truckdriver:{hand:'r',x:railX(.52),rail:1,hip:V(-.25,.56,-.40),hips:e(1.05,0,-.12),chest:e(1.35,0,-.25),free:V(),tweak:e(-.35),knees:[V(.25,.3,1),V(-.15,.3,1)],double:true,secondX:railX(.52),secondRail:-1},
+ // The air reverse (the user's references, Oct 2026: Dane Reynolds, John John Florence, Filipe Toledo): tucked deep,
+ // the rear hand on the toe rail between the feet as in an indy, the front arm up and out ahead, leading the spin
+ // (free is in the chest's frame: folded this far forward, (.24,-.01,-.45) is up and out toward the nose).
+ 'air-reverse':{hand:'r',x:railX(.42),rail:1,hip:V(-.40,.46,-.44),hips:e(1.30,-.12,-.12),chest:e(1.65,-.12,-.40),free:V(.24,-.01,-.45),tweak:e(-.62,0,-.18),knees:[V(.25,.08,1),V(-.15,.25,1)]},
  rocket:{hand:'l',x:BOARD.nose-.08,rail:1,hip:V(.14,.51,-.18),hips:e(.4,.08,-1.2),chest:e(.65,.12,-1.5),free:V(),tweak:e(0,0,1.1),knees:[V(.3,.4,.8),V(-.2,.4,1)],double:true,secondX:BOARD.nose-.08,secondRail:-1,feetTogether:true},
 
 };

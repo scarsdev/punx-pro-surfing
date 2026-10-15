@@ -331,17 +331,19 @@ test('Superman holds both rails with extended legs aft and recovers without bone
 });
 
 
-test('a plain spun air takes the air reverse body once well round: feet planted, the front arm thrown up overhead',async()=>{
- // (The user's references, Oct 2026: John John Florence's and Filipe Toledo's air reverses.)
+test('a plain spun air takes the air reverse body once well round: an indy on the toe rail, the front arm up and out',async()=>{
+ // (The user's references, Oct 2026: John John Florence's, Filipe Toledo's and Dane Reynolds' air reverses; "he needs
+ // to grab rail or it looks like a mannequin rotating in the air".)
  assert.equal(airReversePoseAmount(.3),0,'not yet: a small correction stays the plain air');
  assert.equal(airReversePoseAmount(-2.5),1,'well round either way');
  const f=await fixture();
  try{for(const stance of [1,-1] as const)for(const spin of [3,-3]){
-  f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),head=f.point('Head'),hand=f.point('hand_l');
+  f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),shoulder=f.point('upperarm_l');
   f.pose.update('air-reverse',1,stance,spin);
   for(const [i,side] of ['l','r'].entries())assert.ok(f.point(`foot_${side}`).distanceTo(feet[i])<.003,`${stance}/${spin}/${side}: planted`);
-  assert.ok(f.point('hand_l').y>head.y,`${stance}/${spin}: the front hand overhead`);
-  assert.ok(f.point('hand_l').y>hand.y+.4,`${stance}/${spin}: thrown up`);
+  const palm=f.pose.metrics.palmError;assert.ok(palm!==null&&palm<.008,`${stance}/${spin}: the rear hand holds the rail (${palm})`);
+  assert.ok(f.point('hand_l').y>f.point('upperarm_l').y+.1,`${stance}/${spin}: the front arm up and out`);
+  assert.ok(shoulder.y>0);
  }}finally{f.dispose();}
 });
 test('the alley-oop is ungrabbed: feet planted, tucked, arms out, the front arm swinging up overhead to land',async()=>{

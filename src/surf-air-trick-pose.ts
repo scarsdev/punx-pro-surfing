@@ -6,17 +6,13 @@ import type {AirTrickState,AirTrickId} from './surf-air-tricks';
 
 /** A special's pose, or 'air-reverse': the body through a plain spin (L1 / R1) once it is well round. */
 export type AirTrickPoseId=AirTrickId|'air-reverse';
-/** How far into the spinning body (0-1) a plain spun air is: from 30 to 140 degrees round (the user's references, Oct
- * 2026: John John Florence's frontside and Filipe Toledo's backside air reverses, the front arm thrown up overhead).
+/** How far into the spinning body (0-1) a plain spun air is: from 20 to 100 degrees round (grabbed soon off the lip). It is a tucked indy with
+ * the front arm up and out (surf-v4-air-grab 'air-reverse'; the user's references, Oct 2026: John John Florence's
+ * frontside and Filipe Toledo's backside air reverses, and Dane Reynolds': "he needs to grab rail or it looks like a
+ * mannequin rotating in the air").
  * Linear: the pose eases it once, and the caller smooths it over time (the user: "blend that arm so its not so
  * sudden"). */
-export const airReversePoseAmount=(spin:number)=>Number.isFinite(spin)?T.MathUtils.clamp((Math.abs(spin)-.52)/(2.44-.52),0,1):0;
-/** The air reverse's front hand from the shoulder as the pose comes in (0-1): out to the side as in the plain air, then
- * up and out, then overhead and back, along a curve rather than straight up past the face. */
-export function airReverseFrontHand(w:number,out=new T.Vector3()){
- const t=T.MathUtils.clamp(w,0,1),a=(1-t)*(1-t),b=2*(1-t)*t,c=t*t;
- return out.set(.40*a+.30*b-.08*c,.10*a+.5*b+.56*c,-.12*a-.14*b+.05*c);
-}
+export const airReversePoseAmount=(spin:number)=>Number.isFinite(spin)?T.MathUtils.clamp((Math.abs(spin)-.35)/(1.75-.35),0,1):0;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const Y=V(0,1);
 /** Visual grip/body envelope only; does not complete a trick or change input.
@@ -102,7 +98,7 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
    bones.forEach((b,i)=>{base[i].p.copy(b.position);base[i].q.copy(b.quaternion);});saved=true;metrics.active=id;
    const grips:Partial<Record<AirTrickPoseId,AirGrabPoseId>>={
     rodeo:'indy',mctwist:'mute',madonna:'madonna','miller-flip':'indy',
-    'sean-penn':'sean-penn',andrecht:'andrecht',judo:'judo',rocket:'rocket',cannonball:'cannonball',truckdriver:'truckdriver',
+    'sean-penn':'sean-penn',andrecht:'andrecht',judo:'judo',rocket:'rocket',cannonball:'cannonball',truckdriver:'truckdriver','air-reverse':'air-reverse',
    };
    const cycle=(Math.abs(rotation)%(Math.PI*2))/(Math.PI*2);
    const kickflipCatch=id==='kickflip-indy'&&cycle>.66;
@@ -140,12 +136,6 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     const down=board.localToWorld(V(0,-1,0)).applyMatrix4(inverse).sub(board.localToWorld(V()).applyMatrix4(inverse)).normalize();
     const side=V().crossVectors(forward,down).normalize(),front=V().crossVectors(side,forward).normalize();
     hips.setFromRotationMatrix(new T.Matrix4().makeBasis(side,forward,front));chest.copy(hips);
-   }else if(id==='air-reverse'){
-    // The spinning body (JJF, Toledo): knees bent, the shoulders leading the spin round, leaning back a little off
-    // the board, eyes over the lead shoulder to the landing.
-    const lead=Math.sign(rotation)||1;
-    move(hip,oldHip.clone().lerp(centre.clone().add(V(-.03,.56,-.02)),weight));
-    hips.setFromEuler(new T.Euler(.1,.2*lead,.02,'YXZ'));chest.setFromEuler(new T.Euler(.06,.62*lead,-.06,'YXZ'));
    }else if(id==='alley-oop'){
     // The user's reference (John John Florence's alley-oop): no grab; compact, knees tucked up under him, the
     // shoulders leading the backside spin, the arms out wide for balance.
@@ -230,8 +220,6 @@ export function createAirTrickPose(rig:ReturnType<typeof createHumanoidPopup>,bo
     if(superGrip)target=superGrip.palm.clone().sub(superGrip.offset.clone().applyQuaternion(superGrip.q));
     else if(id==='christ')target=point(upper).add(V(front?1:-1,.015,0).normalize().multiplyScalar(reach));
     else if(id==='backflip')target=front?point(upper).add(V(.30,.06,-.18)):flipGrip!.wrist.clone();
-    // Air reverse: the front arm thrown up and back overhead, the back arm low and out over the board.
-    else if(id==='air-reverse')target=point(upper).add(front?airReverseFrontHand(weight):V(-.22,-.16,.24));
     // Alley-oop: arms spread wide through the spin; coming round to land, the front arm swings up overhead.
     else if(id==='alley-oop')target=point(upper).add(front?V(.46,.12,-.06).lerp(V(.1,.52,-.04),T.MathUtils.smoothstep(cycle,.6,.92)):V(-.46,.16,.06));
     else target=point(upper).add(V(front?.40:-.37,front?.08:.18,front?-.12:.12));
