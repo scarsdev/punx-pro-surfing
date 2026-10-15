@@ -1,7 +1,7 @@
 import {MESH_LENGTH,boardFlexAmount,boardLength,boardVisualPoint,type BoardId,type BoardFlexInput} from './surf-quiver';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BOARD,TAIL_PAD,THRUSTER_FINS,boardDeck,boardBottom,boardRidingSurface,createBoardGeometry} from './surf-board';
+import {BOARD,DECK_PAD,DECK_PAD_FOOT_RISE,THRUSTER_FINS,boardDeck,boardBottom,createBoardGeometry,deckPadInner,deckPadOuter,deckPadSurface} from './surf-board';
 import {createThrusterFinGeometry,THRUSTER_TEMPLATE} from './surf-fin';
 
 /** Original, dimensioned shortboard asset. All details follow the same hull
@@ -29,16 +29,50 @@ export function createSurfBoard(){
  }
  mesh(patch(BOARD.tail+.012,BOARD.nose-.012,-.0015,.0015,(x,z)=>boardDeck(x,z)+.0007),stringer,'deck-stringer');
  const bottomStringer=patch(BOARD.tail+.012,BOARD.nose-.012,-.0015,.0015,(x,z)=>boardBottom(x,z)-.0007);bottomStringer.setIndex(Array.from(bottomStringer.index!.array).reverse());bottomStringer.computeVertexNormals();mesh(bottomStringer,stringer,'bottom-stringer');
- for(const [lo,hi] of [[-.1275,-.047],[-.042,.042],[.047,.1275]]){
-  mesh(patch(TAIL_PAD.back,TAIL_PAD.front,lo,hi,(x,z)=>boardRidingSurface(x,z)+.0004,48,10),eva,'three-piece-traction-pad');
+ // The three-piece deck pad, shaped to the tail (surf-board.ts DECK_PAD): a centre piece and two side pieces.
+ const D=DECK_PAD,sideFront=(u:number)=>D.front-D.slope*u-D.corner*Math.pow(u,6);
+ const centreSpan=(z:number)=>{const q=Math.abs(z)/D.centre;return [D.back+D.centreFoot+DECK_PAD_FOOT_RISE*q*q,D.front-.016*q*q*q*q] as const;};
+ /** A point of a piece (u across it, v along it). */
+ const padPoint=(side:-1|0|1,u:number,v:number):[number,number]=>{
+  if(side===0){const z=(2*u-1)*D.centre,[a,b]=centreSpan(z);return [T.MathUtils.lerp(a,b,v),z];}
+  const x=T.MathUtils.lerp(D.back,sideFront(u),v);return [x,side*T.MathUtils.lerp(deckPadInner(x),deckPadOuter(x),u)];
+ };
+ function padPiece(side:-1|0|1,rows=40,cols=12){
+  const p:number[]=[],uv:number[]=[],idx:number[]=[];
+  for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+   const u=j/cols,v=i/rows,[x,z]=padPoint(side,u,v);
+   p.push(x,deckPadSurface(x,z)+.0004,z);uv.push(v,u);
+  }
+  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;if(side<0)idx.push(a,b,a+1,a+1,b,b+1);else idx.push(a,a+1,b,a+1,b+1,b);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
  }
- // Shallow diamond-cut tread, merged into one draw call. Dense enough to read
- // close up, thin enough that the pad remains charcoal from the chase camera.
+ // Its walls, down to the deck all round each piece: the foam reads solid and the kick as a block, not a sheet edge.
+ function padWall(side:-1|0|1,rows=40,cols=12){
+  const ring:[number,number][]=[];
+  for(let i=0;i<rows;i++)ring.push(padPoint(side,0,i/rows));
+  for(let j=0;j<cols;j++)ring.push(padPoint(side,j/cols,1));
+  for(let i=rows;i>0;i--)ring.push(padPoint(side,1,i/rows));
+  for(let j=cols;j>0;j--)ring.push(padPoint(side,j/cols,0));
+  const p:number[]=[],idx:number[]=[];
+  ring.forEach(([x,z])=>{p.push(x,deckPadSurface(x,z)+.0004,z,x,boardDeck(x,z)-.0005,z);});
+  for(let k=0;k<ring.length;k++){const a=k*2,b=((k+1)%ring.length)*2;idx.push(a,a+1,b,b,a+1,b+1);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();return g;
+ }
+ const padSide=eva.clone();padSide.side=T.DoubleSide;materials.push(padSide);
+ for(const side of [-1,0,1] as const){mesh(padPiece(side),eva,'three-piece-traction-pad');mesh(padWall(side),padSide,'traction-pad-wall');}
+ // Shallow diamond-cut tread, merged into one draw call, on the pieces only (clear of their edges). Dense enough to
+ // read close up, thin enough that the pad remains charcoal from the chase camera.
+ const onPad=(x:number,z:number)=>{
+  const a=Math.abs(z),m=.008;
+  if(a<D.centre-m){const [b,f]=centreSpan(z);return x>b+m&&x<f-m;}
+  const inner=deckPadInner(x),outer=deckPadOuter(x);if(a<inner+m||a>outer-m)return false;
+  return x>D.back+m&&x<sideFront((a-inner)/Math.max(1e-6,outer-inner))-m;
+ };
  const tread:T.BufferGeometry[]=[];
- for(let x=TAIL_PAD.back+.01;x<TAIL_PAD.front-.012;x+=.019)for(let z=-.113;z<.12;z+=.019){
-  if(Math.abs(Math.abs(z)-.044)<.011)continue;
+ for(let x=D.back+.01;x<D.front-.008;x+=.019)for(let z=-.2;z<.2;z+=.019){
+  if(!onPad(x,z))continue;
   const p:number[]=[],d=.0065,w=.0008;
-  for(const [dx,dz] of [[-d,0],[0,d],[d,0],[0,-d]])for(const side of [-1,1]){const xx=x+dx*(1+side*w/d),zz=z+dz*(1+side*w/d);p.push(xx,boardRidingSurface(xx,zz)+.001,zz);}
+  for(const [dx,dz] of [[-d,0],[0,d],[d,0],[0,-d]])for(const side of [-1,1]){const xx=x+dx*(1+side*w/d),zz=z+dz*(1+side*w/d);p.push(xx,deckPadSurface(xx,zz)+.001,zz);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex([0,1,2,1,3,2,2,3,4,3,5,4,4,5,6,5,7,6,6,7,0,7,1,0]);g.computeVertexNormals();tread.push(g);
  }
  if(tread.length){mesh(mergeGeometries(tread)!,groove,'diamond-eva-tread');tread.forEach(g=>g.dispose());}

@@ -52,6 +52,33 @@ export function boardRidingSurface(x:number,z=0){
  }
  return boardDeck(x,z)+pad;
 }
+/** The deck pad as drawn (user, Oct 2026: "the deck pad needs to fit the tail shape like they do irl", from a three-piece
+ * template): from 3 cm off the tail to 36 cm up the deck; its outer edges follow the rail, 2 cm in at the tail and 6.5 cm
+ * in at its front; a centre piece with an arched top and a rounded U foot 10 cm off the back; two side pieces whose tops
+ * slope back to rounded outer corners, running on past the centre piece to the tail where they nearly meet; a kick at
+ * the tail. Drawn on the mesh's own board, each board's reshaping (surf-quiver.ts boardVisualPoint) carries it to that
+ * board's rails and tail. (The feet stand on boardRidingSurface, unchanged.) */
+export const DECK_PAD={back:BOARD.tail+.03,front:BOARD.tail+.36,centre:.042,gap:.005,centreFoot:.10,inset:[.02,.065],slope:.06,corner:.022,kick:.055} as const;
+const padClamp=(v:number)=>Math.max(0,Math.min(1,v));
+/** The pad's outer edge (|z|, m) at x: the rail, inset. */
+export function deckPadOuter(x:number){
+ const t=padClamp((x-BOARD.tail)/BOARD.length),s=padClamp((x-DECK_PAD.back)/(DECK_PAD.front-DECK_PAD.back));
+ return boardWidth(t)-(DECK_PAD.inset[0]+(DECK_PAD.inset[1]-DECK_PAD.inset[0])*s);
+}
+/** The centre piece's rounded U foot: how far (m) above the back its foot reaches at z. */
+export const DECK_PAD_FOOT_RISE=.022;
+/** A side piece's inner edge (|z|, m) at x: a gap off the centre piece, round its U foot, and below it in to a hairline
+ * gap at the stringer, the two sides meeting at the tail (the template's). */
+export function deckPadInner(x:number){
+ const foot=DECK_PAD.back+DECK_PAD.centreFoot,u=padClamp((x-foot)/DECK_PAD_FOOT_RISE);
+ return x<foot?DECK_PAD.gap/2:DECK_PAD.centre*Math.sqrt(u)+DECK_PAD.gap;
+}
+/** The drawn pad's top: its foam, the kick at the tail, the centre's arch bar (as the riding surface's). */
+export function deckPadSurface(x:number,z=0){
+ const kick=Math.max(0,1-(x-DECK_PAD.back)/DECK_PAD.kick);
+ const arch=Math.max(0,1-Math.abs(z)/.033)*Math.max(0,Math.sin(Math.PI*(x-TAIL_PAD.back)/(TAIL_PAD.front-TAIL_PAD.back)));
+ return boardDeck(x,z)+.004+.018*kick+.006*arch;
+}
 /** Longitudinal rings give the deck, bottom and rails the same continuous rocker. */
 export function createBoardGeometry(){
  const rows=144,around=48,p:number[]=[],uv:number[]=[],idx:number[]=[];

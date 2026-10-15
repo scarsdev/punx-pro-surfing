@@ -60,3 +60,20 @@ test('continuous asymmetric rocker and pointed nose replace the flat oval',()=>{
  assert.ok(boardRocker(BOARD.tail)>.04);assert.ok(boardRocker(BOARD.tail)<boardRocker(BOARD.nose));
  assert.equal(boardWidth(1),0);assert.ok(boardWidth(.5)>boardWidth(.85));
 });
+
+// (user, Oct 2026: "the deck pad needs to fit the tail shape like they do irl heres a template".)
+test('the deck pad fits the tail: inside the rail all round, three pieces apart, a kick at the tail, an arched centre',async()=>{
+ const {createSurfBoard}=await import('./surf-board-visual');
+ const {DECK_PAD,deckPadInner,deckPadOuter,deckPadSurface}=await import('./surf-board');
+ const board=createSurfBoard();let pieces=0;
+ board.root.traverse(o=>{const m=o as import('three').Mesh;if(!m.isMesh||m.name!=='three-piece-traction-pad')return;pieces++;const pos=m.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),t=(x-BOARD.tail)/BOARD.length;
+   assert.ok(Math.abs(z)<=boardWidth(t)-.015,`inside the rail at x ${x.toFixed(3)}, z ${z.toFixed(3)}`);assert.ok(x>=BOARD.tail+.025);}});
+ assert.equal(pieces,3);
+ for(let x=DECK_PAD.back;x<=DECK_PAD.front;x+=.01){assert.ok(deckPadInner(x)<deckPadOuter(x)-.03,`side pieces have width at ${x.toFixed(2)}`);if(x>DECK_PAD.back+DECK_PAD.centreFoot+.03)assert.ok(deckPadInner(x)>=DECK_PAD.centre+DECK_PAD.gap-1e-9,'clear of the centre piece');}
+ assert.ok(deckPadInner(DECK_PAD.back)<.004,'the side pieces nearly meet at the tail');
+ assert.ok(deckPadOuter(DECK_PAD.front)-deckPadOuter(DECK_PAD.back)>.02,'wider up the deck, as the rail is');
+ assert.ok(deckPadSurface(DECK_PAD.back+.005,.08)-boardDeck(DECK_PAD.back+.005,.08)>.018,'the kick at the tail');
+ assert.equal(boardRidingSurface(.5),boardDeck(.5),'(the feet\'s riding surface is unchanged)');
+ board.dispose();
+});
