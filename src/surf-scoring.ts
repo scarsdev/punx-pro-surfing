@@ -97,7 +97,7 @@ export function scoreTailFlair(f:TailFlairState):TrickScore{
 }
 
 const grabBase:Record<AerialGrabId,number>={nose:320,mute:340,indy:300,stalefish:380,tail:320,judo:460,benihana:460,melon:340,method:420};
-export interface AirPerformance {autoCatch?:boolean;duration:number;height:number;spin:number;holds:Partial<Record<AerialGrabId,number>>;landingAngle:number;impact:number;landed:boolean;superAir?:boolean;superAirMultiplier?:number;rideOut?:number;trick?:AirTrickId;trickCaught?:boolean;timing?:AirTrickTiming;turns?:1|2|3;moves?:AirMove[]}
+export interface AirPerformance {/** Landed tail first off a held spin and slid round (surf-air-tricks AIR_REVERSE): the side it was ridden on. */reverse?:'Frontside'|'Backside';autoCatch?:boolean;duration:number;height:number;spin:number;holds:Partial<Record<AerialGrabId,number>>;landingAngle:number;impact:number;landed:boolean;superAir?:boolean;superAirMultiplier?:number;rideOut?:number;trick?:AirTrickId;trickCaught?:boolean;timing?:AirTrickTiming;turns?:1|2|3;moves?:AirMove[]}
 export function scoreAir(a:AirPerformance):TrickScore {
  const grabs=(Object.keys(a.holds) as AerialGrabId[]).filter(id=>(a.holds[id]??0)>=.10);
  const held=grabs.reduce((sum,id)=>sum+Math.min(2.5,a.holds[id]??0),0);
@@ -122,7 +122,7 @@ export function scoreAir(a:AirPerformance):TrickScore {
  const names=grabs.map(grabLabel).join(' + ')||'Straight air';
  const landingText=!a.landed?'Land to bank':degrees(a.landingAngle)<15?'Clean landing':degrees(a.landingAngle)<35?'Solid landing':'Sketchy landing';
  const multiplier=a.superAir&&(!a.landed||cleanSuperAirContact(a.landingAngle,a.impact))?(a.superAirMultiplier??SUPER_AIR.multiplier):1;
- const baseName=hasSpecial?`${moves.map(airMoveLabel).join(' + ')}${rotation?` + ${rotation}°`:''}`:rotation?`${rotation}° ${grabs.length?names:'Air'}`:names;
+ const baseName=hasSpecial?`${moves.map(airMoveLabel).join(' + ')}${rotation?` + ${rotation}°`:''}`:a.reverse&&a.landed?`${a.reverse} Air Reverse${grabs.length?` · ${names}`:''}`:rotation?`${rotation}° ${grabs.length?names:'Air'}`:names;
  const reward=a.superAir?multiplier>1?`×${multiplier} · ${a.landed?a.autoCatch?'banked':`${Math.min(SUPER_AIR.rideOut,a.rideOut??0).toFixed(2)}/${SUPER_AIR.rideOut} s ride-out`:'provisional'}`:'Bonus lost · imperfect contact':'';
  return card({basis:{difficulty:a.landed&&uncaught?0:difficulty,input:clamp(Math.max(held/1.1,rotation/540)),risk:clamp(a.height/6),fullness:landing,section:'air'},airHeight:a.height,kind:'air',name:a.superAir?`Super air · ${baseName}`:baseName,quality,status:'building',duration:a.duration,held,rotation,landingAngle:a.landed?degrees(a.landingAngle):null,superAir:a.superAir,multiplier,timing:hasSpecial?airSequenceTiming(moves,a.timing):undefined,...(moves.length?{moves:[...moves]}:{ }),
   detail:`${reward?reward+' · ':''}${hasSpecial?`${a.trickCaught?'Caught':'Catch before landing'} · ${a.landed&&!a.superAir&&!a.autoCatch?`${Math.min(SUPER_AIR.rideOut,a.rideOut??0).toFixed(2)}/${SUPER_AIR.rideOut} s ride-out · `:''}`:''}${held>0?`${held.toFixed(1)} s held`:`${a.duration.toFixed(1)} s air`} · ${landingText}${a.landed?` ${Math.round(degrees(a.landingAngle))}°`:''}`});
@@ -359,7 +359,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     }
     air.lastGrab=a.grab.id;air.lastHold=a.grab.heldTime;active=hiddenPathScore(scoreAir(air),air.bonus);
    }else if(air&&a&&(a.phase==='landing'||air.landed&&a.phase==='grounded')){
-    air.spin=a.scoringSpin;air.landingAngle=a.landingAngle;air.impact=a.impact;air.landed=true;air.trickCaught=a.trick.phase==='caught';
+    air.spin=a.scoringSpin;air.landingAngle=a.landingAngle;air.impact=a.impact;air.landed=true;air.trickCaught=a.trick.phase==='caught';air.reverse=a.airReverse;
     air.moves=a.moves;air.turns=airTrickTargetTurns(a.trick);air.timing=airSequenceTiming(a.moves,a.trick.timing);
     if(air.trick&&!air.trickCaught){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Board not caught · trick not banked'));air=undefined;}
     else if(air.autoCatch){
