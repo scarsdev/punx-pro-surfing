@@ -2,7 +2,7 @@ import {Matrix4,Quaternion,Vector3} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {resetLipCarve} from './surf-lip-carve';
 import {boardBottom} from './surf-board';
-import {barrelDimensions,breakDistance,impactAge,sampleTravellingWave,sectionAhead,waveLifecycle,type WaveSettings} from './wave';
+import {barrelDimensions,breakDistance,impactAge,sampleTravellingWave,sampleTravellingWaveAt,sectionAhead,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
 import type {DynamicRide} from './surf-dynamics';
 import type {BoardHandling} from './surf-quiver';
 import type {SurferStats} from './surf-roster';
@@ -24,7 +24,8 @@ const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
  * is held, letting go to come down (user, 8 Oct 2026); off the end of the section it comes down the open face. A
  * good surfer on a good board pumps (drive) to accelerate along it, and stays on up to twice as long
  * (floaterSkill). Let go over the lip's explosion, it comes down into it. The board's path follows the wave's
- * own cross-section: up to the outer top of the lip (the roof) and along it; then, as the lip falls away under
+ * own cross-section: up to the outer top of the lip (the roof) and along it (sectionTop: once the lip has gone to
+ * whitewater and its roof has spread back out to sea, over the crest line); then, as the lip falls away under
  * it, down with it: over its outer face and out in front of it toward the beach, as far as its speed carries
  * it, dropping to the water; the ride is handed back where it lands. Made (user, 8 Oct 2026) never inside the
  * lip and never in its explosion: beach side of the lip, of the furthest-thrown beside it (up the line it broke
@@ -89,15 +90,18 @@ export function floaterEligible(m:DynamicRide,time:number,s:WaveSettings){
 export function startFloater(m:DynamicRide,fresh:TailFlairState){
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'floater',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,
   startSpeed:m.speed,exitHeading:FLOATER.dropHeading,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,backside:m.backside,peakU:FLOATER.roofU,
-  sweep:0,release:false});
+  sweep:0,release:false,out:0,fallY:undefined,fallV:0,landing:undefined});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
 const height=(x:number,u:number,time:number,s:WaveSettings)=>sampleTravellingWave(x,u,time,s)[1];
 const at=(x:number,u:number,time:number,s:WaveSettings)=>new Vector3(...sampleTravellingWave(x,u,time,s));
-/** Level unit vector from the crest line toward the foot of the face (shoreward across it). */
+/** Level unit vector from the crest line toward the beach, across the face to the flat water in front of it. (Not
+ * to the foot of the face: on a hollow face, Beran's heavy sections, the foot is drawn out to sea right under the
+ * crest, and the direction to it flipped from one frame to the next: the board on its way down jumped twice as
+ * far as it was out, and was handed back on the flats.) */
 function faceward(x:number,time:number,s:WaveSettings){
- const v=at(x,FLOATER.exitU,time,s).sub(at(x,2/7,time,s));v.y=0;
+ const v=at(x,0,time,s).sub(at(x,2/7,time,s));v.y=0;
  return v.lengthSq()>1e-6?v.normalize():v.set(0,0,1);
 }
 const across=(x:number,u:number,time:number,s:WaveSettings,face:Vector3)=>{const v=at(x,u,time,s).sub(at(x,2/7,time,s));return v.x*face.x+v.z*face.z;};
@@ -151,13 +155,29 @@ function lipUnder(x:number,out:number,time:number,s:WaveSettings){
  for(let i=0;i<20;i++){const mid=(a+b)/2;if(across(x,mid,time,s,face)>=out)b=mid;else a=mid;}
  return height(x,b,time,s);
 }
+/** Where the board rides along the top of the section: `out` m beach side of the crest line, and how high (m). On
+ * the roof (the lip's outer top) while it is over the crest line or beach side of it. Once the lip has landed and
+ * gone to whitewater the roof spreads back out to sea behind the crest line (some 6 m by the end of a long slide),
+ * while the ride stays at the crest line (its face position stops there) and the way down is measured from it
+ * (fallGround): there the board stays over the crest line, as high as the roof and no lower than the crest. (Riding
+ * the roof out there, the way down started 6 m in front of it: the board jumped.) */
+export function sectionTop(x:number,time:number,s:WaveSettings){
+ const c=travellingWaveColumn(x,time,s),crest=sampleTravellingWaveAt(c,2/7),roof=sampleTravellingWaveAt(c,FLOATER.roofU),face=faceward(x,time,s);
+ const out=(roof[0]-crest[0])*face.x+(roof[2]-crest[2])*face.z;
+ return out>=0?{out,y:roof[1]}:{out:0,y:Math.max(roof[1],crest[1])};
+}
+/** The board along the top of the section (wave space; sectionTop). */
+function topGround(x:number,time:number,s:WaveSettings){
+ const top=sectionTop(x,time,s);
+ return at(x,2/7,time,s).addScaledVector(faceward(x,time,s),top.out).setY(top.y);
+}
 /** Where the board is on the way down with the lip (wave space): `f.out` m beach side of the crest line, at its
  * own height (`f.fallY`, stepped by stepFloater). */
 export function fallGround(f:TailFlairState,x:number,time:number,s:WaveSettings){
  return at(x,2/7,time,s).addScaledVector(faceward(x,time,s),f.out??0).setY(f.fallY??f.extra??height(x,FLOATER.roofU,time,s));
 }
 
-/** One step. `f.extra` holds the roof's height as it starts down; `f.sweep` 1 once it has landed and is
+/** One step. `f.extra` holds the board's height as it starts down; `f.sweep` 1 once it has landed and is
  * absorbing. */
 export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number,time:number,s:WaveSettings){
  const F=FLOATER,before=m.heading,pt=waveLifecycle(time,s).peelTime;
@@ -178,7 +198,9 @@ export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   speed=clamp(m.speed+(pump-F.roofDrag*(1-.6*skill))*dt,F.minSpeed,f.entrySpeed*F.topSpeed);
   const open=breakDistance(m.x,pt,s)<F.openFace;
   if((f.slideTime>=F.roofMin&&!m.triangle)||f.slideTime>=F.roofMax*(1+skill)||(f.slideTime>=.2&&open)){
-   f.phase='reentry';f.time=0;f.sweep=0;f.out=0;f.extra=height(m.x,F.roofU,time,s);f.fallY=f.extra;f.fallV=0;f.release=open;f.startSpeed=speed;
+   // The way down starts where the board is on the top (sectionTop).
+   const top=sectionTop(m.x,time,s);
+   f.phase='reentry';f.time=0;f.sweep=0;f.out=top.out;f.extra=top.y;f.fallY=f.extra;f.fallV=0;f.release=open;f.startSpeed=speed;
   }
  }else if(f.phase==='reentry'){
   if((f.sweep??0)<1){
@@ -215,13 +237,16 @@ export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   }
   f.weight=f.sweep?1-smooth(f.slideTime/F.absorb):1;
  }
- // (The ride's own face position, up to the crest line.)
- m.u=Math.min(FACE_MAX,f.peakU??F.roofU);
+ // (The ride's own face position, up to the crest line; on the climb, eased up to it as the board's frame comes in
+ // (floaterFrame): set there at once, the ride's own place under the board jumped up the face.)
+ const from=Math.min(FACE_MAX,f.entryU);
+ m.u=f.phase==='pivot'?from+(FACE_MAX-from)*smooth(f.time/F.mount):Math.min(FACE_MAX,f.peakU??F.roofU);
  m.heading=angle(heading);f.heading=m.heading;f.pitch=0;f.exposure=0;
  if(m.lipCarve.active)resetLipCarve(m.lipCarve);
  const along=speed*Math.cos(m.heading),up=speed*Math.sin(m.heading);
  m.velocityAlong=along;m.velocityAcross=f.phase==='reentry'&&!f.sweep?Math.min(0,up):up;m.speed=speed;m.course=m.heading;
- const c=faceContact(m.x,m.u,time,s);m.x+=c.along.x*along*dt;
+ // (Along the line where the path is: on the climb, at the crest line it heads for.)
+ const c=faceContact(m.x,Math.min(FACE_MAX,f.peakU??F.roofU),time,s);m.x+=c.along.x*along*dt;
  const absorbing=f.phase==='reentry'&&(f.sweep??0)>=1;
  m.bank=0;m.lean=0;m.compression=absorbing?.95:f.phase==='reentry'?.25:f.phase==='slide'?.55:.75;
  m.rollRate=0;m.rearLoad=.5;m.pressure=rail;m.power=0;m.grab=0;m.pigdog=false;
@@ -261,11 +286,11 @@ export function floaterFrame(f:TailFlairState,x:number,time:number,s:WaveSetting
  const falling=f.phase==='reentry'&&!f.sweep&&!f.release,landing=f.phase==='reentry'&&f.sweep&&f.landing;
  // Climbing on: up the face, over the crest and onto the roof (not round by the lip's tips, which the
  // cross-section passes on its way from the crest to the roof).
- const climb=(g:number)=>{const a=at(x,f.entryU,time,s),c=at(x,2/7,time,s).add(new Vector3(0,.4,0)),b=at(x,F.roofU,time,s);
+ const climb=(g:number)=>{const a=at(x,f.entryU,time,s),c=at(x,2/7,time,s).add(new Vector3(0,.4,0)),b=topGround(x,time,s);
   return a.multiplyScalar((1-g)*(1-g)).addScaledVector(c,2*(1-g)*g).addScaledVector(b,g*g);};
  // Off the end of the section: off the roof over the crest, then down the open face.
  const off=f.phase==='reentry'&&!f.sweep&&f.release?smooth(f.time/F.offEnd):1;
- const ground=f.phase==='pivot'?climb(smooth(f.time/F.mount)):falling?fallGround(f,x,time,s):off<.3?at(x,F.roofU,time,s).lerp(at(x,2/7,time,s),off/.3):at(x,f.peakU??F.roofU,time,s);
+ const ground=f.phase==='pivot'?climb(smooth(f.time/F.mount)):falling?fallGround(f,x,time,s):f.phase==='slide'?topGround(x,time,s):off<.3?topGround(x,time,s).lerp(at(x,2/7,time,s),off/.3):at(x,f.peakU??F.roofU,time,s);
  if(landing)ground.add(new Vector3(...f.landing!).multiplyScalar(1-smooth((f.slideTime??0)/F.settle)));
  const foot=at(x,F.exitU,time,s),along=at(x+.05,F.exitU,time,s).sub(foot);along.y=0;along.normalize();
  const up=new Vector3(0,1,0),face=faceward(x,time,s);
