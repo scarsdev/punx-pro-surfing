@@ -172,7 +172,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  if(a.superAir){a.superAir.waveOrdinal=a.nextSuperAir;a.superAir.multiplier=superAirPointMultiplier(a.nextSuperAir);a.superAirReady=false;a.spentSuperWedges.push(a.superAir.wedge);}
  a.perfectLandingRequired=a.trick.catchMode==='manual'&&teahupooAirSection(s.profile,m.x);
  const baseLift=heldLaunch&&!a.superAir?timedLift*Math.SQRT1_2:timedLift;
- const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*getBoardHandling(s.equipment).airLift;
+ const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*getBoardHandling(s.equipment,s.height).airLift;
  const ahead=sampleTravellingWave(m.x+tangent.x*.002,m.u,time+.002,s);
  const behind=sampleTravellingWave(m.x-tangent.x*.002,m.u,time-.002,s);
  // Same apex and airtime as the plain arc, launched faster for the rocket/hang/fall profile.
@@ -323,7 +323,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
   ?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
   // Only the direction prepared before takeoff earns the extra manual spin.
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment,s.height).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
   const response=steering?1:aligning;
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*response/.11));
  }else a.yawRate*=Math.exp(-dt/.85); // Release coasts; it does not reverse the spin at the apex.
@@ -457,7 +457,7 @@ function stepSuperWedgeFlight(m:DynamicRide,steer:number,dt:number,s:WaveSetting
  const steering=Math.abs(steer)>.12,travelYaw=Math.atan2(-v[2],v[0]);
  const aligning=airTrickReady(a.trick)&&!steering?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment,s.height).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*(steering?1:aligning)/.11));
  }else a.yawRate*=Math.exp(-dt/.85);
  a.yaw+=a.yawRate*dt;a.spin=a.yaw-a.launchYaw;

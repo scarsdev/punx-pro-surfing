@@ -1,4 +1,4 @@
-import {boardFlexAmount,boardVisualPoint,type BoardId,type BoardFlexInput} from './surf-quiver';
+import {boardFlexAmount,boardLength,boardVisualPoint,type BoardId,type BoardFlexInput} from './surf-quiver';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BOARD,TAIL_PAD,THRUSTER_FINS,boardDeck,boardBottom,boardRidingSurface,createBoardGeometry} from './surf-board';
@@ -92,16 +92,17 @@ export function createSurfBoard(){
   }
   shells.push({mesh:o,position,rest,local,shaped:new Float32Array(local),weights,inverse,up:new T.Vector3(0,1,0).transformDirection(inverse)});
  });
- let currentId:BoardId='shortboard',lastFlex=0;
- const updateHandlingVisual=(id:BoardId='shortboard',input?:BoardFlexInput)=>{
-  const flex=input?boardFlexAmount(id,input):0,changed=id!==currentId;
+ let currentId:BoardId='shortboard',currentLength=boardLength('shortboard'),lastFlex=0;
+ /** The board's shape and flex: `length` (inches) its real length in this swell (the gun's grows with it). */
+ const updateHandlingVisual=(id:BoardId='shortboard',input?:BoardFlexInput,length=boardLength(id))=>{
+  const flex=input?boardFlexAmount(id,input):0,changed=id!==currentId||length!==currentLength;
   if(!changed&&Math.abs(flex-lastFlex)<.00015)return;
   const v=new T.Vector3();
   for(const shell of shells){
    if(changed){
     if(id==='shortboard')shell.shaped.set(shell.local);
     else for(let i=0;i<shell.position.count;i++){
-     const k=i*3,p=boardVisualPoint(shell.rest[k],shell.rest[k+1],shell.rest[k+2],id);
+     const k=i*3,p=boardVisualPoint(shell.rest[k],shell.rest[k+1],shell.rest[k+2],id,0,length);
      v.set(p[0],p[1],p[2]).applyMatrix4(shell.inverse);shell.shaped.set(v.toArray(),k);
     }
    }
@@ -113,8 +114,8 @@ export function createSurfBoard(){
    if(changed){shell.mesh.geometry.computeVertexNormals();shell.mesh.geometry.computeBoundingSphere();}
    if(shell.mesh.name==='swept-thruster-2'||shell.mesh.name==='fin-box-2')shell.mesh.visible=id!=='fish';
   }
-  root.name=id==='fish'?'twin-fin-fish':id==='gun'?'big-wave-gun':'performance-shortboard';
-  root.userData.equipment=id;root.userData.flex=flex;currentId=id;lastFlex=flex;
+  root.name=id==='fish'?'twin-fin-fish':id==='gun'?'big-wave-gun':id==='stepup'?'step-up':id==='longboard'?'longboard':'performance-shortboard';
+  root.userData.equipment=id;root.userData.flex=flex;root.userData.length=length;currentId=id;currentLength=length;lastFlex=flex;
  };
  return {root,updateHandlingVisual,setFinish(color:number){if(Number.isFinite(color))fiberglass.color.setHex(color);},dispose(){root.removeFromParent();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());}};
 }

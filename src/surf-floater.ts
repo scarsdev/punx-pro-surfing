@@ -66,10 +66,12 @@ export const FLOATER={
 };
 
 /** 0-1 how well a surfer on a board rides a floater's lip: the surfer's Control and Agility (surf-roster.ts, 1-5;
- * the roster's best, 4.5 between them, in full), scaled by the board's drive against its drag (surf-quiver.ts; the
- * shortboard half way, a fish or log in full). */
+ * the roster's best, 4.5 between them, in full), scaled by the board's glide along it (surf-quiver.ts): its drive
+ * against its drag, or its pump bursts (a fish's), whichever carries it, less for a long board slow to turn on the lip
+ * (the shortboard half way, a fish in full, a log or gun well, the step-up between). */
 export function floaterSkill(stats:SurferStats,board:BoardHandling){
- const rider=clamp(((stats[1]+stats[7])/2-2.5)/2,0,1),glide=clamp(.5+(board.drive/board.drag-1)*2,0,1);
+ const rider=clamp(((stats[1]+stats[7])/2-2.5)/2,0,1);
+ const glide=clamp(Math.max(.5+(board.drive/board.drag-1)*2,.5+(board.burst-1)*1.6),0,1)*Math.min(1,1.3-.3*board.yawInertia);
  return rider*(.5+.5*glide);
 }
 /** Can Triangle start a floater here: climbing at a section down the line that is about to throw or

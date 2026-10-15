@@ -1,6 +1,6 @@
 import {AIR_REVERSE} from './surf-air-tricks';
 import {RIDE_PACE,rideCruise} from './ride-pace';
-import {getBoardHandling} from './surf-quiver';
+import {boardFit,getBoardHandling} from './surf-quiver';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
 import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
@@ -129,7 +129,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.square)m.squareHeld=(m.squareHeld??0)+dt;else{if((m.squareHeld??0)>0)m.squareLastHold=m.squareHeld;m.squareHeld=0;}
  const reentryWasArmed=!!m.reentryArmed;m.reentryArmed=false;
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
- s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment);
+ // The board in this swell: the gun sized to it; a board ridden in waves over its range short of drive, one too big for
+ // them stiff to turn (surf-quiver.ts boardFit). (Not on the hidden giant surface: it has its own board speed scale.)
+ s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment,s.height),fit=s.secret?{drive:1,turn:1}:boardFit(s.equipment,s.height);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
@@ -222,7 +224,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -273,7 +275,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Opt-in arcade thrust, not a speed reset; only while planing in forward contact.
  const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);
  if(flow){m.drive.compression=m.compression;m.drive.push=flow.pumpAcceleration;m.drive.releasing=flow.pumpAcceleration>.05;m.drive.extension=m.drive.releasing?clamp((.95-m.compression)/.7,0,1):0;m.drive.work+=Math.max(0,flow.pumpAcceleration)*Math.max(0,vf)*dt;}
- const push=flow?flow.pumpAcceleration:stepSurfDrive(m.drive,m.compression,vf,vs,m.bank,m.u,m.aerial.phase==='grounded',dt);
+ // (A fish's pumps burst harder, a gun's less: board.burst.)
+ const push=(flow?flow.pumpAcceleration:stepSurfDrive(m.drive,m.compression,vf,vs,m.bank,m.u,m.aerial.phase==='grounded',dt))*board.burst;
  // Brief arcade re-planing assistance after a deliberate brake prevents an
  // unrecoverable dead stop below the existing wave engine's 2 m/s threshold.
  const release=5*m.barrel.release*clamp((4-vf)/3,0,1)*clamp((m.u-.12)/.025,0,1);
@@ -287,7 +290,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // its existing tuning. Raise sustained speed and acceleration through forces,
  // preserving steering, braking and continuous transfer/return velocities.
  const bigWave=s.secret?.boardSpeedScale??1;
- const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave)*bigWave*board.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
+ const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave)*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
  const carveResistance=faceCarveResistance(vf,m.power,local.height);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
  m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;

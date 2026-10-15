@@ -1,3 +1,4 @@
+import type {BoardId} from './surf-quiver';
 import test from 'node:test';
 import {reefLipLead} from './reef-draw';
 import assert from 'node:assert/strict';
@@ -31,8 +32,8 @@ test('the visible channel never changes the main ridden face, roof or out-of-ran
  assert.equal(hiddenBackwashCut(100,.82,100,1),1);
  assert.ok(hiddenBackwashCut(100,.75,100,.5)>0&&hiddenBackwashCut(100,.75,100,.5)<1);
 });
-function fixture(id:BreakId='jbay',seed=1,height=ridingDefaults.height){
- const settings={...ridingDefaults,height,profile:createBreakProfile(id,seed)},setup=hiddenPracticeSetup(settings)!,m=startDynamicRide(setup.time,settings),path=createHiddenPath({enabled:true});
+function fixture(id:BreakId='jbay',seed=1,height=ridingDefaults.height,equipment?:BoardId){
+ const settings={...ridingDefaults,height,equipment,profile:createBreakProfile(id,seed)},setup=hiddenPracticeSetup(settings)!,m=startDynamicRide(setup.time,settings),path=createHiddenPath({enabled:true});
  const {time,...start}=setup;Object.assign(m,start);
  let discoveries=0;
  function step(toward=true,spin=0){
@@ -235,7 +236,8 @@ test('faster board drive is continuous and scoped to the hidden ride',()=>{
  assert.equal(f.path.settings(f.settings),f.settings);
 });
 for(const id of BREAK_IDS)test(`${id}: 5m parent reaches the giant wave and returns through real contact`,{todo:id==='skeleton-bay'||id==='temae'||id==='beran'||id==='waimea'?'KI-4 hidden practice starts inside the tube at fast/hollow breaks. See KNOWN_ISSUES.md':undefined},()=>{
- const f=fixture(id,1,5);let top=0;
+ // (A 5 m parent rides the step-up, the board made for it: a shortboard there runs short of drive, surf-quiver.ts boardFit.)
+ const f=fixture(id,1,5,'stepup');let top=0;
  for(let i=0;i<120*70;i++){
   const t=f.time+f.m.age;f.path.before(f.m,dt,t,f.settings);
   const s=f.path.settings(f.settings),input=hiddenPreviewInput(f.m,f.path,t,s);

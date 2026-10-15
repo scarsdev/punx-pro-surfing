@@ -168,7 +168,7 @@ export function takeoffFaceShare(worldZ:number,local:{wavePresent:boolean;faceMi
  return local.wavePresent?clamp((worldZ-local.faceMinZ)/Math.max(1e-6,local.faceMaxZ-local.faceMinZ),0,1):1;
 }
 /** How much of a heavy wave's suck reaches each board (length and paddle power). */
-export const SUCK_BY_BOARD:Record<BoardId,number>={shortboard:1,fish:1.15,gun:.35,longboard:.2};
+export const SUCK_BY_BOARD:Record<BoardId,number>={shortboard:1,fish:1.3,stepup:.65,gun:.35,longboard:.2};
 /** Share of the face from the crest at which a sucked-up board goes over the falls. */
 export const OVER_THE_FALLS_SHARE=.12;
 /** Seconds into the pop-up a doomed heavy drop is taken by the lip. */

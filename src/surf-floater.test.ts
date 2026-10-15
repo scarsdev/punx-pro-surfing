@@ -120,7 +120,7 @@ test('held, it rides the top of the section; a good surfer on a good board pumpi
  assert.ok(mean(skilled,'roof')>mean(unskilled,'roof')*1.2,`the skilled ride longer (${mean(skilled,'roof').toFixed(2)} against ${mean(unskilled,'roof').toFixed(2)} s)`);
  assert.ok(skilled.every(r=>r.roof<=FLOATER.roofMax*2+dt)&&unskilled.every(r=>r.roof<=FLOATER.roofMax+dt),'up to twice as long, no more');
  assert.ok(mean(skilled,'top')>mean(unskilled,'top')+1,`and accelerate along it (${mean(skilled,'top').toFixed(1)} against ${mean(unskilled,'top').toFixed(1)} m/s)`);
- // The roster's best on a fish or a log in full; a shortboard half way; the least skilled surfers far less.
+ // The roster's best on a fish in full (its pump bursts); a shortboard half way; the least skilled surfers far less.
  const best=SURFERS.reduce((a,b)=>b.stats[1]+b.stats[7]>a.stats[1]+a.stats[7]?b:a);
  assert.equal(floaterSkill(best.stats,QUIVER.fish),1);
  assert.ok(floaterSkill(best.stats,QUIVER.shortboard)<floaterSkill(best.stats,QUIVER.fish));
