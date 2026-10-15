@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AUDIO_EVENTS,TRICK_VARIATIONS,audioSlug,freeSurfHeightEvent,nextVariation,validateAssignments} from './audio-allocations';
+import {readFileSync} from 'node:fs';
+import {AUDIO_EVENTS,TRICK_VARIATIONS,audioSlug,boardChoiceEvent,boardSelectEvent,freeSurfHeightEvent,nextVariation,validateAssignments} from './audio-allocations';
+import {BOARD_IDS,QUIVER} from './surf-quiver';
 import {BREAK_IDS} from './break-profile';
 import {MAP_ARRIVAL_AUDIO,mapAnnouncementEvent} from './map-announcement-events';
 import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
@@ -38,6 +40,21 @@ test('every move the scoring banks by name has its own call',()=>{
 test('a call for each wave height the Free Surf picker offers',()=>{
  // (Named as the picker shows the swell, user Oct 2026; the metres stay in the note, and the ids, so assigned calls keep.)
  for(const h of FREE_SURF_HEIGHTS){const e=event(freeSurfHeightEvent(h));assert.ok(e,`${h} m`);assert.ok(e!.name.includes(freeSurfHeightName(h)),e!.name);assert.ok(e!.note?.includes(`${h} m`));assert.equal(e!.defaultClip,undefined);}
+});
+
+test('each board in the quiver has its own selection sound, from its quiver button or the career board list',()=>{
+ for(const id of BOARD_IDS){
+  const e=event(boardSelectEvent(id));assert.ok(e,id);assert.equal(e!.category,'Menus & buttons');assert.ok(e!.name.includes(QUIVER[id].name),e!.name);assert.equal(e!.defaultClip,undefined);
+  assert.equal(boardChoiceEvent({tagName:'BUTTON',getAttribute:n=>n==='data-board'?id:null}),boardSelectEvent(id),'its quiver button');
+  assert.equal(boardChoiceEvent({tagName:'SELECT',value:id,getAttribute:n=>n==='data-board-select'?'':null}),boardSelectEvent(id),'the career board list');
+ }
+ // (Any other button or list keeps its own sound.)
+ assert.equal(boardChoiceEvent({tagName:'BUTTON',getAttribute:()=>null}),undefined);
+ assert.equal(boardChoiceEvent({tagName:'SELECT',value:'fish',getAttribute:()=>null}),undefined);
+ assert.equal(boardChoiceEvent({tagName:'BUTTON',getAttribute:n=>n==='data-board'?'surfboard':null}),undefined);
+ // The session desk's quiver buttons and career board list carry what the sounds key off.
+ const desk=readFileSync(new URL('./surf-session-desk.ts',import.meta.url),'utf8');
+ assert.ok(desk.includes('b.dataset.board=id')&&desk.includes('name="career-board" data-board-select'));
 });
 
 test('each trick, move, grab and spin call takes up to four variations, shuffled, never twice running',()=>{

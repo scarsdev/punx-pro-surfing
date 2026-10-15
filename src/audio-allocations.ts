@@ -10,12 +10,15 @@ import {BUILTIN_CLIPS} from './audio-library';
 import {createTrackOrder} from './audio-order';
 import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
 import {SURFER_IDS} from './surf-roster';
+import {BOARD_IDS,QUIVER,isBoardId,type BoardId} from './surf-quiver';
 export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
 export type AudioAssignment={clip:string|null;volume:number;clips?:string[];shuffle?:boolean;offsetSeconds?:number};
 export type AudioAssignments=Record<string,AudioAssignment>;
 export type AudioEvent={id:string;name:string;category:string;defaultClip?:string;playlist?:boolean;variants?:boolean;
  /** Up to this many alternative recordings, one played each time (shuffled, never twice running): a trick's call. */variations?:number;note?:string};
 export const freeSurfHeightEvent=(height:number)=>`ui:wave-height-${height}`;
+/** Picking a board from the quiver (surf-session-desk.ts): a sound for each board. */
+export const boardSelectEvent=(id:BoardId)=>`ui:board-${id}`;
 export const audioSlug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-indy,varial,miller-flip,alley-oop,varial-sexchange,rocket,sean-penn,andrecht,judo,cannonball,truckdriver'.split(',');
 const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
@@ -49,6 +52,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'nature:crash',name:'Nature mode · wave crash',category:'Nature mode',note:'One-shot in Nature mode: sets breaking down the reef, sections throwing behind you, the lip landing in a wipeout. Built-in synthesised crash until you assign a recording.'},
  {id:'score:smash',name:'Trick Score Smash',category:'Scored moves',note:'When a new banked trick replaces another banked trick title and points that are still on screen.'},
  ...SURFER_IDS.map(id=>({id:'ui:surfer-'+id,name:'Select '+label(id),category:'Menus & buttons',note:'Selection change by keyboard, controller or mouse. Falls back to the shared surfer selection sound.'})),
+ ...BOARD_IDS.map(id=>({id:boardSelectEvent(id),name:`Board selection · ${QUIVER[id].name}`,category:'Menus & buttons',note:`When you pick the ${QUIVER[id].name.toLowerCase()}, by mouse or keyboard: its button in the Session desk quiver (Quiver & conditions; falls back to Other button clicks), or the career board list in Career & Kit (silent until assigned).`})),
  ...[180,360,540,720,900,1080,1260,1440].map(n=>({id:'spin:'+n,name:n+'° air landed',category:'Scored moves',variations:TRICK_VARIATIONS,note:'When an ordinary air with this horizontal rotation is banked. Super Air uses its in-flight rotation announcer instead.'+VARIED})),
  ...SUPER_AIR_ROTATION_MILESTONES.map(n=>({id:rotationVoiceEvent(n),name:`Super Air · ${n}° announcer`,category:'Super Air rotations',note:`Says ${n} once as the surfer reaches this rotation in flight. Includes linked flips/spins; separate from launch and landing effects. Use a short number clip; the next milestone takes priority immediately. Silent until assigned.`})),
  ...Object.entries(menu).map(([id,name])=>({id:'ui:'+id,name,defaultClip:menuDefaults[id],category:'Menus & buttons',note:'On activation. Specific assignments take priority over Other button clicks.'})),
@@ -201,16 +205,27 @@ export function createAssignedCues(){
   cancelPlayback=playTimedMedia(current,audioTiming(options.timingHandled?0:audioEventOffset(key!)),()=>{},()=>{if(voice===current)stop();});return true;
  },stop,setMuted(v:boolean){muted=v;if(v)stop();},setVolume(v:number){volume=Math.max(0,Math.min(1,v));notifyAudioLevels();},setHidden(v:boolean){hidden=v;if(v)stop();}};
 }
+/** The board a menu control picks, as its selection sound: the quiver's buttons carry `data-board`, the career board
+ * list `data-board-select` (surf-session-desk.ts). */
+export function boardChoiceEvent(element:{tagName:string;value?:string;getAttribute(name:string):string|null}){
+ const id=element.tagName==='SELECT'?element.getAttribute('data-board-select')!==null?element.value:undefined:element.getAttribute('data-board');
+ return isBoardId(id)?boardSelectEvent(id):undefined;
+}
 export function installMenuAudio(){
  if(typeof document==='undefined')return ()=>{};
  const cue=createAssignedCues();
- const click=(event:Event)=>{const element=(event.target as Element)?.closest?.('button,a');if(!element||element.closest('.sfx-mixer'))return;let muted=false;try{muted=localStorage.getItem('breakwater-versus-muted')==='true';}catch{}cue.setMuted(muted);
+ const muted=()=>{try{return localStorage.getItem('breakwater-versus-muted')==='true';}catch{return false;}};
+ const click=(event:Event)=>{const element=(event.target as Element)?.closest?.('button,a');if(!element||element.closest('.sfx-mixer'))return;cue.setMuted(muted());
+ // A board picked from the quiver: its own sound, in place of the button click.
+ const board=boardChoiceEvent(element);if(board){cue.play(board,'ui:default');return;}
  const id=element.id||Array.from(element.classList).find(c=>c.startsWith('select-'))||'default';
  // These actions already own their default sound. Only replace when configured.
  if(['go-tour','go-free','surf-here','select-tile','select-confirm'].includes(id)||element.hasAttribute('data-height-up')||element.hasAttribute('data-height-down')||element.classList.contains('wave-height-confirm'))return;
  cue.play('ui:'+id,'ui:default');};
- const visibility=()=>cue.setHidden(document.hidden);document.addEventListener('click',click,true);document.addEventListener('visibilitychange',visibility);
- return ()=>{cue.stop();document.removeEventListener('click',click,true);document.removeEventListener('visibilitychange',visibility);};
+ // A board picked from a list (the career board): its sound, only when assigned.
+ const change=(event:Event)=>{const element=event.target as HTMLSelectElement|null,board=element?.tagName?boardChoiceEvent(element):undefined;if(!board)return;cue.setMuted(muted());cue.play(board);};
+ const visibility=()=>cue.setHidden(document.hidden);document.addEventListener('click',click,true);document.addEventListener('change',change,true);document.addEventListener('visibilitychange',visibility);
+ return ()=>{cue.stop();document.removeEventListener('click',click,true);document.removeEventListener('change',change,true);document.removeEventListener('visibilitychange',visibility);};
 }
 
 if(typeof document!=='undefined'&&typeof location!=='undefined'&&!location.pathname.startsWith('/settings/audio')){const cleanup=installMenuAudio();if(import.meta.hot)import.meta.hot.dispose(cleanup);}
