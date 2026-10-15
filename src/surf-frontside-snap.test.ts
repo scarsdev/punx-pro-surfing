@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
 import {setRidePace} from './ride-pace';
-import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,REENTRY_PIVOT,FRONTSIDE_REENTRY,snapReleaseClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
+import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,REENTRY_PIVOT,FRONTSIDE_REENTRY,FRONTSIDE_SNAP_CLIP,snapReleaseClip,snapReleaseMoveClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
 import {sampleTravellingWave} from './wave';
 import {faceContact} from './surf-contact';
 import {createSurfScoring} from './surf-scoring';
+import {readFileSync} from 'node:fs';
 
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
@@ -19,7 +20,7 @@ function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
   Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});
-  const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
+  const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number;clip?:string;clipTime:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
    m.triangle=o.triangle??true;m.square=o.square??false;
    if(o.squareHold!==undefined&&!Number.isNaN(r.start))m.square=m.age-r.start<o.squareHold;
@@ -29,7 +30,7 @@ function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds
    if(f.mode==='release'&&f.phase!=='idle'){
     if(Number.isNaN(r.start))r.start=m.age;
     r.peak=f.peakU??NaN;
-    r.headings.push({age:m.age-r.start,heading:m.heading,phase:f.phase,x:m.x,u:m.u});r.maxExtra=Math.max(r.maxExtra,f.extra??0);
+    r.headings.push({age:m.age-r.start,heading:m.heading,phase:f.phase,x:m.x,u:m.u,clip:snapReleaseMoveClip(f),clipTime:snapReleaseClip(f).time});r.maxExtra=Math.max(r.maxExtra,f.extra??0);
     if(f.phase==='landed'&&!r.landed)r.landed={heading:m.heading,along:m.velocityAlong,across:m.velocityAcross,speed:m.speed,age:m.age-r.start,reason:m.reason};
    }
    for(const e of scoring.step(m,dt,1))r.names.push(e.name);
@@ -261,4 +262,18 @@ test('the snap is held: a tap snaps it round to straight down, perfect pivots it
  // Each hung at the apex as long as it pivots, then down; a Lame comes out slow.
  for(const r of [tap,perfect,long,lame])assert.ok(r.landed&&r.landed.across<0&&r.landed.reason==='',`rides it out down the face`);
  assert.ok(lame.landed!.speed<perfect.landed!.speed*.8,`a Lame comes out slow (${lame.landed!.speed.toFixed(1)} vs ${perfect.landed!.speed.toFixed(1)} m/s)`);
+});
+
+test('the snap\'s body follows the board: the hit along the crest, deep by straight down the face, then on its own clock through the drop',()=>{
+ const {clips}=JSON.parse(readFileSync(new URL('../public/assets/surfer-moves/clips.json',import.meta.url),'utf8')) as {clips:{name:string;duration:number}[]};
+ assert.ok((clips.find(c=>c.name==='FrontsideSnap')?.duration??0)>=FRONTSIDE_SNAP_CLIP.end-1e-6,'the clip ships, long enough');
+ for(const hold of [.06,.4,.7]){
+  const r=ride(m=>m.tailFlair.mode==='release'?0:m.u>=.245?-1:0,{triangleHold:hold}),moving=r.headings.filter(h=>h.phase==='pivot'||h.phase==='slide');
+  assert.ok(moving.length>20&&moving.every(h=>h.clip==='FrontsideSnap'),`${hold}: its own clip through the pivot and the drop`);
+  assert.ok(r.headings.filter(h=>h.phase==='reentry').every(h=>h.clip===undefined),`${hold}: the ride's own exit after`);
+  for(let i=1;i<moving.length;i++){const step=moving[i].clipTime-moving[i-1].clipTime;assert.ok(step>=-1e-9&&step<.06,`${hold}: no jump at ${moving[i].age.toFixed(3)} s (${step.toFixed(3)})`);}
+  const crest=moving.find(h=>wrap(h.heading)<=0)!,down=moving.find(h=>h.age>=SNAP_RELEASE.whip)!;
+  assert.ok(Math.abs(crest.clipTime-FRONTSIDE_SNAP_CLIP.hit)<.03,`${hold}: the hit as it lies along the crest (${crest.clipTime.toFixed(3)})`);
+  assert.ok(Math.abs(down.clipTime-FRONTSIDE_SNAP_CLIP.deep)<.03,`${hold}: deep by straight down the face (${down.clipTime.toFixed(3)})`);
+ }
 });

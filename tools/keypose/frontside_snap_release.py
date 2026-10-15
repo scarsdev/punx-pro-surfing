@@ -31,6 +31,7 @@ he lay flat along it, arms out like wings.
   python frontside_snap_release.py out.json          the move (1.05 s)
   python frontside_snap_release.py out.json slide    the drop pose (held; unused by the game now)
   python frontside_snap_release.py out.json reo      the frontside re-entry (0.88 s)
+  python frontside_snap_release.py out.json snap     the frontside snap, held (FrontsideSnap, 1.40 s)
 """
 import sys,json,math
 import numpy as np
@@ -73,8 +74,31 @@ REO=SNAP[:6]+[
  (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
  (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 ]
+# The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
+# user's three stills (Oct 2026: "the surfer should be very compressed at the middle of this snap ... 1st image the
+# hit of the lip, 2nd & 3rd images - the power and pivoting of the board back around to 4-5-6 oclock", "both arms
+# should be loosely flailing emphasising the gravity and falling and ferocity of the move as the surfers board is
+# inverted here"). The same climb and hit (to 0.20 s, the board along the crest); then, as the board is driven on
+# round to straight down the face (0.20-0.40 s, timed by its heading in game), down into a deep compression: hips
+# dropped low over the tail, chest folded forward over the front knee, the back knee driving the tail out, the back
+# arm up high and the front hand down by the rail. From 0.40 s on the game plays it in real time while Triangle
+# pushes the tail and on through the drop: still deep, both arms swinging loose (the back arm over and back
+# overhead, the front hand forward and out low), easing up a little toward the end. World up measured in game
+# (J-Bay, state().board.up) through the held swing.
+ONE=SNAP[:4]+[
+ (0.30,[-.57, .49, .66],[-.08,.28,.20],[34,16], 30,[ .10, .52,-.12],[-.32,-.46, .30],.85),
+ (0.40,[-.67, .74, .03],[-.06,.22,.20],[50,22], 36,[ .22, .50,-.20],[-.30,-.48, .38],1),
+ # the arms flung loose: the back arm over toward the nose and back overhead, the front hand forward and out low
+ (0.53,[-.65, .75,-.12],[-.05,.21,.20],[52,20], 26,[-.30, .44, .22],[-.05,-.40, .50],1),
+ (0.67,[-.60, .76,-.24],[-.05,.22,.20],[48,24], 42,[ .32, .38,-.26],[-.50,-.22, .10],1),
+ (0.81,[-.57, .75,-.33],[-.04,.22,.20],[52,22], 28,[-.20, .50, .16],[-.12,-.46, .46],.95),
+ (0.96,[-.58, .72,-.38],[-.03,.23,.20],[48,20], 40,[ .28, .40,-.20],[-.46,-.28, .16],.9),
+ (1.11,[-.52, .80,-.31],[-.02,.25,.18],[44,20], 30,[-.12, .48, .10],[-.20,-.44, .40],.85),
+ (1.26,[-.45, .86,-.26],[ .00,.27,.15],[40,18], 34,[ .18, .42,-.10],[-.36,-.38, .24],.8),
+ (1.40,[-.42, .88,-.24],[ .02,.29,.12],[36,18], 28,[ .08, .42,-.02],[-.30,-.42, .28],.7),
+]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
-KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else SNAP
+KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else SNAP
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:

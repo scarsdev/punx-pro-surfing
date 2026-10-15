@@ -284,15 +284,34 @@ export function reentryHoldMeter(f:TailFlairState):SquareArcMeterState{
 export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
 /** The FrontsideReo clip timeline (s): the same hit and hang, the drop back down the face, the drive off. */
 export const FRONTSIDE_REO_CLIP={pivot:.33,drop:.3,regrab:.25};
-/** The body's key-pose clip for the move now, or none: the frontside re-entry's own; the snap's through the hit and the
- * hang, then none (the ride's own top-turn exit, surf-v4-animation.ts: it carves back down the line, where the release's
- * laid-out drop pose, made for the board spinning on round under him, had him lying flat along it; user, Oct 2026:
- * "surfer is laying flat towards the end of the snap now"); the rebound's whole release. */
-export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|undefined{
+/** The FrontsideSnap clip timeline (s; frontside_snap_release.py `snap`): the climb and the hit to `hit`, the board
+ * along the crest; down into the deep compression as it comes on round to straight down the face, there by `deep`;
+ * from then on real time (the held push and the drop off the lip, arms flailing), to `end`. */
+export const FRONTSIDE_SNAP_CLIP={hit:.2,deep:.4,end:1.4};
+/** The body's key-pose clip for the move now, or none: the frontside re-entry's own; the frontside snap's own through
+ * the pivot and the drop (FrontsideSnap: compressed deep as the board comes round, user, Oct 2026: "the surfer should
+ * be very compressed at the middle of this snap"), then none (the ride's own top-turn exit, surf-v4-animation.ts);
+ * the rebound's whole release. */
+export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|'FrontsideSnap'|undefined{
  if(f.release===false)return 'FrontsideReo';
- return f.yawDir===1||f.phase==='pivot'?'FrontsideSnapRelease':undefined;
+ if(f.yawDir===1)return 'FrontsideSnapRelease';
+ return f.phase==='pivot'||f.phase==='slide'?'FrontsideSnap':undefined;
+}
+/** Where the frontside snap is in its clip (s): through the swing by how far the board has come round (the hit as it
+ * lies along the crest, the compression on round to straight down the face), then on its own clock while the tail
+ * is pushed and through the drop. */
+function frontsideSnapClipTime(f:TailFlairState){
+ const C=FRONTSIDE_SNAP_CLIP,S=SNAP_RELEASE;
+ if(f.phase==='pivot'){
+  if(f.time>=S.whip)return C.deep+f.time-S.whip;
+  const h=snapPivotHeading(f.entryHeading,f.time,f.letGo?f.stopAt??f.time:Infinity),e=Math.max(.1,f.entryHeading);
+  return h>0?C.hit*clamp(1-h/e,0,1):C.hit+(C.deep-C.hit)*clamp(-h/(Math.PI/2),0,1);
+ }
+ const held=Math.max(0,Math.max(f.stopAt??0,S.whip)+S.settle-S.whip);
+ return Math.min(C.end,C.deep+held+(f.phase==='slide'?f.slideTime:dropTimeOf(f)));
 }
 export function snapReleaseClip(f:TailFlairState){
+ if(isFrontsideSnap(f))return {time:frontsideSnapClipTime(f),slide:0};
  const C=f.release===false?FRONTSIDE_REO_CLIP:SNAP_RELEASE_CLIP;
  if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/pivotTimeOf(f),0,1),slide:0};
  if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTimeOf(f),0,1),slide:0};
