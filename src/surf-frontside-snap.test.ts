@@ -15,11 +15,11 @@ const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 /** With `triangle` held it is the snap to tail release; with `square` instead, the frontside re-entry. */
 /** `squareHold`: Square held only this long (s) from the move's start, then let go (the frontside re-entry's gauge);
  * `triangleHold` likewise Triangle (the snap's gauge; .4 s, perfect, by default). */
-function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean;squareHold?:number;triangleHold?:number}={}){
+function ride(steer:(m:DynamicRide)=>number,o:{heading?:number;u?:number;seconds?:number;backside?:boolean;triangle?:boolean;square?:boolean;squareHold?:number;triangleHold?:number;before?:(m:DynamicRide)=>void}={}){
  setRidePace('tight');
  try{
   const m=startDynamicRide(t,s),h=o.heading??1.45,scoring=createSurfScoring(),backside=o.backside??false;
-  Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});
+  Object.assign(m,{u:o.u??.235,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h),backside});o.before?.(m);
   const r={m,headings:[] as {age:number;heading:number;phase:string;x:number;u:number;clip?:string;clipTime:number}[],start:NaN,maxExtra:0,landed:undefined as undefined|{heading:number;along:number;across:number;speed:number;age:number;reason:string},names:[] as string[],peak:NaN};
   for(let i=0;i<(o.seconds??2.5)*120&&!m.reason;i++){
    m.triangle=o.triangle??true;m.square=o.square??false;
@@ -276,4 +276,18 @@ test('the snap\'s body follows the board: the hit along the crest, deep by strai
   assert.ok(Math.abs(crest.clipTime-FRONTSIDE_SNAP_CLIP.hit)<.03,`${hold}: the hit as it lies along the crest (${crest.clipTime.toFixed(3)})`);
   assert.ok(Math.abs(down.clipTime-FRONTSIDE_SNAP_CLIP.deep)<.03,`${hold}: deep by straight down the face (${down.clipTime.toFixed(3)})`);
  }
+});
+
+test('a snap after another move holds from fresh: the last move\'s hold, let-go, grade and crest heights are not carried in',()=>{
+ // (As the last snap leaves them, landed: a one-frame tap, let go, sloppy.)
+ const stale=(m:DynamicRide)=>Object.assign(m.tailFlair,{phase:'landed',mode:'release',held:.117,letGo:true,timing:'sloppy',stopAt:.1,pivotHeading:-1.8,holdU:.9,holdOverU:.9,holdTapU:.9});
+ const r=ride(m=>m.tailFlair.mode==='release'&&m.tailFlair.phase!=='landed'?0:m.u>=.245?-1:0,{before:stale,triangleHold:.4});
+ assert.ok(!Number.isNaN(r.start),'it starts');
+ const f=r.m.tailFlair;
+ assert.ok(Math.abs((f.held??0)-.4)<.02,`held its own .4 s (${(f.held??0).toFixed(3)})`);
+ assert.equal(f.timing,'perfect');
+ const tap=ride(m=>m.tailFlair.mode==='release'&&m.tailFlair.phase!=='landed'?0:m.u>=.245?-1:0,{before:m=>{stale(m);m.tailFlair.timing='perfect';},triangleHold:.06});
+ assert.equal(tap.m.tailFlair.timing,'sloppy','a tap after a perfect one is its own sloppy');
+ const re=ride(m=>m.tailFlair.mode==='release'&&m.tailFlair.phase!=='landed'?0:m.u>=.245?-1:0,{before:stale,triangle:false,square:true,squareHold:.4});
+ assert.ok((re.m.tailFlair.held??0)>.3,`the re-entry after it holds too (${(re.m.tailFlair.held??0).toFixed(3)})`);
 });

@@ -210,7 +210,11 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
  const sweep=Math.max(.3,angle(heading));
  // The step may have carried the climb past the crest line this frame.
  m.u=Math.min(m.u,.28);
- Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:rebound?1:-1,id:m.tailFlair.id+1,entryHeading:heading,entryU:m.u,entrySpeed:m.speed,
+ // A clean slate: the last move's own fields cleared too, not only those `fresh` sets (assigned over the top, the last
+ // snap's hold, let-go and grade carried into the next, which then could not be held: user, Oct 2026, "it wasnt
+ // allowing any longer even with button held down"; and a re-entry kept the last one's crest heights).
+ const id=m.tailFlair.id;for(const k of Object.keys(m.tailFlair))delete (m.tailFlair as unknown as Record<string,unknown>)[k];
+ Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:rebound?1:-1,id:id+1,entryHeading:heading,entryU:m.u,entrySpeed:m.speed,
   release,exitHeading:release?(rebound?-Math.PI/2-SNAP_RELEASE.rebound.extraFlick:-Math.PI/2+SNAP_RELEASE.exitLine):reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
