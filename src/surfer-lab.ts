@@ -235,7 +235,7 @@ export function createSurferLab(nativeModelUrl?:string){
  const actionKeys=['load','drive','follow','look','side'] as const;
  let viewer:T.Vector3|undefined;
  let reefBreak=false,lateDropGap=0,tubeShade=1,lastShadeTime=0;
- let balanceRoll=0,pigdogWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
+ let balanceRoll=0,pigdogWeight=0,spinPoseWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
  const lastAction=actionKeys.map(()=>NaN);
@@ -347,8 +347,10 @@ export function createSurferLab(nativeModelUrl?:string){
    airGrab?.update(dynamic?.aerial.grab.id??null,dynamic?.aerial.grab.weight??0,stanceSign,v4.clipName);
    const trick=dynamic?.aerial.trick;
    // A plain spun air (no special, no grab) takes the spinning body once well round: the air reverse's arm up.
-   const spun=dynamic&&!trick?.id&&!dynamic.aerial.grab.id?airReversePoseAmount(dynamic.aerial.scoringSpin):0;
-   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??(spun>0?'air-reverse':null):null,trick?.id?airTrickPoseAmount(trick):spun,stanceSign,trick?.id?trick.rotation??0:dynamic?.aerial.scoringSpin??0);
+   // Blended in over about half a second (and out a little faster), never snapping with the spin rate.
+   const spun=dynamic&&dynamic.aerial.phase==='flight'&&!trick?.id&&!dynamic.aerial.grab.id?airReversePoseAmount(dynamic.aerial.scoringSpin):0;
+   spinPoseWeight=dynamic?.aerial.phase==='flight'?spinPoseWeight+(spun-spinPoseWeight)*(1-Math.exp(-turnDt/(spun>spinPoseWeight?.2:.12))):0;
+   airTrickPose?.update(dynamic?.aerial.phase==='flight'?trick?.id??(spinPoseWeight>.002?'air-reverse':null):null,trick?.id?airTrickPoseAmount(trick):spinPoseWeight,stanceSign,trick?.id?trick.rotation??0:dynamic?.aerial.scoringSpin??0);
    if(dynamic&&flairLive)flairPose?.update(dynamic.tailFlair.weight,dynamic.tailFlair.balance,stanceSign);
    windupPose?.update(dynamic?airWindupPoseAmount(dynamic.aerial.windup,dynamic.aerial.phase,dynamic.aerial.flightTime):0,stanceSign);
    const tailLoading=!!dynamic&&dynamic.aerial.phase==='grounded'&&!tailFlairActive(dynamic.tailFlair)&&dynamic.grab<.01&&!['Paddle','PaddleToStand','PopUp','TakeOff','Wipeout'].includes(v4.clipName);
