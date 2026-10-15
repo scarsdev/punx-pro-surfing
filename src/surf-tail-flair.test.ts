@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
-import {createTailFlair,stepFlairBalance,tailFlairActive} from './surf-tail-flair';
+import {createTailFlair,flairChordAt,stepFlairBalance,tailFlairActive} from './surf-tail-flair';
+import {reoLipU} from './surf-backside-reo';
 import {createSurfScoring} from './surf-scoring';
+import {setRidePace} from './ride-pace';
 
 function rider(){const m=startDynamicRide(30,ridingDefaults);m.x+=10;m.u=.255;m.heading=m.course=1.05;m.speed=13;m.velocityAlong=13*Math.cos(m.heading);m.velocityAcross=13*Math.sin(m.heading);return m;}
 function tick(m:ReturnType<typeof rider>,held=true,rail=-.6,eligible=true){stepDynamicRide(m,rail,1/120,30+m.age,ridingDefaults,.7,.6,0,0,0,undefined,{stall:0,armDrag:0},false,{held,eligible});}
@@ -64,4 +66,29 @@ test('releasing during the pivot starts reentry without snapping the contact or 
  for(let i=0;i<13;i++)tick(m);
  const before={u:m.u,weight:m.tailFlair.weight,pitch:m.tailFlair.pitch};tick(m,false);
  assert.equal(m.tailFlair.phase,'reentry');assert.ok(Math.abs(m.u-before.u)<.004);assert.ok(Math.abs(m.tailFlair.weight-before.weight)<.1);assert.ok(Math.abs(m.tailFlair.pitch-before.pitch)<.12);
+});
+
+test('under the tight pace the tail flair is R1 + Circle: Circle alone at the lip is the cutback\'s (the player, Oct 13)',()=>{
+ setRidePace('tight');
+ try{
+  const step=(m:ReturnType<typeof rider>,chord:boolean)=>stepDynamicRide(m,-.6,1/120,30+m.age,ridingDefaults,.7,.6,0,0,0,undefined,{stall:0,armDrag:0},false,{held:true,eligible:true,chord});
+  const alone=rider(),chorded=rider();
+  for(let i=0;i<60;i++){step(alone,false);step(chorded,true);}
+  assert.ok(!(alone.tailFlair.mode===undefined&&tailFlairActive(alone.tailFlair)),'Circle alone: no lip slide');
+  assert.ok(tailFlairActive(chorded.tailFlair)&&chorded.tailFlair.mode===undefined,'R1 + Circle: the lip slide');
+ }finally{setRidePace('classic');}
+});
+
+test('R1 + Circle is the tail flair chord only at the lip: anywhere else it is the hand drag and the cutback',()=>{
+ // (The player, Oct 14: limit the R1 chord to the lip only.)
+ const s0={...ridingDefaults},t0=40/(s0.waveSpeed/3.6)+29/s0.speed+4,m=startDynamicRide(t0,s0);
+ const lip=reoLipU(m.x,t0,s0,.25);
+ Object.assign(m,{u:lip-.005});assert.equal(flairChordAt(m,t0,s0),true,'at the lip');
+ Object.assign(m,{u:lip+.01});assert.equal(flairChordAt(m,t0,s0),true,'over it');
+ Object.assign(m,{u:lip-.05});assert.equal(flairChordAt(m,t0,s0),false,'down the face: the cutback');
+ Object.assign(m,{u:.16});assert.equal(flairChordAt(m,t0,s0),false,'low on the face');
+ Object.assign(m,{u:lip});Object.assign(m.tailFlair,{mode:'cutback',phase:'pivot'});
+ assert.equal(flairChordAt(m,t0,s0),false,'not in a cutback laid over from just under the lip');
+ Object.assign(m.tailFlair,{mode:'cutback',phase:'landed'});assert.equal(flairChordAt(m,t0,s0),true,'after it, at the lip again');
+ m.aerial.phase='flight';assert.equal(flairChordAt(m,t0,s0),false,'not in the air');
 });

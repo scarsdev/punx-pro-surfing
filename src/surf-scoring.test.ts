@@ -224,3 +224,17 @@ test('judging history retains every banked move after the five-popup list rolls 
  assert.equal(scoring.count,8);assert.equal(scoring.recent.length,5);assert.equal(scoring.completed.length,8);assert(scoring.completed.every(m=>m.status==='banked'));
  scoring.reset();assert.equal(scoring.completed.length,0);
 });
+// (user, Oct 2026: past the last sloppy a gauged move is a Lame: points off, combo over.)
+test('a Square carve held on past the last sloppy is a Lame: points off the ride and the combo ended',()=>{
+ const {m,scoring,tick}=poweredTurnFixture();
+ scoring.awardWaveBonus(1000);
+ // ~0.012 rad a tick: past 200 deg after ~291 ticks, the gauge reading LAME before he lets go.
+ let lameShown=false;for(let i=0;i<300;i++){tick();lameShown||=scoring.arcMeter.timing==='lame';}
+ assert.ok(lameShown,'the gauge reads LAME past the last sloppy');
+ assert.ok(scoring.arcMeter.bar&&scoring.arcMeter.at!==undefined,'drawn on the timing bar');
+ m.pressure=0;m.power=0;
+ const events=tick(0,false);
+ assert.equal(events.length,1);assert.equal(events[0].name,'Lame');assert.ok(events[0].lame);
+ assert.equal(events[0].points,-400);assert.equal(scoring.total,600);
+ assert.equal(scoring.combo.count,0,'not in the combo');
+});

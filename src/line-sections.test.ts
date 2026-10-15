@@ -147,3 +147,15 @@ test('a fast section knocks off a rider who runs into it low; up high they float
  assert.ok(LINE_SECTIONS.kinds.section.label.includes('float'),'and is told so');
  setBreakVariant(p,0);
 });
+
+test('Temae breaks three or four backdoor sections on every wave (user, Oct 13: "3-4 per full wave")',()=>{
+ for(const seed of [1,2,3,7]){
+  const s=ride('temae',seed),p=s.profile!;
+  for(let v=1;v<=20;v++){
+   setBreakVariant(p,v);
+   const n=waveLineSections(s).filter(o=>o.kind==='backdoor').length;
+   assert.ok(n>=3&&n<=4,`seed ${seed} wave ${v}: ${n} backdoor sections`);
+  }
+  setBreakVariant(p,0);
+ }
+});

@@ -1,13 +1,16 @@
 import {createAssignedCues,freeSurfHeightEvent} from './audio-allocations';
-import {DEFAULT_FREE_SURF_HEIGHT,stepFreeSurfHeight} from './free-surf-height';
+import {DEFAULT_FREE_SURF_HEIGHT,freeSurfHeightName,POPULAR_FREE_SURF_HEIGHT,stepFreeSurfHeight} from './free-surf-height';
+import {freeSurfHeightWave} from './free-surf-height-wave';
+import {menuMotionEnabled} from './menu-loop-backdrop';
 import {createSelectPadInput} from './player-select-input';
 import './free-surf-height-modal.css';
 
 export function createFreeSurfHeightModal(){
  const root=document.createElement('dialog');root.className='wave-height-modal';
  root.setAttribute('aria-labelledby','wave-height-title');root.setAttribute('aria-describedby','wave-height-help');
- // The menus' quiet type (front-menus.css): the height as a number and a scale, nothing else.
- root.innerHTML=`<div class="wave-height-card"><span class="wave-height-kicker">SET YOUR SWELL  ·  波の高さ</span><p class="wave-height-location"></p><h2 id="wave-height-title">WAVE HEIGHT</h2><div class="wave-height-picker"><button type="button" data-height-down aria-label="Decrease wave height">‹</button><output aria-live="polite" aria-atomic="true"><b>4</b><span>M</span></output><button type="button" data-height-up aria-label="Increase wave height">›</button></div><div class="wave-height-scale" aria-hidden="true">${[2,3,4,5,6].map(n=>`<span data-height-step="${n}">${n}</span>`).join('')}</div><p id="wave-height-help">← / →  ADJUST  ·  ONE METRE A PRESS</p><button type="button" class="wave-height-confirm">×  PADDLE OUT</button><button type="button" class="wave-height-back">○  BACK TO THE MAP</button></div>`;
+ // The menus' quiet type (front-menus.css): the swell by name (free-surf-height.ts) over the original wave
+ // (free-surf-height-wave.ts), sized by the swell.
+ root.innerHTML=`<div class="wave-height-card"><span class="wave-height-kicker">SET YOUR SWELL  ·  波の高さ</span><p class="wave-height-location"></p><h2 id="wave-height-title">WAVE HEIGHT</h2><div class="wave-height-picker"><button type="button" data-height-down aria-label="Decrease wave height">‹</button><output aria-live="polite" aria-atomic="true"><span class="wave-height-popular">MOST POPULAR</span><b>${freeSurfHeightName(DEFAULT_FREE_SURF_HEIGHT)}</b></output><button type="button" data-height-up aria-label="Increase wave height">›</button></div>${freeSurfHeightWave}<p id="wave-height-help">← / →  ADJUST THE SWELL</p><button type="button" class="wave-height-confirm">×  PADDLE OUT</button><button type="button" class="wave-height-back">○  BACK TO THE MAP</button></div>`;
  document.body.append(root);
  const down=root.querySelector<HTMLButtonElement>('[data-height-down]')!,up=root.querySelector<HTMLButtonElement>('[data-height-up]')!,confirm=root.querySelector<HTMLButtonElement>('.wave-height-confirm')!;
  const heightAudio=createAssignedCues();
@@ -17,7 +20,7 @@ export function createFreeSurfHeightModal(){
  const visibility=()=>{heightAudio.setHidden(document.hidden);sizeAudio.setHidden(document.hidden);};document.addEventListener('visibilitychange',visibility);
  const pad=createSelectPadInput({repeatDirections:false});
  let height=DEFAULT_FREE_SURF_HEIGHT,done:((height:number)=>void)|undefined,previousFocus:HTMLElement|null=null;
- function paint(){root.querySelector('output b')!.textContent=String(height);root.dataset.height=String(height);down.disabled=height===2;up.disabled=height===6;root.querySelectorAll<HTMLElement>('[data-height-step]').forEach(el=>el.classList.toggle('selected',Number(el.dataset.heightStep)===height));}
+ function paint(){root.querySelector('output b')!.textContent=freeSurfHeightName(height);root.dataset.height=String(height);root.classList.toggle('popular',height===POPULAR_FREE_SURF_HEIGHT);root.style.setProperty('--wave-size-y',String(.52+(height-2)*.17));root.style.setProperty('--wave-size-x',String(.74+(height-2)*.075));down.disabled=height===2;up.disabled=height===6;}
  function step(direction:number){const previous=height;height=stepFreeSurfHeight(height,direction);paint();if(height===previous)return;try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play(height>previous?'ui:wave-height-up':'ui:wave-height-down','ui:default');callSize();}
  function close(){heightAudio.stop();sizeAudio.stop();if(!root.open)return;root.close();done=undefined;previousFocus?.focus({preventScroll:true});}
  function commit(){if(!root.open)return;const callback=done,value=height;close();try{heightAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}heightAudio.setHidden(document.hidden);heightAudio.play('ui:wave-height-confirm','ui:default');callback?.(value);}
@@ -33,7 +36,9 @@ export function createFreeSurfHeightModal(){
  });
  return {
   get active(){return root.open;},
-  start(locationName:string,onConfirm:(height:number)=>void){if(root.open)return;height=DEFAULT_FREE_SURF_HEIGHT;done=onConfirm;previousFocus=document.activeElement as HTMLElement|null;root.querySelector('.wave-height-location')!.textContent=locationName;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callSize();},
+  start(locationName:string,onConfirm:(height:number)=>void){if(root.open)return;height=DEFAULT_FREE_SURF_HEIGHT;done=onConfirm;
+   // It moves unless the player paused the menus' motion (home's PAUSE BACKGROUND), as the menu loops do.
+   root.dataset.waveMotion=menuMotionEnabled()?'on':'off';previousFocus=document.activeElement as HTMLElement|null;root.querySelector('.wave-height-location')!.textContent=locationName;paint();pad.reset();root.showModal();confirm.focus({preventScroll:true});callSize();},
   update(gamepad:Gamepad|undefined,now:number){if(!root.open)return;const intent=pad.read(gamepad,now);if(intent.dx)step(intent.dx);if(intent.back)close();else if(intent.confirm)commit();},
   dispose(){close();document.removeEventListener('visibilitychange',visibility);root.remove();},
  };

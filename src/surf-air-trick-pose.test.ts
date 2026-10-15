@@ -8,13 +8,13 @@ import {createV4Animation} from './surf-v4-animation';
 import {createV4FootContact} from './surf-v4-contact';
 import {createV4AirGrab} from './surf-v4-air-grab';
 import {placeV4Stance} from './surf-v4-stance';
-import {createAirTrickPose,airTrickPoseAmount,type AirTrickPoseId} from './surf-air-trick-pose';
-import {createAirTrick,stepAirTrick,airTrickReady,airTrickAcquisitionTime,AIR_TRICKS} from './surf-air-tricks';
+import {createAirTrickPose,airTrickPoseAmount,airReversePoseAmount} from './surf-air-trick-pose';
+import {createAirTrick,stepAirTrick,airTrickReady,airTrickAcquisitionTime,AIR_TRICKS,type AirTrickId} from './surf-air-tricks';
 import {airTrickRotation,airTrickVisualAngle} from './surf-air-trick-transform';
 import {AERIAL_GRABS} from './surf-aerial-grabs';
 import {BOARD,RIDER_STANCE,boardWidth,boardRocker,boardRidingSurface} from './surf-board';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-const ids=Object.keys(AIR_TRICKS) as AirTrickPoseId[];
+const ids=Object.keys(AIR_TRICKS) as AirTrickId[];
 test('backflip visual grab releases by 300 degrees without auto-catching or changing controls',()=>{
  const t=createAirTrick(false,'manual');let tucked=false,released=false;
  for(let i=0;i<120;i++){
@@ -331,9 +331,35 @@ test('Superman holds both rails with extended legs aft and recovers without bone
 });
 
 
+test('a plain spun air takes the air reverse body once well round: feet planted, the front arm thrown up overhead',async()=>{
+ // (The user's references, Oct 2026: John John Florence's and Filipe Toledo's air reverses.)
+ assert.equal(airReversePoseAmount(.3),0,'not yet: a small correction stays the plain air');
+ assert.equal(airReversePoseAmount(-2.5),1,'well round either way');
+ const f=await fixture();
+ try{for(const stance of [1,-1] as const)for(const spin of [3,-3]){
+  f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),head=f.point('Head'),hand=f.point('hand_l');
+  f.pose.update('air-reverse',1,stance,spin);
+  for(const [i,side] of ['l','r'].entries())assert.ok(f.point(`foot_${side}`).distanceTo(feet[i])<.003,`${stance}/${spin}/${side}: planted`);
+  assert.ok(f.point('hand_l').y>head.y,`${stance}/${spin}: the front hand overhead`);
+  assert.ok(f.point('hand_l').y>hand.y+.4,`${stance}/${spin}: thrown up`);
+ }}finally{f.dispose();}
+});
+test('the alley-oop is ungrabbed: feet planted, tucked, arms out, the front arm swinging up overhead to land',async()=>{
+ // (The user's reference, Oct 2026: John John Florence's alley-oop.)
+ const f=await fixture();
+ try{for(const stance of [1,-1] as const){
+  f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`)),head=f.point('Head');
+  f.pose.update('alley-oop',1,stance,Math.PI*2*.3);
+  for(const [i,side] of ['l','r'].entries())assert.ok(f.point(`foot_${side}`).distanceTo(feet[i])<.003,`${stance}/${side}: planted`);
+  const midHand=f.point('hand_l');
+  f.pose.update('alley-oop',1,stance,Math.PI*2*.97);
+  assert.ok(f.point('hand_l').y>midHand.y+.25,`${stance}: the front arm rises to land`);
+  assert.ok(f.point('hand_l').y>head.y-.05,`${stance}: overhead`);
+ }}finally{f.dispose();}
+});
 test('new held signature and flip grabs reach the hull with both stances',async t=>{
  const f=await fixture();const samples=[];
- try{for(const stance of [1,-1] as const)for(const id of ['mctwist','madonna','miller-flip','alley-oop','sean-penn','andrecht','judo','rocket','cannonball','truckdriver','kickflip-indy'] as const){
+ try{for(const stance of [1,-1] as const)for(const id of ['mctwist','madonna','miller-flip','sean-penn','andrecht','judo','rocket','cannonball','truckdriver','kickflip-indy'] as const){
   f.base(stance);const feet=['l','r'].map(side=>f.point(`foot_${side}`));f.pose.update(id,1,stance,Math.PI*1.98);
   if(id!=='rocket')for(const [i,side] of ['l','r'].entries()){
    const distance=f.point(`foot_${side}`).distanceTo(feet[i]);

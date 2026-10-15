@@ -3,10 +3,11 @@ import {sampleTravellingWave,type WaveSettings} from './wave';
 import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
 import type {DynamicRide} from './surf-dynamics';
-import {REO,reoVerticality,stepBacksideReo} from './surf-backside-reo';
-import {startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
+import {REO,reoLipU,reoVerticality,stepBacksideReo} from './surf-backside-reo';
+import {carryReentryHold,startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
 import {startFloater,stepFloater} from './surf-floater';
+import {RIDE_PACE} from './ride-pace';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
@@ -14,7 +15,9 @@ const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
 // Raise the tail centreline another six inches about the midpoint lip pivot.
 export const TAIL_FLAIR_SLIDE_PITCH=-Math.asin(Math.sin(.38)+.1524/(BOARD.length/2));
 export type TailFlairPhase='idle'|'pivot'|'slide'|'reentry'|'landed'|'failed';
-export interface TailFlairControl {held:boolean;eligible:boolean}
+export interface TailFlairControl {held:boolean;eligible:boolean;
+ /** R1 held with Circle (G with E): under the tight pace Circle alone is the cutback, so the lip slide is this chord. */
+ chord?:boolean}
 export interface TailFlairState {
  phase:TailFlairPhase;time:number;slideTime:number;balance:number;balanceVelocity:number;
  difficulty:number;dangerTime:number;controlSum:number;entryHeading:number;entryU:number;
@@ -43,16 +46,37 @@ export interface TailFlairState {
  /** Snap to tail release: the face heights (u) it falls to, hung, dropping and
   * riding out. Cutback: where the arc comes round, where the drive sinks to (the third unused). */
  pathU?:[number,number,number];
+ /** Frontside re-entry: the height (u) held on the crest while the tail swings up through the lip (reentryHoldU), and
+  * held on past perfect, the height it can push on up to (more of the tail out the top). */
+ holdU?:number;holdOverU?:number;
+ /** Frontside re-entry: the height (u) a tap leaves it at, its tail just under the top of the wave. */
+ holdTapU?:number;
  /** Floater: how far out (m) toward the beach from the crest line the board is on the way down, its height (m)
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
  out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
- /** Cutback: how far (m) the drive back toward the curl has left to run;
-  * ridden backside (toes on the rail) rather than frontside. */
+ /** Cutback: how far (m) the curl is ahead, which the drive back toward it
+  * cannot run past (into the barrel); ridden backside (toes on the rail)
+  * rather than frontside. */
  driveLeft?:number;backside?:boolean;
+ /** Cutback: the arc's planned length (s) and carve speed (m/s), sized so its low point lands where planned. */
+ arcTime?:number;arcSpeed?:number;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
+ /** Backside re-entry (Square), frontside re-entry (Square) and cutback (Circle): seconds the move's button
+  * stayed held from the start, until it was first let go (letGo). Held longer,
+  * the move goes further round (the frontside re-entry: its tail further out the top). */
+ held?:number;letGo?:boolean;
+ /** Cutback: a speed carve (Circle double-tapped), its arc cut short as it comes
+  * round pointing at the beach; and the swing back down the face it hands back
+  * on: when it began (slide s), the heading it began from, and its turn rate (rad/s), from the one it began on. */
+ speedCarve?:boolean;swingAt?:number;exitFrom?:number;exitRate?:number;
+ /** Cutback: how the Circle hold was timed (surf-cutback.ts CUTBACK_HOLD; none for a double-tapped speed
+  * carve), and when (slide s) a hold past the power end spun the tail out. */
+ timing?:'sloppy'|'good'|'perfect'|'spun'|'lame';spinAt?:number;
+ /** Cutback: seconds Circle stayed held on after the tail spun out (held through the whole slide-out, he loses it). */
+ overHeld?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
@@ -78,6 +102,10 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(!control?.held)f.releaseRequired=false;
  if(!tailFlairActive(f)){
   if(f.phase==='failed'||m.aerial.phase!=='grounded'||m.aerial.groundGrabBlocked||m.takeoff&&m.takeoff.phase!=='riding')return false;
+  // Under the tight pace Circle is the cutback (surf-cutback.ts), held for its timing gauge, and this lip slide is
+  // R1 + Circle (the player, Oct 13: keep Circle simple on the face, and the lip move a formal move of its own; its
+  // wobble on a Circle press too high for a cutback read as a fit). The classic pace keeps Circle.
+  if(RIDE_PACE.snap&&!control?.chord)return false;
   if(!control?.held||!control.eligible||f.releaseRequired||m.u<.258||m.speed<7||m.velocityAcross<1.2||rail>-.18)return false;
   Object.assign(f,createTailFlair(),{phase:'pivot',id:f.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,exitHeading:-.8,releaseRequired:true});
   resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
@@ -196,20 +224,40 @@ export function startBacksideReo(m:DynamicRide){
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
+/** The rebound out of a roundhouse cutback: a backside rider carved round and
+ * climbing back into the lip pointing at the curl (past vertical, as far as
+ * the carving 360's) faces the wave. Their hit off it is frontside, heels and
+ * chest to the lip, turning the other way round from a backside hit, never a
+ * backside re-entry or fin blast (the player, Oct 2026: the figure 8). */
+export const backsideRebound=(m:Pick<DynamicRide,'backside'|'heading'>)=>!!m.backside&&Math.cos(m.heading)<-Math.sin(CARVE_360_PAST);
 /** Frontside at the lip, arriving near vertical: with Triangle the snap to
  * tail release, else (steering into the top turn) the frontside re-entry
- * (surf-frontside-snap.ts). */
+ * (surf-frontside-snap.ts). A backside rider's rebound (backsideRebound) gets
+ * the same frontside move, reflected along the line. */
 export function startFrontsideSnapRelease(m:DynamicRide,release=true){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ const rebound=backsideRebound(m);
  // (The re-entry runs backside too, mirrored by the stance: remember which, for its name.)
- if(!startSnapRelease(m,createTailFlair(),release))return false;
- m.tailFlair.backside=!!m.backside;return true;
+ if(!startSnapRelease(m,createTailFlair(),release,rebound))return false;
+ m.tailFlair.backside=!!m.backside&&!rebound;
+ // The frontside re-entry's hold counts from the press, pressed on the way up (its gauge was already showing).
+ if(!release&&!m.tailFlair.backside)carryReentryHold(m.tailFlair,m.square?m.squareHeld??0:m.squareLastHold??0,!!m.square);
+ return true;
 }
 /** Cutback: out on the face going along the line, a carve round to pointing
  * back at the curl (surf-cutback.ts). */
 export function startFloaterMove(m:DynamicRide){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
  return startFloater(m,createTailFlair());
+}
+/** R1 + Circle is the tail flair chord only this close (u) under the lip, and above it. */
+export const FLAIR_CHORD_BELOW_LIP=.015;
+/** Does R1 held with Circle read as the tail flair's chord here? Only at the lip (the player, Oct 14): anywhere else
+ * R1 is the hand drag and Circle still the cutback. Not airborne, and not in a cutback (one laid over from just under
+ * the lip with a hand dragging keeps its hold). */
+export function flairChordAt(m:DynamicRide,time:number,s:WaveSettings){
+ const f=m.tailFlair,inCutback=f.mode==='cutback'&&f.phase!=='idle'&&f.phase!=='landed'&&f.phase!=='failed';
+ return m.aerial.phase==='grounded'&&!inCutback&&m.u>=reoLipU(m.x,time,s,m.u)-FLAIR_CHORD_BELOW_LIP;
 }
 export function startCutbackMove(m:DynamicRide,time:number,s:WaveSettings){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;

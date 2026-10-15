@@ -2,6 +2,7 @@ import './broadcast.css';
 import {STAB_LOGO_URL} from './stab-logo';
 import {PRESENTING_SPONSOR,SPONSORS} from './sponsors';
 import type {SlateKind} from './stage-preload';
+import {motionReduced} from './motion-preference';
 
 /**
  * Broadcast transitions between the menus and the surf (user, Oct 2026: "page transitions for moving from player
@@ -17,7 +18,8 @@ export interface SlateContent {kind:SlateKind;loop:string;label:string;detail:st
 
 const loopVideo=(id:string)=>`/assets/menu-loops/${id}.mp4`,loopPoster=(id:string)=>`/assets/menu-loops/${id}.jpg`;
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const reduced=()=>typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+// (The game's MOTION setting: the player's choice over the system's reduce motion, motion-preference.ts.)
+const reduced=()=>motionReduced();
 
 /** Warm the slate's video and logos into the cache while the player is still choosing. */
 export function preloadSlate(loop:string){
@@ -74,7 +76,7 @@ export function createBroadcast(parent:HTMLElement=document.body,options:{covere
   setCovered,
   /** The sponsor slate, shown under the stinger (reveal it with uncover). */
   showSlate(c:SlateContent){
-   show();slate.hidden=false;this.setSlateKind(c.kind);
+   show();root.classList.toggle('is-reduced',reduced());slate.hidden=false;this.setSlateKind(c.kind);
    slate.querySelector('.bc-where')!.textContent=c.label;slate.querySelector('.bc-detail')!.textContent=c.detail;
    if(video.dataset.loop!==c.loop){video.dataset.loop=c.loop;video.poster=loopPoster(c.loop);video.src=loopVideo(c.loop);}
    const sync=()=>{if(c.startedAt&&video.duration)video.currentTime=((Date.now()-c.startedAt)/1000)%video.duration;};

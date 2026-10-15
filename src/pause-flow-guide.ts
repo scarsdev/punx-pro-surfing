@@ -6,6 +6,7 @@ const controls = [
  ['Turn intensity / weight', 'Right stick', 'Arrow keys · Q for full snap'],
  ['Pump / compress', 'R2 / RT · hold, then release', 'V · hold, then release'],
  ['Crouch / tuck', 'L2 / LT', 'Z'],
+ ['Tube stance: tuck down (frontside) / no-hands pigdog (backside)', 'R3 · click right stick in the tube, again to switch back', 'N'],
  ['Charge air / pop', 'Cross / A · hold, then release', 'Shift · hold, then release'],
  ['Grab while airborne', 'Hold Circle / B + right stick', 'Hold E + arrow keys'],
  ['Flips / spins in air', 'Square / X + right stick', '1–8'],

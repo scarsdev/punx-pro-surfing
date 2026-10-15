@@ -42,6 +42,8 @@ export function lineupRunsOut(s:WaveSettings){
  for(let x=breakPosition(s.profile,0);x<=end;x+=20)if(breakShoreZ(s.profile,x)<Infinity)return false;
  return true;
 }
+/** Whether the set's wave `n` places from the ridden one (ahead, inshore: positive) is drawn (LineupWaveOptions.ahead). */
+export const lineupWaveDrawn=(n:number,ahead:boolean|undefined)=>n<=0||ahead!==false;
 /** How far inside the break line (m of travel) a wave's whitewater dies short of the beach, and over how far. */
 export const LINEUP_INSIDE=[220,120] as const;
 
@@ -84,6 +86,11 @@ export interface LineupWaveOptions {
  /** Screen pixels per metre at 1 m away, as for the ridden wave's whitewater. */
  pixelScale:number;
  show:boolean;
+ /** false: the set's waves ahead of the ridden one, rolling in between the beach and the rider, are not drawn
+  * (the beach cameras). The user, Oct 2026: "everytime theres a wave in front of the camera for the first 40% of
+  * the wave"; drawn see-through instead (Oct 12), they still hid the rider and broke up into blocky pixels, and
+  * the user asked for them off in those two views (Oct 13). */
+ ahead?:boolean;
 }
 
 export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
@@ -120,7 +127,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse));
    o.world.worldToLocal(o.camera.getWorldPosition(eye));
    waves.forEach((w,k)=>{
-    const n=list[k];if(n===undefined){w.mesh.visible=false;whitewater.show(k,false);return;}
+    const n=list[k];if(n===undefined||!lineupWaveDrawn(n,o.ahead)){w.mesh.visible=false;whitewater.show(k,false);return;}
     // This wave's own clock: the set's lines are a spacing apart and travel at the wave's speed.
     const travel=frame.crestZ+n*frame.spacing,t=(travel+48)/c,state=waveLifecycle(t,s);
     if(n<0&&state.build>0)quiet.push(travel,Math.min(40,frame.spacing*.32),smooth(0,.35,state.build)); // (clear of the next line)

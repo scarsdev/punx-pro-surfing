@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {effectLight} from './effect-light';
 import {LIP_FAN,type CarveSprayEmit} from './surf-carve-spray';
+import {SPRAY_LANDING,type FaceProfile} from './surf-spray-landing';
 
 /** The see-through curtain a carve throws (Kelly Slater's Pro Surfer style).
  * Each step a strip of water leaves the tail rail, root at the rail and tip
@@ -10,9 +11,13 @@ import {LIP_FAN,type CarveSprayEmit} from './surf-carve-spray';
 export const CURTAIN_COLUMNS=220,CURTAIN_ROWS=9,CURTAIN_STEP=1/50;
 /** Strips over which each end of a curtain fades in (0.1 s of carve at 50 strips/s). */
 const FEATHER=5;
-export function createSprayCurtain(){
+/** `face`: where a landing curtain comes down (surf-spray-landing.ts). */
+export function createSprayCurtain(face?:FaceProfile){
  const C=CURTAIN_COLUMNS,K=CURTAIN_ROWS,V=C*K;
  const origin=new Float32Array(C*3),vel=new Float32Array(V*3),born=new Float32Array(C).fill(-1e9),life=new Float32Array(C),strength=new Float32Array(C),seq=new Int32Array(C).fill(-9);
+ // A strip's time in the air (its life adds the fade where it can land), and each vertex landed on the face:
+ // where (u up it, x along it), when, and how strong it was as it hit.
+ const flight=new Float32Array(C),landable=new Uint8Array(C),landU=new Float32Array(V).fill(-1),landX=new Float32Array(V),landAt=new Float32Array(V),landA=new Float32Array(V);
  const pos=new Float32Array(V*3),uv=new Float32Array(V*2),alpha=new Float32Array(V);
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
@@ -49,28 +54,46 @@ export function createSprayCurtain(){
   origin[i*3]=e.point.x+side.x*.12;origin[i*3+1]=e.point.y+side.y*.12+.03;origin[i*3+2]=e.point.z+side.z*.12;
   for(let k=0;k<K;k++){
    const fan=Math.min(1,e.fan??0),f=k/(K-1),throwOut=(1.2+load*6)*(.15+f)*(1+LIP_FAN.throw*fan),lift=(1+load*4.2)*(.2+f*1.1)*(1+LIP_FAN.lift*fan);
+   // Spread (a cutback's): each strip fanned from toward the tail to toward the nose, root to tip, so the
+   // curtain opens wide all through the turn, not only where the board's own turning spreads it.
+   if(e.spread){const a=(f-.5)*e.spread;side.crossVectors(e.tangent,e.normal).normalize().multiplyScalar(s*Math.cos(a)).addScaledVector(e.tangent,Math.sin(a));}
    v.copy(e.tangent).multiplyScalar(e.speed*(.35*(1-.4*f)-LIP_FAN.back*fan*f)).addScaledVector(e.fanAim??up,LIP_FAN.speed*.95*fan*(.3+f)).addScaledVector(seaward,LIP_FAN.speed*.03*fan*(.2+f)).addScaledVector(side,throwOut).addScaledVector(e.normal,lift*.55).addScaledVector(up,lift*.5);
+   if(e.carry)v.add(e.carry);
    vel[(i*K+k)*3]=v.x;vel[(i*K+k)*3+1]=v.y;vel[(i*K+k)*3+2]=v.z;
   }
   const fan=Math.min(1,e.fan??0);
-  born[i]=clock;life[i]=(.9+.5*Math.min(1,load))*(1+LIP_FAN.life*fan);strength[i]=Math.min(.75+LIP_FAN.opacity*fan,.25+.4*load+LIP_FAN.opacity*fan);seq[i]=run;
+  born[i]=clock;flight[i]=(.9+.5*Math.min(1,load))*(1+LIP_FAN.life*fan);landable[i]=e.land?1:0;life[i]=flight[i]+(e.land?SPRAY_LANDING.fade:0);
+  for(let k=0;k<K;k++)landU[i*K+k]=-1;strength[i]=Math.min(.75+LIP_FAN.opacity*fan,.25+.4*load+LIP_FAN.opacity*fan);seq[i]=run;
  }
- function reset(){born.fill(-1e9);seq.fill(-9);run+=2;count=0;mesh.visible=false;geometry.setDrawRange(0,0);}
+ function reset(){born.fill(-1e9);seq.fill(-9);landU.fill(-1);run+=2;count=0;mesh.visible=false;geometry.setDrawRange(0,0);}
  return {mesh,material,reset,
   update(dt:number,e:CarveSprayEmit|undefined){
    if(!(dt>0)||!Number.isFinite(dt))return;dt=Math.min(dt,.1);clock+=dt;
    if(e&&e.load>.18&&e.speed>3){carry+=dt;while(carry>=CURTAIN_STEP){carry-=CURTAIN_STEP;emit(e);run++;}}else{carry=0;run+=2;}
    count=0;let live=false;
    for(let i=0;i<C;i++){
-    const a=clock-born[i],L=life[i],u=a/L;
+    const a=clock-born[i],L=life[i],u=a/L,F=flight[i];
     for(let k=0;k<K;k++){
      const j=i*K+k,f=k/(K-1);
      if(u<0||u>=1){alpha[j]=0;continue;}
-     // Drag-limited flight: x = v (1-e^-ct)/c, plus gravity.
-     const c=.9+1.2*f,d=(1-Math.exp(-c*a))/c;
-     pos[j*3]=origin[i*3]+vel[j*3]*d;pos[j*3+1]=origin[i*3+1]+vel[j*3+1]*d-4.4*a*a;pos[j*3+2]=origin[i*3+2]+vel[j*3+2]*d;
      uv[j*2]=f;uv[j*2+1]=(seq[i]*.37)%97;
-     alpha[j]=strength[i]*Math.min(1,a*12)*Math.pow(1-u,1.4);live=true;
+     if(landU[j]>=0){
+      // Landed: held on the face (it rides it like the wake), fading.
+      const q=(clock-landAt[j])/SPRAY_LANDING.fade;
+      if(q>=1||!face?.ready){alpha[j]=0;continue;}
+      face.at(landU[j],landX[j],v);pos[j*3]=v.x;pos[j*3+1]=v.y;pos[j*3+2]=v.z;
+      alpha[j]=landA[j]*(1-q);live=true;continue;
+     }
+     if(a>=F){alpha[j]=0;continue;}
+     // Drag-limited flight: x = v (1-e^-ct)/c, plus gravity.
+     const c=.9+1.2*f,ec=Math.exp(-c*a),d=(1-ec)/c;
+     pos[j*3]=origin[i*3]+vel[j*3]*d;pos[j*3+1]=origin[i*3+1]+vel[j*3+1]*d-4.4*a*a;pos[j*3+2]=origin[i*3+2]+vel[j*3+2]*d;
+     alpha[j]=strength[i]*Math.min(1,a*12)*Math.pow(1-a/F,1.4);live=true;
+     // Falling back onto the face: that part of the sheet lands there.
+     if(landable[i]&&face?.ready&&a>SPRAY_LANDING.minFlight&&vel[j*3+1]*ec-8.8*a<0){
+      const lu=face.landing(pos[j*3],pos[j*3+1],pos[j*3+2]);
+      if(lu>=0){landU[j]=lu;landX[j]=pos[j*3];landAt[j]=clock;landA[j]=alpha[j];}
+     }
     }
    }
    // Feather both ends of every sheet over a few strips: a full-strength first or

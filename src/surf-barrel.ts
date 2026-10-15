@@ -202,7 +202,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   // run away from the rider's speed, or to hang back and spit them out.
   else if(ahead>(m.speed??ahead)*1.15+.5)b.cue='Lip racing ahead — drive to keep up';
   else if(ahead<(m.speed??ahead)*.8-.3&&d<shape.closure*.6)b.cue='Section slowing — stall to stay covered';
-  else if(b.clearance<.3)b.cue='Lip close — stay compressed or ease down the face';
+  else if(b.clearance<.3)b.cue='Lip close — tuck down (R3) or ease down the face';
   else if(sideways>.3)b.cue='Turn toward the exit';
   else if(d<3)b.cue=b.time<TUBE_MIN_TIME?'Brief cover — stall gently to stay deeper':b.exitWindow>.5?'Exit open — point down the line and drive':'Exit narrowing — straighten your line';
   else if(b.stall>.08)b.cue=b.stall<.5?'Precision stall — release before the foam reaches you':'Deep stall — release now to recover speed';

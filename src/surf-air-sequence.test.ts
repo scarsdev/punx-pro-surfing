@@ -676,11 +676,11 @@ test('sequence controller: grab contact rejects a fresh Square edge without eras
 });
 
 
-test('Alley Oop released-input catch lines up nose first and banks after the ride-out on both breaks',()=>{
+test('Alley Oop (a full backside 360) released-input catch lands forward, nose first, and banks after the ride-out on both breaks',()=>{
  for(const breakId of ['cloudbreak','jbay'] as const)for(const hz of [60,120]){
   const f=fly(breakId,hz,[{id:'alley-oop',turns:1}],{controllerGrab:'circle-alone'});
   assert.equal(f.ride.aerial.tailFirst,false,f.describe());
-  assert.equal(f.ride.aerial.reverseLanding,true);
+  assert.equal(f.ride.aerial.reverseLanding,false,'round the full 360, he rides out forward (the user\'s John John reference)');
   assert.equal(f.ride.aerial.landings,1);
   assert.equal(f.scoring.last?.status,'banked',f.describe());
   assert.ok(f.bankedAt!==null&&f.landedAt!==null&&f.bankedAt-f.landedAt>=.75-1/hz-1e-6);

@@ -45,7 +45,8 @@ export interface V4AnimationInput {
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
-  barrel?: {inside:boolean;drag:number;tall:boolean};
+  /** Inside the tube: the hand drag, the room over his head, and the stance switched to (R3 / N): a frontside crouch or a backside no-hands pigdog. */
+  barrel?: {inside:boolean;drag:number;tall:boolean;stance?:'crouch'|'noHands'};
 }
 
 export interface V4ClipLayer { name: string; time: number; weight: number }
@@ -86,9 +87,26 @@ const HEEL_BOTTOM_TURN_U=.21;
 /** Toe-side top turn (only when a TopTurnToe clip is loaded): a turn on the toe
  * rail that starts at or above this wave line. */
 const TOE_TOP_TURN_U=.21;
+/** The board's own turn (user, Oct 2026: "some times when the user bottom turns the game doesnt recognise it as a
+ * bottom turn and the surfer stands tall and stiff like a robot"; in the move recordings about 1 in 40 hard turns low
+ * on the face showed Trim). The board carving shows as a turn whatever the stick reads: banked past `bank` and turning
+ * faster than `yaw` (rad/s), or turning harder than `hardYaw` below `low` on the face; a turn read off its yaw alone is
+ * full strength by `fullYaw`. (Straight trim banks under .16 97% of the time and doesn't yaw.) A turn's follow-through
+ * (its exit clip) is cut short by a firm push on the stick past `interrupt`, or the board carving onto the other rail;
+ * smaller wobbles let it finish. */
+export const BOARD_TURN={bank:.22,yaw:.6,low:.2,hardYaw:1.2,fullYaw:2.4,interrupt:.45} as const;
+/** The rail a turn clip is on: toe (1) or heel (-1). */
+const clipRail=(clip:string)=>clip.startsWith('BottomTurnHeel')||clip.startsWith('TopCarve')||clip.startsWith('PowerCarve')?-1:1;
 /** Key-pose turns: depth committed from the bank, played at about real speed. */
 const TOE_TOP_TURNS=new Set(['TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert']);
-const BARREL_STANCES=new Set(['BarrelDrag','BarrelTall','BarrelWide']);
+const BARREL_STANCES=new Set(['BarrelDrag','BarrelTall','BarrelWide','BarrelNoHands','BarrelCrouch']);
+/** The held tube stance for this frame: backside the switched no-hands pigdog or the authored holds (the hand drag, standing tall, wide), frontside the switched crouch; undefined rides it as trim. */
+function tubeStanceClip(b:V4AnimationInput['barrel'],stanceSign:number,durations:Record<string,number>){
+  if(!b?.inside)return undefined;
+  if(stanceSign!==1)return b.stance==='crouch'&&durations.BarrelCrouch>0?'BarrelCrouch':undefined;
+  return b.stance==='noHands'&&durations.BarrelNoHands>0?'BarrelNoHands':b.drag>.2&&durations.BarrelDrag>0?'BarrelDrag'
+    :b.tall&&durations.BarrelTall>0?'BarrelTall':durations.BarrelWide>0?'BarrelWide':undefined;
+}
 const isBottomTurn=(clip:string)=>clip==='BottomTurn'||clip==='BottomTurnHeel'||TOE_TOP_TURNS.has(clip);
 const BOTTOM_TURN_COMMIT=(bank:number)=>THREE.MathUtils.smoothstep(Math.abs(bank),.08,.28);
 const latch = (previous: boolean, value: number, on: number, off: number) => value >= (previous ? off : on);
@@ -265,11 +283,22 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       const railWeight=THREE.MathUtils.clamp(Math.abs(finite(flow.bank))/.55,0,1);
       const compressed=THREE.MathUtils.clamp((input.compression-.4)/.45,0,1)
         *THREE.MathUtils.clamp(Math.abs(lean)/.15,0,1);
-      const strength=Math.max(railWeight,compressed);
+      // The board carving (BOARD_TURN): a gentle push banks it onto its rail without passing the stick's threshold;
+      // coming off a move it can swing round low on the face with hardly any bank. (Not in the tube: its own stance.)
+      const yaw=finite(input.yawRate),boardBank=finite(flow.bank);
+      const carveSign=input.barrel?.inside?0:Math.abs(boardBank)>BOARD_TURN.bank&&Math.abs(yaw)>BOARD_TURN.yaw?Math.sign(boardBank)
+        :finite(input.u,1)<BOARD_TURN.low&&Math.abs(yaw)>BOARD_TURN.hardYaw?Math.sign(yaw):0;
+      const carving=carveSign!==0,carveRail=carveSign*input.stanceSign<0?1:-1;
+      const yawWeight=carving?THREE.MathUtils.clamp(Math.abs(yaw)/BOARD_TURN.fullYaw,0,1):0;
+      const strength=Math.max(railWeight,compressed,yawWeight);
+      // A new turn cuts the last one's follow-through short: a firm push on the stick, or the board carving onto the
+      // other rail (down off a top turn into the bottom turn). Before, only a fully loaded turn could, and a bottom
+      // turn begun during an exit clip was ridden standing tall; small wobbles still let the exit finish.
+      const freshTurn=Math.abs(lean)>BOARD_TURN.interrupt||(carving&&flowExit!==null&&carveRail!==clipRail(flowExit.name));
       // Small rail corrections during the climb must not suppress the loaded
       // stroke's release. Compression/extension expresses that intent directly.
       const drivingOut=((flow.releasing&&flow.extension>.12&&input.compression<.63)
-        ||(flowExit!==null&&input.compression<.72))&&input.power<.35&&(!flow.releasing&&input.grab>.2?false:true);
+        ||(flowExit!==null&&input.compression<.72&&!freshTurn))&&input.power<.35&&(!flow.releasing&&input.grab>.2?false:true);
       const bank=finite(flow.bank);
       const faceSupport=faceCarveSupport(input.u);
       // The physics carrier can briefly leave the ordinary face band while a
@@ -279,12 +308,12 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       const lipContinuation=flow.lip?.active===true&&flowTurn!=='Trim'&&flowWasTurning&&!drivingOut;
       const faceCarveEnded=flowTurn==='PowerCarve'&&faceSupport<.15&&!lipContinuation;
       const turnRequested=!drivingOut&&(lipContinuation||(!faceCarveEnded&&(Math.abs(lean)>(flowWasTurning?.075:.16)
-        ||(flowWasTurning&&Math.abs(bank)>.13))));
+        ||(flowWasTurning&&Math.abs(bank)>.13)||carving)));
       // Counter-steering unloads a rail before the board rolls onto the other
       // one. Keep the gesture on that loaded rail through the transition.
       const previousRail=flowTurn==='BottomTurn'?1:-1;
       const rail=Math.abs(bank)>.10?(bank*input.stanceSign<0?1:-1)
-        :flowWasTurning?previousRail:lean*input.stanceSign<0?1:-1;
+        :flowWasTurning?previousRail:carving?carveRail:lean*input.stanceSign<0?1:-1;
       // A heel-rail turn started low on the wave is a bottom turn too (as the
       // scoring counts it): it gets the crouched heel-side clip when loaded,
       // not the upright top carve. Latched for the whole turn.
@@ -320,9 +349,8 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       flowWasTurning=turnRequested;
       if(flowExit){flowExit.time+=dt;if(flowExit.time>=duration(flowExit.name)){flowExit=null;flowTurn='Trim';flowStrength=0;}}
       const release=flow.releasing&&!turnRequested&&turns[flowTurn];
-      // Inside the tube (backside): a held barrel stance, by input and tube size.
-      const b=input.barrel,barrelStance=b?.inside&&input.stanceSign===1?(b.drag>.2&&durations.BarrelDrag>0?'BarrelDrag'
-        :b.tall&&durations.BarrelTall>0?'BarrelTall':durations.BarrelWide>0?'BarrelWide':undefined):undefined;
+      // Inside the tube: a held stance (tubeStanceClip), by side, the stance switched to and the tube's size.
+      const barrelStance=tubeStanceClip(input.barrel,input.stanceSign,durations);
       const active=turnRequested?flowTurn:flowExit?.name??(release?flowTurn:barrelStance??available(input.compression>.38&&!drivingOut?'Pump':'Trim'));
       let amount=turnRequested?turnStrength:flowExit?flowExit.strength*(1-THREE.MathUtils.smoothstep(flowExit.time/duration(flowExit.name),.58,1))
         :release?flowStrength*(1-THREE.MathUtils.clamp(flow.extension,0,1))
@@ -391,7 +419,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     // Never reflect the whole body to manufacture the missing opposite-side clip.
     const desired = available(powered ? (sourceRail > 0 ? 'BottomTurn' : 'PowerCarve')
       : turning ? (sourceRail > 0 ? 'BottomTurn' : 'TopCarve')
-      : pumping ? 'Pump' : 'Trim');
+      : tubeStanceClip(input.barrel, input.stanceSign, durations) ?? (pumping ? 'Pump' : 'Trim'));
 
     const turn = turns[name];
     if (turn && releasing && turns[desired]) {
@@ -445,7 +473,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     } else {
       if (name !== desired) select(desired, 0);
       time = (time + dt) % duration(name);
-      status = name === 'Pump' ? 'Pumping' : 'Trim';
+      status = name === 'Pump' ? 'Pumping' : BARREL_STANCES.has(name) ? 'Tube stance' : 'Trim';
     }
     if (status === 'Holding' && name === 'BottomTurn' && powered) status = 'Power hold · opposite rail';
     if(grabbing)status=`Grab rail carve · ${status.toLowerCase()}`;

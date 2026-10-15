@@ -163,7 +163,8 @@ test('at the lip with no button, nothing fires: the lip is left free for an air'
 
 test('Square at the lip is the re-entry backside too: the frontside re-entry, mirrored by the stance',()=>{
  let mode:string|undefined,release:boolean|undefined,backsideFlag:boolean|undefined;
- const r=ride({backside:true,triangle:false,square:true,steer:m=>{const f=m.tailFlair;if(f.mode==='release'){mode=f.mode;release=f.release;backsideFlag=f.backside;}return 0;}});
+ // A tap: held, Square now takes the drop on round toward the curl, so with no steering it rides into it (see below).
+ const r=ride({backside:true,triangle:false,start:{squareBuffer:.5},steer:m=>{const f=m.tailFlair;if(f.mode==='release'){mode=f.mode;release=f.release;backsideFlag=f.backside;}return 0;}});
  assert.equal(mode,'release');assert.equal(release,false,'the re-entry, no tail release');assert.equal(backsideFlag,true);
  assert.ok(r.names.includes('Backside re-entry'),JSON.stringify(r.names));
  assert.equal(r.m.reason,'');
@@ -173,4 +174,28 @@ test('a Square tap on the way up the face still counts at the lip',()=>{
  let fired=false;
  const r=ride({backside:true,triangle:false,steer:m=>{if(m.tailFlair.mode==='release')fired=true;return 0;},start:{u:.2,squareBuffer:.5}});
  assert.ok(fired,'buffered press');assert.equal(r.m.reason,'');
+});
+
+test('backside, the longer Square is held from the hit the further round the re-entry comes, and the more speed it costs',()=>{
+ // The player (Oct 2026): a tap comes down angled down the line keeping a little momentum; held, on through
+ // 6 o'clock to the nose back at the curl, like the fin blast's push.
+ const exits=[0,.2,.35,1].map(hold=>{
+  let started=NaN,out:{hold:number;heading:number;speed:number}|undefined;
+  ride({backside:true,triangle:false,start:{squareBuffer:.3},steer:m=>{
+   const f=m.tailFlair;
+   if(Number.isNaN(started)&&f.mode==='release')started=m.age;
+   if(!out&&f.mode==='release'&&f.phase==='landed')out={hold,heading:m.heading,speed:m.speed};
+   m.square=Number.isNaN(started)?hold>0:m.age-started<hold;return 0;},seconds:1.5});
+  assert.ok(out,`hold ${hold}: the re-entry rides out`);
+  return out!;
+ });
+ for(let i=1;i<exits.length;i++){
+  assert.ok(wrap(exits[i].heading-exits[i-1].heading)<-.1,`held ${exits[i].hold} s comes further round the top-turn way`);
+  assert.ok(exits[i].speed<exits[i-1].speed,`and keeps less speed (${exits.map(e=>e.speed.toFixed(1)).join(' > ')})`);
+ }
+ const [tap,,,held]=exits;
+ assert.ok(Math.cos(tap.heading)>.2&&Math.sin(tap.heading)<-.8,`a tap: down the face, angled down the line (${tap.heading.toFixed(2)})`);
+ assert.ok(exits.some(e=>Math.abs(wrap(e.heading+Math.PI/2))<.15),'in between, straight down at 6 o\'clock');
+ assert.ok(Math.cos(held.heading)<-.9,`held: the nose back at the curl (${held.heading.toFixed(2)})`);
+ assert.ok(tap.speed<13,'even a tap costs some of the 13 m/s approach');
 });

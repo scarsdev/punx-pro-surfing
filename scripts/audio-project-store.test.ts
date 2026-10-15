@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {createAudioProjectStore,projectMediaMiddleware} from './audio-project-store';
+import {createAudioProjectStore,defaultListLimit,projectMediaMiddleware} from './audio-project-store';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 const clip='/audio/actions/air-landing.mp3';
@@ -45,6 +45,17 @@ test('score precursor variants persist across reopening without allowing playlis
  await s.save({baseAssignments:{},assignments});assert.deepEqual((await createAudioProjectStore(root).read()).assignments,assignments);
  await assert.rejects(s.save({baseAssignments:assignments,assignments:{...assignments,'score-voice:6':{clip,clips:[clip],shuffle:true,volume:1}}}),/Invalid playlist/);
  assert.deepEqual((await s.read()).assignments,assignments);
+}));
+
+test('a call\'s variations save when the game lists the event (the hold gauge\'s dead centre), within its limit',()=>fixture(async(s,root)=>{
+ await s.upload('upload:perfect','perfect.mp3','audio/mpeg',data());
+ const event='sfx:hold-perfect-centre',limit=(id:string)=>id===event?4:defaultListLimit(id);
+ const assignments={[event]:{clip:'upload:perfect',volume:1,clips:['upload:perfect'],shuffle:true}}; // (in the order the editor and store write)
+ await assert.rejects(s.save({baseAssignments:{},assignments}),/Invalid playlist/,'unknown to the store alone');
+ await s.save({baseAssignments:{},assignments},limit);assert.deepEqual((await createAudioProjectStore(root).read()).assignments,assignments);
+ await assert.rejects(s.save({baseAssignments:assignments,assignments:{[event]:{clip,clips:[clip,'upload:perfect',clip+'?2',clip+'?3',clip+'?4'],shuffle:true,volume:1}}},limit),/Invalid playlist/);
+ // Screen playlists still save without the game's list.
+ await s.save({baseAssignments:assignments,assignments:{...assignments,'screen:pause':{clip,clips:[clip],shuffle:false,volume:1}}},limit);
 }));
 
 test('SFX offsets persist across reopening and reject invalid timing without damaging assignments',()=>fixture(async(s,root)=>{

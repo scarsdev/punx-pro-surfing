@@ -146,7 +146,20 @@ export function createRetargeter(model:T.Object3D,reference:Pose){
  // instead (fingers direction + palm normal, feet frame) and a weight.
  const handRest=(s:'l'|'r')=>basis(P('middle_01_'+s).clone().sub(P('hand_'+s)),UP.clone().negate());
  const handRestBasis={l:handRest('l'),r:handRest('r')};
- function solve(j:T.Vector3[],captureLeg:number,palms?:Partial<Record<'l'|'r',{w:number;dir:T.Vector3;normal:T.Vector3}>>):Pose{
+ // A capture's head follows its neck and shoulder line; a look (SMPL joint index, weight) turns the face
+ // toward that joint instead, e.g. a foot the rider watches through a turn. Pitched down at most
+ // LOOK_DOWN: past that a rider looks with his eyes, not by folding his neck.
+ // The head is turned from where it already faces (the driver faces +z at rest) by the shortest arc,
+ // so it keeps its roll and no handedness convention is assumed.
+ const LOOK_DOWN=50*Math.PI/180,LOOK_UP=30*Math.PI/180,REST_FACE=new T.Vector3(0,0,1);
+ function lookAt(j:T.Vector3[],joint:number,head:T.Quaternion){
+  const up=j[SMPL.head].clone().sub(j[SMPL.neck]).normalize(),g=j[joint].clone().sub(j[SMPL.head]);
+  const v=g.dot(up),h=g.addScaledVector(up,-v),hl=h.length();if(hl<1e-6)return null;
+  const pitch=T.MathUtils.clamp(Math.atan2(v,hl),-LOOK_DOWN,LOOK_UP),face=h.divideScalar(hl).multiplyScalar(Math.cos(pitch)).addScaledVector(up,Math.sin(pitch));
+  const now=REST_FACE.clone().applyQuaternion(head.clone().multiply(restWorldQ.get('Head')!.clone().invert()));
+  return new T.Quaternion().setFromUnitVectors(now.normalize(),face.normalize()).multiply(head);
+ }
+ function solve(j:T.Vector3[],captureLeg:number,palms?:Partial<Record<'l'|'r',{w:number;dir:T.Vector3;normal:T.Vector3}>>,look?:{joint:number;w:number}):Pose{
   const pose:Pose=new Map();
   // Start from the reference pose (authored Trim) so fingers, hands and root keep
   // their authored values; every solved bone below overrides it.
@@ -156,6 +169,7 @@ export function createRetargeter(model:T.Object3D,reference:Pose){
   for(const s of specs){
    const [primary,secondary]=s.cap(j);
    const wq=basis(primary,secondary).multiply(restBasis.get(s.bone)!.clone().invert()).multiply(restWorldQ.get(s.bone)!);
+   if(s.bone==='Head'&&look&&look.w>0){const q=lookAt(j,look.joint,wq);if(q)wq.slerp(q,Math.min(1,look.w));}
    world.set(s.bone,wq);
    const b=bone(s.bone),parentQ=b.parent!.getWorldQuaternion(new T.Quaternion());
    const local=parentQ.invert().multiply(wq).normalize();

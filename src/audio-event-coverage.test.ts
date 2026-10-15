@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {AUDIO_EVENTS,TRICK_VARIATIONS,audioSlug,freeSurfHeightEvent,nextVariation,validateAssignments} from './audio-allocations';
 import {BREAK_IDS} from './break-profile';
 import {MAP_ARRIVAL_AUDIO,mapAnnouncementEvent} from './map-announcement-events';
-import {FREE_SURF_HEIGHTS} from './free-surf-height';
+import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
 import {backdoorScore,scoreBarrel,scoreTailFlair,scoreTurn} from './surf-scoring';
 import {createTailFlair,type TailFlairState} from './surf-tail-flair';
 
@@ -27,8 +27,8 @@ test('every move the scoring banks by name has its own call',()=>{
  for(const power of [0,1])for(const grab of [0,1])for(const arc of [1,3])for(const [minU,maxU] of [[.02,.15],[.12,.2],[.12,.25]])
   names.add(scoreTurn({...turn,power,grab,arc,minU,maxU}).name);
  for(const mode of ['flair','blast','snap','carve360','reo','release','cutback','floater'] as TailFlairState['mode'][])
-  for(const backside of [false,true])for(const extra of [0,1])for(const release of [true,false])
-   names.add(scoreTailFlair({...createTailFlair(),mode,backside,extra,release,slideTime:1} as TailFlairState).name);
+  for(const backside of [false,true])for(const extra of [0,1])for(const release of [true,false])for(const speedCarve of [false,true])
+   names.add(scoreTailFlair({...createTailFlair(),mode,backside,extra,release,speedCarve,slideTime:1} as TailFlairState).name);
  for(const depth of [0,1]){const barrel=scoreBarrel({duration:3,danger:0,slip:0,exitSpeed:10,clean:true,depth});names.add(barrel.name);names.add(backdoorScore(barrel,true).name);}
  const missing=[...names].filter(name=>!event('move:'+audioSlug(name)));
  assert.deepEqual(missing,[]);
@@ -36,7 +36,8 @@ test('every move the scoring banks by name has its own call',()=>{
 });
 
 test('a call for each wave height the Free Surf picker offers',()=>{
- for(const h of FREE_SURF_HEIGHTS){const e=event(freeSurfHeightEvent(h));assert.ok(e,`${h} m`);assert.match(e!.name,new RegExp(`${h} m`));assert.equal(e!.defaultClip,undefined);}
+ // (Named as the picker shows the swell, user Oct 2026; the metres stay in the note, and the ids, so assigned calls keep.)
+ for(const h of FREE_SURF_HEIGHTS){const e=event(freeSurfHeightEvent(h));assert.ok(e,`${h} m`);assert.ok(e!.name.includes(freeSurfHeightName(h)),e!.name);assert.ok(e!.note?.includes(`${h} m`));assert.equal(e!.defaultClip,undefined);}
 });
 
 test('each trick, move, grab and spin call takes up to four variations, shuffled, never twice running',()=>{

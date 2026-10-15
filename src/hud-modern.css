@@ -46,7 +46,8 @@ body #surf-combo-hud[data-phase=broken] .combo-points{opacity:.6}
 @media(max-width:650px){body #surf-combo-hud{left:12px;width:min(300px,calc(100vw - 24px));transform:rotateZ(-1.5deg)}}
 
 /* ── Last wave result: upper centre, clear of the combo and coaching ───── */
-body #previous-wave{left:50%;top:13vh;bottom:auto;width:auto;max-width:92vw;background:none;border:0;box-shadow:none;
+/* No panel, so no backdrop blur either: the old panel's blur(8px) was left smearing an empty box of the scene. */
+body #previous-wave{left:50%;top:13vh;bottom:auto;width:auto;max-width:92vw;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
  transform:translateX(-50%) rotateZ(-1.5deg);align-items:flex-end;gap:26px;text-shadow:var(--hud-shadow)}
 body #previous-wave .previous-wave-brand{display:none}
 body #previous-wave .previous-wave-surfer,body #previous-wave .previous-wave-score{padding:0;border:0;max-width:none}

@@ -45,7 +45,21 @@ export function airTrickBinding(id:AirTrickId){
 export function airTrickKeyboardKeys(id:AirTrickId){
  const parts=AIR_TRICKS[id].key.split('+');return parts.length>1?['AltLeft',`Digit${parts[1]}`]:[`Digit${parts[0]}`];
 }
-export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='alley-oop'||id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
+/** The half-turn specials, caught tail first. (The alley-oop is a full backside 360 since Oct 2026, landing forward:
+ * the user's reference, John John Florence's alley-oop, View From A Blue Moon.) */
+export const airTrickAllowsTailLanding=(id:AirTrickId|null)=>id==='mctwist'||id==='madonna'||id==='sean-penn'||id==='varial-sexchange';
+/** Air reverse (the user's references, Oct 2026: John John Florence's frontside air reverses, Filipe Toledo's backside
+ * one at the Oi Rio Pro 2018): a plain spin (L1 / R1, no special) still held at touchdown, at least `minSpin` round and
+ * coming in sideways to backwards (`minAngle` or more off its line: on a steep face a spin about the vertical rarely
+ * brings the nose round past ~90 degrees in the face's own plane) lands as a reverse instead of washing out sideways;
+ * the fins then slide the board round the rest of the way on the water, the same way it spun (surf-dynamics spinOut),
+ * at about `spinOutRate` rad/s. Past square to its line it counts as clean. */
+export const AIR_REVERSE={minSpin:150*Math.PI/180,minAngle:65*Math.PI/180,spinOutRate:6.5};
+export function airReverseLanding(id:AirTrickId|null,steering:boolean,scoringSpin:number,rawAngle:number){
+ return !id&&steering&&Math.abs(scoringSpin)>=AIR_REVERSE.minSpin&&rawAngle>=AIR_REVERSE.minAngle;
+}
+/** How far off a clean air reverse landed (radians): none from square to tail first, the shortfall short of square. */
+export const airReverseLandingAngle=(rawAngle:number)=>Math.max(0,Math.PI/2-rawAngle);
 export function airTrickLandingAlignment(id:AirTrickId|null,caught:boolean,rawAngle:number){
  const tailFirst=caught&&airTrickAllowsTailLanding(id)&&rawAngle>Math.PI/2;
  return {tailFirst,angle:tailFirst?Math.PI-rawAngle:rawAngle};
