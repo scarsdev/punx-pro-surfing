@@ -104,7 +104,9 @@ test('the rebound turns on round through pointing at the curl and comes down aim
 
 test('the rebound is the frontside move reflected along the line',()=>{
  for(const heading of [1.8,2.2]){
-  const back=hit(true,'triangle',heading).path,front=hit(false,'triangle',Math.PI-heading).path;
+  // Through the snap and the hang (the pivot): past it the frontside snap comes down toward the shoulder and the rebound
+  // keeps its whole release, round to down the line (surf-frontside-snap.ts SNAP_RELEASE.rebound).
+  const back=hit(true,'triangle',heading).path.filter(p=>p.phase==='pivot'),front=hit(false,'triangle',Math.PI-heading).path.filter(p=>p.phase==='pivot');
   assert.equal(back.length,front.length);
   for(let i=0;i<back.length;i++){
    assert.ok(Math.abs(wrap(back[i].heading-(Math.PI-front[i].heading)))<1e-9,'heading reflected');

@@ -49,18 +49,24 @@ export const SNAP_RELEASE={
   * the face is not yet curling over (normal y at least `overhang`: the
   * throwing lip is not something to ride). */
  topMax:.283,overhang:-.1,
- /** The drop: seconds from the hang to the fins grabbing (a held push keeps
-  * the tail out up to holdMax s longer), the tail going extraFlick rad past
-  * straight down the face (extraMax with the push held), leaving the hang
-  * spinning `spin` times the drop's mean rate. */
- drop:.34,holdMax:.12,extraFlick:1.6,extraMax:1.9,spin:1.2,
+ /** The drop: seconds from the hang to the fins grabbing, the nose coming on round only to `exitLine` rad below along
+  * the line (down the face toward the shoulder) and the surfer driving off down the line, ready for the next turn.
+  * (User, Oct 2026: "it doesnt look right and isnt great functionality for down the line combo surfing. can we chop
+  * off the part that propels the surfer back to the barrel direction and just keep the first half of the move?": the
+  * loose tail used to spin on ~1.6 rad past straight down, back at the pocket, ~280 deg in all.) */
+ drop:.26,exitLine:.8,
+ /** The rebound out of a roundhouse (backsideRebound: reflected) keeps the whole release: pointing back at the curl,
+  * the tail spinning on `extraFlick` rad past straight down (`extraMax` with the push held, the drop up to `holdMax` s
+  * longer), leaving the hang at `spin` times the drop's mean rate, is what turns it back down the line, the figure 8
+  * closed. */
+ rebound:{drop:.34,holdMax:.12,extraFlick:1.6,extraMax:1.9,spin:1.2},
  /** How far it falls from the top, in shares of the face's height (the
   * clip's, whatever this wave's shape): hung, through the drop, riding out. */
  fall:[.2,.34,.44] as const,
- /** Stick past which the push drives the tail on round. */
+ /** Stick past which the push counts (the frontside re-entry's and backside holds; the snap no longer spins on). */
  push:.5,
- /** The fins grab: seconds to drive off, holding the line the board points (back at the pocket). */
- regrab:.35,
+ /** The fins grab: seconds to drive off, holding the line the board points (down the line). */
+ regrab:.3,
  /** Without Triangle, the frontside re-entry: the same climb, hit and hang,
   * then no tail release: the board comes round only to straight down the
   * face (this far toward the line, rad) in `drop` s, the spin dying as it goes
@@ -163,10 +169,10 @@ export function reentryHoldU(x:number,time:number,s:WaveSettings,peak:number,exi
  }
  return best;
 }
-/** The drop's length with this much push held (0-1). */
-const dropTime=(push:number)=>SNAP_RELEASE.drop+SNAP_RELEASE.holdMax*clamp(push,0,1);
-/** The drop's length for this move: the re-entry's own, or the release's with its push. */
-const dropTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.drop:f.release===false?SNAP_RELEASE.reo.drop:dropTime(f.pushMax??0);
+/** The drop's length for this move: the re-entry's own, or the snap's. */
+const dropTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.drop:f.release===false?SNAP_RELEASE.reo.drop:f.yawDir===1?reboundDrop(f.pushMax??0):SNAP_RELEASE.drop;
+/** The rebound's drop with this much push held (0-1). */
+const reboundDrop=(push:number)=>SNAP_RELEASE.rebound.drop+SNAP_RELEASE.rebound.holdMax*clamp(push,0,1);
 /** The drive off's length for this move. */
 const regrabOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.regrab:f.release===false?SNAP_RELEASE.reo.regrab:SNAP_RELEASE.regrab;
 
@@ -194,7 +200,7 @@ export function startSnapRelease(m:DynamicRide,fresh:TailFlairState,release=true
  // The step may have carried the climb past the crest line this frame.
  m.u=Math.min(m.u,.28);
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'release',yawDir:rebound?1:-1,id:m.tailFlair.id+1,entryHeading:heading,entryU:m.u,entrySpeed:m.speed,
-  release,exitHeading:release?-Math.PI/2-SNAP_RELEASE.extraFlick:reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
+  release,exitHeading:release?(rebound?-Math.PI/2-SNAP_RELEASE.rebound.extraFlick:-SNAP_RELEASE.exitLine):reentryExit(rebound),heading:m.heading,travel:course,releaseRequired:false,extra:0,quality:reoVerticality(course),sweep,carry:Math.max(0,(rebound?-1:1)*m.velocityAlong),spin:0,pushMax:0,peakU:Number.NaN,startSpeed:m.speed});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -420,8 +426,8 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   }
   if(f.time>=SNAP_RELEASE_PIVOT){
    f.phase='slide';f.time=0;f.slideTime=0;
-   // How far round the loose tail goes: further with the push held.
-   f.spin=S.extraFlick+(S.extraMax-S.extraFlick)*clamp(f.pushMax??0,0,1);
+   // (The rebound's loose tail goes on round, further with the push held.)
+   if(flip){const B=S.rebound;f.spin=B.extraFlick+(B.extraMax-B.extraFlick)*clamp(f.pushMax??0,0,1);}
   }
  }else if(f.phase==='slide'&&f.release===false){
   f.slideTime+=dt;f.controlSum+=dt;
@@ -437,23 +443,31 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='slide'){
   f.slideTime+=dt;f.controlSum+=dt;
-  // The tail lets go and spins on round fast (the clip's quickest rotation),
-  // past straight down to the pocket, slowing as the fins catch; the fall
-  // stops as the nose comes round, the loose tail skidding him toward the
-  // shoulder, then the board starts to run the way it points.
-  const T=dropTime(f.pushMax??0),p=clamp(f.slideTime/T,0,1),end=-(Math.PI/2+(f.spin??S.extraFlick)),span=-S.hangTurn-end;
-  const raw=-S.hangTurn-span*hermite(p,S.spin,.25);
+  // Off the crest with the tail free, the nose comes on round only to down the face toward the shoulder, the turn
+  // dying as the fins catch; the fall eases as he drops in down the line, the board starting to run the way it points
+  // (no spin on back at the pocket: SNAP_RELEASE.drop).
+  const B=S.rebound,T=flip?reboundDrop(f.pushMax??0):S.drop,p=clamp(f.slideTime/T,0,1);
+  let raw:number,end:number;
+  if(flip){
+   // The rebound: the tail lets go and spins on round past straight down, slowing as the fins catch, the loose tail
+   // skidding him on, and the board runs the way it points: down the line, the figure 8 closed.
+   end=-(Math.PI/2+(f.spin??B.extraFlick));raw=-S.hangTurn-(-S.hangTurn-end)*hermite(p,B.spin,.25);
+   along=S.skid*(1-smooth(p/.8))+3*Math.cos(raw)*smooth((p-.6)/.4);across=-S.fallSpeed*(1-smooth(p/.6));
+  }else{
+   end=-S.exitLine;const span=end+S.hangTurn;raw=-S.hangTurn+span*hermite(p,clamp(hangRate*T/Math.abs(span),0,3),0);
+   const v=S.hangSpeed+(S.exitSpeed*.6-S.hangSpeed)*smooth(p);
+   along=v*Math.cos(raw);across=v*Math.sin(raw)-S.fallSpeed*.5*(1-smooth(p/.6));
+  }
   m.heading=angle(raw);f.extra=Math.max(0,down-raw);
   m.u=hungU+(dropU-hungU)*smooth(p/.6);
-  along=S.skid*(1-smooth(p/.8))+3*Math.cos(raw)*smooth((p-.6)/.4);across=-S.fallSpeed*(1-smooth(p/.6));
   f.weight=1;
   if(p>=1){
    f.phase='reentry';f.time=0;f.entryHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=Math.max(3,Math.hypot(along,across));
    f.exitHeading=end;
   }
  }else if(f.phase==='reentry'){
-  // The fins bite and he rides out the way the board points, back across the
-  // face toward the pocket, picking up his speed.
+  // The fins bite and he rides out the way the board points (the snap: down the line; the re-entries: down the
+  // face), picking up his speed.
   const r=clamp(f.time/regrabOf(f),0,1);
   m.heading=angle(f.exitHeading);
   m.u=f.entryU+(settleU-f.entryU)*smooth(r);

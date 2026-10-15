@@ -52,22 +52,22 @@ test('frontside, near vertical just under the lip, a flick into the top turn is 
 // The board's path tracked off the player's clip (surf-frontside-snap.ts SNAP_RELEASE).
 /** The move's headings unwrapped (pivot to the fins grabbing; after that the ride's own steering). */
 const unwrap=(hs:{heading:number;phase:string}[])=>{const move=hs.filter(h=>h.phase!=='landed'),out=[move[0].heading];for(let i=1;i<move.length;i++)out.push(out[i-1]+wrap(move[i].heading-move[i-1].heading));return out;};
-test('thrown 12 -> 9 o\'clock in the snap, then the loose tail spins on round ~280 deg in all, back at the pocket',()=>{
+// (user, Oct 2026: "it doesnt look right and isnt great functionality for down the line combo surfing. can we chop off the
+// part that propels the surfer back to the barrel direction and just keep the first half of the move?")
+test('thrown 12 -> 9 o\'clock in the snap, the tail free at the crest, then down the face toward the shoulder: no spin back at the pocket',()=>{
  const r=ride(flick),raw=unwrap(r.headings);
  for(let i=1;i<raw.length;i++)assert.ok(raw[i]-raw[i-1]<=1e-9,'always the top-turn way, never swinging back');
  const along=r.headings.find(h=>h.heading<=0)!;
  assert.ok(Math.abs(along.age-SNAP_RELEASE.snap)<.03,`along the crest at the hit, ~.2 s in (${along.age.toFixed(2)} s)`);
  const turned=raw[0]-raw[raw.length-1];
- assert.ok(turned>Math.PI*1.4&&turned<Math.PI*1.75,`~280 deg in all, the clip (${(turned*180/Math.PI).toFixed(0)})`);
- assert.ok(Math.cos(r.landed!.heading)<-.95,`rides out pointing back at the pocket (${r.landed!.heading.toFixed(2)})`);
+ assert.ok(turned>Math.PI*.55&&turned<Math.PI*.9,`the snap and a little more, ~130 deg, not the old ~280 (${(turned*180/Math.PI).toFixed(0)})`);
+ assert.ok(Math.cos(r.landed!.heading)>.5&&Math.sin(r.landed!.heading)<-.5,`rides out down the face toward the shoulder (${r.landed!.heading.toFixed(2)})`);
+ assert.ok(r.headings.every(h=>Math.cos(h.heading)>-.2),'never pointing back at the pocket');
  const pushed=ride(hold),praw=unwrap(pushed.headings);
- assert.ok(praw[0]-praw[praw.length-1]>turned+.2&&pushed.maxExtra<=SNAP_RELEASE.extraMax+1e-9,'holding the push takes it further round');
- // The tail lets go faster than the snap threw it (the clip's quickest rotation).
- const rate=(phase:string)=>{const hs=r.headings.filter(h=>h.phase===phase);let m=0;for(let i=1;i<hs.length;i++)m=Math.max(m,-wrap(hs[i].heading-hs[i-1].heading)/(hs[i].age-hs[i-1].age));return m;};
- assert.ok(rate('slide')>rate('pivot'),`spins fastest once loose (${rate('slide').toFixed(1)} vs ${rate('pivot').toFixed(1)} rad/s)`);
+ assert.ok(Math.abs((praw[0]-praw[praw.length-1])-turned)<.05,'the push no longer takes it on round');
 });
 
-test('hit at the top of the face, falling from the crest even while hung, a short skid toward the shoulder, then he rides out the way it points',()=>{
+test('hit at the top of the face, falling from the crest even while hung, then he drops in toward the shoulder and rides out down the line',()=>{
  for(const steer of [flick,hold]){
   const r=ride(steer),snap=r.headings.filter(h=>h.phase==='pivot'),release=r.headings.filter(h=>h.phase==='slide'),regrab=r.headings.filter(h=>h.phase==='reentry');
   const hit=snap.find(h=>h.age>=SNAP_RELEASE.snap)!;
@@ -75,10 +75,10 @@ test('hit at the top of the face, falling from the crest even while hung, a shor
   assert.ok(snap.at(-1)!.u<hit.u-.005,'already falling from the crest through the hang');
   assert.ok(Math.abs(snap.at(-1)!.x-hit.x)<.2,'but hardly moving along the line: projection all but halted');
   const skid=Math.max(...release.map(h=>h.x))-release[0].x;
-  assert.ok(skid>.6&&skid<2.5,`the loose tail skids him a metre or two toward the shoulder (${skid.toFixed(2)} m)`);
+  assert.ok(skid>.3&&skid<2.5,`off the crest he drops in toward the shoulder (${skid.toFixed(2)} m along the line)`);
   assert.ok(release.at(-1)!.age-release[0].age<.5,'the tail is only loose for a moment');
   assert.ok(regrab.every(h=>Math.abs(wrap(h.heading-regrab[0].heading))<.02),'the fins grab and hold its line: no swing back round (it read as the tail sliding)');
-  assert.ok(r.landed&&r.landed.along<0,'riding out back across the face toward the pocket');
+  assert.ok(r.landed&&r.landed.along>0&&r.landed.across<0,'riding out down the line, down the face: ready for the next turn');
   assert.ok(r.landed!.speed>10,`projection back up (${r.landed!.speed.toFixed(1)} m/s)`);
   assert.equal(r.landed!.reason,'');
  }
