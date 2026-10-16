@@ -18,15 +18,17 @@ const SUPERYACHT_DARK={file:'/assets/props/luxury-yacht-2.glb',length:36,forward
 const SPORTS_BOAT={file:'/assets/props/sailboat-2.glb',length:7,forward:'+x' as Forward,draft:.06};
 const RIB={file:'/assets/props/inflatable-boat.glb',length:4.5,forward:'-z' as Forward,draft:.2};
 export const CHANNEL_BOATS:Readonly<Partial<Record<BreakId,readonly Boat[]>>>={
+ // (Packed in close by the end of the wave, the user, Oct 2026: "move the teahupoo boats so they're closer to the wave
+ // lineup"; past its end, where the sets don't reach them.)
  teahupoo:[
-  {...RIB,dx:8,v:-26,heading:.4},
-  {...MOTOR_YACHT,dx:22,v:-34,heading:.9},
-  {...MOTOR_YACHT,dx:46,v:-52,heading:-.4},
-  {...RIB,dx:34,v:-70,heading:1.8},
-  {...MOTOR_YACHT,dx:78,v:-40,heading:2.3},
-  {...SPORTS_BOAT,dx:110,v:-120,heading:.2},
-  {...SUPERYACHT_DARK,dx:170,v:-190,heading:-.7},
-  {...SUPERYACHT,dx:330,v:-300,heading:.5},
+  {...RIB,dx:6,v:-16,heading:.4},
+  {...MOTOR_YACHT,dx:14,v:-24,heading:.9},
+  {...RIB,dx:24,v:-18,heading:1.8},
+  {...MOTOR_YACHT,dx:32,v:-40,heading:-.4},
+  {...MOTOR_YACHT,dx:50,v:-18,heading:2.3},
+  {...SPORTS_BOAT,dx:42,v:-62,heading:.2},
+  {...SUPERYACHT_DARK,dx:84,v:-86,heading:-.7},
+  {...SUPERYACHT,dx:140,v:-130,heading:.5},
  ],
  cloudbreak:[
   {...MOTOR_YACHT,dx:40,v:-140,heading:1.2},

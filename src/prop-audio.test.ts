@@ -11,7 +11,7 @@ function mixer(){
   setLoop(key:string,gain:number,rate=1){const l=loops.get(key);if(l){l.gain=gain;l.rate=rate;}},
   stopLoop(key:string){calls.push(`stop ${key}`);loops.delete(key);}};
 }
-const view=(o:Partial<PropAudioView>={}):PropAudioView=>({dt:1/60,active:true,listener:new T.Vector3(),jetskis:[],boats:[],dolphins:[],whales:[],orcas:[],...o});
+const view=(o:Partial<PropAudioView>={}):PropAudioView=>({dt:1/60,active:true,listener:new T.Vector3(),jetskis:[],kayaks:[],dinghies:[],boats:[],dolphins:[],whales:[],orcas:[],...o});
 const at=(x:number,z=0)=>{const o=new T.Object3D();o.position.set(x,0,z);o.updateMatrixWorld();return o;};
 
 test('a prop is loud close by, falls off with distance and is gone past its range',()=>{
@@ -45,4 +45,13 @@ test('the wildlife is heard seen or not: a whale under the water before it breac
  audio.update(view({whales:[whale],dolphins:[pod]}));
  assert.equal(m.loops.get('prop:whale')?.event,'sfx:whale-song');assert.equal(m.loops.get('prop:dolphins')?.event,'sfx:dolphin-calls');
  audio.update(view({whales:[],dolphins:[]}));assert.equal(m.loops.size,0);
+});
+
+test("the hurdles are heard as you near them: the kayakers' paddles close in, the dinghy's outboard further off",()=>{
+ const m=mixer(),audio=createPropAudio(m),kayak=at(40),dinghy=at(40);
+ audio.update(view({kayaks:[kayak],dinghies:[dinghy]}));
+ assert.equal(m.loops.has('prop:kayak'),true);assert.equal(m.loops.get('prop:dinghy')?.event,'sfx:dinghy-loop');
+ assert.ok(m.loops.get('prop:kayak')!.gain<m.loops.get('prop:dinghy')!.gain,'40 m off, the paddles are quieter than the motor');
+ kayak.position.x=80;kayak.updateMatrixWorld();audio.update(view({kayaks:[kayak],dinghies:[dinghy]}));
+ assert.equal(m.loops.has('prop:kayak'),false,'out of earshot');assert.equal(m.loops.has('prop:dinghy'),true);
 });

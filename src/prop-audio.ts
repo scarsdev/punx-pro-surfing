@@ -2,7 +2,8 @@ import * as T from 'three';
 
 /**
  * The props in the water heard where they are (user, Oct 2026: "lets add them see how they fit"): the filming drone's
- * buzz, the safety ski's engine, a jet ski hurdle's engine and the boats idling in the channel. One loop per kind, on
+ * buzz, the safety ski's engine, a jet ski hurdle's engine, the kayakers' paddles, the dinghy's outboard and the boats idling in
+ * the channel. One loop per kind, on
  * the action mixer (surf-action-audio.ts: its unlock, mute, effects volume and tab suspension), each from its audio
  * library slot (audio-allocations.ts), its level from the camera's distance to the nearest one of its kind and the
  * safety ski's pitch from how fast it's going.
@@ -11,6 +12,10 @@ export const PROP_LOOPS={
  drone:{event:'sfx:drone-loop',clip:'/audio/props/drone-buzz.wav',gain:.2,near:7,far:70},
  ski:{event:'sfx:safety-ski-loop',clip:'/audio/jetski-motor.mp3',gain:.24,near:9,far:130},
  jetski:{event:'sfx:jetski-loop',clip:'/audio/jetski-motor.mp3',gain:.3,near:7,far:110},
+ // The other hurdles (user, Oct 2026: "add kayak paddle and dinghy outboard sounds too"): the kayakers' strokes are heard close
+ // in, the outboard's putter further off.
+ kayak:{event:'sfx:kayak-loop',clip:'/audio/props/kayak-paddle.wav',gain:.32,near:5,far:60},
+ dinghy:{event:'sfx:dinghy-loop',clip:'/audio/props/dinghy-outboard.wav',gain:.26,near:8,far:100},
  boat:{event:'sfx:boat-loop',clip:'/audio/props/boat-idle.wav',gain:.26,near:25,far:420},
  // The wildlife's calls (user, Oct 2026: "add whale and dolphin calls too"): heard underwater as well as up.
  dolphins:{event:'sfx:dolphin-calls',clip:'/audio/wildlife/dolphin-calls.wav',gain:.3,near:10,far:110},
@@ -38,13 +43,13 @@ export interface PropAudioView {
  dt:number;
  /** A ride is on and the game isn't paused: otherwise every loop fades out. */active:boolean;
  /** The camera (world space). */listener:T.Vector3;
- drone?:T.Object3D;ski?:T.Object3D;jetskis:readonly T.Object3D[];boats:readonly T.Object3D[];
+ drone?:T.Object3D;ski?:T.Object3D;jetskis:readonly T.Object3D[];kayaks:readonly T.Object3D[];dinghies:readonly T.Object3D[];boats:readonly T.Object3D[];
  /** The wildlife that can be heard now (wildlife-view.ts audible). */dolphins:readonly T.Object3D[];whales:readonly T.Object3D[];orcas:readonly T.Object3D[];
 }
 const shown=(o:T.Object3D)=>{for(let p:T.Object3D|null=o;p;p=p.parent)if(!p.visible)return false;return true;};
 export function createPropAudio(mixer:PropMixer){
  const at=new T.Vector3(),skiLast=new T.Vector3();
- const on:Record<PropLoop,boolean>={drone:false,ski:false,jetski:false,boat:false,dolphins:false,whale:false,orca:false};
+ const on:Record<PropLoop,boolean>={drone:false,ski:false,jetski:false,kayak:false,dinghy:false,boat:false,dolphins:false,whale:false,orca:false};
  let skiSpeed=0,skiPlaced=false;
  function nearest(objects:readonly (T.Object3D|undefined)[],listener:T.Vector3,unseen=false){
   let best=Infinity;
@@ -71,6 +76,8 @@ export function createPropAudio(mixer:PropMixer){
    const revs=Math.min(1,skiSpeed/SKI_PITCH.fast);
    set('ski',propLevel(skiDistance,PROP_LOOPS.ski.near,PROP_LOOPS.ski.far)*(.7+.3*revs),SKI_PITCH.idle+(SKI_PITCH.top-SKI_PITCH.idle)*revs);
    set('jetski',propLevel(nearest(v.jetskis,v.listener),PROP_LOOPS.jetski.near,PROP_LOOPS.jetski.far),1.08);
+   set('kayak',propLevel(nearest(v.kayaks,v.listener),PROP_LOOPS.kayak.near,PROP_LOOPS.kayak.far));
+   set('dinghy',propLevel(nearest(v.dinghies,v.listener),PROP_LOOPS.dinghy.near,PROP_LOOPS.dinghy.far));
    set('boat',propLevel(nearest(v.boats,v.listener),PROP_LOOPS.boat.near,PROP_LOOPS.boat.far));
    call('dolphins',v.dolphins,v.listener);call('whale',v.whales,v.listener);call('orca',v.orcas,v.listener);
   },

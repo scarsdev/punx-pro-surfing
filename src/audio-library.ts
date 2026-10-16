@@ -300,8 +300,16 @@ export const BUILTIN_CLIPS = [
   "name": "Boat Idle (props)"
  },
  {
+  "id": "/audio/props/dinghy-outboard.wav",
+  "name": "Dinghy Outboard (props)"
+ },
+ {
   "id": "/audio/props/drone-buzz.wav",
   "name": "Drone Buzz (props)"
+ },
+ {
+  "id": "/audio/props/kayak-paddle.wav",
+  "name": "Kayak Paddle (props)"
  },
  {
   "id": "/audio/results/beach-crash.mp3",
