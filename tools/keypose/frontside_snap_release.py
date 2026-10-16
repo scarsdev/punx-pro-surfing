@@ -70,16 +70,26 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-# Legs from the hook-up on, matched to the user's stills (Oct 2026: "legs angled with the body lower than the feet
-# locations on the tail pad"): posed for the board as it stands at the hook-up in their runs (vertical, tail up), his
-# hips ~0.4 m out off the deck a little toward the back foot, torso leaning well out; the front leg angled down to the
-# front foot (knee half out off the deck), the back leg bent up to the tail pad (knee out off the deck), both knees
-# bent sideways (kf, kb) so the legs read angled from behind. (Arms as the original's, matched after the legs.)
+# From the hook-up on, the user's reference (Oct 2026: their stills of the frontside re-entry, on their 5202 build,
+# which plays the Pro Surfer study's own re-entry there): three key poses read off it planted on our board in a
+# fixed-board viewer, joints rounded to 5 cm, our own timing and easing between them and our own ride-out after. At
+# the hook-up the board stands vertical and he hangs beside it off the heel-side rail, hips about deck level ~0.7 m
+# out, balled up, legs reaching across the deck to the feet (the user: "legs angled with the body lower than the
+# feet locations on the tail pad"), front hand up by his head, back arm out toward the tail; through the drop the
+# ball comes back over the deck and up. Each a direct key: joint positions in the feet frame (x nose, y off the
+# deck, z toes; the feet stay at their stance spots).
+def direct(J):
+ return {'direct':{k:np.array(v,float) for k,v in J.items()}}
 REO=SNAP[:4]+[
- (0.33,[-.95, .05, .30],[-.02,.40, 0],[10, 60], 15,[-.10, .52, .08],[-.30,-.45, .15],.7,.5,1),
- (0.43,[-.92, .15, .36],[ .00,.40, 0],[12, 58], 15,[-.20, .45, .10],[-.20,-.50, .20],.8,.5,1),
- (0.48,[-.70, .58, .42],[ .00,.36, 0],[18,40], 25,[ .25, .05, .10],[-.25,-.40, .20],.6,.5,1),
- (0.63,[-.55, .72, .42],[ .03,.32,.05],[25,25], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4,.3,.6),
+ (0.33,direct({'pelvis':[.20,-.15,-.70],'thigh_l':[.30,-.05,-.70],'thigh_r':[.10,-.20,-.70],'calf_l':[.35,.30,-.50],'calf_r':[-.10,-.05,-.40],
+  'spine_01':[.15,-.05,-.75],'spine_03':[.10,.15,-.85],'neck_01':[.05,.35,-.85],'Head':[.00,.45,-.75],
+  'upperarm_l':[.20,.50,-.80],'lowerarm_l':[.45,.65,-.80],'hand_l':[.30,.80,-.70],'upperarm_r':[-.20,.35,-.70],'lowerarm_r':[-.40,.35,-.60],'hand_r':[-.40,.55,-.40]})),
+ (0.48,direct({'pelvis':[.30,.00,-.55],'thigh_l':[.40,.05,-.55],'thigh_r':[.20,-.05,-.60],'calf_l':[.50,.45,-.40],'calf_r':[.00,.25,-.35],
+  'spine_01':[.30,.10,-.60],'spine_03':[.25,.35,-.60],'neck_01':[.20,.55,-.55],'Head':[.15,.60,-.50],
+  'upperarm_l':[.40,.65,-.45],'lowerarm_l':[.60,.75,-.40],'hand_l':[.40,.90,-.25],'upperarm_r':[-.05,.50,-.45],'lowerarm_r':[-.25,.50,-.30],'hand_r':[-.30,.55,-.10]})),
+ (0.63,direct({'pelvis':[.50,.30,-.45],'thigh_l':[.65,.30,-.45],'thigh_r':[.40,.30,-.45],'calf_l':[.60,.50,-.05],'calf_r':[.05,.25,-.25],
+  'spine_01':[.50,.40,-.45],'spine_03':[.50,.65,-.40],'neck_01':[.45,.80,-.25],'Head':[.40,.85,-.20],
+  'upperarm_l':[.65,.85,-.15],'lowerarm_l':[.80,.95,.05],'hand_l':[.60,1.05,.15],'upperarm_r':[.20,.75,-.20],'lowerarm_r':[.00,.75,-.05],'hand_r':[-.15,.75,.10]})),
  (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 ]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
@@ -112,10 +122,7 @@ ONE=SNAP[:4]+[
 DROP=[(round(k[0]-.33,3),)+tuple(k[1:]) for k in REO if k[0]>=.33-1e-9]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
 KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
-# Two optional key values after the back-knee push: how far each knee (front, back) bends out sideways off the deck
-# instead of toward the toes (0-1). Seen from behind him (the Down the line view) a knee bent toward the toes points
-# into the picture and the leg reads straight; bent out off the deck it shows the angled legs of the user's stills.
-KEYS=[tuple(k)+(0,)*(10-len(k)) for k in KEYS]
+
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:
@@ -127,10 +134,8 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
 Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
-frames=[];hands=[]
-T=int(round(KEYS[-1][0]*FPS))+1
-for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push,kf,kb=sample(t);U=n(U);push=float(push);kf=float(kf);kb=float(kb)
+def build(U,hip,lean,twist,hb,hf,push):
+ U=n(U);push=float(push)
  # His front: toward the toes, square to up, twisted about up toward the nose.
  toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
@@ -145,8 +150,8 @@ for f in range(T):
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
  # Knees bent forward over the toes; pushing the tail, the back knee opens out behind.
- lknee,lank=two_bone(lhip,lank,THIGH,SHIN,n(n(np.array([.15,0,1]))*(1-kf)+n(np.array([.6,.7,.15]))*kf))
- rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push)*(1-kb)+n(np.array([-.12,.95,.15]))*kb))
+ lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
+ rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
@@ -155,7 +160,25 @@ for f in range(T):
  rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
- J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
+ return [pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
+def direct_joints(D):
+ lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
+ neck=D['neck_01'];head=neck+n(D['Head']-neck)*.10
+ lcol,rcol=neck+(D['upperarm_l']-neck)*.3,neck+(D['upperarm_r']-neck)*.3
+ return [D['pelvis'],D['thigh_l'],D['thigh_r'],D['spine_01'],D['calf_l'],D['calf_r'],(D['spine_01']+D['spine_03'])/2,lank,rank,D['spine_03'],
+  lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13]),neck,lcol,rcol,head,D['upperarm_l'],D['upperarm_r'],D['lowerarm_l'],D['lowerarm_r'],D['hand_l'],D['hand_r']]
+isdirect=lambda k:isinstance(k[1],dict)
+keyjoints=lambda k:direct_joints(k[1]['direct']) if isdirect(k) else build(*k[1:])
+def frame(t):
+ for a,b in zip(KEYS,KEYS[1:]):
+  if t<=b[0]:
+   if not isdirect(a) and not isdirect(b):return build(*sample(t))
+   k=ease((t-a[0])/(b[0]-a[0]));return [x*(1-k)+y*k for x,y in zip(keyjoints(a),keyjoints(b))]
+ return keyjoints(KEYS[-1])
+frames=[];hands=[]
+T=int(round(KEYS[-1][0]*FPS))+1
+for f in range(T):
+ J=frame(f/FPS)
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
 json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
