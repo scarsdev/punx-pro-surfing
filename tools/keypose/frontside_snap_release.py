@@ -70,9 +70,16 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-REO=SNAP[:6]+[
- (0.48,[-.70, .58, .42],[ .02,.36,.15],[18,18], 25,[ .25, .05, .10],[-.25,-.40, .20],.6),
- (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
+# Legs from the hook-up on, matched to the user's stills (Oct 2026: "legs angled with the body lower than the feet
+# locations on the tail pad"): posed for the board as it stands at the hook-up in their runs (vertical, tail up), his
+# hips ~0.4 m out off the deck a little toward the back foot, torso leaning well out; the front leg angled down to the
+# front foot (knee half out off the deck), the back leg bent up to the tail pad (knee out off the deck), both knees
+# bent sideways (kf, kb) so the legs read angled from behind. (Arms as the original's, matched after the legs.)
+REO=SNAP[:4]+[
+ (0.33,[-.95, .05, .30],[-.02,.40, 0],[10, 60], 15,[-.10, .52, .08],[-.30,-.45, .15],.7,.5,1),
+ (0.43,[-.92, .15, .36],[ .00,.40, 0],[12, 58], 15,[-.20, .45, .10],[-.20,-.50, .20],.8,.5,1),
+ (0.48,[-.70, .58, .42],[ .00,.36, 0],[18,40], 25,[ .25, .05, .10],[-.25,-.40, .20],.6,.5,1),
+ (0.63,[-.55, .72, .42],[ .03,.32,.05],[25,25], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4,.3,.6),
  (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 ]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
@@ -105,6 +112,10 @@ ONE=SNAP[:4]+[
 DROP=[(round(k[0]-.33,3),)+tuple(k[1:]) for k in REO if k[0]>=.33-1e-9]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
 KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
+# Two optional key values after the back-knee push: how far each knee (front, back) bends out sideways off the deck
+# instead of toward the toes (0-1). Seen from behind him (the Down the line view) a knee bent toward the toes points
+# into the picture and the leg reads straight; bent out off the deck it shows the angled legs of the user's stills.
+KEYS=[tuple(k)+(0,)*(10-len(k)) for k in KEYS]
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:
@@ -119,7 +130,7 @@ Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push=sample(t);U=n(U);push=float(push)
+ t=f/FPS;U,hip,lean,twist,hb,hf,push,kf,kb=sample(t);U=n(U);push=float(push);kf=float(kf);kb=float(kb)
  # His front: toward the toes, square to up, twisted about up toward the nose.
  toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
@@ -134,8 +145,8 @@ for f in range(T):
  lcol,rcol=neck-up*.04+side*.06,neck-up*.04-side*.06;lsh,rsh=neck-up*.05+side*.19,neck-up*.05-side*.19
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
  # Knees bent forward over the toes; pushing the tail, the back knee opens out behind.
- lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
- rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push))
+ lknee,lank=two_bone(lhip,lank,THIGH,SHIN,n(n(np.array([.15,0,1]))*(1-kf)+n(np.array([.6,.7,.15]))*kf))
+ rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push)*(1-kb)+n(np.array([-.12,.95,.15]))*kb))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
