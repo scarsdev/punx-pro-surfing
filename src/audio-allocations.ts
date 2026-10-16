@@ -225,10 +225,9 @@ export function createAssignedCues(){
   cancelPlayback=playTimedMedia(current,audioTiming(options.timingHandled?0:audioEventOffset(key!)),()=>{},()=>{if(voice===current)stop();});return true;
  },stop,setMuted(v:boolean){muted=v;if(v)stop();},setVolume(v:number){volume=Math.max(0,Math.min(1,v));notifyAudioLevels();},setHidden(v:boolean){hidden=v;if(v)stop();}};
 }
-/** The board a menu control picks, as its selection sound: the quiver's buttons carry `data-board`, the career board
- * list `data-board-select` (surf-session-desk.ts). */
+/** The board a menu control picks, as its selection sound: the quiver's buttons carry `data-board` (surf-session-desk.ts). */
 export function boardChoiceEvent(element:{tagName:string;value?:string;getAttribute(name:string):string|null}){
- const id=element.tagName==='SELECT'?element.getAttribute('data-board-select')!==null?element.value:undefined:element.getAttribute('data-board');
+ const id=element.tagName==='SELECT'?undefined:element.getAttribute('data-board');
  return isBoardId(id)?boardSelectEvent(id):undefined;
 }
 export function installMenuAudio(){

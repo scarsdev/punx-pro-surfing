@@ -5,7 +5,6 @@ import {createCommunityOutbox} from './surf-community-outbox';
 import {createSessionCrowd} from './surf-session-hazards';
 import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
-import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority,interferePriority,NO_PRIORITY} from './surf-heat-priority';
 import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
@@ -13,8 +12,6 @@ import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
-import {resolveCareerSession,careerSessionUrl,goalTapeTourStorage,careerWaveRecipe,CAREER_BEACH_SHOULDER_OFFSET} from './surf-career-session';
-import {reviewSponsorFilm} from './surf-career-film';
 import {createReplayStudio,applyStudioCamera} from './replay-studio';
 import {playstylePresentation} from './surf-playstyle';
 import type {CommunityForecast} from './surf-community-types';
@@ -239,12 +236,8 @@ setRidePace(routeQuery.get('pace')==='classic'?'classic':'tight');
 const RIDER_SPEED_STORAGE='breakwater.riderSpeed',RIDER_SPEED_DEFAULT=.9;
 setRideSpeed((()=>{const q=Number(routeQuery.get('speed'));if(q>0)return q/100;try{const v=Number(localStorage.getItem(RIDER_SPEED_STORAGE));if(v>0)return v;}catch{}return RIDER_SPEED_DEFAULT;})());
 const requestedMode=routeQuery.get('mode');
-let cultureCareer=readCultureCareer((()=>{try{return localStorage;}catch{return undefined;}})());
-const careerRequested=routeQuery.get('career')==='1';
-let careerSession=careerRequested?resolveCareerSession(cultureCareer,routeQuery.get('careerLocation')??routeQuery.get('break')??undefined,routeQuery.get('board')??undefined,routeQuery.get('careerHeat')==='1',Number(routeQuery.get('seed')??1)):undefined;
 // What each wave did, for the Goal Tape (ride-log.ts): begun once a wave is being ridden, finished with the wave.
 const rideLog=createRideLog(),rideLogStep:RideStep={x:0,speed:0,riding:false};let rideLogPending=false,rideLogSectionX=NaN,lastRideSummary:RideSummary|undefined;
-let careerRunStage=careerSession?.stage,careerDeepTube=0,careerHeavyRecovery=false,careerMoveTime=0,careerMoveId=0,careerMovePoints=0,careerWaveStartX=0,careerBeachEndRequested=false;
 const hiddenInspection=import.meta.env.DEV&&routeQuery.get('inspect')==='hidden';
 let hiddenInspectionPending=hiddenInspection;
 const bottomTurnInspection=import.meta.env.DEV&&routeQuery.get('inspect')==='bottom-turn';
@@ -252,7 +245,7 @@ let bottomTurnInspectionPending=bottomTurnInspection;
 const takeoffInspection=import.meta.env.DEV&&routeQuery.get('inspect')==='takeoff';
 let takeoffInspectionPending=takeoffInspection;
 const gameMode=requestedMode==='freesurf'?'freesurf':requestedMode==='tour'?'tour':'debug';
-const isFreeSurf=gameMode==='freesurf'&&!careerSession?.heat,isTourMode=gameMode==='tour'&&(!careerSession||careerSession.stage==='world-tour'),minimalGameMode=isFreeSurf||isTourMode||careerRequested;
+const isFreeSurf=gameMode==='freesurf',isTourMode=gameMode==='tour',minimalGameMode=isFreeSurf||isTourMode;
 const isWavePool=isFreeSurf&&routeQuery.get('venue')==='wave-pool';
 // The World Tour career (career-ladder.ts): a Free Surf session at a venue on the ladder carries that venue's Goal Tape
 // (?tape=, the same venue as the stage's break or pool); the tier's air assists are forced on as the GROM and RIPPER
@@ -273,7 +266,7 @@ const v4Requested=minimalGameMode||routeQuery.get('graphics')==='4'||routeQuery.
 document.querySelector('#app')!.innerHTML=`<div id="viewport"></div><header><small>SURF RESEARCH / 001</small><h1>STAB World Tour</h1><p>Wave laboratory · shape before spectacle</p></header><aside><div class="badge">PROCEDURAL PROTOTYPE</div><h2>A peeling right</h2><p class="muted">Tune the face and throwing lip. The orange figure is a 1.8 m scale reference, not a simulated surfer.</p><div id="sliders"></div><label>Surface<select id="surface"><option value="water">Water</option><option value="clay">Plain shading</option><option value="wire">Wireframe</option></select></label><label>Camera<select id="camera"><option value="overview">Overview</option><option value="beach">Beach</option><option value="section">Along the barrel</option><option value="above">Above</option></select></label><label>Playback<select id="rate"><option value="1">Normal</option><option value="0.25">Quarter speed</option></select></label><div class="buttons"><button id="pause">Pause</button><button id="reset">Reset</button></div><details><summary>What this model does</summary><p>Art-directed cross-sections form the face, lip and back of the wave. A breaking region travels along the crest and collapses behind it. This is not fluid simulation. Spray and foam are illustrative. Sky and reflections are procedural, not photographic.</p></details></aside><footer><div>Drag to orbit · scroll to zoom</div><div id="status" role="status"></div><div>Space: pause · R: reset</div></footer>`;
 let enhancedLighting=routeQuery.get('look')==='r186';
 const breakQuery=routeQuery;
-const initialBreak=careerSession?careerSession.location:breakQuery.get('break');
+const initialBreak=breakQuery.get('break');
 const baseSettings=v4Requested||isBreakId(initialBreak)?ridingDefaults:defaults;
 const readShapeControl=(key:string)=>{const raw=routeQuery.get(key),value=Number(raw);return raw!==null&&raw.trim()!==''&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):undefined;};
 // (A gate contest's heats on the career ladder run at its tier's swell too: the GROM COMP's small waves.)
@@ -291,15 +284,14 @@ let sessionSetup=readSessionSetup(),sessionWaveIndex=0;
 // Free Surf's board select (free-surf-board-modal.ts) sends its board in the stage URL: it rides it, and the session
 // desk shows it.
 // Only the boards the player has (board-unlocks.ts: the shortboard, others earned; all on the dev server): a locked one,
-// asked for or saved before the locks, falls back to the shortboard. (A career session keeps its own boards.)
+// asked for or saved before the locks, falls back to the shortboard.
 const boardsOpen=unlockedBoards((()=>{try{return localStorage;}catch{return undefined;}})(),boardsDevOpen(routeQuery));
-{const board=isFreeSurf?freeSurfBoardFromQuery(routeQuery):undefined;if(board&&boardsOpen.has(board)&&!careerRequested){sessionSetup={...sessionSetup,board};saveSessionSetup(sessionSetup);}
- if(!careerRequested&&!boardsOpen.has(sessionSetup.board))sessionSetup={...sessionSetup,board:'shortboard'};}
+{const board=isFreeSurf?freeSurfBoardFromQuery(routeQuery):undefined;if(board&&boardsOpen.has(board)){sessionSetup={...sessionSetup,board};saveSessionSetup(sessionSetup);}
+ if(!boardsOpen.has(sessionSetup.board))sessionSetup={...sessionSetup,board:'shortboard'};}
 // A board lent for a career venue (the QS's big-wave days on a gun) is ridden whatever has been earned, and not kept.
 {const loan=ladderVenue&&ladderTier&&TIERS[ladderTier].loans?.[ladderVenue];if(loan)sessionSetup={...sessionSetup,board:loan};}
-if(careerSession){sessionSetup=careerSession.setup;Object.assign(settings,{height:careerSession.height});}
 let crowdWarning='',stylePunch=0;
-let studioWorld:{settings:WaveSettings;handedness:number;outfit:SurferOutfit;kit:string;weather:WeatherSelection;sky?:[number,number,number,number];sun?:number;flex?:import('./surf-quiver').BoardFlexInput;lipHit?:import('./surf-aerial').AerialState['lipCrossing']}|undefined;
+let studioWorld:{settings:WaveSettings;handedness:number;outfit:SurferOutfit;weather:WeatherSelection;sky?:[number,number,number,number];sun?:number;flex?:import('./surf-quiver').BoardFlexInput;lipHit?:import('./surf-aerial').AerialState['lipCrossing']}|undefined;
 let sessionDesk:ReturnType<typeof createSessionDesk>|undefined,studio:ReturnType<typeof createReplayStudio>|undefined;
 let studioMusicActive=false,deskWasPaused=false,sessionTapeClock=0,sessionTapeStamp=-Infinity,noticeUntil=0,lastJudging='Complete a wave to see your judging breakdown.',lastHeatEvidence='',lastComboHighlight=0,lastFailHighlight='';
 const communityOutbox=createCommunityOutbox((()=>{try{return localStorage;}catch{return undefined;}})());let communityRetryAt=0,communityLastError='';
@@ -308,7 +300,8 @@ let asyncWaveNumber=0,forecastSnapshot:CommunityForecast|undefined;
 const expansionNotice=document.createElement('div');expansionNotice.className='session-toast';expansionNotice.setAttribute('role','status');document.body.append(expansionNotice);
 const lineupNotice=document.createElement('div');lineupNotice.className='session-lineup';document.body.append(lineupNotice);
 function sessionNotice(message:string){expansionNotice.textContent=message;noticeUntil=performance.now()+4200;}
-function saveCulture(next:typeof cultureCareer){cultureCareer=next;saveCultureCareer(next,careerStorage);const kit=CULTURE_KITS.find(k=>k.id===next.wardrobe)!;surferLab.setKit(kit.color,kit.board);}
+/** The surfer's kit (surfer-lab.ts setKit: his shirt and shorts, and the board's finish): the colours he has always worn. */
+const SURFER_KIT={color:0x182d36,board:0xf6efdc} as const;
 function eligibleSession(){return !!surfMotion&&!tubePractice&&!carvingTest&&!superAirDemo&&!hiddenReplay&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding');}
 function settleAsyncWave(score=0,tube=0){
  if(!communityOutbox.attempt)return;try{communityOutbox.settleAttempt(score,tube);void flushCommunity();}catch(e){sessionNotice(String(e));}
@@ -317,11 +310,8 @@ function recordFinishedWave(result:ReturnType<typeof finishSummary>){
  const valid=eligibleSession();const moves=surfScoring.completed;const tube=Math.max(0,...moves.filter(m=>m.kind==='barrel').map(m=>m.duration));
  scoringRecords.record(moves,result.total,valid&&isFreeSurf);
  const c=result.judging.criteria;lastJudging=`${result.judging.score.toFixed(2)} / 10. `+(c?`Commitment & risk ${Math.round(c.commitment*100)} · difficulty ${Math.round(c.difficulty*100)} · execution ${Math.round((c.execution??0)*100)} · variety ${Math.round(c.variety*100)} · combination ${Math.round(c.combination*100)} · speed, power & flow ${Math.round(c.speedPowerFlow*100)}${result.judging.errors?` · ${result.judging.errors} error${result.judging.errors>1?'s':''}`:''}. The best move counts in full; repeats add little; arcade points and bonuses do not buy judge marks.`:'No banked maneuvers.');
- const evidence={id:tubeRunId,breakId:settings.profile?.id??(careerSession?'local-beach':'wave-pool'),difficulty:flowmeter.difficulty,eligible:valid,careerSession:!!careerSession,stage:careerRunStage,waveScore:result.judging.score,tubeTime:tube,rotation:Math.max(0,...moves.filter(m=>m.kind==='air').map(m=>highSpinRotation(m))),airCount:moves.filter(m=>m.kind==='air').length,comboCount:surfScoring.combo.best?.count??0,deepTubeTime:careerDeepTube,heavyRecovery:careerHeavyRecovery,priorityClean:!!heat.priority&&heat.priority.claims[competitionWaveId]==='player',flow:c?.speedPowerFlow??0,...(forecastSnapshot&&Date.now()>=Date.parse(forecastSnapshot.startsAt)&&Date.now()<=Date.parse(forecastSnapshot.endsAt)?{forecastId:forecastSnapshot.id}:{})};
- if(careerSession&&valid&&result.total>0&&!cultureCareer.recent.includes(tubeRunId))studio?.captureRecent('Career scoring ride',30);
  if(!competitionActive)recentWavesHud.record(result.judging.score);
  if(import.meta.env.DEV)void fetch('/__judge-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:competitionActive?'heat':'free',breakId:settings.profile?.id,height:settings.height,score:result.judging.score,errors:result.judging.errors,criteria:result.judging.criteria,moves:result.judging.moves,ride:surfScoring.judged.map(m=>({name:m.name,status:m.status,maneuver:m.maneuver,timing:m.timing,quality:m.quality,commitment:m.factors?.commitment,flow:m.factors?.speedPowerFlow,landingAngle:m.landingAngle,airHeight:m.airHeight,duration:m.duration,depth:m.depth,at:m.at}))})}).catch(()=>{});
- const earned=recordSurfEvidence(cultureCareer,evidence);if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}
  // An attempted heat wave still consumes an attempt when the takeoff fails.
  settleAsyncWave(valid?result.judging.score:0,valid?tube:0);
  if(ladderVenue)recordTapeWave(result.judging,valid);
@@ -355,7 +345,7 @@ const previousWaveHud=createPreviousWaveHud({announce:score=>{void finishHud.aud
 const careerQuery=new URLSearchParams(location.search),careerEventId=careerQuery.get('eventId')??undefined,careerMatchId=careerQuery.get('matchId')??undefined;
 const careerSurferParam=careerQuery.get('surferId'),careerSurfer=isSurferId(careerSurferParam)?careerSurferParam:readSelectedSurfer();
 const careerStorage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
-const tourStorage=careerRequested?goalTapeTourStorage(careerStorage):careerStorage;
+const tourStorage=careerStorage;
 let ladder=ladderVenue?readLadder(careerStorage,careerSurfer):undefined;
 const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssignedCues();
 const ladderVenueName=ladderVenue==='wave-pool'?'WAVE POOL':ladderVenue?BREAK_NAMES[ladderVenue].split(' · ')[0].toUpperCase():'';
@@ -442,15 +432,15 @@ function currentDraw(){const {career,status}=readCareer(tourStorage,careerSurfer
 const requestedTourDraw=isTourMode&&careerEventId?currentDraw():undefined;
 const invalidTourRoute=isTourMode&&(!careerEventId||!requestedTourDraw);
 if(isTourMode&&requestedTourDraw){settings.profile=createBreakProfile(requestedTourDraw.event.breakId,requestedTourDraw.event.seed,undefined,0);}
-if(isFreeSurf&&!isWavePool&&!careerSession&&!settings.profile){
+if(isFreeSurf&&!isWavePool&&!settings.profile){
  const freeSurfBreak=isBreakId(initialBreak)?initialBreak:'snapper';
  settings.profile=createBreakProfile(freeSurfBreak,Number(breakQuery.get('seed')??1),breakQuery.has('rideLength')?Number(breakQuery.get('rideLength')):undefined,Number(breakQuery.get('start')??0)/100);
 }
 applyBreakTravel();
-let careerEntryPending=(!!careerEventId||!!careerSession?.heat)&&!isFreeSurf&&!invalidTourRoute;
+let careerEntryPending=!!careerEventId&&!isFreeSurf&&!invalidTourRoute;
 // After a World Tour heat's result: the live rankings, then on to the tour hub.
 const careerDrawUrl=()=>isTourMode?routeCircuit==='grom'||routeCircuit==='qs'?`/?screen=tour&surferId=${careerSurfer}`:`/?screen=rankings&surferId=${careerSurfer}&circuit=${routeCircuit}&after=heat`:`/results/event/?surferId=${heat.entrants[0].surferId}${careerEventId?`&eventId=${careerEventId}`:''}`;
-const heatStorageKey=careerRequested?'breakwater-goal-tape-heat-v1':'breakwater-competition-heat-v2';
+const heatStorageKey='breakwater-competition-heat-v2';
 let heat=(()=>{if(isFreeSurf)return null;try{return restoreSurfHeat(sessionStorage.getItem(heatStorageKey));}catch{return null;}})()??newSurfHeat(settings.profile?.id??'jbay',1,crypto.getRandomValues(new Uint32Array(1))[0],careerSurfer);
 // Current competition format is head-to-head. Keep the player's saved rides
 // and clock when loading an older heat that had more than one rival.
@@ -463,7 +453,7 @@ if(careerBoard)heatHud.setEvent({labels:showdown?['RIPPER','FINAL']:['GOAL','TAP
 // The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
 if(minimalGameMode)mountPlayCornerLogo();
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
- if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(result==='event-complete')recordTapeEvent();if(careerSession&&careerEventId){const saved=readCareer(tourStorage,careerSurfer,routeCircuit).career,event=saved.events.find(e=>e.id===careerEventId);if(event?.complete){const place=eventPlacings(event)[careerSurfer];const earned=recordSurfEvidence(cultureCareer,{id:`event:${event.id}`,kind:'event',breakId:event.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:true,stage:careerRunStage,waveScore:0,tubeTime:0,rotation:0,flow:0,priorityClean:true,eventPlace:place});if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}}}const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
+ if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(result==='event-complete')recordTapeEvent();const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
 }
 let finishLighting:LightingPreset|undefined;
 let finishPostShot=false;
@@ -1035,7 +1025,7 @@ softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 
 
 const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
-const finishHud=createRideFinishHud(()=>{if(careerSession&&heat.finished){sessionDesk?.open(true);return;}if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
+const finishHud=createRideFinishHud(()=>{if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
  // At a break the sun (or moon) stands where it really is for the time of day (sun-position.ts): Snapper's sun sets
@@ -2266,13 +2256,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    const tuck=padSteering?padInput.crouch:Number(rideKeys.has('KeyZ'));
    const pumpAcceleration=stepFlowPump(flowPump,{dt,pressure:padSteering?padInput.pump:Number(rideKeys.has('KeyV')),u:m.u,across:m.velocityAcross,speed:m.speed,alignment:Math.cos(m.heading-m.course),bank:m.bank,grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,blocked:stall>.1||popHeld||!!m.reason,distance:m.distance,ceiling:s.secret?26:18});
    stepDynamicRide(m,rail,dt,t,s,crouch,padSteering?padInput.weight:rightY*.6,0,0,0,
-    {carryAssist:careerSession?.stage==='local'||!!ladderAssists?.carry,catchMode:careerSession?.stage==='local'||ladderAssists?.autoCatch?'auto':airCatchMode,held:!m.takeoff?.blockAir&&popHeld,tilt:surferLab.aerialLaunchTilt,spin:padSteering?padInput.airSpin:(Number(rideKeys.has('KeyG'))-Number(rideKeys.has('KeyF')))*.65,
+    {carryAssist:!!ladderAssists?.carry,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,held:!m.takeoff?.blockAir&&popHeld,tilt:surferLab.aerialLaunchTilt,spin:padSteering?padInput.airSpin:(Number(rideKeys.has('KeyG'))-Number(rideKeys.has('KeyF')))*.65,
      trick:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),rightX,rightY)},
     {stall,drive:barrelDrive,armDrag:0},false,undefined,{turn,pumpAcceleration,tuck});
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:careerSession?.stage==='local'||ladderAssists?.carry?true:airCarryAssist,catchMode:careerSession?.stage==='local'||ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
@@ -2301,15 +2291,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);stepWildlife(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
- for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'){const look=playstylePresentation(settings.playstyle,move);stylePunch=Math.max(stylePunch,look.cameraPunch);}
- for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'&&(move.rotation>=360||move.duration>=1.5))studio?.highlight({kind:'big-air',id:`${tubeRunId}:air:${move.id}`,label:move.name,eligible:eligibleSession()});
  if(isDynamic(m)&&m.barrel.lastExit&&m.barrel.lastExit.id!==tubeExitHandled){
   tubeExitHandled=m.barrel.lastExit.id;
   const clean=scored.some(score=>score.kind==='barrel'&&score.status==='banked');
   if(clean&&!tubePractice&&!carvingTest&&!superAirDemo&&!hiddenReplay){
-   if(m.barrel.lastExit.depth>=.65)careerDeepTube=Math.max(careerDeepTube,m.barrel.lastExit.time);
+   
    const result=recordTubeExit(tubeProgress,tubeRunId,m.barrel.lastExit,settings.profile?.id??'wave-pool');
    if(result.recorded){
     if(result.newBest)studio?.highlight({kind:'tube-pb',id:`${tubeRunId}:tube:${tubeExitHandled}`,label:`${m.barrel.lastExit.time.toFixed(1)}s tube PB`,eligible:true});
@@ -2365,7 +2353,7 @@ function chooseCompetitionSurfer(withEntry=false){
  * free surf); going there loads the game at that break with the same surfer, mode and settings. (Not in a heat or a
  * career mission: those set the place.) */
 function changeLocation():PauseLocationControl|undefined{
- if(!(isFreeSurf||gameMode==='debug')||careerRequested)return;
+ if(!(isFreeSurf||gameMode==='debug'))return;
  const options=BREAK_IDS.map(id=>{const [name,region='']=BREAK_NAMES[id].split(' · ');return {id,name,region};});
  return {current:()=>isWavePool?'wave-pool':settings.profile?.id??'',options:isFreeSurf?[...options,{id:'wave-pool',name:'Wave Pool',region:'California'}]:options,
   go(id){
@@ -2641,8 +2629,6 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  studio?.resetRecording();studioPose=undefined;lastComboHighlight=0;lastFailHighlight='';
  if(competitionActive&&heat.priority&&surfMotion?.takeoff?.phase==='riding')releasePriority(heat.priority,'player',heat.elapsed);
  if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test){const own=sessionDesk.heat.standings.find(row=>row.player.id===sessionDesk!.playerId);asyncWaveNumber=Math.max(0,...(own?.waves.map(w=>w.waveNumber)??[]),...communityOutbox.items.filter(i=>i.kind==='heat'&&i.heatId===sessionDesk?.heat?.id).map(i=>i.kind==='heat'?i.payload.waveNumber:0),asyncWaveNumber)+1;}
- if(careerSession){const forecast=forecastSnapshot&&cultureCareer.stage==='world-tour'?forecastSnapshot:undefined;careerSession=resolveCareerSession(cultureCareer,forecast?.breakId??careerSession.location,sessionSetup.board,careerSession.heat,sessionSetup.conditions.seed);careerRunStage=cultureCareer.stage;sessionSetup=forecast?{...careerSession.setup,conditions:normalizeSessionConditions(forecast.conditions)}:careerSession.setup;delete settings.conditionRecipe;delete settings.conditionKey;Object.assign(settings,careerWaveRecipe(careerSession));if(careerSession.location==='local-beach'){delete settings.profile;}else if(settings.profile?.id!==careerSession.location)settings.profile=createBreakProfile(careerSession.location,sessionSetup.conditions.seed);}
- careerBeachEndRequested=false;careerDeepTube=0;careerHeavyRecovery=false;careerMoveTime=sessionTapeClock;careerMoveId=0;careerMovePoints=0;
  settings.conditions=normalizeSessionConditions({...sessionSetup.conditions,waveIndex:sessionDesk?.heat?Math.max(0,asyncWaveNumber-1):sessionWaveIndex++});settings.equipment=sessionSetup.board;settings.playstyle=sessionSetup.style;
  Object.assign(settings,resolveSessionWaveSettings(settings));
  // Each wave rolls its own racing / fat sections (demo rides stay authored-only).
@@ -2653,7 +2639,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
   const variant=rideWaveVariant({test,shared:!!sessionDesk?.heat,waveIndex:settings.conditions?.waveIndex,seed:settings.conditions?.seed});
   settings.waveVariant=variant;setBreakVariant(settings.profile,variant);
  }
- surferLab.wipeout.setAutoSurface(!(sessionSetup.breathing||ladderBreathing));const kit=CULTURE_KITS.find(k=>k.id===cultureCareer.wardrobe)!;surferLab.setKit(kit.color,kit.board);
+ surferLab.wipeout.setAutoSurface(!(sessionSetup.breathing||ladderBreathing));surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);
 
  tubeRunId=crypto.randomUUID();rideLogPending=!!ladderVenue&&!test;if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test&&asyncWaveNumber<=10){const h=sessionDesk.heat;try{communityOutbox.beginAttempt({id:tubeRunId,kind:'heat',heatId:h.id,payload:{submissionId:tubeRunId,conditionsId:h.conditionsId,waveNumber:asyncWaveNumber,score:0,tubeSeconds:0}});}catch(e){sessionNotice(String(e));}}tubeExitHandled=0;tubePractice=!withEntry||test||checkpoint>0;tubeDisciplineHud.reset();
  // The flow meter carries from wave to wave through a session (stopRide starts the next one COLD); practice starts cold.
@@ -2695,10 +2681,8 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  const entryClock=time;
  rideFloaterSkill=floaterSkill(surferProfile(riderId).stats,getBoardHandling(settings.equipment,settings.height));surferLab.setSurfer(riderId);
  surfStartTime=entryClock;surfSettings=JSON.stringify(settings);carvingTest=test;surfMotion=dynamic?(surferLab.visual==='authored'?startV4Ride(entryClock,settings):startDynamicRide(entryClock,settings)):test?startCarvingTest(entryClock,settings):startSurf(entryClock,settings);surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;
- careerWaveStartX=surfMotion.x;
  if(withEntry&&isDynamic(surfMotion)){
   time=surfStartTime=startPaddleEntry(surfMotion,entryClock,settings,entrySelection);
-  if(careerSession?.location==='local-beach')surfMotion.x+=CAREER_BEACH_SHOULDER_OFFSET;
  }
  else if(dynamic){time=surfStartTime=barrelEntryTime(time,settings);}
  if(isDynamic(surfMotion)){surfMotion.barrel.seed=barrelRideSeed++;surfMotion.blowout.rng=(Math.random()*4294967296)>>>0||1;} // blowouts come at random
@@ -3723,25 +3707,13 @@ function renderStudioFx(sample:Parameters<Parameters<typeof createReplayStudio>[
  if(a.air&&b.air)surferLab.updateSuperAirReplay(mix(a.air.age,b.air.age),a.air.velocity.map((v,i)=>mix(v,b.air!.velocity[i])) as [number,number,number],a.air.waveOrdinal);
  else surferLab.clearSuperAirEffects();
 }
-studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);},onNotice:sessionNotice,sponsorReview:(p,clips)=>reviewSponsorFilm(cultureCareer,p,clips),sponsorSubmit(p,clips){const review=reviewSponsorFilm(cultureCareer,p,clips),result=deliverSponsorPart(cultureCareer,review);if(result.career!==cultureCareer){saveCulture(result.career);return result.unlocked.join(' · ');}return review.message;},onMusicActive:active=>{studioMusicActive=active;updateSoundtrack();},onScreenActive:active=>{if(active)void studioMusic?.unlock();updateSoundtrack();},
+studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);},onNotice:sessionNotice,onMusicActive:active=>{studioMusicActive=active;updateSoundtrack();},onScreenActive:active=>{if(active)void studioMusic?.unlock();updateSoundtrack();},
  beginPreview(){if(superAirReplay.active)endSuperAirReplay();pauseMenu?.close();studioPose??=createReplayPose(surferLab.focusSubjects);studioSaved={pose:studioPose.capture(),camera:camera.clone(),paused,settings:structuredClone(settings),handedness,visibility:surferLab.root.children.map(n=>n.visible),outfit:surferLab.outfit,weather:structuredClone(weatherSelection),sky:lighting.weatherSky.value.clone(),sun:lighting.weatherSun.value,flex:{speed:surfMotion?.speed??0,compression:surfMotion&&isDynamic(surfMotion)?surfMotion.compression:0,bank:surfMotion&&isDynamic(surfMotion)?surfMotion.bank:0,grounded:!surfMotion||!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time}};paused=true;clearRideKeys();frameClock.reset();surferLab.root.children.forEach(n=>{if(!surferLab.focusSubjects.includes(n as THREE.Group))n.visible=false;});},
- render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;const kit=CULTURE_KITS.find(k=>k.id===world?.kit);if(kit)surferLab.setKit(kit.color,kit.board);studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
- endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;const kit=CULTURE_KITS.find(k=>k.id===cultureCareer.wardrobe)!;surferLab.setKit(kit.color,kit.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
+ render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
+ endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
 });
 function applySetup(next:SessionSetup){forecastSnapshot=undefined;sessionSetup=next;sessionWaveIndex=0;saveSessionSetup(next);settings.conditions=next.conditions;settings.equipment=next.board;settings.playstyle=next.style;setWeather({...weatherSelection,wind:next.conditions.wind==='cross'?'cross-left':next.conditions.wind} as WeatherSelection);if(isFreeSurf)startFreeSurfRide();else startRide(false,0,true);sessionNotice(sessionConditionsSummary(next.conditions));}
-function launchGoalTape(locationId:string,board:import('./surf-quiver').BoardId,activity:'session'|'heat'|'event'){
- const next=resolveCareerSession(cultureCareer,locationId,board,activity!=='session');const url=new URL(careerSessionUrl(cultureCareer,next.location,board,activity!=='session',location.href),location.href);
- if(activity==='event'){
-  if(cultureCareer.stage!=='world-tour'||!isBreakId(next.location)){sessionNotice('Seeded Tour events unlock at World Tour.');return;}
-  const store=goalTapeTourStorage(careerStorage),loaded=readCareer(store,readSelectedSurfer());if(loaded.status!=='ready'){sessionNotice('Tour storage is unavailable. Your career goals are kept.');return;}
-  let career=loaded.career,event=career.events.find(e=>!e.complete);
-  if(!event){event=startTourEvent(career,next.location,crypto.getRandomValues(new Uint32Array(1))[0])??undefined;if(!event){try{store?.setItem(`goal-tape-season:${career.surferId}:${career.year}`,JSON.stringify(career));}catch{sessionNotice('Could not archive the previous season.');return;}career=newCareer(career.surferId,career.year+1);event=startTourEvent(career,next.location,crypto.getRandomValues(new Uint32Array(1))[0])??undefined;}}
-  const match=event&&nextPlayerMatch(event,career.surferId);if(!event||!match||!writeCareer(store,career)){sessionNotice('Could not save the event draw.');return;}
-  url.searchParams.set('mode','tour');url.searchParams.set('eventId',event.id);url.searchParams.set('matchId',match.id);url.searchParams.set('surferId',career.surferId);url.searchParams.set('break',event.breakId);url.searchParams.set('careerLocation',event.breakId);url.searchParams.set('seed',String(event.seed));
- }
- window.location.assign(url.pathname+url.search);
-}
-sessionDesk=createSessionDesk({swellHeight:()=>settings.height,boardsOpen:()=>boardsOpen,careerActive:()=>!!careerSession,startCareer:launchGoalTape,openStudio:()=>void studio?.open(),getSetup:()=>sessionSetup,apply:applySetup,career:()=>cultureCareer,saveCareer:saveCulture,notice:sessionNotice,endAttempt:()=>settleAsyncWave(),judging:()=>lastJudging,locked:()=>competitionActive&&!heat.finished||!!sessionDesk?.heat,onActive(active){if(active){deskWasPaused=paused;paused=true;pauseMenu?.close();clearRideKeys();void sessionMusic?.unlock();}else{paused=deskWasPaused;frameClock.reset();}updateSoundtrack();},forecast(f){if(careerSession&&cultureCareer.stage!=='world-tour'){sessionNotice('Shared-swell career missions unlock at World Tour. Use Free Surf to surf a forecast earlier.');return;}asyncWaveNumber=0;changeBreak(f.breakId,f.seed);Object.assign(settings,ridingDefaults);delete settings.conditionRecipe;delete settings.conditionKey;if(careerSession){forecastSnapshot=f;careerSession=resolveCareerSession(cultureCareer,f.breakId,sessionSetup.board,false,f.seed);sessionSetup={...careerSession.setup,conditions:normalizeSessionConditions(f.conditions)};startRide(false,0,true);}else{applySetup({...sessionSetup,conditions:normalizeSessionConditions(f.conditions)});forecastSnapshot=f;}},});
+sessionDesk=createSessionDesk({swellHeight:()=>settings.height,boardsOpen:()=>boardsOpen,getSetup:()=>sessionSetup,apply:applySetup,notice:sessionNotice,endAttempt:()=>settleAsyncWave(),judging:()=>lastJudging,locked:()=>competitionActive&&!heat.finished||!!sessionDesk?.heat,onActive(active){if(active){deskWasPaused=paused;paused=true;pauseMenu?.close();clearRideKeys();void sessionMusic?.unlock();}else{paused=deskWasPaused;frameClock.reset();}updateSoundtrack();},forecast(f){asyncWaveNumber=0;changeBreak(f.breakId,f.seed);Object.assign(settings,ridingDefaults);delete settings.conditionRecipe;delete settings.conditionKey;applySetup({...sessionSetup,conditions:normalizeSessionConditions(f.conditions)});forecastSnapshot=f;},});
 const sessionTools=document.createElement('nav');sessionTools.className='session-tools';sessionTools.setAttribute('aria-label','Session tools');sessionTools.innerHTML='<button data-session>SESSION</button><button data-capture>CAPTURE · C</button><button data-edit>EDIT</button><button data-priority>PASS · P</button><button data-next-wave aria-label="Catch next wave · L2 + R2 or R" title="Reset to catch the next wave · L2 + R2 / LT + RT · Keyboard R">NEXT WAVE · L2 + R2</button>';document.body.append(sessionTools);
 sessionTools.querySelector<HTMLButtonElement>('[data-session]')!.onclick=()=>sessionDesk?.open();sessionTools.querySelector<HTMLButtonElement>('[data-edit]')!.onclick=()=>void studio?.open();sessionTools.querySelector<HTMLButtonElement>('[data-capture]')!.onclick=()=>studio?.captureRecent();
 function passWave(){if(competitionActive&&heat.priority&&passPriority(heat.priority,'player')){saveHeat();sessionNotice('Wave passed. Priority moves to the next surfer.');}}
@@ -3852,10 +3824,8 @@ function frame(now:number){
   updateSurfer();
   if(!superAirReplay.waiting&&!rideFinish.active&&!waveCloseout.active&&surfMotion&&!carvingTest){
    const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished);
-   if(failed&&careerSession&&surferLab.wipeout.finished&&surferLab.wipeout.severity>.55)careerHeavyRecovery=true;
    // The wave pool: the wave runs into the far end wall, or the surfer runs out of face at a side wall: the ride is over.
    if(wavePoolStage&&!failed&&surfMotion.takeoff?.phase==='riding'&&wavePoolStage.rideOver(waveWorld.localToWorld(poolRider.copy(surferLab.position)))){rideLog.ended('wall');surfScoring.endSection();surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged));startFreeSurfRide();}
-   if(careerSession?.location==='local-beach'&&(careerBeachEndRequested||failed||surfMotion.takeoff?.phase==='riding'&&surfMotion.x-careerWaveStartX>=180)){surfScoring.endSection(!!surfMotion.reason);surfScoring.finishRide();recordFinishedWave(finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged));startFreeSurfRide();}
    const settled=!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded'&&!surfScoring.awaitingRideOut;
    // A closeout ends the wave (break-profile.ts closeoutFinish): once it reaches a riding surfer
    // the wave is over; still in the tube they are swallowed, otherwise they ride it out clean.
@@ -4079,11 +4049,11 @@ function frame(now:number){
  if(noticeUntil&&now>noticeUntil){setText(expansionNotice,'');noticeUntil=0;}
  // (Heat priority is on the scoreboard: a P on the surfer's colour; surf-heat-hud.ts.)
  const hazard=settings.conditions&&surfMotion?sessionHazardAt(surfMotion.x+18,settings.conditions):undefined;
- setText(lineupNotice,[careerSession?`${CAREER_STAGES[cultureCareer.stage].name.toUpperCase()} · ${TIER_GOALS[cultureCareer.stage].filter(g=>cultureCareer.completed.includes(g.id)).length}/3 goals · ${cultureCareer.contracts[cultureCareer.stage]?.delivered?'film delivered':'film required'} · ${careerSession.location==='local-beach'?'Local sandbank':BREAK_NAMES[careerSession.location]} · ${TIER_GOALS[cultureCareer.stage].find(g=>!cultureCareer.completed.includes(g.id))?.label??'Deliver your sponsor part in SESSION'}`:null,sessionDesk?.heat?(asyncWaveNumber>10?'ASYNC HEAT · TEN ATTEMPTS COMPLETE':`ASYNC HEAT · WAVE ${asyncWaveNumber}/10 · BEST TWO COUNT`):null,hazard?.label,crowdWarning].filter(Boolean).join(' / '));
- if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);recordTapeHeat();const standing=heatStandings(heat),place=standing.standings.findIndex(row=>row.id==='player')+1;const waves=heat.entrants[0].waves;const earned=recordSurfEvidence(cultureCareer,{id:`heat:${heat.breakId}:${heat.seed}:${careerMatchId??''}`,kind:'heat',breakId:heat.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:!!careerSession,stage:careerRunStage,waveScore:Math.max(0,...waves.map(w=>w.score)),tubeTime:0,rotation:0,heatPlace:place,scoredWaves:waves.filter(w=>w.score>0).length,priorityClean:!!heat.priority,flow:0});saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}
+ setText(lineupNotice,[sessionDesk?.heat?(asyncWaveNumber>10?'ASYNC HEAT · TEN ATTEMPTS COMPLETE':`ASYNC HEAT · WAVE ${asyncWaveNumber}/10 · BEST TWO COUNT`):null,hazard?.label,crowdWarning].filter(Boolean).join(' / '));
+ if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);recordTapeHeat();}
  if(!paused&&surfMotion&&surferLab.animationReady&&!rideFinish.active&&!waveCloseout.active){
   sessionTapeClock+=gameDt;
-  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,career:careerSession&&careerRunStage?{runId:tubeRunId,stage:careerRunStage,eligible:eligibleSession()&&!surfMotion.reason,moveId:careerMoveId,moveTime:careerMoveTime,movePoints:careerMovePoints}:undefined,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,kit:cultureCareer.wardrobe,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined}});}
+  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined}});}
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
