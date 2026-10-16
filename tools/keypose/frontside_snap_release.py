@@ -70,22 +70,22 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-# From the tail hooking up at the top back down the face, the user's three stills (Oct 2026): posed off the deck, not
-# against world up ("look at the body compression of the reference as the tail is higher than the head but almost
-# level"): balled up, knees to chest, his torso out square to the steep board so his head is almost level with the
-# tail; at the hook-up the near (front) hand behind his head and the far hand down at the rail by his front foot; as he
-# drops the far arm up toward the tail, the near hand by his head. Shared by the re-entry (REO) and the snap's drop
-# (DROP). (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
+# From the tail hooking up at the top back down the face, the user's three stills (Oct 2026), compared against their
+# own run on this build from the same Down the line view: posed off the deck, torso angled up toward the tail, balled
+# up with BOTH knees bent (the back leg no longer driven straight up to the tail); leaning back away from the board as
+# he drops, not hunched over it; the near (front) hand on the side of his head all the way down; the far hand
+# reaching up to the rail by his back foot, toward the tail. Shared by the re-entry (REO) and the snap's drop (DROP).
+# (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
 # A hand given as ('board',[x,y,z]) reaches that spot in the feet frame (x nose, y off the deck, z toes): the far hand
 # at the toe rail by the front foot through the hook-up. ('lift',[up, tail, side]) is set from his shoulder by the
 # key's up, the board's tail square to it, and the side his back faces (heels): the far arm up toward the tail.
 HOOK={
- 'set':   ([-.06,.22,.10],[35, 8], 20,('board',[ .28, .07, .27]),[ .05, .20,-.05],.8),
- 'hooked':([-.06,.21,.10],[38, 8], 20,('board',[ .30, .07, .27]),[ .05, .20,-.06],.9),
- 'rising':([-.05,.22,.10],[36,10], 20,('lift',[.35, .15,-.20]),[ .00, .23, .02],.9),
- 'up':    ([-.03,.23,.10],[34,10], 18,('lift',[.42, .10,-.35]),[ .00, .25, .02],.85),
- 'off':   ([ .00,.25,.10],[30,10], 16,('lift',[.38, .05,-.30]),[-.02, .22, .05],.75),
- 'out':   ([ .06,.27,.10],[24,12], 15,[ .35,-.05, .05],[ .10,-.15, .25],.45),
+ 'set':   ([-.06,.22,.10],[20, 8], 20,('board',[-.32, .10, .27]),[ .05, .20,-.05],.35),
+ 'hooked':([-.06,.21,.10],[18, 8], 20,('board',[-.36, .12, .27]),[ .05, .20,-.06],.3),
+ 'rising':([-.05,.22,.10],[10,10], 20,('board',[-.48, .28, .25]),[ .00, .23, .02],.3),
+ 'up':    ([-.03,.23,.10],[ 5,10], 18,('board',[-.52, .36, .22]),[ .00, .24, .03],.3),
+ 'off':   ([ .00,.25,.10],[ 5,10], 16,('board',[-.50, .38, .20]),[ .00, .22, .05],.3),
+ 'out':   ([ .06,.27,.10],[10,12], 15,[ .35,-.05, .05],[ .05, .10, .15],.3),
  'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 }
 def shoulder_frame(U,hip,lean,twist):
