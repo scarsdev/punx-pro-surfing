@@ -111,8 +111,8 @@ REO=SNAP[:2]+[
  (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .10, .35, .05],[-.10, .25, .15],.5),
  (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[ .10, .35, .05],[-.10, .25, .15],.65),
 ]+[hook(t,u,k) for t,u,k in (
- (0.27,[-.20, .97, .10],'set'),(0.33,[-.20, .97, .10],'hooked'),(0.43,[-.22, .96, .10],'rising'),
- (0.48,[-.22, .95, .12],'up'),(0.55,[-.18, .96, .12],'off'),(0.63,[-.15, .97, .10],'out'),(0.88,[-.10, .99, .05],'ride'))]
+ (0.27,[-.70, .70, .12],'set'),(0.33,[-.70, .70, .12],'hooked'),(0.43,[-.66, .74, .12],'rising'),
+ (0.48,[-.60, .79, .12],'up'),(0.55,[-.52, .85, .10],'off'),(0.63,[-.40, .91, .10],'out'),(0.88,[-.20, .98, .05],'ride'))]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
 # user's three stills (Oct 2026: "the surfer should be very compressed at the middle of this snap ... 1st image the
 # hit of the lip, 2nd & 3rd images - the power and pivoting of the board back around to 4-5-6 oclock", "both arms
@@ -142,8 +142,8 @@ ONE=SNAP[:4]+[
 # falls", for "the latter part of any snap, re-entry, tailblast"), world up halfway between the snap's drop as
 # measured (J-Bay) and the old poses' own, as the re-entry's.
 DROP=[hook(t,u,k) for t,u,k in (
- (0.00,[-.20, .97, .10],'hooked'),(0.10,[-.22, .96, .10],'rising'),(0.15,[-.22, .95, .12],'up'),
- (0.22,[-.18, .96, .12],'off'),(0.30,[-.15, .97, .10],'out'),(0.55,[-.10, .99, .05],'ride'))]
+ (0.00,[-.70, .70, .12],'hooked'),(0.10,[-.66, .74, .12],'rising'),(0.15,[-.60, .79, .12],'up'),
+ (0.22,[-.52, .85, .10],'off'),(0.30,[-.40, .91, .10],'out'),(0.55,[-.20, .98, .05],'ride'))]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
 KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
 def sample(t):

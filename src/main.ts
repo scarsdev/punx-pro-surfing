@@ -1863,7 +1863,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
  setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
- reo(push=0,triangle=false,hold?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+ reo(push=0,triangle=false,hold?:number,curl?:number){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
+  // (`curl`: put him this far (m) ahead of the curl first, where the face stands steepest, as in a real ride's re-entry.)
+  if(curl!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+curl;
   Object.assign(m.tailFlair,createTailFlair(),{id:m.tailFlair.id});
   Object.assign(m,{u:.21,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});devReo={push:push>0?REO.pivot+push:0,started:false,triangle,square:!triangle,hold,held:0};return true;},
 };
