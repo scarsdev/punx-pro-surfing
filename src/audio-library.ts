@@ -296,6 +296,14 @@ export const BUILTIN_CLIPS = [
   "name": "Player Select"
  },
  {
+  "id": "/audio/props/boat-idle.wav",
+  "name": "Boat Idle (props)"
+ },
+ {
+  "id": "/audio/props/drone-buzz.wav",
+  "name": "Drone Buzz (props)"
+ },
+ {
   "id": "/audio/results/beach-crash.mp3",
   "name": "Beach Crash"
  },

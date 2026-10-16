@@ -170,12 +170,16 @@ export function createWildlifeView(parent:T.Object3D){
  const mist=mistTexture();
  const shadowGeo=new T.CircleGeometry(1,24),shadowMat=new T.MeshBasicMaterial({color:0x0b1c22,transparent:true,opacity:.32,depthWrite:false});
  let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0;
+ // This wave's members of each species (prop-audio.ts hears the jet ski hurdles' engines), kept with the actors.
+ const bySpecies=new Map<Species,T.Object3D[]>(),none:readonly T.Object3D[]=[];
  const p=new T.Vector3(),n=new T.Vector3();
  function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}if(actor.blow){group.remove(actor.blow);actor.blow.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
  function build(list:readonly Encounter[]){
   clear();
+  bySpecies.clear();
   actors=list.map(encounter=>{
    const members=encounter.members.map(()=>{const model=modelFor(encounter.species);group.add(model.object);return {model,object:model.object};});
+   const kin=bySpecies.get(encounter.species)??[];kin.push(...members.map(m=>m.object));bySpecies.set(encounter.species,kin);
    const actor:Actor={encounter,members,warnedAt:-1,doneAt:-1};
    if(encounter.species==='whale'||encounter.species==='orca'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
    if(encounter.species==='whale'||encounter.species==='orca'){actor.blow=new T.Group();for(let k=0;k<BLOW.puffs;k++)actor.blow.add(new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0})));actor.blow.visible=false;group.add(actor.blow);}
@@ -189,6 +193,8 @@ export function createWildlifeView(parent:T.Object3D){
  };
  return {
   group,
+  /** This wave's members of a species, as built (the same array until the encounters change). */
+  members(species:Species):readonly T.Object3D[]{return bySpecies.get(species)??none;},
   /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
   update(list:readonly Encounter[],dt:number,surface:Surface){
    time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;

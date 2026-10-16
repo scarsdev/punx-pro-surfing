@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {PROP_LOOPS,SKI_PITCH,createPropAudio,propLevel,type PropAudioView} from './prop-audio';
+import {AUDIO_EVENTS} from './audio-allocations';
+
+function mixer(){
+ const calls:string[]=[],loops=new Map<string,{gain:number;rate:number;event?:string}>();
+ return {calls,loops,
+  startLoop(key:string,_url:string,gain:number,event?:string,rate=1){calls.push(`start ${key}`);loops.set(key,{gain,rate,event});return true;},
+  setLoop(key:string,gain:number,rate=1){const l=loops.get(key);if(l){l.gain=gain;l.rate=rate;}},
+  stopLoop(key:string){calls.push(`stop ${key}`);loops.delete(key);}};
+}
+const view=(o:Partial<PropAudioView>={}):PropAudioView=>({dt:1/60,active:true,listener:new T.Vector3(),jetskis:[],boats:[],...o});
+const at=(x:number,z=0)=>{const o=new T.Object3D();o.position.set(x,0,z);o.updateMatrixWorld();return o;};
+
+test('a prop is loud close by, falls off with distance and is gone past its range',()=>{
+ for(const loop of Object.values(PROP_LOOPS)){
+  assert.equal(propLevel(0,loop.near,loop.far),1);assert.equal(propLevel(loop.far,loop.near,loop.far),0);
+  assert.ok(propLevel(loop.near*2,loop.near,loop.far)<propLevel(loop.near,loop.near,loop.far));
+ }
+});
+
+test('each kind is one loop from its own audio slot, started once, eased while it plays and faded out when the ride stops',()=>{
+ const m=mixer(),audio=createPropAudio(m),drone=at(10),boat=at(60);
+ audio.update(view({drone,boats:[boat]}));audio.update(view({drone,boats:[boat]}));
+ assert.deepEqual(m.calls,['start prop:drone','start prop:boat']);
+ assert.equal(m.loops.get('prop:drone')?.event,'sfx:drone-loop');assert.equal(m.loops.get('prop:boat')?.event,'sfx:boat-loop');
+ const near=m.loops.get('prop:drone')!.gain;drone.position.x=40;drone.updateMatrixWorld();audio.update(view({drone,boats:[boat]}));
+ assert.ok(m.loops.get('prop:drone')!.gain<near,'quieter further off');
+ audio.update(view({active:false,drone,boats:[boat]}));assert.equal(m.loops.size,0,'paused or off the wave: silent');
+ for(const loop of Object.values(PROP_LOOPS))assert.ok(AUDIO_EVENTS.some(e=>e.id===loop.event&&e.defaultClip===loop.clip),loop.event);
+});
+
+test('a hidden prop is not heard, and the safety ski revs up as it races in',()=>{
+ const m=mixer(),audio=createPropAudio(m),ski=at(20),parent=new T.Group();parent.add(ski);parent.visible=false;
+ audio.update(view({ski}));assert.equal(m.loops.has('prop:ski'),false);
+ parent.visible=true;audio.update(view({ski}));const idle=m.loops.get('prop:ski')!.rate;assert.ok(Math.abs(idle-SKI_PITCH.idle)<.01);
+ for(let i=0;i<120;i++){ski.position.x-=.25;ski.updateMatrixWorld();audio.update(view({ski}));}
+ assert.ok(m.loops.get('prop:ski')!.rate>idle+.2,'15 m/s in: higher');
+});

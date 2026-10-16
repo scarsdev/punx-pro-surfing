@@ -82,7 +82,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
  const loopVoices=new Map<string,{source:AudioBufferSourceNode;gain:GainNode;started:number;stopping?:boolean}>();
  const loopBuffers=new Map<string,AudioBuffer>();
  const loopLoading=new Map<string,Promise<void>>();
- const loopRequests=new Map<string,{url:string;gain:number}>();
+ const loopRequests=new Map<string,{url:string;gain:number;rate:number;eventId?:string}>();
  const starts:Record<SurfActionSound,number>={score:0,scoreMid:0,fire:0,landing:0,shoveit:0,rodeo:0,superman:0,highScore:0,hiddenPath:0,hiddenReturn:0,superAirApproach:0,perfect:0};
  let muted=false,hidden=false,disposed=false,blocked=false,error='',volume=.8;
  let replayRecording=false,replayClock=0;
@@ -118,13 +118,13 @@ export function createSurfActionAudio(seed=0xc4ee12){
    resuming=undefined;if(!disposed&&hidden&&ctx?.state==='running')void ctx.suspend();
   }).then(()=>{if(!disposed&&!hidden&&ctx?.state==='running')startRequestedLoops();});return resuming;
  }
- function loadLoop(key:string,url:string){
+ function loadLoop(key:string,url:string,eventId?:string){
   const cached=loopBuffers.get(key);if(cached)return Promise.resolve();
   const active=loopLoading.get(key);if(active)return active;
-  const task=(async()=>{const decoded=await allocatedBuffer(ctx!,url);if(!disposed)loopBuffers.set(key,decoded);})().finally(()=>loopLoading.delete(key));
+  const task=(async()=>{const decoded=await allocatedBuffer(ctx!,url,eventId);if(!disposed)loopBuffers.set(key,decoded);})().finally(()=>loopLoading.delete(key));
   loopLoading.set(key,task);return task;
  }
- function startRequestedLoops(){for(const [key,request] of loopRequests)startLoop(key,request.url,request.gain);}
+ function startRequestedLoops(){for(const [key,request] of loopRequests)startLoop(key,request.url,request.gain,request.eventId,request.rate);}
  function unlock(){
   if(disposed)return Promise.resolve();
   if(loading)return loading;
@@ -144,16 +144,25 @@ export function createSurfActionAudio(seed=0xc4ee12){
    }catch(e){if(!disposed)error=e instanceof Error?e.message:String(e);}
   })().finally(()=>{loading=undefined;});return loading;
  }
- function startLoop(key:string,url:string,gainLevel=.18){
-  loopRequests.set(key,{url,gain:Math.max(0,gainLevel)});
+ /** A looping bed (`eventId`: the audio library slot whose assigned clip replaces `url`), at `rate` playback speed. */
+ function startLoop(key:string,url:string,gainLevel=.18,eventId?:string,rate=1){
+  loopRequests.set(key,{url,gain:Math.max(0,gainLevel),rate,eventId});
   if(!ctx||!master||muted||hidden||disposed||blocked||ctx.state!=='running')return false;
   if(loopVoices.has(key))return true;
   const buffer=loopBuffers.get(key);
-  if(!buffer){void loadLoop(key,url).then(()=>{if(loopRequests.has(key))startLoop(key,url,gainLevel);}).catch(e=>{if(!disposed)error=e instanceof Error?e.message:String(e);});return false;}
-  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;source.loop=true;gain.gain.value=Math.max(0,gainLevel);connectAllocatedSource(ctx!,source,gain);gain.connect(master);
+  if(!buffer){void loadLoop(key,url,eventId).then(()=>{const r=loopRequests.get(key);if(r)startLoop(key,url,r.gain,eventId,r.rate);}).catch(e=>{if(!disposed)error=e instanceof Error?e.message:String(e);});return false;}
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;source.loop=true;if(source.playbackRate)source.playbackRate.value=rate;gain.gain.value=Math.max(0,gainLevel);
+  // (A loop that can be heard from far off starts somewhere in its bed, so two of them never start in step.)
+  const offset=eventId?Math.random()*buffer.duration:0;connectAllocatedSource(ctx!,source,gain);gain.connect(master);
   const voice={source,gain,started:ctx.currentTime};loopVoices.set(key,voice);
   source.onended=()=>{source.disconnect();gain.disconnect();if(loopVoices.get(key)===voice)loopVoices.delete(key);};
-  startAllocatedSource(ctx!,source);return true;
+  startAllocatedSource(ctx!,source,0,offset);return true;
+ }
+ /** A running loop's level and playback speed, eased toward them (the props in the water fading with distance). */
+ function setLoop(key:string,gainLevel:number,rate=1){
+  const request=loopRequests.get(key);if(request){request.gain=Math.max(0,gainLevel);request.rate=rate;}
+  const voice=loopVoices.get(key);if(!ctx||!voice||voice.stopping)return;
+  const now=ctx.currentTime;voice.gain.gain.setTargetAtTime?.(Math.max(0,gainLevel),now,.12);voice.source.playbackRate?.setTargetAtTime(rate,now,.25);
  }
  function stopLoop(key:string,fade=.5){loopRequests.delete(key);stopLoopVoice(key,fade);}
  function cue(kind:SurfActionSound){
@@ -185,7 +194,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
   param.linearRampToValueAtTime(0,voice.stopAt);voice.source.stop(voice.stopAt+.02);
  }
  return {
-  unlock,cue,startLoop,stopLoop,
+  unlock,cue,startLoop,setLoop,stopLoop,
   beginReplayRecording(at:number){replayEvents.length=0;replayClock=at;replayRecording=true;},
   setReplayTime(at:number){if(Number.isFinite(at))replayClock=at;},
   endReplayRecording(){replayRecording=false;},

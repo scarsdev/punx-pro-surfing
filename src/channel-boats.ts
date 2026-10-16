@@ -41,6 +41,8 @@ export function createChannelBoats(parent:T.Object3D){
  let shown='',ticket=0,boats:{object:T.Object3D;phase:number;float:number;heading:number}[]=[];
  return {
   group,
+  /** The boats out now (prop-audio.ts hears their engines): the group's own children. */
+  get boats():readonly T.Object3D[]{return group.children;},
   /** The break being surfed (none: the pool): its boats, built when it changes. */
   sync(profile:BreakProfile|undefined){
    const key=profile?`${profile.id}:${profile.length}`:'';if(key===shown)return;shown=key;

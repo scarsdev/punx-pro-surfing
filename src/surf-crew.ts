@@ -44,6 +44,7 @@ export function createCrew(parent:T.Object3D){
  const ease=(from:T.Vector3,to:T.Vector3,dt:number,lag:number)=>from.lerp(to,1-Math.exp(-dt/Math.max(.05,lag)));
  return {
   group,
+  /** The drone and the ski themselves (prop-audio.ts hears them where they are). */drone,ski,
   update(v:CrewView,surface:Surface){
    group.visible=v.riding;if(!v.riding){placed=false;return;}
    const dt=Math.max(0,Math.min(.1,v.dt));time+=dt;
