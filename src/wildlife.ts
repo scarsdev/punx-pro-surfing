@@ -6,12 +6,13 @@
  * shark at J-Bay is a test of the line, not a random fall. The rideable animals stay rare, so they stay special.
  * - Dolphins surf the face ahead: ride alongside the pod for a moment for the bonus.
  * - A turtle sits at the surface low in front of the wave: come off the bottom close by it.
- * - A whale breaches out the back as the rider comes down the line: be on the wave for it.
+ * - A whale breaches out the back as the rider comes down the line: be on the wave for it. Orcas the same, rarer and
+ *   closer in (South Africa, Namibia, Tahiti).
  * - A shark's fin cuts up the face toward him, low: climb over it, air it, or bail to get clear (a wipeout).
  * - Bluebottles float in the trough: a bottom turn through them stings (a flow demerit, surf-flowmeter.ts).
  */
-export type Species='dolphins'|'turtle'|'whale'|'shark'|'jellyfish';
-export const FRIENDS:readonly Species[]=['dolphins','turtle','whale'];
+export type Species='dolphins'|'turtle'|'whale'|'orca'|'shark'|'jellyfish';
+export const FRIENDS:readonly Species[]=['dolphins','turtle','whale','orca'];
 export const HAZARDS:readonly Species[]=['shark','jellyfish'];
 export const isHazard=(s:Species)=>HAZARDS.includes(s);
 
@@ -20,14 +21,14 @@ export const isHazard=(s:Species)=>HAZARDS.includes(s);
  * sharks). The wave pool has none. */
 export const BREAK_FAUNA:Readonly<Record<string,Partial<Record<Species,number>>>>={
  cloudbreak:{dolphins:.12,turtle:.12,whale:.05,shark:.08},
- jbay:{dolphins:.22,whale:.08,shark:.1},
+ jbay:{dolphins:.22,whale:.08,orca:.04,shark:.1},
  snapper:{dolphins:.15,whale:.08,shark:.06,jellyfish:.2},
  duranbah:{dolphins:.15,shark:.08,jellyfish:.25},
  hts:{turtle:.15,shark:.05},
  'desert-point':{turtle:.12,shark:.05},
- teahupoo:{dolphins:.15,turtle:.12,shark:.08},
- temae:{dolphins:.12,turtle:.15,shark:.05},
- 'skeleton-bay':{dolphins:.12,shark:.06,jellyfish:.1},
+ teahupoo:{dolphins:.15,turtle:.12,orca:.03,shark:.08},
+ temae:{dolphins:.12,turtle:.15,orca:.03,shark:.05},
+ 'skeleton-bay':{dolphins:.12,orca:.05,shark:.06,jellyfish:.1},
  'g-land':{turtle:.12,shark:.06},
  nias:{turtle:.12},
  sunset:{dolphins:.12,turtle:.15,whale:.08,shark:.05},
@@ -45,6 +46,8 @@ export const WILDLIFE={
  turtle:{ahead:[60,160] as const,u:.12,speed:.5,warnAt:40,reach:{x:4,uHigh:.17},flow:1,points:.25},
  /** The whale breaches as the rider comes within `breachAt` m of it down the line, its blow `blowAt` m earlier. */
  whale:{ahead:[90,170] as const,blowAt:55,breachAt:22,peak:1.2,seconds:4,flow:2.5,points:.75},
+ /** Orcas breach like the whale, smaller and quicker. */
+ orca:{ahead:[80,150] as const,blowAt:45,breachAt:18,peak:1,seconds:3.2,flow:2.5,points:.75},
  /** The fin heads up the line toward the rider at `speed` (negative: toward him), low on the face. */
  shark:{ahead:[90,170] as const,u:.15,speed:-3,warnAt:50,reach:{x:2,u:.03}},
  jellyfish:{count:7,ahead:[50,140] as const,spread:14,u:[.115,.16] as const,warnAt:40,reach:{x:1.3,u:.022},stingGap:1},
@@ -81,7 +84,7 @@ export function rollEncounters(breakId:string,startX:number,random:()=>number=Ma
   const members:WildlifeMember[]=species==='dolphins'?Array.from({length:WILDLIFE.dolphins.count},(_,i)=>({dx:(i-1)*3.2+random()-.5,du:(random()-.5)*.02,phase:random()*6.3}))
    :species==='jellyfish'?Array.from({length:WILDLIFE.jellyfish.count},()=>({dx:(random()-.5)*WILDLIFE.jellyfish.spread,du:between(WILDLIFE.jellyfish.u,random)-WILDLIFE.jellyfish.u[0],phase:random()*6.3}))
    :[{dx:0,du:0,phase:random()*6.3}];
-  const u=species==='jellyfish'?WILDLIFE.jellyfish.u[0]:species==='whale'?1:WILDLIFE[species].u;
+  const u=species==='jellyfish'?WILDLIFE.jellyfish.u[0]:species==='whale'||species==='orca'?1:WILDLIFE[species].u;
   out.push({id:++id,species,x,u,speed:'speed' in w?w.speed:0,age:0,warned:false,dwell:0,done:false,rewarded:false,hit:false,members,breach:-1});
  }
  return out;
@@ -110,8 +113,8 @@ export function stepEncounters(list:readonly Encounter[],r:WildlifeRider,dt:numb
     if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
     if(r.riding&&r.grounded&&Math.abs(ahead)<=w.reach.x&&r.u<=w.reach.uHigh){e.rewarded=e.done=true;emit('bonus',e);}
     break;}
-   case 'whale':{
-    const w=WILDLIFE.whale;
+   case 'whale':case 'orca':{
+    const w=WILDLIFE[e.species];
     if(!e.warned&&ahead<w.blowAt){e.warned=true;emit('warn',e);}
     if(e.breach<0&&ahead<w.breachAt)e.breach=0;else if(e.breach>=0)e.breach+=dt;
     if(e.breach>=w.peak&&!e.rewarded){e.rewarded=true;if(r.riding)emit('bonus',e);}

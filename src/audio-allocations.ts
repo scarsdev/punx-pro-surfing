@@ -73,6 +73,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:dolphins',name:'Dolphins ahead',category:'Ride & effects',note:'A pod surfing the face ahead breaches: ride alongside them for a bonus. Silent until you assign an SFX.'},
  {id:'sfx:turtle',name:'Turtle ahead',category:'Ride & effects',note:'A turtle at the surface low in front of the wave: come off the bottom by it for a bonus. Silent until you assign an SFX.'},
  {id:'sfx:whale',name:'Whale blow',category:'Ride & effects',note:'A whale blows out the back, then breaches as you come down the line. Silent until you assign an SFX.'},
+ {id:'sfx:orca',name:'Orcas out the back',category:'Ride & effects',note:'Orcas blow out the back, then one breaches as you come down the line (rarer than the whale). Silent until you assign an SFX.'},
  {id:'sfx:wildlife-bonus',name:'Wildlife bonus',category:'Ride & effects',note:'Rode with the dolphins, by the turtle, or through the whale\'s breach: points and flow. Silent until you assign an SFX.'},
  {id:'sfx:shark-warning',name:'Shark fin ahead',category:'Ride & effects',note:'A fin cuts up the face toward you, low: climb over it or air it. Silent until you assign an SFX.'},
  {id:'sfx:shark-bail',name:'Bailed for a shark',category:'Ride & effects',note:'Too close to the fin: you bail to get clear (a wipeout). Silent until you assign an SFX.'},

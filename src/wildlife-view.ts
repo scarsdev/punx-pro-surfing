@@ -12,11 +12,11 @@ import {WILDLIFE,type Encounter,type Species} from './wildlife';
  */
 export const WILDLIFE_LOOK={
  /** Body length (m) a loaded model is scaled to. */
- length:{dolphins:2.4,turtle:1.1,whale:13,shark:3.4,jellyfish:.36} as Readonly<Record<Species,number>>,
- /** How far under the face (m) each swims. */depth:{dolphins:.35,turtle:.04,shark:.55,jellyfish:0,whale:0} as Readonly<Record<Species,number>>,
+ length:{dolphins:2.4,turtle:1.1,whale:13,orca:7,shark:3.4,jellyfish:.36} as Readonly<Record<Species,number>>,
+ /** How far under the face (m) each swims. */depth:{dolphins:.35,turtle:.04,shark:.55,jellyfish:0,whale:0,orca:0} as Readonly<Record<Species,number>>,
  /** A breach as the warning goes: seconds and height (m) above the face. */dolphinBreach:{seconds:1.3,height:2.2,stagger:.35},
  /** Then they porpoise like real ones: each arcs out of the water every `every` s for `seconds`, this high (m). */porpoise:{every:3.4,seconds:.8,height:.9},
- /** The whale out the back: this far to seaward of the wave (m), and how high it rises (m). */whale:{seaward:32,rise:11},
+ /** A whale or orcas out the back: this far to seaward of the wave (m), and how high it rises (m). */breach:{whale:{seaward:32,rise:11},orca:{seaward:20,rise:6}},
 } as const;
 type Surface=(x:number,u:number)=>readonly [number,number,number];
 interface Model {object:T.Object3D;swim(time:number):void}
@@ -85,8 +85,8 @@ function turtle():Model{
  const flippers=new Parts().ellipsoid([.42,.035,.12],[-.05,0,.38],0x6e6843).ellipsoid([.42,.035,.12],[-.05,0,-.38],0x6e6843);
  return standIn(body,{parts:flippers,at:[.25,-.04,0],beat:(t,m)=>{m.rotation.x=Math.sin(t*1.6)*.35;}});
 }
-function whale():Model{
- const body=new Parts().body(12.4,2.7,3.0,0x2b3337,0x9ba5a8,t=>.32+.68*Math.sin(Math.min(1,t*1.04)*Math.PI*.82))
+function whale(top=0x2b3337,belly=0x9ba5a8):Model{
+ const body=new Parts().body(12.4,2.7,3.0,top,belly,t=>.32+.68*Math.sin(Math.min(1,t*1.04)*Math.PI*.82))
   .ellipsoid([1.4,.5,.9],[5.1,.55,0],0x323b40)
   .fin([-2.6,1.05,0,-1.9,1.55,0,-1.4,1.05,0],0x262d31)
   .fin([3.2,-.55,1.1,.4,-.9,4.9,.0,-.75,4.7,2.5,-.6,1.3],0xdfe6e5).fin([3.2,-.55,-1.1,.4,-.9,-4.9,0,-.75,-4.7,2.5,-.6,-1.3],0xdfe6e5);
@@ -104,7 +104,9 @@ function bluebottle():Model{
  const tentacles=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x5d8cff,transparent:true,opacity:.75}));object.add(tentacles);
  return {object,swim(t){float.rotation.x=Math.sin(t*1.7)*.12;tentacles.rotation.z=Math.sin(t*.9)*.18;}};
 }
-const STAND_INS:Record<Species,()=>Model>={dolphins:dolphin,shark,turtle,whale,jellyfish:bluebottle};
+/** An orca stand-in: the whale's shape, black and white, scaled to its length. */
+function orca():Model{const m=whale(0x111417,0xe8eef0);m.object.scale.setScalar(7/13);return m;}
+const STAND_INS:Record<Species,()=>Model>={dolphins:dolphin,shark,turtle,whale:()=>whale(),orca,jellyfish:bluebottle};
 
 // ── Loaded models: baked to +x forward, metres, centred; swimming as a bend along the body. ──
 interface ModelEntry {file:string;length?:number;forward?:'+x'|'-x'|'+z'|'-z';bend?:'vertical'|'lateral'}
@@ -167,24 +169,31 @@ function orient(object:T.Object3D,forwardSign:number,normal:T.Vector3){
 }
 /** One encounter on screen. The view keeps its own clock of when it saw the warning and the end (the encounter's state
  * belongs to wildlife.ts and is only read here). */
-interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Mesh;shadow?:T.Mesh;warnedAt:number;doneAt:number}
+interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Group;shadow?:T.Mesh;warnedAt:number;doneAt:number}
+/** A whale's (or orca's) blow: soft puffs of mist rising and spreading, one every `every` s, to `height` m. */
+const BLOW={puffs:8,every:2.6,seconds:1.8,height:6,width:3.2,opacity:.6} as const;
+function mistTexture(){
+ const size=64,canvas=document.createElement('canvas');canvas.width=canvas.height=size;const g=canvas.getContext('2d')!,c=size/2;
+ const r=g.createRadialGradient(c,c,0,c,c,c);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.55,'rgba(245,250,250,.45)');r.addColorStop(1,'rgba(245,250,250,0)');
+ g.fillStyle=r;g.fillRect(0,0,size,size);const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;return t;
+}
 /** After it is done with: dolphins swim on and turtles dive for this long (s); a stung float blinks this long. */
 const LINGER={dolphins:3,turtle:1.6,shark:2,jellyfish:.6} as const;
 export function createWildlifeView(parent:T.Object3D){
  const group=new T.Group();group.name='Wildlife on the wave';parent.add(group);
  const ringGeo=new T.TorusGeometry(1,.03,4,36),ringMat=new T.MeshBasicMaterial({color:0xe2fff8,transparent:true,opacity:.7,depthWrite:false});
- const blowGeo=new T.ConeGeometry(.9,6,12,1,true),blowMat=new T.MeshBasicMaterial({color:0xf2f7f6,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
+ const mist=mistTexture();
  const shadowGeo=new T.CircleGeometry(1,24),shadowMat=new T.MeshBasicMaterial({color:0x0b1c22,transparent:true,opacity:.32,depthWrite:false});
  let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0;
  const p=new T.Vector3(),n=new T.Vector3();
- function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.blow,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}}actors=[];}
+ function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}if(actor.blow){group.remove(actor.blow);actor.blow.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
  function build(list:readonly Encounter[]){
   clear();
   actors=list.map(encounter=>{
    const members=encounter.members.map(()=>{const model=modelFor(encounter.species);group.add(model.object);return {model,object:model.object};});
    const actor:Actor={encounter,members,warnedAt:-1,doneAt:-1};
-   if(encounter.species==='whale'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
-   if(encounter.species==='whale'){actor.blow=new T.Mesh(blowGeo,blowMat.clone());actor.blow.visible=false;group.add(actor.blow);}
+   if(encounter.species==='whale'||encounter.species==='orca'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
+   if(encounter.species==='whale'||encounter.species==='orca'){actor.blow=new T.Group();for(let k=0;k<BLOW.puffs;k++)actor.blow.add(new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0})));actor.blow.visible=false;group.add(actor.blow);}
    if(encounter.species==='shark'){actor.shadow=new T.Mesh(shadowGeo,shadowMat.clone());actor.shadow.scale.set(2,1,.7);group.add(actor.shadow);}
    return actor;
   });
@@ -203,22 +212,26 @@ export function createWildlifeView(parent:T.Object3D){
     const e=actor.encounter;
     if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
     if(e.done&&actor.doneAt<0)actor.doneAt=time;
-    const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'?0:LINGER[e.species];
+    const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'||e.species==='orca'?0:LINGER[e.species];
     actor.members.forEach((m,i)=>{
      const member=e.members[i];m.model.swim(time+member.phase);
      const x=e.x+member.dx,u=e.u+member.du;
      m.object.visible=actor.doneAt<0||since<linger;
      switch(e.species){
-      case 'whale':{
+      case 'whale':case 'orca':{
        // Out the back, seaward of the wave; under until it breaches: up out of the water nose high, and back down.
-       const front=surface(x,.2),back=surface(x,.98);p.set(back[0],back[1],back[2]);
-       n.set(0,0,back[2]-front[2]).normalize();p.addScaledVector(n,WILDLIFE_LOOK.whale.seaward);
-       const s=e.breach<0?-1:e.breach/WILDLIFE.whale.seconds,arc=s<0?0:Math.sin(Math.min(1,s)*Math.PI);
+       const look=WILDLIFE_LOOK.breach[e.species],front=surface(x,.2),back=surface(x,.98);p.set(back[0],back[1],back[2]);
+       n.set(0,0,back[2]-front[2]).normalize();p.addScaledVector(n,look.seaward);
+       const s=e.breach<0?-1:e.breach/WILDLIFE[e.species].seconds,arc=s<0?0:Math.sin(Math.min(1,s)*Math.PI);
        m.object.visible=s>=0&&s<=1;
-       m.object.position.set(p.x,p.y-6+arc*(WILDLIFE_LOOK.whale.rise+6),p.z);
+       m.object.position.set(p.x,p.y-look.rise*.55+arc*look.rise*1.55,p.z);
        m.object.rotation.set(Math.sin(Math.max(0,s)*Math.PI)*.6,0,Math.PI/2*(1-Math.max(0,s)*1.4)*.8);
-       if(actor.blow){const show=e.warned&&e.breach<0;actor.blow.visible=show;if(show){const k=(time*.9)%1;actor.blow.position.set(p.x,p.y+3*k+1,p.z);actor.blow.scale.setScalar(.4+k);(actor.blow.material as T.MeshBasicMaterial).opacity=.55*(1-k);}}
-       ring(actor.ring,s<0?-1:s<.25?s/.25:s>.75?(s-.75)/.25:-1,[p.x,p.y,p.z],3,6);
+       if(actor.blow){
+        const show=e.warned&&e.breach<0,k=((time-Math.max(0,actor.warnedAt))%BLOW.every)/BLOW.seconds,small=e.species==='orca'?.6:1;actor.blow.visible=show&&k<=1;
+        if(actor.blow.visible){actor.blow.position.set(p.x,p.y,p.z);actor.blow.children.forEach((puff,j)=>{const at=Math.min(1,k*1.4-j/BLOW.puffs*.4),sprite=puff as T.Sprite;
+         sprite.visible=at>0;if(!sprite.visible)return;sprite.position.set(0,(.4+at*BLOW.height*(.45+.55*j/BLOW.puffs))*small,0);sprite.scale.setScalar((.6+at*BLOW.width)*small);sprite.material.opacity=BLOW.opacity*Math.sin(Math.min(1,at)*Math.PI)*(1-k*.5);});}
+       }
+       ring(actor.ring,s<0?-1:s<.25?s/.25:s>.75?(s-.75)/.25:-1,[p.x,p.y,p.z],look.rise*.27,look.rise*.55);
        return;}
       case 'dolphins':{
        // In the face; each breaches once as the warning goes, staggered.
@@ -246,7 +259,7 @@ export function createWildlifeView(parent:T.Object3D){
    }
   },
   clear,
-  dispose(){clear();ringGeo.dispose();blowGeo.dispose();shadowGeo.dispose();ringMat.dispose();blowMat.dispose();shadowMat.dispose();group.removeFromParent();},
+  dispose(){clear();ringGeo.dispose();shadowGeo.dispose();ringMat.dispose();shadowMat.dispose();mist.dispose();group.removeFromParent();},
  };
 }
 export type WildlifeView=ReturnType<typeof createWildlifeView>;

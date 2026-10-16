@@ -1,1 +1,7 @@
-{}
+{
+ "dolphins":{"file":"dolphin.glb","forward":"-x"},
+ "shark":{"file":"shark.glb","forward":"+x"},
+ "whale":{"file":"whale.glb","forward":"-x"},
+ "turtle":{"file":"turtle.glb","forward":"+x"},
+ "orca":{"file":"orca.glb","forward":"-x"}
+}

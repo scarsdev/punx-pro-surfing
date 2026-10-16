@@ -2603,6 +2603,7 @@ const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,Wildl
  dolphins:{warn:['DOLPHINS!','RIDE ALONGSIDE THEM','sfx:dolphins'],bonus:'RODE WITH THE DOLPHINS'},
  turtle:{warn:['TURTLE','COME OFF THE BOTTOM BY IT','sfx:turtle'],bonus:'SAID HI TO THE TURTLE'},
  whale:{warn:['WHALE OUT THE BACK','STAY ON YOUR WAVE','sfx:whale'],bonus:'WHALE BREACH'},
+ orca:{warn:['ORCAS OUT THE BACK','STAY ON YOUR WAVE','sfx:orca'],bonus:'ORCA BREACH'},
  shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
  jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
 };
@@ -2620,7 +2621,7 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
   const call=WILDLIFE_CALLS[e.species];
   if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],e.species==='shark'||e.species==='jellyfish'?'hazard':'friend');actionAudio.wildlifeCue(call.warn[2]);}
   else if(type==='bonus'){
-   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
+   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
    rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:wildlife-bonus');
   }else if(call.hit){
