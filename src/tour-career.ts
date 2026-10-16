@@ -8,13 +8,15 @@ export const EVENT_POINTS={1:1000,2:400,3:250,4:200,5:150,6:120,7:90,8:60} as co
 /** Difficulty used for CPU-only bracket matches in the learner circuit. */
 export const CHALLENGER_CPU_DIFFICULTY=CHALLENGER_SCORE_SCALE;
 export type Placing=keyof typeof EVENT_POINTS;
-/** The CT ('tour'), its relegation series, and the career ladder's gate contests (career-ladder.ts): the GROM COMP and
- * the Qualifying Series. */
-export const CAREER_CIRCUITS=['tour','challenger','grom','qs'] as const;
+/** The CT ('tour'), its relegation series, and the career ladder's circuits (career-ladder.ts): the GROM COMP, the
+ * Qualifying Series and the ladder's own CT season ('ct', the tour's rules on a save of its own). */
+export const CAREER_CIRCUITS=['tour','challenger','grom','qs','ct'] as const;
+/** The circuits run on the tour's rules: its field and three lives. */
+const livesCircuit=(c:CareerCircuit)=>c==='tour'||c==='ct';
 export type CareerCircuit=typeof CAREER_CIRCUITS[number];
 export const isCareerCircuit=(c:unknown):c is CareerCircuit=>typeof c==='string'&&(CAREER_CIRCUITS as readonly string[]).includes(c);
 /** The CT meets the tour's field and the QS a field between that and the learners every other circuit meets. */
-export const circuitDifficulty=(c:CareerCircuit|undefined)=>c===undefined||c==='tour'?'tour' as const:c==='qs'?'qs' as const:'challenger' as const;
+export const circuitDifficulty=(c:CareerCircuit|undefined)=>c===undefined||livesCircuit(c)?'tour' as const:c==='qs'?'qs' as const:'challenger' as const;
 export interface DrawMatch {id:string;round:0|1|2;slot:number;surfers:SurferId[];winner?:SurferId;heat?:HeatState;attempt:number}
 export interface TourEvent {id:string;breakId:BreakId;seed:number;matches:DrawMatch[];complete:boolean;circuit?:CareerCircuit}
 /** `circuit` was added without changing the v1 save format. Old Tour saves
@@ -68,7 +70,7 @@ function makeMatches(player:SurferId):DrawMatch[]{
 }
 export function startTourEvent(career:Career,breakId:BreakId,seed:number):TourEvent|null{
  const circuit=career.circuit??'tour';
- if(!isCareerCircuit(circuit)||circuit==='tour'&&tourStatus(career).losses>=3||!hasBreakFinale(breakId)||!Number.isInteger(seed)||career.events.length>=BREAK_IDS.length||career.events.some(e=>!e.complete||e.breakId===breakId))return null;
+ if(!isCareerCircuit(circuit)||livesCircuit(circuit)&&tourStatus(career).losses>=3||!hasBreakFinale(breakId)||!Number.isInteger(seed)||career.events.length>=BREAK_IDS.length||career.events.some(e=>!e.complete||e.breakId===breakId))return null;
  const event:TourEvent={id:`${career.year}-${breakId}-${seed}`,breakId,seed,matches:makeMatches(career.surferId),complete:false,circuit};career.events.push(event);return event;
 }
 export const matchSeed=(event:TourEvent,match:DrawMatch)=>(event.seed+event.matches.indexOf(match)*7919+match.attempt*104729)>>>0;
@@ -179,8 +181,8 @@ export interface TourStatus {lives:number;losses:number;division:CareerCircuit;c
  * consume a life. A Challenger save is isolated and has no Tour lives. */
 export function tourStatus(career:Career):TourStatus{
  const completed=career.events.filter(event=>event.complete),losses=completed.reduce((count,event)=>count+(eventPlacings(event)[career.surferId]===1?0:1),0);
- const circuit=career.circuit??'tour',relegated=circuit==='tour'&&losses>=3;
- return {lives:circuit==='tour'?Math.max(0,3-losses):0,losses,division:relegated?'challenger':circuit,complete:completed.length>=BREAK_IDS.length||relegated};
+ const circuit=career.circuit??'tour',relegated=livesCircuit(circuit)&&losses>=3;
+ return {lives:livesCircuit(circuit)?Math.max(0,3-losses):0,losses,division:relegated?'challenger':circuit,complete:completed.length>=BREAK_IDS.length||relegated};
 }
 export function seasonStandings(career:Career){
  const rows=SURFER_IDS.map(id=>({id,name:surferProfile(id).name,points:0,wins:0,events:0,rank:0,results:{} as Partial<Record<BreakId,{place:Placing;points:number}>>}));

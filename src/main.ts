@@ -56,7 +56,7 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {createPlayerSelect} from './player-select';
@@ -257,13 +257,17 @@ const isWavePool=isFreeSurf&&routeQuery.get('venue')==='wave-pool';
 // The World Tour career (career-ladder.ts): a Free Surf session at a venue on the ladder carries that venue's Goal Tape
 // (?tape=, the same venue as the stage's break or pool); the tier's air assists are forced on as the GROM and RIPPER
 // tiers' forgiving window.
-// A QS heat (the tour's draw on the 'qs' circuit) carries its venue's tape too: its waves and its result count.
+// A QS or CT heat (the tour's draw on the ladder's 'qs' and 'ct' circuits) carries its venue's tape for that tier: its
+// waves, its result and its event's place count.
+const ladderHeatTier=isTourMode&&(routeQuery.get('circuit')==='qs'||routeQuery.get('circuit')==='ct')?routeQuery.get('circuit') as 'qs'|'ct':undefined;
 const ladderVenue:LadderVenue|undefined=(()=>{
- if(isTourMode&&routeQuery.get('circuit')==='qs'){const b=routeQuery.get('break');return b&&venueTier(b as LadderVenue)==='qs'?b as LadderVenue:undefined;}
+ if(ladderHeatTier){const b=routeQuery.get('break');return b&&tapeFor(b as LadderVenue,ladderHeatTier).length?b as LadderVenue:undefined;}
  const v=routeQuery.get('tape');return isFreeSurf&&v&&(v==='wave-pool'?isWavePool:v===routeQuery.get('break'))&&venueTier(v as LadderVenue)?v as LadderVenue:undefined;})();
-const ladderAssists=ladderVenue?TIERS[venueTier(ladderVenue)!].assists:isTourMode&&routeQuery.get('circuit')==='grom'?TIERS.grom.assists:undefined;
+/** The tier this session's tape is: the heat's circuit, or a free session's venue's own tier. */
+const ladderTier=ladderVenue?ladderHeatTier??venueTier(ladderVenue):undefined;
+const ladderAssists=ladderTier?TIERS[ladderTier].assists:isTourMode&&routeQuery.get('circuit')==='grom'?TIERS.grom.assists:undefined;
 // From the QS on, a heavy wipeout is a hold-down you breathe through (surf-wipeout.ts), as the career teaches it there.
-const ladderBreathing=!!ladderVenue&&(venueTier(ladderVenue)==='qs'||venueTier(ladderVenue)==='ct');
+const ladderBreathing=ladderTier==='qs'||ladderTier==='ct';
 const routeCircuit:CareerCircuit=(()=>{const c=routeQuery.get('circuit');return isCareerCircuit(c)?c:'tour';})();
 const v4Requested=minimalGameMode||routeQuery.get('graphics')==='4'||routeQuery.get('surfer')==='authored';
 document.querySelector('#app')!.innerHTML=`<div id="viewport"></div><header><small>SURF RESEARCH / 001</small><h1>STAB World Tour</h1><p>Wave laboratory · shape before spectacle</p></header><aside><div class="badge">PROCEDURAL PROTOTYPE</div><h2>A peeling right</h2><p class="muted">Tune the face and throwing lip. The orange figure is a 1.8 m scale reference, not a simulated surfer.</p><div id="sliders"></div><label>Surface<select id="surface"><option value="water">Water</option><option value="clay">Plain shading</option><option value="wire">Wireframe</option></select></label><label>Camera<select id="camera"><option value="overview">Overview</option><option value="beach">Beach</option><option value="section">Along the barrel</option><option value="above">Above</option></select></label><label>Playback<select id="rate"><option value="1">Normal</option><option value="0.25">Quarter speed</option></select></label><div class="buttons"><button id="pause">Pause</button><button id="reset">Reset</button></div><details><summary>What this model does</summary><p>Art-directed cross-sections form the face, lip and back of the wave. A breaking region travels along the crest and collapses behind it. This is not fluid simulation. Spray and foam are illustrative. Sky and reflections are procedural, not photographic.</p></details></aside><footer><div>Drag to orbit · scroll to zoom</div><div id="status" role="status"></div><div>Space: pause · R: reset</div></footer>`;
@@ -273,7 +277,7 @@ const initialBreak=careerSession?careerSession.location:breakQuery.get('break');
 const baseSettings=v4Requested||isBreakId(initialBreak)?ridingDefaults:defaults;
 const readShapeControl=(key:string)=>{const raw=routeQuery.get(key),value=Number(raw);return raw!==null&&raw.trim()!==''&&Number.isFinite(value)?Math.max(0,Math.min(1,value)):undefined;};
 // (A gate contest's heats on the career ladder run at its tier's swell too: the GROM COMP's small waves.)
-const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection||isTourMode&&(routeCircuit==='grom'||routeCircuit==='qs')?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance')};
+const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection||isTourMode&&(routeCircuit==='grom'||routeCircuit==='qs'||routeCircuit==='ct')?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance')};
 const settings:WaveSettings={...initialSettings};
 // A break's own wave travel speed (break-pacing.ts BreakPacing.travel: Beran's 5 m sets come in faster), set as its
 // wave loads; leaving it for a break without one goes back to the riding default.
@@ -292,7 +296,7 @@ const boardsOpen=unlockedBoards((()=>{try{return localStorage;}catch{return unde
 {const board=isFreeSurf?freeSurfBoardFromQuery(routeQuery):undefined;if(board&&boardsOpen.has(board)&&!careerRequested){sessionSetup={...sessionSetup,board};saveSessionSetup(sessionSetup);}
  if(!careerRequested&&!boardsOpen.has(sessionSetup.board))sessionSetup={...sessionSetup,board:'shortboard'};}
 // A board lent for a career venue (the QS's big-wave days on a gun) is ridden whatever has been earned, and not kept.
-{const loan=ladderVenue&&TIERS[venueTier(ladderVenue)!].loans?.[ladderVenue];if(loan)sessionSetup={...sessionSetup,board:loan};}
+{const loan=ladderVenue&&ladderTier&&TIERS[ladderTier].loans?.[ladderVenue];if(loan)sessionSetup={...sessionSetup,board:loan};}
 if(careerSession){sessionSetup=careerSession.setup;Object.assign(settings,{height:careerSession.height});}
 let crowdWarning='',stylePunch=0;
 let studioWorld:{settings:WaveSettings;handedness:number;outfit:SurferOutfit;kit:string;weather:WeatherSelection;sky?:[number,number,number,number];sun?:number;flex?:import('./surf-quiver').BoardFlexInput;lipHit?:import('./surf-aerial').AerialState['lipCrossing']}|undefined;
@@ -355,7 +359,7 @@ const tourStorage=careerRequested?goalTapeTourStorage(careerStorage):careerStora
 let ladder=ladderVenue?readLadder(careerStorage,careerSurfer):undefined;
 const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssignedCues();
 const ladderVenueName=ladderVenue==='wave-pool'?'WAVE POOL':ladderVenue?BREAK_NAMES[ladderVenue].split(' · ')[0].toUpperCase():'';
-function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue),ladder.goals);}
+function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue,ladderTier),ladder.goals);}
 paintTape();
 // The RIPPER FINAL (career-ladder.ts, a 'showdown' gate, ?showdown=ripper): its waves at the venue, scored as a heat
 // (best two), to beat the best local's total. A wave counts once it's being ridden (a skipped one is spent); the total
@@ -381,7 +385,7 @@ const boardTotal=()=>bestTwo(careerBoard?.entrants[0].waves.map(w=>w.score)??[])
 function paintBoard(){
  if(!careerBoard)return;
  if(showdown){careerBoardView.clock=`${Math.min(showdown.waves,showdown.limit)}/${showdown.limit}`;const left=Math.max(0,showdown.limit-showdown.waves);careerBoardView.status=showdown.over?'':left?`${left} wave${left>1?'s':''} left`:'Last wave';}
- else if(ladder&&ladderVenue){const tape=tapeFor(ladderVenue);careerBoardView.clock=`${tape.filter(g=>ladder!.goals[g.id]?.done).length}/${tape.length}`;careerBoardView.status='';}
+ else if(ladder&&ladderVenue){const tape=tapeFor(ladderVenue,ladderTier);careerBoardView.clock=`${tape.filter(g=>ladder!.goals[g.id]?.done).length}/${tape.length}`;careerBoardView.status='';}
 }
 paintBoard();
 function endShowdown(won:boolean){
@@ -407,7 +411,10 @@ function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:b
  else if(competitionActive){summary.inHeat=true;summary.heatTotal=heatStandings(heat).standings.find(e=>e.id==='player')?.total;}
  // A heavy hold-down breathed through, then this wave: the QS's hold-down goal reads the pair.
  summary.afterHoldDown=heldDownLast;heldDownLast=!!summary.wipeout&&summary.wipeout.severity>.55&&summary.wipeout.breath>=.5;
- tapeResult(recordLadderRide(ladder,ladderVenue,summary));
+ // (A heat's round, for a final's goals; Waimea's Eddie on a day it goes.)
+ if(competitionActive&&requestedTourDraw)summary.round=requestedTourDraw.match.round;
+ summary.eddie=ladderVenue==='waimea'&&routeQuery.get('eddie')==='1'&&eddieDay();
+ tapeResult(recordLadderRide(ladder,ladderVenue,summary,ladderTier));
 }
 let heldDownLast=false,heatBehindLate='';
 /** A QS heat's result on its venue's tape, once it ends: won, scoring waves, the margin, and a comeback (behind with a
@@ -416,13 +423,19 @@ function recordTapeHeat(){
  if(!ladder||!ladderVenue||!heat.finished)return;
  const st=heatStandings(heat).standings,me=st.find(e=>e.id==='player');if(!me)return;
  const rival=Math.max(0,...st.filter(e=>e.id!=='player').map(e=>e.total)),won=me.total>rival;
- tapeResult(recordLadderHeat(ladder,ladderVenue,{id:`${heat.breakId}:${heat.seed}`,won,scoringWaves:me.waves.filter(w=>w.score>0).length,total:me.total,margin:Math.round((me.total-rival)*100)/100,comeback:won&&heatBehindLate===String(heat.seed)}));
+ tapeResult(recordLadderHeat(ladder,ladderVenue,{id:`${heat.breakId}:${heat.seed}`,won,scoringWaves:me.waves.filter(w=>w.score>0).length,total:me.total,margin:Math.round((me.total-rival)*100)/100,comeback:won&&heatBehindLate===String(heat.seed)},ladderTier));
+}
+/** A CT event complete: the player's place there, for its podium and win. */
+function recordTapeEvent(){
+ if(!ladder||!ladderVenue||!careerEventId)return;
+ const event=readCareer(tourStorage,careerSurfer,routeCircuit).career.events.find(e=>e.id===careerEventId),place=event?.complete?eventPlacings(event)[careerSurfer]:undefined;
+ if(event&&place)tapeResult(recordLadderEvent(ladder,ladderVenue,{id:event.id,place},ladderTier));
 }
 /** Goals moved on the tape: saved, the tape and board repainted, and any made called out. */
 function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('./career-ladder').TapeGoal[]}){
  if(!ladderVenue||result.ladder===ladder)return;
  ladder=result.ladder;writeLadder(careerStorage,ladder);paintTape();paintBoard();
- if(result.completed.length){const tape=tapeFor(ladderVenue);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
+ if(result.completed.length){const tape=tapeFor(ladderVenue,ladderTier);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
 }
 const careerHubUrl=()=>`/?screen=tour&surferId=${careerSurfer}&circuit=${routeCircuit}`;
 function currentDraw(){const {career,status}=readCareer(tourStorage,careerSurfer,routeCircuit);const event=career.events.find(e=>e.id===careerEventId),match=event&&nextPlayerMatch(event,careerSurfer);return status==='ready'&&event&&match&&match.id===careerMatchId?{event,match}:undefined;}
@@ -450,7 +463,7 @@ if(careerBoard)heatHud.setEvent({labels:showdown?['RIPPER','FINAL']:['GOAL','TAP
 // The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
 if(minimalGameMode)mountPlayCornerLogo();
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
- if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(careerSession&&careerEventId){const saved=readCareer(tourStorage,careerSurfer,routeCircuit).career,event=saved.events.find(e=>e.id===careerEventId);if(event?.complete){const place=eventPlacings(event)[careerSurfer];const earned=recordSurfEvidence(cultureCareer,{id:`event:${event.id}`,kind:'event',breakId:event.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:true,stage:careerRunStage,waveScore:0,tubeTime:0,rotation:0,flow:0,priorityClean:true,eventPlace:place});if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}}}const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
+ if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(result==='event-complete')recordTapeEvent();if(careerSession&&careerEventId){const saved=readCareer(tourStorage,careerSurfer,routeCircuit).career,event=saved.events.find(e=>e.id===careerEventId);if(event?.complete){const place=eventPlacings(event)[careerSurfer];const earned=recordSurfEvidence(cultureCareer,{id:`event:${event.id}`,kind:'event',breakId:event.breakId,difficulty:flowmeter.difficulty,eligible:!tubePractice,careerSession:true,stage:careerRunStage,waveScore:0,tubeTime:0,rotation:0,flow:0,priorityClean:true,eventPlace:place});if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}}}const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
 }
 let finishLighting:LightingPreset|undefined;
 let finishPostShot=false;

@@ -27,7 +27,10 @@ export interface TapeGoal {
  mode:'wave'|'collect';
  /** What a wave did toward it (ride-log.ts). */read?:(r:RideSummary)=>number|string;
  /** What a whole heat did toward it, read as the heat ends (a QS heat's result). */readHeat?:(h:HeatOutcome)=>number;
+ /** Where the event finished, read as it completes (a CT stop's podium). */readEvent?:(e:EventOutcome)=>number;
 }
+/** An event on the draw, complete: the player's place (1-8). */
+export interface EventOutcome {id:string;place:number}
 /** A heat at a venue, as it ended (main.ts): won, how many waves scored, the total and the margin to the next surfer
  * (negative when behind), and a comeback (behind with a minute or less to go, and won). */
 export interface HeatOutcome {id:string;won:boolean;scoringWaves:number;total:number;margin:number;comeback:boolean}
@@ -182,7 +185,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'waimea-mega',label:'Mega barrel: stay deep and come out',target:1,mode:'wave',read:r=>zone(r,'stretch','Mega barrel').some(z=>z.tubed&&z.made)?1:0},
   {id:'waimea-shorey',label:'The shorebreak: out before it closes',target:1,mode:'wave',read:r=>r.end==='shorey'?1:0},
   {id:'waimea-holddown',label:'Hold-down: wipe out heavy and breathe through it',button:'✕ in time with the pulse',target:1,mode:'wave',read:r=>r.wipeout&&r.wipeout.severity>.55&&r.wipeout.breath>=.6?1:0},
-  {id:'waimea-moves',label:'Three moves on a Waimea set wave',target:3,unit:'moves',mode:'wave',read:r=>r.end==='wipeout'?0:r.moves.length},
+  {id:'waimea-eddie',label:'The Eddie: a 6 at the Bay on a day it goes',target:6,unit:'/ 10',mode:'wave',read:r=>r.eddie&&r.end!=='wipeout'?r.score:0},
   {id:'waimea-both',label:'The mega barrel and the shorebreak on one wave',hidden:true,target:1,mode:'wave',read:r=>r.end==='shorey'&&zone(r,'stretch','Mega barrel').some(z=>z.tubed)?1:0},
  ],
  // The QS's big-wave day: the Beran slab on a gun lent for the day.
@@ -196,6 +199,35 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
  ],
 };
 
+/** A CT stop's tape (the THPS 100%: nothing new to learn, records to chase): a podium and the win (from the event),
+ * the stop's legendary record, an excellent wave and a big heat total, and a perfect 10 hidden. */
+function ctTape(v:LadderVenue,stop:string,record:Omit<TapeGoal,'mode'>&{mode?:TapeGoal['mode']},big:TapeGoal={id:`ct-${v}-fifteen`,label:`A 15 heat total at ${stop}`,target:15,unit:'/ 20',mode:'wave',readHeat:h=>h.total}):TapeGoal[]{
+ return [
+  {id:`ct-${v}-podium`,label:`Podium at ${stop}: top three in the event`,target:1,mode:'wave',readEvent:e=>e.place<=3?1:0},
+  {id:`ct-${v}-win`,label:`Win ${stop}`,key:v==='pipeline',target:1,mode:'wave',readEvent:e=>e.place===1?1:0},
+  {mode:'wave',...record},
+  {id:`ct-${v}-eight`,label:`An excellent wave: an 8 in a heat at ${stop}`,target:8,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
+  big,
+  {id:`ct-${v}-ten`,label:`A perfect 10 at ${stop}`,hidden:true,target:10,unit:'/ 10',mode:'wave',read:r=>r.inHeat?r.score:0},
+ ];
+}
+const unbroken=(r:RideSummary,moves=8)=>r.end!=='wipeout'&&r.moves.length>=moves&&r.moveChain===r.moves.length;
+/** Tapes a tier has of its own at venues an earlier tier also has (the CT's stops at Snapper, J-Bay and G-Land). */
+export const TIER_TAPES:Partial<Record<LadderTier,Partial<Record<LadderVenue,readonly TapeGoal[]>>>>={
+ ct:{
+  snapper:ctTape('snapper','Snapper',{id:'ct-snapper-superbank',label:'The Superbank in one combo: rock to the end of the point, eight moves, never broken',target:1,read:r=>r.end==='made'&&unbroken(r)?1:0}),
+  jbay:ctTape('jbay','J-Bay',{id:'ct-jbay-run',label:'Supertubes through the Impossibles in one combo: eight moves, never broken',target:1,read:r=>zone(r,'stretch','Impossibles').some(z=>z.made)&&unbroken(r)?1:0}),
+  'g-land':ctTape('g-land','G-Land',{id:'ct-gland-six',label:'A 6-second tube at G-Land',target:6,unit:'s',read:r=>Math.max(0,...r.tubes.map(t=>t.time))}),
+  teahupoo:ctTape('teahupoo','Teahupoʻo',{id:'ct-teahupoo-five',label:'Teahupoʻo: five seconds in the slab and out',target:5,unit:'s',read:r=>Math.max(0,...r.tubes.map(t=>t.time))}),
+  cloudbreak:ctTape('cloudbreak','Cloudbreak',{id:'ct-cloudbreak-deep',label:'The deepest exit: out clean from 85% deep',target:85,unit:'% deep',read:r=>Math.round(Math.max(0,...r.tubes.map(t=>t.depth))*100)}),
+  pipeline:ctTape('pipeline','Pipeline',{id:'ct-pipe-both',label:'Pipe and Backdoor: ride both ways off the fork',target:2,unit:'ways',mode:'collect',read:r=>r.fork??''},
+   {id:'ct-pipeline-flip',label:'A flip in a final, landed and ridden out',target:1,mode:'wave',read:r=>r.round===2&&has(r,'special-air').length?1:0}),
+ },
+};
+
+/** The Eddie's holding period (the CT's Waimea): it goes on about one day in six, the same day for everyone (UTC). */
+export function eddieDay(now=Date.now()){const day=Math.floor(now/86400000);return ((Math.imul(day,2654435761)>>>0)%6)===0;}
+
 export const TIERS:Record<LadderTier,TierInfo>={
  grom:{name:'GROM',title:'Local grom',teaches:'Pump for speed · rail to rail · read the sections',venues:['wave-pool','duranbah','lowers'],height:2,goalsToGate:10,
   gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah',kind:'contest'},reward:'fish',assists:{autoCatch:true,carry:true}},
@@ -205,7 +237,8 @@ export const TIERS:Record<LadderTier,TierInfo>={
   gate:{label:'QS SERIES',venue:'sunset',detail:'Finish the series ranked first',kind:'series',events:['sunset','g-land','nias','hts']},reward:'gun',assists:{autoCatch:false,carry:false},
   venueHeights:{beran:5},loans:{beran:'gun'}},
  ct:{name:'CT',title:'Championship Tour',teaches:'Nothing new: mastery, records and the world title',venues:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline','waimea'],height:4,goalsToGate:0,
-  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Win the Championship Tour',kind:'contest'},reward:'longboard',assists:{autoCatch:false,carry:false}},
+  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Finish the season ranked first',kind:'series',events:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline']},reward:'longboard',assists:{autoCatch:false,carry:false},
+  venueHeights:{teahupoo:5,pipeline:5,waimea:6}},
 };
 
 export interface GoalState {value:number;tokens?:string[];done:boolean}
@@ -218,8 +251,10 @@ export function currentTier(l:Ladder):LadderTier{return LADDER_TIERS.find(t=>!l.
 export const tierOpen=(l:Ladder,t:LadderTier)=>LADDER_TIERS.indexOf(t)<=LADDER_TIERS.indexOf(currentTier(l));
 /** The lowest tier a venue belongs to (a CT stop surfed earlier keeps its first tape). */
 export function venueTier(v:LadderVenue):LadderTier|undefined{return LADDER_TIERS.find(t=>TIERS[t].venues.includes(v));}
-export function tapeFor(v:LadderVenue):readonly TapeGoal[]{return GOAL_TAPES[v]??[];}
-export const tierGoals=(t:LadderTier)=>TIERS[t].venues.flatMap(v=>tapeFor(v));
+/** A venue's tape for a tier: the tier's own where it has one (the CT's stops), else the venue's own tape in the tier it
+ * belongs to; free sessions read the venue's first tier. */
+export function tapeFor(v:LadderVenue,tier:LadderTier|undefined=venueTier(v)):readonly TapeGoal[]{return (tier&&TIER_TAPES[tier]?.[v])??(tier&&venueTier(v)===tier?GOAL_TAPES[v]:undefined)??[];}
+export const tierGoals=(t:LadderTier)=>TIERS[t].venues.flatMap(v=>tapeFor(v,t));
 export function tierProgress(l:Ladder,t:LadderTier){
  const goals=tierGoals(t),done=goals.filter(g=>l.goals[g.id]?.done),keys=goals.filter(g=>g.key);
  const keysDone=keys.filter(g=>l.goals[g.id]?.done).length;
@@ -231,14 +266,15 @@ export function tierProgress(l:Ladder,t:LadderTier){
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 /** A finished wave at a venue: every goal on its tape it moved on, and the ones it completed. Waves at a venue whose
  * tier isn't open yet, or seen before (the same ride delivered twice), change nothing. */
-export function recordLadderRide(l:Ladder,venue:LadderVenue,r:RideSummary){return recordOnTape(l,venue,r.id,g=>g.read?.(r));}
-/** A heat at a QS venue has ended: the goals its result moved (the same ride-or-heat id counts once). */
-export function recordLadderHeat(l:Ladder,venue:LadderVenue,h:HeatOutcome){return recordOnTape(l,venue,`heat:${h.id}`,g=>g.readHeat?.(h));}
-function recordOnTape(l:Ladder,venue:LadderVenue,id:string,pick:(g:TapeGoal)=>number|string|undefined):{ladder:Ladder;completed:TapeGoal[]}{
- const tier=venueTier(venue);
+export function recordLadderRide(l:Ladder,venue:LadderVenue,r:RideSummary,tier=venueTier(venue)){return recordOnTape(l,venue,tier,r.id,g=>g.read?.(r));}
+/** A heat at a QS or CT venue has ended: the goals its result moved (the same ride-or-heat id counts once). */
+export function recordLadderHeat(l:Ladder,venue:LadderVenue,h:HeatOutcome,tier=venueTier(venue)){return recordOnTape(l,venue,tier,`heat:${h.id}`,g=>g.readHeat?.(h));}
+/** An event at a CT stop is complete: its podium and win. */
+export function recordLadderEvent(l:Ladder,venue:LadderVenue,e:EventOutcome,tier=venueTier(venue)){return recordOnTape(l,venue,tier,`event:${e.id}`,g=>g.readEvent?.(e));}
+function recordOnTape(l:Ladder,venue:LadderVenue,tier:LadderTier|undefined,id:string,pick:(g:TapeGoal)=>number|string|undefined):{ladder:Ladder;completed:TapeGoal[]}{
  if(!tier||!tierOpen(l,tier)||!id||l.rides.includes(id))return {ladder:l,completed:[]};
  const next:Ladder={...l,goals:{...l.goals},rides:[...l.rides,id].slice(-256)},completed:TapeGoal[]=[];
- for(const g of tapeFor(venue)){
+ for(const g of tapeFor(venue,tier)){
   const prior=next.goals[g.id]??{value:0,done:false};if(prior.done)continue;
   const read=pick(g);if(read===undefined)continue;let state:GoalState;
   if(g.mode==='collect'){const tokens=[...new Set([...(prior.tokens??[]),...(typeof read==='string'&&read?[read]:[])])];state={value:tokens.length,tokens,done:tokens.length>=g.target};}

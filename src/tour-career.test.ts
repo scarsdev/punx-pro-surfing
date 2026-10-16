@@ -138,3 +138,11 @@ test('the career ladder\'s GROM COMP runs on its own circuit: its own save, the 
  const {result}=finish(c,event,9,4);assert.equal(result,'advanced');
  assert.deepEqual(tourStatus(c),{lives:0,losses:0,division:'grom',complete:false});
 });
+test('the career ladder\'s CT season runs on the tour\'s rules on a save of its own: the tour\'s field and three lives',()=>{
+ const store=storage(),c=newCareer('ethan-ewing',2026,'ct'),event=startTourEvent(c,'pipeline',91)!;
+ assert.ok(event);assert(writeCareer(store,c));
+ assert.equal(readCareer(store,c.surferId).career.events.length,0,'the old tour save is untouched');
+ assert.equal(readCareer(store,c.surferId,'ct').career.events[0].breakId,'pipeline');
+ assert.equal(createDrawHeat(event,nextPlayerMatch(event,c.surferId)!,c.surferId).difficulty,'tour');
+ assert.equal(tourStatus(c).lives,3);
+});

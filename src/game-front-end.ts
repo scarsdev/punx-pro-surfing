@@ -9,11 +9,11 @@ import {createFreeSurfHeightModal} from './free-surf-height-modal';
 import {createFreeSurfBoardModal} from './free-surf-board-modal';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {QUIVER,recommendedBoard,type BoardId} from './surf-quiver';
-import {LADDER_TIERS,TIERS,currentTier,localsBest,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
+import {LADDER_TIERS,TIERS,currentTier,eddieDay,localsBest,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
 import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
-import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,type CareerCircuit,type CareerStorage} from './tour-career';
+import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,isCareerCircuit,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
 import {createBarrelAudio} from './barrel-audio';
@@ -68,7 +68,7 @@ let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='to
 const minimal=(name:string)=>name==='start'||name==='home'||name==='tour'||name==='rankings'||name==='freesurf';
 // Arrived from a World Tour heat's result: the rankings lead on to the tour hub.
 const afterHeat=query.get('after')==='heat';
-let circuit:'tour'|'challenger'=query.get('circuit')==='challenger'?'challenger':'tour',selected:FreeVenue='cloudbreak',notice='',disposed=false;
+let circuit:CareerCircuit=(()=>{const c=query.get('circuit');return isCareerCircuit(c)?c:'tour';})(),selected:FreeVenue='cloudbreak',notice='',disposed=false;
 const storage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
 const customMenuCue=createAssignedCues();
 const menuTheme=MAIN_MENU_MUSIC;
@@ -92,6 +92,8 @@ const freeSurfAerialPlate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-p
 const freeSurfMapPoints:readonly [number,number][]=spreadChartPoints(FREE_VENUES.map(id=>chartPoint(STOPS[id].lon,STOPS[id].lat)));
 let freeSurfMap:FreeSurfWorldMapHandle|undefined,worldPolygons:GlobePolygon[]|undefined;
 const homeLink='/?screen=home';
+/** The series a draw's standings are for, as the live rankings title it. */
+const seriesName=()=>circuit==='challenger'?'CHALLENGER SERIES':circuit==='qs'?'QUALIFYING SERIES':'CHAMPIONSHIP TOUR';
 const hubLink=()=>`/?screen=tour&surferId=${player}&circuit=${circuit}`;
 const rankingsLink=()=>`/?screen=rankings&surferId=${player}&circuit=${circuit}`;
 const resultsLink=(eventId?:string)=>`/results/${eventId?'event/':''}?surferId=${player}&circuit=${circuit}${eventId?`&eventId=${eventId}`:''}`;
@@ -250,16 +252,17 @@ function chart(){
 // the eight-surfer tour below. (Dev: ?ladder=ct shows the CT.)
 const tierCue=createAssignedCues();
 /** The gate contests run on the tour's draw (tour-career.ts), each on its own circuit. */
-const GATE_CIRCUIT:Partial<Record<LadderTier,CareerCircuit>>={grom:'grom',qs:'qs'};
+const GATE_CIRCUIT:Partial<Record<LadderTier,CareerCircuit>>={grom:'grom',qs:'qs',ct:'ct'};
 const boardWord=(id:BoardId)=>QUIVER[id].name.split(' ')[0].toUpperCase();
 let ladderTimer=0,ladderDefaultTape:LadderVenue|undefined;
-function ladderShown(){return !(import.meta.env.DEV&&query.get('ladder')==='ct')&&currentTier(readLadder(storage,player))!=='ct';}
+// (The CT is on the ladder too, on its own save; the old tour hub is left for the Challenger Series, or ?ladder=legacy in dev.)
+function ladderShown(){return !(import.meta.env.DEV&&query.get('ladder')==='legacy');}
 /** The board a venue session rides: the one made for the tier's swell if it's been earned, else the shortboard. */
 function ladderBoard(height:number):BoardId{const fit=recommendedBoard(height);return unlockedBoards(storage,boardsDevOpen(query)).has(fit)?fit:'shortboard';}
 /** The swell and board a venue session rides: the venue's own swell where the tier sets one (the big-wave days), and a
  * board lent for it, else the one made for that swell if earned. */
 function venueRide(venue:LadderVenue){const info=TIERS[currentTier(readLadder(storage,player))],height=info.venueHeights?.[venue]??info.height;return {info,height,board:info.loans?.[venue]??ladderBoard(height)};}
-const venueUrl=(venue:LadderVenue)=>{const r=venueRide(venue);return gameplay(venue,{mode:'freesurf',height:String(r.height),board:r.board,tape:venue,[PRELOAD_PARAM]:'1'});};
+const venueUrl=(venue:LadderVenue)=>{const r=venueRide(venue);return gameplay(venue,{mode:'freesurf',height:String(r.height),board:r.board,tape:venue,...(venue==='waimea'&&eddieDay()?{eddie:'1'}:{}),[PRELOAD_PARAM]:'1'});};
 /** A gate won (a contest's final, or a series finished ranked first): the tier is won and its board is the player's. */
 function claimGate(l:Ladder):Ladder{
  const tier=currentTier(l),circuit=GATE_CIRCUIT[tier],info=TIERS[tier];if(!circuit)return l;
@@ -275,7 +278,15 @@ function claimGate(l:Ladder):Ladder{
  try{tierCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}tierCue.play('career:tier-won');
  return won.ladder;
 }
+/** Dev only (the Vite dev server): ?unlock=ripper|qs|ct marks the tiers below it won in this surfer's save, to try a
+ * tier without climbing to it (boards are all open in dev anyway). Taken off the address once applied. */
+function devUnlock(){
+ const want=query.get('unlock');if(!import.meta.env.DEV||!want||!(LADDER_TIERS as readonly string[]).includes(want))return;
+ const l=readLadder(storage,player);writeLadder(storage,{...l,won:LADDER_TIERS.slice(0,LADDER_TIERS.indexOf(want as LadderTier))});
+ query.delete('unlock');const url=new URL(location.href);url.searchParams.delete('unlock');history.replaceState(null,'',url);
+}
 function ladderHub(){
+ devUnlock();
  const l=claimGate(readLadder(storage,player)),tier=currentTier(l),info=TIERS[tier],p=tierProgress(l,tier),surfer=surferProfile(player);
  hubHeat=undefined;
  // The gate: its contest under way (the next heat), open to enter, or still to be earned on the tapes.
@@ -289,38 +300,49 @@ function ladderHub(){
  }else if(p.gateOpen&&circuit)gateItem=smItem({id:'enter-gate',label:`${lost?'BACK TO':'ENTER'} THE ${info.gate.label}`,desc:`${info.gate.detail.toUpperCase()} · WIN IT FOR THE ${boardWord(info.reward)}`});
  else if(p.gateOpen&&info.gate.kind==='showdown'){const best=localsBest();gateItem=smItem({id:'enter-showdown',label:`ENTER THE ${info.gate.label}`,desc:`${info.gate.waves} WAVES AT ${STOPS[info.gate.venue].name.toUpperCase()} · BEST TWO TO BEAT ${best.name.toUpperCase()}'S ${best.mark.toFixed(2)} · FOR THE ${boardWord(info.reward)}`});}
  else gateItem=smItem({label:info.gate.label,desc:!circuit&&info.gate.kind!=='showdown'?'COMING SOON':`${Math.max(0,info.goalsToGate-p.done)} MORE GOALS${p.keysDone<p.keys?` · ${p.keys-p.keysDone} KEY GOALS ◆`:''}`,disabled:true});
- const venues=info.venues.map(v=>{const tape=tapeFor(v),done=tape.filter(g=>l.goals[g.id]?.done).length;
+ const venues=info.venues.map(v=>{const tape=tapeFor(v,tier),done=tape.filter(g=>l.goals[g.id]?.done).length;
   return tape.length?smItem({id:`tape-${v}`,label:STOPS[v].name.toUpperCase(),desc:`GOAL TAPE ${done} / ${tape.length}`}):smItem({label:STOPS[v].name.toUpperCase(),desc:'TAPE COMING SOON',disabled:true});}).join('');
  ladderDefaultTape=undefined;
+ let eventStrip='',stripColumns=0,ruleLine='FINISH THE TAPES, WIN THE GATE, EARN THE BOARD';
  let items=venues+gateItem+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
  const stat=(label:string,value:string)=>`<div><dt data-gl>${label}</dt><dd><span data-gl>${value}</span></dd></div>`;
  let stats=stat('GOALS',`${p.done} / ${p.total}`)+stat('KEY GOALS',`${p.keysDone} / ${p.keys}`)+stat('PRIZE',boardWord(info.reward));
- // A series tier (the QS): the series is the hub. Its next heat or event, its events (each venue's result and tape),
- // the big-wave days, and the series standings; finished without the win, it runs again (the tapes are kept).
+ // A series tier (the QS, the CT): the series is the hub. Its next heat or event, its events (each venue's result and
+ // tape), the big-wave day, the live rankings and the standings (and the CT's three lives). Finished without the win, or
+ // relegated off the CT, it runs again (the tapes are kept); won, the next season defends it.
  if(info.gate.kind==='series'&&gate){
-  const events=info.gate.events!,c=gate.career,own=seasonStandings(c).find(r=>r.id===player)!,next=events.find(v=>!c.events.some(e=>e.breakId===v));
+  const events=info.gate.events!,c=gate.career,own=seasonStandings(c).find(r=>r.id===player)!,status=tourStatus(c),lives=circuit==='ct'||GATE_CIRCUIT[tier]==='ct';
+  const relegated=lives&&status.lives===0,next=relegated?undefined:events.find(v=>!c.events.some(e=>e.breakId===v)),won=l.won.includes(tier);
   const primary=active&&match?gateItem.replace(`${info.gate.label} · `,`${STOPS[active.breakId].name.toUpperCase()} · `)
-   :next?smItem({id:'enter-qs-event',label:`ENTER ${STOPS[next].name.toUpperCase()}`,desc:`QS EVENT ${events.indexOf(next)+1} OF ${events.length} · QUARTERFINAL · SEMIFINAL · FINAL`})
-   :smItem({id:'enter-gate',label:'RUN THE QS AGAIN',desc:`FINISHED #${own.rank} · ONLY THE WINNER QUALIFIES · YOUR TAPES ARE KEPT`});
-  const tally=(v:LadderVenue)=>{const tape=tapeFor(v);return `TAPE ${tape.filter(g=>l.goals[g.id]?.done).length}/${tape.length}`;};
-  const eventItems=events.map((v,i)=>{const e=c.events.find(x=>x.breakId===v),place=e?.complete?eventPlacings(e)[player]:undefined;
-   return smItem({id:`event-${v}`,label:STOPS[v].name.toUpperCase(),desc:`EVENT ${i+1} · ${place?`#${place} · ${EVENT_POINTS[place]} PTS`:e?'UNDER WAY':v===next?'UP NEXT':'TO COME'} · ${tally(v)}`});}).join('');
-  const days=info.venues.filter(v=>!events.includes(v)).map(v=>smItem({id:`tape-${v}`,label:STOPS[v].name.toUpperCase(),desc:`BIG-WAVE DAY · ON A LENT ${boardWord(info.loans?.[v]??'gun')} · ${tally(v)}`})).join('');
-  items=primary+eventItems+days+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
+   :next?smItem({id:'enter-qs-event',label:`ENTER ${STOPS[next].name.toUpperCase()}`,desc:`${info.name} EVENT ${events.indexOf(next)+1} OF ${events.length} · QUARTERFINAL · SEMIFINAL · FINAL`})
+   :smItem({id:'enter-gate',label:won?'RUN ANOTHER SEASON':`RUN THE ${info.name} AGAIN`,desc:relegated?'THREE EVENTS WITHOUT A WIN · RELEGATED · YOUR TAPES ARE KEPT':won?'WORLD CHAMPION · DEFEND THE TITLE':`FINISHED #${own.rank} · ONLY THE WINNER GOES UP · YOUR TAPES ARE KEPT`});
+  const tally=(v:LadderVenue)=>{const tape=tapeFor(v,tier);return `TAPE ${tape.filter(g=>l.goals[g.id]?.done).length}/${tape.length}`;};
+  // The events along the bottom, as the tour hub's stops: number, venue, result or what's next, and its tape.
+  eventStrip=events.map((v,i)=>{const e=c.events.find(x=>x.breakId===v),place=e?.complete?eventPlacings(e)[player]:undefined;
+   return `<li class="${active?.breakId===v||!active&&next===v?'current':''} ${e?.complete?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${STOPS[v].name.toUpperCase()}</em></b><small data-gl>${place?`#${place} · ${EVENT_POINTS[place]} PTS`:e?'UNDER WAY':v===next?'UP NEXT':relegated?'OFF TOUR':'TO COME'}</small><small data-gl>${tally(v)}</small></li>`;}).join('');
+  stripColumns=events.length;
+  ruleLine=`${lives?'3 LIVES · ':''}${events.length} EVENTS · 8 SURFERS · FINISH FIRST FOR THE ${boardWord(info.reward)}`;
+  // The big-wave day: the QS's on a lent gun; the CT's Waimea, with the Eddie's call for the day.
+  const days=info.venues.filter(v=>!events.includes(v)).map(v=>smItem({id:`tape-${v}`,label:STOPS[v].name.toUpperCase(),desc:`${v==='waimea'?eddieDay()?'THE EDDIE GOES TODAY':'BIG-WAVE DAY · THE EDDIE IS ON HOLD':`BIG-WAVE DAY · ON A LENT ${boardWord(info.loans?.[v]??'gun')}`} · ${tally(v)}`})).join('');
+  items=primary+days+smItem({href:`/?screen=rankings&surferId=${player}&circuit=${GATE_CIRCUIT[tier]}`,label:'LIVE RANKINGS'})+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
   ladderDefaultTape=active?.breakId??next??events[0];
-  stats=stat('QS POINTS',own.points.toLocaleString())+stat('RANK',own.rank?`#${own.rank}`:'—')+stat('EVENTS',`${c.events.filter(e=>e.complete).length} / ${events.length}`)+stat('PRIZE',boardWord(info.reward));
+  stats=stat(`${info.name} POINTS`,own.points.toLocaleString())+stat('RANK',own.rank?`#${own.rank}`:'—')+stat('EVENTS',`${c.events.filter(e=>e.complete).length} / ${events.length}`)
+   +(lives?`<div><dt data-gl>LIVES</dt><dd aria-label="${status.lives} of 3 lives"><span class="sm-lives" data-gl>${[0,1,2].map(i=>i<status.lives?'◆':'◇').join('')}</span></dd></div>`:'')
+   +stat('PRIZE',won?'WON':boardWord(info.reward));
  }
- const tiers=LADDER_TIERS.map((t,i)=>`<li class="${t===tier?'current':''} ${l.won.includes(t)?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${TIERS[t].name}</em></b><small data-gl>${l.won.includes(t)?`WON · ${boardWord(TIERS[t].reward)}`:t===tier?'NOW':'LOCKED'}</small></li>`).join('');
+const tiers=eventStrip||LADDER_TIERS.map((t,i)=>`<li class="${t===tier?'current':''} ${l.won.includes(t)?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${TIERS[t].name}</em></b><small data-gl>${l.won.includes(t)?`WON · ${boardWord(TIERS[t].reward)}`:t===tier?'NOW':'LOCKED'}</small></li>`).join('');
  const notes=notice?`<p class="sm-notice" role="status">${esc(notice)}</p>`:'';
- return `${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-hub sm-ladder">${smBrand('WORLD TOUR','ワールドツアー')}<div class="sm-hub-head"><span class="sm-eyebrow" data-gl>TIER ${LADDER_TIERS.indexOf(tier)+1} / ${LADDER_TIERS.length} · ${info.name}</span><span class="sm-heading" data-gl>${info.title.toUpperCase()}</span><span class="sm-sub" data-gl>${esc(info.teaches.toUpperCase())}</span>${notes}<ol class="sm-tape" aria-label="Goal tape"></ol></div><nav class="sm-list is-compact" aria-label="World Tour">${items}</nav><dl class="sm-stats">${stats}</dl><ol class="sm-stops is-tiers">${tiers}</ol><p class="sm-rule-line"><span data-gl>FINISH THE TAPES, WIN THE GATE, EARN THE BOARD  ·  ◆ KEY GOAL  ·  ◎ HIDDEN</span></p></section>${smFoot()}`;
+ return `${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-hub sm-ladder">${smBrand('WORLD TOUR','ワールドツアー')}<div class="sm-hub-head"><span class="sm-eyebrow" data-gl>TIER ${LADDER_TIERS.indexOf(tier)+1} / ${LADDER_TIERS.length} · ${info.name}</span><span class="sm-heading" data-gl>${info.title.toUpperCase()}</span><span class="sm-sub" data-gl>${esc(info.teaches.toUpperCase())}</span>${notes}<ol class="sm-tape" aria-label="Goal tape"></ol></div><nav class="sm-list is-compact" aria-label="World Tour">${items}</nav><dl class="sm-stats">${stats}</dl><ol class="sm-stops ${eventStrip?'is-events':'is-tiers'}" style="--strip-columns:${stripColumns||LADDER_TIERS.length}">${tiers}</ol><p class="sm-rule-line"><span data-gl>${ruleLine}  ·  ◆ KEY GOAL  ·  ◎ HIDDEN</span></p></section>${smFoot()}`;
 }
 /** The focused venue's Goal Tape under the ladder's heading. */
 function showTape(venue:LadderVenue){
  const list=host.querySelector('.sm-tape');if(!list)return;
  const l=readLadder(storage,player);
- list.replaceChildren(...tapeFor(venue).map(g=>{
+ list.replaceChildren(...tapeFor(venue,currentTier(l)).map(g=>{
   const s=l.goals[g.id],li=document.createElement('li'),secret=g.hidden&&!s?.done;li.dataset.done=String(!!s?.done);
-  li.innerHTML='<i></i><span></span><small></small>';
+  // (Drawn into the scene like the rest of the menu's type, single lines with its soft shade: plain DOM text over the
+  // bright loops was hard to read.)
+  li.innerHTML='<i data-gl></i><span data-gl></span><small data-gl></small>';
   li.querySelector('i')!.textContent=s?.done?'●':g.hidden?'◎':g.key?'◆':'○';
   li.querySelector('span')!.textContent=secret?'Hidden goal':g.label;
   li.querySelector('small')!.textContent=secret?'':s?.done?'DONE':g.button??'';
@@ -347,10 +369,10 @@ function render(){
   content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'GROM · RIPPER · QS · CT'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
-  content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR'}</span>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
+  content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${seriesName()}</span>${liveRankingsMarkup(liveRankings(c),{title:seriesName(),player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
  }else if(screen==='freesurf'){
   content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map">${smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot('<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  PADDLE OUT</span><span class="sm-chip">○  BACK</span>')}`;
- }else if(screen==='tour'&&circuit==='tour'&&ladderShown()){
+ }else if(screen==='tour'&&circuit!=='challenger'&&ladderShown()){
   content=ladderHub();
  }else{
   const loaded=readCareer(storage,player,circuit),c=loaded.career,state=tourStatus(c),rows=seasonStandings(c),own=rows.find(r=>r.id===player)!,surfer=surferProfile(player);
@@ -440,7 +462,7 @@ function render(){
  // A series' events: each shows its venue's tape when chosen; the series starts its next event.
  // (The series' current event's tape shows from the start; the primary line has none of its own.)
  if(screen==='tour'&&ladderDefaultTape&&host.querySelector('.sm-tape'))showTape(ladderDefaultTape);
- host.querySelectorAll<HTMLElement>('[id^="event-"]').forEach(item=>{const venue=item.id.slice(6) as LadderVenue;item.addEventListener('focus',()=>showTape(venue));item.addEventListener('click',()=>showTape(venue));});
+ for(const id of ['#enter-qs-event','#surf-heat','#enter-gate'])host.querySelector<HTMLElement>(id)?.addEventListener('focus',()=>{if(ladderDefaultTape)showTape(ladderDefaultTape);});
  host.querySelector<HTMLButtonElement>('#enter-qs-event')?.addEventListener('click',()=>{
   const tier=currentTier(readLadder(storage,player)),circuit=GATE_CIRCUIT[tier],events=TIERS[tier].gate.events;if(!circuit||!events)return;
   const fresh=readCareer(storage,player,circuit);if(fresh.status!=='ready')return;

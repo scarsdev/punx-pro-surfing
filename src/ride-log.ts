@@ -38,6 +38,8 @@ export interface RideSummary {
  /** The judges' score for the wave (whichever scoring is live). */score:number;
  /** The session's best two waves added up after this one, as the board shows it (set by the game, a WSL heat total). */heatTotal?:number;
  /** Ridden in a heat (set by the game). */inHeat?:boolean;
+ /** The heat's round when it was (0 quarterfinal, 1 semifinal, 2 final; set by the game). */round?:0|1|2;
+ /** Ridden at Waimea on a day the Eddie goes (career-ladder.ts eddieDay; set by the game). */eddie?:boolean;
  /** The wave after a heavy hold-down breathed through (wipeout severity over .55, breath .5 or more; set by the game). */afterHoldDown?:boolean;
 }
 export interface RideStep {
