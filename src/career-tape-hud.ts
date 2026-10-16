@@ -8,12 +8,14 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
  const tape=document.createElement('div');tape.id='career-tape';tape.hidden=true;tape.setAttribute('role','region');tape.setAttribute('aria-label','Goal tape');
  tape.innerHTML='<div class="tape-head"><span class="tape-venue"></span><b class="tape-count"></b></div><ol></ol>';
  const banner=document.createElement('div');banner.id='career-goal-banner';banner.hidden=true;banner.setAttribute('role','status');
- banner.innerHTML='<span>GOAL COMPLETE</span><strong></strong><small></small>';
- parent.append(tape,banner);
+ banner.innerHTML='<span></span><strong></strong><small></small>';
+ // A gate's running line (the RIPPER FINAL's waves and the mark to beat), shown throughout.
+ const line=document.createElement('div');line.id='career-gate-line';line.hidden=true;line.setAttribute('role','status');
+ parent.append(tape,banner,line);
  const list=tape.querySelector('ol')!;
- let queue:{label:string;detail:string}[]=[],age=Infinity,shown:boolean|undefined;
+ let queue:{kicker:string;label:string;detail:string}[]=[],age=Infinity,shown:boolean|undefined,lineText='';
  const BANNER_SECONDS=2.8;
- const show=(next:{label:string;detail:string})=>{banner.querySelector('strong')!.textContent=next.label;banner.querySelector('small')!.textContent=next.detail;banner.hidden=false;banner.classList.remove('pop');void banner.offsetWidth;banner.classList.add('pop');age=0;};
+ const show=(next:{kicker:string;label:string;detail:string})=>{banner.querySelector('span')!.textContent=next.kicker;banner.querySelector('strong')!.textContent=next.label;banner.querySelector('small')!.textContent=next.detail;banner.hidden=false;banner.classList.remove('pop');void banner.offsetWidth;banner.classList.add('pop');age=0;};
  return {
   /** The venue's tape and where each goal stands. */
   render(venue:string,goals:readonly TapeGoal[],state:Readonly<Record<string,GoalState|undefined>>){
@@ -30,13 +32,17 @@ export function createCareerTapeHud(parent:HTMLElement=document.body){
    }));
   },
   /** Goals made on the wave just finished: one banner each, in turn. */
-  complete(goals:readonly TapeGoal[],tally:string){for(const g of goals)queue.push({label:g.label,detail:tally});if(age>BANNER_SECONDS&&queue.length)show(queue.shift()!);},
+  complete(goals:readonly TapeGoal[],tally:string){for(const g of goals)queue.push({kicker:'GOAL COMPLETE',label:g.label,detail:tally});if(age>BANNER_SECONDS&&queue.length)show(queue.shift()!);},
+  /** A banner of its own (a gate won or lost), after any already waiting. */
+  announce(kicker:string,label:string,detail:string){queue.push({kicker,label,detail});if(age>BANNER_SECONDS)show(queue.shift()!);},
+  /** The gate's running line, or none. */
+  status(text?:string){const t=text??'';if(t===lineText)return;lineText=t;line.textContent=t;line.hidden=!t;},
   /** Each frame: `between` is true off the wave (lineup, paddling back, paused). */
   update(dt:number,between:boolean,hidden=false){
-   const want=between&&!hidden;if(want!==shown){tape.hidden=!want;shown=want;}
+   const want=between&&!hidden;if(want!==shown){tape.hidden=!want;line.classList.toggle('is-hidden',hidden);shown=want;}
    if(age<=BANNER_SECONDS){age+=dt;if(age>BANNER_SECONDS){if(queue.length)show(queue.shift()!);else banner.hidden=true;}}
   },
-  dispose(){tape.remove();banner.remove();},
+  dispose(){tape.remove();banner.remove();line.remove();},
  };
 }
 const round=(v:number)=>Number.isInteger(v)?String(v):v.toFixed(1);

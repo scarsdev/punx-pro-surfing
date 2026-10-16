@@ -100,3 +100,27 @@ test('rideSectionAt names the break section under the rider',()=>{
  const first=rideSectionAt(s,25);assert.ok(first&&first.label.length>0);
  assert.equal(rideSectionAt({...ridingDefaults},25),undefined);
 });
+
+test('zones: made by riding out past their end, wiped if the fall is inside, with the moves banked in them',()=>{
+ const log=createRideLog();
+ log.begin({...start(),zones:[{kind:'stretch',label:'Open wall',start:0,end:100},{kind:'race',label:'Racing wall',start:60,end:90},{kind:'mush',label:'Mushy section',start:150,end:170}]});
+ log.step(at(10,'A'),[card({maneuver:'cutback'})]);
+ log.step(at(70,'B'),[card({maneuver:'re-entry'})]);
+ log.step(at(95,'B'),[]);log.step(at(120,'C'),[]);
+ const r=log.finish(2,'Lost the rail',.2,0)!;
+ assert.deepEqual(r.zones.map(z=>[z.label,z.made,z.wiped]),[['Open wall',true,false],['Racing wall',true,false]]);
+ assert.deepEqual(r.zones[0].moves,['cutback','re-entry']);assert.deepEqual(r.zones[1].moves,['re-entry']);
+ log.begin({...start({id:'r2'}),zones:[{kind:'stretch',label:'Impossibles',start:100,end:200}]});
+ log.step(at(120,'I'),[]);const made=log.finish(3)!;
+ assert.equal(made.zones[0].made,true,'ridden to the end of the wave inside it');
+});
+
+test('rideZones lays out J-Bay\'s stretches, the Impossibles among them, in order down the line',async()=>{
+ const {rideZones}=await import('./ride-log');const {setBreakVariant}=await import('./break-profile');
+ const p=createBreakProfile('jbay',1);setBreakVariant(p,3);
+ const zones=rideZones({...ridingDefaults,profile:p});
+ const stretches=zones.filter(z=>z.kind==='stretch');
+ assert.deepEqual(stretches.map(z=>z.label),['Open wall','Growing walls','Impossibles']);
+ assert.ok(stretches.every((z,i)=>z.end>z.start&&(!i||z.start>=stretches[i-1].start)));
+ assert.deepEqual(rideZones({...ridingDefaults}),[]);
+});

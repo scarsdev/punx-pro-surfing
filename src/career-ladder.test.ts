@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GOAL_TAPES,LADDER_TIERS,TIERS,currentTier,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
+import {GOAL_TAPES,LADDER_TIERS,LOCALS,TIERS,currentTier,localMark,localsBest,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
 import type {RideMove,RideSummary} from './ride-log';
 import {isBreakId} from './break-profile';
 
 let rideId=0;
 const move=(maneuver:RideMove['maneuver'],o:Partial<RideMove>={}):RideMove=>({id:rideId++,maneuver,family:maneuver.includes('air')?'air':maneuver==='barrel'?'barrel':['re-entry','snap','floater','tail-release','tail-blast','carving-360','tail-flair'].includes(maneuver)?'lip':'rail',name:maneuver,execution:'clean',rotation:0,held:0,airHeight:0,grabs:[],backdoor:false,section:0,at:0,...o});
-const ride=(o:Partial<RideSummary>={}):RideSummary=>({id:`ride-${rideId++}`,breakId:'duranbah',side:'right',board:'shortboard',height:2,perfectWave:false,moves:[],bailed:0,lames:0,perfects:0,deadCentres:0,tubes:[],sections:[],sectionChain:0,moveChain:0,pumps:0,topSpeed:0,distance:120,end:'made',score:0,...o});
+const ride=(o:Partial<RideSummary>={}):RideSummary=>({id:`ride-${rideId++}`,breakId:'duranbah',side:'right',board:'shortboard',height:2,perfectWave:false,moves:[],bailed:0,lames:0,perfects:0,deadCentres:0,tubes:[],sections:[],sectionChain:0,moveChain:0,pumps:0,topSpeed:0,distance:120,end:'made',zones:[],score:0,...o});
 const memory=()=>{const m=new Map<string,string>();return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>void m.set(k,v)};};
 
 test('every tape has five goals and one hidden, ids unique, and every venue is a real break or the pool',()=>{
@@ -84,3 +84,26 @@ test('saves round-trip per surfer; damaged or out-of-order saves start fresh',()
 });
 
 test('a tape is empty for a venue with no goals yet',()=>{assert.deepEqual(tapeFor('teahupoo'),[]);});
+
+test('RIPPER teaches the spec: beat a local at their break, a full rotation, a set-length tube',()=>{
+ assert.deepEqual(tierGoals('ripper').filter(g=>g.key).map(g=>g.id).sort(),['jbay-reverse','snapper-local','snapper-tube']);
+ assert.equal(TIERS.ripper.gate.kind,'showdown');assert.ok(TIERS.ripper.gate.waves! >= 1);
+});
+
+test('a local\'s mark comes from the live judge: the duel needs a wave that beats it, and the final the best local\'s morning',()=>{
+ const duel=tapeFor('snapper').find(g=>g.id==='snapper-local')!,mark=localMark('snapper');
+ assert.ok(mark>0&&mark<10);assert.ok(duel.target>mark);assert.ok(duel.label.includes(LOCALS.snapper!.name));assert.ok(duel.label.includes(mark.toFixed(2)));
+ const l=newLadder('kelly-slater');l.won=['grom'];
+ assert.equal(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:mark})).ladder.goals['snapper-local'].done,false);
+ assert.ok(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:mark+.01})).completed.some(g=>g.id==='snapper-local'));
+ const best=localsBest();for(const v of ['snapper','jbay','macaronis'] as const)assert.ok(best.mark>=localMark(v));
+});
+
+test('J-Bay\'s Impossibles and racing walls want moves in them and riding out past them; the mushy section a cutback',()=>{
+ const l=newLadder('kelly-slater');l.won=['grom'];
+ const zones=[{kind:'stretch',label:'Impossibles',made:true,wiped:false,tubed:false,moves:['top-carve' as const,'air-reverse' as const]},{kind:'race',label:'Racing wall',made:false,wiped:true,tubed:false,moves:[]},{kind:'mush',label:'Mushy section',made:true,wiped:false,tubed:false,moves:['cutback' as const]}];
+ const done=recordLadderRide(l,'jbay',ride({breakId:'jbay',zones})).completed.map(g=>g.id).sort();
+ assert.deepEqual(done,['jbay-impossible-reverse','jbay-impossibles','jbay-mush']);
+ const passive=[{kind:'stretch',label:'Impossibles',made:true,wiped:false,tubed:false,moves:[]},{kind:'race',label:'Racing wall',made:true,wiped:false,tubed:false,moves:[]}];
+ assert.deepEqual(recordLadderRide(l,'jbay',ride({breakId:'jbay',zones:passive})).completed,[],'riding them out alone is not enough');
+});

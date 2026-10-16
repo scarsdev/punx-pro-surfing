@@ -9,7 +9,7 @@ import {createFreeSurfHeightModal} from './free-surf-height-modal';
 import {createFreeSurfBoardModal} from './free-surf-board-modal';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {QUIVER,recommendedBoard,type BoardId} from './surf-quiver';
-import {LADDER_TIERS,TIERS,currentTier,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
+import {LADDER_TIERS,TIERS,currentTier,localsBest,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
 import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
@@ -278,7 +278,8 @@ function ladderHub(){
   hubHeat={url:gameplay(active.breakId,{mode:'tour',circuit:circuit!,eventId:active.id,matchId:match.id,height:String(info.height),[PRELOAD_PARAM]:'1'}),label:`${stop.name} · ${stop.country}`.toUpperCase(),detail:`${info.gate.label} · ${match.attempt?'TIED HEAT REPLAY':round[match.round]} · VS ${rival.toUpperCase()}`};
   gateItem=smItem({id:'surf-heat',href:hubHeat.url,label:`${info.gate.label} · ${match.attempt?'REPLAY':round[match.round]}`,desc:`VERSUS ${rival.toUpperCase()}`});
  }else if(p.gateOpen&&circuit)gateItem=smItem({id:'enter-gate',label:`${lost?'BACK TO':'ENTER'} THE ${info.gate.label}`,desc:`${info.gate.detail.toUpperCase()} · WIN IT FOR THE ${boardWord(info.reward)}`});
- else gateItem=smItem({label:info.gate.label,desc:!circuit?'COMING SOON':`${Math.max(0,info.goalsToGate-p.done)} MORE GOALS${p.keysDone<p.keys?` · ${p.keys-p.keysDone} KEY GOALS ◆`:''}`,disabled:true});
+ else if(p.gateOpen&&info.gate.kind==='showdown'){const best=localsBest();gateItem=smItem({id:'enter-showdown',label:`ENTER THE ${info.gate.label}`,desc:`${info.gate.waves} WAVES AT ${STOPS[info.gate.venue].name.toUpperCase()} · BEAT ${best.name.toUpperCase()}'S ${best.mark.toFixed(2)} FOR THE ${boardWord(info.reward)}`});}
+ else gateItem=smItem({label:info.gate.label,desc:!circuit&&info.gate.kind!=='showdown'?'COMING SOON':`${Math.max(0,info.goalsToGate-p.done)} MORE GOALS${p.keysDone<p.keys?` · ${p.keys-p.keysDone} KEY GOALS ◆`:''}`,disabled:true});
  const venues=info.venues.map(v=>{const tape=tapeFor(v),done=tape.filter(g=>l.goals[g.id]?.done).length;
   return tape.length?smItem({id:`tape-${v}`,label:STOPS[v].name.toUpperCase(),desc:`GOAL TAPE ${done} / ${tape.length}`}):smItem({label:STOPS[v].name.toUpperCase(),desc:'TAPE COMING SOON',disabled:true});}).join('');
  const items=venues+gateItem+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
@@ -403,6 +404,11 @@ function render(){
   const venue=item.id.slice(5) as LadderVenue;
   item.addEventListener('focus',()=>{showTape(venue);clearTimeout(ladderTimer);ladderTimer=window.setTimeout(()=>{if(document.activeElement===item&&!hubHeat){const info=TIERS[currentTier(readLadder(storage,player))];stageAhead(gameplay(venue,{mode:'freesurf',height:String(info.height),board:ladderBoard(info.height),tape:venue,[PRELOAD_PARAM]:'1'}),'tour');}},700);});
   item.addEventListener('click',e=>{e.preventDefault();if(broadcast?.covered)return;playConfirm('menu');launchVenue(venue);});
+ });
+ // A showdown gate (the RIPPER FINAL) paddles out at its venue with the tape, its waves counted in the water.
+ host.querySelector<HTMLButtonElement>('#enter-showdown')?.addEventListener('click',()=>{
+  if(broadcast?.covered)return;const tier=currentTier(readLadder(storage,player)),info=TIERS[tier],venue=info.gate.venue,best=localsBest();playConfirm('menu');
+  void launchStage(gameplay(venue,{mode:'freesurf',height:String(info.height),board:ladderBoard(info.height),tape:venue,showdown:tier,[PRELOAD_PARAM]:'1'}),pickMenuLoop('sponsor'),`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`${info.gate.label} · BEAT ${best.name.toUpperCase()}'S ${best.mark.toFixed(2)}`);
  });
  host.querySelector<HTMLButtonElement>('#enter-gate')?.addEventListener('click',()=>{
   const tier=currentTier(readLadder(storage,player)),circuit=GATE_CIRCUIT[tier];if(!circuit)return;

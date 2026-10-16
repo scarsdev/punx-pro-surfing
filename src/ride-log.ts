@@ -1,4 +1,6 @@
-import {breakProgress,sampleBreak,type BreakSection} from './break-profile';
+import {breakPacingLayout,breakPosition,breakProgress,sampleBreak,type BreakSection} from './break-profile';
+import {randomSections} from './section-callouts';
+import {SECTION_CALLS} from './section-call-events';
 import {LINE_SECTIONS,lineSectionShapeAt} from './line-sections';
 import {waveLineSections,type WaveSettings} from './wave';
 import {executionOf,maneuverClass,MANEUVER_BANDS,type Execution,type ManeuverClass,type ManeuverFamily} from './surf-wave-judging';
@@ -14,6 +16,12 @@ export interface RideSectionLog {index:number;label:string;flags:SectionFlag[];m
 export interface RideMove {id:number;maneuver:ManeuverClass;family:ManeuverFamily;name:string;execution:Execution;
  /** The hold gauge's or an air trick's own grade, when the move has one. */timing?:string;
  rotation:number;held:number;airHeight:number;grabs:AerialGrabId[];backdoor:boolean;section:number;at:number}
+/** A named stretch of the wave in wave metres (rideZones): one of the break's pacing stretches ('stretch': J-Bay's
+ * Impossibles) or a section that formed on this wave (its commentator call's kind: race, mush, wedge, backdoorSection…). */
+export interface RideZone {kind:string;label:string;start:number;end:number}
+/** What happened in a zone the rider got to: made (rode out past its end without falling), wiped out in it, tubed in
+ * it, and the moves banked in it. */
+export interface RideZoneLog {kind:string;label:string;made:boolean;wiped:boolean;tubed:boolean;moves:ManeuverClass[]}
 export interface RideTube {time:number;depth:number;stall:number;pumps:number;stance?:'crouch'|'noHands';backdoor:boolean;section:number}
 /** made: rode it to the end of the break · wall: the pool's end or side wall · closeout: rode out a closeout clean ·
  * shorey: out of Waimea's shorebreak in time · wipeout: fell (or was swallowed). */
@@ -26,6 +34,7 @@ export interface RideSummary {
  /** Most banked moves in a row with no fall, bail or Lame between them. */moveChain:number;
  pumps:number;topSpeed:number;distance:number;end:RideEnd;
  wipeout?:{reason:string;severity:number;breath:number};fork?:'inside'|'outside';
+ /** The wave's named stretches and sections the rider got to (rideZones). */zones:RideZoneLog[];
  /** The judges' score for the wave (whichever scoring is live). */score:number;
 }
 export interface RideStep {
@@ -50,11 +59,19 @@ export function rideSectionAt(s:WaveSettings,x:number):RideStep['section']{
  return {label:sample.label,flags};
 }
 
-export interface RideStart {id:string;breakId:string;side:'left'|'right';board:string;height:number;x:number;perfectWave?:boolean}
+/** This wave's zones (RideZone): the break's pacing stretches and the sections that formed on it. None without a break
+ * profile (the pool). */
+export function rideZones(s:WaveSettings):RideZone[]{
+ const p=s.profile;if(!p||s.secret)return [];
+ const stretches=(breakPacingLayout(p)?.stretches??[]).map(z=>({kind:'stretch',label:z.stretch.label.split(' · ')[0],start:breakPosition(p,z.from),end:breakPosition(p,z.to)}));
+ return [...stretches,...randomSections(p,s).map(c=>({kind:c.kind,label:SECTION_CALLS[c.kind].name,start:c.start,end:c.end}))];
+}
+export interface RideStart {id:string;breakId:string;side:'left'|'right';board:string;height:number;x:number;perfectWave?:boolean;zones?:readonly RideZone[]}
 export function createRideLog(){
  let ride:RideStart|undefined,moves:RideMove[]=[],tubes:RideTube[]=[],sections:RideSectionLog[]=[],seen=new Set<number>(),exits=new Set<number>();
  let bailed=0,lames=0,perfects=0,deadCentres=0,pumps=0,topSpeed=0,lastX=0,poolStart=0;
  let moveRun=0,moveChain=0,sectionRun=0,sectionChain=0,runLast=-1;
+ let zones:{zone:RideZone;log:RideZoneLog;entered:boolean}[]=[];
  let cur=-1,strokeFrom=NaN,wasReleasing=false,fork:'inside'|'outside'|undefined,wipeout:RideSummary['wipeout'],pendingEnd:RideEnd|undefined;
  const current=()=>cur>=0?sections[cur]:undefined;
  const breakRun=()=>{moveRun=0;sectionRun=0;runLast=-1;};
@@ -67,6 +84,7 @@ export function createRideLog(){
    rotation:card.rotation,held:card.held,airHeight:card.airHeight??0,grabs,backdoor:!!card.backdoor||!!step.backdoor&&card.kind==='barrel',section,at});
   if(card.timing==='perfect')perfects++;
   const s=current();if(s)s.moves++;
+  for(const z of zones)if(z.entered&&!z.log.made&&lastX<=z.zone.end)z.log.moves.push(cls);
   moveRun++;moveChain=Math.max(moveChain,moveRun);
   // The next section on continues the run; one skipped (nothing banked in it) starts a new one; a move back in a
   // section already in the run (a cutback) keeps it going.
@@ -80,6 +98,7 @@ export function createRideLog(){
    ride={...start};moves=[];tubes=[];sections=[];seen=new Set();exits=new Set();
    bailed=lames=perfects=deadCentres=pumps=topSpeed=0;lastX=poolStart=start.x;cur=-1;breakRun();moveChain=sectionChain=0;
    strokeFrom=NaN;wasReleasing=false;fork=undefined;wipeout=undefined;pendingEnd=undefined;
+   zones=(start.zones??[]).map(zone=>({zone,entered:false,log:{kind:zone.kind,label:zone.label,made:false,wiped:false,tubed:false,moves:[]}}));
   },
   /** Once per simulation step while the wave is under way, with the moves that settled this step. */
   step(step:RideStep,cards:readonly TrickScore[],at=0){
@@ -91,6 +110,7 @@ export function createRideLog(){
     else for(const f of step.section?.flags??[])if(!last.flags.includes(f))last.flags.push(f);
     if(Number.isFinite(step.speed))topSpeed=Math.max(topSpeed,step.speed);
     if(Number.isFinite(step.x))lastX=step.x;
+    for(const z of zones){if(!z.entered&&lastX>=z.zone.start)z.entered=true;if(z.entered&&!z.log.made&&!z.log.wiped&&lastX>z.zone.end)z.log.made=true;}
    }
    for(const card of cards){
     if(card.status==='building'||seen.has(card.id)&&card.status==='banked')continue;
@@ -108,6 +128,7 @@ export function createRideLog(){
     // Only exits the scoring banked as a clean barrel count (surf-scoring.ts).
     if(cards.some(c=>c.kind==='barrel'&&c.status==='banked')){
      const s=current();if(s)s.tubed=true;
+     for(const z of zones)if(z.entered&&!z.log.made&&lastX<=z.zone.end+5)z.log.tubed=true;
      tubes.push({time:exit.time,depth:exit.depth,stall:exit.stallTime,pumps:exit.pumpCycles,stance:step.stance,backdoor:cards.some(c=>c.kind==='barrel'&&!!c.backdoor),section:s?.index??0});
     }
    }
@@ -119,15 +140,18 @@ export function createRideLog(){
   ended(end:Exclude<RideEnd,'wipeout'|'made'>){if(ride)pendingEnd=end;},
   wipedOut(reason:string,severity:number,breath:number){
    if(!ride)return;wipeout={reason,severity,breath};const s=current();if(s)s.wiped=true;breakRun();
+   for(const z of zones)if(z.entered&&!z.log.made)z.log.wiped=true;
   },
   /** The wave is over: its summary, and the log stands idle until the next begin. */
   finish(score:number,reason?:string,severity=0,breath=0):RideSummary|undefined{
    if(!ride)return;
    if(reason&&!wipeout)this.wipedOut(reason,severity,breath);
+   // Ridden to the end of the wave: whatever it ended in was made too (the last stretch runs to the end).
+   if(!wipeout)for(const z of zones)if(z.entered&&!z.log.wiped)z.log.made=true;
    const r=ride;ride=undefined;
    return {id:r.id,breakId:r.breakId,side:r.side,board:r.board,height:r.height,perfectWave:!!r.perfectWave,
     moves,bailed,lames,perfects,deadCentres,tubes,sections,sectionChain,moveChain,pumps,topSpeed,distance:Math.max(0,lastX-r.x),
-    end:wipeout?'wipeout':pendingEnd??'made',wipeout,fork,score:Number.isFinite(score)?score:0};
+    end:wipeout?'wipeout':pendingEnd??'made',wipeout,fork,zones:zones.filter(z=>z.entered).map(z=>z.log),score:Number.isFinite(score)?score:0};
   },
  };
 }

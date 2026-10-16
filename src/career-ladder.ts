@@ -2,6 +2,7 @@ import type {BoardId} from './surf-quiver';
 import type {BreakId} from './break-profile';
 import type {SurferId} from './surf-roster';
 import type {RideSummary} from './ride-log';
+import {simulateOpponentWave} from './surf-heat';
 
 /**
  * WORLD TOUR's career (user, Oct 2026): a THPS-style ladder that teaches the moveset without a tutorial. GROM → RIPPER
@@ -29,13 +30,42 @@ export interface TierInfo {
  name:string;title:string;teaches:string;venues:readonly LadderVenue[];
  /** The wave height the tier's sessions run at (free-surf-height.ts names: 2 Menehune's … 6 Swells here). */height:number;
  /** Goals needed (key goals included) before the gate opens. */goalsToGate:number;
- gate:{label:string;venue:LadderVenue;detail:string};
+ /** contest: a draw on the tour's machinery (tour-career.ts, the tier's own circuit). showdown: `waves` waves at the venue
+  * to beat the best local's best wave (localsBest). */
+ gate:{label:string;venue:LadderVenue;detail:string;kind:'contest'|'showdown';waves?:number};
  reward:BoardId;
  /** Air assists the tier forces on (surf-air-controls.ts): the forgiving window of the early tiers. */
  assists:{autoCatch:boolean;carry:boolean};
 }
 
 const has=(r:RideSummary,...classes:string[])=>r.moves.filter(m=>classes.includes(m.maneuver));
+const zone=(r:RideSummary,kind:string,label?:string)=>r.zones.filter(z=>z.kind===kind&&(!label||z.label===label));
+
+/** RIPPER's locals, one at each venue (names are placeholders): THPS's pro challenges. A local's mark is never a set
+ * number: it is their own wave, run through whichever judge is live (surf-heat.ts simulateOpponentWave at tour level,
+ * seeded), so a change of scoring moves the mark with it. `seed` and `skill` were picked for marks a regional standout
+ * can beat (about 4.3-4.7 on the WSL-scale judge of Oct 2026). */
+export const LOCALS:Partial<Record<LadderVenue,{name:string;seed:number;skill:0|1|2}>>={
+ snapper:{name:'Cooper',seed:13,skill:0},jbay:{name:'Kai',seed:5,skill:1},macaronis:{name:'Aris',seed:7,skill:0},
+};
+const marks=new Map<string,number>();
+const judged=(key:string,f:()=>number)=>{let v=marks.get(key);if(v===undefined){v=f();marks.set(key,v);}return v;};
+/** The local's wave to beat at their break. */
+export function localMark(v:LadderVenue){const l=LOCALS[v];return l?judged(`${v}:1`,()=>simulateOpponentWave(l.seed,1,l.skill,'tour').score):0;}
+/** The best local's best wave of a morning (three waves each): the RIPPER FINAL's mark. */
+export function localsBest(){
+ let best={name:'',mark:0};
+ for(const [v,l] of Object.entries(LOCALS) as [LadderVenue,NonNullable<typeof LOCALS[LadderVenue]>][]){
+  const mark=judged(`${v}:best`,()=>Math.max(...[1,2,3].map(n=>simulateOpponentWave(l.seed,n,l.skill,'tour').score)));
+  if(mark>best.mark)best={name:l.name,mark};
+ }
+ return best;
+}
+/** A local's duel goal: beat their mark with one wave at their break. */
+const duel=(v:LadderVenue,id:string,key=false):TapeGoal=>({id,key,mode:'wave',unit:'/ 10',
+ get label(){return `Beat ${LOCALS[v]!.name}'s ${localMark(v).toFixed(2)}: your best wave against the local's`;},
+ // (Judged scores are hundredths: compared as hundredths, the mark plus one beats it.)
+ get target(){return Math.round(localMark(v)*100+1)/100;},read:r=>Math.round(r.score*100)/100});
 const airs=(r:RideSummary)=>r.moves.filter(m=>m.family==='air');
 /** Bottom turn into a move off the top: the rail transfer that drives a surf (counted in one wave). */
 const TOP_MOVES=['top-carve','re-entry','snap','cutback','roundhouse','tail-release','tail-blast','carving-360','tail-flair','floater'];
@@ -69,17 +99,46 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
   {id:'lowers-perfects',label:'Three PERFECT gauges in one wave',target:3,mode:'wave',read:r=>r.perfects},
   {id:'lowers-coverup',label:'Find the Lowers cover-up and come out of it',hidden:true,target:1,mode:'wave',read:r=>r.tubes.length},
  ],
+ // The rock and the Superbank: a fast, wide opening tube behind the rock, then the sand point's turns and sections.
+ snapper:[
+  duel('snapper','snapper-local',true),
+  {id:'snapper-tube',label:'Hold a 3-second tube and come out',key:true,target:3,unit:'s',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.time))},
+  {id:'snapper-stall',label:'Stall for the tube: hold back in it, then come out',button:'pull back on the stick (S) in the tube',target:.6,unit:'s stalled',mode:'wave',read:r=>Math.max(0,...r.tubes.map(t=>t.stall))},
+  {id:'snapper-backdoor',label:'Backdoor a section: drive in under its lip from behind the peak',target:1,mode:'wave',read:r=>r.tubes.some(t=>t.backdoor)?1:0},
+  // (A rider left alone rides the point out: the goal is surfing it all the way.)
+  {id:'snapper-point',label:'Rock to the end of the point, with five moves on the way',target:1,mode:'wave',read:r=>r.end==='made'&&r.moves.length>=5?1:0},
+  {id:'snapper-drive',label:'Tube drive: pump inside a 3-second tube',hidden:true,target:1,mode:'wave',read:r=>r.tubes.some(t=>t.time>=3&&t.pumps>=1)?1:0},
+ ],
+ // Long walls that change their mind: wedges, mushy patches and racing walls, then the Impossibles.
+ jbay:[
+  duel('jbay','jbay-local'),
+  {id:'jbay-reverse',label:'Full rotation: land an air reverse',button:'L1 / R1 spin, held through the landing',key:true,target:1,mode:'wave',read:r=>has(r,'air-reverse').length},
+  // (Left alone the rider runs these out on the autopilot: they ask for moves in them, and still making it.)
+  {id:'jbay-impossibles',label:'The Impossibles: two moves in it, and make it out',target:1,mode:'wave',read:r=>zone(r,'stretch','Impossibles').some(z=>z.made&&z.moves.length>=2)?1:0},
+  {id:'jbay-race',label:'Racing wall: hit it and still make it',target:1,mode:'wave',read:r=>zone(r,'race').some(z=>z.made&&z.moves.length>=1)?1:0},
+  {id:'jbay-mush',label:'Mushy section: cut back to the power',button:'○ on the face',target:1,mode:'wave',read:r=>zone(r,'mush').some(z=>z.moves.some(m=>['cutback','roundhouse','power-carve'].includes(m)))?1:0},
+  {id:'jbay-impossible-reverse',label:'Air reverse in the Impossibles',hidden:true,target:1,mode:'wave',read:r=>zone(r,'stretch','Impossibles').some(z=>z.moves.includes('air-reverse'))?1:0},
+ ],
+ // The reef intro: a ledgy peak into the opening tube, a third of the waves perfect.
+ macaronis:[
+  duel('macaronis','macas-local'),
+  {id:'macas-perfect',label:'Read the set: ride a perfect wave from start to finish',target:1,mode:'wave',read:r=>r.perfectWave&&r.end!=='wipeout'?1:0},
+  {id:'macas-tubes',label:'Two tubes in one wave',target:2,unit:'tubes',mode:'wave',read:r=>r.tubes.length},
+  {id:'macas-stance',label:'Tube stance: tuck or pigdog in the tube and come out',button:'R3 (N) in the tube',target:1,mode:'wave',read:r=>r.tubes.some(t=>!!t.stance)?1:0},
+  {id:'macas-inside-air',label:'Air on the inside shoulder',button:'✕ released at the lip',target:1,mode:'wave',read:r=>zone(r,'stretch','Inside shoulder').some(z=>z.moves.some(m=>m.includes('air')))?1:0},
+  {id:'macas-three',label:'Three tubes in one wave',hidden:true,target:3,unit:'tubes',mode:'wave',read:r=>r.tubes.length},
+ ],
 };
 
 export const TIERS:Record<LadderTier,TierInfo>={
  grom:{name:'GROM',title:'Local grom',teaches:'Pump for speed · rail to rail · read the sections',venues:['wave-pool','duranbah','lowers'],height:2,goalsToGate:10,
-  gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah'},reward:'fish',assists:{autoCatch:true,carry:true}},
+  gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah',kind:'contest'},reward:'fish',assists:{autoCatch:true,carry:true}},
  ripper:{name:'RIPPER',title:'Regional ripper',teaches:'Pick your line · stall for the tube · risk or reward',venues:['snapper','jbay','macaronis'],height:3,goalsToGate:10,
-  gate:{label:'RIPPER FINAL',venue:'snapper',detail:'Beat the best local, one on one'},reward:'stepup',assists:{autoCatch:true,carry:true}},
+  gate:{label:'RIPPER FINAL',venue:'snapper',detail:'Three waves at Snapper to beat the best local',kind:'showdown',waves:3},reward:'stepup',assists:{autoCatch:true,carry:true}},
  qs:{name:'QS',title:'Qualifying Series',teaches:'Wave selection under priority · big-wave commitment',venues:['sunset','g-land','nias','hts','waimea','beran'],height:4,goalsToGate:12,
-  gate:{label:'QS SERIES',venue:'sunset',detail:'Win the Qualifying Series'},reward:'gun',assists:{autoCatch:false,carry:false}},
+  gate:{label:'QS SERIES',venue:'sunset',detail:'Win the Qualifying Series',kind:'contest'},reward:'gun',assists:{autoCatch:false,carry:false}},
  ct:{name:'CT',title:'Championship Tour',teaches:'Nothing new: mastery, records and the world title',venues:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline'],height:4,goalsToGate:0,
-  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Win the Championship Tour'},reward:'longboard',assists:{autoCatch:false,carry:false}},
+  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Win the Championship Tour',kind:'contest'},reward:'longboard',assists:{autoCatch:false,carry:false}},
 };
 
 export interface GoalState {value:number;tokens?:string[];done:boolean}
