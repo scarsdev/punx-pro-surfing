@@ -14,17 +14,6 @@ const ZONE_LIQUID:Record<FlowZone,readonly string[]>={
  hot:['#ff7a1f','#ffc38a','#ff9b45','#f06a2a','#ffe2c4'],
  fire:['#ff2d3d','#ffb08a','#ff5a3c','#e8263f','#ffd9c4'],
 };
-/** The gauge's arc (the path the lit stroke follows): a mark across it where each zone starts, placed by share of its
- * length as the lit stroke's dash is (pathLength 100). */
-const GAUGE_ARC=[[160,812],[42,640],[42,242],[160,70]] as const;
-function gaugeAt(share:number){
- const at=(t:number)=>{const u=1-t;return [0,1].map(k=>u*u*u*GAUGE_ARC[0][k]+3*u*u*t*GAUGE_ARC[1][k]+3*u*t*t*GAUGE_ARC[2][k]+t*t*t*GAUGE_ARC[3][k]);};
- const n=240,pts=Array.from({length:n+1},(_,i)=>at(i/n)),along=[0];
- for(let i=1;i<=n;i++)along.push(along[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
- const target=Math.max(0,Math.min(1,share))*along[n],i=Math.max(1,along.findIndex(a=>a>=target));
- const [x0,y0]=pts[i-1],[x1,y1]=pts[i],f=(target-along[i-1])/Math.max(1e-9,along[i]-along[i-1]),len=Math.hypot(x1-x0,y1-y0)||1;
- return {x:x0+(x1-x0)*f,y:y0+(y1-y0)*f,nx:-(y1-y0)/len,ny:(x1-x0)/len};
-}
 /** A fill this size (HUD units, 0-100) makes the biggest globule and the hardest hit. */
 const FULL_FLIGHT=25;
 /** Smaller fills (HUD units) only raise the gauge: no flight and no orb sound for every bottom turn. */
@@ -64,7 +53,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  <g class="flow-impact-sparks" stroke="#ecfff8" stroke-linecap="round">${Array.from({length:16},(_,i)=>`<path transform="rotate(${i*22.5+7} 110 440)" d="M110 355v-14" stroke-width="${i%3===0?3:1.5}"/>`).join('')}</g>
  </g><ellipse class="flow-absorption" cx="110" cy="440" rx="45" ry="52" fill="none" stroke="#caffef" stroke-width="3" opacity="0"/><g class="flow-glints" fill="#eafff5"><circle cx="151" cy="91" r="2.4"/><circle cx="155" cy="91" r="5" fill="none" stroke="#eafff5" stroke-width=".8"/><circle cx="49" cy="780" r="1.8"/><circle cx="49" cy="780" r="4" fill="none" stroke="#eafff5" stroke-width=".7"/></g>
  
- <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/><g class="flow-zone-marks">${FLOW_ZONES.slice(1).map(z=>{const p=gaugeAt(z.from);return `<path data-zone="${z.id}" d="M${(p.x-p.nx*22).toFixed(1)} ${(p.y-p.ny*22).toFixed(1)}L${(p.x+p.nx*22).toFixed(1)} ${(p.y+p.ny*22).toFixed(1)}"/>`;}).join('')}</g></g></svg><div class="flow-caption"><span>FLOW</span><strong>COLD</strong><small>${FLOW_ZONES[0].perk}</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
+ <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></svg><div class="flow-caption"><span>FLOW</span><strong>COLD</strong><small>${FLOW_ZONES[0].perk}</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
  document.body.append(root);
  const flights=document.createElement('div');flights.id='flow-point-flights';document.body.append(flights);
  const gaugeReach=root.querySelector('.flow-gauge-reach')!;let gaugeShown='';

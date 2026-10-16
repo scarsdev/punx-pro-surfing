@@ -1,4 +1,6 @@
-#flowmeter-hud{position:fixed;z-index:9;left:max(14px,env(safe-area-inset-left));--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:190px;--flow-bottom:62px;top:var(--flow-top);width:min(var(--flow-max-width),calc((100dvh - var(--flow-top) - var(--flow-bottom))/4));pointer-events:none;color:#e4fff6;text-align:center;filter:drop-shadow(0 4px 8px #0a0806cc);--flow-energy:.15}
+/* The gauge fills the height between --flow-top and --flow-bottom; its caption (FLOW, the zone and its perk) sits
+   under it inside --flow-bottom, which must hold it or the caption runs off the bottom of the screen. */
+#flowmeter-hud{position:fixed;z-index:9;left:max(14px,env(safe-area-inset-left));--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:190px;--flow-bottom:118px;top:var(--flow-top);width:min(var(--flow-max-width),calc((100dvh - var(--flow-top) - var(--flow-bottom))/4));pointer-events:none;color:#e4fff6;text-align:center;filter:drop-shadow(0 4px 8px #0a0806cc);--flow-energy:.15}
 #flowmeter-hud[hidden],#flow-point-flights[hidden]{display:none}
 .flow-orb{position:relative;display:block;width:100%;height:auto;aspect-ratio:1/4;overflow:visible;overflow-y:visible}
 .flow-aura{position:absolute;inset:8% -4% 14%;border-radius:50%;background:radial-gradient(ellipse,#63eed179,#18aeb84c 38%,#ffad9824 61%,transparent 74%);mask-image:radial-gradient(ellipse 21% 37% at 50% 50%,transparent 97%,#000 116%);opacity:var(--flow-energy);filter:blur(12px);transform:scale(1.13)}
@@ -58,7 +60,7 @@
 /* Reserve the left side for the orb; secondary wave/boost readouts sit right. */
 body.flowmeter-visible #barrel-hud{left:auto;right:22px;top:160px;bottom:auto;width:230px}
 body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;width:180px}
-@media(max-width:650px){body.flowmeter-visible #barrel-hud{left:auto;right:12px;top:auto;bottom:70px;width:120px}#flowmeter-hud{--flow-top:max(110px,12vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:116px;--flow-bottom:58px;}}
+@media(max-width:650px){body.flowmeter-visible #barrel-hud{left:auto;right:12px;top:auto;bottom:70px;width:120px}#flowmeter-hud{--flow-top:max(110px,12vh,calc(var(--heat-hud-bottom,0px) + 28px));--flow-max-width:116px;--flow-bottom:104px;}}
 
 .flow-melt-furnace{position:absolute;left:0;top:0;width:300px;height:110px;transform:translate(-50%,-50%) translate(var(--melt-pull-x,0px),var(--melt-pull-y,0px)) rotate(var(--melt-angle,0deg));border-radius:50%;background:radial-gradient(ellipse,#fff6b038 0%,#ffc03a26 30%,#f54c0014 48%,transparent 70%);filter:blur(10px);opacity:var(--melt-heat,0);mix-blend-mode:screen}
 
@@ -109,9 +111,8 @@ body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;wid
    moonlight it read as a blue halo. The ready and draining glows keep their colours. */
 :root[data-time-of-day=golden] .flow-aura,:root[data-time-of-day=afternoon] .flow-aura{background:radial-gradient(ellipse,#ffd08a79,#ff8a4a4c 38%,#ff5f5a24 61%,transparent 74%)}
 :root[data-time-of-day=moonlight] .flow-aura{background:radial-gradient(ellipse,#fff0c85c,#c9b48a33 38%,#8fa6d01c 61%,transparent 74%);opacity:calc(var(--flow-energy)*.8)}
-/* Flow meter zones (surf-flowmeter.ts): a mark across the gauge where each zone starts, the zone's name coloured to its
- * heat, and demerits dropping off the orb in red. */
-.flow-zone-marks path{fill:none;stroke:#fff;stroke-width:3.5;stroke-linecap:round;opacity:.9;filter:drop-shadow(0 0 2px #000b)}
+/* Flow meter zones (surf-flowmeter.ts): the zone's name coloured to its heat, and demerits dropping off the orb in red.
+ * (No marks across the gauge at the zones: the user had them taken off, Oct 2026.) */
 #flowmeter-hud[data-zone=warm] .flow-caption strong{color:#ffe7a3;text-shadow:0 0 9px #c98a1a,0 2px 3px #1a1205}
 #flowmeter-hud[data-zone=hot] .flow-caption strong{color:#ffc38a;text-shadow:0 0 10px #f06a2a,0 2px 3px #1a0a05}
 #flowmeter-hud[data-zone=fire] .flow-caption strong{color:#ffd9c4;text-shadow:0 0 12px #ff2d3d,0 0 4px #ff5a3c,0 2px 3px #1a0505}

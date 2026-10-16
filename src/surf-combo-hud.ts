@@ -23,7 +23,10 @@ export function createSurfComboHud(){
  let entries=new Map<string,HTMLElement>();
  return {
   update(score:SurfScoring,enabled:boolean,paused=false){
-   root.hidden=!enabled;document.body.classList.toggle('surf-combos',enabled);if(!enabled){chain.hidden=true;lastResult='';lastChainKey='';previousCount=0;entries.clear();return;}
+   // The LINK YOUR LINE panel stays off the screen (user, Oct 2026: "remove link your line from the screen to allow flow
+   // meter more vertical space"), and with it the room the other HUD kept for it (body.surf-combos); the chain of
+   // linked moves still shows.
+   root.hidden=true;if(!enabled){chain.hidden=true;lastResult='';lastChainKey='';previousCount=0;entries.clear();return;}
    const c=score.combo;
    if(c.count>previousCount&&!paused&&!reduced.matches){
     [root,multiplier].forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
