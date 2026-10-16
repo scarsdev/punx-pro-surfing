@@ -73,19 +73,20 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # From the tail hooking up at the top back down the face, the user's three stills (Oct 2026), compared against their
 # own run on this build from the same Down the line view: posed off the deck, torso angled up toward the tail, balled
 # up with BOTH knees bent (the back leg no longer driven straight up to the tail); leaning back away from the board as
-# he drops, not hunched over it; the near (front) hand on the side of his head all the way down; the far hand
+# he drops, not hunched over it; the near (front) hand on the back of his head at the hook-up, then raised above it,
+# forearm upright, elbow out and down at shoulder height, all the way down; the far hand
 # reaching up to the rail by his back foot, toward the tail. Shared by the re-entry (REO) and the snap's drop (DROP).
 # (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
 # A hand given as ('board',[x,y,z]) reaches that spot in the feet frame (x nose, y off the deck, z toes): the far hand
 # at the toe rail by the front foot through the hook-up. ('lift',[up, tail, side]) is set from his shoulder by the
 # key's up, the board's tail square to it, and the side his back faces (heels): the far arm up toward the tail.
 HOOK={
- 'set':   ([-.06,.22,.10],[20, 8], 20,('board',[-.32, .10, .27]),[ .05, .20,-.05],.35),
- 'hooked':([-.06,.21,.10],[18, 8], 20,('board',[-.36, .12, .27]),[ .05, .20,-.06],.3),
- 'rising':([-.05,.22,.10],[10,10], 20,('board',[-.48, .28, .25]),[ .00, .23, .02],.3),
- 'up':    ([-.03,.23,.10],[ 5,10], 18,('board',[-.52, .36, .22]),[ .00, .24, .03],.3),
- 'off':   ([ .00,.25,.10],[ 5,10], 16,('board',[-.50, .38, .20]),[ .00, .22, .05],.3),
- 'out':   ([ .06,.27,.10],[10,12], 15,[ .35,-.05, .05],[ .05, .10, .15],.3),
+ 'set':   ([-.06,.22,.10],[20, 8], 20,('board',[-.32, .10, .27]),[ .08, .26,-.08],.35),
+ 'hooked':([-.06,.21,.10],[18, 8], 20,('board',[-.36, .12, .27]),[ .08, .27,-.08],.3),
+ 'rising':([-.05,.22,.10],[10,10], 20,('board',[-.48, .28, .25]),[ .04, .36, .04],.3),
+ 'up':    ([-.03,.23,.10],[ 5,10], 18,('board',[-.52, .36, .22]),[ .03, .38, .05],.3),
+ 'off':   ([ .00,.25,.10],[ 5,10], 16,('board',[-.50, .38, .20]),[ .02, .35, .06],.3),
+ 'out':   ([ .06,.27,.10],[10,12], 15,[ .35,-.05, .05],[ .05, .15, .15],.3),
  'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 }
 def shoulder_frame(U,hip,lean,twist):
@@ -183,7 +184,7 @@ for f in range(T):
  hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
  # Front elbow out and down over the board; with the hand up by his head, out to his side instead (posed down and
  # forward there, the arm wrapped round behind his neck: user, Oct 2026, "physical body doesnt bend that way").
- hi=max(0.,min(1.,(float(hf[1])-.05)/.12));lpole=n(n(-U*.4-R*.4+F*.5)*(1-hi)+n(-R*.85+F*.25+U*.1)*hi)
+ hi=max(0.,min(1.,(float(hf[1])-.05)/.12));lpole=n(n(-U*.4-R*.4+F*.5)*(1-hi)+n(-R*.7-U*.45+F*.2)*hi)
  rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
