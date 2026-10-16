@@ -47,11 +47,11 @@ test('the wildlife is heard seen or not: a whale under the water before it breac
  audio.update(view({whales:[],dolphins:[]}));assert.equal(m.loops.size,0);
 });
 
-test("the hurdles are heard as you near them: the kayakers' paddles close in, the dinghy's outboard further off",()=>{
- const m=mixer(),audio=createPropAudio(m),kayak=at(40),dinghy=at(40);
- audio.update(view({kayaks:[kayak],dinghies:[dinghy]}));
- assert.equal(m.loops.has('prop:kayak'),true);assert.equal(m.loops.get('prop:dinghy')?.event,'sfx:dinghy-loop');
- assert.ok(m.loops.get('prop:kayak')!.gain<m.loops.get('prop:dinghy')!.gain,'40 m off, the paddles are quieter than the motor');
- kayak.position.x=80;kayak.updateMatrixWorld();audio.update(view({kayaks:[kayak],dinghies:[dinghy]}));
+test("the hurdles are heard as you near them: the kayakers' paddles up over the drone close in, the dinghy's outboard",()=>{
+ const m=mixer(),audio=createPropAudio(m),kayak=at(10),dinghy=at(40),drone=at(5);
+ audio.update(view({drone,kayaks:[kayak],dinghies:[dinghy]}));
+ assert.equal(m.loops.get('prop:kayak')?.event,'sfx:kayak-loop');assert.equal(m.loops.get('prop:dinghy')?.event,'sfx:dinghy-loop');
+ assert.ok(m.loops.get('prop:kayak')!.gain>m.loops.get('prop:drone')!.gain,'10 m off, the paddles are louder than the drone at 5 m');
+ kayak.position.x=90;kayak.updateMatrixWorld();audio.update(view({drone,kayaks:[kayak],dinghies:[dinghy]}));
  assert.equal(m.loops.has('prop:kayak'),false,'out of earshot');assert.equal(m.loops.has('prop:dinghy'),true);
 });

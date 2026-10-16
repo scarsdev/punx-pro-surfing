@@ -12,12 +12,13 @@ export const PROP_LOOPS={
  drone:{event:'sfx:drone-loop',clip:'/audio/props/drone-buzz.wav',gain:.2,near:7,far:70},
  ski:{event:'sfx:safety-ski-loop',clip:'/audio/jetski-motor.mp3',gain:.24,near:9,far:130},
  jetski:{event:'sfx:jetski-loop',clip:'/audio/jetski-motor.mp3',gain:.3,near:7,far:110},
- // The other hurdles (user, Oct 2026: "add kayak paddle and dinghy outboard sounds too"): the kayakers' strokes are heard close
- // in, the outboard's putter further off.
- kayak:{event:'sfx:kayak-loop',clip:'/audio/props/kayak-paddle.wav',gain:.32,near:5,far:60},
+ // The other hurdles (user, Oct 2026: "add kayak paddle and dinghy outboard sounds too"): the kayakers' strokes full within
+ // 12 m and over the drone's buzz ("kayak paddles are too quiet, turn them up"), the outboard's putter heard further off.
+ kayak:{event:'sfx:kayak-loop',clip:'/audio/props/kayak-paddle.wav',gain:.7,near:12,far:80},
  dinghy:{event:'sfx:dinghy-loop',clip:'/audio/props/dinghy-outboard.wav',gain:.26,near:8,far:100},
  boat:{event:'sfx:boat-loop',clip:'/audio/props/boat-idle.wav',gain:.26,near:25,far:420},
- // The wildlife's calls (user, Oct 2026: "add whale and dolphin calls too"): heard underwater as well as up.
+ // The wildlife's calls (user, Oct 2026: "add whale and dolphin calls too"): heard underwater as well as up. The dolphins
+ // chatter like TV dolphins, no sonar clicks.
  dolphins:{event:'sfx:dolphin-calls',clip:'/audio/wildlife/dolphin-calls.wav',gain:.3,near:10,far:110},
  whale:{event:'sfx:whale-song',clip:'/audio/wildlife/whale-song.wav',gain:.34,near:30,far:260},
  orca:{event:'sfx:orca-calls',clip:'/audio/wildlife/orca-calls.wav',gain:.3,near:20,far:200},
