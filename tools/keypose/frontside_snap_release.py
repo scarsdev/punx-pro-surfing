@@ -70,6 +70,22 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
+# From the tail hooking up at the top back down the face, the user's reference (Oct 2026, the re-entry as their
+# 5202 build plays it, KSPS's own animation there: its defining positions matched here with our own key poses, not
+# copied): folded deep over the board, the front arm bent up across his face onto his head ("the front arm should go
+# across the face animating gravity as thats the way the arm falls"), the back hand down at the rail by his back
+# foot; as he drops the back arm comes up toward the tail and the lip, bent, the front hand still at his head; then
+# both come down and out as he rides away. Shared by the re-entry (REO) and the snap's drop (DROP); each sets its
+# own world up and timing. (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
+HOOK={
+ 'set':   ([-.05,.24,.22],[42,35], 25,[-.18, .18, .28],[-.08,-.24, .35],.9),
+ 'hooked':([-.04,.22,.22],[40,45], 25,[-.20, .14, .32],[-.08,-.22, .36],1),
+ 'rising':([-.03,.22,.20],[40,45], 28,[-.22, .12, .32],[-.06,-.14, .35],1),
+ 'up':    ([ .00,.22,.18],[40,38], 25,[-.20, .14, .30],[-.05,-.05, .32],.95),
+ 'off':   ([ .03,.24,.15],[36,30], 20,[-.15, .12, .28],[-.06,-.08, .32],.8),
+ 'out':   ([ .06,.27,.12],[30,22], 15,[ .30,-.10, .10],[-.25,-.25, .25],.45),
+ 'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
+}
 # From the hit on, posed to the user's reference (Oct 2026): on the ksps-experiments build the re-entry still ran the
 # snap's path, and these poses showed folded deep over the board, both arms up through the hook-up, the thrown-up arm
 # coming across his face over his head while the other goes out low, then out wide as he drops. The re-entry's own
@@ -77,14 +93,11 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # him off the board stretched out; posed fully against its measured up he stood tall and stiff. So: world up halfway
 # between the measured and the old poses' own, and crouched and folded deeper, the front arm out low to the side.
 REO=SNAP[:2]+[
- (0.15,[.11,.39,.92])+SNAP[2][2:],
- (0.20,[-.41,.43,.81],[-.08,.36,.18],[16,12], 20,[-.05, .55, .05],[-.38,-.36, .12],.6),
- (0.33,[-.66,.54,.52],[-.06,.32,.18],[24,18], 25,[-.10, .52, .08],[-.40,-.35, .18],.75),
- (0.43,[-.86,.45,.22],[-.04,.30,.18],[30,22], 30,[-.20, .45, .10],[-.42,-.32, .22],.85),
- (0.48,[-.77,.51,.38],[ .02,.30,.15],[30,20], 25,[ .25, .05, .10],[-.42,-.30, .22],.7),
- (0.63,[-.65,.68,.36],[ .06,.29,.12],[28,22], 15,[ .30,-.30, .10],[-.38,-.30, .25],.45),
- (0.88,[-.48,.86,.17],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
-]
+ (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .15, .12, .18],[-.30,-.36, .14],.5),
+ (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[-.12, .22, .22],[-.08,-.25, .34],.65),
+]+[(t,u)+HOOK[k] for t,u,k in (
+ (0.27,[-.62, .55, .56],'set'),(0.33,[-.66, .54, .52],'hooked'),(0.43,[-.86, .45, .22],'rising'),
+ (0.48,[-.77, .51, .38],'up'),(0.55,[-.71, .60, .37],'off'),(0.63,[-.65, .68, .36],'out'),(0.88,[-.48, .86, .17],'ride'))]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
 # user's three stills (Oct 2026: "the surfer should be very compressed at the middle of this snap ... 1st image the
 # hit of the lip, 2nd & 3rd images - the power and pivoting of the board back around to 4-5-6 oclock", "both arms
@@ -113,13 +126,9 @@ ONE=SNAP[:4]+[
 # user's reference, Oct 2026: "the front arm should go across the face animating gravity as thats the way the arm
 # falls", for "the latter part of any snap, re-entry, tailblast"), world up halfway between the snap's drop as
 # measured (J-Bay) and the old poses' own, as the re-entry's.
-DROP=[
- (0.00,[-.55, .82, .17],[-.06,.32,.18],[24,18], 25,[-.10, .52, .08],[-.40,-.35, .18],.75),
- (0.10,[-.75, .65,-.12],[-.04,.30,.18],[30,22], 30,[-.20, .45, .10],[-.42,-.32, .22],.85),
- (0.15,[-.70, .71, .02],[ .02,.30,.15],[30,20], 25,[ .25, .05, .10],[-.42,-.30, .22],.7),
- (0.30,[-.51, .85, .10],[ .06,.29,.12],[28,22], 15,[ .30,-.30, .10],[-.38,-.30, .25],.45),
- (0.55,[-.39, .92, .05],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
-]
+DROP=[(t,u)+HOOK[k] for t,u,k in (
+ (0.00,[-.55, .82, .17],'hooked'),(0.10,[-.75, .65,-.12],'rising'),(0.15,[-.70, .71, .02],'up'),
+ (0.22,[-.60, .78, .06],'off'),(0.30,[-.51, .85, .10],'out'),(0.55,[-.39, .92, .05],'ride'))]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
 KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
 def sample(t):
@@ -163,5 +172,13 @@ for f in range(T):
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
+# The re-entry and the snap's drop: from the hook-up he looks down at the front of his board and the face below (the
+# user's reference), his face turned toward the front foot (SMPL joint 10), easing off as he rides away.
+LOOK={'reo':[(0.15,0),(0.27,.8),(0.55,.8),(0.88,.3)],'drop':[(0.00,.8),(0.22,.8),(0.55,.3)]}.get(mode)
+def look_w(t):
+ for (a,wa),(b,wb) in zip(LOOK,LOOK[1:]):
+  if t<=b:return wa+(wb-wa)*ease(max(0,min(1,(t-a)/(b-a))))
+ return LOOK[-1][1] if t>LOOK[0][0] else LOOK[0][1]
+extra={'look':[[10,round(look_w(f/FPS),3)] for f in range(T)]} if LOOK else {}
+json.dump({**extra,'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
