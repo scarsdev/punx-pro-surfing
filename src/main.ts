@@ -3733,7 +3733,7 @@ sessionTools.querySelector<HTMLButtonElement>('[data-next-wave]')!.onclick=catch
 window.addEventListener('keydown',e=>{if(e.repeat||(e.target as HTMLElement).closest('input,select,textarea,dialog')||studio?.active)return;if(e.code==='KeyC'){e.preventDefault();studio?.captureRecent();}if(e.code==='KeyP'){e.preventDefault();passWave();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>{studio?.dispose();sessionDesk?.dispose();sessionCrowd.dispose();sessionTools.remove();lineupNotice.remove();expansionNotice.remove();});
 const pauseNav=document.querySelector('.pause-lounge nav');
-for(const [label,action] of [['SESSION · QUIVER, CONDITIONS & CAREER',()=>sessionDesk?.open()],['EDIT · CLIPS & REPLAY STUDIO',()=>void studio?.open()]] as const){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;pauseNav?.append(b);}
+for(const [label,action] of [['SESSION · QUIVER, CONDITIONS & SHARED SWELL',()=>sessionDesk?.open()],['EDIT · CLIPS & REPLAY STUDIO',()=>void studio?.open()]] as const){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;pauseNav?.append(b);}
 let profileStamp=0,raf=0;
 const statusElement=document.getElementById('status')!,profileElement=document.getElementById('frame-profile')!;
 function frame(now:number){
