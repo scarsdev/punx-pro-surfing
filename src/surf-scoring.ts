@@ -67,12 +67,13 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 
 
 /** The kind of lip move a tail flair is, for the judges (surf-wave-judging.ts). */
-function flairManeuver(f:TailFlairState):ManeuverClass{
- if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':(f.extra??0)>.3?'tail-release':'snap';
+function flairManeuver(f:TailFlairState,name:string):ManeuverClass{
+ // A snap the game calls a tail release (every frontside snap since its own hold gauge) is judged as one.
+ if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':/tail release/i.test(name)?'tail-release':'snap';
  const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',snap:'snap',blast:'tail-blast'};
  return (f.mode&&kinds[f.mode])||'tail-flair';
 }
-export function scoreTailFlair(f:TailFlairState):TrickScore{return {...tailFlairCard(f),maneuver:flairManeuver(f)};}
+export function scoreTailFlair(f:TailFlairState):TrickScore{const card=tailFlairCard(f);return {...card,maneuver:flairManeuver(f,card.name)};}
 function tailFlairCard(f:TailFlairState):TrickScore{
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
