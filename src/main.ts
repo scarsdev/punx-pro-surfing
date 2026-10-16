@@ -56,7 +56,8 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {readLadder,writeLadder,recordLadderRide,tapeFor,venueTier,tierProgress,winTierGate,localsBest,TIERS,type LadderVenue} from './career-ladder';
+import {readLadder,writeLadder,recordLadderRide,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {createPlayerSelect} from './player-select';
 import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,SELECTED_SURFER_KEY,type SurferId} from './surf-roster';
@@ -299,8 +300,8 @@ function recordFinishedWave(result:ReturnType<typeof finishSummary>){
  const earned=recordSurfEvidence(cultureCareer,evidence);if(earned.career!==cultureCareer){saveCulture(earned.career);if(earned.unlocked.length)sessionNotice(earned.unlocked.join(' · '));}
  // An attempted heat wave still consumes an attempt when the takeoff fails.
  settleAsyncWave(valid?result.judging.score:0,valid?tube:0);
- if(ladderVenue)recordTapeWave(result.judging.score,valid);
- if(showdown)settleShowdown(valid?result.judging.score:0);
+ if(ladderVenue)recordTapeWave(result.judging,valid);
+ if(showdown)settleShowdown();
 }
 
 if(isBreakId(initialBreak))settings.profile=createBreakProfile(initialBreak,Number(breakQuery.get('seed')??1),breakQuery.has('rideLength')?Number(breakQuery.get('rideLength')):undefined,initialBreak==='cloudbreak'&&settings.height<SECOND_REEF_HEIGHT?0:Number(breakQuery.get('start')??0)/100);
@@ -336,37 +337,55 @@ const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssig
 const ladderVenueName=ladderVenue==='wave-pool'?'WAVE POOL':ladderVenue?BREAK_NAMES[ladderVenue].split(' · ')[0].toUpperCase():'';
 function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue),ladder.goals);}
 paintTape();
-// The RIPPER FINAL (career-ladder.ts, a 'showdown' gate, ?showdown=ripper): its waves at the venue to beat the best
-// local's best wave. A wave counts once it's being ridden (a skipped one is spent); the first to beat the mark wins
-// the tier and its board; the last without one loses. Either way, back to WORLD TOUR.
+// The RIPPER FINAL (career-ladder.ts, a 'showdown' gate, ?showdown=ripper): its waves at the venue, scored as a heat
+// (best two), to beat the best local's total. A wave counts once it's being ridden (a skipped one is spent); the total
+// that passes the mark wins the tier and its board; the last wave without it loses. Either way, back to WORLD TOUR.
 const showdown=(()=>{
  const t=routeQuery.get('showdown');if(t!=='ripper'||!ladder||ladderVenue!==TIERS.ripper.gate.venue||!tierProgress(ladder,t).gateOpen)return undefined;
- return {tier:'ripper' as const,label:TIERS[t].gate.label,limit:TIERS[t].gate.waves??3,...localsBest(),waves:0,best:0,over:false};
+ return {tier:'ripper' as const,label:TIERS[t].gate.label,limit:TIERS[t].gate.waves??3,...localsBest(),waves:0,over:false};
 })();
 const ladderHubUrl=()=>`/?screen=tour&surferId=${careerSurfer}`;
-function paintShowdown(){if(showdown&&careerTape)careerTape.status(`${showdown.label} · WAVE ${Math.min(showdown.waves,showdown.limit)} / ${showdown.limit} · ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)} TO BEAT${showdown.best>0?` · YOUR BEST ${showdown.best.toFixed(2)}`:''}`);}
-paintShowdown();
-function endShowdown(won:boolean,score:number){
- if(!showdown||showdown.over)return;showdown.over=true;
+// The tour's own WSL board (surf-heat-hud.ts) over a World Tour session (user, Oct 2026: "Always display scoring system
+// the same way we designed it in tour mode"): this session's waves, best two counting, against the venue's local and
+// their morning (or the best local's in the showdown), with P on you; the clock's place says the showdown's waves or
+// the tape's goals. (A board, not a timed heat: the local's surfer id is only a slot, the board reads the name.)
+const careerBoard=ladderVenue?(()=>{
+ const local=showdown?showdown.venue||undefined:LOCALS[ladderVenue]?ladderVenue:undefined;
+ const board=newSurfHeat(settings.profile?.id??'jbay',1,1,careerSurfer);
+ board.entrants=[board.entrants[0],...(local?[{...board.entrants[1],name:LOCALS[local]!.name,waves:localWaves(local).map((w,i)=>({...w,id:`${local}-local-${i+1}`,number:i+1}))}]:[])];
+ board.priority=createHeatPriority(['player']);
+ return board;
+})():undefined;
+const careerBoardView={clock:'',status:''};
+const boardTotal=()=>bestTwo(careerBoard?.entrants[0].waves.map(w=>w.score)??[]);
+function paintBoard(){
+ if(!careerBoard)return;
+ if(showdown){careerBoardView.clock=`${Math.min(showdown.waves,showdown.limit)}/${showdown.limit}`;const left=Math.max(0,showdown.limit-showdown.waves);careerBoardView.status=showdown.over?'':left?`${left} wave${left>1?'s':''} left`:'Last wave';}
+ else if(ladder&&ladderVenue){const tape=tapeFor(ladderVenue);careerBoardView.clock=`${tape.filter(g=>ladder!.goals[g.id]?.done).length}/${tape.length}`;careerBoardView.status='';}
+}
+paintBoard();
+function endShowdown(won:boolean){
+ if(!showdown||showdown.over)return;showdown.over=true;const total=boardTotal();
  if(won&&ladder){const result=winTierGate(ladder,showdown.tier);if(result.reward){ladder=result.ladder;writeLadder(careerStorage,ladder);unlockBoard(careerStorage,result.reward);}
-  careerTape?.announce(`${showdown.label} WON`,`THE ${QUIVER[TIERS[showdown.tier].reward].name.split(' ')[0].toUpperCase()} IS YOURS`,`${score.toFixed(2)} BEAT ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
+  careerTape?.announce(`${showdown.label} WON`,`THE ${QUIVER[TIERS[showdown.tier].reward].name.split(' ')[0].toUpperCase()} IS YOURS`,`${total.toFixed(2)} BEAT ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
   try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:tier-won');}
- else careerTape?.announce(showdown.label,'NOT THIS TIME',`YOUR BEST ${showdown.best.toFixed(2)} · ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
- paintShowdown();setTimeout(()=>{location.href=ladderHubUrl();},6500);
+ else careerTape?.announce(showdown.label,'NOT THIS TIME',`YOUR ${total.toFixed(2)} · ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
+ paintBoard();setTimeout(()=>{location.href=ladderHubUrl();},6500);
 }
-/** A showdown wave's score as it finishes. */
-function settleShowdown(score:number){
+/** A showdown wave finished: the board's total against the mark. */
+function settleShowdown(){
  if(!showdown||showdown.over||!showdown.waves)return;
- showdown.best=Math.max(showdown.best,score);paintShowdown();
- if(Math.round(score*100)>Math.round(showdown.mark*100))endShowdown(true,score);else if(showdown.waves>=showdown.limit)endShowdown(false,score);
+ if(Math.round(boardTotal()*100)>Math.round(showdown.mark*100))endShowdown(true);else if(showdown.waves>=showdown.limit)endShowdown(false);
+ paintBoard();
 }
-/** A finished wave on the Goal Tape: the goals it made, called out and saved. */
-function recordTapeWave(score:number,valid:boolean){
- const summary=rideLog.finish(score,surfMotion?.reason||undefined,surferLab.wipeout.severity,surferLab.wipeout.breathProgress);lastRideSummary=summary;
+/** A finished wave in a World Tour session: onto the board, then the Goal Tape's goals it made, called out and saved. */
+function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:boolean){
+ const summary=rideLog.finish(judging.score,surfMotion?.reason||undefined,surferLab.wipeout.severity,surferLab.wipeout.breathProgress);lastRideSummary=summary;
  // (Only the venue the tape is for: a pause-menu change of location surfs on without it.)
  if(!summary||!valid||!ladder||!ladderVenue||summary.breakId!==ladderVenue)return;
+ if(careerBoard){const waves=careerBoard.entrants[0].waves;waves.push({...judging,id:summary.id,number:waves.length+1});summary.heatTotal=boardTotal();}
  const result=recordLadderRide(ladder,ladderVenue,summary);if(result.ladder===ladder)return;
- ladder=result.ladder;writeLadder(careerStorage,ladder);paintTape();
+ ladder=result.ladder;writeLadder(careerStorage,ladder);paintTape();paintBoard();
  if(result.completed.length){const tape=tapeFor(ladderVenue);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
 }
 const careerHubUrl=()=>`/?screen=tour&surferId=${careerSurfer}&circuit=${routeCircuit}`;
@@ -391,6 +410,7 @@ if(invalidTourRoute)location.replace(careerHubUrl());
 let competitionActive=false,competitionWaveId='',judgedRide:ReturnType<typeof finishSummary>|undefined,heatSavedSecond=-1;
 let freeSurfStarted=false;
 const heatHud=createSurfHeatHud(),heatVersus=createHeatVersus(),playerSelect=createPlayerSelect(),heatVersusGate=createHeatVersusGate();
+if(careerBoard)heatHud.setEvent({labels:showdown?['RIPPER','FINAL']:['GOAL','TAPE']});
 // The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
 if(minimalGameMode)mountPlayCornerLogo();
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
@@ -1985,7 +2005,7 @@ function logRideStep(m:SurfMotion,scored:readonly TrickScore[],s:WaveSettings){
  if(rideLogPending){if(!riding)return;rideLogPending=false;rideLogSectionX=NaN;
   rideLog.begin({id:tubeRunId,breakId:s.profile?.id??'wave-pool',side:handedness===-1?'right':'left',board:s.equipment??'shortboard',height:s.height,x:m.x,zones:rideZones(s),perfectWave:!!(s.profile&&breakPacingLayout(s.profile)?.perfect)});
   // A showdown wave is spent once it's being ridden; one begun after the last is the showdown lost.
-  if(showdown&&!showdown.over){if(showdown.waves>=showdown.limit)endShowdown(false,0);else{showdown.waves++;paintShowdown();}}}
+  if(showdown&&!showdown.over){if(showdown.waves>=showdown.limit)endShowdown(false);else{showdown.waves++;paintBoard();}}}
  const step=rideLogStep;step.x=m.x;step.speed=m.speed;step.riding=riding;
  // The section under the rider, looked up every couple of metres rather than every step.
  if(!(Math.abs(m.x-rideLogSectionX)<2)){rideLogSectionX=m.x;step.section=rideSectionAt(s,m.x);}
@@ -3675,8 +3695,8 @@ function frame(now:number){
  profiler.record('Nature mode',performance.now()-natureStart);
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
- heatHud.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing,
-  !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active);
+ heatHud.update(careerBoard??heat,careerBoard?!rideFinish.active&&!playerSelect.active:!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing,
+  !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active,careerBoard?careerBoardView:undefined);
  finishScene.update(rideFinish);finishHud.update(rideFinish);
  if(rideFinish.active&&!flyAround.active){
   const end=rideFinish.target,island=rideFinish.id==='cloudbreak',venueShot=finishVenueShot(rideFinish.id,end);

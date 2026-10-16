@@ -3,6 +3,7 @@ import type {BreakId} from './break-profile';
 import type {SurferId} from './surf-roster';
 import type {RideSummary} from './ride-log';
 import {simulateOpponentWave} from './surf-heat';
+import type {JudgedWave} from './surf-wave-judging';
 
 /**
  * WORLD TOUR's career (user, Oct 2026): a THPS-style ladder that teaches the moveset without a tutorial. GROM → RIPPER
@@ -41,31 +42,36 @@ export interface TierInfo {
 const has=(r:RideSummary,...classes:string[])=>r.moves.filter(m=>classes.includes(m.maneuver));
 const zone=(r:RideSummary,kind:string,label?:string)=>r.zones.filter(z=>z.kind===kind&&(!label||z.label===label));
 
-/** RIPPER's locals, one at each venue (names are placeholders): THPS's pro challenges. A local's mark is never a set
- * number: it is their own wave, run through whichever judge is live (surf-heat.ts simulateOpponentWave at tour level,
- * seeded), so a change of scoring moves the mark with it. `seed` and `skill` were picked for marks a regional standout
- * can beat (about 4.3-4.7 on the WSL-scale judge of Oct 2026). */
+/** RIPPER's locals, one at each venue (names are placeholders): THPS's pro challenges, scored as a WSL heat. A local's
+ * mark is never a set number: it is their morning of LOCAL_WAVES waves, each run through whichever judge is live
+ * (surf-heat.ts simulateOpponentWave at tour level, seeded), and the best two added up, so a change of scoring moves the
+ * mark with it. On the WSL-scale judge of Oct 2026: Cooper 7.93, Aris 9.44, Kai 10.29. */
 export const LOCALS:Partial<Record<LadderVenue,{name:string;seed:number;skill:0|1|2}>>={
  snapper:{name:'Cooper',seed:13,skill:0},jbay:{name:'Kai',seed:5,skill:1},macaronis:{name:'Aris',seed:7,skill:0},
 };
-const marks=new Map<string,number>();
-const judged=(key:string,f:()=>number)=>{let v=marks.get(key);if(v===undefined){v=f();marks.set(key,v);}return v;};
-/** The local's wave to beat at their break. */
-export function localMark(v:LadderVenue){const l=LOCALS[v];return l?judged(`${v}:1`,()=>simulateOpponentWave(l.seed,1,l.skill,'tour').score):0;}
-/** The best local's best wave of a morning (three waves each): the RIPPER FINAL's mark. */
+export const LOCAL_WAVES=3;
+const mornings=new Map<string,JudgedWave[]>();
+/** The local's morning at their break: their waves in the order surfed. */
+export function localWaves(v:LadderVenue):JudgedWave[]{
+ const l=LOCALS[v];if(!l)return [];
+ let w=mornings.get(v);if(!w){w=Array.from({length:LOCAL_WAVES},(_,i)=>simulateOpponentWave(l.seed,i+1,l.skill,'tour'));mornings.set(v,w);}
+ return w;
+}
+/** Best two added up, as a heat is scored (to hundredths). */
+export const bestTwo=(scores:readonly number[])=>Math.round([...scores].sort((a,b)=>b-a).slice(0,2).reduce((t,x)=>t+x,0)*100)/100;
+/** The local's heat total to beat at their break. */
+export function localMark(v:LadderVenue){return bestTwo(localWaves(v).map(w=>w.score));}
+/** The best local and their total: the RIPPER FINAL's mark (theirs in only TIERS.ripper.gate.waves waves of yours). */
 export function localsBest(){
- let best={name:'',mark:0};
- for(const [v,l] of Object.entries(LOCALS) as [LadderVenue,NonNullable<typeof LOCALS[LadderVenue]>][]){
-  const mark=judged(`${v}:best`,()=>Math.max(...[1,2,3].map(n=>simulateOpponentWave(l.seed,n,l.skill,'tour').score)));
-  if(mark>best.mark)best={name:l.name,mark};
- }
+ let best={venue:'' as LadderVenue|'',name:'',mark:0};
+ for(const [v,l] of Object.entries(LOCALS) as [LadderVenue,NonNullable<typeof LOCALS[LadderVenue]>][])if(localMark(v)>best.mark)best={venue:v,name:l.name,mark:localMark(v)};
  return best;
 }
-/** A local's duel goal: beat their mark with one wave at their break. */
-const duel=(v:LadderVenue,id:string,key=false):TapeGoal=>({id,key,mode:'wave',unit:'/ 10',
- get label(){return `Beat ${LOCALS[v]!.name}'s ${localMark(v).toFixed(2)}: your best wave against the local's`;},
- // (Judged scores are hundredths: compared as hundredths, the mark plus one beats it.)
- get target(){return Math.round(localMark(v)*100+1)/100;},read:r=>Math.round(r.score*100)/100});
+/** A local's duel goal: beat their heat total with the best two waves of a session at their break (the board's total). */
+const duel=(v:LadderVenue,id:string,key=false):TapeGoal=>({id,key,mode:'wave',unit:'/ 20',
+ get label(){return `Beat ${LOCALS[v]!.name}'s ${localMark(v).toFixed(2)}: your best two waves against his`;},
+ // (Totals are hundredths: the mark plus one beats it.)
+ get target(){return Math.round(localMark(v)*100+1)/100;},read:r=>Math.round((r.heatTotal??0)*100)/100});
 const airs=(r:RideSummary)=>r.moves.filter(m=>m.family==='air');
 /** Bottom turn into a move off the top: the rail transfer that drives a surf (counted in one wave). */
 const TOP_MOVES=['top-carve','re-entry','snap','cutback','roundhouse','tail-release','tail-blast','carving-360','tail-flair','floater'];

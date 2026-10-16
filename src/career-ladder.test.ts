@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GOAL_TAPES,LADDER_TIERS,LOCALS,TIERS,currentTier,localMark,localsBest,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
+import {GOAL_TAPES,LADDER_TIERS,LOCALS,TIERS,bestTwo,currentTier,localMark,localWaves,localsBest,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
 import type {RideMove,RideSummary} from './ride-log';
 import {isBreakId} from './break-profile';
 
@@ -90,12 +90,12 @@ test('RIPPER teaches the spec: beat a local at their break, a full rotation, a s
  assert.equal(TIERS.ripper.gate.kind,'showdown');assert.ok(TIERS.ripper.gate.waves! >= 1);
 });
 
-test('a local\'s mark comes from the live judge: the duel needs a wave that beats it, and the final the best local\'s morning',()=>{
+test('a local\'s mark is their morning through the live judge, best two added up: the duel needs a session total that beats it',()=>{
  const duel=tapeFor('snapper').find(g=>g.id==='snapper-local')!,mark=localMark('snapper');
- assert.ok(mark>0&&mark<10);assert.ok(duel.target>mark);assert.ok(duel.label.includes(LOCALS.snapper!.name));assert.ok(duel.label.includes(mark.toFixed(2)));
+ assert.ok(mark>0&&mark<20);assert.equal(mark,bestTwo(localWaves('snapper').map(w=>w.score)));assert.ok(duel.target>mark);assert.ok(duel.label.includes(LOCALS.snapper!.name));assert.ok(duel.label.includes(mark.toFixed(2)));
  const l=newLadder('kelly-slater');l.won=['grom'];
- assert.equal(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:mark})).ladder.goals['snapper-local'].done,false);
- assert.ok(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:mark+.01})).completed.some(g=>g.id==='snapper-local'));
+ assert.equal(recordLadderRide(l,'snapper',ride({breakId:'snapper',score:9.9,heatTotal:mark})).ladder.goals['snapper-local'].done,false,'one big wave alone is not the total');
+ assert.ok(recordLadderRide(l,'snapper',ride({breakId:'snapper',heatTotal:mark+.01})).completed.some(g=>g.id==='snapper-local'));
  const best=localsBest();for(const v of ['snapper','jbay','macaronis'] as const)assert.ok(best.mark>=localMark(v));
 });
 

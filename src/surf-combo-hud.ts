@@ -37,7 +37,8 @@ export function createSurfComboHud(){
    Object.assign(root.dataset,{count:String(c.count),points:String(c.points),bonus:String(c.bonus),multiplier:String(c.multiplier),remaining:c.remaining.toFixed(3),holding:String(c.holding),bankedBonus:String(score.comboBonus)});
    write(heading,lost?'COMBO BROKEN':c.phase==='banked'?'LINE BANKED!':flow?'FLOW COMBO · PLAN B':'LINK YOUR LINE');
    write(count,idle?'COMBO':`${c.count} ${c.count===1?'MOVE':'LINKED'}`);
-   write(points,idle?'MAKE IT FLOW':number.format(c.points));
+   // (Idle it says nothing: the user, Oct 2026, "Remove Make it flow text its not required".)
+   write(points,idle?'':number.format(c.points));
    write(multiplier,`×${c.multiplier.toFixed(c.multiplier%1?1:0)}`);
    const fill=live?c.remaining/COMBO_LINK_SECONDS:c.phase==='banked'?1:0;
    track.setAttribute('aria-label','Time to link the next move');
