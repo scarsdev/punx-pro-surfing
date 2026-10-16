@@ -199,8 +199,9 @@ export function createSurfActionAudio(seed=0xc4ee12){
   useSuperAir(){if(!disposed)playAssigned('flowSpend','sfx:use-super-air');},
   /** The flow meter took a demerit (surf-flowmeter.ts): a stall, wasted pump, repeat, sloppy landing, Lame or wipeout. */
   flowDemerit(){if(!disposed)playAssigned('flowDemerit','sfx:flow-demerit');},
-  /** The 2-minute run (timed-run.ts): a C-O-M-B-O letter, all five, the letters lost, a score target beaten, the horn. */
-  runCue(id:'sfx:combo-letter'|'sfx:combo-complete'|'sfx:combo-lost'|'sfx:run-target'|'sfx:run-horn'){if(!disposed)playAssigned('run',id);},
+  /** The 2-minute run (timed-run.ts): a C-O-M-B-O letter, all five, the letters lost, a score target beaten, the horn;
+   * and a stat point found (stat-points.ts). */
+  runCue(id:'sfx:combo-letter'|'sfx:combo-complete'|'sfx:combo-lost'|'sfx:run-target'|'sfx:run-horn'|'sfx:stat-point'){if(!disposed)playAssigned('run',id);},
   flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},
   /** The commentator names a section forming ahead (section-callouts.ts): on its own voice, so it never
    * cuts off a trick or score sound, nor they it; a new call replaces the last. */

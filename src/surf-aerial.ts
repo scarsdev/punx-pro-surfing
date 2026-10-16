@@ -1,6 +1,6 @@
 import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLaunchSpeed,stepAirVertical,type AirProfile} from './air-gravity';
 import {resolveSessionWaveSettings} from './wave';
-import {getBoardHandling} from './surf-quiver';
+import {riderHandling,landingLimitDeg,hardLandingLimit} from './rider-upgrades';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
 import {createAirCarry,beginAirCarry,airCarryVelocity,SECTION_LANDING,type AirCarryState} from './surf-air-carry';
 import {shoalExtent} from './line-sections';
@@ -172,7 +172,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  if(a.superAir){a.superAir.waveOrdinal=a.nextSuperAir;a.superAir.multiplier=superAirPointMultiplier(a.nextSuperAir);a.superAirReady=false;a.spentSuperWedges.push(a.superAir.wedge);}
  a.perfectLandingRequired=a.trick.catchMode==='manual'&&teahupooAirSection(s.profile,m.x);
  const baseLift=heldLaunch&&!a.superAir?timedLift*Math.SQRT1_2:timedLift;
- const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*getBoardHandling(s.equipment,s.height).airLift;
+ const lift=(a.superAir?superAirLaunchLift(baseLift,m.speed,a.releaseCharge):baseLift)*riderHandling(s.equipment,s.height).airLift;
  const ahead=sampleTravellingWave(m.x+tangent.x*.002,m.u,time+.002,s);
  const behind=sampleTravellingWave(m.x-tangent.x*.002,m.u,time-.002,s);
  // Same apex and airtime as the plain arc, launched faster for the rocket/hang/fall profile.
@@ -323,7 +323,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
   ?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
   // Only the direction prepared before takeoff earns the extra manual spin.
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment,s.height).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
   const response=steering?1:aligning;
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*response/.11));
  }else a.yawRate*=Math.exp(-dt/.85); // Release coasts; it does not reverse the spin at the apex.
@@ -385,13 +385,14 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    const reverse=airReverseLanding(a.trick.id,steering,a.scoringSpin,rawAngle);
    const landing=reverse?{tailFirst:true,angle:airReverseLandingAngle(rawAngle)}:airTrickLandingAlignment(a.reverseLanding?'sean-penn':a.trick.id,a.trick.phase==='caught'&&steering,rawAngle);
    a.landingAngle=landing.angle;a.tailFirst=landing.tailFirst;
-   const aligned=a.landingAngle<65*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
+   // Control's pips (rider-upgrades.ts) let him stand up from a landing further off the face, and a harder one.
+   const aligned=a.landingAngle<landingLimitDeg()*Math.PI/180,upright=new Vector3(0,1,0).applyQuaternion(rotation).dot(hit.normal)>.08;
    a.impact=Math.abs(normalSpeed);
    // The rocket/hang/fall profile comes down faster by design; judge the
    // landing (hard-landing limit, speed kept) as the plain arc would have hit.
    const judged=a.impact/Math.sqrt((profile??PLAIN_AIR).strong/AIR_GRAVITY);
    const perfectCatch=!a.perfectLandingRequired||perfectFinishCatch(a.trick,a.moves);
-   if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&judged<13){
+   if(airTrickReady(a.trick)&&perfectCatch&&aligned&&upright&&judged<hardLandingLimit()){
     // Reject a board catch that would put the rider's head/torso in the lip
     // before incrementing landings or allowing Auto catch to bank the air.
     const landingBody={x:p.x,u:hit.u,reason:'',compression:.5};
@@ -457,7 +458,7 @@ function stepSuperWedgeFlight(m:DynamicRide,steer:number,dt:number,s:WaveSetting
  const steering=Math.abs(steer)>.12,travelYaw=Math.atan2(-v[2],v[0]);
  const aligning=airTrickReady(a.trick)&&!steering?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*getBoardHandling(s.equipment,s.height).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*(steering?1:aligning)/.11));
  }else a.yawRate*=Math.exp(-dt/.85);
  a.yaw+=a.yawRate*dt;a.spin=a.yaw-a.launchYaw;

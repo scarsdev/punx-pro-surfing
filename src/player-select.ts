@@ -4,6 +4,8 @@ import {STAB_LOGO_URL} from './stab-logo';
 import {SURFERS,SURFER_STATS,surferProfile,type SurferId,type SurferProfile} from './surf-roster';
 import {BREAK_NAMES,type BreakId} from './break-profile';
 import {createSelectPadInput,moveSurferSelection} from './player-select-input';
+import {STAT_KEYS,STAT_LABEL} from './rider-upgrades';
+import {readStatPoints} from './stat-points';
 import {createSelectMusic,PLAYER_SELECT_MUSIC_VARIANTS} from './player-select-music';
 import {createBarrelAudio} from './barrel-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
@@ -76,10 +78,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   confirmCueActive=true;confirmCueStarts=freeSurfConfirm.status.starts;freeSurfConfirm.reset();
   freeSurfConfirm.update(true,document.hidden);void freeSurfConfirm.unlock();
  }
- function paintRatings(stats?:readonly number[]){
+ /** The ratings; `id`: the surfer's gold stat-point pips (stat-points.ts) beside the ratings they raise. */
+ function paintRatings(stats?:readonly number[],id?:SurferId){
+  let gold:readonly number[]=[];
+  if(id){let storage:Storage|undefined;try{storage=localStorage;}catch{}const spent=readStatPoints(storage,id).spent;gold=SURFER_STATS.map(label=>{const key=STAT_KEYS.find(k=>STAT_LABEL[k]===label);return key?spent[key]:0;});}
   root.querySelector('.select-overall')!.innerHTML=`OVERALL  <b>${stats?stats.reduce((sum,value)=>sum+value,0):'??'}</b>  / 50`;
   const ratings=root.querySelector<HTMLElement>('.select-ratings')!;ratings.replaceChildren();
-  SURFER_STATS.forEach((label,i)=>{const row=document.createElement('div');row.className='select-rating';row.setAttribute('aria-label',stats?`${label}: ${stats[i]} out of 5`:`${label}: unknown`);row.innerHTML=`<span class="select-rating-label">${label.toUpperCase()}</span><span class="select-rating-track" aria-hidden="true"></span>`;
+  SURFER_STATS.forEach((label,i)=>{const row=document.createElement('div');row.className='select-rating';row.setAttribute('aria-label',stats?`${label}: ${stats[i]} out of 5${gold[i]?`, plus ${gold[i]} upgrades`:''}`:`${label}: unknown`);row.innerHTML=`<span class="select-rating-label">${label.toUpperCase()}${gold[i]?`<b class="select-rating-up">+${gold[i]}</b>`:''}</span><span class="select-rating-track" aria-hidden="true"></span>`;
    for(let k=0;k<5;k++){const bar=document.createElement('i');bar.dataset.filled=String(!!stats&&k<stats[i]);bar.style.setProperty('--bar',String(i*.8+k));row.querySelector('.select-rating-track')!.append(bar);}ratings.append(row);
   });
  }
@@ -96,7 +101,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    const s=SURFERS[index];root.dataset.surfer=s.id;root.style.setProperty('--select-accent',s.accent);
    paintSurferPortrait(portrait,s);portrait.style.setProperty('--face-mirror',s.facesRight?'1':'-1');
    text('.select-first',s.first.toUpperCase());text('.select-last',s.last.toUpperCase());text('.select-kana-name',NAME_KANA[index]??'');text('.select-tagline',s.subtitle);
-   paintRatings(s.stats);
+   paintRatings(s.stats,s.id);
    const flag=root.querySelector<HTMLImageElement>('.select-flag')!;flag.src=`/flags/${s.flag}.svg`;flag.alt=s.country;text('.select-country-name',s.country.toUpperCase());
    if(changed)preview?.select(s.id);
   }
