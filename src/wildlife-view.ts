@@ -1,0 +1,252 @@
+import * as T from 'three';
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {WILDLIFE,type Encounter,type Species} from './wildlife';
+
+/**
+ * The animals on the wave (wildlife.ts), drawn in the wave's own frame (a child of the mirrored wave world, so they swim
+ * the right way on lefts). Each species is a real model when one is listed in public/assets/wildlife/models.json
+ * (generated with Tripo; see the README there), else a procedural stand-in built the way the finish's dolphins are.
+ * A model faces +x (down the line), up +y, in metres; its swim is a tail beat (the stand-ins' tail meshes, or a bend
+ * of the whole model along its length for a loaded one).
+ */
+export const WILDLIFE_LOOK={
+ /** Body length (m) a loaded model is scaled to. */
+ length:{dolphins:2.4,turtle:1.1,whale:13,shark:3.4,jellyfish:.36} as Readonly<Record<Species,number>>,
+ /** How far under the face (m) each swims. */depth:{dolphins:.35,turtle:.04,shark:.55,jellyfish:0,whale:0} as Readonly<Record<Species,number>>,
+ /** A breach as the warning goes: seconds and height (m) above the face. */dolphinBreach:{seconds:1.3,height:2.2,stagger:.35},
+ /** Then they porpoise like real ones: each arcs out of the water every `every` s for `seconds`, this high (m). */porpoise:{every:3.4,seconds:.8,height:.9},
+ /** The whale out the back: this far to seaward of the wave (m), and how high it rises (m). */whale:{seaward:32,rise:11},
+} as const;
+type Surface=(x:number,u:number)=>readonly [number,number,number];
+interface Model {object:T.Object3D;swim(time:number):void}
+
+// ── Procedural stand-ins: vertex-coloured shapes merged into one mesh, a separate tail/flipper mesh to beat. ──
+function paint(g:T.BufferGeometry,colour:(x:number,y:number,z:number)=>number){
+ const p=g.attributes.position,c=new T.Color(),a:number[]=[];
+ for(let i=0;i<p.count;i++){c.setHex(colour(p.getX(i),p.getY(i),p.getZ(i)));a.push(c.r,c.g,c.b);}
+ g.setAttribute('color',new T.Float32BufferAttribute(a,3));return g;
+}
+class Parts {
+ readonly list:T.BufferGeometry[]=[];
+ /** A tapered body along x (length, height, width), dark above and pale below. */
+ body(length:number,height:number,width:number,top:number,belly:number,taper=(t:number)=>.5+.5*Math.sin(t*Math.PI*.86)){
+  const g=new T.SphereGeometry(1,24,14),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),t=(x+1)/2,k=taper(t);p.setXYZ(i,x*length/2,p.getY(i)*height/2*k,p.getZ(i)*width/2*k);}
+  this.list.push(paint(g,(_x,y)=>y<-height*.08?belly:top));return this;
+ }
+ ellipsoid(size:readonly [number,number,number],at:readonly [number,number,number],colour:number,below?:number){
+  const g=new T.SphereGeometry(1,14,9);g.scale(...size);g.translate(...at);
+  this.list.push(paint(g,(_x,y)=>below!==undefined&&y<at[1]?below:colour));return this;
+ }
+ /** A flat fin: triangles from a fan of points, both sides. */
+ fin(points:readonly number[],colour:number){
+  const g=new T.BufferGeometry(),n=points.length/3,index:number[]=[];
+  for(let i=1;i<n-1;i++)index.push(0,i,i+1,0,i+1,i);
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(index);
+  this.list.push(paint(g,()=>colour));return this;
+ }
+ merge(){
+  const flat=this.list.map(g=>{const n=g.index?g.toNonIndexed():g.clone();n.deleteAttribute('uv');n.deleteAttribute('normal');return n;});
+  // Welded back together so the bodies shade smooth, not faceted.
+  const joined=mergeGeometries(flat,false)!,merged=mergeVertices(joined,1e-4);merged.computeVertexNormals();[...this.list,...flat,joined].forEach(g=>g.dispose());return merged;
+ }
+}
+const skin=(roughness=.35)=>new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness,metalness:.02,side:T.DoubleSide});
+function standIn(body:Parts,tail?:{parts:Parts;at:readonly [number,number,number];beat:(t:number,mesh:T.Mesh)=>void}):Model{
+ const object=new T.Group(),material=skin();object.add(new T.Mesh(body.merge(),material));
+ let tailMesh:T.Mesh|undefined;
+ if(tail){tailMesh=new T.Mesh(tail.parts.merge(),material);tailMesh.position.set(...tail.at);object.add(tailMesh);}
+ return {object,swim(t){if(tailMesh&&tail)tail.beat(t,tailMesh);}};
+}
+function dolphin():Model{
+ const body=new Parts().body(2.2,.62,.6,0x5c7d8a,0xd7e3df)
+  .ellipsoid([.22,.06,.07],[1.17,-.06,0],0x7d9ea8,0xc9d6d3)
+  .ellipsoid([.34,.2,.21],[.8,.06,0],0x6f929c)
+  .fin([-.2,.25,0,.12,.62,0,.34,.26,0],0x4f6f7b)
+  .fin([.42,-.12,.18,-.05,-.3,.55,.1,-.17,.2],0x5e808b).fin([.42,-.12,-.18,-.05,-.3,-.55,.1,-.17,-.2],0x5e808b);
+ const fluke=new Parts().fin([0,0,0,-.42,.03,-.5,-.5,0,-.12,-.32,0,0,-.5,0,.12,-.42,.03,.5],0x55767f);
+ return standIn(body,{parts:fluke,at:[-1.08,0,0],beat:(t,m)=>{m.rotation.z=Math.sin(t*6.5)*.32;}});
+}
+function shark():Model{
+ const body=new Parts().body(3.2,.78,.72,0x667780,0xe4e8e6,t=>.35+.65*Math.sin(Math.min(1,t*1.05)*Math.PI*.9))
+  .ellipsoid([.42,.16,.2],[1.48,-.03,0],0x6c7d85,0xd8dcda)
+  .fin([-.15,.3,0,.18,1.02,0,.55,.3,0],0x5a6a72)
+  .fin([.55,-.2,.2,.05,-.42,.85,.25,-.25,.22],0x5f6f77).fin([.55,-.2,-.2,.05,-.42,-.85,.25,-.25,-.22],0x5f6f77)
+  .fin([-.95,-.25,0,-1.1,-.48,0,-.8,-.27,0],0x5f6f77);
+ const tail=new Parts().fin([0,0,0,-.62,.85,0,-.38,0,0,-.55,-.5,0],0x58676f);
+ return standIn(body,{parts:tail,at:[-1.55,.02,0],beat:(t,m)=>{m.rotation.y=Math.sin(t*3.2)*.38;}});
+}
+function turtle():Model{
+ const body=new Parts().ellipsoid([.55,.17,.44],[0,0,0],0x5b5531,0xc9b77f)
+  .ellipsoid([.46,.07,.37],[0,.12,0],0x6b6235)
+  .ellipsoid([.17,.1,.11],[.62,.02,0],0x7a7449,0xa59b6a)
+  .ellipsoid([.22,.035,.09],[-.38,-.04,.33],0x6a6440).ellipsoid([.22,.035,.09],[-.38,-.04,-.33],0x6a6440);
+ const flippers=new Parts().ellipsoid([.42,.035,.12],[-.05,0,.38],0x6e6843).ellipsoid([.42,.035,.12],[-.05,0,-.38],0x6e6843);
+ return standIn(body,{parts:flippers,at:[.25,-.04,0],beat:(t,m)=>{m.rotation.x=Math.sin(t*1.6)*.35;}});
+}
+function whale():Model{
+ const body=new Parts().body(12.4,2.7,3.0,0x2b3337,0x9ba5a8,t=>.32+.68*Math.sin(Math.min(1,t*1.04)*Math.PI*.82))
+  .ellipsoid([1.4,.5,.9],[5.1,.55,0],0x323b40)
+  .fin([-2.6,1.05,0,-1.9,1.55,0,-1.4,1.05,0],0x262d31)
+  .fin([3.2,-.55,1.1,.4,-.9,4.9,.0,-.75,4.7,2.5,-.6,1.3],0xdfe6e5).fin([3.2,-.55,-1.1,.4,-.9,-4.9,0,-.75,-4.7,2.5,-.6,-1.3],0xdfe6e5);
+ const fluke=new Parts().fin([0,0,0,-1.6,.12,-2.3,-2.1,0,-.5,-1.4,0,0,-2.1,0,.5,-1.6,.12,2.3],0x262d31);
+ return standIn(body,{parts:fluke,at:[-6.1,0,0],beat:(t,m)=>{m.rotation.z=Math.sin(t*1.4)*.25;}});
+}
+function bluebottle():Model{
+ const object=new T.Group();
+ const float=new T.Mesh(new T.SphereGeometry(1,18,12),new T.MeshStandardMaterial({color:0x7fb8ff,emissive:0x2a5cff,emissiveIntensity:.45,roughness:.15,transparent:true,opacity:.82}));
+ float.scale.set(.18,.08,.07);object.add(float);
+ const crest=new T.Mesh(new T.SphereGeometry(1,14,8,0,Math.PI*2,0,Math.PI/2),new T.MeshStandardMaterial({color:0xc58cff,emissive:0x6a2cff,emissiveIntensity:.35,transparent:true,opacity:.7}));
+ crest.scale.set(.15,.07,.015);crest.position.y=.05;object.add(crest);
+ const strands:number[]=[];for(let i=0;i<9;i++){const x=(i/8-.5)*.22,z=((i*37)%9/9-.5)*.08,len=.6+((i*53)%7)/7*.7;strands.push(x,-.04,z,x+.05,-len,z+.04);}
+ const lines=new T.BufferGeometry();lines.setAttribute('position',new T.Float32BufferAttribute(strands,3));
+ const tentacles=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x5d8cff,transparent:true,opacity:.75}));object.add(tentacles);
+ return {object,swim(t){float.rotation.x=Math.sin(t*1.7)*.12;tentacles.rotation.z=Math.sin(t*.9)*.18;}};
+}
+const STAND_INS:Record<Species,()=>Model>={dolphins:dolphin,shark,turtle,whale,jellyfish:bluebottle};
+
+// ── Loaded models: baked to +x forward, metres, centred; swimming as a bend along the body. ──
+interface ModelEntry {file:string;length?:number;forward?:'+x'|'-x'|'+z'|'-z';bend?:'vertical'|'lateral'}
+const loaded=new Map<Species,{geometry:{geometry:T.BufferGeometry;material:T.Material}[];bend:'vertical'|'lateral';length:number}>();
+const swimTime={value:0};
+function bendMaterial(source:T.Material,length:number,vertical:boolean){
+ const m=source.clone();
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.uSwimTime=swimTime;
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float uSwimTime;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+   { float tail=clamp(.5-transformed.x/${length.toFixed(3)},0.,1.);
+     float wave=sin(transformed.x*${(7.5/length).toFixed(4)}-uSwimTime*${vertical?'6.0':'3.4'})*${(length*.045).toFixed(4)}*tail*tail;
+     transformed.${vertical?'y':'z'}+=wave; }`);
+ };
+ m.customProgramCacheKey=()=>`wildlife-bend-${length}-${vertical}`;
+ return m;
+}
+/** The models listed in public/assets/wildlife/models.json, loaded in the background; a species without one keeps its
+ * stand-in. */
+export async function loadWildlifeModels(base='/assets/wildlife/'){
+ let manifest:Partial<Record<Species,ModelEntry>>;
+ try{const r=await fetch(base+'models.json');if(!r.ok||!/json/.test(r.headers.get('content-type')??''))return;manifest=await r.json();}catch{return;}
+ const loader=new GLTFLoader();
+ await Promise.all(Object.entries(manifest).map(async([species,entry])=>{
+  if(!(species in STAND_INS)||!entry?.file)return;
+  try{
+   const gltf=await loader.loadAsync(base+entry.file),root=gltf.scene;root.updateMatrixWorld(true);
+   // Turn its nose onto +x: glTF's front, +z, unless the manifest says otherwise.
+   const forward=entry.forward??'+z',turn=new T.Matrix4().makeRotationY(forward==='-x'?Math.PI:forward==='+z'?Math.PI/2:forward==='-z'?-Math.PI/2:0);
+   const parts:{geometry:T.BufferGeometry;material:T.Material}[]=[];
+   root.traverse(o=>{const mesh=o as T.Mesh;if(!mesh.isMesh)return;const g=mesh.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(turn,mesh.matrixWorld));parts.push({geometry:g,material:Array.isArray(mesh.material)?mesh.material[0]:mesh.material});});
+   if(!parts.length)return;
+   const box=new T.Box3();parts.forEach(p=>{p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox!);});
+   const size=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3()),length=entry.length??WILDLIFE_LOOK.length[species as Species];
+   const scale=length/Math.max(1e-6,size.x);
+   for(const p of parts){p.geometry.translate(-centre.x,-centre.y,-centre.z);p.geometry.scale(scale,scale,scale);}
+   const bend=entry.bend??(species==='shark'?'lateral':'vertical');
+   loaded.set(species as Species,{geometry:parts.map(p=>({geometry:p.geometry,material:bendMaterial(p.material,length,bend==='vertical')})),bend,length});
+  }catch{}
+ }));
+}
+function modelFor(species:Species):Model{
+ const real=loaded.get(species);
+ if(!real)return STAND_INS[species]();
+ const object=new T.Group();for(const p of real.geometry)object.add(new T.Mesh(p.geometry,p.material));
+ return {object,swim(){}};
+}
+
+// ── The view ──
+const up=new T.Vector3(),fwd=new T.Vector3(),side=new T.Vector3(),basis=new T.Matrix4(),a=new T.Vector3();
+/** The face's outward normal at (x, u) in the wave's frame (the cross-section's own plane). */
+function faceNormal(surface:Surface,x:number,u:number,out:T.Vector3){
+ const hi=surface(x,u+.012),lo=surface(x,u-.012);a.set(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);
+ out.set(0,-a.z,a.y);if(out.y<0)out.negate();if(out.lengthSq()<1e-9)out.set(0,1,0);return out.normalize();
+}
+function orient(object:T.Object3D,forwardSign:number,normal:T.Vector3){
+ up.copy(normal);fwd.set(forwardSign,0,0);side.crossVectors(fwd,up).normalize();fwd.crossVectors(up,side).normalize();
+ basis.makeBasis(fwd,up,side);object.quaternion.setFromRotationMatrix(basis);
+}
+/** One encounter on screen. The view keeps its own clock of when it saw the warning and the end (the encounter's state
+ * belongs to wildlife.ts and is only read here). */
+interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Mesh;shadow?:T.Mesh;warnedAt:number;doneAt:number}
+/** After it is done with: dolphins swim on and turtles dive for this long (s); a stung float blinks this long. */
+const LINGER={dolphins:3,turtle:1.6,shark:2,jellyfish:.6} as const;
+export function createWildlifeView(parent:T.Object3D){
+ const group=new T.Group();group.name='Wildlife on the wave';parent.add(group);
+ const ringGeo=new T.TorusGeometry(1,.03,4,36),ringMat=new T.MeshBasicMaterial({color:0xe2fff8,transparent:true,opacity:.7,depthWrite:false});
+ const blowGeo=new T.ConeGeometry(.9,6,12,1,true),blowMat=new T.MeshBasicMaterial({color:0xf2f7f6,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
+ const shadowGeo=new T.CircleGeometry(1,24),shadowMat=new T.MeshBasicMaterial({color:0x0b1c22,transparent:true,opacity:.32,depthWrite:false});
+ let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0;
+ const p=new T.Vector3(),n=new T.Vector3();
+ function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.blow,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}}actors=[];}
+ function build(list:readonly Encounter[]){
+  clear();
+  actors=list.map(encounter=>{
+   const members=encounter.members.map(()=>{const model=modelFor(encounter.species);group.add(model.object);return {model,object:model.object};});
+   const actor:Actor={encounter,members,warnedAt:-1,doneAt:-1};
+   if(encounter.species==='whale'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
+   if(encounter.species==='whale'){actor.blow=new T.Mesh(blowGeo,blowMat.clone());actor.blow.visible=false;group.add(actor.blow);}
+   if(encounter.species==='shark'){actor.shadow=new T.Mesh(shadowGeo,shadowMat.clone());actor.shadow.scale.set(2,1,.7);group.add(actor.shadow);}
+   return actor;
+  });
+ }
+ const ring=(mesh:T.Mesh|undefined,k:number,at:readonly [number,number,number],size:number,grow:number)=>{
+  if(!mesh)return;mesh.visible=k>=0&&k<=1;if(!mesh.visible)return;
+  mesh.position.set(at[0],at[1]+.05,at[2]);mesh.scale.setScalar(size+k*grow);(mesh.material as T.MeshBasicMaterial).opacity=.7*(1-k);
+ };
+ return {
+  group,
+  /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
+  update(list:readonly Encounter[],dt:number,surface:Surface){
+   time+=Math.max(0,Math.min(.1,dt));swimTime.value=time;
+   if(list!==shown){shown=list;build(list);}
+   for(const actor of actors){
+    const e=actor.encounter;
+    if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
+    if(e.done&&actor.doneAt<0)actor.doneAt=time;
+    const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'?0:LINGER[e.species];
+    actor.members.forEach((m,i)=>{
+     const member=e.members[i];m.model.swim(time+member.phase);
+     const x=e.x+member.dx,u=e.u+member.du;
+     m.object.visible=actor.doneAt<0||since<linger;
+     switch(e.species){
+      case 'whale':{
+       // Out the back, seaward of the wave; under until it breaches: up out of the water nose high, and back down.
+       const front=surface(x,.2),back=surface(x,.98);p.set(back[0],back[1],back[2]);
+       n.set(0,0,back[2]-front[2]).normalize();p.addScaledVector(n,WILDLIFE_LOOK.whale.seaward);
+       const s=e.breach<0?-1:e.breach/WILDLIFE.whale.seconds,arc=s<0?0:Math.sin(Math.min(1,s)*Math.PI);
+       m.object.visible=s>=0&&s<=1;
+       m.object.position.set(p.x,p.y-6+arc*(WILDLIFE_LOOK.whale.rise+6),p.z);
+       m.object.rotation.set(Math.sin(Math.max(0,s)*Math.PI)*.6,0,Math.PI/2*(1-Math.max(0,s)*1.4)*.8);
+       if(actor.blow){const show=e.warned&&e.breach<0;actor.blow.visible=show;if(show){const k=(time*.9)%1;actor.blow.position.set(p.x,p.y+3*k+1,p.z);actor.blow.scale.setScalar(.4+k);(actor.blow.material as T.MeshBasicMaterial).opacity=.55*(1-k);}}
+       ring(actor.ring,s<0?-1:s<.25?s/.25:s>.75?(s-.75)/.25:-1,[p.x,p.y,p.z],3,6);
+       return;}
+      case 'dolphins':{
+       // In the face; each breaches once as the warning goes, staggered.
+       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.dolphins);
+       const B=WILDLIFE_LOOK.dolphinBreach,P=WILDLIFE_LOOK.porpoise,t=actor.warnedAt<0?-1:(time-actor.warnedAt-i*B.stagger)/B.seconds;
+       const cycle=((time+member.phase)%P.every)/P.seconds,breaching=t>=0&&t<=1,arc=breaching?t:cycle<=1?cycle:-1;
+       const jump=arc>=0?Math.sin(arc*Math.PI)*(breaching?B.height:P.height):Math.sin(time*1.3+i)*.08;
+       p.addScaledVector(n,arc>=0?jump+WILDLIFE_LOOK.depth.dolphins*Math.sin(arc*Math.PI):jump);
+       m.object.position.copy(p);orient(m.object,1,n);m.object.rotateZ(arc>=0?Math.cos(arc*Math.PI)*(breaching?.7:.45):Math.sin(time*1.3+i)*.05);
+       if(i===0)ring(actor.ring,t<0?-1:t<.2?t/.2:t>.8&&t<1.2?(t-.8)/.4:-1,q,.6,1.8);
+       return;}
+      case 'turtle':{
+       const q=surface(x,u);faceNormal(surface,x,u,n);
+       p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.turtle-(e.rewarded?since:0));m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(Math.sin(time*.3)*.3);return;}
+      case 'shark':{
+       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.shark);
+       m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);m.object.rotateY(Math.sin(time*1.6)*.12);
+       if(actor.shadow){actor.shadow.visible=m.object.visible;actor.shadow.position.set(q[0],q[1],q[2]).addScaledVector(n,-1.1);actor.shadow.quaternion.copy(m.object.quaternion);actor.shadow.rotateX(-Math.PI/2);}
+       return;}
+      case 'jellyfish':{
+       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);
+       if(member.stung)m.object.visible=false;return;}
+     }
+    });
+   }
+  },
+  clear,
+  dispose(){clear();ringGeo.dispose();blowGeo.dispose();shadowGeo.dispose();ringMat.dispose();blowMat.dispose();shadowMat.dispose();group.removeFromParent();},
+ };
+}
+export type WildlifeView=ReturnType<typeof createWildlifeView>;

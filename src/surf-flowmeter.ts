@@ -193,7 +193,7 @@ export function createFlowmeter(difficulty:FlowDifficulty='easy'){
   /** Hit a jellyfish or the like (hazards: not built yet). */
   hazard(label='HAZARD'):readonly FlowEvent[]{spoil();return out(apply('hazard',-FLOW.hazard,label));},
   /** Rode alongside dolphins, whales or turtles (wildlife: not built yet). */
-  wildlife(label='WILDLIFE'):readonly FlowEvent[]{return out(apply('wildlife',FLOW.wildlife,label));},
+  wildlife(label='WILDLIFE',scale=1):readonly FlowEvent[]{return out(apply('wildlife',FLOW.wildlife*Math.max(0,scale),label));},
   /** A goal's reward (C-O-M-B-O complete: timed-run.ts): `amount` of the bar, before difficulty. */
   bonus(label:string,amount:number):readonly FlowEvent[]{return amount>0&&Number.isFinite(amount)?out(apply('bonus',amount,label)):NONE;},
   /** Dropped in on a rival. The heat's own penalty is separate (surf-heat-priority.ts). */

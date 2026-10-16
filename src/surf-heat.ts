@@ -14,15 +14,23 @@ export type OpponentCount=1|2|3;
 export interface HeatHighlight {name:string;points:number}
 export interface HeatWave extends JudgedWave {id:string;number:number}
 interface Entrant {id:string;surferId:SurferId;name:string;computer:boolean;waves:HeatWave[]}
-export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;seed:number;opponents:OpponentCount;elapsed:number;finished:boolean;entrants:Entrant[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null;/** Challenger learner heats use a separate scoring calibration. */difficulty?:ContestDifficulty}
+export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;seed:number;opponents:OpponentCount;elapsed:number;finished:boolean;entrants:Entrant[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null;/** Challenger learner heats use a separate scoring calibration. */difficulty?:ContestDifficulty;
+ /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>}
 export interface HeatStanding extends Entrant {best:HeatWave[];total:number;rank:number}
 export interface HeatSnapshot {judges:JudgeCountry[];remaining:number;complete:boolean;standings:HeatStanding[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null}
 export function newSurfHeat(breakId:BreakId,opponents:OpponentCount=1,seed=1,playerSurferId:SurferId='kelly-slater',difficulty:ContestDifficulty='tour'):HeatState{
  const player=surferProfile(playerSurferId);
  return {version:2,breakId,seed,opponents,elapsed:0,finished:false,bestMove:null,bestCombo:null,difficulty,entrants:[{id:'player',surferId:player.id,name:player.name,computer:false,waves:[]},...heatRivals(player.id,opponents).map((surfer,i)=>({id:`cpu-${i}`,surferId:surfer.id,name:surfer.name,computer:true,waves:[]}))]};
 }
+/** The WSL's interference penalty, kept simple: one halves a surfer's second counting wave, a second leaves only his best. */
+export const INTERFERENCE={halve:1,lose:2,max:3} as const;
+export function heatInterferenceTotal(best:readonly {score:number}[],interferences=0){
+ return best.reduce((sum,w,i)=>sum+(i===1&&interferences>=INTERFERENCE.lose?0:i===1&&interferences>=INTERFERENCE.halve?w.score/2:w.score),0);
+}
+/** A drop-in (surf-heat-priority.ts interferePriority) on this entrant's record. */
+export function addInterference(heat:HeatState,id:string){const now=Math.min(INTERFERENCE.max,(heat.interference?.[id]??0)+1);heat.interference={...heat.interference,[id]:now};return now;}
 export function heatStandings(heat:HeatState):HeatSnapshot{
- const standings=heat.entrants.map(e=>{const best=[...e.waves].sort((a,b)=>b.score-a.score||a.number-b.number).slice(0,2);return {...e,waves:[...e.waves],best,total:Math.round(best.reduce((sum,w)=>sum+w.score,0)*100)/100,rank:0};}).sort((a,b)=>b.total-a.total);
+ const standings=heat.entrants.map(e=>{const best=[...e.waves].sort((a,b)=>b.score-a.score||a.number-b.number).slice(0,2);return {...e,waves:[...e.waves],best,total:Math.round(heatInterferenceTotal(best,heat.interference?.[e.id])*100)/100,rank:0};}).sort((a,b)=>b.total-a.total);
  standings.forEach((e,i)=>e.rank=i&&e.total===standings[i-1].total?standings[i-1].rank:i+1);
  return {judges:judgePanelForHeat(heat.seed),remaining:Math.max(0,HEAT_SECONDS-heat.elapsed),complete:heat.finished,standings,bestMove:heat.bestMove,bestCombo:heat.bestCombo};
 }
@@ -108,6 +116,8 @@ export function restoreSurfHeat(raw:string|null):HeatState|null{
    restored.entrants[i].waves=e.waves.map((w,n)=>{if(typeof w.id!=='string'||!Array.isArray(w.cards)||w.cards.length!==5)throw new Error('Invalid wave');return {...averageJudgeCards(w.cards as JudgeCards),...(validJudgeCriteria(w.criteria)?{criteria:{...w.criteria}}:{}),id:w.id,number:n+1};});
   });
   if(new Set(restored.entrants.map(e=>e.surferId)).size!==restored.entrants.length)return null;
+  if(h.interference&&typeof h.interference==='object'&&!Array.isArray(h.interference))for(const [id,n] of Object.entries(h.interference as Record<string,unknown>))
+   if(restored.entrants.some(e=>e.id===id)&&Number.isInteger(n)&&(n as number)>0&&(n as number)<=INTERFERENCE.max)restored.interference={...restored.interference,[id]:n as number};
   for(const key of ['bestMove','bestCombo'] as const){const v=h[key];if(v&&typeof v.name==='string'&&Number.isFinite(v.points)&&v.points>=0)restored[key]={name:v.name,points:v.points};}
   if(h.priority!==undefined){const priority=restorePriority(h.priority,restored.entrants.map(e=>e.id));if(!priority||restored.entrants.some(e=>e.waves.length>10||e.waves.length>(priority.attempts[e.id]??0)||e.waves.some(w=>priority.claims[w.id]!==e.id)))return null;restored.priority=priority;}
   return restored;

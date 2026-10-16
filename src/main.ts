@@ -7,7 +7,7 @@ import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {readCultureCareer,saveCultureCareer,recordSurfEvidence,deliverSponsorPart,CAREER_STAGES,TIER_GOALS,CULTURE_KITS} from './surf-career-progress';
 import {enableHeatPriority} from './surf-heat';
-import {priorityReason,claimPriority,passPriority,releasePriority} from './surf-heat-priority';
+import {priorityReason,claimPriority,passPriority,releasePriority,interferePriority,NO_PRIORITY} from './surf-heat-priority';
 import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
@@ -98,6 +98,12 @@ import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {setRiderUpgrades} from './rider-upgrades';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
+import {WILDLIFE,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
+import {createRideCall} from './ride-call';
+import {addInterference} from './surf-heat';
+import {runReference} from './timed-run';
+import type {WildlifeSound} from './surf-action-audio';
 import {createFlowmeterHud} from './surf-flowmeter-hud';
 import {createPauseMenu,type PauseLocationControl} from './pause-menu';
 import {readAirCatchMode,saveAirCatchMode,readAirCarryAssist,saveAirCarryAssist} from './surf-air-controls';
@@ -1879,6 +1885,13 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   else if(action==='reset'){flowmeter.reset();flowHud.reset();}
   return {zone:flowmeter.zone.id,heat:flowmeter.ratio,multiplier:flowmeter.multiplier,perfectWindow:flowmeter.perfectWindow,tubeStall:flowmeter.tubeStallUnlocked,superAir:flowmeter.ready,superAirsUsed:flowmeter.superAirsUsed};
  },
+ /** Wildlife and hazards (wildlife.ts): this wave's encounters. A species makes the next wave bring it. */
+ wildlife(species?:Species|'on-line'){
+  // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
+  if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(e.species==='shark'||e.species==='jellyfish'){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
+  else if(species)forcedSpecies=species;
+  return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
+  seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1)))};},
  /** Stat points (stat-points.ts): the surfer's found pickups, spent pips and this wave's pickups. 'grant' marks his next
   * unfound pickup found (to try the STATS page). */
  stats(action?:'grant'){
@@ -2071,6 +2084,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   const requestedPop=popupPointer||(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'));
   const priority=competitionActive?enableHeatPriority(heat):undefined;
   const denied=priority&&m.takeoff.phase==='paddling'?priorityReason(priority,'player'):'';
+  // With no priority he can still go: a drop-in, an interference (surf-heat.ts). Back from a wave or out of waves, not.
+  const dropIn=denied===NO_PRIORITY;
   const beforeEntry=m.takeoff.phase;
   // A-frame: holding the steering toward the other shoulder while paddling or
   // popping up switches to it. In wave-local terms that is always negative rail.
@@ -2082,8 +2097,14 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }else shoulderHold=0;
   // Dev (?autoPop=1): paddle hard and pop as soon as the wave allows, for headless takeoff review.
   const autoPop=import.meta.env.DEV&&routeQuery.get('autoPop')==='1';
-  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&!denied});
-  if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
+  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&(!denied||dropIn)});
+  if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority){
+   if(!dropIn)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
+   else if(interferePriority(priority,'player',competitionWaveId,HEAT_SECONDS+10)){
+    const n=addInterference(heat,'player');saveHeat();showFlow(flowmeter.dropIn());actionAudio.wildlifeCue('sfx:drop-in');
+    rideCall.show('DROP-IN',n>=2?'INTERFERENCE · ONLY YOUR BEST WAVE COUNTS':'INTERFERENCE · YOUR 2ND WAVE IS HALVED','rule');
+   }
+  }
   if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
   popupPointer=false;
@@ -2264,7 +2285,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);stepWildlife(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
@@ -2560,6 +2581,42 @@ function stepStatPickups(m:SurfMotion,s:WaveSettings){
   if(findPickup(storage,riderId,pickup.id)){statToast.show(unspent(readStatPoints(storage,riderId)));actionAudio.runCue('sfx:stat-point');}
  }
 }
+/** Wildlife and hazards (wildlife.ts): this wave's encounters, rolled as it is first ridden; the calls, sounds, bonuses
+ * and penalties. Not in heats (the CPU surfers never meet them), practice or demos. */
+const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void loadWildlifeModels();
+let encounters:Encounter[]=[],encountersRolled=false,forcedSpecies:Species|undefined;
+const wildRider:WildlifeRider={x:0,u:0,grounded:true,riding:false};
+const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,WildlifeSound];bonus?:string;hit?:readonly [string,string,WildlifeSound]}>>={
+ dolphins:{warn:['DOLPHINS!','RIDE ALONGSIDE THEM','sfx:dolphins'],bonus:'RODE WITH THE DOLPHINS'},
+ turtle:{warn:['TURTLE','COME OFF THE BOTTOM BY IT','sfx:turtle'],bonus:'SAID HI TO THE TURTLE'},
+ whale:{warn:['WHALE OUT THE BACK','STAY ON YOUR WAVE','sfx:whale'],bonus:'WHALE BREACH'},
+ shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
+ jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
+};
+function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
+ if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ const riding=!m.reason&&(!m.takeoff||m.takeoff.phase==='riding');
+ if(!encountersRolled){
+  if(!riding)return;
+  encountersRolled=true;const p=s.profile;
+  encounters=rollEncounters(p?.id??'wave-pool',m.x,Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;
+ }
+ if(!encounters.length)return;
+ const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;
+ for(const {type,encounter:e} of stepEncounters(encounters,r,dt)){
+  const call=WILDLIFE_CALLS[e.species];
+  if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],e.species==='shark'||e.species==='jellyfish'?'hazard':'friend');actionAudio.wildlifeCue(call.warn[2]);}
+  else if(type==='bonus'){
+   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
+   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
+   rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:wildlife-bonus');
+  }else if(call.hit){
+   rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2]);
+   // A shark: bail to get clear (the wipeout and its demerit). Bluebottles: a sting, the meter's hazard demerit.
+   if(e.species==='shark')m.reason='Shark! Bailed to get clear of it.';else showFlow(flowmeter.hazard('STUNG'));
+  }
+ }
+}
 function stopRide(){settleAsyncWave();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
@@ -2603,6 +2660,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();
+ encounters=[];encountersRolled=false;
  surfScoring.reset();landingImpact.reset();
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
@@ -3908,7 +3966,7 @@ function frame(now:number){
  if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');actionAudio.runCue('sfx:combo-lost');}}
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
- {const ride=rideWaveSettings();statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);}
+ {const ride=rideWaveSettings();wildlifeView.update(encounters,dt,(x,u)=>sampleTravellingWave(x,u,time,ride));statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);

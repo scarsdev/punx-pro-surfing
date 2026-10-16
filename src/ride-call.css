@@ -1,0 +1,11 @@
+/* Calls on the ride (ride-call.ts): a wildlife sighting, a hazard, a drop-in. Shadowed text on the scene (hud-modern.css). */
+#ride-call{position:fixed;z-index:12;top:30%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);opacity:0;white-space:nowrap}
+#ride-call b{font:italic 900 clamp(24px,4.4vw,48px)/1 system-ui,sans-serif}
+#ride-call span{font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em}
+#ride-call[data-tone=friend] b{color:#7dfff0}
+#ride-call[data-tone=hazard] b{color:#ff5d6c}
+#ride-call[data-tone=rule] b{color:#ffb347}
+#ride-call.ride-call-on{animation:ride-call 2.2s ease-out forwards}
+@keyframes ride-call{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
+@media(prefers-reduced-motion:reduce){#ride-call.ride-call-on{animation-name:ride-call-fade}}
+@keyframes ride-call-fade{0%,85%{opacity:1}100%{opacity:0}}
