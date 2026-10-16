@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GOAL_TAPES,LADDER_TIERS,LOCALS,TIERS,bestTwo,currentTier,localMark,localWaves,localsBest,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
+import {GOAL_TAPES,LADDER_TIERS,LOCALS,TIERS,bestTwo,currentTier,localMark,localWaves,localsBest,recordLadderHeat,newLadder,railTransfers,readLadder,recordLadderRide,tapeFor,tierGoals,tierProgress,venueTier,winTierGate,writeLadder,LADDER_KEY,type Ladder} from './career-ladder';
 import type {RideMove,RideSummary} from './ride-log';
 import {isBreakId} from './break-profile';
 
@@ -106,4 +106,36 @@ test('J-Bay\'s Impossibles and racing walls want moves in them and riding out pa
  assert.deepEqual(done,['jbay-impossible-reverse','jbay-impossibles','jbay-mush']);
  const passive=[{kind:'stretch',label:'Impossibles',made:true,wiped:false,tubed:false,moves:[]},{kind:'race',label:'Racing wall',made:true,wiped:false,tubed:false,moves:[]}];
  assert.deepEqual(recordLadderRide(l,'jbay',ride({breakId:'jbay',zones:passive})).completed,[],'riding them out alone is not enough');
+});
+
+test('the QS is a series won in competition: open from the start, its key goals shown not required, the gun lent for the Beran slab',()=>{
+ const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ assert.equal(TIERS.qs.gate.kind,'series');assert.deepEqual(TIERS.qs.gate.events,['sunset','g-land','nias','hts']);
+ assert.equal(tierProgress(l,'qs').gateOpen,true,'no goals needed to enter the series');
+ assert.equal(winTierGate(l,'qs').reward,'gun');
+ for(const v of TIERS.qs.venues)assert.equal(tapeFor(v).length,6,v);
+ assert.equal(TIERS.qs.loans?.beran,'gun');assert.ok((TIERS.qs.venueHeights?.beran??0)>TIERS.qs.height);
+ // Waimea is the CT's (user, Oct 2026): not a QS venue.
+ assert.ok(!TIERS.qs.venues.includes('waimea'));assert.equal(venueTier('waimea'),'ct');
+ assert.deepEqual(tierGoals('qs').filter(g=>g.key).map(g=>g.id).sort(),['gland-first','nias-holddown','sunset-heat']);
+});
+
+test('a QS heat\'s result moves the heat goals once: a win on two scoring waves, a comeback, the margin',()=>{
+ const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ const heat={id:'sunset:1',won:true,scoringWaves:2,total:11.2,margin:5.4,comeback:true};
+ const r=recordLadderHeat(l,'sunset',heat);
+ assert.deepEqual(r.completed.map(g=>g.id).sort(),['sunset-comeback','sunset-heat','sunset-margin']);
+ assert.equal(recordLadderHeat(r.ladder,'sunset',heat).ladder,r.ladder,'the same heat counts once');
+ const one=recordLadderHeat(l,'sunset',{...heat,id:'sunset:2',scoringWaves:1,comeback:false,margin:1});
+ assert.deepEqual(one.completed,[],'a win on one scoring wave is not the goal');
+ assert.equal(recordLadderRide(l,'sunset',ride({breakId:'sunset'})).ladder.goals['sunset-heat'],undefined,'a wave alone never moves a heat goal');
+});
+
+test('the hold-down goal is the wave after a heavy hold-down breathed through, and it has to score',()=>{
+ const l=newLadder('kelly-slater');l.won=['grom','ripper'];
+ assert.equal(recordLadderRide(l,'nias',ride({breakId:'nias',afterHoldDown:true,score:3.9})).completed.length,0);
+ assert.ok(recordLadderRide(l,'nias',ride({breakId:'nias',afterHoldDown:true,score:4.2})).completed.some(g=>g.id==='nias-holddown'));
+ const ct=newLadder('kelly-slater');ct.won=['grom','ripper','qs'];
+ assert.ok(recordLadderRide(ct,'waimea',ride({breakId:'waimea',end:'wipeout',wipeout:{reason:'Over the falls',severity:.8,breath:.7}})).completed.some(g=>g.id==='waimea-holddown'));
+ assert.equal(recordLadderRide(l,'waimea',ride({breakId:'waimea'})).ladder,l,'Waimea waits for the CT');
 });

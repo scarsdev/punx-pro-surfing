@@ -37,6 +37,8 @@ export interface RideSummary {
  /** The wave's named stretches and sections the rider got to (rideZones). */zones:RideZoneLog[];
  /** The judges' score for the wave (whichever scoring is live). */score:number;
  /** The session's best two waves added up after this one, as the board shows it (set by the game, a WSL heat total). */heatTotal?:number;
+ /** Ridden in a heat (set by the game). */inHeat?:boolean;
+ /** The wave after a heavy hold-down breathed through (wipeout severity over .55, breath .5 or more; set by the game). */afterHoldDown?:boolean;
 }
 export interface RideStep {
  x:number;speed:number;riding:boolean;section?:{label:string;flags:SectionFlag[]};

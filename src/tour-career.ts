@@ -8,12 +8,13 @@ export const EVENT_POINTS={1:1000,2:400,3:250,4:200,5:150,6:120,7:90,8:60} as co
 /** Difficulty used for CPU-only bracket matches in the learner circuit. */
 export const CHALLENGER_CPU_DIFFICULTY=CHALLENGER_SCORE_SCALE;
 export type Placing=keyof typeof EVENT_POINTS;
-/** The CT ('tour'), its relegation series, and the career ladder's gate contests (career-ladder.ts): the GROM COMP. */
-export const CAREER_CIRCUITS=['tour','challenger','grom'] as const;
+/** The CT ('tour'), its relegation series, and the career ladder's gate contests (career-ladder.ts): the GROM COMP and
+ * the Qualifying Series. */
+export const CAREER_CIRCUITS=['tour','challenger','grom','qs'] as const;
 export type CareerCircuit=typeof CAREER_CIRCUITS[number];
 export const isCareerCircuit=(c:unknown):c is CareerCircuit=>typeof c==='string'&&(CAREER_CIRCUITS as readonly string[]).includes(c);
-/** Only the CT is judged against the tour's field; every other circuit meets the learner field. */
-export const circuitDifficulty=(c:CareerCircuit|undefined)=>c===undefined||c==='tour'?'tour' as const:'challenger' as const;
+/** The CT meets the tour's field and the QS a field between that and the learners every other circuit meets. */
+export const circuitDifficulty=(c:CareerCircuit|undefined)=>c===undefined||c==='tour'?'tour' as const:c==='qs'?'qs' as const:'challenger' as const;
 export interface DrawMatch {id:string;round:0|1|2;slot:number;surfers:SurferId[];winner?:SurferId;heat?:HeatState;attempt:number}
 export interface TourEvent {id:string;breakId:BreakId;seed:number;matches:DrawMatch[];complete:boolean;circuit?:CareerCircuit}
 /** `circuit` was added without changing the v1 save format. Old Tour saves

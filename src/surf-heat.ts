@@ -99,7 +99,7 @@ export function recordHeatWave(heat:HeatState,wave:JudgedWave,id:string,highligh
 export function restoreSurfHeat(raw:string|null):HeatState|null{
  try{
   const h=JSON.parse(raw??'null');
-  if(h?.version!==2||!isBreakId(h.breakId)||![1,2,3].includes(h.opponents)||h.difficulty!==undefined&&!['tour','challenger'].includes(h.difficulty)||!Number.isInteger(h.seed)||!Number.isFinite(h.elapsed)||h.elapsed<0||h.elapsed>HEAT_SECONDS||typeof h.finished!=='boolean'||h.finished&&h.elapsed<HEAT_SECONDS||!Array.isArray(h.entrants)||h.entrants.length!==h.opponents+1)return null;
+  if(h?.version!==2||!isBreakId(h.breakId)||![1,2,3].includes(h.opponents)||h.difficulty!==undefined&&!['tour','challenger','qs'].includes(h.difficulty)||!Number.isInteger(h.seed)||!Number.isFinite(h.elapsed)||h.elapsed<0||h.elapsed>HEAT_SECONDS||typeof h.finished!=='boolean'||h.finished&&h.elapsed<HEAT_SECONDS||!Array.isArray(h.entrants)||h.entrants.length!==h.opponents+1)return null;
   const playerId=h.entrants[0]?.surferId;if(playerId!==undefined&&!isSurferId(playerId))return null;
   const restored=newSurfHeat(h.breakId,h.opponents,h.seed,playerId??surferForName(h.entrants[0]?.name)?.id,h.difficulty??'tour');restored.elapsed=h.elapsed;restored.finished=h.finished;
   h.entrants.forEach((e:Entrant,i:number)=>{

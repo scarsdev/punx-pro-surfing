@@ -44,3 +44,10 @@ test('heat scores are independent of rendering rate, scene restarts and seeks',(
  const outputs=[30,60,120].map(hz=>{const h=newSurfHeat('snapper',1,3);for(let n=0;n<hz*180;n++)advanceSurfHeat(h,1/hz);return h.entrants[1].waves;});
  assert.deepEqual(outputs[0],outputs[1]);assert.deepEqual(outputs[1],outputs[2]);
 });
+test('the QS field is judged between the learners and the tour, and a QS heat restores with its field',async()=>{
+ const {judgeCpuWave}=await import('./contest-plan');const {averageJudgeCards}=await import('./surf-wave-judging');
+ const wave=averageJudgeCards([6,6,6,6,6]),qs=judgeCpuWave(wave,'qs').score,learners=judgeCpuWave(wave,'challenger').score,tour=judgeCpuWave(wave,'tour').score;
+ assert.ok(learners<qs&&qs<tour,`${learners} < ${qs} < ${tour}`);
+ const heat=newSurfHeat('sunset',1,5,'kelly-slater','qs');
+ assert.equal(restoreSurfHeat(JSON.stringify(heat))?.difficulty,'qs');
+});
