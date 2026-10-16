@@ -1,6 +1,6 @@
 import {createHeatPriority,advancePriority,claimPriority,releasePriority,restorePriority,type HeatPriority} from './surf-heat-priority';
 import {validJudgeCriteria} from './surf-wave-judging';
-import {contestPlan,judgeContestRide,judgeCpuWave,type ContestDifficulty} from './contest-plan';
+import {contestPlan,cpuExecution,judgeContestRide,judgeCpuWave,type ContestDifficulty} from './contest-plan';
 import {surferProfile,surferForName,heatRivals,isSurferId,type SurferId} from './surf-roster';
 import {judgePanelForHeat,type JudgeCountry} from './surf-judge-panel';
 import {isBreakId,type BreakId} from './break-profile';
@@ -47,8 +47,8 @@ export function simulateOpponentWave(seed:number,round:number,index:number,diffi
  const count=3+Math.floor(random()*5);
  for(let i=0;i<count;i++){
   const q=Math.max(.2,Math.min(1,skill+(random()-.5)*.4)),kind=random();
-  const m=kind<.55?scoreTurn({duration:1.1+q*1.1,arc:1+q*2,bank:.25+q*.45,slip:(1-q)*.4,entrySpeed:12,exitSpeed:9+q*4,power:1,grab:0,minU:.16,maxU:.85}):kind<.82?scoreAir({duration:2+q*2,height:2+q*4,spin:Math.PI*Math.floor(q*4),holds:{indy:.3+q},landingAngle:(1-q)*.55,impact:4+random()*3,landed:true}):scoreBarrel({duration:2+q*5,danger:(1-q)*.5,slip:(1-q)*.3,exitSpeed:8+q*5,clean:true});
-  moves.push({...m,status:random()<(1-q)*.16?'bailed':'banked'});
+  const m=kind<.55?scoreTurn({duration:1.1+q*1.1,arc:1+q*2,bank:.25+q*.45,slip:(1-q)*.4,entrySpeed:12,exitSpeed:9+q*4,power:1,grab:0,minU:.16,maxU:.85}):kind<.7?scoreAir({duration:2+q*2,height:1.5+q*2.5,spin:Math.PI*(q>.9&&random()<.4?3:q>.72?2:1),holds:{indy:.3+q},landingAngle:(1-q)*.55,impact:4+random()*3,landed:true}):scoreBarrel({duration:2+q*5,danger:(1-q)*.5,slip:(1-q)*.3,exitSpeed:8+q*5,clean:true});
+  moves.push({...m,status:random()<(1-q)*.16?'bailed':'banked',execution:cpuExecution(q,random()),at:i*5+m.duration,waveHeight:4.2});
  }
  return judgeCpuWave(judgeSurfWave(moves),difficulty);
 }

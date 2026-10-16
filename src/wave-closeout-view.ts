@@ -23,5 +23,7 @@ export function createPreviousWaveHud(voice?:{announce:(score:number)=>void;sile
   if(dt<=0||carrying||opacity>0||postHeat)voice?.silence();
   else {const score=reveal.takeAnnouncement();if(score!==null)voice?.announce(score);}
  },
+ /** A score is on its way in: the last-3-waves strip holds the newest wave back until it has counted in. */
+ get holding(){return !reveal.settled;},
  reset(){voice?.silence();reveal.reset();root.hidden=true;fade.hidden=true;},dispose(){voice?.silence();root.remove();fade.remove();}};
 }

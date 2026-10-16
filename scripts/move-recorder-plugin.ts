@@ -10,6 +10,21 @@ export function moveRecorderPlugin():Plugin{
  return {name:'breakwater-move-recorder',apply:'serve',
   configResolved(config){root=config.root;},
   configureServer(server){
+   // Each judged wave (main.ts recordFinishedWave) as debug/judging/<time>.json: every move's grade and execution,
+   // the errors and the criteria, to tune the judges against real play.
+   server.middlewares.use('/__judge-log',(req,res)=>{
+    if(req.method!=='POST'){res.statusCode=405;res.end();return;}
+    const chunks:Buffer[]=[];let size=0;
+    req.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>1024*1024){res.statusCode=413;res.end();req.destroy();return;}chunks.push(chunk);});
+    req.on('end',async()=>{
+     try{
+      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const dir=path.join(root,'debug/judging');await fs.mkdir(dir,{recursive:true});
+      const file=path.join(dir,`${new Date().toISOString().replace(/[:.]/g,'-')}.json`);
+      await fs.writeFile(file,JSON.stringify(body,null,1));res.setHeader('content-type','application/json');res.end(JSON.stringify({file:path.relative(root,file)}));
+     }catch(error){res.statusCode=400;res.end(String(error));}
+    });
+   });
    server.middlewares.use('/__move-recorder',(req,res)=>{
     if(req.method!=='POST'){res.statusCode=405;res.end();return;}
     const chunks:Buffer[]=[];let size=0;

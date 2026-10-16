@@ -14,6 +14,8 @@ export function createPreviousWaveScore(){
    // Wait for the incoming scene to be fully revealed, regardless of runout length.
    if(active&&!carrying&&!covered&&Number.isFinite(dt)&&dt>0){arrived=true;elapsed+=dt;}
   },
+  /** A started score not yet fully counted in (still behind the closeout carry or the fade, or counting up). */
+  get settled(){return !active||arrived&&elapsed>=SCORE_ARRIVAL_DELAY+SCORE_COUNT_SECONDS;},
   takeAnnouncement(){
    if(!active||!arrived||announced||elapsed<SCORE_ARRIVAL_DELAY)return null;
    announced=true;return score;
