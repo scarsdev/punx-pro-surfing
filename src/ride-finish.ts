@@ -13,11 +13,12 @@ export const FINISH_CARD_INTERVAL=.6;
 export const FINISH_RESULTS_SECONDS=FINISH_REVEAL_START+4*FINISH_CARD_INTERVAL;
 export const FINISH_REVEAL_SECONDS=3;
 export interface FinishSummary {total:number;count:number;cards:JudgeCards;judging:JudgedWave;best:string;preview:boolean;heat?:HeatSnapshot}
-/** Arcade judges use the actual banked results. They never change the earned score. */
+/** The judges see the ride's banked moves and its errors (surf-scoring `judged`). They never change the earned score. */
 export function finishSummary(total:number,count:number,moves:readonly TrickScore[],preview=false):FinishSummary{
- const banked=moves.filter(m=>m.status==='banked'),judging=judgeSurfWave(banked);
- const best=[...banked].sort((a,b)=>b.points-a.points)[0];
- return {total:Math.max(0,Math.round(total)),count,cards:judging.cards,judging,best:best?`${best.name} · ${best.points.toLocaleString()} pts`:'No scored maneuvers',preview};
+ const judging=judgeSurfWave(moves);
+ // The best move by the judges' grade, not arcade points.
+ const best=[...judging.moves??[]].sort((a,b)=>b.grade-a.grade)[0];
+ return {total:Math.max(0,Math.round(total)),count,cards:judging.cards,judging,best:best?`${best.name} · ${best.grade.toFixed(1)} / 10`:'No scored maneuvers',preview};
 }
 export function eligibleForFinish(x:number,end:number,failed:boolean,grounded:boolean,unsettled:boolean,hiddenPhase:string){
  return Number.isFinite(x)&&Number.isFinite(end)&&x>=end&&!failed&&grounded&&!unsettled&&!['transfer','riding','returning'].includes(hiddenPhase);

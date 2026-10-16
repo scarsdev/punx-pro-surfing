@@ -1,10 +1,20 @@
 import type {TrickScore} from './surf-scoring';
-import {createScoreDiscipline,formulaPoints,type ScoreFactors} from './surf-score-formula';
+import {AIR_TRICKS,isExtensionAir} from './surf-air-tricks';
 
 export type JudgeCards=readonly [number,number,number,number,number];
-export interface JudgeCriteria {commitment:number;difficulty:number;variety:number;combination:number;speedPowerFlow:number}
-export interface JudgedWave {cards:JudgeCards;dropped:readonly [number,number];score:number;criteria?:JudgeCriteria}
+/** Each 0–1, describing the moves that earned the score. commitment: risk and critical position; difficulty: the best
+ * move's degree of difficulty; variety: the range of kinds of move; combination: majors linked back to back;
+ * speedPowerFlow: the ride's speed, rail and control; execution: how many of the counted majors were done perfectly. */
+export interface JudgeCriteria {commitment:number;difficulty:number;variety:number;combination:number;speedPowerFlow:number;execution?:number}
+export type Execution='perfect'|'clean'|'sloppy';
+export type ManeuverFamily='rail'|'lip'|'air'|'barrel';
+/** One judged move: its grade is what it is worth on its own on the 0–10 scale. */
+export interface JudgedMove {id:number;name:string;maneuver:ManeuverClass;family:ManeuverFamily;grade:number;execution:Execution;counted:boolean}
+export interface JudgedWave {cards:JudgeCards;dropped:readonly [number,number];score:number;criteria?:JudgeCriteria;
+ /** Every performed move in ride order, graded; `counted` marks the ones that made the score. */moves?:readonly JudgedMove[];
+ /** Bailed moves, Lames and the wipeout: each one lowers the most the wave can score. */errors?:number}
 const unit=(n:number)=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
+const round=(n:number,places=2)=>Math.round(n*10**places)/10**places;
 /** Drop exactly one high and one low, including when several judges tie. */
 export function averageJudgeCards(cards:JudgeCards):JudgedWave{
  if(cards.length!==5||cards.some(n=>!Number.isFinite(n)||n<0||n>10))throw new Error('Five judge scores from 0 to 10 are required');
@@ -13,22 +23,173 @@ export function averageJudgeCards(cards:JudgeCards):JudgedWave{
  return {cards:[...cards],dropped:[order[0].index,order[4].index],score};
 }
 
-/** The same six-factor points as free surf, mapped onto a bounded ten-point
- * scale. No second execution/quantity proxy and no arcade cosmetic bonuses.
- * The five cards agree: this is deterministic game judging, not fake variance. */
-export const JUDGE_POINT_SCALE=3000;
-export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
- const banked=moves.filter(m=>m.status==='banked');
- if(!banked.length)return averageJudgeCards([0,0,0,0,0]);
- const discipline=createScoreDiscipline();
- const factors=banked.map(m=>m.factors?.tracked?m.factors:discipline.bank(m));
- const points=factors.reduce((sum,f)=>sum+formulaPoints(f),0);
- const mark=Math.round(Math.min(10,10*(1-Math.exp(-points/JUDGE_POINT_SCALE)))*100)/100;
- // Weighted diagnostics describe the maneuvers that actually earned the score;
- // hundreds of near-zero repeated moves cannot drown out an excellent section.
- const weight=Math.max(1,points);
- const mean=(f:(v:ScoreFactors)=>number)=>unit(factors.reduce((sum,v)=>sum+unit(f(v))*formulaPoints(v),0)/weight);
- return {...averageJudgeCards([mark,mark,mark,mark,mark]),criteria:{commitment:mean(f=>f.commitment-.5),difficulty:mean(f=>f.difficulty/2500),variety:mean(f=>f.variety/1.24),combination:mean(f=>(f.combination-1)/4),speedPowerFlow:mean(f=>(f.speedPowerFlow-.8)/.5)}};
+/** What each kind of move can be worth on its own (WSL scale: 0–2 poor, 2–4 fair, 4–6 average, 6–8 good, 8–10 excellent).
+ * Execution sets where a move lands between its floor and its ceiling; only the hardest moves, done perfectly, reach 8+.
+ * Special airs and barrels are graded by their own rules (specialAirBand, barrelGrade). */
+export const MANEUVER_BANDS={
+ 'bottom-turn':{family:'rail',floor:.2,ceiling:1.2,label:'Bottom turn'},
+ 'face-carve':{family:'rail',floor:.2,ceiling:1.3,label:'Carve'},
+ 'top-carve':{family:'rail',floor:.4,ceiling:1.9,label:'Top turn'},
+ 'grab-rail':{family:'rail',floor:.6,ceiling:2.4,label:'Grab-rail turn'},
+ 'speed-carve':{family:'rail',floor:1,ceiling:3,label:'Speed carve'},
+ 'power-carve':{family:'rail',floor:1.4,ceiling:3.8,label:'Power carve'},
+ cutback:{family:'rail',floor:2.2,ceiling:5.4,label:'Cutback'},
+ roundhouse:{family:'rail',floor:2.6,ceiling:5.8,label:'Roundhouse'},
+ floater:{family:'lip',floor:1.2,ceiling:4,label:'Floater'},
+ snap:{family:'lip',floor:2.6,ceiling:6,label:'Snap'},
+ 're-entry':{family:'lip',floor:3,ceiling:6.4,label:'Re-entry'},
+ 'tail-flair':{family:'lip',floor:2.8,ceiling:6.4,label:'Tail slide'},
+ 'tail-release':{family:'lip',floor:3.6,ceiling:7,label:'Fins-out release'},
+ 'tail-blast':{family:'lip',floor:3.8,ceiling:7.2,label:'Tail blast'},
+ 'carving-360':{family:'lip',floor:4.6,ceiling:7.8,label:'Carving 360'},
+ 'straight-air':{family:'air',floor:1.6,ceiling:4.6,label:'Straight air'},
+ 'grab-air':{family:'air',floor:2.2,ceiling:5.4,label:'Grab air'},
+ 'air-180':{family:'air',floor:3.4,ceiling:6.8,label:'180 air'},
+ 'air-reverse':{family:'air',floor:4.2,ceiling:7.8,label:'Air reverse'},
+ 'air-360':{family:'air',floor:4.6,ceiling:8.2,label:'360 air'},
+ 'air-540':{family:'air',floor:5.6,ceiling:9,label:'540+ air'},
+ 'special-air':{family:'air',floor:3.8,ceiling:7.4,label:'Special air'},
+ barrel:{family:'barrel',floor:0,ceiling:9.8,label:'Barrel'},
+} as const satisfies Record<string,{family:ManeuverFamily;floor:number;ceiling:number;label:string}>;
+export type ManeuverClass=keyof typeof MANEUVER_BANDS;
+/** Where a move lands in its band: a perfect move nears the ceiling, a sloppy one stays near the floor. */
+export const EXECUTION_RANGE:Record<Execution,readonly [base:number,span:number]>={perfect:[.78,.22],clean:[.5,.28],sloppy:[.18,.3]};
+/** Counted majors' execution: all perfect lets a wave reach 10; anything less caps it (judgeSurfWave). */
+export const EXECUTION_VALUE:Record<Execution,number>={perfect:1,clean:.55,sloppy:.15};
+/** The best move counts in full; each further counted move fills part of what is left to 10 (judgeSurfWave). */
+export const SUPPORT_WEIGHTS=[.4,.22,.11,.05,.03] as const;
+/** A move of grade 3+ is a major: the ones whose execution, linking and errors the judges weigh. */
+export const MAJOR_GRADE=3;
+export const JUDGING={
+ /** Support from another move of the same kind / the same family: repeats show no range. */sameManeuver:.2,sameFamily:.55,
+ /** Support from a major done straight after another (within linkGap seconds): combination. */link:1.2,linkGap:2.5,
+ /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:7.9,capRange:2.1,capPerError:.6,
+ /** Each mistake also comes straight off the wave. */errorDeduction:.25,
+ /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.04,
+} as const;
+
+const TIMING:Record<string,Execution|undefined>={perfect:'perfect',good:'clean',clean:'clean',sloppy:'sloppy',spun:'sloppy'};
+const worse=(a:Execution,b?:Execution):Execution=>!b?a:EXECUTION_VALUE[a]<=EXECUTION_VALUE[b]?a:b;
+/** Bigger waves are more critical: the same move is worth more on a 6 m set than on a 2 m one. */
+export function waveSizeFactor(height?:number){
+ if(height===undefined||!Number.isFinite(height))return 1;
+ return height<=4?Math.max(.82,.76+.06*height):Math.min(1.06,1+.03*(height-4));
+}
+/** The move's class, from the scorer (TrickScore.maneuver) or, for older cards, from what it records. */
+export function maneuverClass(m:TrickScore):ManeuverClass{
+ if(m.maneuver)return m.maneuver;
+ if(m.kind==='barrel')return 'barrel';
+ if(m.kind==='air'){
+  if(m.moves?.some(x=>x.kind==='special'))return 'special-air';
+  if(m.rotation>=540)return 'air-540';
+  if(/air reverse/i.test(m.name))return 'air-reverse';
+  return m.rotation>=360?'air-360':m.rotation>=180?'air-180':m.moves?.length||(m.held??0)>0?'grab-air':'straight-air';
+ }
+ const n=m.name.toLowerCase();
+ return n.includes('360')?'carving-360':n.includes('blast')&&n.includes('fin')||n.includes('release')?'tail-release':n.includes('blast')?'tail-blast':n.includes('re-entry')?'re-entry':n.includes('snap')?'snap':n.includes('floater')?'floater':n.includes('tail')?'tail-flair':n.includes('roundhouse')?'roundhouse':n.includes('speed carve')?'speed-carve':n.includes('cutback')?'cutback':n.includes('power')?'power-carve':n.includes('grab')?'grab-rail':n.includes('bottom')?'bottom-turn':n.includes('top')?'top-carve':'face-carve';
+}
+/** Perfect, clean or sloppy: the hold gauge's or air trick's timing where the move has one, else its landing, barrel exit,
+ * commitment at the lip or carve quality. */
+export function executionOf(m:TrickScore,cls=maneuverClass(m)):Execution{
+ if(m.execution)return m.execution;
+ const family=MANEUVER_BANDS[cls].family,timed=typeof m.timing==='string'?TIMING[m.timing]:undefined;
+ if(family==='barrel'){const exit=unit(m.basis?.fullness??m.quality);return exit>=.8?'perfect':exit>=.5?'clean':'sloppy';}
+ if(family==='air'){const angle=m.landingAngle??90;return worse(angle<12?'perfect':angle<28?'clean':'sloppy',timed);}
+ if(timed)return timed;
+ if(family==='lip'){const c=m.factors?.commitment??1;return c>=1.32?'perfect':c>=1.08?'clean':'sloppy';}
+ return m.quality>=.88?'perfect':m.quality>=.65?'clean':'sloppy';
+}
+const commitment=(m:TrickScore)=>unit((m.factors?.commitment??1)-.5);
+function specialAirBand(m:TrickScore){
+ const specials=(m.moves??[]).filter((x):x is Extract<typeof x,{kind:'special'}>=>x.kind==='special');
+ const grabs=(m.moves??[]).length-specials.length;
+ let ceiling=0;
+ for(const s of specials){
+  const points=AIR_TRICKS[s.id].points;
+  const own=isExtensionAir(s.id)?6+1.2*unit((points-900)/250):7.4+1.6*unit((points-750)/550)+.35*(s.turns-1);
+  ceiling=Math.max(ceiling,own);
+ }
+ ceiling+=.25*Math.max(0,specials.length-1)+.15*grabs+.2*Math.floor(Math.max(0,m.rotation)/180);
+ ceiling=Math.min(9.8,ceiling||MANEUVER_BANDS['special-air'].ceiling);
+ return {floor:ceiling-3.6,ceiling};
+}
+function airBand(m:TrickScore,cls:ManeuverClass){
+ if(cls==='special-air')return specialAirBand(m);
+ const band=MANEUVER_BANDS[cls];
+ // 720s and beyond: each extra half turn past 540 lifts the ceiling.
+ const extra=cls==='air-540'?.4*Math.max(0,Math.floor(m.rotation/180)-3):0;
+ return {floor:band.floor+extra,ceiling:Math.min(9.6,band.ceiling+extra)};
+}
+/** A barrel's worth grows with time in the tube, more the deeper it was ridden; a clean exit, time spent near the limit
+ * and a backdoor entry add to it. Clean 3 s mid-depth ≈ 3.7, perfect 5 s deep ≈ 7, perfect 8 s very deep ≈ 9. */
+function barrelGrade(m:TrickScore,ex:Execution){
+ const depth=unit(m.depth??0),effective=Math.max(0,m.duration)*(.58+.78*depth);
+ const base=10*(1-Math.exp(-effective/5.5));
+ return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0));
+}
+/** One move's grade on the 0–10 scale: its kind's band, execution, commitment and the wave's size. */
+export function gradeManeuver(m:TrickScore){
+ const maneuver=maneuverClass(m),family=MANEUVER_BANDS[maneuver].family,execution=executionOf(m,maneuver);
+ let grade:number,ceiling:number;
+ if(family==='barrel'){grade=barrelGrade(m,execution);ceiling=grade;}
+ else{
+  const band=family==='air'?airBand(m,maneuver):MANEUVER_BANDS[maneuver];
+  const q=family==='air'?.4*unit(m.basis?.fullness??m.quality)+.35*unit((m.airHeight??0)/5)+.25*commitment(m)
+   :family==='lip'?.4*unit(m.quality)+.6*commitment(m):.5*unit(m.quality)+.5*commitment(m);
+  const [base,span]=EXECUTION_RANGE[execution];
+  grade=band.floor+(band.ceiling-band.floor)*(base+span*unit(q));ceiling=band.ceiling;
+ }
+ const size=waveSizeFactor(m.waveHeight);
+ const risk=family==='barrel'?unit(m.depth??0):family==='air'?.5*commitment(m)+.5*unit((m.airHeight??0)/5):commitment(m);
+ return {maneuver,family,execution,grade:Math.min(10,grade*size),ceiling:Math.min(10,ceiling*size),risk};
+}
+const performed=(m:TrickScore)=>(m.status==='banked'||!!m.flowLost)&&!m.lame;
+/** The moves happened back to back: the later one started within linkGap seconds of the earlier one finishing. */
+function linked(a:TrickScore,b:TrickScore){
+ if(a.at===undefined||b.at===undefined)return false;
+ const [first,second]=a.at<=b.at?[a,b]:[b,a];
+ return second.at!-Math.max(0,second.duration)-first.at!<=JUDGING.linkGap;
 }
 
-export function validJudgeCriteria(raw:unknown):raw is JudgeCriteria {const c=raw as JudgeCriteria;return !!c&&[c.commitment,c.difficulty,c.variety,c.combination,c.speedPowerFlow].every(n=>Number.isFinite(n)&&n>=0&&n<=1);}
+/** The wave, judged the way WSL judges do: the best move counts in full and each further move adds only part of what is
+ * left to 10, and only as much as it shows something new (a second carve of the same kind adds next to nothing). Majors
+ * done back to back, a fast powerful ride and a bigger wave add to it. The most the wave can score falls with every
+ * counted major short of perfect and with every bail, Lame or wipeout: a 10 needs every major perfect and no errors.
+ * Arcade points, combo multipliers and bonuses never buy judge marks. The five cards agree: deterministic judging. */
+export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
+ const done=moves.filter(performed);
+ if(!done.length)return averageJudgeCards([0,0,0,0,0]);
+ const errors=moves.filter(m=>m.status==='bailed'&&!m.flowLost).length;
+ const graded=done.map(move=>({move,...gradeManeuver(move),counted:false}));
+ const pool=[...graded].sort((a,b)=>b.grade-a.grade);
+ const top=pool.shift()!;top.counted=true;
+ const counted=[top];let support=0;
+ for(const weight of SUPPORT_WEIGHTS){
+  let best=0,pick=-1;
+  pool.forEach((c,i)=>{
+   const novelty=counted.some(x=>x.maneuver===c.maneuver)?JUDGING.sameManeuver:counted.some(x=>x.family===c.family)?JUDGING.sameFamily:1;
+   const link=c.grade>=MAJOR_GRADE&&counted.some(x=>x.grade>=MAJOR_GRADE&&linked(x.move,c.move))?JUDGING.link:1;
+   const value=weight*novelty*link*(c.grade/10)**2;
+   if(value>best){best=value;pick=i;}
+  });
+  if(pick<0)break;
+  const [chosen]=pool.splice(pick,1);chosen.counted=true;counted.push(chosen);support+=best;
+ }
+ const raw=top.grade+(10-top.grade)*Math.min(1,support);
+ // The ride's flow is the running average when its last move banked.
+ const flowFactor=[...done].reverse().find(m=>m.factors?.tracked)?.factors?.speedPowerFlow;
+ const flow=flowFactor===undefined?.5:unit((flowFactor-.8)/.5);
+ const majors=counted.filter(c=>c.grade>=MAJOR_GRADE);
+ const execution=majors.length?majors.reduce((sum,c)=>sum+EXECUTION_VALUE[c.execution],0)/majors.length:1;
+ const cap=JUDGING.capFloor+JUDGING.capRange*execution**2-JUDGING.capPerError*errors;
+ const mark=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const families=new Set(counted.filter(c=>c.grade>=1.5).map(c=>c.family)).size;
+ const links=majors.filter((c,i)=>i>0&&majors.some((x,j)=>j!==i&&linked(x.move,c.move))).length;
+ const order=(a:typeof graded[number],b:typeof graded[number])=>(a.move.at??a.move.id)-(b.move.at??b.move.id)||a.move.id-b.move.id;
+ return {...averageJudgeCards([mark,mark,mark,mark,mark]),errors,
+  criteria:{commitment:unit(counted.reduce((sum,c)=>sum+c.risk,0)/counted.length),difficulty:unit(top.ceiling/10),variety:unit((families-1)/3),
+   combination:majors.length>1?unit(links/(majors.length-1)):0,speedPowerFlow:flow,execution:unit(execution)},
+  moves:[...graded].sort(order).map(c=>({id:c.move.id,name:c.move.name,maneuver:c.maneuver,family:c.family,grade:round(c.grade,1),execution:c.execution,counted:c.counted}))};
+}
+
+export function validJudgeCriteria(raw:unknown):raw is JudgeCriteria {const c=raw as JudgeCriteria;return !!c&&[c.commitment,c.difficulty,c.variety,c.combination,c.speedPowerFlow].every(n=>Number.isFinite(n)&&n>=0&&n<=1)&&(c.execution===undefined||Number.isFinite(c.execution)&&c.execution>=0&&c.execution<=1);}

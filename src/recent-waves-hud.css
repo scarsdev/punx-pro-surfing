@@ -1,0 +1,14 @@
+/* The last three waves across the top of the play HUD, in the modern scheme (hud-modern.css): no box, shadowed type,
+   the newest in the accent. */
+#recent-waves-hud{position:fixed;z-index:7;top:max(22px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);white-space:nowrap}
+#recent-waves-hud[hidden]{display:none}
+#recent-waves-hud>small{color:var(--hud-accent,#ffe45c);font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em}
+#recent-waves-hud ol{display:flex;gap:18px;margin:0;padding:0;list-style:none}
+#recent-waves-hud li{display:grid;justify-items:center;gap:3px;opacity:.82}
+#recent-waves-hud li small{font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffffffc7}
+#recent-waves-hud li b{font:italic 900 26px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#recent-waves-hud li.is-newest{opacity:1}
+#recent-waves-hud li.is-newest b{color:var(--hud-accent,#ffe45c)}
+#recent-waves-hud li.is-counting small{color:var(--hud-accent,#ffe45c)}
+#recent-waves-hud li[data-tier=low] b{opacity:.75}
+@media(max-width:650px){#recent-waves-hud{top:auto;bottom:max(12px,env(safe-area-inset-bottom));gap:10px}#recent-waves-hud>small{display:none}#recent-waves-hud ol{gap:12px}#recent-waves-hud li b{font-size:20px}}

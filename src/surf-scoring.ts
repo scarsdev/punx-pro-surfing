@@ -15,6 +15,7 @@ import {squareArcMeterState,squareArcMultiplier,squareArcTiming,type SquareArcMe
 import {cutbackHoldMeter} from './surf-cutback';
 import {isFrontsideReentry,reentryHoldMeter,reentryPressMeter} from './surf-frontside-snap';
 import {HOLD_GAUGES,LAME} from './surf-hold-gauge';
+import type {Execution,ManeuverClass} from './surf-wave-judging';
 
 export const PERFORMANCE_RATINGS=['kookin','who cares','yeah bruh','sick bruh','wow dawg'] as const;
 export type ScoreKind='turn'|'air'|'barrel';
@@ -28,6 +29,9 @@ export interface TrickScore {
  /** A gauged move held past its last sloppy (surf-hold-gauge.ts): points taken off (`points` negative), the combo ended. */
  lame?:boolean;
  basis?:ScoreBasis;factors?:ScoreFactors;airHeight?:number;barrelRiskBase?:number;
+ /** For the judges (surf-wave-judging.ts): the kind of move, an authored execution (CPU rides), ride time when it banked,
+  * the wave's height, a barrel's depth and time near its limit, and a Plan B move performed but lost to a wipeout. */
+ maneuver?:ManeuverClass;execution?:Execution;at?:number;waveHeight?:number;depth?:number;riskSeconds?:number;flowLost?:boolean;
 }
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));
 const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
@@ -52,16 +56,24 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
  const quality=.3*control+.30*clamp((retention-.4)/.6)+.25*commitment+.15*clamp(t.bank/.55);
  const bottom=t.minU<.19;
  const name=power?(arc>=150?'Roundhouse cutback':'Power carve'):grab?(bottom?'Grab-rail bottom turn':'Grab-rail carve'):bottom?'Bottom turn':t.maxU>.224?'Top carve':'Face carve';
+ const maneuver:ManeuverClass=power?(arc>=150?'roundhouse':'power-carve'):grab?'grab-rail':bottom?'bottom-turn':t.maxU>.224?'top-carve':'face-carve';
  const timingMultiplier=power?squareArcMultiplier(t.timing):1;
  const timingText=t.timing?` · ${t.timing[0].toUpperCase()}${t.timing.slice(1)} release`:'';
  const difficulty=(power?D.powerCarve:grab?D.grabRail:D.turn)+arc*D.arcDegree+Math.min(5,t.duration)*D.turnSecond;
- return card({basis:{difficulty,input:clamp(t.bank/.65),risk:clamp((t.maxU-.2)/.085),fullness:quality,section:'wall'},kind:'turn',name,quality,status:'building',duration:t.duration,held:Math.max(t.power,t.grab),rotation:arc,landingAngle:null,
+ return card({basis:{difficulty,input:clamp(t.bank/.65),risk:clamp((t.maxU-.2)/.085),fullness:quality,section:'wall'},kind:'turn',name,maneuver,quality,status:'building',duration:t.duration,held:Math.max(t.power,t.grab),rotation:arc,landingAngle:null,
   ...(t.timing?{timing:t.timing,multiplier:timingMultiplier}:{}),
   detail:`${t.duration.toFixed(1)} s arc · ${Math.round(arc)}° · ${Math.round(retention*100)}% speed kept${timingText}`});
 }
 
 
-export function scoreTailFlair(f:TailFlairState):TrickScore{
+/** The kind of lip move a tail flair is, for the judges (surf-wave-judging.ts). */
+function flairManeuver(f:TailFlairState):ManeuverClass{
+ if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':(f.extra??0)>.3?'tail-release':'snap';
+ const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',snap:'snap',blast:'tail-blast'};
+ return (f.mode&&kinds[f.mode])||'tail-flair';
+}
+export function scoreTailFlair(f:TailFlairState):TrickScore{return {...tailFlairCard(f),maneuver:flairManeuver(f)};}
+function tailFlairCard(f:TailFlairState):TrickScore{
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  // Named for the trick feed; values reuse the snap's until scoring is redesigned.
@@ -123,8 +135,9 @@ export function scoreAir(a:AirPerformance):TrickScore {
  const landingText=!a.landed?'Land to bank':degrees(a.landingAngle)<15?'Clean landing':degrees(a.landingAngle)<35?'Solid landing':'Sketchy landing';
  const multiplier=a.superAir&&(!a.landed||cleanSuperAirContact(a.landingAngle,a.impact))?(a.superAirMultiplier??SUPER_AIR.multiplier):1;
  const baseName=hasSpecial?`${moves.map(airMoveLabel).join(' + ')}${rotation?` + ${rotation}°`:''}`:a.reverse&&a.landed?`${a.reverse} Air Reverse${grabs.length?` · ${names}`:''}`:rotation?`${rotation}° ${grabs.length?names:'Air'}`:names;
+ const maneuver:ManeuverClass=hasSpecial?'special-air':rotation>=540?'air-540':a.reverse&&a.landed?'air-reverse':rotation>=360?'air-360':rotation>=180?'air-180':moves.length?'grab-air':'straight-air';
  const reward=a.superAir?multiplier>1?`×${multiplier} · ${a.landed?a.autoCatch?'banked':`${Math.min(SUPER_AIR.rideOut,a.rideOut??0).toFixed(2)}/${SUPER_AIR.rideOut} s ride-out`:'provisional'}`:'Bonus lost · imperfect contact':'';
- return card({basis:{difficulty:a.landed&&uncaught?0:difficulty,input:clamp(Math.max(held/1.1,rotation/540)),risk:clamp(a.height/6),fullness:landing,section:'air'},airHeight:a.height,kind:'air',name:a.superAir?`Super air · ${baseName}`:baseName,quality,status:'building',duration:a.duration,held,rotation,landingAngle:a.landed?degrees(a.landingAngle):null,superAir:a.superAir,multiplier,timing:hasSpecial?airSequenceTiming(moves,a.timing):undefined,...(moves.length?{moves:[...moves]}:{ }),
+ return card({basis:{difficulty:a.landed&&uncaught?0:difficulty,input:clamp(Math.max(held/1.1,rotation/540)),risk:clamp(a.height/6),fullness:landing,section:'air'},airHeight:a.height,maneuver,kind:'air',name:a.superAir?`Super air · ${baseName}`:baseName,quality,status:'building',duration:a.duration,held,rotation,landingAngle:a.landed?degrees(a.landingAngle):null,superAir:a.superAir,multiplier,timing:hasSpecial?airSequenceTiming(moves,a.timing):undefined,...(moves.length?{moves:[...moves]}:{ }),
   detail:`${reward?reward+' · ':''}${hasSpecial?`${a.trickCaught?'Caught':'Catch before landing'} · ${a.landed&&!a.superAir&&!a.autoCatch?`${Math.min(SUPER_AIR.rideOut,a.rideOut??0).toFixed(2)}/${SUPER_AIR.rideOut} s ride-out · `:''}`:''}${held>0?`${held.toFixed(1)} s held`:`${a.duration.toFixed(1)} s air`} · ${landingText}${a.landed?` ${Math.round(degrees(a.landingAngle))}°`:''}`});
 }
 
@@ -146,7 +159,7 @@ export interface BarrelPerformance {duration:number;danger:number;slip:number;ex
 export function scoreBarrel(b:BarrelPerformance):TrickScore {
  const quality=.35*(1-clamp(b.danger))+.2*(1-clamp(b.slip/.8))+.3*clamp(b.duration/5)+.15*clamp(b.exitSpeed/12);
  const depth=clamp(b.depth??0),stall=b.stallTime??0,pumps=b.pumpCycles??0;
- return card({basis:{difficulty:barrelDisciplinePoints(b.duration,depth,stall,pumps,b.exitQuality??quality,b.riskPoints??0),input:clamp(.35+pumps*.1+stall*.15),risk:Math.max(depth,clamp(b.danger)),fullness:clamp(b.exitQuality??quality),section:'barrel'},barrelRiskBase:clamp(b.riskPoints??0,0,27000),kind:'barrel',name:depth>=.65?'Deep barrel':'Barrel ride',quality,status:'building',duration:b.duration,held:b.duration,rotation:0,landingAngle:null,
+ return card({basis:{difficulty:barrelDisciplinePoints(b.duration,depth,stall,pumps,b.exitQuality??quality,b.riskPoints??0),input:clamp(.35+pumps*.1+stall*.15),risk:Math.max(depth,clamp(b.danger)),fullness:clamp(b.exitQuality??quality),section:'barrel'},barrelRiskBase:clamp(b.riskPoints??0,0,27000),maneuver:'barrel',depth,riskSeconds:b.riskSeconds??0,kind:'barrel',name:depth>=.65?'Deep barrel':'Barrel ride',quality,status:'building',duration:b.duration,held:b.duration,rotation:0,landingAngle:null,
   detail:`${b.duration.toFixed(1)} s · ${Math.round(depth*100)}% deep · ${stall.toFixed(1)} s precision stall · ${pumps} pumps${b.riskSeconds?` · ${b.riskSeconds.toFixed(1)} s near the limit`:''} · ${b.clean?'Clean exit':'Exit to bank'}`});
 }
 
@@ -163,6 +176,7 @@ interface Tube extends BarrelPerformance {bonus:number;dangerSum:number;slipSum:
 /** A tube's card: its barrel, any backdoor bonus, then any secret-wave bonus. */
 const scoreTube=(tube:Tube)=>hiddenPathScore(backdoorScore(scoreBarrel(tube),tube.backdoor),tube.bonus);
 export interface SurfScoringInput {squareHeld?:boolean;intensity?:number;risk?:number;stalled?:boolean;
+ /** The wave's height (m): bigger waves raise what each move is worth to the judges. */waveHeight?:number;
  /** The rider is in a double-up's barrel this step (BreakSection.backdoor). */backdoor?:boolean}
 /** Points multiplier for a backdoor barrel: one ridden in a double-up the
  * rider got into from behind the peak, under the falling lip (user, 6 Oct 2026). */
@@ -191,7 +205,9 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
  let balanceMeter:TailFlairState|null=null;
  let arcMeter:SquareArcMeterState=squareArcMeterState(0,false);
  const completed:TrickScore[]=[],recent:TrickScore[]=[],byKind:Record<ScoreKind,number>={turn:0,air:0,barrel:0};
- function reset(){Object.assign(flowWindow,createFlowWindow());flowAllowed.turn=flowAllowed.air=flowAllowed.barrel=false;discipline.reset();telemetry.reset();rideOutBonus=undefined;flairId=0;flairPending=false;balanceMeter=null;combo.reset();comboBonus=0;total=0;count=0;id=0;age=-1;course=undefined;completedBarrels=0;lastFaceAge=-Infinity;turn=air=tube=undefined;active=last=null;arcMeter=squareArcMeterState(0,false);completed.length=0;recent.length=0;byKind.turn=byKind.air=byKind.barrel=0;}
+ // Everything the judges see (surf-wave-judging.ts): banked moves plus bailed ones, Lames and the wipeout.
+ const judged:TrickScore[]=[];let waveHeight:number|undefined,wipedOut=false;
+ function reset(){Object.assign(flowWindow,createFlowWindow());flowAllowed.turn=flowAllowed.air=flowAllowed.barrel=false;discipline.reset();telemetry.reset();rideOutBonus=undefined;flairId=0;flairPending=false;balanceMeter=null;combo.reset();comboBonus=0;total=0;count=0;id=0;age=-1;course=undefined;completedBarrels=0;lastFaceAge=-Infinity;turn=air=tube=undefined;active=last=null;arcMeter=squareArcMeterState(0,false);completed.length=0;recent.length=0;judged.length=0;waveHeight=undefined;wipedOut=false;byKind.turn=byKind.air=byKind.barrel=0;}
  function bankCombo(reward:number){
   if(reward<=0)return;
   total+=reward;
@@ -210,7 +226,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   // (A Lame ends the combo run as a wipeout does.)
   const lamed=events.some(e=>e.lame),broken=failed||lamed||!flowMode()&&events.some(e=>e.status==='bailed');
   if(flowMode()&&broken){
-   for(const move of completed)if(move.provisional){move.provisional=false;move.points=0;move.status='bailed';move.detail=lamed?'Lame · unbanked flow lost':'Wipeout · unbanked flow lost';}
+   for(const move of completed)if(move.provisional){move.provisional=false;move.points=0;move.status='bailed';move.flowLost=true;move.detail=lamed?'Lame · unbanked flow lost':'Wipeout · unbanked flow lost';}
    for(let i=completed.length-1;i>=0;i--)if(completed[i].status==='bailed')completed.splice(i,1);
    count=completed.length;
   }
@@ -226,11 +242,12 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
  function scored(value:TrickScore,bank=false){
   const input=telemetry.input,risk=Math.max(telemetry.risk??0,value.basis?.risk??0);
   const factors=bank?discipline.bank(value,telemetry.flow,input,risk):discipline.factors(value,telemetry.flow,input,risk);
-  return {...value,factors,points:Math.round(formulaPoints(factors)*(value.multiplier??1))};
+  return {...value,factors,points:Math.round(formulaPoints(factors)*(value.multiplier??1)),waveHeight};
  }
  function settle(value:TrickScore,failed=false,detail?:string){
   if(!failed)value=scored({...value,status:'banked'},true);
   const result=card({...value,status:failed?'bailed':'banked',points:failed?0:value.points,quality:failed?0:value.quality,detail:detail??value.detail},++id);
+  result.at=Math.max(0,age);result.waveHeight=waveHeight;judged.push(result);
   if(!failed&&style()&&style()!=='balanced'){result.rawPoints=result.points;result.points=scoreForPlaystyle(style(),result);}
   if(flowMode()&&!failed){
    if(!flowAllowed[result.kind]){result.points=0;result.detail='No section window · enter with speed and a clean line';}
@@ -244,7 +261,15 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
  function lame(value:TrickScore,what:string){
   const penalty=Math.min(LAME.penalty,Math.max(0,total));total-=penalty;
   const result:TrickScore={...card({...value,name:'Lame',status:'bailed',quality:0,points:0,detail:`${what} · -${penalty} pts · combo over`},++id),points:-penalty,lame:true};
+  result.at=Math.max(0,age);judged.push(result);
   last=result;recent.unshift(result);if(recent.length>5)recent.pop();return result;
+ }
+ /** The ride ended in a wipeout: one error for the judges, unless a move it ended already bailed. */
+ function wipeout(events:readonly TrickScore[],reason:string){
+  if(wipedOut)return;wipedOut=true;
+  if(events.some(e=>e.status==='bailed'))return;
+  const result=card({kind:'turn',name:'Wipeout',status:'bailed',quality:0,detail:reason||'Wipeout',duration:0,held:0,rotation:0,landingAngle:null},++id);
+  result.at=Math.max(0,age);judged.push(result);
  }
  function finishTurn(failed=false,released=false){
   if(!turn)return null;
@@ -268,6 +293,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    rideOutBonus=undefined;const events:TrickScore[]=[],result=finishTurn(failed);if(result)events.push(result);
    if(failed&&air)events.push(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Wipeout · air not banked'));
    if(tube)events.push(settle(scoreTube(tube),true,failed?'Wipeout · barrel not banked':'Return current · exit the barrel before the timer to bank'));
+   if(failed)wipeout(events,'Wipeout');
    turn=air=tube=undefined;active=null;course=undefined;return updateCombo(events,0,failed);
   },
   finishRide(){
@@ -278,11 +304,14 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   /** A bonus for the whole wave (Waimea's shorey, waimea-shorey.ts): straight onto the ride's total. */
   awardWaveBonus(points:number){if(points>0&&Number.isFinite(points))total+=Math.round(points);return total;},
   awardMermaidKiss(moveId:number){const move=recent.find(m=>m.id===moveId);if(!move||!qualifiesForMermaidKiss(move))return null;if(flowMode())return null;move.mermaidBonus=MERMAID_KISS_POINTS;total+=MERMAID_KISS_POINTS;byKind[move.kind]+=MERMAID_KISS_POINTS;return move;},
+  /** The judges' view of the ride: banked moves plus bails, Lames and the wipeout (judgeSurfWave). */
+  get judged(){return judged as readonly TrickScore[];},
   get awaitingRideOut(){return !!(air?.superAir||air?.trick);},get total(){return total;},get count(){return count;},get active(){if(active!==activeSource){activeSource=active;activeResult=active?scored(active):null;}return activeResult;},get last(){return last;},get arcMeter(){return arcMeter;},get balanceMeter(){return balanceMeter;},get recent(){return recent as readonly TrickScore[];},get completed(){return completed as readonly TrickScore[];},get byKind(){return byKind as Readonly<typeof byKind>;},
   step(m:SurfMotion,dt:number,bonus=1,input?:SurfScoringInput):TrickScore[]{
    if(dt<=0||!Number.isFinite(dt)||!Number.isFinite(m.age))return [];
    if(m.age<age-1e-6)reset();
    if(m.age<=age)return [];
+   if(input?.waveHeight!==undefined&&Number.isFinite(input.waveHeight))waveHeight=input.waveHeight;
    const elapsed=age<0?dt:Math.min(dt,m.age-age);age=m.age;
    const delta=course===undefined?0:angle(m.course-course);course=m.course;
    const dynamic=isDynamic(m),a=dynamic?m.aerial:undefined,b=dynamic?m.barrel:undefined;
@@ -322,6 +351,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    if(flairPending&&flair){
     if(m.reason||flair.phase==='failed'||a?.phase==='wipeout'){
      add(settle(scoreTailFlair(flair),true,m.reason||'Lost balance · tail flair not banked'));flairPending=false;
+     if(m.reason||a?.phase==='wipeout')wipeout(events,m.reason);
      return updateCombo(events,elapsed,true);
     }
     if(flair.phase==='landed'){
@@ -343,6 +373,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
     add(finishTurn(true));
     if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Missed landing · air not banked'));air=undefined;}
     if(tube){add(settle(scoreTube(tube),true,'Wipeout · barrel not banked'));tube=undefined;}
+    wipeout(events,m.reason);
     return updateCombo(events,elapsed,true);
    }
    const flying=a?.phase==='launch'||a?.phase==='flight';

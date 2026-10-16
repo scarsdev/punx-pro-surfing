@@ -46,3 +46,12 @@ test('judge announcement is available once, as the next-wave score starts counti
  r.start(4);r.reset();r.step(5,false,false,false);assert.equal(r.takeAnnouncement(),null);
  r.start(8);r.step(5,false,false,true);assert.equal(r.takeAnnouncement(),null,'the final heat report owns its own announcement');
 });
+
+test('a started score stays unsettled through the carry and count-up, then settles',()=>{
+ const s=createPreviousWaveScore();assert.equal(s.settled,true);
+ s.start(6.5);assert.equal(s.settled,false);
+ s.step(5,true,false,false);assert.equal(s.settled,false,'still carrying');
+ s.step(SCORE_ARRIVAL_DELAY+SCORE_COUNT_SECONDS-.1,false,false,false);assert.equal(s.settled,false,'counting up');
+ s.step(.2,false,false,false);assert.equal(s.settled,true);
+ s.start(3);s.reset();assert.equal(s.settled,true);
+});

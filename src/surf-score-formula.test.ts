@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {commitmentFactor,createScoreDiscipline,createRideScoreTelemetry,formulaPoints,SECTION_WEIGHT,type ScoreFactors} from './surf-score-formula';
 import {createSurfScoring,scoreAir,scoreTurn,scoreBarrel,type TrickScore} from './surf-scoring';
 import {createSurfCombo} from './surf-combo';
-import {judgeSurfWave,JUDGE_POINT_SCALE} from './surf-wave-judging';
+import {judgeSurfWave} from './surf-wave-judging';
 import {createSessionRecords,SESSION_RECORDS_KEY} from './surf-session-records';
 import {newSurfHeat,recordHeatWave,heatStandings} from './surf-heat';
 import {startDynamicRide} from './surf-dynamics';
@@ -46,14 +46,13 @@ test('continuous flow uses contact velocity and rail angle, is timestep invarian
  a.reset();assert.equal(a.seconds,0);assert.equal(a.flow,1);assert.equal(a.input,undefined);
 });
 
-test('combo awards exactly once; identical factors drive free-surf and heat, with pending/lost bonuses excluded',()=>{
+test('combo awards arcade points exactly once and never buys judge marks',()=>{
  const d=createScoreDiscipline(),moves=[apply(d,turn()),apply(d,air())].map((m,i)=>({...m,id:i+1}));
  const combo=createSurfCombo();moves.forEach(m=>combo.add(m));
  const base=moves.reduce((sum,m)=>sum+m.points,0),before=judgeSurfWave(moves).score;
  assert.equal(moves[0].factors.combination,1);assert.equal(combo.finish(),Math.round(base*.5));assert.equal(combo.finish(),0);
- assert.equal(moves[0].factors.combination,1.5);assert.ok(judgeSurfWave(moves).score>before);
- const expected=Math.round(10*(1-Math.exp(-moves.reduce((s,m)=>s+formulaPoints(m.factors),0)/JUDGE_POINT_SCALE))*100)/100;
- assert.equal(judgeSurfWave(moves).score,expected);
+ // The arcade chain multiplier is the session's points; the judges grade the moves themselves.
+ assert.equal(moves[0].factors.combination,1.5);assert.equal(judgeSurfWave(moves).score,before);
  const lost=createSurfCombo(),other=moves.map(m=>({...m,factors:{...m.factors,combination:1}}));other.forEach(m=>lost.add(m));assert.equal(lost.finish(true),0);assert.equal(other[0].factors.combination,1);
  assert.equal(judgeSurfWave(other).score,before);
 });
@@ -78,7 +77,7 @@ test('personal bests retain only eligible, banked category records and survive r
 });
 
 test('heat counts best two of ten attempts even without optional priority enabled',()=>{
- const heat=newSurfHeat('jbay');for(let i=0;i<10;i++){const result=judgeSurfWave([apply(createScoreDiscipline(),{...air(),basis:{...air().basis!,difficulty:500+i*100}})]);assert.ok(recordHeatWave(heat,result,String(i)));}
+ const heat=newSurfHeat('jbay');for(let i=0;i<10;i++){const result=judgeSurfWave([{...apply(createScoreDiscipline(),air()),waveHeight:2+i*.4}]);assert.ok(recordHeatWave(heat,result,String(i)));}
  assert.equal(recordHeatWave(heat,judgeSurfWave([air()]),'eleven'),false);
  const own=heatStandings(heat).standings.find(e=>e.id==='player')!;
  assert.equal(own.best.length,2);assert.deepEqual(own.best.map(w=>w.number),[10,9]);assert.equal(own.total,Math.round((own.waves[9].score+own.waves[8].score)*100)/100);
