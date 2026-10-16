@@ -104,7 +104,7 @@ export const SNAP_RELEASE={
  /** How far the deck turns from the face toward world up through the snap and
   * hang (0-1): at the crest the water turns over, and on the wall itself the
   * heel rail faced the deck down at the water, him hanging off it sideways. */
- stand:.5,
+ stand:.5,reentryStand:.1,
  /** How far the board lies over flat at the lip itself mid-snap: not at all;
   * in the clip it stays on the face (its deck and bottom in view throughout),
   * and laid flat on top he read as standing on top of the wave. */
@@ -301,6 +301,10 @@ export const FRONTSIDE_SNAP_DROP_CLIP={drop:.3,regrab:.25};
  * the tail hooking up back down the face, "the front arm should go across the face animating gravity"), through the
  * fins grabbing; the rebound's whole release. */
 export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|'FrontsideSnap'|'FrontsideSnapDrop'|undefined{
+ // Up to the hit the climb is the ride's own top turn (its key poses there folded him forward along the board and
+ // twisted him: user, Oct 2026, "before the surfer hits the lip the whole body is folding awkwardly fwd and twisting
+ // very unnaturally"); the move's clip crossfades in at the hit.
+ if(f.yawDir!==1&&f.phase==='pivot'&&f.time<hitTimeOf(f))return undefined;
  if(f.release===false)return 'FrontsideReo';
  if(f.yawDir===1)return 'FrontsideSnapRelease';
  return f.phase==='pivot'?'FrontsideSnap':f.phase==='slide'||f.phase==='reentry'?'FrontsideSnapDrop':undefined;
@@ -397,9 +401,11 @@ function heelRail(f:TailFlairState){
  * `stand`): in as the snap comes round to the crest, held hung there, out as
  * he drops (the face below the crest is the board's again). */
 export function snapReleaseStand(f:TailFlairState){
- const S=SNAP_RELEASE;
- if(f.phase==='pivot')return S.stand*smooth(f.time/hitTimeOf(f)/.8);
- if(f.phase==='slide')return S.stand*(1-smooth(f.slideTime/dropTimeOf(f)/.55));
+ // The frontside re-entry hardly at all: its board stays up the face, deck out, and he hangs off it balled up (the
+ // user's stills, Oct 2026); rolled half way to the sky the board lay at 45 deg and he stood over it.
+ const S=SNAP_RELEASE,stand=isFrontsideReentry(f)?S.reentryStand:S.stand;
+ if(f.phase==='pivot')return stand*smooth(f.time/hitTimeOf(f)/.8);
+ if(f.phase==='slide')return stand*(1-smooth(f.slideTime/dropTimeOf(f)/.55));
  return 0;
 }
 /** 0-1 how far the board lies over at the lip itself through the snap. */

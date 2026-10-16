@@ -14,6 +14,8 @@ import {surferFlutterLevel,readSurferOutfit,type SurferOutfit} from './surfer-cl
 import {isLipBlast,isShapedLipMove,tailFlairActive,tailBlastProgress} from './surf-tail-flair';
 import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
 import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY,reoUprightShare} from './surf-backside-reo-frame';
+/** Share of the way the torso bends back to world up on a near-vertical climb into the lip (surfer-lab.ts). */
+const CLIMB_UPRIGHT=.7;
 /** Scratch: the board's nose in world space (reoUprightShare). */
 const reoNose=new T.Vector3();
 import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
@@ -767,7 +769,14 @@ export function createSurferLab(nativeModelUrl?:string){
     // None for a cutback: its key poses are posed against world up already.
     // The backside reo only while the nose points up the face (reoUprightShare): with the tail
     // flaring up, world up pulled him back upright where he is compressed over the front half.
-    const reoUpright=reoMove&&!cutbackMove?(frontsideRelease?REO_BODY.releaseUpright:REO_BODY.upright*reoUprightShare(reoNose.set(1,0,0).applyQuaternion(boardGroup.quaternion).y))*reoWeight:0;
+    const frontsideClip=frontsideRelease&&reoMove?snapReleaseMoveClip(reoMove):undefined;
+    // Climbing a steep face into the lip (no move clip yet, or the ride's own top turn): the nose pitched up the
+    // face laid him out sideways off the board, head down and twisted (user, Oct 2026: "before the surfer hits the
+    // lip the whole body is folding awkwardly fwd and twisting very unnaturally"), so bend him back toward world up
+    // from the hips as the nose climbs past ~20 deg up the face (CLIMB_UPRIGHT of the way, all of it near vertical).
+    const noseUp=reoNose.set(1,0,0).applyQuaternion(boardGroup.quaternion).y;
+    const climbUpright=!cutbackMove&&!(reoMove&&!frontsideRelease)&&!(frontsideClip==='FrontsideSnapRelease')?CLIMB_UPRIGHT*T.MathUtils.smoothstep(noseUp,.35,.8):0;
+    const reoUpright=reoMove&&!cutbackMove&&(!frontsideRelease||frontsideClip)?(frontsideRelease?REO_BODY.releaseUpright:REO_BODY.upright*reoUprightShare(noseUp))*reoWeight:climbUpright;
     if(reoUpright>0&&spine&&spine.parent){
      spineBalance={bone:spine,q:spine.quaternion.clone()};
      human.root.updateWorldMatrix(true,true);
