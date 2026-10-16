@@ -70,20 +70,20 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-# From the tail hooking up at the top back down the face, the user's reference (Oct 2026, the re-entry as their
-# 5202 build plays it, KSPS's own animation there: its defining positions matched here with our own key poses, not
-# copied): folded deep over the board, the front arm bent up across his face onto his head ("the front arm should go
-# across the face animating gravity as thats the way the arm falls"), the back hand down at the rail by his back
-# foot; as he drops the back arm comes up toward the tail and the lip, bent, the front hand still at his head; then
-# both come down and out as he rides away. Shared by the re-entry (REO) and the snap's drop (DROP); each sets its
-# own world up and timing. (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
+# From the tail hooking up at the top back down the face (the user, Oct 2026, reviewing the reference and ours frame
+# by frame): both arms up bent beside his head at the hit, then not forward over the nose but transferring toward the
+# back of the board as he falls back down the face with gravity: the back arm reaching out toward the tail, behind him
+# up the face; the front arm across his body toward the tail, bent in front of his chest ("the front arm should go
+# across the face animating gravity"); a compact crouch, not squashed into the board. Shared by the re-entry (REO)
+# and the snap's drop (DROP); each sets its own world up and timing. (pelvis, lean, twist, back hand, front hand,
+# back-knee push, as SNAP.)
 HOOK={
- 'set':   ([-.05,.24,.22],[42,35], 25,[-.18, .18, .28],[-.08,-.24, .35],.9),
- 'hooked':([-.04,.22,.22],[40,45], 25,[-.20, .14, .32],[-.08,-.22, .36],1),
- 'rising':([-.03,.22,.20],[40,45], 28,[-.22, .12, .32],[-.06,-.14, .35],1),
- 'up':    ([ .00,.22,.18],[40,38], 25,[-.20, .14, .30],[-.05,-.05, .32],.95),
- 'off':   ([ .03,.24,.15],[36,30], 20,[-.15, .12, .28],[-.06,-.08, .32],.8),
- 'out':   ([ .06,.27,.12],[30,22], 15,[ .30,-.10, .10],[-.25,-.25, .25],.45),
+ 'set':   ([-.05,.30,.20],[24,14], 25,[ .30, .10, .05],[ .05,-.10, .30],.85),
+ 'hooked':([-.04,.29,.20],[26,15], 25,[ .40, .10, .00],[ .15, .10, .28],.95),
+ 'rising':([-.03,.29,.18],[26,15], 22,[ .45, .12,-.05],[ .22, .14, .26],.95),
+ 'up':    ([ .00,.29,.16],[25,15], 20,[ .45, .15,-.08],[ .25, .16, .25],.9),
+ 'off':   ([ .03,.30,.14],[24,15], 18,[ .42, .10,-.05],[ .22, .12, .25],.75),
+ 'out':   ([ .06,.31,.12],[22,15], 15,[ .35,-.05, .05],[ .10,-.15, .25],.45),
  'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 }
 # From the hit on, posed to the user's reference (Oct 2026): on the ksps-experiments build the re-entry still ran the
@@ -93,8 +93,8 @@ HOOK={
 # him off the board stretched out; posed fully against its measured up he stood tall and stiff. So: world up halfway
 # between the measured and the old poses' own, and crouched and folded deeper, the front arm out low to the side.
 REO=SNAP[:2]+[
- (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .15, .12, .18],[-.30,-.36, .14],.5),
- (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[-.12, .22, .22],[-.08,-.25, .34],.65),
+ (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .10, .35, .05],[-.10, .25, .15],.5),
+ (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[ .10, .35, .05],[-.10, .25, .15],.65),
 ]+[(t,u)+HOOK[k] for t,u,k in (
  (0.27,[-.62, .55, .56],'set'),(0.33,[-.66, .54, .52],'hooked'),(0.43,[-.86, .45, .22],'rising'),
  (0.48,[-.77, .51, .38],'up'),(0.55,[-.71, .60, .37],'off'),(0.63,[-.65, .68, .36],'out'),(0.88,[-.48, .86, .17],'ride'))]
