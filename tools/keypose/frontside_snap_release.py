@@ -77,15 +77,29 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # across the face animating gravity"); a compact crouch, not squashed into the board. Shared by the re-entry (REO)
 # and the snap's drop (DROP); each sets its own world up and timing. (pelvis, lean, twist, back hand, front hand,
 # back-knee push, as SNAP.)
+# A hand given as ('board',[x,y,z]) reaches that spot in the feet frame (x nose, y off the deck, z toes): on a board
+# this steep his own up runs mostly along the deck toward the tail, so "up toward the tail" off the board is set here.
 HOOK={
  'set':   ([-.05,.30,.20],[24,14], 25,[-.22,-.40, .22],[-.05, .20, .12],.85),
- 'hooked':([-.04,.29,.20],[36,15], 25,[ .25, .14,-.25],[-.22, .18, .10],.95),
- 'rising':([-.03,.29,.18],[42,15], 22,[ .35, .20,-.35],[-.25, .18, .10],.95),
- 'up':    ([ .00,.29,.16],[42,15], 20,[ .36, .22,-.35],[-.25, .19, .10],.9),
- 'off':   ([ .03,.30,.14],[36,15], 18,[ .34, .18,-.30],[-.22, .16, .12],.75),
+ 'hooked':([-.04,.29,.20],[36,15], 25,('board',[-.45, .70, .42]),[-.22, .18, .10],.95),
+ 'rising':([-.03,.29,.18],[42,15], 22,('board',[-.58, .92, .36]),[-.25, .18, .10],.95),
+ 'up':    ([ .00,.29,.16],[42,15], 20,('board',[-.60, .98, .32]),[-.25, .19, .10],.9),
+ 'off':   ([ .03,.30,.14],[36,15], 18,('board',[-.56, .92, .30]),[-.22, .16, .12],.75),
  'out':   ([ .06,.31,.12],[22,15], 15,[ .35,-.05, .05],[ .10,-.15, .25],.45),
  'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 }
+def shoulder_frame(U,hip,lean,twist):
+ # (The frame loop's own math below, up to the shoulders.)
+ Y,Z=np.array([0,1.,0]),np.array([0,0,1.]);U=n(U)
+ toe=n(Z-U*np.dot(Z,U));tw=math.radians(twist);F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
+ slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],0])+slant*hip[2];pel[1]=hip[1]
+ up=n(U+F*math.tan(math.radians(lean[0]))-R*math.tan(math.radians(lean[1])));fc=n(F-up*np.dot(F,up));side=n(np.cross(up,fc))
+ neck=pel+up*.52;return neck-up*.05-side*.19,neck-up*.05+side*.19,R,U,F
+def hook(t,u,k):
+ hip,lean,twist,hb,hf,push=HOOK[k]
+ if isinstance(hb,tuple):
+  rsh,_,R,Uu,F=shoulder_frame(u,hip,lean,twist);d=np.array(hb[1])-rsh;hb=[round(float(np.dot(d,R)),3),round(float(np.dot(d,Uu)),3),round(float(np.dot(d,F)),3)]
+ return (t,u,hip,lean,twist,hb,hf,push)
 # From the hit on, posed to the user's reference (Oct 2026): on the ksps-experiments build the re-entry still ran the
 # snap's path, and these poses showed folded deep over the board, both arms up through the hook-up, the thrown-up arm
 # coming across his face over his head while the other goes out low, then out wide as he drops. The re-entry's own
@@ -95,7 +109,7 @@ HOOK={
 REO=SNAP[:2]+[
  (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .10, .35, .05],[-.10, .25, .15],.5),
  (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[ .10, .35, .05],[-.10, .25, .15],.65),
-]+[(t,u)+HOOK[k] for t,u,k in (
+]+[hook(t,u,k) for t,u,k in (
  (0.27,[-.62, .55, .56],'set'),(0.33,[-.66, .54, .52],'hooked'),(0.43,[-.86, .45, .22],'rising'),
  (0.48,[-.77, .51, .38],'up'),(0.55,[-.71, .60, .37],'off'),(0.63,[-.65, .68, .36],'out'),(0.88,[-.48, .86, .17],'ride'))]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
@@ -126,7 +140,7 @@ ONE=SNAP[:4]+[
 # user's reference, Oct 2026: "the front arm should go across the face animating gravity as thats the way the arm
 # falls", for "the latter part of any snap, re-entry, tailblast"), world up halfway between the snap's drop as
 # measured (J-Bay) and the old poses' own, as the re-entry's.
-DROP=[(t,u)+HOOK[k] for t,u,k in (
+DROP=[hook(t,u,k) for t,u,k in (
  (0.00,[-.55, .82, .17],'hooked'),(0.10,[-.75, .65,-.12],'rising'),(0.15,[-.70, .71, .02],'up'),
  (0.22,[-.60, .78, .06],'off'),(0.30,[-.51, .85, .10],'out'),(0.55,[-.39, .92, .05],'ride'))]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
