@@ -109,3 +109,18 @@ body.flowmeter-visible #boost-hud{left:auto;right:22px;top:360px;bottom:auto;wid
    moonlight it read as a blue halo. The ready and draining glows keep their colours. */
 :root[data-time-of-day=golden] .flow-aura,:root[data-time-of-day=afternoon] .flow-aura{background:radial-gradient(ellipse,#ffd08a79,#ff8a4a4c 38%,#ff5f5a24 61%,transparent 74%)}
 :root[data-time-of-day=moonlight] .flow-aura{background:radial-gradient(ellipse,#fff0c85c,#c9b48a33 38%,#8fa6d01c 61%,transparent 74%);opacity:calc(var(--flow-energy)*.8)}
+/* Flow meter zones (surf-flowmeter.ts): a mark across the gauge where each zone starts, the zone's name coloured to its
+ * heat, and demerits dropping off the orb in red. */
+.flow-zone-marks path{fill:none;stroke:#fff;stroke-width:3.5;stroke-linecap:round;opacity:.9;filter:drop-shadow(0 0 2px #000b)}
+#flowmeter-hud[data-zone=warm] .flow-caption strong{color:#ffe7a3;text-shadow:0 0 9px #c98a1a,0 2px 3px #1a1205}
+#flowmeter-hud[data-zone=hot] .flow-caption strong{color:#ffc38a;text-shadow:0 0 10px #f06a2a,0 2px 3px #1a0a05}
+#flowmeter-hud[data-zone=fire] .flow-caption strong{color:#ffd9c4;text-shadow:0 0 12px #ff2d3d,0 0 4px #ff5a3c,0 2px 3px #1a0505}
+#flowmeter-hud[data-zone=fire] .flow-orb{filter:drop-shadow(0 0 12px #ff3d3d99)}
+#flowmeter-hud[data-demerit=true] .flow-orb{filter:drop-shadow(0 0 12px #ff2d3dcc) saturate(.55) brightness(.9)}
+.flow-demerit{position:absolute;left:50%;top:44%;z-index:2;transform:translate(-50%,-50%);font:900 15px/1 Arial,sans-serif;letter-spacing:.06em;white-space:nowrap;pointer-events:none;color:#ff6b78;text-shadow:0 0 8px #ff1f3d,0 2px 3px #1a0508;animation:flow-demerit-drop 1.3s ease-out forwards}
+.flow-demerit.flow-locked{font-size:11px;color:#c8fff0;text-shadow:0 0 8px #0b4f5c,0 2px 3px #031b27}
+#flowmeter-hud[data-paused=true] .flow-demerit{animation-play-state:paused}
+#flowmeter-hud[data-motion=reduced] .flow-demerit{animation-name:flow-demerit-fade}
+@keyframes flow-demerit-drop{0%{opacity:0;transform:translate(-50%,-90%) scale(1.45)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,60%) scale(.92)}}
+@keyframes flow-demerit-fade{0%,75%{opacity:1}100%{opacity:0}}
+@media(max-width:600px){.flow-demerit{font-size:11px}.flow-demerit.flow-locked{font-size:8px}}

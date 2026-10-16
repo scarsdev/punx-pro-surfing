@@ -30,18 +30,28 @@ export const HOLD_GAUGES={
 } as const satisfies Record<string,GaugeZones>;
 export type GaugeKind=keyof typeof HOLD_GAUGES;
 
+/** The PERFECT band's width now, as a share of its full width: the flow meter's zone tightens it as the rider heats
+ * up (surf-flowmeter.ts FLOW_ZONES perfectWindow). The band keeps its centre; the GOOD on either side takes the rest. */
+let perfectScale=1;
+export function setPerfectWindowScale(scale:number){perfectScale=Number.isFinite(scale)?Math.max(.2,Math.min(1,scale)):1;}
+export const perfectWindowScale=()=>perfectScale;
+/** A gauge's PERFECT band now (setPerfectWindowScale). */
+export function perfectBand(z:Pick<GaugeZones,'perfect'>):readonly [number,number]{
+ const [a,b]=z.perfect;if(perfectScale===1)return z.perfect;
+ const c=(a+b)/2,half=(b-a)*perfectScale/2;return [c-half,c+half];
+}
 /** The grade a release at `value` earns. */
 export function gradeHold(z:GaugeZones,value:number):HoldGrade{
- const v=Number.isFinite(value)?value:0;
+ const v=Number.isFinite(value)?value:0,[p0,p1]=perfectBand(z);
  if(v>=z.lame)return 'lame';
- if(v>=z.perfect[0]&&v<=z.perfect[1])return 'perfect';
+ if(v>=p0&&v<=p1)return 'perfect';
  if(v>=z.good&&v<z.late)return 'good';
  return 'sloppy';
 }
 /** The bar's zone ends as shares of its length. */
 export function gaugeBar(z:GaugeZones):GaugeBar{
- const at=(v:number)=>Math.max(0,Math.min(1,v/z.max));
- return [at(z.good),at(z.perfect[0]),at(z.perfect[1]),at(z.late),at(z.lame),1];
+ const at=(v:number)=>Math.max(0,Math.min(1,v/z.max)),[p0,p1]=perfectBand(z);
+ return [at(z.good),at(p0),at(p1),at(z.late),at(z.lame),1];
 }
 /** Dead centre (user, Oct 2026: "if the user times the perfect so it executes on the central bar of the gauge then make a
  * perfect celebratory animation across the gauge area and give me a sfx event for that also"): let go in the middle
@@ -51,7 +61,7 @@ export const BULLSEYE={share:1/3} as const;
 export const HOLD_BULLSEYE_EVENT='sfx:hold-perfect-centre';
 /** Whether a release at `value` is dead centre. */
 export function isBullseye(z:GaugeZones,value:number){
- const [a,b]=z.perfect,half=(b-a)*BULLSEYE.share/2;
+ const [a,b]=perfectBand(z),half=(b-a)*BULLSEYE.share/2;
  return Number.isFinite(value)&&Math.abs(value-(a+b)/2)<=half;
 }
 /** The dead-centre band along the bar (shares), from its zones. */

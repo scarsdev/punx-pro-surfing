@@ -13,9 +13,14 @@ import {ridingDefaults,defaults} from './wave';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirFlames} from './surf-super-air-effects';
 import {createSuperAirTape} from './super-air-replay';
-const combo=(id:number,points:number)=>({id,points,status:'banked' as const,kind:'air' as const,rotation:180,moves:[{kind:'grab' as const,id:'indy' as const}]});
+import {MANEUVER_BANDS,type ManeuverClass} from './surf-wave-judging';
+import type {TrickScore} from './surf-scoring';
+const perfect=(id:number,maneuver:ManeuverClass):TrickScore=>({id,kind:MANEUVER_BANDS[maneuver].family==='air'?'air':'turn',name:MANEUVER_BANDS[maneuver].label,points:500,quality:.8,tier:3,rating:'sick bruh',
+ status:'banked',detail:'',duration:1,held:0,rotation:0,landingAngle:null,maneuver,execution:'perfect',waveHeight:2});
 
-test('two earned charges upgrade only the second launch; partial refills and failed attempts do not count',()=>{
+// Flow meter v2 (Oct 16 2026): a super air spends about a zone, so ON FIRE gives two in a row and the third waits for the
+// meter to heat back up to HOT. (It used to empty a full meter each time.)
+test('ON FIRE gives two super airs in a row, the second the bigger repeat; the third waits for HOT again',()=>{
  const flow=createFlowmeter();
  const launch=()=>{
   const m=startDynamicRide(26.125,defaults);
@@ -25,22 +30,23 @@ test('two earned charges upgrade only the second launch; partial refills and fai
   if(m.aerial.superAir)assert.ok(flow.consume());
   return m.aerial;
  };
- flow.award(combo(1,flow.capacity));
+ flow.fillForPractice();
  const first=launch();assert.equal(first.superAir?.waveOrdinal,1);assert.equal(first.superAir?.multiplier,2);assert.equal(flow.superAirsUsed,1);
- assert.equal(launch().superAir,null);assert.equal(flow.superAirsUsed,1);
- flow.award(combo(2,flow.capacity-1));assert.equal(launch().superAir,null);
- flow.award(combo(3,1));
- const failed=startDynamicRide(26.125,defaults);
- Object.assign(failed.aerial,{superAirReady:flow.ready,nextSuperAir:2,wasHeld:true,charge:.45});
- failed.u=.1;assert.equal(tryAerialLaunch(failed,false,1/120,26.125,defaults),false);
- assert.equal(flow.superAirsUsed,1);assert.ok(flow.ready);
  const second=launch();assert.equal(second.superAir?.waveOrdinal,2);assert.equal(second.superAir?.multiplier,3);
  assert.equal(superAirAirtimeScale(second.superAir),1.3);assert.equal(superAirFlameIntensity(second.superAir),2);
- assert.equal(flow.superAirsUsed,2);assert.equal(flow.points,0);assert.equal(flow.consume(),false);
- flow.award(combo(4,flow.capacity));const third=launch();
+ assert.equal(flow.superAirsUsed,2);assert.equal(flow.ready,false);assert.equal(launch().superAir,null);assert.equal(flow.consume(),false);
+ // Heat it back up to HOT with perfect moves of different kinds; a failed launch doesn't spend it.
+ const kinds:ManeuverClass[]=['re-entry','cutback','snap','air-reverse','tail-release','floater'];
+ for(let i=0;!flow.ready&&i<kinds.length;i++)flow.move(perfect(i+1,kinds[i]));
+ assert.ok(flow.ready);
+ const failed=startDynamicRide(26.125,defaults);
+ Object.assign(failed.aerial,{superAirReady:flow.ready,nextSuperAir:3,wasHeld:true,charge:.45});
+ failed.u=.1;assert.equal(tryAerialLaunch(failed,false,1/120,26.125,defaults),false);
+ assert.equal(flow.superAirsUsed,2);assert.ok(flow.ready);
+ const third=launch();
  assert.equal(third.superAir?.waveOrdinal,3);assert.equal(superAirAirtimeScale(third.superAir),1.3,'bonus never compounds');
- flow.award(combo(5,flow.capacity));flow.nextWave();
- assert.ok(flow.ready,'carried energy is preserved');assert.equal(flow.superAirsUsed,0);
+ flow.fillForPractice();flow.nextWave();
+ assert.ok(flow.ready,'carried heat is preserved');assert.equal(flow.superAirsUsed,0);
  const newWave=launch();assert.equal(superAirAirtimeScale(newWave.superAir),1,'new wave starts with a normal Super Air');assert.equal(newWave.superAir?.multiplier,2);
  flow.reset();assert.equal(flow.superAirsUsed,0);assert.equal(flow.points,0);
 });

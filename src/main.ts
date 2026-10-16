@@ -49,7 +49,7 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss,takeoffWindow} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -88,7 +88,8 @@ import {createFlowControls,FLOW_GUIDE} from './surf-flow-ui';
 import {createSurfScoring,shouldPlayHighSpinCue,highSpinRotation,type TrickScore} from './surf-scoring';
 import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
-import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty} from './surf-flowmeter';
+import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
+import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createFlowmeterHud} from './surf-flowmeter-hud';
 import {createPauseMenu,type PauseLocationControl} from './pause-menu';
 import {readAirCatchMode,saveAirCatchMode,readAirCarryAssist,saveAirCarryAssist} from './surf-air-controls';
@@ -418,7 +419,7 @@ const landingImpact=createSurfLandingImpact(document.getElementById('viewport'))
 const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),judgingHud=createSurfJudgingHud();
 let selectedControlPlan:ControlPlan=readControlPlan(new URLSearchParams(location.search),localStorage),activeControlPlan=selectedControlPlan;
 const flowPump=createFlowPump();
-const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan==='flow'&&!carvingTest&&!superAirDemo&&!hiddenReplay),scoreHud=createSurfScoreHud(score=>{
+const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan==='flow'&&!carvingTest&&!superAirDemo&&!hiddenReplay,()=>flowmeter.multiplier),scoreHud=createSurfScoreHud(score=>{
  actionAudio.scorePopup(score);
  // The score HUD also receives provisional cards. This guard only arms the
  // cue for a banked air with at least 540 effective degrees, including caught
@@ -1820,6 +1821,13 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
  /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log. */
  tape(){return {venue:ladderVenue??null,goals:ladder?.goals??null,logging:rideLog.active,last:lastRideSummary??null};},
+ /** The flow meter (surf-flowmeter.ts): its zone and what it opens. 'fire' fills it, 'spend' spends a super air,
+  * 'wipeout' takes that demerit, 'reset' starts it COLD. */
+ flow(action?:'fire'|'spend'|'wipeout'|'reset'){
+  if(action==='fire')flowmeter.fillForPractice();else if(action==='spend')flowmeter.consume();else if(action==='wipeout')showFlow(flowmeter.wipeout());
+  else if(action==='reset'){flowmeter.reset();flowHud.reset();}
+  return {zone:flowmeter.zone.id,heat:flowmeter.ratio,multiplier:flowmeter.multiplier,perfectWindow:flowmeter.perfectWindow,tubeStall:flowmeter.tubeStallUnlocked,superAir:flowmeter.ready,superAirsUsed:flowmeter.superAirsUsed};
+ },
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
  cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften}:{vignette:0,grain:0,soften:0});return {...cineLens};},
  /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
@@ -2140,7 +2148,11 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.pigdog=wantsPigdog(m.pigdog,{requested:pigdogRequest,stanceSign:surferStanceSign(stance,handedness),grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,ready:surferLab.visual==='authored'&&!m.reason&&!m.aerial.groundGrabBlocked});
   const selection=stepGrabRail(grabRail,m.grab,m.pigdog?pigdogRequest:0,m.lean,rail,m.yawRate,m.pigdog?1:undefined);
   grabRail=selection.rail;
-  const stall=m.aerial.phase!=='grounded'||carvingTest||superAirDemo||lipTrickChord?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
+  const stallInput=m.aerial.phase!=='grounded'||carvingTest||superAirDemo||lipTrickChord?0:padSteering?padInput.stall:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown')||flow&&rideKeys.has('KeyX'));
+  // The tube stall opens at WARM on the flow meter (user, Oct 16 2026); practice rides keep it.
+  const stallLocked=m.barrel.inside&&!tubePractice&&!flowmeter.tubeStallUnlocked;
+  if(stallLocked&&stallInput>.01)flowHud.locked('TUBE STALL · NEEDS WARM');
+  const stall=stallLocked?0:stallInput;
   const barrelDrive=carvingTest||superAirDemo?0:padSteering?padInput.drive:(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))&&m.aerial.phase==='grounded'?1:0;
   // The tube stance holds its crouch (the lip clears a compressed rider's head, surf-barrel.ts; let go, the tube pump
   // drives him on): deep for the frontside crouch, half for the no-hands pigdog's semi-crouch.
@@ -2184,7 +2196,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();
+ collectFlow();stepFlow(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
@@ -2356,8 +2368,27 @@ function beginRideFinish(preview=false){
  if(!result.heat)result.heat=heatStandings(heat.breakId===settings.profile.id?heat:newSurfHeat(settings.profile.id,1));
  surferLab.resetAnimation();rideFinish.start(settings.profile.id,surferLab.position.clone(),surfMotion.heading,result,settings.profile.length);document.body.classList.add("ride-finale");
 }
-function collectFlow(){for(const move of surfScoring.recent){const added=flowmeter.award(move);if(added>0)flowHud.award(move.id,added,move.points);}}
-function stopRide(){settleAsyncWave();resetSuperAirReplay();flowmeter.reset();flowHud.reset();resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+/** Moves just settled, into the flow meter oldest first (surf-flowmeter.ts; each id counts once). */
+function collectFlow(){const moves=surfScoring.recent;for(let i=moves.length-1;i>=0;i--)showFlow(flowmeter.move(moves[i]));}
+let flowEventSerial=0,flowSectionX=NaN,flowTookOff=false,flowWipedOut=false;
+/** Fills fly into the orb (a move's trick stamp melts in; LINKED, NEW MOVE… go by name); demerits drop off it. */
+function showFlow(events:readonly FlowEvent[]){
+ for(const e of events){if(e.demerit){flowHud.demerit(e.label);actionAudio.flowDemerit();}else if(e.amount>0)flowHud.award(e.moveId??-(++flowEventSerial),e.amount*100,e.moveId===undefined?e.label:undefined);}
+}
+const flowStepInput:FlowStepInput={dt:0,riding:false,grounded:true,inBarrel:false,speed:0,x:0};
+/** The flow meter's ride signals, once a simulation step: the drop, the section under the rider (looked up every
+ * couple of metres, as the ride log does), speed stalls, pump strokes and closeout lines. Its zone sets the hold
+ * gauges' perfect window. */
+function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
+ const dynamic=isDynamic(m),riding=!m.reason&&(!dynamic||!m.takeoff||m.takeoff.phase==='riding');
+ if(riding&&!flowTookOff){flowTookOff=true;if(dynamic&&m.takeoff)showFlow(flowmeter.takeoff(takeoffLateness(m.takeoff.entryGap,takeoffWindow(s))));}
+ const f=flowStepInput;
+ if(!(Math.abs(m.x-flowSectionX)<2)){flowSectionX=m.x;f.section=rideSectionAt(s,m.x);}
+ f.dt=dt;f.riding=riding;f.grounded=!dynamic||m.aerial.phase==='grounded';f.inBarrel=dynamic&&m.barrel.inside;f.speed=m.speed;f.x=m.x;f.drive=dynamic?m.drive:undefined;
+ showFlow(flowmeter.step(f));
+ setPerfectWindowScale(flowmeter.perfectWindow);
+}
+function stopRide(){settleAsyncWave();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -2382,7 +2413,9 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  surferLab.wipeout.setAutoSurface(!sessionSetup.breathing);const kit=CULTURE_KITS.find(k=>k.id===cultureCareer.wardrobe)!;surferLab.setKit(kit.color,kit.board);
 
  tubeRunId=crypto.randomUUID();rideLogPending=!!ladderVenue&&!test;if(sessionDesk?.heat?.status==='open'&&Date.now()<Date.parse(sessionDesk.heat.closesAt)&&withEntry&&!test&&asyncWaveNumber<=10){const h=sessionDesk.heat;try{communityOutbox.beginAttempt({id:tubeRunId,kind:'heat',heatId:h.id,payload:{submissionId:tubeRunId,conditionsId:h.conditionsId,waveNumber:asyncWaveNumber,score:0,tubeSeconds:0}});}catch(e){sessionNotice(String(e));}}tubeExitHandled=0;tubePractice=!withEntry||test||checkpoint>0;tubeDisciplineHud.reset();
- if(swappingCloseout)flowmeter.nextWave();else flowmeter.reset();
+ // The flow meter carries from wave to wave through a session (stopRide starts the next one COLD); practice starts cold.
+ if(test||checkpoint>0)flowmeter.reset();else flowmeter.nextWave();
+ flowTookOff=false;flowSectionX=NaN;
  flowHud.reset(flowmeter.points);
  resetSuperAirReplay();resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;
  heatVersus.cancel();playerSelect.cancel();
@@ -3688,6 +3721,7 @@ function frame(now:number){
  judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best});
  landingImpact.update(surfScoring.last,impactDt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing&&!surferLab.wipeout.active&&!document.body.classList.contains('pause-lounge-open'));
  scoreHud.positionArc({...arcAnchor,boardAngle},dt,paused||document.hidden);
+ const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;if(flowWipe&&!flowWipedOut)showFlow(flowmeter.wipeout());flowWipedOut=flowWipe;
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);

@@ -2,7 +2,7 @@ import {createPauseFlowGuide} from './pause-flow-guide';
 import {stabLogoMarkup} from './stab-logo';
 import type {ControlPlan} from './surf-flow';
 import {createPauseWeather,type PauseWeatherControl} from './pause-weather';
-import {FLOW_CAPACITIES,type FlowDifficulty} from './surf-flowmeter';
+import {FLOW_DIFFICULTY,type FlowDifficulty} from './surf-flowmeter';
 import {readPvmVideos,type PvmChannel} from './pvm-video-library';
 import {createSelectPadInput} from './player-select-input';
 import {GRAPHICS_LABELS,GRAPHICS_QUALITIES,type GraphicsQuality} from './graphics-quality';
@@ -110,7 +110,7 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  }
  if(flowControl){
   const control=document.createElement('button');control.id='pause-flow-difficulty';control.type='button';
-  const refresh=()=>{const difficulty=flowControl.get();control.textContent=`FLOWMETER: ${difficulty.toUpperCase()} · ${FLOW_CAPACITIES[difficulty].toLocaleString()} PTS · CHANGE`;};
+  const refresh=()=>{const difficulty=flowControl.get();control.textContent=`FLOW METER: ${difficulty.toUpperCase()} · ${FLOW_DIFFICULTY[difficulty].label} · CHANGE`;};
   control.onclick=()=>{const levels:FlowDifficulty[]=['easy','medium','hard'];flowControl.set(levels[(levels.indexOf(flowControl.get())+1)%levels.length]);refresh();};
   root.querySelector('nav')!.append(control);refresh();
  }
