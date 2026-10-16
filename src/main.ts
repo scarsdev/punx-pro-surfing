@@ -2057,7 +2057,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.circle=circleNow;m.circleBuffer=circlePress&&m.aerial.phase==='grounded'?MOVE_BUTTON_BUFFER:circleArmed?Math.max(m.circleBuffer??0,2*dt):Math.max(0,(m.circleBuffer??0)-dt);circleWasHeld=circleNow;
   // (Reaching the lip with R1 held, a cutback press still pending is the flair's: dropped, never a cutback under it.)
   if(flairChord&&!carvingTest)m.circleBuffer=0;
-  const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
+  const squareNow=!scripted&&!popHeld&&(!!devReo?.square&&(devReo.hold===undefined||devReo.held<devReo.hold)||squarePower>.35);
   m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const tubeStanceDown=!scripted&&(padSteering?padInput.tubeStance:rideKeys.has('KeyN'));
   tubeOutFor=m.barrel.inside?0:tubeOutFor+dt;if(tubeOutFor>TUBE_STANCE_RESET||m.aerial.phase!=='grounded')tubeStanceOn=false;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
 import {setRidePace} from './ride-pace';
-import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,REENTRY_PIVOT,FRONTSIDE_REENTRY,FRONTSIDE_SNAP_CLIP,snapReleaseClip,snapReleaseMoveClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
+import {SNAP_RELEASE,SNAP_RELEASE_PIVOT,REENTRY_PIVOT,FRONTSIDE_REENTRY,FRONTSIDE_SNAP_CLIP,FRONTSIDE_SNAP_DROP_CLIP,snapReleaseClip,snapReleaseMoveClip,snapReleasePathU,snapReleaseSwing,snapReleaseTopU} from './surf-frontside-snap';
 import {sampleTravellingWave} from './wave';
 import {faceContact} from './surf-contact';
 import {createSurfScoring} from './surf-scoring';
@@ -264,15 +264,18 @@ test('the snap is held: a tap snaps it round to straight down, perfect pivots it
  assert.ok(lame.landed!.speed<perfect.landed!.speed*.8,`a Lame comes out slow (${lame.landed!.speed.toFixed(1)} vs ${perfect.landed!.speed.toFixed(1)} m/s)`);
 });
 
-test('the snap\'s body follows the board: the hit along the crest, deep by straight down the face, then on its own clock through the drop',()=>{
+test('the snap\'s body follows the board: the hit along the crest, deep by straight down the face, then from the let go its drop, through the fins grabbing',()=>{
  const {clips}=JSON.parse(readFileSync(new URL('../public/assets/surfer-moves/clips.json',import.meta.url),'utf8')) as {clips:{name:string;duration:number}[]};
- assert.ok((clips.find(c=>c.name==='FrontsideSnap')?.duration??0)>=FRONTSIDE_SNAP_CLIP.end-1e-6,'the clip ships, long enough');
+ assert.ok((clips.find(c=>c.name==='FrontsideSnap')?.duration??0)>=FRONTSIDE_SNAP_CLIP.end-1e-6,'the snap clip ships, long enough');
+ assert.ok((clips.find(c=>c.name==='FrontsideSnapDrop')?.duration??0)>=FRONTSIDE_SNAP_DROP_CLIP.drop+FRONTSIDE_SNAP_DROP_CLIP.regrab-.05,'the drop clip ships, long enough');
  for(const hold of [.06,.4,.7]){
-  const r=ride(m=>m.tailFlair.mode==='release'?0:m.u>=.245?-1:0,{triangleHold:hold}),moving=r.headings.filter(h=>h.phase==='pivot'||h.phase==='slide');
-  assert.ok(moving.length>20&&moving.every(h=>h.clip==='FrontsideSnap'),`${hold}: its own clip through the pivot and the drop`);
-  assert.ok(r.headings.filter(h=>h.phase==='reentry').every(h=>h.clip===undefined),`${hold}: the ride's own exit after`);
-  for(let i=1;i<moving.length;i++){const step=moving[i].clipTime-moving[i-1].clipTime;assert.ok(step>=-1e-9&&step<.06,`${hold}: no jump at ${moving[i].age.toFixed(3)} s (${step.toFixed(3)})`);}
-  const crest=moving.find(h=>wrap(h.heading)<=0)!,down=moving.find(h=>h.age>=SNAP_RELEASE.whip)!;
+  const r=ride(m=>m.tailFlair.mode==='release'?0:m.u>=.245?-1:0,{triangleHold:hold});
+  const pivot=r.headings.filter(h=>h.phase==='pivot'),drop=r.headings.filter(h=>h.phase==='slide'||h.phase==='reentry');
+  assert.ok(pivot.length>20&&pivot.every(h=>h.clip==='FrontsideSnap'),`${hold}: its own clip through the pivot`);
+  assert.ok(drop.length>20&&drop.every(h=>h.clip==='FrontsideSnapDrop'),`${hold}: the drop's clip from the let go through the fins grabbing`);
+  for(const run of [pivot,drop])for(let i=1;i<run.length;i++){const step=run[i].clipTime-run[i-1].clipTime;assert.ok(step>=-1e-9&&step<.06,`${hold}: no jump at ${run[i].age.toFixed(3)} s (${step.toFixed(3)})`);}
+  assert.ok(drop[0].clipTime<.02,`${hold}: the drop from its start`);
+  const crest=pivot.find(h=>wrap(h.heading)<=0)!,down=pivot.find(h=>h.age>=SNAP_RELEASE.whip)!;
   assert.ok(Math.abs(crest.clipTime-FRONTSIDE_SNAP_CLIP.hit)<.03,`${hold}: the hit as it lies along the crest (${crest.clipTime.toFixed(3)})`);
   assert.ok(Math.abs(down.clipTime-FRONTSIDE_SNAP_CLIP.deep)<.03,`${hold}: deep by straight down the face (${down.clipTime.toFixed(3)})`);
  }

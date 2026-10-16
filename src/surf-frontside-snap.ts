@@ -290,16 +290,20 @@ export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
 export const FRONTSIDE_REO_CLIP={pivot:.33,drop:.3,regrab:.25};
 /** The FrontsideSnap clip timeline (s; frontside_snap_release.py `snap`): the climb and the hit to `hit`, the board
  * along the crest; down into the deep compression as it comes on round to straight down the face, there by `deep`;
- * from then on real time (the held push and the drop off the lip, arms flailing), to `end`. */
+ * from then on real time while the tail is pushed, arms flailing (the drop is FrontsideSnapDrop's), to `end`. */
 export const FRONTSIDE_SNAP_CLIP={hit:.2,deep:.4,end:1.4};
+/** The FrontsideSnapDrop clip timeline (s): the drop off the lip from the let go, then the fins grabbing (the
+ * re-entry's own arms from its hook-up on, the user's reference for the latter part of any snap). */
+export const FRONTSIDE_SNAP_DROP_CLIP={drop:.3,regrab:.25};
 /** The body's key-pose clip for the move now, or none: the frontside re-entry's own; the frontside snap's own through
- * the pivot and the drop (FrontsideSnap: compressed deep as the board comes round, user, Oct 2026: "the surfer should
- * be very compressed at the middle of this snap"), then none (the ride's own top-turn exit, surf-v4-animation.ts);
- * the rebound's whole release. */
-export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|'FrontsideSnap'|undefined{
+ * the pivot (FrontsideSnap: compressed deep as the board comes round, user, Oct 2026: "the surfer should be very
+ * compressed at the middle of this snap"), then from the let go its drop (FrontsideSnapDrop: the re-entry's arms from
+ * the tail hooking up back down the face, "the front arm should go across the face animating gravity"), through the
+ * fins grabbing; the rebound's whole release. */
+export function snapReleaseMoveClip(f:TailFlairState):'FrontsideReo'|'FrontsideSnapRelease'|'FrontsideSnap'|'FrontsideSnapDrop'|undefined{
  if(f.release===false)return 'FrontsideReo';
  if(f.yawDir===1)return 'FrontsideSnapRelease';
- return f.phase==='pivot'||f.phase==='slide'?'FrontsideSnap':undefined;
+ return f.phase==='pivot'?'FrontsideSnap':f.phase==='slide'||f.phase==='reentry'?'FrontsideSnapDrop':undefined;
 }
 /** Where the frontside snap is in its clip (s): through the swing by how far the board has come round (the hit as it
  * lies along the crest, the compression on round to straight down the face), then on its own clock while the tail
@@ -311,8 +315,9 @@ function frontsideSnapClipTime(f:TailFlairState){
   const h=snapPivotHeading(f.entryHeading,f.time,f.letGo?f.stopAt??f.time:Infinity),e=Math.max(.1,f.entryHeading);
   return h>0?C.hit*clamp(1-h/e,0,1):C.hit+(C.deep-C.hit)*clamp(-h/(Math.PI/2),0,1);
  }
- const held=Math.max(0,Math.max(f.stopAt??0,S.whip)+S.settle-S.whip);
- return Math.min(C.end,C.deep+held+(f.phase==='slide'?f.slideTime:dropTimeOf(f)));
+ // From the let go, the drop's own clip (FrontsideSnapDrop) on the drop's and the regrab's clocks.
+ const D=FRONTSIDE_SNAP_DROP_CLIP;
+ return f.phase==='slide'?D.drop*clamp(f.slideTime/dropTimeOf(f),0,1):D.drop+D.regrab*clamp(f.time/regrabOf(f),0,1);
 }
 export function snapReleaseClip(f:TailFlairState){
  if(isFrontsideSnap(f))return {time:frontsideSnapClipTime(f),slide:0};

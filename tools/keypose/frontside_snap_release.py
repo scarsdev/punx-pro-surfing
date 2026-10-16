@@ -32,6 +32,7 @@ he lay flat along it, arms out like wings.
   python frontside_snap_release.py out.json slide    the drop pose (held; unused by the game now)
   python frontside_snap_release.py out.json reo      the frontside re-entry (0.88 s)
   python frontside_snap_release.py out.json snap     the frontside snap, held (FrontsideSnap, 1.40 s)
+  python frontside_snap_release.py out.json drop     the frontside snap's drop off the lip (FrontsideSnapDrop, 0.55 s)
 """
 import sys,json,math
 import numpy as np
@@ -69,10 +70,20 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-REO=SNAP[:6]+[
- (0.48,[-.70, .58, .42],[ .02,.36,.15],[18,18], 25,[ .25, .05, .10],[-.25,-.40, .20],.6),
- (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
- (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
+# From the hit on, posed to the user's reference (Oct 2026): on the ksps-experiments build the re-entry still ran the
+# snap's path, and these poses showed folded deep over the board, both arms up through the hook-up, the thrown-up arm
+# coming across his face over his head while the other goes out low, then out wide as he drops. The re-entry's own
+# swing since c705211 comes round faster and steeper (world up measured in game, J-Bay), and on it the old poses hung
+# him off the board stretched out; posed fully against its measured up he stood tall and stiff. So: world up halfway
+# between the measured and the old poses' own, and crouched and folded deeper, the front arm out low to the side.
+REO=SNAP[:2]+[
+ (0.15,[.11,.39,.92])+SNAP[2][2:],
+ (0.20,[-.41,.43,.81],[-.08,.36,.18],[16,12], 20,[-.05, .55, .05],[-.38,-.36, .12],.6),
+ (0.33,[-.66,.54,.52],[-.06,.32,.18],[24,18], 25,[-.10, .52, .08],[-.40,-.35, .18],.75),
+ (0.43,[-.86,.45,.22],[-.04,.30,.18],[30,22], 30,[-.20, .45, .10],[-.42,-.32, .22],.85),
+ (0.48,[-.77,.51,.38],[ .02,.30,.15],[30,20], 25,[ .25, .05, .10],[-.42,-.30, .22],.7),
+ (0.63,[-.65,.68,.36],[ .06,.29,.12],[28,22], 15,[ .30,-.30, .10],[-.38,-.30, .25],.45),
+ (0.88,[-.48,.86,.17],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 ]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
 # user's three stills (Oct 2026: "the surfer should be very compressed at the middle of this snap ... 1st image the
@@ -97,8 +108,20 @@ ONE=SNAP[:4]+[
  (1.26,[-.45, .86,-.26],[ .00,.27,.15],[40,18], 34,[ .18, .42,-.10],[-.36,-.38, .24],.8),
  (1.40,[-.42, .88,-.24],[ .02,.29,.12],[36,18], 28,[ .08, .42,-.02],[-.30,-.42, .28],.7),
 ]
+# The frontside snap's drop, from the tail hooking up at the top back down the face (the game plays it from the let
+# go, crossfaded out of FrontsideSnap): the re-entry's body and arms from its hook-up on (REO 0.33-0.88 above, the
+# user's reference, Oct 2026: "the front arm should go across the face animating gravity as thats the way the arm
+# falls", for "the latter part of any snap, re-entry, tailblast"), world up halfway between the snap's drop as
+# measured (J-Bay) and the old poses' own, as the re-entry's.
+DROP=[
+ (0.00,[-.55, .82, .17],[-.06,.32,.18],[24,18], 25,[-.10, .52, .08],[-.40,-.35, .18],.75),
+ (0.10,[-.75, .65,-.12],[-.04,.30,.18],[30,22], 30,[-.20, .45, .10],[-.42,-.32, .22],.85),
+ (0.15,[-.70, .71, .02],[ .02,.30,.15],[30,20], 25,[ .25, .05, .10],[-.42,-.30, .22],.7),
+ (0.30,[-.51, .85, .10],[ .06,.29,.12],[28,22], 15,[ .30,-.30, .10],[-.38,-.30, .25],.45),
+ (0.55,[-.39, .92, .05],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
+]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
-KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else SNAP
+KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:
