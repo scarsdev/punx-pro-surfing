@@ -49,8 +49,8 @@ export function saveSelectedSurfer(id:SurferId){try{localStorage.setItem(SELECTE
 /**
  * Secret surfers (the user's v1 scope: "Secret surfers: unlockable"). Not on the tour: World Tour's field and every
  * heat stay the eight above (SURFER_IDS). Unlocked by a cheat code (secret-surfers.ts), then picked on the Select
- * Surfer screen's first "?" place and ridden in Free Surf (and its 2-minute runs). Ridden on her own rigged model once
- * it is listed (`nativeModel`, surf-native-retarget.ts); until then on the game's own body.
+ * Surfer screen's first "?" place and ridden in Free Surf (and its 2-minute runs). Ridden on her own rigged model
+ * (`nativeModel`: Tripo's UE5 Mannequin rig, surf-native-retarget.ts), the game's body driving it unseen.
  */
 export const SECRET_SURFER_IDS=['fantasy-queen'] as const;
 export type SecretSurferId=typeof SECRET_SURFER_IDS[number];
@@ -63,7 +63,7 @@ export const SECRET_SURFERS:readonly RiderProfile[]=[{
  id:'fantasy-queen',secret:true,first:'Fantasy',last:'Queen',name:'Fantasy Queen',country:'Secret surfer',flag:'',accent:'#c9a7ff',
  subtitle:'Rules every wave she rides.',kana:'ファンタジー・クイーン',stats:[5,4,4,5,4,5,5,4,5,5],stance:'natural',
  portrait:'/assets/versus/fantasy-queen.png',size:'cover',position:'50% 18%',aspect:1,facesRight:true,
- model:'/assets/surfers/fantasy-queen.glb',
+ model:'/assets/surfers/fantasy-queen.glb',nativeModel:'/assets/surfers/fantasy-queen-rigged.glb',
 }];
 export const isSecretSurferId=(value:unknown):value is SecretSurferId=>typeof value==='string'&&(SECRET_SURFER_IDS as readonly string[]).includes(value);
 export const isRiderId=(value:unknown):value is RiderId=>isSurferId(value)||isSecretSurferId(value);

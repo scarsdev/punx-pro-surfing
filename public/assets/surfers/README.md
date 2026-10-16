@@ -6,18 +6,16 @@ The user's Tripo models for the secret surfers (`src/surf-roster.ts` `SECRET_SUR
 | File | Who | Tris | Rig |
 |---|---|---|---|
 | `fantasy-queen.glb` | Fantasy Queen | 20k | none: static, shown on the Select Surfer turntable (`model`) |
+| `fantasy-queen-rigged.glb` | Fantasy Queen | 19.6k | Tripo UE5 Mannequin preset: her body on the wave (`nativeModel`) |
 
-## Riding on her own body
+## A secret surfer's own body
 
-Until a surfer has a rigged model she rides the game's own body in her look (`src/surfer-looks.ts` `SECRET_LOOKS`).
-To put her own body on the wave:
+In Tripo: select the model → **Rig** → **Humanoid**, skeleton preset **UE5 Mannequin** → **Auto-Rig** (over its polygon
+limit it offers **Retopologize** first: ~30k triangles) → **Export** GLB with the skeleton, no animation, 2K textures.
+Save it here and set `nativeModel` on the surfer's profile in `src/surf-roster.ts`. A rig of 20-40k triangles needs no
+slimming.
 
-1. In Tripo, select her model → **Rig** (left toolbar) → the humanoid / biped auto-rig.
-2. **Export** → GLB with the skeleton (no animations needed: the game drives the joints).
-3. Slim it in Blender to ~20-40k tris (the Decimate modifier keeps the skin weights) and save it here as
-   `fantasy-queen-rigged.glb`.
-4. Set `nativeModel:'/assets/surfers/fantasy-queen-rigged.glb'` on her profile in `src/surf-roster.ts`.
-
-The game drives a rigged model through `src/surf-native-retarget.ts`, which looks for Tripo's humanoid joint names:
-`pelvis`, `spine_01`–`spine_03`, `neck_01`, `Head`, `clavicle_l/r`, `upperarm_l/r`, `lowerarm_l/r`, `hand_l/r`,
-`middle_01_l/r`, `thigh_l/r`, `calf_l/r`, `foot_l/r`, `ball_l/r`.
+`src/surf-native-retarget.ts` drives it from the game's own (unseen) body. It reads Tripo's ActorCore rig (the KS
+body: `Hip`, `Waist`, `L_Upperarm`…) and its UE5 Mannequin rig (`pelvis`, `spine_01`–`03`, `neck_01`, `head`,
+`clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l` with fingers, `thigh_l`, `calf_l`, `foot_l`, `ball_l`…); an Unreal
+rig is turned and sized to the driver from its own skeleton, and its palms set from its knuckles.

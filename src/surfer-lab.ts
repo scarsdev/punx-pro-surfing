@@ -22,7 +22,7 @@ import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,sn
 import {tailFlairFrame} from './surf-tail-flair-frame';
 import {createTailFlairPose} from './surf-tail-flair-pose';
 import {CALM,type WindVector} from './wind';
-import {attachNativeSurfer,disposeNativeSurfer} from './surf-native-retarget';
+import {attachNativeSurfer,disposeNativeSurfer,nativeJoint} from './surf-native-retarget';
 import {createSurfWipeout,createWipeoutSplash} from './surf-wipeout';
 import {createSurfArmDrag} from './surf-arm-drag';
 import {authoredRideOrientation} from './surf-authored-frame';
@@ -560,7 +560,7 @@ export function createSurferLab(nativeModelUrl?:string){
   setFirstPerson(on:boolean){
    const scale=on?1e-3:1;
    human?.rests.get('Head')?.bone.scale.setScalar(scale);
-   if(nativeBody){nativeHead??=nativeBody.native.getObjectByName('Head');nativeHead?.scale.setScalar(scale);}
+   if(nativeBody){nativeHead??=nativeJoint(nativeBody.native,'Head');nativeHead?.scale.setScalar(scale);}
    povClipRadius.value=on?POV_CLIP_RADIUS:0;
    if(on&&human){
     if(povMaterials.length===0||povMaterialsFor!==human.root.children.length+(nativeBody?1:0)){
