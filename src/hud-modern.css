@@ -24,7 +24,7 @@ body #flowmeter-hud[data-ready=true] .flow-caption strong{font-size:clamp(18px,4
 body #flowmeter-hud[data-zone=warm] .flow-caption strong{color:#ffd76a}
 body #flowmeter-hud[data-zone=hot] .flow-caption strong{color:#ff9a3d}
 body #flowmeter-hud[data-zone=fire] .flow-caption strong{color:#ff4d5e}
-body #flowmeter-hud .flow-caption small{background:none;border:0;padding:0;color:#ffffffc7;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.1em}
+body #flowmeter-hud .flow-caption small{background:none;border:0;padding:0;color:#ffffffc7;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.1em;white-space:nowrap}
 
 /* ── Combo: floating, angled in from the bottom-left ───────────────────── */
 body #surf-combo-hud{left:28px;bottom:max(28px,env(safe-area-inset-bottom));width:340px;padding:0;background:none;border:0;box-shadow:none;clip-path:none;
