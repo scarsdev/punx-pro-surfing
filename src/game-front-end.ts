@@ -12,7 +12,7 @@ import {QUIVER,recommendedBoard,type BoardId} from './surf-quiver';
 import {LADDER_TIERS,TIERS,currentTier,eddieDay,localsBest,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
 import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
-import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
+import {GROM_FIELD,readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
 import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,isCareerCircuit,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
@@ -294,7 +294,8 @@ function ladderHub(){
  const last=gate?.career.events.at(-1),lost=!!last?.complete&&eventPlacings(last)[player]!==1;
  let gateItem:string;
  if(active&&match){
-  const rival=surferProfile(match.surfers.find(id=>id!==player)!).name,stop=STOPS[active.breakId];
+  // (The GROM COMP's rivals are groms: surf-roster.ts GROM_FIELD.)
+  const rivalId=match.surfers.find(id=>id!==player)!,rival=circuit==='grom'?GROM_FIELD[rivalId].name:surferProfile(rivalId).name,stop=STOPS[active.breakId];
   hubHeat={url:gameplay(active.breakId,{mode:'tour',circuit:circuit!,eventId:active.id,matchId:match.id,height:String(info.venueHeights?.[active.breakId]??info.height),[PRELOAD_PARAM]:'1'}),label:`${stop.name} · ${stop.country}`.toUpperCase(),detail:`${info.gate.label} · ${match.attempt?'TIED HEAT REPLAY':round[match.round]} · VS ${rival.toUpperCase()}`};
   gateItem=smItem({id:'surf-heat',href:hubHeat.url,label:`${info.gate.label} · ${match.attempt?'REPLAY':round[match.round]}`,desc:`VERSUS ${rival.toUpperCase()}`});
  }else if(p.gateOpen&&circuit)gateItem=smItem({id:'enter-gate',label:`${lost?'BACK TO':'ENTER'} THE ${info.gate.label}`,desc:`${info.gate.detail.toUpperCase()} · WIN IT FOR THE ${boardWord(info.reward)}`});

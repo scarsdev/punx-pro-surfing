@@ -1,5 +1,5 @@
 import {MOTION_KEY,motionReduced} from './motion-preference';
-import {surferProfile,surferForName} from './surf-roster';
+import {GROM_FIELD,surferProfile,surferForName} from './surf-roster';
 import {stabLogoMarkup} from './stab-logo';
 import {paintSurferPortrait} from './player-select';
 import {createConfiguredScreenMusic} from './screen-music';
@@ -68,7 +68,9 @@ export function createHeatVersus(){
    if(disposed)return;close(false);activeAudio=options.finals?finalAudio:standardAudio;readMotion();motionLabel();const ticket=++generation;visible=true;done=onComplete;
    const [left,right,...extra]=heat.entrants;
    const portraits=heat.entrants.slice(0,2).map(e=>surferProfile(e.surferId??surferForName(e.name)?.id));
-   const portraitReady=Promise.all(portraits.map(s=>{const art=new Image();art.src=s.portrait;return art.decode().catch(()=>{root.dataset.artError='true';});}));
+   // A GROM COMP rival is a grom (surf-roster.ts GROM_FIELD): no portrait art yet, his initials and his own flag.
+   const groms=heat.entrants.slice(0,2).map(e=>heat.field==='groms'&&e.id!=='player'?GROM_FIELD[portraits[heat.entrants.indexOf(e)].id]:undefined);
+   const portraitReady=Promise.all(portraits.map((s,i)=>{if(groms[i])return;const art=new Image();art.src=s.portrait;return art.decode().catch(()=>{root.dataset.artError='true';});}));
    root.querySelector('h1')!.textContent=`${left.name} versus ${right.name}`;
    [left,right].forEach((surfer,index)=>{
     const panel=root.querySelectorAll('.versus-fighter')[index],words=surfer.name.split(' '),first=words.shift()!,lastName=words.join(' ')||first;
@@ -76,9 +78,10 @@ export function createHeatVersus(){
     const name=panel.querySelector('.versus-last')!;name.replaceChildren();
     [...lastName].forEach((letter,i)=>{const span=document.createElement('span');span.textContent=letter;span.style.setProperty('--letter',String(i));name.append(span);});
     const identity=portraits[index],portrait=panel.querySelector<HTMLElement>('.versus-portrait')!,art=panel.querySelector<HTMLElement>('.versus-portrait-art')!;
-    portrait.setAttribute('aria-label',`${identity.name} arcade portrait`);portrait.style.setProperty('--portrait-aspect',String(identity.aspect));paintSurferPortrait(art,identity);
-    art.style.transform=`scaleX(${identity.facesRight===(index===0)?1:-1})`;
-    const flag=panel.querySelector<HTMLImageElement>('.versus-slot img')!;flag.src=`/flags/${identity.flag}.svg`;flag.alt=identity.country;
+    const grom=groms[index],flag=panel.querySelector<HTMLImageElement>('.versus-slot img')!;portrait.classList.toggle('is-grom',!!grom);
+    if(grom){portrait.setAttribute('aria-label',`${grom.name}, grom`);portrait.style.setProperty('--portrait-aspect','.75');art.style.backgroundImage='none';art.style.transform='';art.textContent=grom.initials;flag.src=`/flags/${grom.flag}.svg`;flag.alt=grom.country;}
+    else{art.textContent='';portrait.setAttribute('aria-label',`${identity.name} arcade portrait`);portrait.style.setProperty('--portrait-aspect',String(identity.aspect));paintSurferPortrait(art,identity);
+     art.style.transform=`scaleX(${identity.facesRight===(index===0)?1:-1})`;flag.src=`/flags/${identity.flag}.svg`;flag.alt=identity.country;}
    });
    const [breakName,region]=BREAK_NAMES[heat.breakId].split(' · ');
    const venue=root.querySelector<HTMLElement>('.versus-location')!;

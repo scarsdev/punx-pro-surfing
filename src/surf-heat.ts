@@ -1,7 +1,7 @@
 import {createHeatPriority,advancePriority,claimPriority,releasePriority,restorePriority,type HeatPriority} from './surf-heat-priority';
 import {validJudgeCriteria} from './surf-wave-judging';
 import {contestPlan,cpuExecution,judgeContestRide,judgeCpuWave,type ContestDifficulty} from './contest-plan';
-import {surferProfile,surferForName,heatRivals,isSurferId,type SurferId} from './surf-roster';
+import {surferProfile,surferForName,heatRivals,isSurferId,GROM_FIELD,type SurferId} from './surf-roster';
 import {judgePanelForHeat,type JudgeCountry} from './surf-judge-panel';
 import {isBreakId,type BreakId} from './break-profile';
 import {scoreAir,scoreBarrel,scoreTurn,type TrickScore} from './surf-scoring';
@@ -15,6 +15,7 @@ export interface HeatHighlight {name:string;points:number}
 export interface HeatWave extends JudgedWave {id:string;number:number}
 interface Entrant {id:string;surferId:SurferId;name:string;computer:boolean;waves:HeatWave[]}
 export interface HeatState {version:2;priority?:HeatPriority;breakId:BreakId;seed:number;opponents:OpponentCount;elapsed:number;finished:boolean;entrants:Entrant[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null;/** Challenger learner heats use a separate scoring calibration. */difficulty?:ContestDifficulty;
+ /** The GROM COMP's field (surf-roster.ts GROM_FIELD): every surfer but the player is a grom. */field?:'groms';
  /** Interferences (drop-ins without priority) by entrant (heatInterferenceTotal). */interference?:Record<string,number>}
 export interface HeatStanding extends Entrant {best:HeatWave[];total:number;rank:number}
 export interface HeatSnapshot {judges:JudgeCountry[];remaining:number;complete:boolean;standings:HeatStanding[];bestMove:HeatHighlight|null;bestCombo:HeatHighlight|null}
@@ -109,9 +110,9 @@ export function restoreSurfHeat(raw:string|null):HeatState|null{
   const h=JSON.parse(raw??'null');
   if(h?.version!==2||!isBreakId(h.breakId)||![1,2,3].includes(h.opponents)||h.difficulty!==undefined&&!['tour','challenger','qs'].includes(h.difficulty)||!Number.isInteger(h.seed)||!Number.isFinite(h.elapsed)||h.elapsed<0||h.elapsed>HEAT_SECONDS||typeof h.finished!=='boolean'||h.finished&&h.elapsed<HEAT_SECONDS||!Array.isArray(h.entrants)||h.entrants.length!==h.opponents+1)return null;
   const playerId=h.entrants[0]?.surferId;if(playerId!==undefined&&!isSurferId(playerId))return null;
-  const restored=newSurfHeat(h.breakId,h.opponents,h.seed,playerId??surferForName(h.entrants[0]?.name)?.id,h.difficulty??'tour');restored.elapsed=h.elapsed;restored.finished=h.finished;
+  const restored=newSurfHeat(h.breakId,h.opponents,h.seed,playerId??surferForName(h.entrants[0]?.name)?.id,h.difficulty??'tour');restored.elapsed=h.elapsed;restored.finished=h.finished;if(h.field==='groms')restored.field='groms';
   h.entrants.forEach((e:Entrant,i:number)=>{
-   if(e.surferId!==undefined){if(!isSurferId(e.surferId))throw new Error('Invalid surfer');const identity=surferProfile(e.surferId);restored.entrants[i].surferId=identity.id;restored.entrants[i].name=identity.name;}
+   if(e.surferId!==undefined){if(!isSurferId(e.surferId))throw new Error('Invalid surfer');const identity=surferProfile(e.surferId);restored.entrants[i].surferId=identity.id;restored.entrants[i].name=h.field==='groms'&&restored.entrants[i].id!=='player'?GROM_FIELD[identity.id].name:identity.name;}
    if(!Array.isArray(e.waves)||e.waves.length>1000||new Set(e.waves.map(w=>w.id)).size!==e.waves.length)throw new Error('Invalid heat');
    restored.entrants[i].waves=e.waves.map((w,n)=>{if(typeof w.id!=='string'||!Array.isArray(w.cards)||w.cards.length!==5)throw new Error('Invalid wave');return {...averageJudgeCards(w.cards as JudgeCards),...(validJudgeCriteria(w.criteria)?{criteria:{...w.criteria}}:{}),id:w.id,number:n+1};});
   });

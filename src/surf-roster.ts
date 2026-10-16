@@ -28,6 +28,13 @@ export const SURFERS:readonly SurferProfile[]=people.map(([first,last,country,fl
  position:index<2?`${index*100}% 0%`:`${((index-2)%3)*50}% ${Math.floor((index-2)/3)*100}%`,
  aspect:index<2?.75:1,facesRight:index!==1,
 }));
+/** The GROM COMP's field (career-ladder.ts, the 'grom' circuit): local groms in the roster's eight slots, so the draw
+ * and its heats keep their surfer ids (user, Oct 2026: "make the GROM COMP rivals groms not pros"). Fictional; the
+ * player stays himself. No portrait art yet: the versus intro shows a grom's initials (heat-versus.ts). */
+export interface GromProfile {name:string;country:string;flag:string;initials:string}
+const groms:readonly [string,string,string,string][]=[['Koa','Akana','Hawaii','haw'],['Jett','Lowry','Australia','au'],['Caio','Ribeiro','Brazil','br'],['Wayan','Putra','Indonesia','id'],
+ ['Bodhi','Kerr','Australia','au'],['Rio','Tanaka','Japan','jp'],['Mateo','Cruz','United States','us'],['Leo','Duval','France','fr']];
+export const GROM_FIELD:Readonly<Record<SurferId,GromProfile>>=Object.fromEntries(SURFER_IDS.map((id,i)=>{const [first,last,country,flag]=groms[i];return [id,{name:`${first} ${last}`,country,flag,initials:first[0]+last[0]}];})) as Record<SurferId,GromProfile>;
 export function isSurferId(value:unknown):value is SurferId{return typeof value==='string'&&(SURFER_IDS as readonly string[]).includes(value);}
 export function surferProfile(id:unknown):SurferProfile{return SURFERS.find(s=>s.id===id)??SURFERS[0];}
 export function surferForName(name:string):SurferProfile|undefined{return SURFERS.find((s,i)=>s.name===name||FORMER_NAMES[i]===name);}

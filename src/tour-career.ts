@@ -1,5 +1,5 @@
 import {TOUR_BREAK_IDS as BREAK_IDS,hasBreakFinale,isBreakId,type BreakId} from './break-profile';
-import {SURFER_IDS,isSurferId,surferProfile,type SurferId} from './surf-roster';
+import {GROM_FIELD,SURFER_IDS,isSurferId,surferProfile,type SurferId} from './surf-roster';
 import {heatStandings,newSurfHeat,restoreSurfHeat,simulateOpponentWave,type HeatState} from './surf-heat';
 import {CHALLENGER_SCORE_SCALE} from './contest-plan';
 
@@ -35,7 +35,7 @@ export function readCareer(storage:CareerStorage|undefined,id:SurferId,circuit:C
   const c=JSON.parse(raw) as Career;
   if(c.version!==1||c.surferId!==id||!Number.isInteger(c.year)||c.year<2000||!Array.isArray(c.events)||c.events.length>BREAK_IDS.length||!Array.isArray(c.heats)||c.circuit!==undefined&&c.circuit!==circuit)throw Error('Invalid career');
   if(c.circuit===undefined){if(circuit!=='tour')throw Error('Missing challenger circuit');c.circuit='tour';}
-  c.heats=c.heats.map(h=>{const restored=restoreSurfHeat(JSON.stringify(h));if(!restored?.finished||restored.entrants[0].surferId!==id)throw Error('Invalid heat');return restored;});
+  c.heats=c.heats.map(h=>{const restored=restoreSurfHeat(JSON.stringify(h));if(!restored?.finished||restored.entrants[0].surferId!==id)throw Error('Invalid heat');return gromNames(restored,id);});
   if(new Set(c.heats.map(heatIdentity)).size!==c.heats.length)throw Error('Duplicate heat');
   const breaks=new Set<BreakId>();let active=0;
   for(const e of c.events){
@@ -47,7 +47,7 @@ export function readCareer(storage:CareerStorage|undefined,id:SurferId,circuit:C
     if(m.id!==t.id||m.round!==t.round||m.slot!==t.slot||!Array.isArray(m.surfers)||![0,2].includes(m.surfers.length)||new Set(m.surfers).size!==m.surfers.length||!m.surfers.every(isSurferId)||!Number.isInteger(m.attempt)||m.attempt<0)throw Error('Invalid match');
     if(m.round===0&&m.surfers.join()!==t.surfers.join())throw Error('Invalid seeding');
     if(m.round>0){const previous=e.matches.filter(p=>p.round===m.round-1).slice(m.slot*2,m.slot*2+2);const expected=previous.every(p=>p.winner)?previous.map(p=>p.winner!):[];if(m.surfers.join()!==expected.join())throw Error('Invalid progression');}
-    if(m.winner){const h=restoreSurfHeat(JSON.stringify(m.heat));if(!h?.finished||!m.surfers.includes(m.winner)||h.breakId!==e.breakId||h.seed!==matchSeed(e,m)||h.entrants.length!==2||!h.entrants.every(p=>m.surfers.includes(p.surferId))||heatWinner(h)!==m.winner)throw Error('Invalid winner');m.heat=h;}
+    if(m.winner){const h=restoreSurfHeat(JSON.stringify(m.heat));if(!h?.finished||!m.surfers.includes(m.winner)||h.breakId!==e.breakId||h.seed!==matchSeed(e,m)||h.entrants.length!==2||!h.entrants.every(p=>m.surfers.includes(p.surferId))||heatWinner(h)!==m.winner)throw Error('Invalid winner');m.heat=gromNames(h,id);}
     else if(m.heat)throw Error('Unfinished match has a report');
    });
    if(e.complete!==!!e.matches[6].winner)throw Error('Invalid event status');
@@ -59,6 +59,8 @@ export function readCareer(storage:CareerStorage|undefined,id:SurferId,circuit:C
   return {career:c,status:'ready'};
  }catch{return {career:empty,status:'damaged'};}
 }
+/** A GROM COMP heat read back: everyone but the player is a grom (a heat between two CPU groms has no player in it). */
+function gromNames(h:HeatState,player:SurferId){if(h.field==='groms')for(const e of h.entrants)if(e.surferId!==player)e.name=GROM_FIELD[e.surferId].name;return h;}
 export function writeCareer(storage:CareerStorage|undefined,career:Career){
  if(!storage)return false;
  const circuit=career.circuit??'tour';if(!isCareerCircuit(circuit))return false;
@@ -78,7 +80,10 @@ export function nextPlayerMatch(event:TourEvent,player:SurferId){return event.co
 export function createDrawHeat(event:TourEvent,match:DrawMatch,player:SurferId):HeatState{
  if(match.winner||match.surfers.length!==2||!match.surfers.includes(player))throw Error('Match is not ready');
  const heat=newSurfHeat(event.breakId,1,matchSeed(event,match),player,circuitDifficulty(event.circuit)),rival=surferProfile(match.surfers.find(id=>id!==player));
- heat.entrants[1].surferId=rival.id;heat.entrants[1].name=rival.name;return heat;
+ heat.entrants[1].surferId=rival.id;heat.entrants[1].name=rival.name;
+ // The GROM COMP meets groms (surf-roster.ts GROM_FIELD), in the same slots.
+ if(event.circuit==='grom'){heat.field='groms';heat.entrants[1].name=GROM_FIELD[rival.id].name;}
+ return heat;
 }
 export function heatWinner(heat:HeatState):SurferId|undefined{
  const standings=heatStandings(heat).standings;
@@ -88,6 +93,8 @@ function simulateMatch(event:TourEvent,match:DrawMatch){
  // A tied CPU heat is replayed too. Use the same judged-wave simulator as gameplay.
  for(let replay=0;replay<100;replay++){
   const h=createDrawHeat(event,match,match.surfers[0]);
+  // (Two groms when it's the GROM COMP: neither is the player.)
+  if(h.field==='groms')h.entrants[0].name=GROM_FIELD[h.entrants[0].surferId].name;
   h.entrants.forEach((e,i)=>{e.waves=Array.from({length:4},(_,n)=>({...simulateOpponentWave(h.seed,n+1,i,circuitDifficulty(event.circuit)),id:`${match.id}-${match.attempt}-${i}-${n}`,number:n+1}));});h.elapsed=180;h.finished=true;
   const winner=heatWinner(h);if(winner){match.heat=h;match.winner=winner;return;}match.attempt++;
  }
