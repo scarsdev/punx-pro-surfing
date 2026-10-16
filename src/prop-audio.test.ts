@@ -11,7 +11,7 @@ function mixer(){
   setLoop(key:string,gain:number,rate=1){const l=loops.get(key);if(l){l.gain=gain;l.rate=rate;}},
   stopLoop(key:string){calls.push(`stop ${key}`);loops.delete(key);}};
 }
-const view=(o:Partial<PropAudioView>={}):PropAudioView=>({dt:1/60,active:true,listener:new T.Vector3(),jetskis:[],boats:[],...o});
+const view=(o:Partial<PropAudioView>={}):PropAudioView=>({dt:1/60,active:true,listener:new T.Vector3(),jetskis:[],boats:[],dolphins:[],whales:[],orcas:[],...o});
 const at=(x:number,z=0)=>{const o=new T.Object3D();o.position.set(x,0,z);o.updateMatrixWorld();return o;};
 
 test('a prop is loud close by, falls off with distance and is gone past its range',()=>{
@@ -38,4 +38,11 @@ test('a hidden prop is not heard, and the safety ski revs up as it races in',()=
  parent.visible=true;audio.update(view({ski}));const idle=m.loops.get('prop:ski')!.rate;assert.ok(Math.abs(idle-SKI_PITCH.idle)<.01);
  for(let i=0;i<120;i++){ski.position.x-=.25;ski.updateMatrixWorld();audio.update(view({ski}));}
  assert.ok(m.loops.get('prop:ski')!.rate>idle+.2,'15 m/s in: higher');
+});
+
+test('the wildlife is heard seen or not: a whale under the water before it breaches still calls, and goes quiet when it has gone',()=>{
+ const m=mixer(),audio=createPropAudio(m),whale=at(80,-40),pod=at(15);whale.visible=false;
+ audio.update(view({whales:[whale],dolphins:[pod]}));
+ assert.equal(m.loops.get('prop:whale')?.event,'sfx:whale-song');assert.equal(m.loops.get('prop:dolphins')?.event,'sfx:dolphin-calls');
+ audio.update(view({whales:[],dolphins:[]}));assert.equal(m.loops.size,0);
 });

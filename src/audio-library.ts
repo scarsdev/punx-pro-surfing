@@ -432,6 +432,18 @@ export const BUILTIN_CLIPS = [
   "name": "Tutorial Pass 17"
  },
  {
+  "id": "/audio/wildlife/dolphin-calls.wav",
+  "name": "Dolphin Calls (wildlife)"
+ },
+ {
+  "id": "/audio/wildlife/orca-calls.wav",
+  "name": "Orca Calls (wildlife)"
+ },
+ {
+  "id": "/audio/wildlife/whale-song.wav",
+  "name": "Whale Song (wildlife)"
+ },
+ {
   "id": "/audio/wipeout-birds.mp3",
   "name": "Wipeout Birds"
  },

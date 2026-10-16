@@ -12,7 +12,13 @@ export const PROP_LOOPS={
  ski:{event:'sfx:safety-ski-loop',clip:'/audio/jetski-motor.mp3',gain:.24,near:9,far:130},
  jetski:{event:'sfx:jetski-loop',clip:'/audio/jetski-motor.mp3',gain:.3,near:7,far:110},
  boat:{event:'sfx:boat-loop',clip:'/audio/props/boat-idle.wav',gain:.26,near:25,far:420},
+ // The wildlife's calls (user, Oct 2026: "add whale and dolphin calls too"): heard underwater as well as up.
+ dolphins:{event:'sfx:dolphin-calls',clip:'/audio/wildlife/dolphin-calls.wav',gain:.3,near:10,far:110},
+ whale:{event:'sfx:whale-song',clip:'/audio/wildlife/whale-song.wav',gain:.34,near:30,far:260},
+ orca:{event:'sfx:orca-calls',clip:'/audio/wildlife/orca-calls.wav',gain:.3,near:20,far:200},
 } as const;
+/** The kinds heard wherever they are, seen or not (a whale under the water before it breaches). */
+const UNSEEN:ReadonlySet<PropLoop>=new Set(['dolphins','whale','orca']);
 export type PropLoop=keyof typeof PROP_LOOPS;
 const KINDS=Object.keys(PROP_LOOPS) as PropLoop[];
 /** The safety ski's pitch: idling out the back, up to `top` as it races in for a rider who's down (m/s at `fast`). */
@@ -33,15 +39,16 @@ export interface PropAudioView {
  /** A ride is on and the game isn't paused: otherwise every loop fades out. */active:boolean;
  /** The camera (world space). */listener:T.Vector3;
  drone?:T.Object3D;ski?:T.Object3D;jetskis:readonly T.Object3D[];boats:readonly T.Object3D[];
+ /** The wildlife that can be heard now (wildlife-view.ts audible). */dolphins:readonly T.Object3D[];whales:readonly T.Object3D[];orcas:readonly T.Object3D[];
 }
 const shown=(o:T.Object3D)=>{for(let p:T.Object3D|null=o;p;p=p.parent)if(!p.visible)return false;return true;};
 export function createPropAudio(mixer:PropMixer){
  const at=new T.Vector3(),skiLast=new T.Vector3();
- const on:Record<PropLoop,boolean>={drone:false,ski:false,jetski:false,boat:false};
+ const on:Record<PropLoop,boolean>={drone:false,ski:false,jetski:false,boat:false,dolphins:false,whale:false,orca:false};
  let skiSpeed=0,skiPlaced=false;
- function nearest(objects:readonly (T.Object3D|undefined)[],listener:T.Vector3){
+ function nearest(objects:readonly (T.Object3D|undefined)[],listener:T.Vector3,unseen=false){
   let best=Infinity;
-  for(const o of objects){if(!o||!shown(o))continue;o.getWorldPosition(at);best=Math.min(best,at.distanceTo(listener));}
+  for(const o of objects){if(!o||!unseen&&!shown(o))continue;o.getWorldPosition(at);best=Math.min(best,at.distanceTo(listener));}
   return best;
  }
  function set(kind:PropLoop,level:number,rate=1){
@@ -52,6 +59,8 @@ export function createPropAudio(mixer:PropMixer){
   }else if(on[kind]){on[kind]=false;mixer.stopLoop(key,.6);}
  }
  const one:(T.Object3D|undefined)[]=[undefined];
+ /** A wildlife call: its level from the nearest of those that can be heard, seen or not. */
+ const call=(kind:'dolphins'|'whale'|'orca',list:readonly T.Object3D[],listener:T.Vector3)=>set(kind,propLevel(nearest(list,listener,UNSEEN.has(kind)),PROP_LOOPS[kind].near,PROP_LOOPS[kind].far));
  return {
   update(v:PropAudioView){
    if(!v.active){for(const kind of KINDS)set(kind,0);skiPlaced=false;return;}
@@ -63,6 +72,7 @@ export function createPropAudio(mixer:PropMixer){
    set('ski',propLevel(skiDistance,PROP_LOOPS.ski.near,PROP_LOOPS.ski.far)*(.7+.3*revs),SKI_PITCH.idle+(SKI_PITCH.top-SKI_PITCH.idle)*revs);
    set('jetski',propLevel(nearest(v.jetskis,v.listener),PROP_LOOPS.jetski.near,PROP_LOOPS.jetski.far),1.08);
    set('boat',propLevel(nearest(v.boats,v.listener),PROP_LOOPS.boat.near,PROP_LOOPS.boat.far));
+   call('dolphins',v.dolphins,v.listener);call('whale',v.whales,v.listener);call('orca',v.orcas,v.listener);
   },
   /** Every loop off now (a new break, leaving the stage). */
   stop(){for(const kind of KINDS)set(kind,0);skiPlaced=false;skiSpeed=0;},

@@ -172,6 +172,9 @@ export function createWildlifeView(parent:T.Object3D){
  let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0;
  // This wave's members of each species (prop-audio.ts hears the jet ski hurdles' engines), kept with the actors.
  const bySpecies=new Map<Species,T.Object3D[]>(),none:readonly T.Object3D[]=[];
+ // Those that can be heard now (prop-audio.ts: their calls): a pod in the face; a whale or orca from its blow until
+ // just after it breaches, underwater or not. Refilled each frame, never reallocated.
+ const audibleBy=new Map<Species,T.Object3D[]>([['dolphins',[]],['whale',[]],['orca',[]]]);
  const p=new T.Vector3(),n=new T.Vector3();
  function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}if(actor.blow){group.remove(actor.blow);actor.blow.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
  function build(list:readonly Encounter[]){
@@ -195,15 +198,20 @@ export function createWildlifeView(parent:T.Object3D){
   group,
   /** This wave's members of a species, as built (the same array until the encounters change). */
   members(species:Species):readonly T.Object3D[]{return bySpecies.get(species)??none;},
+  /** Those of a species that can be heard now (dolphins, whales, orcas; the same array, refilled each frame). */
+  audible(species:Species):readonly T.Object3D[]{return audibleBy.get(species)??none;},
   /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
   update(list:readonly Encounter[],dt:number,surface:Surface){
    time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;
    if(list!==shown){shown=list;build(list);}
+   for(const heard of audibleBy.values())heard.length=0;
    for(const actor of actors){
     const e=actor.encounter;
     if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
     if(e.done&&actor.doneAt<0)actor.doneAt=time;
     const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'||e.species==='orca'?0:LINGER[e.species];
+    const heard=audibleBy.get(e.species);
+    if(heard&&(e.species==='dolphins'?actor.doneAt<0||since<linger:e.warned&&(actor.doneAt<0||since<3)))for(const m of actor.members)heard.push(m.object);
     actor.members.forEach((m,i)=>{
      const member=e.members[i];m.model.swim(time+member.phase);
      const x=e.x+member.dx,u=e.u+member.du;
