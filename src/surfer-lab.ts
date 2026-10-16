@@ -465,6 +465,9 @@ export function createSurferLab(nativeModelUrl?:string){
  function applyKit(){if(kitColor===undefined||!human?.clothing)return;for(const mesh of [human.clothing.shirt,human.clothing.shorts]){for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}}
  return {root,position,bodyPreview,animateBody,
   get boardForward(){return new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);},
+  /** The surfer and his board drawn smaller or larger about where the board sits on the water (1 = as built): a grom
+   * is GROM_SCALE (surf-roster.ts). Drawing only: the ride, its spray and wake are untouched. */
+  get bodyScale(){return boardGroup.scale.x;},set bodyScale(v:number){boardGroup.scale.setScalar(Number.isFinite(v)&&v>0?v:1);},
   setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);boardGroup.userData.deckPad=boardVisual.root.userData.deckPad;},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */

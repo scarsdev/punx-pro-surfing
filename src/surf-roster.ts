@@ -32,6 +32,9 @@ export const SURFERS:readonly SurferProfile[]=people.map(([first,last,country,fl
  * and its heats keep their surfer ids (user, Oct 2026: "make the GROM COMP rivals groms not pros"). Fictional; the
  * player stays himself. No portrait art yet: the versus intro shows a grom's initials (heat-versus.ts). */
 export interface GromProfile {name:string;country:string;flag:string;initials:string}
+/** A grom's size against the roster's grown surfers (user, Oct 2026: "grom sized versions of our 8 surfers at like 70%
+ * scaled size"): the player in the GROM tier and the GROM COMP's rivals, drawn at this scale (surfer-lab.ts bodyScale). */
+export const GROM_SCALE=.7;
 const groms:readonly [string,string,string,string][]=[['Koa','Akana','Hawaii','haw'],['Jett','Lowry','Australia','au'],['Caio','Ribeiro','Brazil','br'],['Wayan','Putra','Indonesia','id'],
  ['Bodhi','Kerr','Australia','au'],['Rio','Tanaka','Japan','jp'],['Mateo','Cruz','United States','us'],['Leo','Duval','France','fr']];
 export const GROM_FIELD:Readonly<Record<SurferId,GromProfile>>=Object.fromEntries(SURFER_IDS.map((id,i)=>{const [first,last,country,flag]=groms[i];return [id,{name:`${first} ${last}`,country,flag,initials:first[0]+last[0]}];})) as Record<SurferId,GromProfile>;

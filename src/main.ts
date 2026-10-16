@@ -57,7 +57,7 @@ import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEve
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {createPlayerSelect} from './player-select';
-import {readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,SELECTED_SURFER_KEY,type SurferId} from './surf-roster';
+import {GROM_SCALE,readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,SELECTED_SURFER_KEY,type SurferId} from './surf-roster';
 import {stage,holdStage,markStageReady,onStageRelease,PRELOAD_PARAM} from './stage-preload';
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
@@ -1101,6 +1101,8 @@ const renderedWaterContact=createRenderedFaceProjector(geometry,nx,nu);
 // Gameplay always uses the previous slimmer body and its refined V4 motion.
 // Old bookmarked Tripo query parameters must not reload the muscular surface.
 const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enabled=false;
+// In the GROM tier (its sessions and the GROM COMP) the player is a grom: drawn at grom size.
+if(ladderTier==='grom'||isTourMode&&routeCircuit==='grom')surferLab.bodyScale=GROM_SCALE;
 // Wipeouts thrown up the beach land on the real coast's sand (surf-wipeout.ts).
 surferLab.wipeout.setGround((x,z)=>breakEnvironment.groundAt(x,z));
 // One surge field per rock the coast stands in the surf, rebuilt when the coast's rocks change.
