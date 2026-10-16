@@ -7,11 +7,13 @@ import {createPlayerSelect} from './player-select';
 import {createSelectPadInput} from './player-select-input';
 import {createFreeSurfHeightModal} from './free-surf-height-modal';
 import {createFreeSurfBoardModal} from './free-surf-board-modal';
-import {boardsDevOpen,unlockedBoards} from './board-unlocks';
-import type {BoardId} from './surf-quiver';
+import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
+import {QUIVER,recommendedBoard,type BoardId} from './surf-quiver';
+import {LADDER_TIERS,TIERS,currentTier,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
+import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
 import {readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
-import {readCareer,writeCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,type CareerStorage} from './tour-career';
+import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
 import {createBarrelAudio} from './barrel-audio';
@@ -242,6 +244,68 @@ function chart(){
   +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p></div>`
   +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}</nav></div>`;
 }
+// The World Tour career (career-ladder.ts): GROM → RIPPER → QS → CT (user, Oct 2026: "Career mode is World Tour
+// mode"). Until the CT, WORLD TOUR opens on the ladder: the tier's venues with their Goal Tapes, and its gate; the CT is
+// the eight-surfer tour below. (Dev: ?ladder=ct shows the CT.)
+const tierCue=createAssignedCues();
+/** The gate contests run on the tour's draw (tour-career.ts), each on its own circuit. */
+const GATE_CIRCUIT:Partial<Record<LadderTier,CareerCircuit>>={grom:'grom'};
+const boardWord=(id:BoardId)=>QUIVER[id].name.split(' ')[0].toUpperCase();
+let ladderTimer=0;
+function ladderShown(){return !(import.meta.env.DEV&&query.get('ladder')==='ct')&&currentTier(readLadder(storage,player))!=='ct';}
+/** The board a venue session rides: the one made for the tier's swell if it's been earned, else the shortboard. */
+function ladderBoard(height:number):BoardId{const fit=recommendedBoard(height);return unlockedBoards(storage,boardsDevOpen(query)).has(fit)?fit:'shortboard';}
+/** A gate contest won (its final): the tier is won and its board is the player's. */
+function claimGate(l:Ladder):Ladder{
+ const tier=currentTier(l),circuit=GATE_CIRCUIT[tier];if(!circuit)return l;
+ const gate=readCareer(storage,player,circuit),last=gate.career.events.at(-1);
+ if(gate.status!=='ready'||!last?.complete||eventPlacings(last)[player]!==1)return l;
+ const won=winTierGate(l,tier);if(!won.reward||!writeLadder(storage,won.ladder))return l;
+ unlockBoard(storage,won.reward);
+ notice=`${TIERS[tier].gate.label} WON · THE ${boardWord(won.reward)} IS YOURS`;
+ try{tierCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}tierCue.play('career:tier-won');
+ return won.ladder;
+}
+function ladderHub(){
+ const l=claimGate(readLadder(storage,player)),tier=currentTier(l),info=TIERS[tier],p=tierProgress(l,tier),surfer=surferProfile(player);
+ hubHeat=undefined;
+ // The gate: its contest under way (the next heat), open to enter, or still to be earned on the tapes.
+ const circuit=GATE_CIRCUIT[tier],gate=circuit?readCareer(storage,player,circuit):undefined,active=gate?.career.events.find(e=>!e.complete),match=active&&nextPlayerMatch(active,player),round=['QUARTERFINAL','SEMIFINAL','FINAL'];
+ const last=gate?.career.events.at(-1),lost=!!last?.complete&&eventPlacings(last)[player]!==1;
+ let gateItem:string;
+ if(active&&match){
+  const rival=surferProfile(match.surfers.find(id=>id!==player)!).name,stop=STOPS[active.breakId];
+  hubHeat={url:gameplay(active.breakId,{mode:'tour',circuit:circuit!,eventId:active.id,matchId:match.id,height:String(info.height),[PRELOAD_PARAM]:'1'}),label:`${stop.name} · ${stop.country}`.toUpperCase(),detail:`${info.gate.label} · ${match.attempt?'TIED HEAT REPLAY':round[match.round]} · VS ${rival.toUpperCase()}`};
+  gateItem=smItem({id:'surf-heat',href:hubHeat.url,label:`${info.gate.label} · ${match.attempt?'REPLAY':round[match.round]}`,desc:`VERSUS ${rival.toUpperCase()}`});
+ }else if(p.gateOpen&&circuit)gateItem=smItem({id:'enter-gate',label:`${lost?'BACK TO':'ENTER'} THE ${info.gate.label}`,desc:`${info.gate.detail.toUpperCase()} · WIN IT FOR THE ${boardWord(info.reward)}`});
+ else gateItem=smItem({label:info.gate.label,desc:!circuit?'COMING SOON':`${Math.max(0,info.goalsToGate-p.done)} MORE GOALS${p.keysDone<p.keys?` · ${p.keys-p.keysDone} KEY GOALS ◆`:''}`,disabled:true});
+ const venues=info.venues.map(v=>{const tape=tapeFor(v),done=tape.filter(g=>l.goals[g.id]?.done).length;
+  return tape.length?smItem({id:`tape-${v}`,label:STOPS[v].name.toUpperCase(),desc:`GOAL TAPE ${done} / ${tape.length}`}):smItem({label:STOPS[v].name.toUpperCase(),desc:'TAPE COMING SOON',disabled:true});}).join('');
+ const items=venues+gateItem+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
+ const stat=(label:string,value:string)=>`<div><dt data-gl>${label}</dt><dd><span data-gl>${value}</span></dd></div>`;
+ const stats=stat('GOALS',`${p.done} / ${p.total}`)+stat('KEY GOALS',`${p.keysDone} / ${p.keys}`)+stat('PRIZE',boardWord(info.reward));
+ const tiers=LADDER_TIERS.map((t,i)=>`<li class="${t===tier?'current':''} ${l.won.includes(t)?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${TIERS[t].name}</em></b><small data-gl>${l.won.includes(t)?`WON · ${boardWord(TIERS[t].reward)}`:t===tier?'NOW':'LOCKED'}</small></li>`).join('');
+ const notes=notice?`<p class="sm-notice" role="status">${esc(notice)}</p>`:'';
+ return `${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-hub sm-ladder">${smBrand('WORLD TOUR','ワールドツアー')}<div class="sm-hub-head"><span class="sm-eyebrow" data-gl>TIER ${LADDER_TIERS.indexOf(tier)+1} / ${LADDER_TIERS.length} · ${info.name}</span><span class="sm-heading" data-gl>${info.title.toUpperCase()}</span><span class="sm-sub" data-gl>${esc(info.teaches.toUpperCase())}</span>${notes}<ol class="sm-tape" aria-label="Goal tape"></ol></div><nav class="sm-list is-compact" aria-label="World Tour">${items}</nav><dl class="sm-stats">${stats}</dl><ol class="sm-stops is-tiers">${tiers}</ol><p class="sm-rule-line"><span data-gl>FINISH THE TAPES, WIN THE GATE, EARN THE BOARD  ·  ◆ KEY GOAL  ·  ◎ HIDDEN</span></p></section>${smFoot()}`;
+}
+/** The focused venue's Goal Tape under the ladder's heading. */
+function showTape(venue:LadderVenue){
+ const list=host.querySelector('.sm-tape');if(!list)return;
+ const l=readLadder(storage,player);
+ list.replaceChildren(...tapeFor(venue).map(g=>{
+  const s=l.goals[g.id],li=document.createElement('li'),secret=g.hidden&&!s?.done;li.dataset.done=String(!!s?.done);
+  li.innerHTML='<i></i><span></span><small></small>';
+  li.querySelector('i')!.textContent=s?.done?'●':g.hidden?'◎':g.key?'◆':'○';
+  li.querySelector('span')!.textContent=secret?'Hidden goal':g.label;
+  li.querySelector('small')!.textContent=secret?'':s?.done?'DONE':g.button??'';
+  return li;
+ }));
+}
+/** Paddle out at a venue with its tape: the Free Surf stage at the tier's swell, through the broadcast. */
+function launchVenue(venue:LadderVenue){
+ const info=TIERS[currentTier(readLadder(storage,player))],url=gameplay(venue,{mode:'freesurf',height:String(info.height),board:ladderBoard(info.height),tape:venue,[PRELOAD_PARAM]:'1'});
+ void launchStage(url,pickMenuLoop('sponsor'),`${STOPS[venue].name} · ${STOPS[venue].country}`.toUpperCase(),`${info.name} · GOAL TAPE`);
+}
 function render(){
  stopMapFlight();
  freeSurfPreview?.dispose();freeSurfPreview=undefined;freeSurfMap?.dispose();freeSurfMap=undefined;
@@ -255,12 +319,14 @@ function render(){
  if(screen==='start'){
   content=`${smTop()}<section class="sm-screen sm-title">${smGameBrand()}<button class="sm-start" id="press-start" aria-label="Press start"><span data-gl>PRESS START BUTTON</span><span data-gl>スタートボタンを押してください</span></button><span class="sm-legal">© 2026 STAB WORLD TOUR</span></section>${smFoot('<span class="sm-chip">×  START</span>')}`;
  }else if(screen==='home'){
-  content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'EIGHT SURFERS · THREE LIVES'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
+  content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'GROM · RIPPER · QS · CT'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
   content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR'}</span>${liveRankingsMarkup(liveRankings(c),{title:circuit==='challenger'?'CHALLENGER SERIES':'CHAMPIONSHIP TOUR',player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
  }else if(screen==='freesurf'){
   content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map">${smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot('<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  PADDLE OUT</span><span class="sm-chip">○  BACK</span>')}`;
+ }else if(screen==='tour'&&circuit==='tour'&&ladderShown()){
+  content=ladderHub();
  }else{
   const loaded=readCareer(storage,player,circuit),c=loaded.career,state=tourStatus(c),rows=seasonStandings(c),own=rows.find(r=>r.id===player)!,surfer=surferProfile(player);
   const active=c.events.find(e=>!e.complete),last=c.events.at(-1),next=TOUR_BREAK_IDS.find(id=>!c.events.some(e=>e.breakId===id)),event=active??last,match=active&&nextPlayerMatch(active,player),place=last?.complete?eventPlacings(last)[player]:undefined;
@@ -331,6 +397,18 @@ function render(){
   pickSwell();
  });
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});
+ // The ladder: a venue shows its tape when chosen (its stage loading behind, once the choice settles) and paddles out
+ // when pressed; the gate's contest is entered fresh (a lost one starts over).
+ host.querySelectorAll<HTMLElement>('[id^="tape-"]').forEach(item=>{
+  const venue=item.id.slice(5) as LadderVenue;
+  item.addEventListener('focus',()=>{showTape(venue);clearTimeout(ladderTimer);ladderTimer=window.setTimeout(()=>{if(document.activeElement===item&&!hubHeat){const info=TIERS[currentTier(readLadder(storage,player))];stageAhead(gameplay(venue,{mode:'freesurf',height:String(info.height),board:ladderBoard(info.height),tape:venue,[PRELOAD_PARAM]:'1'}),'tour');}},700);});
+  item.addEventListener('click',e=>{e.preventDefault();if(broadcast?.covered)return;playConfirm('menu');launchVenue(venue);});
+ });
+ host.querySelector<HTMLButtonElement>('#enter-gate')?.addEventListener('click',()=>{
+  const tier=currentTier(readLadder(storage,player)),circuit=GATE_CIRCUIT[tier];if(!circuit)return;
+  const fresh=newCareer(player,new Date().getFullYear(),circuit),event=startTourEvent(fresh,TIERS[tier].gate.venue as BreakId,crypto.getRandomValues(new Uint32Array(1))[0]);
+  if(!event||!writeCareer(storage,fresh)){notice='Could not save the contest. Your goals have been kept.';render();return;}go('tour');
+ });
  host.querySelector<HTMLButtonElement>('#enter-event')?.addEventListener('click',()=>{
   const fresh=readCareer(storage,player,circuit);if(fresh.status!=='ready')return;
   const event=startTourEvent(fresh.career,selected as BreakId,crypto.getRandomValues(new Uint32Array(1))[0]);

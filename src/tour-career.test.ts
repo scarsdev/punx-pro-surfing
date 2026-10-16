@@ -128,3 +128,13 @@ test('storage failure is reported, and completed heat IDs remain idempotent afte
  assert.equal(saveFinishedCareerHeat(store,done.heat,e.id,done.match.id),'duplicate');
  assert.equal(readCareer(undefined,c.surferId).status,'unavailable');assert.equal(writeCareer({getItem:()=>null,setItem:()=>{throw Error('quota');}},c),false);
 });
+test('the career ladder\'s GROM COMP runs on its own circuit: its own save, the learner field, no tour lives, at Duranbah',()=>{
+ const store=storage(),c=newCareer('ethan-ewing',2026,'grom'),event=startTourEvent(c,'duranbah',77)!;
+ assert.ok(event);assert(writeCareer(store,c));
+ assert.notEqual(careerKey(c.surferId,'grom'),careerKey(c.surferId,'challenger'));
+ assert.equal(readCareer(store,c.surferId).career.events.length,0);
+ const loaded=readCareer(store,c.surferId,'grom');assert.equal(loaded.status,'ready');assert.equal(loaded.career.events[0].breakId,'duranbah');
+ const heat=createDrawHeat(event,nextPlayerMatch(event,c.surferId)!,c.surferId);assert.equal(heat.difficulty,'challenger');
+ const {result}=finish(c,event,9,4);assert.equal(result,'advanced');
+ assert.deepEqual(tourStatus(c),{lives:0,losses:0,division:'grom',complete:false});
+});

@@ -8,7 +8,12 @@ export const EVENT_POINTS={1:1000,2:400,3:250,4:200,5:150,6:120,7:90,8:60} as co
 /** Difficulty used for CPU-only bracket matches in the learner circuit. */
 export const CHALLENGER_CPU_DIFFICULTY=CHALLENGER_SCORE_SCALE;
 export type Placing=keyof typeof EVENT_POINTS;
-export type CareerCircuit='tour'|'challenger';
+/** The CT ('tour'), its relegation series, and the career ladder's gate contests (career-ladder.ts): the GROM COMP. */
+export const CAREER_CIRCUITS=['tour','challenger','grom'] as const;
+export type CareerCircuit=typeof CAREER_CIRCUITS[number];
+export const isCareerCircuit=(c:unknown):c is CareerCircuit=>typeof c==='string'&&(CAREER_CIRCUITS as readonly string[]).includes(c);
+/** Only the CT is judged against the tour's field; every other circuit meets the learner field. */
+export const circuitDifficulty=(c:CareerCircuit|undefined)=>c===undefined||c==='tour'?'tour' as const:'challenger' as const;
 export interface DrawMatch {id:string;round:0|1|2;slot:number;surfers:SurferId[];winner?:SurferId;heat?:HeatState;attempt:number}
 export interface TourEvent {id:string;breakId:BreakId;seed:number;matches:DrawMatch[];complete:boolean;circuit?:CareerCircuit}
 /** `circuit` was added without changing the v1 save format. Old Tour saves
@@ -53,7 +58,7 @@ export function readCareer(storage:CareerStorage|undefined,id:SurferId,circuit:C
 }
 export function writeCareer(storage:CareerStorage|undefined,career:Career){
  if(!storage)return false;
- const circuit=career.circuit??'tour';if(circuit!=='tour'&&circuit!=='challenger')return false;
+ const circuit=career.circuit??'tour';if(!isCareerCircuit(circuit))return false;
  try{storage.setItem(careerKey(career.surferId,circuit),JSON.stringify({...career,circuit}));return true;}catch{return false;}
 }
 function makeMatches(player:SurferId):DrawMatch[]{
@@ -62,14 +67,14 @@ function makeMatches(player:SurferId):DrawMatch[]{
 }
 export function startTourEvent(career:Career,breakId:BreakId,seed:number):TourEvent|null{
  const circuit=career.circuit??'tour';
- if((circuit!=='tour'&&circuit!=='challenger')||circuit==='tour'&&tourStatus(career).losses>=3||!hasBreakFinale(breakId)||!Number.isInteger(seed)||career.events.length>=BREAK_IDS.length||career.events.some(e=>!e.complete||e.breakId===breakId))return null;
+ if(!isCareerCircuit(circuit)||circuit==='tour'&&tourStatus(career).losses>=3||!hasBreakFinale(breakId)||!Number.isInteger(seed)||career.events.length>=BREAK_IDS.length||career.events.some(e=>!e.complete||e.breakId===breakId))return null;
  const event:TourEvent={id:`${career.year}-${breakId}-${seed}`,breakId,seed,matches:makeMatches(career.surferId),complete:false,circuit};career.events.push(event);return event;
 }
 export const matchSeed=(event:TourEvent,match:DrawMatch)=>(event.seed+event.matches.indexOf(match)*7919+match.attempt*104729)>>>0;
 export function nextPlayerMatch(event:TourEvent,player:SurferId){return event.complete?undefined:event.matches.find(m=>m.surfers.includes(player)&&!m.winner);}
 export function createDrawHeat(event:TourEvent,match:DrawMatch,player:SurferId):HeatState{
  if(match.winner||match.surfers.length!==2||!match.surfers.includes(player))throw Error('Match is not ready');
- const heat=newSurfHeat(event.breakId,1,matchSeed(event,match),player,event.circuit??'tour'),rival=surferProfile(match.surfers.find(id=>id!==player));
+ const heat=newSurfHeat(event.breakId,1,matchSeed(event,match),player,circuitDifficulty(event.circuit)),rival=surferProfile(match.surfers.find(id=>id!==player));
  heat.entrants[1].surferId=rival.id;heat.entrants[1].name=rival.name;return heat;
 }
 export function heatWinner(heat:HeatState):SurferId|undefined{
@@ -80,7 +85,7 @@ function simulateMatch(event:TourEvent,match:DrawMatch){
  // A tied CPU heat is replayed too. Use the same judged-wave simulator as gameplay.
  for(let replay=0;replay<100;replay++){
   const h=createDrawHeat(event,match,match.surfers[0]);
-  h.entrants.forEach((e,i)=>{e.waves=Array.from({length:4},(_,n)=>({...simulateOpponentWave(h.seed,n+1,i,event.circuit??'tour'),id:`${match.id}-${match.attempt}-${i}-${n}`,number:n+1}));});h.elapsed=180;h.finished=true;
+  h.entrants.forEach((e,i)=>{e.waves=Array.from({length:4},(_,n)=>({...simulateOpponentWave(h.seed,n+1,i,circuitDifficulty(event.circuit)),id:`${match.id}-${match.attempt}-${i}-${n}`,number:n+1}));});h.elapsed=180;h.finished=true;
   const winner=heatWinner(h);if(winner){match.heat=h;match.winner=winner;return;}match.attempt++;
  }
  throw Error('CPU match could not resolve');
@@ -173,8 +178,8 @@ export interface TourStatus {lives:number;losses:number;division:CareerCircuit;c
  * consume a life. A Challenger save is isolated and has no Tour lives. */
 export function tourStatus(career:Career):TourStatus{
  const completed=career.events.filter(event=>event.complete),losses=completed.reduce((count,event)=>count+(eventPlacings(event)[career.surferId]===1?0:1),0);
- const challenger=career.circuit==='challenger'||losses>=3;
- return {lives:challenger?0:Math.max(0,3-losses),losses,division:challenger?'challenger':'tour',complete:completed.length>=BREAK_IDS.length||(career.circuit??'tour')==='tour'&&losses>=3};
+ const circuit=career.circuit??'tour',relegated=circuit==='tour'&&losses>=3;
+ return {lives:circuit==='tour'?Math.max(0,3-losses):0,losses,division:relegated?'challenger':circuit,complete:completed.length>=BREAK_IDS.length||relegated};
 }
 export function seasonStandings(career:Career){
  const rows=SURFER_IDS.map(id=>({id,name:surferProfile(id).name,points:0,wins:0,events:0,rank:0,results:{} as Partial<Record<BreakId,{place:Placing;points:number}>>}));

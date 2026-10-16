@@ -6,7 +6,7 @@ import type {RideSummary} from './ride-log';
 /**
  * WORLD TOUR's career (user, Oct 2026): a THPS-style ladder that teaches the moveset without a tutorial. GROM → RIPPER
  * → QS → CT. Each venue has its own Goal Tape: five goals that name the move and its button, and a hidden one (THPS's
- * secret tape). Finishing enough of a tier's goals, its key goals among them, opens the tier's gate; winning the gate
+ * secret tape, shown as ◎). Finishing enough of a tier's goals, its key goals among them, opens the tier's gate; winning the gate
  * wins the tier, unlocks its board and opens the next. Goals are things the ride did (ride-log.ts), never a points
  * total, so they survive a scoring change; the gates' heats and duels go through whichever judge is live.
  * Design: BreakwaterOPUS/design/tiered-career/GOAL-TAPE-LADDER.md.
@@ -19,7 +19,7 @@ export interface TapeGoal {
  id:string;label:string;
  /** The button, said the way the player presses it ('✕ at the lip'), when the goal is a move. */button?:string;
  /** One of the tier's key goals (the user's spec): all of them are needed to open the gate. */key?:boolean;
- /** The tape's hidden goal: shown as ★ ??? until it is found. */hidden?:boolean;
+ /** The tape's hidden goal: shown as ◎ until it is found. */hidden?:boolean;
  target:number;unit?:string;
  /** wave: the best single wave's value counts. collect: distinct values over the waves (both sides of the peak). */
  mode:'wave'|'collect';
@@ -31,8 +31,8 @@ export interface TierInfo {
  /** Goals needed (key goals included) before the gate opens. */goalsToGate:number;
  gate:{label:string;venue:LadderVenue;detail:string};
  reward:BoardId;
- /** Assists the tier forces on (surf-air-controls.ts) and how much wider the hold-gauge windows are (surf-hold-gauge.ts). */
- assists:{autoCatch:boolean;carry:boolean;gaugeWidth:number};
+ /** Air assists the tier forces on (surf-air-controls.ts): the forgiving window of the early tiers. */
+ assists:{autoCatch:boolean;carry:boolean};
 }
 
 const has=(r:RideSummary,...classes:string[])=>r.moves.filter(m=>classes.includes(m.maneuver));
@@ -45,7 +45,7 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
  // The lab: perfect identical walls, the place to learn the board.
  'wave-pool':[
   {id:'pool-wall',label:'Ride the pool wall to wall',target:250,unit:'m',mode:'wave',read:r=>r.end==='wall'?Math.round(r.distance):0},
-  {id:'pool-pump',label:'Pump it up to 32 km/h',button:'pump: compress and extend',target:32,unit:'km/h',mode:'wave',read:r=>r.pumps>=3?Math.round(r.topSpeed*3.6):0},
+  {id:'pool-pump',label:'Pump for speed: six pumps in one wave',button:'weave rail to rail down the line',target:6,unit:'pumps',mode:'wave',read:r=>r.pumps},
   {id:'pool-rail',label:'Rail to rail: bottom turn into a top turn, three times in one wave',target:3,mode:'wave',read:railTransfers},
   {id:'pool-reentry',label:'Re-entry in the PERFECT window',button:'□ at the lip',target:1,mode:'wave',read:r=>has(r,'re-entry').some(m=>m.timing==='perfect'||m.execution==='perfect')?1:0},
   {id:'pool-cutback',label:'Cutback to the curl and keep the wave',button:'○ on the face',target:1,mode:'wave',read:r=>r.moves.some((m,i)=>(m.maneuver==='cutback'||m.maneuver==='roundhouse')&&(i<r.moves.length-1||r.end!=='wipeout'))?1:0},
@@ -73,13 +73,13 @@ export const GOAL_TAPES:Partial<Record<LadderVenue,readonly TapeGoal[]>>={
 
 export const TIERS:Record<LadderTier,TierInfo>={
  grom:{name:'GROM',title:'Local grom',teaches:'Pump for speed · rail to rail · read the sections',venues:['wave-pool','duranbah','lowers'],height:2,goalsToGate:10,
-  gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah'},reward:'fish',assists:{autoCatch:true,carry:true,gaugeWidth:1.4}},
+  gate:{label:'GROM COMP',venue:'duranbah',detail:'Win a heat at Duranbah'},reward:'fish',assists:{autoCatch:true,carry:true}},
  ripper:{name:'RIPPER',title:'Regional ripper',teaches:'Pick your line · stall for the tube · risk or reward',venues:['snapper','jbay','macaronis'],height:3,goalsToGate:10,
-  gate:{label:'RIPPER FINAL',venue:'snapper',detail:'Beat the best local, one on one'},reward:'stepup',assists:{autoCatch:true,carry:true,gaugeWidth:1.2}},
+  gate:{label:'RIPPER FINAL',venue:'snapper',detail:'Beat the best local, one on one'},reward:'stepup',assists:{autoCatch:true,carry:true}},
  qs:{name:'QS',title:'Qualifying Series',teaches:'Wave selection under priority · big-wave commitment',venues:['sunset','g-land','nias','hts','waimea','beran'],height:4,goalsToGate:12,
-  gate:{label:'QS SERIES',venue:'sunset',detail:'Win the Qualifying Series'},reward:'gun',assists:{autoCatch:false,carry:false,gaugeWidth:1}},
+  gate:{label:'QS SERIES',venue:'sunset',detail:'Win the Qualifying Series'},reward:'gun',assists:{autoCatch:false,carry:false}},
  ct:{name:'CT',title:'Championship Tour',teaches:'Nothing new: mastery, records and the world title',venues:['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline'],height:4,goalsToGate:0,
-  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Win the Championship Tour'},reward:'longboard',assists:{autoCatch:false,carry:false,gaugeWidth:1}},
+  gate:{label:'WORLD TITLE',venue:'pipeline',detail:'Win the Championship Tour'},reward:'longboard',assists:{autoCatch:false,carry:false}},
 };
 
 export interface GoalState {value:number;tokens?:string[];done:boolean}
