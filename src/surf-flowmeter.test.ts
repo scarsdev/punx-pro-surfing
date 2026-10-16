@@ -244,3 +244,9 @@ test('only a super air marks a spend; resets and practice fills are distinct',()
  f.consume();const spent=f.revision;assert.equal(f.consume(),false);assert.equal(f.revision,spent);
  f.reset();assert.equal(f.change,'reset');f.fillForPractice();assert.equal(f.change,'practice');
 });
+
+test('a goal\'s bonus (C-O-M-B-O) heats it by its amount, nothing for none',()=>{
+ const f=createFlowmeter('medium');
+ assert.deepEqual(kinds(f.bonus('C-O-M-B-O',.2)),['bonus']);assert.ok(Math.abs(f.ratio-.2)<1e-9);
+ assert.equal(f.bonus('x',0).length,0);assert.equal(f.bonus('x',NaN).length,0);assert.equal(f.bonus('x',-1).length,0);
+});

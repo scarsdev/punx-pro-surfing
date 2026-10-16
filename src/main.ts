@@ -91,6 +91,10 @@ import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
+import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
+import {createComboLettersView} from './combo-letters-view';
+import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
+import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {createFlowmeterHud} from './surf-flowmeter-hud';
 import {createPauseMenu,type PauseLocationControl} from './pause-menu';
 import {readAirCatchMode,saveAirCatchMode,readAirCarryAssist,saveAirCarryAssist} from './surf-air-controls';
@@ -1489,7 +1493,7 @@ function updateSoundtrack(){
  relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible);
  if(pauseActive&&!pauseMusicActive){void pauseMusic?.unlock();void relaxMusic?.unlock();}
  pauseMusicActive=pauseActive;
- soundtrack.update({hidden:document.hidden||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
+ soundtrack.update({hidden:document.hidden||!!runHud?.resultsOpen||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
   wipeout:wipeoutAudio.status.playing||surferLab.wipeout.active&&!surferLab.wipeout.finished,
   airborne:!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight')},performance.now());
  const music=soundtrack.status;
@@ -1674,6 +1678,7 @@ function pollSurfGamepad(){
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
  // Flying around: the fly camera reads the controller itself (fly-around.ts).
  if(flyAround.active){clearRideKeys();padSteering=false;return;}
+ if(runHud?.resultsOpen){clearRideKeys();padSteering=false;runHud.updateResults(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(pauseMenu?.active){clearRideKeys();padSteering=false;pauseMenu.update(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined,performance.now());return;}
  if(entryZonePickerOpen){
   if(padInput.entryLeft)moveEntryZone(-1);
@@ -1847,6 +1852,15 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   if(action==='fire')flowmeter.fillForPractice();else if(action==='spend')flowmeter.consume();else if(action==='wipeout')showFlow(flowmeter.wipeout());
   else if(action==='reset'){flowmeter.reset();flowHud.reset();}
   return {zone:flowmeter.zone.id,heat:flowmeter.ratio,multiplier:flowmeter.multiplier,perfectWindow:flowmeter.perfectWindow,tubeStall:flowmeter.tubeStallUnlocked,superAir:flowmeter.ready,superAirsUsed:flowmeter.superAirsUsed};
+ },
+ /** The 2-minute run (timed-run.ts): its clock, points, targets and letters. 'horn' runs the clock out; 'letters' lays
+  * a wave's letters from where the rider is now (a look at them without riding one). */
+ run(action?:'horn'|'letters'){
+  if(action==='horn'&&timedRun)timedRun.step(timedRun.remaining);
+  if(action==='letters'&&timedRun&&surfMotion){comboLetters.begin(placeRunLetters(surfMotion.x,rideWaveSettings()));runLettersLaid=true;}
+  return timedRun?{remaining:timedRun.remaining,score:timedRun.score(surfScoring.total),targets:timedRun.targets,combo:timedRun.combo,finished:timedRun.finished,riderX:surfMotion?.x,
+   letters:comboLetters.letters.map(l=>({char:l.char,spot:l.spot,x:+l.x.toFixed(1),u:l.u,collected:l.collected})),
+   sprites:lettersView?.group.children.map(c=>({visible:c.visible,at:c.position.toArray().map(n=>+n.toFixed(1)),scale:+c.scale.x.toFixed(2)}))}:null;
  },
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
  cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften}:{vignette:0,grain:0,soften:0});return {...cineLens};},
@@ -2216,7 +2230,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.id!==careerMoveId){careerMoveId=move.id;careerMoveTime=sessionTapeClock;careerMovePoints=move.points;}
@@ -2408,6 +2422,84 @@ function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
  showFlow(flowmeter.step(f));
  setPerfectWindowScale(flowmeter.perfectWindow);
 }
+/** The 2-minute run (timed-run.ts), from Free Surf's 2-MINUTE RUN (?run=1): the run, this wave's C-O-M-B-O letters
+ * (combo-letters.ts), the HUD and the letters on the water. */
+const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
+let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNext:ReturnType<TimedRun['next']>;
+const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode?createComboLettersView(scene):undefined;
+const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
+const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
+function beginTimedRun(){
+ timedRun=createTimedRun(settings.profile?.id??'wave-pool');runLettersLaid=false;runWipedFor=0;runNextScore=-1;comboLetters.clear();
+ // A run is a session of its own: the flow meter starts it COLD.
+ flowmeter.reset();flowHud.reset();
+}
+/** This wave's letters from where the ride starts: the break's air and barrel sections (and backdoor sections down the
+ * line) give the M and the B their places. */
+function placeRunLetters(startX:number,s:WaveSettings){
+ const p=s.profile;if(!p)return placeComboLetters({startX});
+ const spots=breakOpportunities(p),at=(kind:'air'|'barrel')=>spots.filter(o=>o.kind===kind).map(o=>breakPosition(p,o.progress));
+ const backdoors=s.secret?[]:waveLineSections(s).filter(l=>l.kind==='backdoor').map(l=>l.peak);
+ return placeComboLetters({startX,endX:breakPosition(p,1),air:at('air'),barrel:[...at('barrel'),...backdoors]});
+}
+/** Once a simulation step: the letters laid out as the wave is first ridden, then taken as the rider reaches them; all
+ * five is C-O-M-B-O (a points bonus and flow, once a run). */
+function stepRun(m:SurfMotion,s:WaveSettings){
+ if(!timedRun||timedRun.finished||!isDynamic(m))return;
+ if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
+ if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
+ const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;
+ for(const l of comboLetters.step(r))if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}
+ if(comboLetters.complete&&timedRun.completeCombo()){
+  const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
+  runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');
+ }
+}
+/** On a wave (popped up, riding it out or wiping out on it, or in the closeout's cut to the next): at the horn it is
+ * finished first. Out the back, the run ends at the horn. */
+function runOnWave(){
+ if(waveCloseout.active)return true;
+ const m=surfMotion;if(!m||!isDynamic(m))return false;
+ return !!m.takeoff&&(m.takeoff.phase==='riding'||m.takeoff.phase==='popup')||!m.takeoff&&!m.reason;
+}
+/** Each frame: the clock (in the water, not paused, not the judges), the horn, targets beaten, the run's end, the HUD
+ * and the letters on the water. */
+function updateTimedRun(dt:number){
+ const run=timedRun;
+ if(run&&!run.finished){
+  if(surfMotion&&!rideFinish.active){
+   const wasOver=run.over;run.step(dt);
+   if(run.over&&!wasOver){actionAudio.runCue('sfx:run-horn');runHud?.call(runOnWave()?"TIME'S UP · FINISH YOUR WAVE":"TIME'S UP",'horn',true);}
+  }
+  for(const t of run.reached(surfScoring.total)){runHud?.call(`${t.label} SCORE!`,'target');actionAudio.runCue('sfx:run-target');}
+  // Wiped out after the horn and the wave never handed over (no closeout to cut through): end it a few seconds on.
+  runWipedFor=run.over&&surfMotion?.reason?runWipedFor+dt:0;
+  if(run.over&&(!runOnWave()||runWipedFor>5))endTimedRun();
+ }
+ if(runHud){
+  const live=surfScoring.total,score=timedRun?.score(live)??0;
+  if(score!==runNextScore){runNextScore=score;runNext=timedRun?.next(live);}
+  const v=runView;v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
+  v.remaining=timedRun?.remaining??TIMED_RUN.seconds;v.score=score;v.next=runNext;v.letters=comboLetters.active?comboLetters.letters:undefined;
+  v.combo=!!timedRun?.combo;v.over=!!timedRun?.over&&!timedRun.finished;
+  runHud.update(v,dt);
+ }
+ if(lettersView){const ride=rideWaveSettings();lettersView.update(comboLetters.letters,comboLetters.active,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v));}
+}
+/** The horn's wave is over (or the rider was out the back): the count, the break's record, the results. */
+function endTimedRun(){
+ const run=timedRun;if(!run||run.finished)return;
+ const summary=run.finish(surfScoring.total);comboLetters.clear();runHud?.clearCall();
+ let storage:Storage|undefined;try{storage=localStorage;}catch{}
+ const {record,newBest}=saveRunRecord(storage,summary);
+ if(import.meta.env.DEV)void fetch('/__run-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...summary,height:settings.height,board:settings.equipment,flow:flowmeter.difficulty})}).catch(()=>{});
+ clearRideKeys();
+ runHud?.showResults(summary,record,newBest,settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',{
+  again:()=>{timedRun=undefined;startFreeSurfRide();},
+  freeSurf:()=>{const url=new URL(location.href);url.searchParams.delete('run');location.href=url.toString();},
+  menu:()=>{location.href='/?screen=home';},
+ });
+}
 function stopRide(){settleAsyncWave();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
@@ -2447,6 +2539,9 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  breakComplete=false;superAirDemo=false;
  const profile=settings.profile;
  if(profile?.id==='cloudbreak'&&profile.start<0&&settings.height<SECOND_REEF_HEIGHT){settings.profile=createBreakProfile(profile.id,profile.seed,profile.length,0);syncBreakControls();saveBreakUrl();}
+ // The last wave's points into the 2-minute run before the scorer starts the next one.
+ if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
+ comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  surfScoring.reset();landingImpact.reset();
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
@@ -2490,6 +2585,10 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
 }
 function startFreeSurfRide(){
  if(!isFreeSurf)return;
+ // A 2-minute run: no new wave while its results are up, the run's end instead of one after the horn.
+ if(runHud?.resultsOpen)return;
+ if(timedRun?.over&&!timedRun.finished){endTimedRun();return;}
+ if(timedRunMode&&!timedRun)beginTimedRun();
  (document.getElementById('surfer-model') as HTMLSelectElement).value='authored';surferLab.visual='authored';bodyControls.hidden=true;
  freeSurfStarted=true;startRide(false,0,true);
 }
@@ -3741,7 +3840,10 @@ function frame(now:number){
  judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best});
  landingImpact.update(surfScoring.last,impactDt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing&&!surferLab.wipeout.active&&!document.body.classList.contains('pause-lounge-open'));
  scoreHud.positionArc({...arcAnchor,boardAngle},dt,paused||document.hidden);
- const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;if(flowWipe&&!flowWipedOut)showFlow(flowmeter.wipeout());flowWipedOut=flowWipe;
+ const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;
+ if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');actionAudio.runCue('sfx:combo-lost');}}
+ flowWipedOut=flowWipe;
+ updateTimedRun(dt);
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);

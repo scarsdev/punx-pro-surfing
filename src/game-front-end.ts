@@ -159,8 +159,9 @@ function stageAhead(url:string|undefined,kind:'freesurf'|'tour'){
 const unstage=(kind:'freesurf'|'tour')=>{if(staged?.kind===kind){staged.cancel();staged=undefined;}};
 /** The tour hub's next heat (its SURF link): prerendered while the hub is up, launched through the broadcast. */
 let hubHeat:{url:string;label:string;detail:string}|undefined,hubLoop:{url:string;loop:string}|undefined;
-function stageUrl(venue:FreeVenue,height:number,board:BoardId){
- const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),board,[PRELOAD_PARAM]:'1'}).slice(2));
+/** `run`: a 2-minute run at the break (timed-run.ts) instead of a free surf. */
+function stageUrl(venue:FreeVenue,height:number,board:BoardId,run=false){
+ const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),board,[PRELOAD_PARAM]:'1',...(run?{run:'1'}:{})}).slice(2));
  // (The surfer is read from the saved selection: the stage is prerendered before the player has chosen.)
  q.delete('surferId');return `/?${q}`;
 }
@@ -242,7 +243,7 @@ function chart(){
   +`<div class="sm-map-lower"><div class="sm-dest-copy" aria-live="polite" aria-atomic="true"><span class="sm-coords" data-dest-coords>${destinationCoords(selected)}</span>`
   +`<span class="sm-eyebrow" data-dest-meta>${destinationMeta(selected)}</span><span class="sm-dest-title" data-dest-name>${esc(stop.name.toUpperCase())}</span><span class="sm-kana" data-dest-kana>${DESTINATION_KANA[selected]??''}</span>`
   +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p></div>`
-  +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}</nav></div>`;
+  +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}${smItem({id:'run-here',label:'2-MINUTE RUN',desc:'C-O-M-B-O · BEAT THE SCORES'})}</nav></div>`;
 }
 // The World Tour career (career-ladder.ts): GROM → RIPPER → QS → CT (user, Oct 2026: "Career mode is World Tour
 // mode"). Until the CT, WORLD TOUR opens on the ladder: the tier's venues with their Goal Tapes, and its gate; the CT is
@@ -384,19 +385,22 @@ function render(){
  const heatLink=host.querySelector<HTMLAnchorElement>('#surf-heat'),heat=hubHeat;
  if(heatLink&&heat){if(hubLoop?.url!==heat.url){hubLoop={url:heat.url,loop:pickMenuLoop('sponsor')};preloadSlate(hubLoop.loop);}const loop=hubLoop.loop;
   heatLink.addEventListener('click',e=>{e.preventDefault();if(broadcast?.covered)return;playConfirm('menu');void launchStage(heat.url,loop,heat.label,heat.detail);});}
- host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>{
-  stopMapFlight();playConfirm('freesurf','surf-here');
+ // PADDLE OUT, or a 2-minute run at the same break (timed-run.ts): the same swell, board and surfer.
+ const paddleOut=(run:boolean)=>{
+  stopMapFlight();playConfirm('freesurf',run?'run-here':'surf-here');
   const venue=selected,where=`${STOPS[venue].name} · ${STOPS[venue].country}`;
   // The swell, then the board for it (back from the board goes back to the swell), then the surfer.
   const pickSwell=(from?:number)=>waveHeightModal.start(where,height=>pickBoard(height),from);
   const pickBoard=(height:number)=>boardModal.start(where,height,board=>{
    playConfirm('freesurf','surf-here');
    // The location, wave and board are chosen: load the stage while the surfer is picked.
-   const url=stageUrl(venue,height,board),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`FREE SURF · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
+   const url=stageUrl(venue,height,board,run),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`${run?'2-MINUTE RUN':'FREE SURF'} · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
   },()=>pickSwell(height),unlockedBoards(storage,boardsDevOpen(query)));
   pickSwell();
- });
+ };
+ host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>paddleOut(false));
+ host.querySelector<HTMLButtonElement>('#run-here')?.addEventListener('click',()=>paddleOut(true));
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});
  // The ladder: a venue shows its tape when chosen (its stage loading behind, once the choice settles) and paddles out
  // when pressed; the gate's contest is entered fresh (a lost one starts over).

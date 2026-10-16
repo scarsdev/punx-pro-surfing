@@ -64,7 +64,7 @@ export function readFlowDifficulty():FlowDifficulty{
 }
 export function saveFlowDifficulty(value:FlowDifficulty){try{localStorage.setItem('wave-warriors-flow-difficulty',value);}catch{}}
 
-export type FlowEventKind='perfect'|'clean'|'variety'|'linked'|'tube-exit'|'late-takeoff'|'closeout'|'wildlife'
+export type FlowEventKind='perfect'|'clean'|'variety'|'linked'|'tube-exit'|'late-takeoff'|'closeout'|'wildlife'|'bonus'
  |'stall'|'mistimed-pump'|'repeat'|'sloppy'|'lame'|'hazard'|'wipeout'|'drop-in';
 /** One change to the meter: `amount` is the signed change actually applied (after difficulty and the bar's ends);
  * `demerit` marks a mistake even when an empty bar had nothing left to take. */
@@ -194,6 +194,8 @@ export function createFlowmeter(difficulty:FlowDifficulty='easy'){
   hazard(label='HAZARD'):readonly FlowEvent[]{spoil();return out(apply('hazard',-FLOW.hazard,label));},
   /** Rode alongside dolphins, whales or turtles (wildlife: not built yet). */
   wildlife(label='WILDLIFE'):readonly FlowEvent[]{return out(apply('wildlife',FLOW.wildlife,label));},
+  /** A goal's reward (C-O-M-B-O complete: timed-run.ts): `amount` of the bar, before difficulty. */
+  bonus(label:string,amount:number):readonly FlowEvent[]{return amount>0&&Number.isFinite(amount)?out(apply('bonus',amount,label)):NONE;},
   /** Dropped in on a rival. The heat's own penalty is separate (surf-heat-priority.ts). */
   dropIn():readonly FlowEvent[]{spoil();return out(apply('drop-in',-FLOW.dropIn,'DROP-IN'));},
   fillForPractice(){heat=1;change='practice';revision++;},
