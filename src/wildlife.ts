@@ -10,36 +10,42 @@
  *   closer in (South Africa, Namibia, Tahiti).
  * - A shark's fin cuts up the face toward him, low: climb over it, air it, or bail to get clear (a wipeout).
  * - Bluebottles float in the trough: a bottom turn through them stings (a flow demerit, surf-flowmeter.ts).
+ * - Hurdles: a jet ski coming up the face at Snapper, angry kayakers, a drifting dinghy. Go around them, or air over one
+ *   for the bonus; hit one and he bails.
  */
-export type Species='dolphins'|'turtle'|'whale'|'orca'|'shark'|'jellyfish';
+export type Species='dolphins'|'turtle'|'whale'|'orca'|'shark'|'jellyfish'|'jetski'|'kayak'|'dinghy';
 export const FRIENDS:readonly Species[]=['dolphins','turtle','whale','orca'];
 export const HAZARDS:readonly Species[]=['shark','jellyfish'];
+/** Hurdles (the user, Oct 16: "jetski hurdles at snapper, angry kayakers anywhere and inflatable boat anywhere"): on the
+ * face in the rider's way. Hit one and he bails; air over it for a bonus. */
+export const OBSTACLES:readonly Species[]=['jetski','kayak','dinghy'];
 export const isHazard=(s:Species)=>HAZARDS.includes(s);
+export const isObstacle=(s:Species)=>OBSTACLES.includes(s);
 
 /** Each wave's chance of each, where it lives (the real animals of the place: J-Bay's dolphins, whites and humpbacks,
  * the Gold Coast's bluebottles and bull sharks, Hawaii's honu and winter whales, the Pacific reefs' turtles and reef
  * sharks). The wave pool has none. */
 export const BREAK_FAUNA:Readonly<Record<string,Partial<Record<Species,number>>>>={
- cloudbreak:{dolphins:.12,turtle:.12,whale:.05,shark:.08},
- jbay:{dolphins:.22,whale:.08,orca:.04,shark:.1},
- snapper:{dolphins:.15,whale:.08,shark:.06,jellyfish:.2},
- duranbah:{dolphins:.15,shark:.08,jellyfish:.25},
- hts:{turtle:.15,shark:.05},
- 'desert-point':{turtle:.12,shark:.05},
- teahupoo:{dolphins:.15,turtle:.12,orca:.03,shark:.08},
- temae:{dolphins:.12,turtle:.15,orca:.03,shark:.05},
- 'skeleton-bay':{dolphins:.12,orca:.05,shark:.06,jellyfish:.1},
- 'g-land':{turtle:.12,shark:.06},
- nias:{turtle:.12},
- sunset:{dolphins:.12,turtle:.15,whale:.08,shark:.05},
- pipeline:{turtle:.18,shark:.08},
- waimea:{turtle:.15,whale:.1,shark:.06},
- lowers:{dolphins:.2,shark:.06},
- macaronis:{dolphins:.08,turtle:.12},
- beran:{dolphins:.08,turtle:.1,shark:.08},
+ cloudbreak:{dolphins:.12,turtle:.12,whale:.05,shark:.08,kayak:.08,dinghy:.06},
+ jbay:{dolphins:.22,whale:.08,orca:.04,shark:.1,kayak:.08,dinghy:.06},
+ snapper:{dolphins:.15,whale:.08,shark:.06,jellyfish:.2,jetski:.35,kayak:.08,dinghy:.06},
+ duranbah:{dolphins:.15,shark:.08,jellyfish:.25,jetski:.12,kayak:.08,dinghy:.06},
+ hts:{turtle:.15,shark:.05,kayak:.08,dinghy:.06},
+ 'desert-point':{turtle:.12,shark:.05,kayak:.08,dinghy:.06},
+ teahupoo:{dolphins:.15,turtle:.12,orca:.03,shark:.08,kayak:.08,dinghy:.06},
+ temae:{dolphins:.12,turtle:.15,orca:.03,shark:.05,kayak:.08,dinghy:.06},
+ 'skeleton-bay':{dolphins:.12,orca:.05,shark:.06,jellyfish:.1,kayak:.08,dinghy:.06},
+ 'g-land':{turtle:.12,shark:.06,kayak:.08,dinghy:.06},
+ nias:{turtle:.12,kayak:.08,dinghy:.06},
+ sunset:{dolphins:.12,turtle:.15,whale:.08,shark:.05,kayak:.08,dinghy:.06},
+ pipeline:{turtle:.18,shark:.08,kayak:.08,dinghy:.06},
+ waimea:{turtle:.15,whale:.1,shark:.06,kayak:.08,dinghy:.06},
+ lowers:{dolphins:.2,shark:.06,kayak:.08,dinghy:.06},
+ macaronis:{dolphins:.08,turtle:.12,kayak:.08,dinghy:.06},
+ beran:{dolphins:.08,turtle:.1,shark:.08,kayak:.08,dinghy:.06},
 };
-/** Encounters a wave at most: one friend and one hazard. */
-export const WILDLIFE_PER_WAVE=2;
+/** Encounters a wave at most: one friend, one hazard and one hurdle. */
+export const WILDLIFE_PER_WAVE=3;
 
 export const WILDLIFE={
  dolphins:{count:3,ahead:[50,90] as const,u:.17,speed:6,warnAt:45,reach:{x:6,uLow:.13,uHigh:.27},dwell:1.2,flow:2,points:.5},
@@ -51,6 +57,11 @@ export const WILDLIFE={
  /** The fin heads up the line toward the rider at `speed` (negative: toward him), low on the face. */
  shark:{ahead:[90,170] as const,u:.15,speed:-3,warnAt:50,reach:{x:2,u:.03}},
  jellyfish:{count:7,ahead:[50,140] as const,spread:14,u:[.115,.16] as const,warnAt:40,reach:{x:1.3,u:.022},stingGap:1},
+ /** Hurdles: where on the face, how fast up the line toward him, the hit's reach, and the air that clears one (along
+  * the line, and how high above the face, m). */
+ jetski:{ahead:[70,140] as const,u:.18,speed:-7,warnAt:55,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
+ kayak:{ahead:[60,140] as const,u:.155,speed:-.8,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.4,height:1},flow:1.5,points:.4},
+ dinghy:{ahead:[60,150] as const,u:.135,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
 } as const;
 /** Bonus points are a share of a tour pro's wave here (timed-run.ts runReference); flow, times the meter's wildlife fill. */
 
@@ -66,7 +77,7 @@ export interface Encounter {
  /** A pod's or a bloom's members, around x and u. */readonly members:WildlifeMember[];
  /** The whale: seconds since it breached (-1 before). */breach:number;
 }
-export interface WildlifeRider {x:number;u:number;grounded:boolean;riding:boolean}
+export interface WildlifeRider {x:number;u:number;grounded:boolean;riding:boolean;/** Height above the face (m) in the air. */airHeight?:number}
 export type WildlifeEvent={type:'warn'|'bonus'|'hit';encounter:Encounter};
 
 const between=(r:readonly [number,number],random:()=>number)=>r[0]+(r[1]-r[0])*random();
@@ -77,7 +88,7 @@ export function rollEncounters(breakId:string,startX:number,random:()=>number=Ma
   const rolled=group.filter(s=>force===s||!force&&random()<(fauna[s]??0));
   return rolled.length?rolled[Math.floor(random()*rolled.length)]:undefined;
  };
- for(const species of [pick(FRIENDS),pick(HAZARDS)]){
+ for(const species of [pick(FRIENDS),pick(HAZARDS),pick(OBSTACLES)]){
   if(!species||out.length>=WILDLIFE_PER_WAVE)continue;
   const w=WILDLIFE[species],x=Math.min(endX-25,startX+between(w.ahead,random));
   if(!(x>startX+20))continue;
@@ -124,6 +135,13 @@ export function stepEncounters(list:readonly Encounter[],r:WildlifeRider,dt:numb
     const w=WILDLIFE.shark;
     if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
     if(r.riding&&r.grounded&&Math.abs(ahead)<=w.reach.x&&Math.abs(r.u-e.u)<=w.reach.u){e.hit=e.done=true;emit('hit',e);}
+    break;}
+   case 'jetski':case 'kayak':case 'dinghy':{
+    const w=WILDLIFE[e.species];
+    if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
+    if(!r.riding)break;
+    if(!r.grounded&&(r.airHeight??0)>=w.clear.height&&Math.abs(ahead)<=w.clear.x){e.rewarded=e.done=true;emit('bonus',e);}
+    else if(r.grounded&&Math.abs(ahead)<=w.reach.x&&Math.abs(r.u-e.u)<=w.reach.u){e.hit=e.done=true;emit('hit',e);}
     break;}
    case 'jellyfish':{
     const w=WILDLIFE.jellyfish;

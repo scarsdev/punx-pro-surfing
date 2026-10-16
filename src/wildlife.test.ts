@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_FAUNA,FRIENDS,HAZARDS,WILDLIFE,WILDLIFE_PER_WAVE,rollEncounters,stepEncounters,isHazard,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {BREAK_FAUNA,FRIENDS,HAZARDS,OBSTACLES,WILDLIFE,WILDLIFE_PER_WAVE,rollEncounters,stepEncounters,isHazard,isObstacle,type Encounter,type Species,type WildlifeRider} from './wildlife';
 import {BREAK_IDS} from './break-profile';
 
-const always=()=>0,rider=(over:Partial<WildlifeRider>={}):WildlifeRider=>({x:0,u:.2,grounded:true,riding:true,...over});
+const always=()=>0,rider=(over:Partial<WildlifeRider>={}):WildlifeRider=>({x:0,u:.2,grounded:true,riding:true,airHeight:0,...over});
 /** Ride down the line at `speed` (m/s) on one line of the face, at 20 Hz; every event with its time. */
 function ride(list:Encounter[],seconds:number,over:Partial<WildlifeRider>&{speed?:number}={}){
  const {speed=12,...r}=over,out:{type:string;species:Species;t:number}[]=[],me=rider(r);
@@ -17,7 +17,7 @@ test('every break rolls only its own animals, at most one friend and one hazard;
   const list=rollEncounters(id,0,always,1000);
   assert.ok(list.length<=WILDLIFE_PER_WAVE);
   for(const e of list)assert.ok((BREAK_FAUNA[id]?.[e.species]??0)>0,`${id}: ${e.species} lives there`);
-  assert.ok(list.filter(e=>isHazard(e.species)).length<=1&&list.filter(e=>!isHazard(e.species)).length<=1);
+  for(const group of [FRIENDS,HAZARDS,OBSTACLES])assert.ok(list.filter(e=>group.includes(e.species)).length<=1,'one of each kind at most');
  }
  assert.deepEqual(rollEncounters('wave-pool',0,always),[]);
  assert.deepEqual(rollEncounters('jbay',0,()=>.99),[],'a roll that misses brings none');
@@ -30,11 +30,11 @@ test('the rideable animals stay rare; everything is out ahead of the rider and s
 });
 
 test('every one warns before it can reward or hit',()=>{
- for(const s of [...FRIENDS,...HAZARDS]){
-  const low=s==='turtle'||s==='shark'||s==='jellyfish',u=s==='shark'?WILDLIFE.shark.u:s==='jellyfish'?WILDLIFE.jellyfish.u[0]+.02:low?.13:.2;
+ for(const s of [...FRIENDS,...HAZARDS,...OBSTACLES]){
+  const low=s==='turtle'||s==='shark'||s==='jellyfish',u=isObstacle(s)?WILDLIFE[s as 'jetski'].u:s==='shark'?WILDLIFE.shark.u:s==='jellyfish'?WILDLIFE.jellyfish.u[0]+.02:low?.13:.2;
   const events=ride(one(s),20,{u}),warn=events.find(e=>e.type==='warn'),act=events.find(e=>e.type!=='warn');
   assert.ok(warn,`${s} warns`);assert.ok(act,`${s} rewards or hits on this line`);assert.ok(warn!.t<act!.t,`${s}: warned at ${warn!.t.toFixed(1)} s, then ${act!.type} at ${act!.t.toFixed(1)} s`);
-  assert.equal(act!.type,isHazard(s)?'hit':'bonus');
+  assert.equal(act!.type,FRIENDS.includes(s)?'bonus':'hit',`${s}: ridden into on its line`);
  }
 });
 
@@ -69,4 +69,18 @@ test('bluebottles: a bottom turn through them stings (one a pass, each float onc
  const stings=ride([bloom],20,{u:bloom.u}).filter(e=>e.type==='hit');
  assert.equal(stings.length,1,'packed together: one sting a pass');
  assert.equal(ride(one('jellyfish'),20,{u:.22}).filter(e=>e.type==='hit').length,0);
+});
+
+test('hurdles: air over one for the bonus, ride into one and he bails, round it nothing; jet skis at Snapper',()=>{
+ assert.ok((BREAK_FAUNA.snapper?.jetski??0)>=.3,'jet ski hurdles at Snapper (the user)');
+ for(const id of Object.keys(BREAK_FAUNA))assert.ok((BREAK_FAUNA[id]?.kayak??0)>0&&(BREAK_FAUNA[id]?.dinghy??0)>0,`${id}: kayakers and dinghies anywhere`);
+ assert.deepEqual(rollEncounters('wave-pool',0,always).filter(e=>isObstacle(e.species)),[],'not in the pool');
+ for(const s of OBSTACLES){
+  const w=WILDLIFE[s as 'jetski'|'kayak'|'dinghy'];
+  const over=ride(one(s),20,{u:w.u,grounded:false,airHeight:w.clear.height+.2});
+  assert.deepEqual(over.filter(e=>e.type!=='warn').map(e=>e.type),['bonus'],`${s}: aired over`);
+  assert.deepEqual(ride(one(s),20,{u:w.u,grounded:false,airHeight:.3}).filter(e=>e.type!=='warn').length,0,`${s}: a hop over it is not clearing it (and not a hit)`);
+  assert.equal(ride(one(s),20,{u:w.u+w.reach.u*2}).filter(e=>e.type!=='warn').length,0,`${s}: around it`);
+ }
+ const [ski]=one('jetski'),x=ski.x;stepEncounters([ski],rider({x:-500}),1);assert.ok(ski.x<x,'the jet ski comes up the line at him');
 });

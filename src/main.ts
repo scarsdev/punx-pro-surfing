@@ -95,8 +95,10 @@ import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {setRiderUpgrades} from './rider-upgrades';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
-import {WILDLIFE,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
+import {createCrew} from './surf-crew';
+import {createChannelBoats} from './channel-boats';
 import {createRideCall} from './ride-call';
 import {addInterference} from './surf-heat';
 import {runReference} from './timed-run';
@@ -1891,10 +1893,12 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Wildlife and hazards (wildlife.ts): this wave's encounters. A species makes the next wave bring it. */
  wildlife(species?:Species|'on-line'){
   // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
-  if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(e.species==='shark'||e.species==='jellyfish'){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
+  if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
   else if(species)forcedSpecies=species;
   return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
-  seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1)))};},
+  seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))),
+  // The crew and the channel boats (surf-crew.ts, channel-boats.ts), where they are.
+  props:[...crew.group.children,...channelBoats.group.children].filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))}))};},
  /** Stat points (stat-points.ts): the surfer's found pickups, spent pips and this wave's pickups. 'grant' marks his next
   * unfound pickup found (to try the STATS page). */
  stats(action?:'grant'){
@@ -2585,6 +2589,8 @@ function stepStatPickups(m:SurfMotion,s:WaveSettings){
 /** Wildlife and hazards (wildlife.ts): this wave's encounters, rolled as it is first ridden; the calls, sounds, bonuses
  * and penalties. Not in heats (the CPU surfers never meet them), practice or demos. */
 const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void loadWildlifeModels();
+/** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
+const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld);
 let encounters:Encounter[]=[],encountersRolled=false,forcedSpecies:Species|undefined;
 const wildRider:WildlifeRider={x:0,u:0,grounded:true,riding:false};
 const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,WildlifeSound];bonus?:string;hit?:readonly [string,string,WildlifeSound]}>>={
@@ -2594,6 +2600,9 @@ const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,Wildl
  orca:{warn:['ORCAS OUT THE BACK','STAY ON YOUR WAVE','sfx:orca'],bonus:'ORCA BREACH'},
  shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
  jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
+ jetski:{warn:['JET SKI!','AIR IT OR GO AROUND','sfx:jetski'],bonus:'HURDLED THE JET SKI',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
+ kayak:{warn:['ANGRY KAYAKERS','AIR THEM OR GO AROUND','sfx:kayaker-angry'],bonus:'HURDLED THE KAYAKERS',hit:['KAYAKERS!','RAN THEM DOWN','sfx:obstacle-hit']},
+ dinghy:{warn:['DINGHY','AIR IT OR GO AROUND','sfx:dinghy'],bonus:'HURDLED THE DINGHY',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
 };
 function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
@@ -2604,18 +2613,20 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
   encounters=rollEncounters(p?.id??'wave-pool',m.x,Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;
  }
  if(!encounters.length)return;
- const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;
+ const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;r.airHeight=m.aerial.height;
  for(const {type,encounter:e} of stepEncounters(encounters,r,dt)){
   const call=WILDLIFE_CALLS[e.species];
-  if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],e.species==='shark'||e.species==='jellyfish'?'hazard':'friend');actionAudio.wildlifeCue(call.warn[2]);}
+  if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],isHazard(e.species)?'hazard':isObstacle(e.species)?'rule':'friend');actionAudio.wildlifeCue(call.warn[2]);}
   else if(type==='bonus'){
-   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
+   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
-   rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:wildlife-bonus');
+   rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue(isObstacle(e.species)?'sfx:hurdle':'sfx:wildlife-bonus');
   }else if(call.hit){
    rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2]);
-   // A shark: bail to get clear (the wipeout and its demerit). Bluebottles: a sting, the meter's hazard demerit.
-   if(e.species==='shark')m.reason='Shark! Bailed to get clear of it.';else showFlow(flowmeter.hazard('STUNG'));
+   // A shark: bail to get clear (the wipeout and its demerit); a hurdle hit, the same. Bluebottles: a sting, the meter's hazard demerit.
+   if(e.species==='shark')m.reason='Shark! Bailed to get clear of it.';
+   else if(isObstacle(e.species))m.reason=`Ran into the ${e.species==='kayak'?'kayakers':e.species==='jetski'?'jet ski':'dinghy'}.`;
+   else showFlow(flowmeter.hazard('STUNG'));
   }
  }
 }
@@ -3950,7 +3961,10 @@ function frame(now:number){
  if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');actionAudio.runCue('sfx:combo-lost');}}
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
- {const ride=rideWaveSettings();wildlifeView.update(encounters,dt,(x,u)=>sampleTravellingWave(x,u,time,ride));statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);}
+ {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface);
+  channelBoats.sync(settings.profile);channelBoats.update(time);
+  const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
+  crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);

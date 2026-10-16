@@ -3,5 +3,8 @@
  "shark":{"file":"shark.glb","forward":"+x"},
  "whale":{"file":"whale.glb","forward":"-x"},
  "turtle":{"file":"turtle.glb","forward":"+x"},
- "orca":{"file":"orca.glb","forward":"-x"}
+ "orca":{"file":"orca.glb","forward":"-x"},
+ "jetski":{"file":"../props/jet-ski-b.glb","forward":"+x"},
+ "kayak":{"file":"../props/kayak.glb","forward":"+x","yaw":56},
+ "dinghy":{"file":"../props/inflatable-boat.glb","forward":"-z"}
 }

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadPropModel,propInstance,swimClock,type Forward,type PropModel} from './prop-models';
 import {WILDLIFE,type Encounter,type Species} from './wildlife';
 
 /**
@@ -12,14 +12,16 @@ import {WILDLIFE,type Encounter,type Species} from './wildlife';
  */
 export const WILDLIFE_LOOK={
  /** Body length (m) a loaded model is scaled to. */
- length:{dolphins:2.4,turtle:1.1,whale:13,orca:7,shark:3.4,jellyfish:.36} as Readonly<Record<Species,number>>,
- /** How far under the face (m) each swims. */depth:{dolphins:.35,turtle:.04,shark:.55,jellyfish:0,whale:0,orca:0} as Readonly<Record<Species,number>>,
+ length:{dolphins:2.4,turtle:1.1,whale:13,orca:7,shark:3.4,jellyfish:.36,jetski:3.3,kayak:4.3,dinghy:3.8} as Readonly<Record<Species,number>>,
+ /** How far under the face (m) each swims. */depth:{dolphins:.35,turtle:.04,shark:.55,jellyfish:0,whale:0,orca:0,jetski:0,kayak:0,dinghy:0} as Readonly<Record<Species,number>>,
+ /** A hurdle's hull sits this share of its height under the water (the rest of it, riders and all, above). */draft:{jetski:.12,kayak:.1,dinghy:.14} as Readonly<Partial<Record<Species,number>>>,
  /** A breach as the warning goes: seconds and height (m) above the face. */dolphinBreach:{seconds:1.3,height:2.2,stagger:.35},
  /** Then they porpoise like real ones: each arcs out of the water every `every` s for `seconds`, this high (m). */porpoise:{every:3.4,seconds:.8,height:.9},
  /** A whale or orcas out the back: this far to seaward of the wave (m), and how high it rises (m). */breach:{whale:{seaward:32,rise:11},orca:{seaward:20,rise:6}},
 } as const;
 type Surface=(x:number,u:number)=>readonly [number,number,number];
-interface Model {object:T.Object3D;swim(time:number):void}
+interface Model {object:T.Object3D;swim(time:number):void;
+ /** A floating hurdle: its centre's height above the water so its hull sits at its draft. */float?:number}
 
 // ── Procedural stand-ins: vertex-coloured shapes merged into one mesh, a separate tail/flipper mesh to beat. ──
 function paint(g:T.BufferGeometry,colour:(x:number,y:number,z:number)=>number){
@@ -106,54 +108,37 @@ function bluebottle():Model{
 }
 /** An orca stand-in: the whale's shape, black and white, scaled to its length. */
 function orca():Model{const m=whale(0x111417,0xe8eef0);m.object.scale.setScalar(7/13);return m;}
-const STAND_INS:Record<Species,()=>Model>={dolphins:dolphin,shark,turtle,whale:()=>whale(),orca,jellyfish:bluebottle};
-
-// ── Loaded models: baked to +x forward, metres, centred; swimming as a bend along the body. ──
-interface ModelEntry {file:string;length?:number;forward?:'+x'|'-x'|'+z'|'-z';bend?:'vertical'|'lateral'}
-const loaded=new Map<Species,{geometry:{geometry:T.BufferGeometry;material:T.Material}[];bend:'vertical'|'lateral';length:number}>();
-const swimTime={value:0};
-function bendMaterial(source:T.Material,length:number,vertical:boolean){
- const m=source.clone();
- m.onBeforeCompile=shader=>{
-  shader.uniforms.uSwimTime=swimTime;
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float uSwimTime;')
-   .replace('#include <begin_vertex>',`#include <begin_vertex>
-   { float tail=clamp(.5-transformed.x/${length.toFixed(3)},0.,1.);
-     float wave=sin(transformed.x*${(7.5/length).toFixed(4)}-uSwimTime*${vertical?'6.0':'3.4'})*${(length*.045).toFixed(4)}*tail*tail;
-     transformed.${vertical?'y':'z'}+=wave; }`);
- };
- m.customProgramCacheKey=()=>`wildlife-bend-${length}-${vertical}`;
- return m;
+/** Hurdles' stand-ins until their models load: a jet ski and rider, a tandem kayak, a dinghy. */
+function craft(hull:number,length:number,width:number,height:number,riders:number):Model{
+ const parts=new Parts().ellipsoid([length/2,height/2,width/2],[0,0,0],hull,0x2b3236);
+ for(let i=0;i<riders;i++)parts.ellipsoid([.22,.45,.22],[(i-(riders-1)/2)*length*.32,height/2+.45,0],0x2e3a44).ellipsoid([.13,.13,.13],[(i-(riders-1)/2)*length*.32,height/2+1,0],0xc99a76);
+ const object=new T.Group();object.add(new T.Mesh(parts.merge(),skin()));return {object,swim(){},float:height*.4};
 }
-/** The models listed in public/assets/wildlife/models.json, loaded in the background; a species without one keeps its
- * stand-in. */
+const STAND_INS:Record<Species,()=>Model>={dolphins:dolphin,shark,turtle,whale:()=>whale(),orca,jellyfish:bluebottle,
+ jetski:()=>craft(0x2a7fc4,3.2,1.1,.8,1),kayak:()=>craft(0xd23b2c,4.2,.75,.35,2),dinghy:()=>craft(0xc8332b,3.6,1.7,.55,0)};
+/** Models that don't bend to swim. */
+const RIGID:ReadonlySet<Species>=new Set(['jetski','kayak','dinghy']);
+
+// ── Loaded models (prop-models.ts): listed by species in models.json; a species without one keeps its stand-in. ──
+interface ModelEntry {file:string;length?:number;forward?:Forward;yaw?:number;bend?:'vertical'|'lateral'|'none'}
+const loaded=new Map<Species,PropModel>();
+/** The models listed in public/assets/wildlife/models.json, loaded in the background. A `file` may point into the
+ * props folder (`../props/kayak.glb`): the hurdles are props. */
 export async function loadWildlifeModels(base='/assets/wildlife/'){
  let manifest:Partial<Record<Species,ModelEntry>>;
  try{const r=await fetch(base+'models.json');if(!r.ok||!/json/.test(r.headers.get('content-type')??''))return;manifest=await r.json();}catch{return;}
- const loader=new GLTFLoader();
  await Promise.all(Object.entries(manifest).map(async([species,entry])=>{
   if(!(species in STAND_INS)||!entry?.file)return;
-  try{
-   const gltf=await loader.loadAsync(base+entry.file),root=gltf.scene;root.updateMatrixWorld(true);
-   // Turn its nose onto +x: glTF's front, +z, unless the manifest says otherwise.
-   const forward=entry.forward??'+z',turn=new T.Matrix4().makeRotationY(forward==='-x'?Math.PI:forward==='+z'?Math.PI/2:forward==='-z'?-Math.PI/2:0);
-   const parts:{geometry:T.BufferGeometry;material:T.Material}[]=[];
-   root.traverse(o=>{const mesh=o as T.Mesh;if(!mesh.isMesh)return;const g=mesh.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(turn,mesh.matrixWorld));parts.push({geometry:g,material:Array.isArray(mesh.material)?mesh.material[0]:mesh.material});});
-   if(!parts.length)return;
-   const box=new T.Box3();parts.forEach(p=>{p.geometry.computeBoundingBox();box.union(p.geometry.boundingBox!);});
-   const size=box.getSize(new T.Vector3()),centre=box.getCenter(new T.Vector3()),length=entry.length??WILDLIFE_LOOK.length[species as Species];
-   const scale=length/Math.max(1e-6,size.x);
-   for(const p of parts){p.geometry.translate(-centre.x,-centre.y,-centre.z);p.geometry.scale(scale,scale,scale);}
-   const bend=entry.bend??(species==='shark'?'lateral':'vertical');
-   loaded.set(species as Species,{geometry:parts.map(p=>({geometry:p.geometry,material:bendMaterial(p.material,length,bend==='vertical')})),bend,length});
-  }catch{}
+  const model=await loadPropModel(base+entry.file,{length:entry.length??WILDLIFE_LOOK.length[species as Species],forward:entry.forward,yaw:entry.yaw,
+   bend:entry.bend??(species==='shark'?'lateral':RIGID.has(species as Species)?'none':'vertical')});
+  if(model)loaded.set(species as Species,model);
  }));
 }
 function modelFor(species:Species):Model{
  const real=loaded.get(species);
  if(!real)return STAND_INS[species]();
- const object=new T.Group();for(const p of real.geometry)object.add(new T.Mesh(p.geometry,p.material));
- return {object,swim(){}};
+ const draft=WILDLIFE_LOOK.draft[species];
+ return {object:propInstance(real,species),swim(){},...(draft!==undefined?{float:-real.bottom-draft*real.size.y}:{})};
 }
 
 // ── The view ──
@@ -178,7 +163,7 @@ function mistTexture(){
  g.fillStyle=r;g.fillRect(0,0,size,size);const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;return t;
 }
 /** After it is done with: dolphins swim on and turtles dive for this long (s); a stung float blinks this long. */
-const LINGER={dolphins:3,turtle:1.6,shark:2,jellyfish:.6} as const;
+const LINGER={dolphins:3,turtle:1.6,shark:2,jellyfish:.6,jetski:6,kayak:6,dinghy:6} as const;
 export function createWildlifeView(parent:T.Object3D){
  const group=new T.Group();group.name='Wildlife on the wave';parent.add(group);
  const ringGeo=new T.TorusGeometry(1,.03,4,36),ringMat=new T.MeshBasicMaterial({color:0xe2fff8,transparent:true,opacity:.7,depthWrite:false});
@@ -206,7 +191,7 @@ export function createWildlifeView(parent:T.Object3D){
   group,
   /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
   update(list:readonly Encounter[],dt:number,surface:Surface){
-   time+=Math.max(0,Math.min(.1,dt));swimTime.value=time;
+   time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;
    if(list!==shown){shown=list;build(list);}
    for(const actor of actors){
     const e=actor.encounter;
@@ -250,6 +235,13 @@ export function createWildlifeView(parent:T.Object3D){
        const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.shark);
        m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);m.object.rotateY(Math.sin(time*1.6)*.12);
        if(actor.shadow){actor.shadow.visible=m.object.visible;actor.shadow.position.set(q[0],q[1],q[2]).addScaledVector(n,-1.1);actor.shadow.quaternion.copy(m.object.quaternion);actor.shadow.rotateX(-Math.PI/2);}
+       return;}
+      case 'jetski':case 'kayak':case 'dinghy':{
+       // Afloat on the face, bow up the line toward him; the kayakers shake with rage once they've seen him coming.
+       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,m.model.float??.3);
+       m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);
+       const angry=e.species==='kayak'&&actor.warnedAt>=0,roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05;
+       m.object.rotateY(e.species==='dinghy'?member.phase:0);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
        return;}
       case 'jellyfish':{
        const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);
