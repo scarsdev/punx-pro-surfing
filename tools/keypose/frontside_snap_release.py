@@ -70,52 +70,11 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-# From the tail hooking up at the top back down the face, the user's three stills (Oct 2026), compared against their
-# own run on this build from the same Down the line view: posed off the deck, torso angled up toward the tail, balled
-# up with BOTH knees bent (the back leg no longer driven straight up to the tail); leaning back away from the board as
-# he drops, not hunched over it; the near (front) hand on the back of his head at the hook-up, then raised above it,
-# forearm upright, elbow out and down at shoulder height, all the way down; the far hand
-# reaching up to the rail by his back foot, toward the tail. Shared by the re-entry (REO) and the snap's drop (DROP).
-# (pelvis, lean, twist, back hand, front hand, back-knee push, as SNAP.)
-# A hand given as ('board',[x,y,z]) reaches that spot in the feet frame (x nose, y off the deck, z toes): the far hand
-# at the toe rail by the front foot through the hook-up. ('lift',[up, tail, side]) is set from his shoulder by the
-# key's up, the board's tail square to it, and the side his back faces (heels): the far arm up toward the tail.
-HOOK={
- 'set':   ([ .18,.32,.00],[15,-15], 20,('board',[-.78, .32, .10]),('board',[-.25, .70, .42]),.35,.8),
- 'hooked':([ .20,.32,.00],[15,-15], 20,('board',[-.80, .30, .10]),('board',[-.24, .70, .42]),.3,.85),
- 'rising':([-.05,.22,.10],[10,10], 20,('board',[-.48, .28, .25]),[ .04, .36, .04],.3),
- 'up':    ([-.03,.23,.10],[ 5,10], 18,('board',[-.52, .36, .22]),[ .03, .38, .05],.3),
- 'off':   ([ .00,.25,.10],[ 5,10], 16,('board',[-.50, .38, .20]),[ .02, .35, .06],.3),
- 'out':   ([ .06,.27,.10],[10,12], 15,[ .35,-.05, .05],[ .05, .15, .15],.3),
- 'ride':  ([ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
-}
-def shoulder_frame(U,hip,lean,twist):
- # (The frame loop's own math below, up to the shoulders.)
- Y,Z=np.array([0,1.,0]),np.array([0,0,1.]);U=n(U)
- toe=n(Z-U*np.dot(Z,U));tw=math.radians(twist);F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
- slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],0])+slant*hip[2];pel[1]=hip[1]
- up=n(U+F*math.tan(math.radians(lean[0]))-R*math.tan(math.radians(lean[1])));fc=n(F-up*np.dot(F,up));side=n(np.cross(up,fc))
- neck=pel+up*.52;return neck-up*.05-side*.19,neck-up*.05+side*.19,R,U,F
-def hook(t,u,k):
- hip,lean,twist,hb,hf,push,*knee=HOOK[k]
- if isinstance(hf,tuple) and hf[0]=='board':
-  _,lsh,R,Uu,F=shoulder_frame(u,hip,lean,twist);d=np.array(hf[1])-lsh;hf=[round(float(np.dot(d,R)),3),round(float(np.dot(d,Uu)),3),round(float(np.dot(d,F)),3)]
- if isinstance(hb,tuple):
-  rsh,_,R,Uu,F=shoulder_frame(u,hip,lean,twist);T=n(np.array([-1.,0,0])-Uu*np.dot([-1.,0,0],Uu));O=n(np.cross(Uu,T))
-  d=np.array(hb[1])-rsh if hb[0]=='board' else Uu*hb[1][0]+T*hb[1][1]+O*hb[1][2];hb=[round(float(np.dot(d,R)),3),round(float(np.dot(d,Uu)),3),round(float(np.dot(d,F)),3)]
- return (t,u,hip,lean,twist,hb,hf,push)+tuple(knee)
-# From the hit on, posed to the user's reference (Oct 2026): on the ksps-experiments build the re-entry still ran the
-# snap's path, and these poses showed folded deep over the board, both arms up through the hook-up, the thrown-up arm
-# coming across his face over his head while the other goes out low, then out wide as he drops. The re-entry's own
-# swing since c705211 comes round faster and steeper (world up measured in game, J-Bay), and on it the old poses hung
-# him off the board stretched out; posed fully against its measured up he stood tall and stiff. So: world up halfway
-# between the measured and the old poses' own, and crouched and folded deeper, the front arm out low to the side.
-REO=SNAP[:2]+[
- (0.15,[ .11, .39, .92],[-.07,.36,.17],[16,10], 10,[ .10, .35, .05],[-.10, .25, .15],.5),
- (0.20,[-.41, .43, .81],[-.08,.36,.18],[16,12], 20,[ .10, .35, .05],[-.10, .25, .15],.65),
-]+[hook(t,u,k) for t,u,k in (
- (0.27,[-.75, .66, .08],'set'),(0.33,[-.75, .66, .08],'hooked'),(0.43,[-.66, .74, .12],'rising'),
- (0.48,[-.60, .79, .12],'up'),(0.55,[-.52, .85, .10],'off'),(0.63,[-.40, .91, .10],'out'),(0.88,[-.20, .98, .05],'ride'))]
+REO=SNAP[:6]+[
+ (0.48,[-.70, .58, .42],[ .02,.36,.15],[18,18], 25,[ .25, .05, .10],[-.25,-.40, .20],.6),
+ (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
+ (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
+]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
 # user's three stills (Oct 2026: "the surfer should be very compressed at the middle of this snap ... 1st image the
 # hit of the lip, 2nd & 3rd images - the power and pivoting of the board back around to 4-5-6 oclock", "both arms
@@ -139,18 +98,13 @@ ONE=SNAP[:4]+[
  (1.26,[-.45, .86,-.26],[ .00,.27,.15],[40,18], 34,[ .18, .42,-.10],[-.36,-.38, .24],.8),
  (1.40,[-.42, .88,-.24],[ .02,.29,.12],[36,18], 28,[ .08, .42,-.02],[-.30,-.42, .28],.7),
 ]
-# The frontside snap's drop, from the tail hooking up at the top back down the face (the game plays it from the let
-# go, crossfaded out of FrontsideSnap): the re-entry's body and arms from its hook-up on (REO 0.33-0.88 above, the
-# user's reference, Oct 2026: "the front arm should go across the face animating gravity as thats the way the arm
-# falls", for "the latter part of any snap, re-entry, tailblast"), world up halfway between the snap's drop as
-# measured (J-Bay) and the old poses' own, as the re-entry's.
-DROP=[hook(t,u,k) for t,u,k in (
- (0.00,[-.75, .66, .08],'hooked'),(0.10,[-.66, .74, .12],'rising'),(0.15,[-.60, .79, .12],'up'),
- (0.22,[-.52, .85, .10],'off'),(0.30,[-.40, .91, .10],'out'),(0.55,[-.20, .98, .05],'ride'))]
+# The frontside snap's drop, from the let go back down the face (the game plays it crossfaded out of FrontsideSnap,
+# timed by surf-frontside-snap.ts FRONTSIDE_SNAP_DROP_CLIP): the frontside re-entry's own keys from its hook-up on
+# (REO 0.33-0.88 above, re-timed from 0), which are the user's reference (Oct 2026: their stills of the re-entry on
+# their 5202 build, which plays this original clip) "for the latter part of any snap, re-entry, tailblast".
+DROP=[(round(k[0]-.33,3),)+tuple(k[1:]) for k in REO if k[0]>=.33-1e-9]
 mode=sys.argv[2] if len(sys.argv)>2 else ''
 KEYS=SLIDE if mode=='slide' else REO if mode=='reo' else ONE if mode=='snap' else DROP if mode=='drop' else SNAP
-# (Every key gets the optional ninth value, the back knee out off the deck, 0 when not given.)
-KEYS=[tuple(k)+(0,)*(9-len(k)) for k in KEYS]
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
   if t<=b[0]:
@@ -165,7 +119,7 @@ Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push,kneeOut=sample(t);U=n(U);push=float(push);kneeOut=float(kneeOut)
+ t=f/FPS;U,hip,lean,twist,hb,hf,push=sample(t);U=n(U);push=float(push)
  # His front: toward the toes, square to up, twisted about up toward the nose.
  toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
@@ -181,26 +135,16 @@ for f in range(T):
  lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
  # Knees bent forward over the toes; pushing the tail, the back knee opens out behind.
  lknee,lank=two_bone(lhip,lank,THIGH,SHIN,np.array([.15,0,1]))
- rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push)*(1-kneeOut)+np.array([-.3,1,.25])*kneeOut))
+ rknee,rank=two_bone(rhip,rank,THIGH,SHIN,n(np.array([.7,0,1])*(1-push)+np.array([-.2,.1,1])*push))
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
  hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
- # Front elbow out and down over the board; with the hand up by his head, out to his side instead (posed down and
- # forward there, the arm wrapped round behind his neck: user, Oct 2026, "physical body doesnt bend that way").
- hi=max(0.,min(1.,(float(hf[1])-.05)/.12));lpole=n(n(-U*.4-R*.4+F*.5)*(1-hi)+n(-R*.7-U*.45+F*.2)*hi)
+ lpole=n(-U*.4-R*.4+F*.5)   # front elbow out and down over the board
  rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
-# The re-entry and the snap's drop: from the hook-up he looks down at the front of his board and the face below (the
-# user's reference), his face turned toward the front foot (SMPL joint 10), easing off as he rides away.
-LOOK={'reo':[(0.15,0),(0.27,.8),(0.55,.8),(0.88,.3)],'drop':[(0.00,.8),(0.22,.8),(0.55,.3)]}.get(mode)
-def look_w(t):
- for (a,wa),(b,wb) in zip(LOOK,LOOK[1:]):
-  if t<=b:return wa+(wb-wa)*ease(max(0,min(1,(t-a)/(b-a))))
- return LOOK[-1][1] if t>LOOK[0][0] else LOOK[0][1]
-extra={'look':[[10,round(look_w(f/FPS),3)] for f in range(T)]} if LOOK else {}
-json.dump({**extra,'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player clip (Oct 2026) frontside snap to tail release, posed against measured world up'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
