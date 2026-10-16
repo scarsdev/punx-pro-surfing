@@ -1,7 +1,8 @@
 import {MOTION_KEY,motionReduced} from './motion-preference';
 import {createAssignedCues} from './audio-allocations';
 import {STAB_LOGO_URL} from './stab-logo';
-import {SURFERS,SURFER_STATS,surferProfile,type SurferId,type SurferProfile} from './surf-roster';
+import {SECRET_SURFERS,SURFERS,SURFER_STATS,isSecretSurferId,surferProfile,type RiderId,type RiderProfile} from './surf-roster';
+import {readUnlocks} from './secret-surfers';
 import {BREAK_NAMES,type BreakId} from './break-profile';
 import {createSelectPadInput,moveSurferSelection} from './player-select-input';
 import {STAT_KEYS,STAT_LABEL} from './rider-upgrades';
@@ -17,7 +18,7 @@ import './player-select.css';
 const LOCKED_SLOTS=4,GRID_ROWS=(SURFERS.length+LOCKED_SLOTS)/4;
 const NAME_KANA=['ジミー・スレイド','ランディ・バインズ','ラビー・メンディア','BJ・タミヤ','イートン・ユーリング','ヘイン・デンリー','モビー・バルティネス','バリー・ハイラント'];
 
-export function paintSurferPortrait(element:HTMLElement,surfer:SurferProfile){
+export function paintSurferPortrait(element:HTMLElement,surfer:RiderProfile){
  element.style.backgroundImage=`url("${surfer.portrait}")`;element.style.backgroundSize=surfer.size;element.style.backgroundPosition=surfer.position;
  element.style.setProperty('--portrait-aspect',String(surfer.aspect));element.setAttribute('aria-label',`${surfer.name} arcade portrait`);
 }
@@ -46,8 +47,8 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  const padInput=createSelectPadInput();
  let preview:ReturnType<typeof import('./player-select-preview').createSelectPreview>|undefined,previewLoading=false;
  const previewHost=root.querySelector<HTMLElement>('.select-athlete')!;
- async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select(SURFERS[index].id);await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select(SURFERS[index].id);}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
- let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:SurferId)=>void)|undefined,cancelled:(()=>void)|undefined,locking:(()=>void)|undefined,motionOn=true;
+ async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select((riderAt(index)??SURFERS[0]).id);await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select((riderAt(index)??SURFERS[0]).id);}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
+ let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:RiderId)=>void)|undefined,cancelled:(()=>void)|undefined,locking:(()=>void)|undefined,motionOn=true;
  let mode:'tour'|'freesurf'='tour',confirmCueActive=false,confirmCueStarts=0;
  const assets=new Set<string>();for(const s of SURFERS)if(!assets.has(s.portrait)){assets.add(s.portrait);const image=new Image();image.src=s.portrait;void image.decode().catch(()=>{root.dataset.artError='true';});}
  const buttons=SURFERS.map((surfer,i)=>{
@@ -62,7 +63,26 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
   button.onclick=()=>choose(n,true);button.onfocus=()=>{if(visible&&!locked)choose(n,false);};grid.append(button);buttons.push(button);
  }
- const lockedSlot=()=>index>=SURFERS.length;
+ // Secret surfers (secret-surfers.ts: unlocked by cheat codes) take those places, first first, once unlocked; they ride
+ // Free Surf only (the tour's field is the roster), so at a tour heat they can be seen but not locked in.
+ let unlocked:readonly RiderProfile[]=[];
+ const secretAt=(i:number)=>i>=SURFERS.length?unlocked[i-SURFERS.length]:undefined;
+ const riderAt=(i:number):RiderProfile|undefined=>SURFERS[i]??secretAt(i);
+ const lockedSlot=()=>!riderAt(index);
+ const tourOnly=()=>mode==='tour'&&!!secretAt(index);
+ function paintSecretTiles(){
+  let storage:Storage|undefined;try{storage=localStorage;}catch{}
+  const ids=readUnlocks(storage).secretSurfers;unlocked=SECRET_SURFERS.filter(s=>ids.includes(s.id as never)).slice(0,LOCKED_SLOTS);
+  for(let k=0;k<LOCKED_SLOTS;k++){
+   const n=SURFERS.length+k,button=buttons[n],surfer=unlocked[k],shown=button.dataset.rider??'';
+   if((surfer?.id??'')===shown)continue;
+   button.dataset.rider=surfer?.id??'';button.classList.toggle('is-locked',!surfer);button.classList.toggle('is-secret',!!surfer);
+   button.setAttribute('aria-label',surfer?surfer.name:'Locked surfer');button.style.setProperty('--tile-accent',surfer?.accent??'');
+   button.innerHTML=surfer?`<span class="select-tile-art" aria-hidden="true"></span><span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-tile-name">${surfer.last.toUpperCase()}</span>`
+    :`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
+   if(surfer){paintSurferPortrait(button.querySelector<HTMLElement>('.select-tile-art')!,surfer);const image=new Image();image.src=surfer.portrait;}
+  }
+ }
  function soundLabel(){sound.textContent=music.status.blocked&&!cue.muted?'ENABLE SOUND':cue.muted?'SOUND OFF':'SOUND ON';sound.setAttribute('aria-pressed',String(!cue.muted));}
  function motionLabel(){root.dataset.motion=motionOn?'full':'reduced';motion.textContent=motionOn?'MOTION ON':'MOTION OFF';motion.setAttribute('aria-pressed',String(motionOn));}
  function readPreferences(){
@@ -71,7 +91,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   music.setMuted(cue.muted);freeSurfConfirm.setMuted(cue.muted);motionLabel();soundLabel();
  }
  const customSelectionCue=createAssignedCues();
- function blip(){if(!visible||cue.muted)return;if(!cue.muted&&customSelectionCue.play(lockedSlot()?'ui:select-hover':'ui:surfer-'+SURFERS[index].id,'ui:select-hover'))return;if(!visible||cue.muted)return;cueUntil=performance.now()+250;cue.reset();cue.update(true,document.hidden);void cue.unlock();}
+ function blip(){if(!visible||cue.muted)return;if(!cue.muted&&customSelectionCue.play(lockedSlot()?'ui:select-hover':'ui:surfer-'+riderAt(index)!.id,'ui:select-hover'))return;if(!visible||cue.muted)return;cueUntil=performance.now()+250;cue.reset();cue.update(true,document.hidden);void cue.unlock();}
  function playFreeSurfConfirm(){
   if(mode!=='freesurf'||cue.muted||freeSurfConfirmAlreadyActive())return;
   if(sharedFreeSurfConfirm){triggerFreeSurfConfirm?.();return;}
@@ -79,7 +99,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   freeSurfConfirm.update(true,document.hidden);void freeSurfConfirm.unlock();
  }
  /** The ratings; `id`: the surfer's gold stat-point pips (stat-points.ts) beside the ratings they raise. */
- function paintRatings(stats?:readonly number[],id?:SurferId){
+ function paintRatings(stats?:readonly number[],id?:RiderId){
   let gold:readonly number[]=[];
   if(id){let storage:Storage|undefined;try{storage=localStorage;}catch{}const spent=readStatPoints(storage,id).spent;gold=SURFER_STATS.map(label=>{const key=STAT_KEYS.find(k=>STAT_LABEL[k]===label);return key?spent[key]:0;});}
   root.querySelector('.select-overall')!.innerHTML=`OVERALL  <b>${stats?stats.reduce((sum,value)=>sum+value,0):'??'}</b>  / 50`;
@@ -90,19 +110,19 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  }
  function choose(next:number,withSound:boolean){
   if(locked)return;const changed=index!==next;index=next;
-  const slot=lockedSlot(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
-  root.dataset.slot=slot?'locked':'open';confirm.disabled=slot;text('.select-status',slot?'STILL TO BE UNLOCKED':'READY TO DROP IN');
+  const slot=lockedSlot(),freeOnly=tourOnly(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
+  root.dataset.slot=slot?'locked':freeOnly?'free-surf-only':'open';confirm.disabled=slot||freeOnly;text('.select-status',slot?'STILL TO BE UNLOCKED':freeOnly?'FREE SURF ONLY':'READY TO DROP IN');
   buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.tabIndex=i===index?0:-1;});
   if(slot){
    // A place still locked: no athlete, a ? in its place, and no ratings yet.
    text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','LOCKED SURFER');text('.select-kana-name','ロックド・サーファー');text('.select-tagline','Still to be unlocked.');
    paintRatings();
   }else{
-   const s=SURFERS[index];root.dataset.surfer=s.id;root.style.setProperty('--select-accent',s.accent);
+   const s=riderAt(index)!;root.dataset.surfer=s.id;root.style.setProperty('--select-accent',s.accent);
    paintSurferPortrait(portrait,s);portrait.style.setProperty('--face-mirror',s.facesRight?'1':'-1');
-   text('.select-first',s.first.toUpperCase());text('.select-last',s.last.toUpperCase());text('.select-kana-name',NAME_KANA[index]??'');text('.select-tagline',s.subtitle);
+   text('.select-first',s.first.toUpperCase());text('.select-last',s.last.toUpperCase());text('.select-kana-name',s.kana??NAME_KANA[index]??'');text('.select-tagline',s.subtitle);
    paintRatings(s.stats,s.id);
-   const flag=root.querySelector<HTMLImageElement>('.select-flag')!;flag.src=`/flags/${s.flag}.svg`;flag.alt=s.country;text('.select-country-name',s.country.toUpperCase());
+   const flag=root.querySelector<HTMLImageElement>('.select-flag')!;flag.hidden=!s.flag;if(s.flag)flag.src=`/flags/${s.flag}.svg`;flag.alt=s.country;text('.select-country-name',s.country.toUpperCase());
    if(changed)preview?.select(s.id);
   }
   if(changed&&motionOn){root.querySelector('.select-identity')!.animate([{opacity:0,translate:'-10px 0'},{opacity:1,translate:'0 0'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});}
@@ -110,9 +130,9 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  }
  function close(commit:boolean){
   if(!visible)return;visible=false;locked=false;cancelAnimationFrame(frame);customSelectionCue.stop();cue.reset();music.stop();if(root.open)root.close();root.dataset.phase='closed';
-  const done=complete,back=cancelled;complete=undefined;cancelled=undefined;if(commit)done?.(SURFERS[index].id);else back?.();
+  const done=complete,back=cancelled;complete=undefined;cancelled=undefined;if(commit)done?.(riderAt(index)!.id);else back?.();
  }
- function lock(){if(!visible||locked||lockedSlot())return;locked=true;lockUntil=performance.now()+620;locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
+ function lock(){if(!visible||locked||lockedSlot()||tourOnly())return;locked=true;lockUntil=performance.now()+620;locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
  function back(){if(!locked)close(false);}
  function tick(now:number){
   if(!visible||disposed)return;
@@ -153,12 +173,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  return {
   /** `onLocked` runs the moment the surfer is locked in, before the lock-in salute closes the screen (the broadcast
    * transition starts its wipe there: game-front-end.ts). */
-  start(initial:SurferId,breakId:BreakId,onComplete:(id:SurferId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void){
-   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();index=SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
+  start(initial:RiderId,breakId:BreakId,onComplete:(id:RiderId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void){
+   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();
+   const secret=isSecretSurferId(initial)?unlocked.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
    root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'WORLD TOUR  ·';
    root.querySelector('.select-location')!.textContent=(venueLabel??BREAK_NAMES[breakId]).toUpperCase();root.querySelector('.select-status')!.textContent='READY TO DROP IN';confirm.disabled=false;root.querySelector('.select-confirm-label')!.textContent='LOCK IN';
-   root.dataset.phase='select';choose(index,false);root.showModal();music.start();void loadPreview();preview?.select(SURFERS[index].id);buttons[index].focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);
+   root.dataset.phase='select';choose(index,false);root.showModal();music.start();void loadPreview();if(riderAt(index))preview?.select(riderAt(index)!.id);buttons[index].focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);
   },cancel(){if(visible){cancelled=undefined;close(false);}},get active(){return visible;},
   dispose(){if(disposed)return;cancelled=undefined;close(false);disposed=true;preview?.dispose();customSelectionCue.stop();cue.dispose();if(ownsFreeSurfConfirm)freeSurfConfirm.dispose();music.dispose();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',key,true);root.remove();},
  };

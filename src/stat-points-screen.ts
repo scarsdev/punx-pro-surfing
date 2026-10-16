@@ -1,6 +1,6 @@
 import {STAT_KEYS,STAT_LABEL,STAT_UPGRADES,statEffect,type StatKey} from './rider-upgrades';
 import {HINTS,TOTAL_PICKUPS,pickupId,readStatPoints,spendPoint,unspent} from './stat-points';
-import {SURFER_STATS,surferProfile,type SurferId} from './surf-roster';
+import {SURFER_STATS,riderProfile,type RiderId} from './surf-roster';
 import './stat-points.css';
 
 /** A rating's place on the Select Surfer screen (surf-roster.ts SURFER_STATS). */
@@ -8,7 +8,7 @@ export const statRatingIndex=(key:StatKey)=>SURFER_STATS.indexOf(STAT_LABEL[key]
 
 /** The pause menu's STATS page (pause-menu.ts statsControl): the surfer's six ratings, his own pips and his gold ones,
  * what they do, a point into one per press; under them, how many he has found and the two at this break. */
-export function statsPauseControl(o:{surfer:()=>SurferId;storage:()=>Storage|undefined;onSpend:()=>void;
+export function statsPauseControl(o:{surfer:()=>RiderId;storage:()=>Storage|undefined;onSpend:()=>void;
  /** Where he is: its name, and whether it barrels (its first pickup's hint). */venue:()=>{id:string;name:string;barrels:boolean}}){
  return {
   label(){const left=unspent(readStatPoints(o.storage(),o.surfer()));return left?`STATS · ${left} TO SPEND`:'STATS';},
@@ -21,7 +21,7 @@ export function statsPauseControl(o:{surfer:()=>SurferId;storage:()=>Storage|und
     nav.append(b);return b;
    });
    function refresh(){
-    const surfer=surferProfile(o.surfer()),points=readStatPoints(o.storage(),surfer.id),left=unspent(points),venue=o.venue();
+    const surfer=riderProfile(o.surfer()),points=readStatPoints(o.storage(),surfer.id),left=unspent(points),venue=o.venue();
     kicker.textContent=`STAT POINTS · ${surfer.name.toUpperCase()}.`;
     for(const b of rows){
      const key=b.dataset.stat as StatKey,own=surfer.stats[statRatingIndex(key)],gold=points.spent[key],maxed=gold>=STAT_UPGRADES.cap;

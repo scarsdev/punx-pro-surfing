@@ -12,7 +12,8 @@ import {QUIVER,recommendedBoard,type BoardId} from './surf-quiver';
 import {LADDER_TIERS,TIERS,currentTier,eddieDay,localsBest,readLadder,tapeFor,tierProgress,winTierGate,writeLadder,type Ladder,type LadderTier,type LadderVenue} from './career-ladder';
 import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
-import {GROM_FIELD,readSelectedSurfer,saveSelectedSurfer,surferProfile,isSurferId,type SurferId} from './surf-roster';
+import {GROM_FIELD,readSelectedSurfer,saveSelectedRider,surferProfile,isSurferId,type SurferId} from './surf-roster';
+import {readSelectedRider} from './secret-surfers';
 import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,isCareerCircuit,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
@@ -146,7 +147,10 @@ function syncHomeBackdrop(){
  menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
 }
 function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
-function choose(done:()=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void}={}){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(player,selected==='wave-pool'?'cloudbreak':selected,id=>{player=id;saveSelectedSurfer(id);done();},()=>{hooks.onCancel?.();screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour',hooks.onLocked);}
+/** Free Surf can be ridden by an unlocked secret surfer (secret-surfers.ts), picked here and kept apart from the tour's surfer. */
+function localStorageOrUndefined(){try{return localStorage;}catch{return undefined;}}
+function riderOrPlayer(){const rider=readSelectedRider(localStorageOrUndefined());return isSurferId(rider)?player:rider;}
+function choose(done:()=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void}={}){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(screen==='freesurf'?riderOrPlayer():player,selected==='wave-pool'?'cloudbreak':selected,id=>{if(isSurferId(id))player=id;saveSelectedRider(id,localStorageOrUndefined());done();},()=>{hooks.onCancel?.();screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour',hooks.onLocked);}
 /** The broadcast into the surf (broadcast.ts, stage-preload.ts): the stage is prerendered while the surfer is chosen;
  * locked in, the stinger wipes to the sponsor slate, which stays at least SLATE.min s and until the prerendered stage
  * says it is ready (SLATE.max at most), then wipes again and the game shows under the bars. */

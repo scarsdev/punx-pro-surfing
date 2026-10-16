@@ -57,7 +57,8 @@ import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEve
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {createPlayerSelect} from './player-select';
-import {GROM_SCALE,readSelectedSurfer,saveSelectedSurfer,isSurferId,surferProfile,SELECTED_SURFER_KEY,type SurferId} from './surf-roster';
+import {GROM_SCALE,readSelectedSurfer,saveSelectedSurfer,saveSelectedRider,isSurferId,surferProfile,riderProfile,SELECTED_SURFER_KEY,SECRET_RIDER_KEY,type RiderId} from './surf-roster';
+import {readSelectedRider,unlockCheat,type CheatCode} from './secret-surfers';
 import {stage,holdStage,markStageReady,onStageRelease,PRELOAD_PARAM} from './stage-preload';
 import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
@@ -558,9 +559,11 @@ function breakHand(id:BreakId):1|-1{
  return BREAK_CONFIG[id].hand;
 }
 if(settings.profile)handedness=breakHand(settings.profile.id);
-let stance:SurferStance=surferProfile(careerSurfer).stance;
+/** Free Surf's rider: a secret surfer if one was picked and unlocked (secret-surfers.ts), else the tour's surfer. */
+function freeSurfRider():RiderId{let storage:Storage|undefined;try{storage=localStorage;}catch{}const rider=readSelectedRider(storage);return isSurferId(rider)?careerSurfer:rider;}
 /** Who is riding: the career surfer, or whoever was last picked at player select (the look, stance and floater skill follow him). */
-let riderId:SurferId=careerSurfer;
+let riderId:RiderId=isFreeSurf?freeSurfRider():careerSurfer;
+let stance:SurferStance=riderProfile(riderId).stance;
 let stanceOverride=false;
 let weatherSelection=readWeather(routeQuery,localStorage);
 let weatherConditions=resolveWeather(weatherSelection);
@@ -2350,6 +2353,8 @@ function chooseCompetitionSurfer(withEntry=false){
  if(playerSelect.active)return;
  clearRideKeys();frameClock.reset();
  playerSelect.start(readSelectedSurfer(),id,selected=>{
+  // (A heat's entrant is one of the tour's eight: player select won't lock a secret surfer in for one.)
+  if(!isSurferId(selected))return;
   saveSelectedSurfer(selected);riderId=selected;surferLab.setSurfer(selected);if(!stanceOverride){stance=surferProfile(selected).stance;syncStanceControl();}competitionActive=false;
   heat=newSurfHeat(id,1,crypto.getRandomValues(new Uint32Array(1))[0],selected);
   startCompetitionRide(withEntry,true);
@@ -2377,7 +2382,7 @@ function changeSurfer(){
  const id=settings.profile?.id;if(!id||playerSelect.active){pauseMenu?.open();return;}
  clearRideKeys();frameClock.reset();
  playerSelect.start(riderId,id,selected=>{
-  saveSelectedSurfer(selected);riderId=selected;surferLab.setSurfer(selected);if(!stanceOverride){stance=surferProfile(selected).stance;syncStanceControl();}
+  saveSelectedRider(selected,statStorage());riderId=selected;surferLab.setSurfer(selected);if(!stanceOverride){stance=riderProfile(selected).stance;syncStanceControl();}
   if(paused)togglePause();clearRideKeys();
   if(isFreeSurf)startFreeSurfRide();else startRide(false,0,!!surfMotion?.takeoff);
  },()=>{clearRideKeys();frameClock.reset();if(paused)pauseMenu?.open();},undefined,isFreeSurf?'freesurf':'tour');
@@ -2418,7 +2423,7 @@ function beginWaveCloseout(wipedOut=false){
  surfScoring.endSection(wipedOut);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
  const result=competitionActive?submitCompetitionWave():finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged);
  if(!competitionActive)recordFinishedWave(result);
- previousWaveHud.show(competitionActive?heat.entrants[0].name:surferProfile(readSelectedSurfer()).name,result.judging.score);
+ previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
  if(wipedOut){clearRideKeys();praiseAudio.reset();waveCloseout.start('wipeout');return;}
  closeoutStart.copy(surferLab.position);closeoutPosition.copy(closeoutStart);
  closeoutCamera.copy(camera.position);closeoutTarget.copy(orbit.target);
@@ -2572,6 +2577,11 @@ const venueBarrelsCache=new Map<string,boolean>();
 /** Whether the break barrels (its first pickup is in a barrel, else a big air). */
 function venueBarrels(id:string){let b=venueBarrelsCache.get(id);if(b===undefined){b=isBreakId(id)&&breakOpportunities(createBreakProfile(id)).some(o=>o.kind==='barrel');venueBarrelsCache.set(id,b);}return b;}
 /** The surfer being ridden rides with his own spent pips (rider-upgrades.ts). */
+/** A cheat code keyed in on the pause menu (secret-surfers.ts): its unlock, kept for good, and the line the menu shows. */
+function onCheat(cheat:CheatCode){
+ const fresh=unlockCheat(cheat,statStorage());actionAudio.runCue('sfx:cheat');
+ return `${fresh?'CHEAT UNLOCKED':'ALREADY UNLOCKED'} · ${cheat.name}${cheat.surfer?' · FREE SURF › CHANGE SURFER':''}`;
+}
 function applyRiderUpgrades(){setRiderUpgrades(readStatPoints(statStorage(),riderId).spent);}
 function stepStatPickups(m:SurfMotion,s:WaveSettings){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
@@ -2692,7 +2702,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(dynamic&&checkpoint>0)checkpoint=checkpoint===2.4?1.25:checkpoint===5.4?3.0:2;
  bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;
  const entryClock=time;
- rideFloaterSkill=floaterSkill(surferProfile(riderId).stats,getBoardHandling(settings.equipment,settings.height));surferLab.setSurfer(riderId);
+ rideFloaterSkill=floaterSkill(riderProfile(riderId).stats,getBoardHandling(settings.equipment,settings.height));surferLab.setSurfer(riderId);
  surfStartTime=entryClock;surfSettings=JSON.stringify(settings);carvingTest=test;surfMotion=dynamic?(surferLab.visual==='authored'?startV4Ride(entryClock,settings):startDynamicRide(entryClock,settings)):test?startCarvingTest(entryClock,settings):startSurf(entryClock,settings);surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;
  if(withEntry&&isDynamic(surfMotion)){
   time=surfStartTime=startPaddleEntry(surfMotion,entryClock,settings,entrySelection);
@@ -3669,7 +3679,7 @@ const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{o
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
 pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
- statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}));
+ statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -4090,9 +4100,9 @@ if((document as Document&{prerendering?:boolean}).prerendering){
  const gamepads=navigator.getGamepads?.bind(navigator);navigator.getGamepads=()=>[];
  // Locked in on another surfer than the stage was prerendered with: swap the rider in place (also if the saved
  // choice reaches this page a moment after it is shown).
- const swapToChosen=()=>{const chosen=readSelectedSurfer();
-  if(chosen!==riderId){riderId=chosen;surferLab.setSurfer(chosen);if(!stanceOverride){stance=surferProfile(chosen).stance;syncStanceControl();}if(isFreeSurf)startFreeSurfRide();}};
- const onSaved=(e:StorageEvent)=>{if(e.key===SELECTED_SURFER_KEY)swapToChosen();};
+ const swapToChosen=()=>{const chosen=isFreeSurf?freeSurfRider():readSelectedSurfer();
+  if(chosen!==riderId){riderId=chosen;surferLab.setSurfer(chosen);if(!stanceOverride){stance=riderProfile(chosen).stance;syncStanceControl();}if(isFreeSurf)startFreeSurfRide();}};
+ const onSaved=(e:StorageEvent)=>{if(e.key===SELECTED_SURFER_KEY||e.key===SECRET_RIDER_KEY)swapToChosen();};
  document.addEventListener('prerenderingchange',()=>{if(gamepads)navigator.getGamepads=gamepads;
   // (A tour heat's surfer is the career's own, fixed by its URL.)
   if(isFreeSurf){swapToChosen();addEventListener('storage',onSaved);setTimeout(()=>removeEventListener('storage',onSaved),3000);}},{once:true});

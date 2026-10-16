@@ -99,7 +99,7 @@ import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stanc
 import {applySurferLighting} from './surfer-lighting';
 import {printBoardshortPanel} from './select-boardshorts';
 import {PLAIN_PANEL,createLookHair,loadLookHair,surferLook,tintLookHair,type SurferLook} from './surfer-looks';
-import type {SurferId} from './surf-roster';
+import {riderProfile,type RiderId} from './surf-roster';
 
 export type SurferVisual='imported'|'procedural'|'authored';
 
@@ -147,6 +147,7 @@ export function capBoardTilt(up:T.Vector3,forward:T.Vector3,max:number){
 }
 
 export function createSurferLab(nativeModelUrl?:string){
+ const baseNativeUrl=nativeModelUrl;let nativeTicket=0;
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
  const wake=createSurfWake();root.add(wake.mesh);
@@ -423,12 +424,20 @@ export function createSurferLab(nativeModelUrl?:string){
  function loadNativeBody(){
   if(!nativeModelUrl||!human||nativeLoad!=='idle'||disposed)return;
   nativeLoad='loading';
-  loadSurferAsset(()=>new GLTFLoader().loadAsync(nativeModelUrl),()=>disposed).then(gltf=>{
-   if(disposed){disposeNativeSurfer(gltf.scene);return;}
+  const ticket=++nativeTicket,url=nativeModelUrl,stale=()=>disposed||ticket!==nativeTicket;
+  loadSurferAsset(()=>new GLTFLoader().loadAsync(url),stale).then(gltf=>{
+   if(stale()){disposeNativeSurfer(gltf.scene);return;}
    const sign=surferStanceSign(stance,handedness);human!.root.scale.z=1;
    try{nativeBody=attachNativeSurfer(human!,gltf.scene);nativeBody.update();applySurferLighting(gltf.scene,enhancedLighting);nativeLoad='ready';human!.root.scale.z=sign;}
    catch(error){human!.root.scale.z=sign;gltf.scene.removeFromParent();disposeNativeSurfer(gltf.scene);human!.model.visible=true;nativeBody=undefined;nativeLoad='failed';console.warn('Native surfer setup failed',error);}
-  }).catch(error=>{if(!disposed){nativeLoad='failed';console.warn('Native surfer load failed',error);}});
+  }).catch(error=>{if(!stale()){nativeLoad='failed';console.warn('Native surfer load failed',error);}});
+ }
+ /** A rider's own rigged body (secret surfers: surf-roster.ts), swapped in for the game's body; none: the game's. */
+ function setNativeModel(url:string|undefined){
+  if(url===nativeModelUrl)return;
+  nativeModelUrl=url;nativeTicket++;
+  if(nativeBody){const sign=surferStanceSign(stance,handedness);if(human)human.root.scale.z=1;nativeBody.dispose();if(human){human.model.visible=true;human.root.scale.z=sign;}}
+  nativeBody=undefined;nativeHead=undefined;povMaterialsFor=-1;nativeLoad='idle';loadNativeBody();
  }
  function loadHuman(){
   if(loadState!=='idle'||disposed)return;loadState='loading';
@@ -471,7 +480,7 @@ export function createSurferLab(nativeModelUrl?:string){
   setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);boardGroup.userData.deckPad=boardVisual.root.userData.deckPad;},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
-  setSurfer(id:SurferId){look=surferLook(id);applyLook();},
+  setSurfer(id:RiderId){look=surferLook(id);applyLook();setNativeModel(riderProfile(id).nativeModel??baseNativeUrl);},
   get secondaryMotion(){return secondaryEnabled;},set secondaryMotion(value:boolean){secondaryEnabled=value;secondaryPose?.clear();},
   get outfit(){return outfit;},set outfit(value:SurferOutfit){outfit=value;if(human?.clothing)human.clothing.outfit=value;},
   focusSubjects:[boardGroup,rider.root],

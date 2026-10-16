@@ -1,6 +1,6 @@
 import {BREAK_IDS} from './break-profile';
 import {STAT_KEYS,STAT_UPGRADES,type StatKey} from './rider-upgrades';
-import {isSurferId,type SurferId} from './surf-roster';
+import {isRiderId,type RiderId} from './surf-roster';
 
 /**
  * Stat points' pickups (user's v1 scope, Oct 16 2026: "hidden pickups that upgrade your surfer"). Two at every venue,
@@ -53,7 +53,7 @@ export interface SurferStatPoints {found:string[];spent:Record<StatKey,number>}
 export const STAT_POINTS_KEY='breakwater-stat-points';
 const empty=():SurferStatPoints=>({found:[],spent:Object.fromEntries(STAT_KEYS.map(k=>[k,0])) as Record<StatKey,number>});
 const ids=new Set(STAT_VENUES.flatMap(v=>[pickupId(v,1),pickupId(v,2)]));
-export function readStatPoints(storage:Pick<Storage,'getItem'>|undefined,surfer:SurferId):SurferStatPoints{
+export function readStatPoints(storage:Pick<Storage,'getItem'>|undefined,surfer:RiderId):SurferStatPoints{
  try{
   const all=JSON.parse(storage?.getItem(STAT_POINTS_KEY)??'{}') as Record<string,Partial<SurferStatPoints>>;
   const raw=all&&typeof all==='object'&&Object.hasOwn(all,surfer)?all[surfer]:undefined;if(!raw||typeof raw!=='object')return empty();
@@ -65,11 +65,11 @@ export function readStatPoints(storage:Pick<Storage,'getItem'>|undefined,surfer:
   return out;
  }catch{return empty();}
 }
-function write(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:SurferId,points:SurferStatPoints){
+function write(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:RiderId,points:SurferStatPoints){
  try{
   const all=JSON.parse(storage?.getItem(STAT_POINTS_KEY)??'{}') as Record<string,unknown>;
   const next:Record<string,unknown>={};
-  for(const [id,value] of Object.entries(all&&typeof all==='object'&&!Array.isArray(all)?all:{}))if(isSurferId(id))next[id]=value;
+  for(const [id,value] of Object.entries(all&&typeof all==='object'&&!Array.isArray(all)?all:{}))if(isRiderId(id))next[id]=value;
   next[surfer]=points;storage?.setItem(STAT_POINTS_KEY,JSON.stringify(next));
  }catch{}
 }
@@ -77,13 +77,13 @@ export const spentPips=(p:SurferStatPoints)=>STAT_KEYS.reduce((n,k)=>n+p.spent[k
 export const unspent=(p:SurferStatPoints)=>Math.max(0,p.found.length-spentPips(p));
 export const TOTAL_PICKUPS=STAT_VENUES.length*STAT_POINTS.perVenue;
 /** A pickup found by this surfer: false if he already had it. */
-export function findPickup(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:SurferId,id:string){
+export function findPickup(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:RiderId,id:string){
  if(!ids.has(id))return false;
  const p=readStatPoints(storage,surfer);if(p.found.includes(id))return false;
  p.found.push(id);write(storage,surfer,p);return true;
 }
 /** One point into a rating: false with none to spend or the rating maxed. */
-export function spendPoint(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:SurferId,key:StatKey){
+export function spendPoint(storage:Pick<Storage,'getItem'|'setItem'>|undefined,surfer:RiderId,key:StatKey){
  const p=readStatPoints(storage,surfer);
  if(!unspent(p)||p.spent[key]>=STAT_UPGRADES.cap)return false;
  p.spent[key]++;write(storage,surfer,p);return true;

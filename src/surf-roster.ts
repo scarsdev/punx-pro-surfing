@@ -45,3 +45,34 @@ export function heatRivals(player:SurferId,count:number){return SURFERS.filter(s
 export const SELECTED_SURFER_KEY='breakwater-selected-surfer';
 export function readSelectedSurfer():SurferId{try{const value=localStorage.getItem(SELECTED_SURFER_KEY);return isSurferId(value)?value:SURFER_IDS[0];}catch{return SURFER_IDS[0];}}
 export function saveSelectedSurfer(id:SurferId){try{localStorage.setItem(SELECTED_SURFER_KEY,id);}catch{}}
+
+/**
+ * Secret surfers (the user's v1 scope: "Secret surfers: unlockable"). Not on the tour: World Tour's field and every
+ * heat stay the eight above (SURFER_IDS). Unlocked by a cheat code (secret-surfers.ts), then picked on the Select
+ * Surfer screen's first "?" place and ridden in Free Surf (and its 2-minute runs). Ridden on her own rigged model once
+ * it is listed (`nativeModel`, surf-native-retarget.ts); until then on the game's own body.
+ */
+export const SECRET_SURFER_IDS=['fantasy-queen'] as const;
+export type SecretSurferId=typeof SECRET_SURFER_IDS[number];
+/** Anyone who can ride: the tour's eight or a secret surfer. */
+export type RiderId=SurferId|SecretSurferId;
+export interface RiderProfile extends Omit<SurferProfile,'id'> {id:RiderId;secret?:true;
+ /** The katakana under her name. */kana?:string;
+ /** Her own model in the select screen's preview (static), and rigged for riding (Tripo's humanoid rig). */model?:string;nativeModel?:string}
+export const SECRET_SURFERS:readonly RiderProfile[]=[{
+ id:'fantasy-queen',secret:true,first:'Fantasy',last:'Queen',name:'Fantasy Queen',country:'Secret surfer',flag:'',accent:'#c9a7ff',
+ subtitle:'Rules every wave she rides.',kana:'ファンタジー・クイーン',stats:[5,4,4,5,4,5,5,4,5,5],stance:'natural',
+ portrait:'/assets/versus/fantasy-queen.png',size:'cover',position:'50% 18%',aspect:1,facesRight:true,
+ model:'/assets/surfers/fantasy-queen.glb',
+}];
+export const isSecretSurferId=(value:unknown):value is SecretSurferId=>typeof value==='string'&&(SECRET_SURFER_IDS as readonly string[]).includes(value);
+export const isRiderId=(value:unknown):value is RiderId=>isSurferId(value)||isSecretSurferId(value);
+/** A rider's profile: a secret surfer's, or the tour surfer's (the first for anything else). */
+export function riderProfile(id:unknown):RiderProfile{return SECRET_SURFERS.find(s=>s.id===id)??surferProfile(id);}
+/** A secret surfer picked to ride (Free Surf only; the tour's own pick, SELECTED_SURFER_KEY, stays one of the eight). */
+export const SECRET_RIDER_KEY='breakwater-secret-rider';
+export function readSecretRider(storage?:Pick<Storage,'getItem'>):SecretSurferId|undefined{try{const v=storage?.getItem(SECRET_RIDER_KEY);return isSecretSurferId(v)?v:undefined;}catch{return undefined;}}
+/** Picked on the Select Surfer screen: a secret surfer is kept apart from the tour's pick; one of the eight clears it. */
+export function saveSelectedRider(id:RiderId,storage?:Pick<Storage,'setItem'|'removeItem'>){
+ try{if(isSecretSurferId(id))storage?.setItem(SECRET_RIDER_KEY,id);else{storage?.removeItem(SECRET_RIDER_KEY);saveSelectedSurfer(id);}}catch{}
+}

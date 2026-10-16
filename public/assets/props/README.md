@@ -33,4 +33,5 @@ Bounding boxes are normalised to about 1 unit; scale them to their real size whe
 | `pool-float.glb` | kid on a donut float | 8k | the wave pool |
 | `luxury-yacht-2.glb` | dark superyacht | 26k | in the channel (placed) |
 | `sailboat-2.glb` | sports boat, sails and spinnaker up | 20k | in the channel (placed) |
-| `fantasy-queen.glb` | a fantasy queen character | 20k | a secret surfer or cheat? |
+
+(The fantasy queen moved to `../surfers/`: she's the secret surfer.)

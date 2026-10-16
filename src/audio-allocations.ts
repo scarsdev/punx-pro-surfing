@@ -9,7 +9,7 @@ import {projectAudio,connectProjectEditor,projectRequest,uploadProjectMedia} fro
 import {BUILTIN_CLIPS} from './audio-library';
 import {createTrackOrder} from './audio-order';
 import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
-import {SURFER_IDS} from './surf-roster';
+import {SECRET_SURFER_IDS,SURFER_IDS} from './surf-roster';
 import {BOARD_IDS,QUIVER,isBoardId,type BoardId} from './surf-quiver';
 export const AUDIO_STORAGE_KEY='breakwater-audio-allocations-v1';
 export type AudioAssignment={clip:string|null;volume:number;clips?:string[];shuffle?:boolean;offsetSeconds?:number};
@@ -52,7 +52,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'nature:surf',name:'Nature mode · breaking-wave roar',category:'Nature mode',note:'Loops under Nature mode: the curl roaring behind you, hollow inside the barrel. Built-in synthesised roar until you assign a recording of surf breaking.'},
  {id:'nature:crash',name:'Nature mode · wave crash',category:'Nature mode',note:'One-shot in Nature mode: sets breaking down the reef, sections throwing behind you, the lip landing in a wipeout. Built-in synthesised crash until you assign a recording.'},
  {id:'score:smash',name:'Trick Score Smash',category:'Scored moves',note:'When a new banked trick replaces another banked trick title and points that are still on screen.'},
- ...SURFER_IDS.map(id=>({id:'ui:surfer-'+id,name:'Select '+label(id),category:'Menus & buttons',note:'Selection change by keyboard, controller or mouse. Falls back to the shared surfer selection sound.'})),
+ ...[...SURFER_IDS,...SECRET_SURFER_IDS].map(id=>({id:'ui:surfer-'+id,name:'Select '+label(id),category:'Menus & buttons',note:'Selection change by keyboard, controller or mouse. Falls back to the shared surfer selection sound.'})),
  ...BOARD_IDS.map(id=>({id:boardSelectEvent(id),name:`Board selection · ${QUIVER[id].name}`,category:'Menus & buttons',note:`When you pick the ${QUIVER[id].name.toLowerCase()}: as the Free Surf board select (after the wave height) lands on it, including when it opens on it; its button in the Session desk quiver (Quiver & conditions; falls back to Other button clicks); or the career board list in Career & Kit. Silent until assigned.`})),
  ...[180,360,540,720,900,1080,1260,1440].map(n=>({id:'spin:'+n,name:n+'° air landed',category:'Scored moves',variations:TRICK_VARIATIONS,note:'When an ordinary air with this horizontal rotation is banked. Super Air uses its in-flight rotation announcer instead.'+VARIED})),
  ...SUPER_AIR_ROTATION_MILESTONES.map(n=>({id:rotationVoiceEvent(n),name:`Super Air · ${n}° announcer`,category:'Super Air rotations',note:`Says ${n} once as the surfer reaches this rotation in flight. Includes linked flips/spins; separate from launch and landing effects. Use a short number clip; the next milestone takes priority immediately. Silent until assigned.`})),
@@ -85,6 +85,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:obstacle-hit',name:'Ran into a hurdle',category:'Ride & effects',note:'You ran into the jet ski, the kayakers or the dinghy: you bail (a wipeout). Silent until you assign an SFX.'},
  {id:'sfx:hurdle',name:'Hurdle cleared',category:'Ride & effects',note:'An air over the jet ski, the kayakers or the dinghy: points and flow. Silent until you assign an SFX.'},
  {id:'sfx:drop-in',name:'Drop-in (interference)',category:'Ride & effects',note:'A heat: you went without priority. Your second counting wave is halved (a second time, only your best counts). Silent until you assign an SFX.'},
+ {id:'sfx:cheat',name:'Cheat code entered',category:'Menus & buttons',note:'A cheat code keyed in on the pause menu (d-pad and L1/R1; keyboard arrows, L, R), e.g. the secret surfer\'s unlock. Silent until you assign an SFX.'},
  {id:'sfx:stat-point',name:'Stat point found',category:'Ride & effects',note:'A hidden stat-point pickup taken on the wave (two at every break, for each surfer); spend them in the pause menu\'s STATS. Silent until you assign an SFX.'},
  {id:'sfx:flow-demerit',name:'Flow demerit',category:'Ride & effects',note:'When the flow meter takes a demerit (a speed stall, a wasted pump, the same move back to back, a sloppy landing, a Lame, a wipeout): its name drops off the gauge in red. Silent until you assign an SFX.'},
  {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a fill reaches the flow meter: a perfect or clean move, a new kind of move, linked sections, a late drop, a clean tube exit. Plays once per fill; later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},

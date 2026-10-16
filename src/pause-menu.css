@@ -105,3 +105,6 @@
 .pause-locations nav>[aria-current] i{font-size:10px;letter-spacing:1.5px}
 .pause-locations nav>[aria-current]:not([data-pause-selected=true]) b{color:var(--acid)}
 @media(max-width:700px){.pause-locations nav{grid-template-columns:1fr}}
+
+/* A cheat code entered (secret-surfers.ts): a banner along the bottom, wherever the menu is scrolled. */
+.pause-cheat{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:5;margin:0;max-width:calc(100% - 32px);box-sizing:border-box;padding:14px 22px;background:var(--acid);color:#17241f;font:700 12px Arial,Helvetica,sans-serif;letter-spacing:2px;text-align:center;box-shadow:0 12px 40px #000a}
