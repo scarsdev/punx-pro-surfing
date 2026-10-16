@@ -24,48 +24,52 @@ export function averageJudgeCards(cards:JudgeCards):JudgedWave{
 }
 
 /** What each kind of move can be worth on its own (WSL scale: 0–2 poor, 2–4 fair, 4–6 average, 6–8 good, 8–10 excellent).
- * Execution sets where a move lands between its floor and its ceiling; only the hardest moves, done perfectly, reach 8+.
+ * Execution sets where a move lands between its floor and its ceiling. No single move reaches 9 (the hardest, done
+ * perfectly on a big wave, top out near 8.5–9): 8+ waves need support, 9+ several elite moves (user, Oct 2026: "knock
+ * them back a point or two").
  * Special airs and barrels are graded by their own rules (specialAirBand, barrelGrade). */
 export const MANEUVER_BANDS={
- 'bottom-turn':{family:'rail',floor:.2,ceiling:1.2,label:'Bottom turn'},
- 'face-carve':{family:'rail',floor:.2,ceiling:1.3,label:'Carve'},
- 'top-carve':{family:'rail',floor:.4,ceiling:1.9,label:'Top turn'},
- 'grab-rail':{family:'rail',floor:.6,ceiling:2.4,label:'Grab-rail turn'},
- 'speed-carve':{family:'rail',floor:1,ceiling:3,label:'Speed carve'},
- 'power-carve':{family:'rail',floor:1.4,ceiling:3.8,label:'Power carve'},
- cutback:{family:'rail',floor:2.2,ceiling:5.4,label:'Cutback'},
- roundhouse:{family:'rail',floor:2.6,ceiling:5.8,label:'Roundhouse'},
- floater:{family:'lip',floor:1.2,ceiling:4,label:'Floater'},
- snap:{family:'lip',floor:2.6,ceiling:6,label:'Snap'},
- 're-entry':{family:'lip',floor:3,ceiling:6.4,label:'Re-entry'},
- 'tail-flair':{family:'lip',floor:2.8,ceiling:6.4,label:'Tail slide'},
- 'tail-release':{family:'lip',floor:3.6,ceiling:7,label:'Fins-out release'},
- 'tail-blast':{family:'lip',floor:3.8,ceiling:7.2,label:'Tail blast'},
- 'carving-360':{family:'lip',floor:4.6,ceiling:7.8,label:'Carving 360'},
- 'straight-air':{family:'air',floor:1.6,ceiling:4.6,label:'Straight air'},
- 'grab-air':{family:'air',floor:2.2,ceiling:5.4,label:'Grab air'},
- 'air-180':{family:'air',floor:3.4,ceiling:6.8,label:'180 air'},
- 'air-reverse':{family:'air',floor:4.2,ceiling:7.8,label:'Air reverse'},
- 'air-360':{family:'air',floor:4.6,ceiling:8.2,label:'360 air'},
- 'air-540':{family:'air',floor:5.6,ceiling:9,label:'540+ air'},
- 'special-air':{family:'air',floor:3.8,ceiling:7.4,label:'Special air'},
- barrel:{family:'barrel',floor:0,ceiling:9.8,label:'Barrel'},
+ 'bottom-turn':{family:'rail',floor:.1,ceiling:.6,label:'Bottom turn'},
+ 'face-carve':{family:'rail',floor:.1,ceiling:.7,label:'Carve'},
+ 'top-carve':{family:'rail',floor:.2,ceiling:1.1,label:'Top turn'},
+ 'grab-rail':{family:'rail',floor:.3,ceiling:1.5,label:'Grab-rail turn'},
+ 'speed-carve':{family:'rail',floor:.6,ceiling:2.1,label:'Speed carve'},
+ 'power-carve':{family:'rail',floor:.9,ceiling:2.8,label:'Power carve'},
+ cutback:{family:'rail',floor:1.5,ceiling:4.2,label:'Cutback'},
+ roundhouse:{family:'rail',floor:1.8,ceiling:4.6,label:'Roundhouse'},
+ floater:{family:'lip',floor:.8,ceiling:3,label:'Floater'},
+ snap:{family:'lip',floor:1.8,ceiling:4.7,label:'Snap'},
+ 're-entry':{family:'lip',floor:2.1,ceiling:5.1,label:'Re-entry'},
+ 'tail-flair':{family:'lip',floor:1.9,ceiling:5,label:'Tail slide'},
+ 'tail-release':{family:'lip',floor:2.6,ceiling:5.6,label:'Fins-out release'},
+ 'tail-blast':{family:'lip',floor:2.8,ceiling:5.8,label:'Tail blast'},
+ 'carving-360':{family:'lip',floor:3.5,ceiling:6.4,label:'Carving 360'},
+ 'straight-air':{family:'air',floor:1,ceiling:3.4,label:'Straight air'},
+ 'grab-air':{family:'air',floor:1.5,ceiling:4.2,label:'Grab air'},
+ 'air-180':{family:'air',floor:2.4,ceiling:5.4,label:'180 air'},
+ 'air-reverse':{family:'air',floor:3.1,ceiling:6.4,label:'Air reverse'},
+ 'air-360':{family:'air',floor:3.4,ceiling:6.8,label:'360 air'},
+ 'air-540':{family:'air',floor:4.3,ceiling:7.6,label:'540+ air'},
+ 'special-air':{family:'air',floor:2.8,ceiling:6.2,label:'Special air'},
+ barrel:{family:'barrel',floor:0,ceiling:8.6,label:'Barrel'},
 } as const satisfies Record<string,{family:ManeuverFamily;floor:number;ceiling:number;label:string}>;
 export type ManeuverClass=keyof typeof MANEUVER_BANDS;
 /** Where a move lands in its band: a perfect move nears the ceiling, a sloppy one stays near the floor. */
 export const EXECUTION_RANGE:Record<Execution,readonly [base:number,span:number]>={perfect:[.78,.22],clean:[.5,.28],sloppy:[.18,.3]};
 /** Counted majors' execution: all perfect lets a wave reach 10; anything less caps it (judgeSurfWave). */
 export const EXECUTION_VALUE:Record<Execution,number>={perfect:1,clean:.55,sloppy:.15};
-/** The best move counts in full; each further counted move fills part of what is left to 10 (judgeSurfWave). */
+/** The best move counts in full; each further counted move fills part of what is left to 10 (judgeSurfWave), by how
+ * close it comes to the best any one move can be (TOP_GRADE): a wave of several top moves, all perfect, can reach 10. */
 export const SUPPORT_WEIGHTS=[.4,.22,.11,.05,.03] as const;
-/** A move of grade 3+ is a major: the ones whose execution, linking and errors the judges weigh. */
-export const MAJOR_GRADE=3;
+export const TOP_GRADE=MANEUVER_BANDS.barrel.ceiling;
+/** A move of grade 2.4+ is a major: the ones whose execution, linking and errors the judges weigh. */
+export const MAJOR_GRADE=2.4;
 export const JUDGING={
  /** Support from another move of the same kind / the same family: repeats show no range. */sameManeuver:.2,sameFamily:.55,
  /** Support from a major done straight after another (within linkGap seconds): combination. */link:1.2,linkGap:2.5,
- /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:7.9,capRange:2.1,capPerError:.6,
+ /** The most a wave can score: capFloor + capRange × (execution of counted majors)², less capPerError a mistake. */capFloor:6.9,capRange:3.1,capPerError:.6,
  /** Each mistake also comes straight off the wave. */errorDeduction:.25,
- /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.04,
+ /** Speed, power and flow scale the wave between these. */flowLow:.92,flowHigh:1.05,
 } as const;
 
 const TIMING:Record<string,Execution|undefined>={perfect:'perfect',good:'clean',clean:'clean',sloppy:'sloppy',spun:'sloppy'};
@@ -106,25 +110,26 @@ function specialAirBand(m:TrickScore){
  let ceiling=0;
  for(const s of specials){
   const points=AIR_TRICKS[s.id].points;
-  const own=isExtensionAir(s.id)?6+1.2*unit((points-900)/250):7.4+1.6*unit((points-750)/550)+.35*(s.turns-1);
+  const own=isExtensionAir(s.id)?4.8+1*unit((points-900)/250):6.2+1.5*unit((points-750)/550)+.3*(s.turns-1);
   ceiling=Math.max(ceiling,own);
  }
  ceiling+=.25*Math.max(0,specials.length-1)+.15*grabs+.2*Math.floor(Math.max(0,m.rotation)/180);
- ceiling=Math.min(9.8,ceiling||MANEUVER_BANDS['special-air'].ceiling);
- return {floor:ceiling-3.6,ceiling};
+ ceiling=Math.min(8.6,ceiling||MANEUVER_BANDS['special-air'].ceiling);
+ return {floor:ceiling-3.4,ceiling};
 }
 function airBand(m:TrickScore,cls:ManeuverClass){
  if(cls==='special-air')return specialAirBand(m);
  const band=MANEUVER_BANDS[cls];
  // 720s and beyond: each extra half turn past 540 lifts the ceiling.
  const extra=cls==='air-540'?.4*Math.max(0,Math.floor(m.rotation/180)-3):0;
- return {floor:band.floor+extra,ceiling:Math.min(9.6,band.ceiling+extra)};
+ return {floor:band.floor+extra,ceiling:Math.min(8.4,band.ceiling+extra)};
 }
 /** A barrel's worth grows with time in the tube, more the deeper it was ridden; a clean exit, time spent near the limit
- * and a backdoor entry add to it. Clean 3 s mid-depth ≈ 3.7, perfect 5 s deep ≈ 7, perfect 8 s very deep ≈ 9. */
+ * and a backdoor entry add to it; getting covered at all counts for a second. Clean 3 s mid-depth ≈ 3.5 (about a clean
+ * cutback), perfect 5 s deep ≈ 5.9, perfect 8 s very deep ≈ 7.7. */
 function barrelGrade(m:TrickScore,ex:Execution){
- const depth=unit(m.depth??0),effective=Math.max(0,m.duration)*(.58+.78*depth);
- const base=10*(1-Math.exp(-effective/5.5));
+ const depth=unit(m.depth??0),effective=1+Math.max(0,m.duration)*(.58+.78*depth);
+ const base=MANEUVER_BANDS.barrel.ceiling*(1-Math.exp(-effective/6.5));
  return Math.min(MANEUVER_BANDS.barrel.ceiling,base*(ex==='perfect'?1:ex==='clean'?.9:.78)+Math.min(.6,(m.riskSeconds??0)*.12)+(m.backdoor?.5:0));
 }
 /** One move's grade on the 0–10 scale: its kind's band, execution, commitment and the wave's size. */
@@ -169,7 +174,7 @@ export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
   pool.forEach((c,i)=>{
    const novelty=counted.some(x=>x.maneuver===c.maneuver)?JUDGING.sameManeuver:counted.some(x=>x.family===c.family)?JUDGING.sameFamily:1;
    const link=c.grade>=MAJOR_GRADE&&counted.some(x=>x.grade>=MAJOR_GRADE&&linked(x.move,c.move))?JUDGING.link:1;
-   const value=weight*novelty*link*(c.grade/10)**2;
+   const value=weight*novelty*link*Math.min(1,c.grade/TOP_GRADE)**2;
    if(value>best){best=value;pick=i;}
   });
   if(pick<0)break;

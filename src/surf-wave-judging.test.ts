@@ -25,7 +25,7 @@ const wave=(moves:TrickScore[])=>{const result=judgeSurfWave(moves);clock=0;retu
 
 test('rail turns alone are a poor wave, however many there are',()=>{
  const three=wave([filler(),filler(),filler()]).score,ten=wave(Array.from({length:10},()=>filler())).score;
- assert.ok(three<2.5,`3 turns ${three}`);assert.ok(ten<2.5,`10 turns ${ten}`);assert.ok(ten-three<.2);
+ assert.ok(three<1.5,`3 turns ${three}`);assert.ok(ten<1.5,`10 turns ${ten}`);assert.ok(ten-three<.2);
 });
 
 test('the same move again adds next to nothing; a new kind of move adds much more',()=>{
@@ -33,19 +33,24 @@ test('the same move again adds next to nothing; a new kind of move adds much mor
  assert.ok(three-one<.4,`${one} → ${three}`);
  const snaps=wave([flair('snap'),filler(),flair('snap')]).score,range=wave([flair('snap'),filler(),flair('cutback',{timing:'perfect'})]).score;
  assert.ok(range>snaps+.3,`snap+snap ${snaps} vs snap+cutback ${range}`);
- assert.ok(gradeManeuver(barrel(3,.5,.7)).grade>3.5,'a clean 3 s barrel is a solid move');clock=0;
+ // Barrels carry inherent weight: a clean 3 s one is fair, a perfect deep 5 s one beats the best cutback.
+ assert.ok(gradeManeuver(barrel(3,.5,.7)).grade>3,'a clean 3 s barrel is fair');
+ assert.ok(gradeManeuver(barrel(5,.8,.9)).grade>gradeManeuver(flair('cutback',{timing:'perfect'},{commitment:1.5})).grade);clock=0;
 });
 
-test('8+ needs a top-tier move done near perfectly; good lip moves alone stay below it',()=>{
+// Knocked back a point or two (user, Oct 2026): perfect lip moves alone are average, an elite perfect wave stays under 8.5.
+test('8+ needs several top-tier moves done perfectly; good lip moves alone are average',()=>{
  const lipMoves=wave([flair('cutback',{timing:'perfect'},{commitment:1.45}),filler(),flair('release',{release:false,timing:'perfect'},{commitment:1.45}),filler(),flair('snap',{},{commitment:1.45})]).score;
- assert.ok(lipMoves>6&&lipMoves<8,`three perfect lip moves ${lipMoves}`);
+ assert.ok(lipMoves>4.5&&lipMoves<6.5,`three perfect lip moves ${lipMoves}`);
  const elite=wave([barrel(5,.8,.9),filler(),special('kickflip-indy','perfect'),filler(),flair('release',{release:false,timing:'perfect'},{commitment:1.45})]).score;
- assert.ok(elite>=8.5&&elite<9.5,`elite wave ${elite}`);
+ assert.ok(elite>=7&&elite<8.5,`elite wave ${elite}`);
 });
 
-test('a 10 needs every major perfect and no errors; anything short of that cannot reach it',()=>{
- const dream=(timing:'perfect'|'clean',extra:TrickScore[]=[])=>wave([barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange',timing,{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3}),...extra]).score;
+test('a 10 needs every major perfect, the full range of moves and no errors; anything short of that cannot reach it',()=>{
+ const roundhouse=()=>ride(scoreTurn({duration:1.6,arc:2.8,bank:.6,slip:.03,entrySpeed:13,exitSpeed:12.5,power:1,grab:0,minU:.16,maxU:.25,timing:'perfect'}),{commitment:1.5,height:6,flow:1.3});
+ const dream=(timing:'perfect'|'clean',extra:TrickScore[]=[])=>wave([barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange',timing,{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3}),roundhouse(),...extra]).score;
  assert.equal(dream('perfect'),10);
+ assert.ok(wave([barrel(10,1,.95,{height:6,flow:1.3}),special('varial-sexchange','perfect',{height:6,flow:1.3}),flair('carve360',{},{commitment:1.5,height:6,flow:1.3})]).score<10,'three families short of a 10');
  const notPerfect=dream('clean'),oneError=dream('perfect',[bailed()]);
  assert.ok(notPerfect<10,`one clean major ${notPerfect}`);
  assert.ok(oneError<=10-JUDGING.capPerError,`one error ${oneError}`);
@@ -54,7 +59,7 @@ test('a 10 needs every major perfect and no errors; anything short of that canno
 test('bigger waves are worth more; arcade points and multipliers never buy marks',()=>{
  assert.ok(waveSizeFactor(6)>waveSizeFactor(4)&&waveSizeFactor(4)>waveSizeFactor(2));
  const small=gradeManeuver({...flair('snap'),waveHeight:2}).grade,big=gradeManeuver({...flair('snap'),waveHeight:6}).grade;clock=0;
- assert.ok(big>small+.8,`${small} → ${big}`);
+ assert.ok(big>small*1.15,`${small} → ${big}`);
  const moves=[flair('snap'),filler()];const before=wave(moves).score;
  assert.equal(wave(moves.map(m=>({...m,points:m.points*20,multiplier:5,factors:{...m.factors!,combination:5}}))).score,before);
 });
@@ -70,11 +75,11 @@ test('the scorer keeps bails and the wipeout for the judges, once each',()=>{
  s.reset();assert.equal(s.judged.length,0);
 });
 
-test('tour CPUs ride like pros (mostly 4–8, 8+ rare); challengers stay well below',()=>{
+test('tour CPUs ride like pros (mostly 3–7, 8+ very rare); challengers stay well below',()=>{
  const scores=(difficulty:'tour'|'challenger')=>{const all:number[]=[];for(const b of ['jbay','snapper','teahupoo'] as const)for(let seed=1;seed<25;seed++)for(const r of contestPlan(b,seed,3,difficulty).rides)all.push(judgeContestRide(r).score);return all.sort((a,b)=>a-b);};
  const tour=scores('tour'),challenger=scores('challenger'),at=(a:number[],p:number)=>a[Math.floor(p*(a.length-1))];
- assert.ok(at(tour,.5)>4.5&&at(tour,.5)<7,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<8.5,`tour 90th ${at(tour,.9)}`);
- assert.ok(tour.filter(s=>s>=8).length/tour.length<.15);assert.ok(at(challenger,.9)<at(tour,.5));
+ assert.ok(at(tour,.5)>3.5&&at(tour,.5)<6,`tour median ${at(tour,.5)}`);assert.ok(at(tour,.9)<7.5,`tour 90th ${at(tour,.9)}`);
+ assert.ok(tour.filter(s=>s>=8).length/tour.length<.03);assert.ok(at(challenger,.9)<at(tour,.5));
 });
 
 test('the last-3 strip reads oldest to newest, holds the newest during its reveal and marks counting heat waves',()=>{
