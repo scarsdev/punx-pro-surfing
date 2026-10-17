@@ -10,6 +10,7 @@ test('who is in a slot: a pro with a headshot of their own sheet, a grom or a ca
  const pro=bugSide(heat,me);assert.equal(pro.abbr,'SLA');assert.equal(pro.flag,'us');assert.ok(pro.portrait?.url.endsWith('slater-curren.png'));
  assert.equal(bugSide(heat,rival).portrait?.url,SURFERS.find(s=>s.id===rival.surferId)!.portrait);
  const local=bugSide(heat,{...rival,name:'Cooper'});assert.equal(local.portrait,undefined);assert.equal(local.initials,'C');assert.equal(local.abbr,'COO');
+ assert.equal(local.flag,'au','a local surfs for the country of their break');assert.equal(bugSide(heat,{...rival,name:'Kai'}).flag,'za');
  const grom=bugSide({field:'groms'},rival);assert.equal(grom.portrait,undefined);assert.equal(grom.initials.length,2);
 });
 

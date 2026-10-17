@@ -56,9 +56,10 @@ const zone=(r:RideSummary,kind:string,label?:string)=>r.zones.filter(z=>z.kind==
 /** RIPPER's locals, one at each venue (names are placeholders): THPS's pro challenges, scored as a WSL heat. A local's
  * mark is never a set number: it is their morning of LOCAL_WAVES waves, each run through whichever judge is live
  * (surf-heat.ts simulateOpponentWave at tour level, seeded), and the best two added up, so a change of scoring moves the
- * mark with it. On the WSL-scale judge of Oct 2026: Cooper 7.93, Aris 9.44, Kai 10.29. */
-export const LOCALS:Partial<Record<LadderVenue,{name:string;seed:number;skill:0|1|2}>>={
- snapper:{name:'Cooper',seed:13,skill:0},jbay:{name:'Kai',seed:5,skill:1},macaronis:{name:'Aris',seed:7,skill:0},
+ * mark with it. On the WSL-scale judge of Oct 2026: Cooper 7.93, Aris 9.44, Kai 10.29. Each surfs for the country of
+ * their break (`flag`, public/flags: user, Oct 2026: "even local have a country they represent"). */
+export const LOCALS:Partial<Record<LadderVenue,{name:string;seed:number;skill:0|1|2;flag:string}>>={
+ snapper:{name:'Cooper',seed:13,skill:0,flag:'au'},jbay:{name:'Kai',seed:5,skill:1,flag:'za'},macaronis:{name:'Aris',seed:7,skill:0,flag:'id'},
 };
 export const LOCAL_WAVES=3;
 const mornings=new Map<string,JudgedWave[]>();

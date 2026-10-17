@@ -52,7 +52,7 @@ export function createHeatBug(parent:HTMLElement=document.body){
    const [over,main]=bugRound(event);text(round[0],over);round[0].hidden=!over;text(round[1],main);
    const holder=heat.priority?.queue[0],holderSide=bySlot.find(e=>e.id===holder);
    priority.hidden=!holderSide;if(holderSide)text(priorityName,bugSide(heat,holderSide).abbr);
-   const need=bugNeeds(heat);needs.hidden=!need;if(need){text(needsWho,`${need.who} NEEDS`);text(needsValue,need.value);}
+   const need=bugNeeds(heat);needs.hidden=!need;if(need){text(needsWho,`${need.who} NEEDS`);text(needsValue,need.value);needsValue.classList.toggle('is-score',/^\d/.test(need.value));}
   },
   dispose(){root.remove();},
  };

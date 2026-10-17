@@ -1,6 +1,7 @@
 import {heatStandings,scoreNeededToLead,type HeatState,type HeatStanding} from './surf-heat';
 import {heatRoundLabel,type HeatBoardEvent} from './heat-board';
 import {GROM_FIELD,SURFERS,surferProfile} from './surf-roster';
+import {LOCALS} from './career-ladder';
 
 /** What the heat's score bug shows (heat-bug.ts), apart from the page: who is in each slot, their headshot's crop,
  * the round's name and what second place needs. */
@@ -12,13 +13,13 @@ export const HEADSHOTS:readonly Crop[]=[[18,90,734,420,1536,1024],[782,110,736,4
 /** A portrait of its own (the secret surfers'): the head of a square. */
 const OWN_PORTRAIT:Crop=[11,30,490,280,512,512];
 export interface BugSide {name:string;abbr:string;flag?:string;accent:string;portrait?:{url:string;crop:Crop};initials:string}
-/** Who's in a heat's slot: a pro with their headshot, a grom, or a career local (initials, no art yet). */
+/** Who's in a heat's slot: a pro with their headshot, a grom, or a career local (initials, no art yet; their break's flag). */
 export function bugSide(heat:Pick<HeatState,'field'>,e:Pick<HeatStanding,'surferId'|'name'|'computer'>):BugSide{
  const last=(name:string)=>name.trim().split(/\s+/).at(-1)??name,abbr=(name:string)=>last(name).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase();
  const initials=(name:string)=>name.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
  if(heat.field==='groms'&&e.computer){const g=GROM_FIELD[e.surferId];return {name:g.name,abbr:abbr(g.name),flag:g.flag,accent:'#ffe45c',initials:g.initials};}
  const p=surferProfile(e.surferId);
- if(e.computer&&p.name!==e.name)return {name:e.name,abbr:abbr(e.name),accent:'#ffe45c',initials:initials(e.name)};
+ if(e.computer&&p.name!==e.name)return {name:e.name,abbr:abbr(e.name),flag:Object.values(LOCALS).find(l=>l?.name===e.name)?.flag,accent:'#ffe45c',initials:initials(e.name)};
  const index=SURFERS.findIndex(s=>s.id===p.id);
  return {name:p.name,abbr:abbr(p.name),flag:p.flag,accent:p.accent,initials:initials(p.name),portrait:{url:p.portrait,crop:HEADSHOTS[index]??OWN_PORTRAIT}};
 }
