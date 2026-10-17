@@ -1,6 +1,6 @@
-import {HEAT_SECONDS,HEAT_WAVE_LIMIT,heatStandings,scoreNeededToLead,type HeatState} from './surf-heat';
+import {HEAT_SECONDS,heatStandings,scoreNeededToLead,type HeatState} from './surf-heat';
 import {stabLogoMarkup} from './stab-logo';
-import {eventTopWaves,heatBoardName,heatRoundLabel,type HeatBoardEvent} from './heat-board';
+import {eventTopWaves,heatBoardName,heatNews,heatRoundLabel,type HeatBoardEvent} from './heat-board';
 import './surf-heat-hud.css';
 
 export function heatSurferColor(id:string){return ({player:'#ef615b','cpu-0':'#59b4ed','cpu-1':'#f4ca60','cpu-2':'#e9f1ef'} as Record<string,string>)[id]??'#b9e9e0';}
@@ -30,7 +30,7 @@ export function createSurfHeatHud(){
   root.hidden=!active;if(!active)return;
   const seconds=view?-1:Math.ceil(Math.max(0,HEAT_SECONDS-heat.elapsed)),priority=heat.priority;
   // News only, as on the broadcast: the clock and the board say the rest.
-  const status=view?view.status:heat.finished?'Heat complete':heat.entrants[0].waves.length>=HEAT_WAVE_LIMIT?'Wave limit · best two count':seconds===0?(waveComplete?'Horn · whitewater run-out':'Last wave · finish your ride'):paused?'Paused':priority?.queue[0]==='player'&&priority.queue.length>1?'Your priority · P to pass':'';
+  const status=heatNews(heat,seconds,paused,waveComplete,view);
   if(view){if(clock.textContent!==view.clock){clock.textContent=view.clock;root.dataset.urgent='false';previousSecond=-1;}}
   else if(seconds!==previousSecond){clock.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;root.dataset.urgent=String(seconds<=30);previousSecond=seconds;}
   if(status!==previousStatus){state.textContent=status;state.hidden=!status;previousStatus=status;}

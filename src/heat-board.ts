@@ -1,4 +1,4 @@
-import type {HeatState} from './surf-heat';
+import {HEAT_WAVE_LIMIT,type HeatState} from './surf-heat';
 
 /** "Jimmy Slade" → "J. Slade", as the broadcast board names surfers. */
 export function heatBoardName(name:string){const [first,...rest]=name.trim().split(/\s+/);return rest.length&&first?`${first[0]}. ${rest.join(' ')}`:name;}
@@ -20,4 +20,11 @@ export function heatRoundLabel(event:HeatBoardEvent):[string,string]{
  if(event.round===2)return ['FINAL',''];
  if(event.round===undefined)return ['R1','H1'];
  return [event.round===0?'QF':'SF',`H${event.heat??1}`];
+}
+/** The heat's news line, as on the broadcast (the clock and the board say the rest): the heat over, the wave limit,
+ * the horn, paused, or the player's priority; a board that isn't a timed heat writes its own (`view`). `seconds`: the
+ * time left, rounded up. Shared by the board (surf-heat-hud.ts) and the score bug (heat-bug.ts). */
+export function heatNews(heat:HeatState,seconds:number,paused:boolean,waveComplete=false,view?:{status:string}){
+ const priority=heat.priority;
+ return view?view.status:heat.finished?'Heat complete':heat.entrants[0].waves.length>=HEAT_WAVE_LIMIT?'Wave limit · best two count':seconds===0?(waveComplete?'Horn · whitewater run-out':'Last wave · finish your ride'):paused?'Paused':priority?.queue[0]==='player'&&priority.queue.length>1?'Your priority · P to pass':'';
 }

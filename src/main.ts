@@ -137,6 +137,7 @@ import {createRecentWavesHud} from './recent-waves-hud';
 import {createRideFinishScene} from './ride-finish-scene';
 import {createRideFinishHud} from './ride-finish-hud';
 import {createSurfHeatHud} from './surf-heat-hud';
+import {createHeatBug} from './heat-bug';
 import {mountPlayCornerLogo} from './play-corner-logo';
 import {createHeatVersus} from './heat-versus';
 import {createHeatVersusGate} from './heat-versus-state';
@@ -464,8 +465,10 @@ heat.opponents=1;heat.entrants=heat.entrants.slice(0,2);
 if(invalidTourRoute)location.replace(careerHubUrl());
 let competitionActive=false,competitionWaveId='',judgedRide:ReturnType<typeof finishSummary>|undefined,heatSavedSecond=-1;
 let freeSurfStarted=false;
+// The heat's score bug along the bottom (heat-bug.ts), in the board's place whenever the board would show.
+const heatBug=createHeatBug();
 const heatHud=createSurfHeatHud(),heatVersus=createHeatVersus(),playerSelect=createPlayerSelect(),heatVersusGate=createHeatVersusGate();
-if(careerBoard)heatHud.setEvent({labels:showdown?['RIPPER','FINAL']:['GOAL','TAPE']});
+if(careerBoard){const labels=showdown?['RIPPER','FINAL'] as const:['GOAL','TAPE'] as const;heatHud.setEvent({labels});heatBug.setEvent({labels});}
 // The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
 if(minimalGameMode)mountPlayCornerLogo();
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
@@ -2441,7 +2444,7 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
  const showVersus=!!id&&heatVersusGate.claim(heat);
  // The board's round label, and the event's other heats for its top five waves.
  const match=draw?.match;
- heatHud.setEvent(match&&draw?{round:match.round,heat:match.slot+1,heats:draw.event.matches.filter(m=>m!==match&&m.heat).map(m=>m.heat!)}:{});
+ {const event=match&&draw?{round:match.round,heat:match.slot+1,heats:draw.event.matches.filter(m=>m!==match&&m.heat).map(m=>m.heat!)}:{};heatHud.setEvent(event);heatBug.setEvent(event);}
  startRide(false,0,withEntry);competitionActive=!!id;competitionWaveId=crypto.randomUUID();if(id&&withEntry)enableHeatPriority(heat);saveHeat();
  if(showVersus){
   const begin=()=>heatVersus.start(heat,()=>{clearRideKeys();frameClock.reset();},{finals});
@@ -4084,8 +4087,10 @@ function frame(now:number){
  profiler.record('Nature mode',performance.now()-natureStart);
  updateSoundtrack();beachAmbience.update();
  contestScene.update(heat,!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active&&!hiddenPath.cinematic,time,settings,surfMotion,handedness,surfaceStyle.value);
- heatHud.update(careerBoard??heat,careerBoard?!rideFinish.active&&!playerSelect.active:!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,paused,waveCloseout.departing,
-  !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active,careerBoard?careerBoardView:undefined);
+ {const showBoard=careerBoard?!rideFinish.active&&!playerSelect.active:!isFreeSurf&&competitionActive&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active;
+  heatHud.update(careerBoard??heat,showBoard,paused,waveCloseout.departing,
+   !!surfMotion&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!waveCloseout.active,careerBoard?careerBoardView:undefined);
+  heatBug.update(careerBoard??heat,showBoard,paused,waveCloseout.departing,careerBoard?careerBoardView:undefined);}
  finishScene.update(rideFinish);finishHud.update(rideFinish);
  if(rideFinish.active&&!flyAround.active){
   const end=rideFinish.target,island=rideFinish.id==='cloudbreak',venueShot=finishVenueShot(rideFinish.id,end);
