@@ -91,7 +91,7 @@ import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,ty
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
 import {createComboLettersView} from './combo-letters-view';
-import {FOLLOWER_GAINS,addFollowers,boostAt,findBoost,formatFollowers,placeBoost,readSocial,waveFollowers,type FollowerGain} from './social-status';
+import {FOLLOWER_GAINS,addFollowers,boostAt,findBoost,placeBoost,readSocial,waveFollowers,type FollowerGain} from './social-status';
 import {createSocialStatusHud} from './social-status-hud';
 import {SECRET_TAPE,SECRET_TAPES,findTape,placeTape,readTapes,tapeAt,tapeHit,type TapePickup,type TapeRider} from './secret-tapes';
 import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
@@ -2635,7 +2635,6 @@ function venueBarrels(id:string){let b=venueBarrelsCache.get(id);if(b===undefine
  * at ten of the World Tour career's stops (a smartphone showing its boost; found once by each surfer). */
 const socialHud=createSocialStatusHud(),igBoostView=createComboLettersView(scene,{count:1,palette:'ig',name:'ig-boost',camera});
 let igBoost:StatPickup|undefined,igBoostLaid=false;
-socialHud.render(readSocial(statStorage(),riderId).followers);
 function rewardFollowers(amount:number,label?:string,storage=statStorage()):FollowerGain|undefined{
  if(!(amount>0))return;const gain=addFollowers(storage,riderId,amount);socialHud.gained(gain,label);return gain;
 }
@@ -2653,7 +2652,7 @@ function stepIgBoost(m:SurfMotion,s:WaveSettings){
  if(!pickupHit(igBoost,r))return;
  igBoost.collected=true;const gain=findBoost(statStorage(),riderId,here);if(!gain)return;
  socialHud.gained(gain,'IG BOOST FOUND');actionAudio.runCue('sfx:ig-boost');
- careerTape?.announce('IG BOOST FOUND',`+${here.value} FOLLOWERS`,`${formatFollowers(gain.after)} FOLLOWERS${gain.promoted?` · NEW STATUS · ${gain.promoted}`:''}`);
+ careerTape?.announce('IG BOOST FOUND',`+${here.value} FOLLOWERS`,gain.promoted?`NEW STATUS · ${gain.promoted}`:'');
 }
 /** Secret tapes (secret-tapes.ts): one at each career stop, in the hardest place its wave has. */
 const secretTapeView=createComboLettersView(scene,{count:1,palette:'tape',name:'secret-tape',camera});
@@ -4068,7 +4067,7 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);socialHud.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active||!minimalGameMode||competitionActive);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
+ updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);socialHud.update(paused?0:dt);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
  if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
  // The filmed views draw from further out (game-camera.ts FILMED_NEAR): the far coast resolves without stripes.
  {const near=flyAround.active||povActive||!cineView?.1:filmedNear(camera.position,camera.getWorldDirection(filmedNearDirection),camera.fov,ocean.position.y,previousRider);

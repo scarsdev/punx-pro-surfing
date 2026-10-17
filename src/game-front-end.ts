@@ -14,7 +14,7 @@ import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
 import {GROM_FIELD,readSelectedSurfer,saveSelectedRider,surferProfile,isSurferId,type SurferId} from './surf-roster';
 import {readSelectedRider} from './secret-surfers';
-import {FOLLOWER_GAINS,addFollowers,formatFollowers} from './social-status';
+import {FOLLOWER_GAINS,addFollowers,formatFollowers,readSocial,socialStatus} from './social-status';
 import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,isCareerCircuit,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
@@ -314,7 +314,10 @@ function ladderHub(){
  let eventStrip='',stripColumns=0,ruleLine='FINISH THE TAPES, WIN THE GATE, EARN THE BOARD';
  let items=venues+gateItem+smItem({id:'change-surfer',label:'CHANGE SURFER',desc:surfer.name.toUpperCase()});
  const stat=(label:string,value:string)=>`<div><dt data-gl>${label}</dt><dd><span data-gl>${value}</span></dd></div>`;
- let stats=stat('GOALS',`${p.done} / ${p.total}`)+stat('KEY GOALS',`${p.keysDone} / ${p.keys}`)+stat('PRIZE',boardWord(info.reward));
+ // The surfer's following and its title: on the career page only, not on the HUD in the water (user, Oct 2026: "the
+ // follower count should be only viewable in my career page").
+ const following=readSocial(storage,player).followers,followers=`<div><dt data-gl>FOLLOWERS</dt><dd><span data-gl>${formatFollowers(following)}</span><small data-gl>${socialStatus(following).title}</small></dd></div>`;
+ let stats=stat('GOALS',`${p.done} / ${p.total}`)+stat('KEY GOALS',`${p.keysDone} / ${p.keys}`)+stat('PRIZE',boardWord(info.reward))+followers;
  // A series tier (the QS, the CT): the series is the hub. Its next heat or event, its events (each venue's result and
  // tape), the big-wave day, the live rankings and the standings (and the CT's three lives). Finished without the win, or
  // relegated off the CT, it runs again (the tapes are kept); won, the next season defends it.
@@ -336,7 +339,7 @@ function ladderHub(){
   ladderDefaultTape=active?.breakId??next??events[0];
   stats=stat(`${info.name} POINTS`,own.points.toLocaleString())+stat('RANK',own.rank?`#${own.rank}`:'—')+stat('EVENTS',`${c.events.filter(e=>e.complete).length} / ${events.length}`)
    +(lives?`<div><dt data-gl>LIVES</dt><dd aria-label="${status.lives} of 3 lives"><span class="sm-lives" data-gl>${[0,1,2].map(i=>i<status.lives?'◆':'◇').join('')}</span></dd></div>`:'')
-   +stat('PRIZE',won?'WON':boardWord(info.reward));
+   +stat('PRIZE',won?'WON':boardWord(info.reward))+followers;
  }
 const tiers=eventStrip||LADDER_TIERS.map((t,i)=>`<li class="${t===tier?'current':''} ${l.won.includes(t)?'done':''}"><span data-gl>${String(i+1).padStart(2,'0')}</span><b><i class="sm-stop-mark" data-gl-rect></i><em data-gl>${TIERS[t].name}</em></b><small data-gl>${l.won.includes(t)?`WON · ${boardWord(TIERS[t].reward)}`:t===tier?'NOW':'LOCKED'}</small></li>`).join('');
  const notes=notice?`<p class="sm-notice" role="status">${esc(notice)}</p>`:'';

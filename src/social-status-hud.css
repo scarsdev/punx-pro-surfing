@@ -1,24 +1,6 @@
-/* Social status in the water (social-status-hud.ts): a compact strip on the scoreboard's navy under the board, the
-   title on the HUD's yellow, and the IG gradient only in the heart and the bar to the next title. */
-#social-status{--social-navy:#0e2236eb;--social-accent:var(--hud-accent,#ffe45c);--social-ink:#10161a;
- --ig:linear-gradient(45deg,#feda75,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5);
- position:fixed;top:28px;left:32px;z-index:9;width:min(300px,60vw);pointer-events:none;background:var(--social-navy);
- color:#fff;font:500 16px/1.1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
- box-shadow:0 6px 18px #0006}
-#social-status[hidden]{display:none}
-#social-status .social-row{display:flex;align-items:center;gap:8px;padding:8px 10px 4px 10px}
-#social-status .social-heart{width:20px;height:20px;flex:none;background:var(--ig);
- -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;
- mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat}
-#social-status .social-count{font-size:24px;font-weight:800;font-style:italic;letter-spacing:-.02em;line-height:1}
-#social-status .social-unit{font-size:11px;font-weight:700;letter-spacing:.16em;color:#ffffffb0}
-#social-status .social-title{margin-left:auto;padding:3px 7px;background:var(--social-accent);color:var(--social-ink);font-size:12px;font-weight:800;font-style:italic;letter-spacing:.04em;white-space:nowrap}
-#social-status .social-next{display:grid;gap:4px;padding:2px 10px 8px}
-#social-status .social-bar{display:block;height:4px;background:#ffffff1f;overflow:hidden}
-#social-status .social-bar i{display:block;height:100%;width:0;background:var(--ig);transition:width .6s ease-out}
-#social-status .social-next small{font-size:10px;font-weight:700;letter-spacing:.14em;color:#ffffff9c}
-/* A gain, floated up under the strip. */
-#social-gain{position:fixed;top:90px;left:32px;z-index:10;pointer-events:none;display:grid;justify-items:start;gap:4px;
+/* Follower gains in the water (social-status-hud.ts): floated up under the scoreboard. (The following itself is on
+   the career page only.) */
+#social-gain{position:fixed;top:28px;left:32px;z-index:10;pointer-events:none;display:grid;justify-items:start;gap:4px;
  font:800 italic 26px/1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;color:#fff;
  text-shadow:0 2px 0 #10161a,0 0 14px #d6297699}
 #social-gain[hidden]{display:none}
