@@ -84,3 +84,14 @@ test('hurdles: air over one for the bonus, ride into one and he bails, round it 
  }
  const [ski]=one('jetski'),x=ski.x;stepEncounters([ski],rider({x:-500}),1);assert.ok(ski.x<x,'the jet ski comes up the line at him');
 });
+
+test('the kayakers hold the lip: air them for the bonus, spray them with a lip move for less, run along the lip into them and he bails',()=>{
+ const w=WILDLIFE.kayak;
+ assert.ok(w.u>=.228,'up on the lip (the letters\' lip line)');assert.ok(w.spray.points<w.points&&w.spray.flow<w.flow,'a spray is worth less than the air');
+ const [k]=one('kayak'),x=k.x;stepEncounters([k],rider({x:-500}),1);assert.equal(k.x,x,'holding their line');
+ assert.deepEqual(ride(one('kayak'),20,{u:w.u,grounded:false,airHeight:w.clear.height+.2}).filter(e=>e.type!=='warn').map(e=>e.type),['bonus'],'aired');
+ assert.deepEqual(ride(one('kayak'),20,{u:w.u,lipMove:true}).filter(e=>e.type!=='warn').map(e=>e.type),['spray'],'sprayed from short of them');
+ assert.deepEqual(ride(one('kayak'),20,{u:w.u}).filter(e=>e.type!=='warn').map(e=>e.type),['hit'],'ran into them along the lip');
+ assert.equal(ride(one('kayak'),20,{u:.15,lipMove:true}).filter(e=>e.type!=='warn').length,0,'a turn low on the face: nowhere near them');
+ const [far]=one('kayak'),me=rider({x:far.x-12,lipMove:true});assert.deepEqual(stepEncounters([far],me,.05).filter(e=>e.type==='spray'),[],'12 m short: out of reach');
+});

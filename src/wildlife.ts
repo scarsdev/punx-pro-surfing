@@ -11,7 +11,8 @@
  * - A shark's fin cuts up the face toward him, low: climb over it, air it, or bail to get clear (a wipeout).
  * - Bluebottles float in the trough: a bottom turn through them stings (a flow demerit, surf-flowmeter.ts).
  * - Hurdles: a jet ski coming up the face at Snapper, angry kayakers, a drifting dinghy. Go around them, or air over one
- *   for the bonus; hit one and he bails.
+ *   for the bonus; hit one and he bails. The kayakers hold their line on the lip: air them for the bonus, or throw a lip
+ *   move's spray over them for less.
  */
 export type Species='dolphins'|'turtle'|'whale'|'orca'|'shark'|'jellyfish'|'jetski'|'kayak'|'dinghy';
 export const FRIENDS:readonly Species[]=['dolphins','turtle','whale','orca'];
@@ -60,7 +61,11 @@ export const WILDLIFE={
  /** Hurdles: where on the face, how fast up the line toward him, the hit's reach, and the air that clears one (along
   * the line, and how high above the face, m). */
  jetski:{ahead:[70,140] as const,u:.18,speed:-7,warnAt:55,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
- kayak:{ahead:[60,140] as const,u:.155,speed:-.8,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.4,height:1},flow:1.5,points:.4},
+ /** The kayakers hold their line on the lip (user, Oct 2026: "make the kayakers hold the line of the lip of the wave"),
+  * paddling to stay put: air over them for the bonus, or spray them for less ("surfer can spray them and get less bonus
+  * points") with a lip move thrown up to `spray.ahead` m short of them (or alongside) and up by them on the face. */
+ kayak:{ahead:[60,140] as const,u:.245,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.4,height:1},flow:1.5,points:.4,
+  spray:{ahead:[-2,7] as const,u:.06,flow:.75,points:.2}},
  dinghy:{ahead:[60,150] as const,u:.135,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
 } as const;
 /** Bonus points are a share of a tour pro's wave here (timed-run.ts runReference); flow, times the meter's wildlife fill. */
@@ -77,8 +82,10 @@ export interface Encounter {
  /** A pod's or a bloom's members, around x and u. */readonly members:WildlifeMember[];
  /** The whale: seconds since it breached (-1 before). */breach:number;
 }
-export interface WildlifeRider {x:number;u:number;grounded:boolean;riding:boolean;/** Height above the face (m) in the air. */airHeight?:number}
-export type WildlifeEvent={type:'warn'|'bonus'|'hit';encounter:Encounter};
+export interface WildlifeRider {x:number;u:number;grounded:boolean;riding:boolean;/** Height above the face (m) in the air. */airHeight?:number;
+ /** A lip move throwing its spray now (a snap, a fin blast, a re-entry, a tail release, a carving 360). */lipMove?:boolean}
+/** `spray`: the kayakers sprayed by a lip move (a smaller bonus). */
+export type WildlifeEvent={type:'warn'|'bonus'|'spray'|'hit';encounter:Encounter};
 
 const between=(r:readonly [number,number],random:()=>number)=>r[0]+(r[1]-r[0])*random();
 /** This wave's encounters from where the ride starts, short of the break's end (`endX`; none: open). */
@@ -141,6 +148,8 @@ export function stepEncounters(list:readonly Encounter[],r:WildlifeRider,dt:numb
     if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
     if(!r.riding)break;
     if(!r.grounded&&(r.airHeight??0)>=w.clear.height&&Math.abs(ahead)<=w.clear.x){e.rewarded=e.done=true;emit('bonus',e);}
+    // A lip move thrown up by the kayakers soaks them (and turns him off them before he runs into them).
+    else if(e.species==='kayak'&&r.grounded&&r.lipMove&&ahead>=WILDLIFE.kayak.spray.ahead[0]&&ahead<=WILDLIFE.kayak.spray.ahead[1]&&Math.abs(r.u-e.u)<=WILDLIFE.kayak.spray.u){e.rewarded=e.done=true;emit('spray',e);}
     else if(r.grounded&&Math.abs(ahead)<=w.reach.x&&Math.abs(r.u-e.u)<=w.reach.u){e.hit=e.done=true;emit('hit',e);}
     break;}
    case 'jellyfish':{
