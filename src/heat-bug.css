@@ -1,13 +1,15 @@
 /* The heat's score bug along the bottom (heat-bug.ts), a Madden broadcast's in the HUD's colours: light panels for the
-   brand and the match, the scoreboard's navy for the heat, the takeoff banner's yellow for priority and what second
-   needs. Straight panels a few px apart, the headshots filling their blocks edge to edge. */
+   brand, the match and what second needs, the scoreboard's navy for the heat, the takeoff banner's yellow for priority.
+   One connected strip, as Madden's (user, Oct 2026: "it should all be one connected status bar not split"): the
+   sections abut, set apart by their colours; the headshots fill their blocks edge to edge. */
 #heat-bug{--bug-h:54px;--bug-light:#f3f5f6;--bug-navy:#0e2236;--bug-deep:#081521;--bug-ink:#10161a;--bug-yellow:var(--hud-accent,#ffe45c);
  --bug-red:#ff3d6e;--bug-font:"Barlow Semi Condensed","Avenir Next Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
  position:fixed;z-index:9;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);
- display:flex;align-items:stretch;gap:4px;height:var(--bug-h);width:min(1180px,calc(100vw - 32px));pointer-events:none;
+ display:flex;align-items:stretch;gap:0;height:var(--bug-h);background:var(--bug-light);width:min(1180px,calc(100vw - 32px));pointer-events:none;
  font-family:var(--bug-font);color:var(--bug-ink);filter:drop-shadow(0 6px 14px #0007)}
 #heat-bug[hidden]{display:none}
 #heat-bug>div{display:flex;align-items:center;min-width:0}
+#heat-bug>div[hidden]{display:none}
 /* The brand: the white STAB mark on its own black block (user, Oct 2026: "use white stab logo and black background for
    that area of the first section"), then the title and the tour's mark on the light. */
 .bug-brand{background:var(--bug-light);gap:10px;padding:0 14px 0 0;flex:none}
@@ -21,8 +23,9 @@
 .bug-side{display:flex;align-items:center;height:100%;gap:12px;flex:1 1 0;min-width:0}
 .bug-side[hidden]{display:none}
 .bug-b{flex-direction:row-reverse}
-.bug-shot,.bug-flag{position:relative;height:100%;aspect-ratio:7/4;flex:none;box-shadow:inset 0 -4px 0 var(--surfer-accent,var(--bug-yellow))}
-.bug-shot{background:var(--bug-navy) no-repeat;display:grid;place-items:center}
+.bug-shot,.bug-flag{position:relative;height:100%;aspect-ratio:7/4;flex:none}
+/* (The surfer's colour under the headshot only: user, Oct 2026.) */
+.bug-shot{background:var(--bug-navy) no-repeat;display:grid;place-items:center;box-shadow:inset 0 -4px 0 var(--surfer-accent,var(--bug-yellow))}
 .bug-shot+.bug-flag{margin-left:-12px}.bug-b .bug-shot+.bug-flag{margin-left:0;margin-right:-12px}
 .bug-flag{background:var(--bug-navy) center/cover no-repeat;display:grid;place-items:center}
 .bug-shot b{font-size:22px;font-weight:900;font-style:italic;color:var(--bug-yellow);letter-spacing:.04em}
@@ -44,10 +47,9 @@
 .bug-priority i{font-style:normal;font-size:15px;font-weight:900;background:var(--bug-ink);color:var(--bug-yellow);width:22px;height:22px;display:grid;place-items:center}
 .bug-priority b{font-size:17px;font-weight:900;letter-spacing:.06em}
 /* What second needs for first. */
-.bug-needs{background:var(--bug-deep);color:#fff;flex-direction:column;justify-content:center;align-items:flex-start!important;padding:0 16px;flex:none;gap:3px}
-.bug-needs[hidden]{display:none}
-.bug-needs small{font-size:9px;font-weight:800;letter-spacing:.18em;color:#ffffffb3}
-.bug-needs b{font-size:22px;font-weight:900;font-style:italic;color:var(--bug-yellow);line-height:1;font-variant-numeric:tabular-nums}
+.bug-needs{background:var(--bug-light);color:var(--bug-ink);flex-direction:column;justify-content:center;align-items:flex-start!important;padding:0 18px;flex:none;gap:3px}
+.bug-needs small{font-size:9px;font-weight:800;letter-spacing:.18em;color:#10161a99}
+.bug-needs b{font-size:24px;font-weight:900;font-style:italic;color:var(--bug-navy);line-height:1;font-variant-numeric:tabular-nums}
 .bug-needs b.is-score::before{content:"▲";font-size:.6em;font-style:normal;margin-right:5px;vertical-align:.25em}
 /* The news, a tab over the heat. */
 .bug-news{position:absolute;right:0;bottom:calc(100% + 4px);margin:0;padding:5px 12px 4px;background:var(--bug-yellow);color:var(--bug-ink);
@@ -63,7 +65,7 @@ body:has(#heat-bug:not([hidden])) #hold-gauge{bottom:calc(max(12px,env(safe-area
 body:has(#heat-bug:not([hidden])):has(#aerial-hud:not([hidden])) #surf-combo-chain{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px)}
 /* A phone: two rows, the match across the top, the heat and what second needs under it; no brand. */
 @media(max-width:650px){
- #heat-bug{height:auto;flex-wrap:wrap;width:calc(100vw - 16px);bottom:max(8px,env(safe-area-inset-bottom));gap:3px}
+ #heat-bug{height:auto;flex-wrap:wrap;width:calc(100vw - 16px);bottom:max(8px,env(safe-area-inset-bottom))}
  #heat-bug>div{height:34px}
  .bug-brand{display:none!important}
  #heat-bug>.bug-match{flex:1 1 100%;height:32px}
