@@ -409,6 +409,8 @@ function settleShowdown(){
 /** A finished wave in a World Tour session: onto the board, then the Goal Tape's goals it made, called out and saved. */
 function recordTapeWave(judging:import('./surf-wave-judging').JudgedWave,valid:boolean){
  const summary=rideLog.finish(judging.score,surfMotion?.reason||undefined,surferLab.wipeout.severity,surferLab.wipeout.breathProgress);lastRideSummary=summary;
+ // C-O-M-B-O on this wave alone: all five once taken; whatever it held, unless it ended in a wipeout.
+ if(summary)summary.letters=comboLetters.complete?5:summary.end==='wipeout'?0:comboLetters.count;
  // (Only the venue the tape is for: a pause-menu change of location surfs on without it.)
  if(!summary||!valid||!ladder||!ladderVenue||summary.breakId!==ladderVenue)return;
  if(careerBoard){const waves=careerBoard.entrants[0].waves;waves.push({...judging,id:summary.id,number:waves.length+1});summary.heatTotal=boardTotal();}
@@ -2330,7 +2332,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'){const look=playstylePresentation(settings.playstyle,move);stylePunch=Math.max(stylePunch,look.cameraPunch);}
@@ -2532,7 +2534,7 @@ function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
  * (combo-letters.ts), the HUD and the letters on the water. */
 const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
 let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNext:ReturnType<TimedRun['next']>;
-const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode?createComboLettersView(scene,{camera}):undefined;
+const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode||ladderVenue?createComboLettersView(scene,{camera}):undefined;
 const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
 const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
 function beginTimedRun(){
@@ -2547,6 +2549,19 @@ function placeRunLetters(startX:number,s:WaveSettings){
  const spots=breakOpportunities(p),at=(kind:'air'|'barrel')=>spots.filter(o=>o.kind===kind).map(o=>breakPosition(p,o.progress));
  const backdoors=s.secret?[]:waveLineSections(s).filter(l=>l.kind==='backdoor').map(l=>l.peak);
  return placeComboLetters({startX,endX:breakPosition(p,1),air:at('air'),barrel:[...at('barrel'),...backdoors]});
+}
+/** World Tour career stops (the user: "add combo to career stops as a goal and they are for on one run only"): C-O-M-B-O
+ * laid fresh on every wave of the session, heats too (the CT's stops are heats); a wipeout loses the wave's letters. The
+ * stop's tape reads how many one wave held (ride-log.ts `letters`, career-ladder.ts lettersGoal). */
+function stepCareerLetters(m:SurfMotion,s:WaveSettings){
+ if(!ladderVenue||timedRun||!isDynamic(m))return;
+ if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
+ if(!runLettersLaid){runLettersLaid=true;comboLetters.begin(placeRunLetters(m.x,s));}
+ const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
+ for(const l of comboLetters.step(r)){
+  const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');
+  rideCall.show(all?'C-O-M-B-O':`${l.char} · ${comboLetters.count}/5`,all?'ALL FIVE ON ONE WAVE':'C-O-M-B-O · ONE WAVE','friend');
+ }
 }
 /** Once a simulation step: the letters laid out as the wave is first ridden, then taken as the rider reaches them; all
  * five is C-O-M-B-O (a points bonus and flow, once a run). */
@@ -4117,7 +4132,7 @@ function frame(now:number){
  landingImpact.update(surfScoring.last,impactDt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing&&!surferLab.wipeout.active&&!document.body.classList.contains('pause-lounge-open'));
  scoreHud.positionArc({...arcAnchor,boardAngle},dt,paused||document.hidden);
  const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;
- if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');actionAudio.runCue('sfx:combo-lost');}}
+ if(flowWipe&&!flowWipedOut){showFlow(flowmeter.wipeout());if(comboLetters.fail()>0){runHud?.call('LETTERS LOST','lost');if(!runHud&&ladderVenue)rideCall.show('LETTERS LOST','C-O-M-B-O · ONE WAVE ONLY','hazard');actionAudio.runCue('sfx:combo-lost');}}
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
  {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface);

@@ -251,9 +251,20 @@ export function currentTier(l:Ladder):LadderTier{return LADDER_TIERS.find(t=>!l.
 export const tierOpen=(l:Ladder,t:LadderTier)=>LADDER_TIERS.indexOf(t)<=LADDER_TIERS.indexOf(currentTier(l));
 /** The lowest tier a venue belongs to (a CT stop surfed earlier keeps its first tape). */
 export function venueTier(v:LadderVenue):LadderTier|undefined{return LADDER_TIERS.find(t=>TIERS[t].venues.includes(v));}
+/** C-O-M-B-O on every stop's tape (the user, Oct 17 2026: "add combo to career stops as a goal and they are for on one
+ * run only not to be earned across multiple runs"): all five letters on one wave; a wipeout loses the wave's letters
+ * (ride-log.ts `letters`). Before the tape's hidden goal. */
+export const lettersGoal=(v:LadderVenue,tier:LadderTier):TapeGoal=>({id:`letters-${tier}-${v}`,label:'C-O-M-B-O: take all five letters on one wave',target:5,unit:'letters',mode:'wave',read:r=>r.letters??0});
+const tapes=new Map<string,readonly TapeGoal[]>();
 /** A venue's tape for a tier: the tier's own where it has one (the CT's stops), else the venue's own tape in the tier it
- * belongs to; free sessions read the venue's first tier. */
-export function tapeFor(v:LadderVenue,tier:LadderTier|undefined=venueTier(v)):readonly TapeGoal[]{return (tier&&TIER_TAPES[tier]?.[v])??(tier&&venueTier(v)===tier?GOAL_TAPES[v]:undefined)??[];}
+ * belongs to; free sessions read the venue's first tier. Every tape carries C-O-M-B-O (lettersGoal). */
+export function tapeFor(v:LadderVenue,tier:LadderTier|undefined=venueTier(v)):readonly TapeGoal[]{
+ const goals=(tier&&TIER_TAPES[tier]?.[v])??(tier&&venueTier(v)===tier?GOAL_TAPES[v]:undefined)??[];
+ if(!tier||!goals.length)return goals;
+ const key=`${tier}:${v}`;let tape=tapes.get(key);
+ if(!tape){const hidden=goals.findIndex(g=>g.hidden),letters=lettersGoal(v,tier);tape=hidden<0?[...goals,letters]:[...goals.slice(0,hidden),letters,...goals.slice(hidden)];tapes.set(key,tape);}
+ return tape;
+}
 export const tierGoals=(t:LadderTier)=>TIERS[t].venues.flatMap(v=>tapeFor(v,t));
 export function tierProgress(l:Ladder,t:LadderTier){
  const goals=tierGoals(t),done=goals.filter(g=>l.goals[g.id]?.done),keys=goals.filter(g=>g.key);

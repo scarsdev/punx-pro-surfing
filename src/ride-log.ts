@@ -41,6 +41,7 @@ export interface RideSummary {
  /** The heat's round when it was (0 quarterfinal, 1 semifinal, 2 final; set by the game). */round?:0|1|2;
  /** Ridden at Waimea on a day the Eddie goes (career-ladder.ts eddieDay; set by the game). */eddie?:boolean;
  /** The wave after a heavy hold-down breathed through (wipeout severity over .55, breath .5 or more; set by the game). */afterHoldDown?:boolean;
+ /** C-O-M-B-O letters this wave held at its end: 5 once all are taken, none after a wipeout (set by the game). */letters?:number;
 }
 export interface RideStep {
  x:number;speed:number;riding:boolean;section?:{label:string;flags:SectionFlag[]};

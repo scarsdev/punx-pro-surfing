@@ -113,7 +113,7 @@ test('the QS is a series won in competition: open from the start, its key goals 
  assert.equal(TIERS.qs.gate.kind,'series');assert.deepEqual(TIERS.qs.gate.events,['sunset','g-land','nias','hts']);
  assert.equal(tierProgress(l,'qs').gateOpen,true,'no goals needed to enter the series');
  assert.equal(winTierGate(l,'qs').reward,'gun');
- for(const v of TIERS.qs.venues)assert.equal(tapeFor(v).length,6,v);
+ for(const v of TIERS.qs.venues)assert.equal(tapeFor(v).length,7,v);
  assert.equal(TIERS.qs.loans?.beran,'gun');assert.ok((TIERS.qs.venueHeights?.beran??0)>TIERS.qs.height);
  // Waimea is the CT's (user, Oct 2026): not a QS venue.
  assert.ok(!TIERS.qs.venues.includes('waimea'));assert.equal(venueTier('waimea'),'ct');
@@ -144,8 +144,8 @@ test('the CT is a six-stop season ending at Pipeline, won by finishing first, it
  assert.equal(TIERS.ct.gate.kind,'series');assert.deepEqual(TIERS.ct.gate.events,['snapper','jbay','g-land','teahupoo','cloudbreak','pipeline']);
  assert.equal(TIERS.ct.reward,'longboard');
  assert.notDeepEqual(tapeFor('snapper','ct'),tapeFor('snapper'),'the CT stop at Snapper has its own tape; a free session reads RIPPER\'s');
- assert.equal(tapeFor('waimea','ct'),GOAL_TAPES.waimea);
- for(const v of TIERS.ct.venues)assert.equal(tapeFor(v,'ct').length,6,v);
+ assert.deepEqual(tapeFor('waimea','ct').filter(g=>!g.id.startsWith('letters-')),GOAL_TAPES.waimea);
+ for(const v of TIERS.ct.venues)assert.equal(tapeFor(v,'ct').length,7,v);
 });
 
 test('a CT stop\'s event places move its podium and win; its records need the CT open',()=>{
@@ -167,4 +167,15 @@ test('Pipe and Backdoor collect across waves; the Eddie counts only on a day it 
  assert.ok(recordLadderRide(l,'waimea',ride({breakId:'waimea',score:7,eddie:true})).completed.some(g=>g.id==='waimea-eddie'));
  const days=Array.from({length:600},(_,i)=>eddieDay(Date.UTC(2026,0,1)+i*86400000)).filter(Boolean).length;
  assert.ok(days>60&&days<140,`${days} Eddie days in 600`);assert.equal(eddieDay(Date.UTC(2026,9,16,1)),eddieDay(Date.UTC(2026,9,16,23)),'one call for the whole UTC day');
+});
+
+test('every stop\'s tape carries C-O-M-B-O: all five letters on one wave, before the hidden goal',()=>{
+ for(const tier of LADDER_TIERS)for(const v of TIERS[tier].venues){
+  const tape=tapeFor(v,tier),letters=tape.find(g=>g.id===`letters-${tier}-${v}`);
+  assert.ok(letters,`${tier} ${v}`);assert.equal(letters!.target,5);assert.equal(letters!.mode,'wave','one wave, never added up across waves');
+  const hidden=tape.findIndex(g=>g.hidden);if(hidden>=0)assert.equal(tape.indexOf(letters!),hidden-1);
+  assert.equal(tapeFor(v,tier),tape,'the same tape each time');
+ }
+ const goal=tapeFor('lowers').find(g=>g.id.startsWith('letters-'))!;
+ assert.equal(goal.read!({letters:5} as never),5);assert.equal(goal.read!({} as never),0);
 });
