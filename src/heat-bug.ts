@@ -12,14 +12,15 @@ import {bugNeeds,bugRound,bugSide,headshotStyle} from './heat-bug-data';
  */
 export function createHeatBug(parent:HTMLElement=document.body){
  const root=document.createElement('section');root.id='heat-bug';root.hidden=true;root.setAttribute('aria-label','Heat score');
- const side=(key:'a'|'b')=>`<div class="bug-side bug-${key}"><span class="bug-shot"><b></b></span><span class="bug-id"><img alt=""><b></b><i></i></span><strong class="bug-total"></strong></div>`;
+ // (The flag a block the headshot's size beside it; the name's abbreviation over the total, underlined in the surfer's colour.)
+ const side=(key:'a'|'b')=>`<div class="bug-side bug-${key}"><span class="bug-shot"><b></b></span><span class="bug-flag"></span><span class="bug-score"><b class="bug-abbr"></b><strong class="bug-total"></strong></span></div>`;
  root.innerHTML=`<div class="bug-brand"><img src="/assets/brand/stab-logo-black.svg" alt="STAB"><b>SURFER</b><i>WCT</i></div>`
   +`<div class="bug-match">${side('a')}<span class="bug-vs">VS</span>${side('b')}</div>`
   +`<div class="bug-heat"><span class="bug-round"><small></small><b></b></span><b class="bug-clock"></b><span class="bug-priority"><i>P</i><b></b></span></div>`
   +`<div class="bug-needs"><small></small><b></b></div><p class="bug-news" hidden></p>`;
  parent.append(root);
  const q=<T extends HTMLElement>(s:string)=>root.querySelector<T>(s)!;
- const sides=(['a','b'] as const).map(k=>({root:q(`.bug-${k}`),shot:q(`.bug-${k} .bug-shot`),initials:q(`.bug-${k} .bug-shot b`),flag:q<HTMLImageElement>(`.bug-${k} .bug-id img`),abbr:q(`.bug-${k} .bug-id b`),bar:q(`.bug-${k} .bug-id i`),total:q(`.bug-${k} .bug-total`)}));
+ const sides=(['a','b'] as const).map(k=>({root:q(`.bug-${k}`),shot:q(`.bug-${k} .bug-shot`),initials:q(`.bug-${k} .bug-shot b`),flag:q(`.bug-${k} .bug-flag`),abbr:q(`.bug-${k} .bug-abbr`),total:q(`.bug-${k} .bug-total`)}));
  const round=[q('.bug-round small'),q('.bug-round b')],clock=q('.bug-clock'),priority=q('.bug-priority'),priorityName=q('.bug-priority b');
  const needs=q('.bug-needs'),needsWho=q('.bug-needs small'),needsValue=q('.bug-needs b'),news=q('.bug-news');
  let event:HeatBoardEvent={},previous='',previousClock='',previousNews='';
@@ -43,7 +44,7 @@ export function createHeatBug(parent:HTMLElement=document.body){
     const who=bugSide(heat,e);el.root.title=who.name;el.root.style.setProperty('--surfer-accent',who.accent);
     if(who.portrait){Object.assign(el.shot.style,headshotStyle(who.portrait.url,who.portrait.crop));text(el.initials,'');}
     else{el.shot.style.backgroundImage='none';text(el.initials,who.initials);}
-    el.flag.hidden=!who.flag;if(who.flag&&el.flag.getAttribute('src')!==`/flags/${who.flag}.svg`)el.flag.src=`/flags/${who.flag}.svg`;
+    el.flag.hidden=!who.flag;if(who.flag)el.flag.style.backgroundImage=`url("/flags/${who.flag}.svg")`;
     text(el.abbr,who.abbr);text(el.total,e.total.toFixed(2));
     el.root.classList.toggle('is-leading',standings.length>1&&e.rank===1&&e.total>0&&standings.filter(s=>s.rank===1).length===1);
    });
