@@ -142,7 +142,7 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
  .sm-stops{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
  .sm-stats>div{padding:0 12px}
 }
-@media(prefers-reduced-motion:reduce){.sm-start{animation:none;opacity:1}.sm-screen{animation:none}}
+:where(html.motion-reduced) .sm-start{animation:none;opacity:1}:where(html.motion-reduced) .sm-screen{animation:none}
 /* The old arcade screens' washes and plates step aside for the loops. */
 .game-front.sm{background:transparent!important}
 .game-front.sm::before,.game-front.sm::after{content:none!important}

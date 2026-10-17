@@ -62,14 +62,12 @@ body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:450px;right:370px;wid
 @media(max-width:900px){#surf-combo-hud{width:300px;left:16px;padding:0 14px 12px}#surf-combo-hud .combo-heading{margin-inline:-14px;padding-inline:14px 22px}#surf-combo-hud .combo-points{font-size:40px}#surf-combo-hud .combo-tally{min-height:76px}body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:335px;right:310px}}
 @media(max-width:650px){#surf-combo-hud{left:12px;width:min(300px,calc(100vw - 24px))}body:has(#aerial-hud:not([hidden])) #surf-combo-chain{left:12px;right:12px;bottom:480px}body:has(#aerial-hud:not([hidden])) #surf-combo-hud{bottom:275px}body.surf-combos #flowmeter-hud{--flow-max-width:100px;--flow-bottom:270px}}
 @media(max-height:800px){#aerial-hud:not([hidden])[data-catch]:not([data-catch=""]){padding:12px 21px 14px 17px}#aerial-hud[data-catch]:not([data-catch=""]) strong{font-size:26px;margin-bottom:22px}#aerial-hud::before{height:81px}#aerial-hud #aerial-sequence{font-size:11px}}
-@media(prefers-reduced-motion:no-preference){
- #aerial-hud:not([hidden])::after{animation:air-marquee .65s linear infinite}
- #aerial-hud:not([hidden]){animation:air-decal-in .28s cubic-bezier(.16,.85,.3,1.2) both}
- #aerial-hud[data-catch=ready] #aerial-catch-cue{animation:air-ready-punch .48s ease-in-out infinite alternate}
- #surf-combo-hud[data-phase=linking]::after{animation:combo-edge-run 1.2s linear infinite}
- #surf-combo-hud[data-phase=linking] .combo-track i{animation:combo-energy-run 1s linear infinite}
- #surf-combo-hud[data-urgent=true] .combo-time{animation:combo-time-pulse .5s ease-in-out infinite alternate}
-}
+:where(html:not(.motion-reduced)) #aerial-hud:not([hidden])::after{animation:air-marquee .65s linear infinite}
+ :where(html:not(.motion-reduced)) #aerial-hud:not([hidden]){animation:air-decal-in .28s cubic-bezier(.16,.85,.3,1.2) both}
+ :where(html:not(.motion-reduced)) #aerial-hud[data-catch=ready] #aerial-catch-cue{animation:air-ready-punch .48s ease-in-out infinite alternate}
+ :where(html:not(.motion-reduced)) #surf-combo-hud[data-phase=linking]::after{animation:combo-edge-run 1.2s linear infinite}
+ :where(html:not(.motion-reduced)) #surf-combo-hud[data-phase=linking] .combo-track i{animation:combo-energy-run 1s linear infinite}
+ :where(html:not(.motion-reduced)) #surf-combo-hud[data-urgent=true] .combo-time{animation:combo-time-pulse .5s ease-in-out infinite alternate}
 #aerial-hud[data-paused=true],#aerial-hud[data-paused=true]::after,#aerial-hud[data-paused=true] #aerial-catch-cue,
 #surf-combo-hud[data-paused=true]::after,#surf-combo-hud[data-paused=true] .combo-track i,#surf-combo-hud[data-paused=true] .combo-time{animation-play-state:paused}
 @keyframes air-marquee{to{background-position:0 -18px}}

@@ -27,7 +27,7 @@
 #super-air-replay[data-outcome=wipeout] .replay-lower{border-color:#c49af7}
 body.super-air-replaying :is(#surf-score-hud,#surf-arc-hud,#surf-arc-world-hud,#surf-combo-chain,#game-pause-menu,#surf-score,#surf-arc-meter,#lab-panel,#main-menu-link,#flowmeter-hud,#flow-point-flights,#surf-combo-hud,#heat-clock,#aerial-hud,#barrel-hud,#boost-hud,#wipeout-hud,#slow-mo-hud,#lab-panel-toggle){visibility:hidden!important}
 @media(max-width:650px){.replay-bug{padding:8px;font-size:9px;letter-spacing:1px}.replay-lower{padding:8px 12px;max-width:68%}.replay-kicker{font-size:8px;letter-spacing:1px}.replay-result span{font-size:8px;letter-spacing:0}.replay-lower h2{letter-spacing:-1px}#super-air-replay header b span{letter-spacing:1px;font-size:8px}#super-air-replay button span{display:none}}
-@media(prefers-reduced-motion:reduce){.replay-bumper{transition:none}.replay-energy{display:none}}
+:where(html.motion-reduced) .replay-bumper{transition:none}:where(html.motion-reduced) .replay-energy{display:none}
 /* Isolate the broadcast graphics from the laboratory's global footer styling. */
 #super-air-replay footer{background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;padding:0;color:inherit;font:inherit;max-width:none}
 body.super-air-replaying #app>header,body.super-air-replaying #app>footer{visibility:hidden!important}

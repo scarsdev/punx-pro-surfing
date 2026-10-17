@@ -5,6 +5,7 @@ import './arcade-stage.css';
 import {ARCADE_STAGE_PROFILES,arcadeDepthAt,arcadeMaskGlsl,arcadeWaterMask,isArcadeStageId,type ArcadeStageProfile} from './arcade-stage-profile';
 import {createArcadeStageLife} from './arcade-stage-life';
 import {createCloudbreakWaterEffects} from './cloudbreak-water-effects';
+import {reducedMotionQuery} from './motion-preference';
 
 const query=new URLSearchParams(location.search),requested=query.get('scene');
 const profile:ArcadeStageProfile=ARCADE_STAGE_PROFILES[isArcadeStageId(requested)?requested:'cloudbreak'];
@@ -59,7 +60,7 @@ void main(){vec2 p=vec2(vUv.x,1.-vUv.y);vec3 base=readArt(p);float phase=fract(t
 const painting=new T.Mesh(geometry,material);painting.name=`${profile.label} authored plate with static depth`;painting.frustumCulled=false;scene.add(painting);
 const cloudbreakWater=profile.id==='cloudbreak'?createCloudbreakWaterEffects({width:PLATE_WIDTH,height:PLATE_HEIGHT,depthAt:(u,v)=>arcadeDepthAt(profile,u,v),waterMask:(u,v)=>arcadeWaterMask(profile,u,v)}):undefined;if(cloudbreakWater)scene.add(cloudbreakWater.root);
 const stageLife=createArcadeStageLife({scene:profile.id,width:PLATE_WIDTH,height:PLATE_HEIGHT,depthAt:(u,v)=>arcadeDepthAt(profile,u,v),preview:query.get('preview')==='heat'});scene.add(stageLife.root);
-const pointer=new T.Vector2(),current=new T.Vector2(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pointer=new T.Vector2(),current=new T.Vector2(),reducedMotion=reducedMotionQuery.matches;
 const storedMotion=localStorage.getItem('breakwater-stage-motion');
 let time=0,last=performance.now(),raf=0,disposed=false,playing=storedMotion!=='off',hasPlayed=playing,parallax=!reducedMotion;
 const motion=document.querySelector<HTMLButtonElement>('#motion')!,sound=document.querySelector<HTMLButtonElement>('#sound')!,explore=document.querySelector<HTMLButtonElement>('#explore')!,people=document.querySelector<HTMLButtonElement>('#people');

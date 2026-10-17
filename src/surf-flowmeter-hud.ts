@@ -1,6 +1,7 @@
 import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
 import {FLOW_ZONES,type Flowmeter,type FlowZone} from './surf-flowmeter';
 import './surf-flowmeter-hud.css';
+import {reducedMotionQuery} from './motion-preference';
 
 let globuleSerial=0;
 // A brief score read, then overlapping melt and suction. All timings use the
@@ -62,7 +63,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  const liquidStops=root.querySelectorAll<SVGStopElement>('#flow-liquid stop');let zoneShown:FlowZone|undefined,captionShown='',hintShown='';
  let demeritAge=1,lockedAge=LOCKED_REPEAT;
  root.setAttribute('role','meter');root.setAttribute('aria-valuemin','0');
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=reducedMotionQuery;
  const reduceMotion=()=>options.reducedMotion??reduced.matches;
  type Flight={id:number;points:number;energy:number;label?:string;age:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
  let time=0,shown=0,revision=-1,ariaShown='',impact=0,impactAge=1,impactStrength=0;

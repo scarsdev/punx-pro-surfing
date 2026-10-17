@@ -7,6 +7,7 @@ import {placeBalanceHud,placeSurfArcHud,type SurfArcHudAnchor} from './surf-arc-
 import './surf-score-hud.css';
 import {createHoldGaugeHud} from './surf-hold-gauge-hud';
 import './surf-score-island.css';
+import {reducedMotionQuery} from './motion-preference';
 
 export type {SurfArcHudAnchor} from './surf-arc-hud-layout';
 
@@ -118,7 +119,7 @@ export function createSurfScoreHud(onPopup?:(score:TrickScore)=>void,onReplace?:
  const pips=Array.from(root.querySelectorAll<HTMLElement>('.trick-level i'));
  let shown:TrickScore|null=null,life=0,stampKey='';
  let arcEnabled=false,arcPosition:{left:number;top:number}|null=null;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=reducedMotionQuery;
  let undock:(()=>void)|undefined;
  return {
   dockAirCue(cue:HTMLElement){undock?.();undock=dockSurfAirHud(root,cue);},

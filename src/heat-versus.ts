@@ -1,4 +1,4 @@
-import {MOTION_KEY,motionReduced} from './motion-preference';
+import {motionReduced,saveMotion} from './motion-preference';
 import {GROM_FIELD,surferProfile,surferForName} from './surf-roster';
 import {stabLogoMarkup} from './stab-logo';
 import {paintSurferPortrait} from './player-select';
@@ -24,7 +24,7 @@ export function createHeatVersus(){
  readMotion();
  function motionLabel(){root.dataset.motion=motionOn?'full':'reduced';motionButton.textContent=motionOn?'Motion on':'Motion off';motionButton.setAttribute('aria-pressed',String(motionOn));}
  motionLabel();
- motionButton.onclick=()=>{motionOn=!motionOn;try{localStorage.setItem(MOTION_KEY,motionOn?'full':'reduced');}catch{}motionLabel();};
+ motionButton.onclick=()=>{motionOn=!motionOn;saveMotion(motionOn);motionLabel();};
  const skip=root.querySelector<HTMLButtonElement>('.versus-skip')!,sound=root.querySelector<HTMLButtonElement>('.versus-sound')!,loading=root.querySelector<HTMLElement>('.versus-loading')!;
  let generation=0,visible=false,disposed=false,frame=0,last=0,done:(()=>void)|undefined;
  try{standardAudio.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');finalAudio.setMuted(standardAudio.muted);}catch{}

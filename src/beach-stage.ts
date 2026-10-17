@@ -14,6 +14,7 @@ import {COASTAL_WATER_PRESETS} from './coastal-water-presets';
 import {createBeachStageMonkey} from './beach-stage-monkey';
 import {createBeachStageEnvironment as createBeachStageEnvironmentV2} from './beach-stage-environment-v2';
 import './beach-stage.css';
+import {reducedMotionQuery} from './motion-preference';
 const isIllV2=new URLSearchParams(location.search).get('scene')==='ill-v2';
 const host=document.querySelector<HTMLElement>('#stage')!,status=document.querySelector<HTMLElement>('#status')!;
 const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;host.append(renderer.domElement);
@@ -59,7 +60,7 @@ const crab=new T.Group(),crabMaterial=new T.MeshStandardMaterial({color:0xce8045
 function piece(x:number,y:number,z:number,sx:number,sy:number,sz:number){const o=new T.Mesh(crabGeo,crabMaterial);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;crab.add(o);return o;}
 piece(0,.10,0,.17,.08,.12);for(const s of [-1,1]){for(let i=0;i<3;i++)legs.push(piece(s*(.14+i*.025),.055,(i-1)*.08,.10,.017,.018));piece(s*.22,.14,.12,.06,.05,.055);}scene.add(crab);
 const audio=new Audio('/audio/beach/coastal-ambience.mp3');audio.loop=true;audio.volume=.32;
-let elapsed=0,last=performance.now(),playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,people=true,raf=0,disposed=false;
+let elapsed=0,last=performance.now(),playing=!reducedMotionQuery.matches,people=true,raf=0,disposed=false;
 const motion=document.querySelector<HTMLButtonElement>('#motion')!,peopleButton=document.querySelector<HTMLButtonElement>('#people')!,sound=document.querySelector<HTMLButtonElement>('#sound')!,explore=document.querySelector<HTMLButtonElement>('#explore')!;
 function updateMotion(){motion.textContent=playing?'Pause':'Play';motion.setAttribute('aria-pressed',String(playing));}updateMotion();motion.onclick=()=>{playing=!playing;updateMotion();};peopleButton.onclick=()=>{people=!people;crowd.root.visible=people;peopleButton.setAttribute('aria-pressed',String(people));};
 explore.onclick=()=>{controls.enabled=!controls.enabled;explore.textContent=controls.enabled?'Reset shot':'Explore 3D';explore.setAttribute('aria-pressed',String(controls.enabled));if(!controls.enabled)shot();};

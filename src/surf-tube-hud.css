@@ -22,7 +22,7 @@ body.super-air-replaying #barrel-depth-gauge,body.replay-studio-active #barrel-d
 #barrel-depth-gauge[data-paused=true] *,#barrel-depth-gauge[data-outcome=lost] *{animation-play-state:paused!important}
 #barrel-depth-gauge[data-motion=reduced] *{animation:none!important;transition:none!important}
 @keyframes depth-radiance{from{opacity:.78}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){#barrel-depth-gauge *{animation:none!important;transition:none!important}}
+:where(html.motion-reduced) #barrel-depth-gauge *{animation:none!important;transition:none!important}
 
 /* The source PNG is already transparent outside the wood. The two dark
    drop shadows were sitting over the light and making a false empty border. */

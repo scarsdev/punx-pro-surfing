@@ -3,6 +3,7 @@
  * renderer, shader animation and actor lifecycle; this module gives the menu
  * one disposable, same-origin mount without maintaining a second copy.
  */
+import {reducedMotionQuery} from './motion-preference';
 export type HomeBackdropScene='cloudbreak'|'desert-point';
 export type HomeBackdropOptions={scene?:HomeBackdropScene;random?:()=>number;reducedMotion?:()=>boolean};
 export type HomeAnimatedBackdropHandle={scene:HomeBackdropScene;element?:HTMLDivElement;frame?:HTMLIFrameElement;dispose:()=>void};
@@ -18,7 +19,7 @@ export function homeBackdropUrl(scene:HomeBackdropScene,base='/debug/beach-stage
  * Home, page teardown or HMR. */
 export function mountHomeAnimatedBackdrop(host:HTMLElement,options:HomeBackdropOptions={}):HomeAnimatedBackdropHandle{
  const scene=options.scene??pickHomeBackdropScene(options.random??Math.random);
- const reduced=options.reducedMotion??(()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+ const reduced=options.reducedMotion??(()=>reducedMotionQuery.matches);
  let disposed=false;
  const setPageState=(state:'loading'|'animated'|'static'|undefined)=>{
   if(state){document.body.dataset.homeBackdrop=state;document.body.dataset.homeBackdropScene=scene;}
@@ -58,7 +59,7 @@ export function mountHomeAnimatedBackdrop(host:HTMLElement,options:HomeBackdropO
  const onSelectionChange=()=>{if(isPlayerSelectOpen())unload();else if(!document.hidden&&!reduced())load();};
  const selectionObserver=typeof MutationObserver==='function'?new MutationObserver(onSelectionChange):undefined;
  selectionObserver?.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
- const media=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
+ const media=reducedMotionQuery;
  const onMotion=()=>{if(reduced())unload();else if(!disposed)load();};media?.addEventListener?.('change',onMotion);
  return {scene,element,frame,dispose(){if(disposed)return;disposed=true;document.removeEventListener('visibilitychange',onVisibility);selectionObserver?.disconnect();media?.removeEventListener?.('change',onMotion);frame.removeEventListener('load',revealWhenReady);window.clearInterval(readyTimer);active=false;frame.src='about:blank';frame.remove();element.remove();setPageState(undefined);}};
 }

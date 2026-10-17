@@ -1,4 +1,4 @@
-import {MOTION_KEY,motionReduced} from './motion-preference';
+import {motionReduced,saveMotion} from './motion-preference';
 import {createAssignedCues} from './audio-allocations';
 import {STAB_LOGO_URL} from './stab-logo';
 import {SECRET_SURFERS,SURFERS,SURFER_STATS,isSecretSurferId,surferProfile,type RiderId,type RiderProfile} from './surf-roster';
@@ -165,7 +165,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  }
  confirm.onclick=lock;root.querySelector<HTMLButtonElement>('.select-back')!.onclick=back;
  root.addEventListener('cancel',event=>{event.preventDefault();event.stopImmediatePropagation();back();});
- motion.onclick=()=>{motionOn=!motionOn;motionLabel();try{localStorage.setItem(MOTION_KEY,motionOn?'full':'reduced');}catch{}};
+ motion.onclick=()=>{motionOn=!motionOn;motionLabel();saveMotion(motionOn);};
   sound.onclick=()=>{if(music.status.blocked){void music.unlock();void cue.unlock();}else{cue.setMuted(!cue.muted);freeSurfConfirm.setMuted(cue.muted);music.setMuted(cue.muted);}soundLabel();if(!cue.muted){void cue.unlock();void freeSurfConfirm.unlock();}try{localStorage.setItem('breakwater-versus-muted',String(cue.muted));}catch{}};
   const unlock=()=>{if(visible){void music.unlock();void freeSurfConfirm.unlock();}};root.addEventListener('pointerdown',unlock);
   const visibility=()=>{last=performance.now();music.update(0,document.hidden,locked);cue.update(visible&&performance.now()<cueUntil,document.hidden);if(!sharedFreeSurfConfirm)freeSurfConfirm.update(confirmCueActive,document.hidden);};document.addEventListener('visibilitychange',visibility);

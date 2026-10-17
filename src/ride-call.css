@@ -7,5 +7,5 @@
 #ride-call[data-tone=rule] b{color:#ffb347}
 #ride-call.ride-call-on{animation:ride-call 2.2s ease-out forwards}
 @keyframes ride-call{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
-@media(prefers-reduced-motion:reduce){#ride-call.ride-call-on{animation-name:ride-call-fade}}
+:where(html.motion-reduced) #ride-call.ride-call-on{animation-name:ride-call-fade}
 @keyframes ride-call-fade{0%,85%{opacity:1}100%{opacity:0}}

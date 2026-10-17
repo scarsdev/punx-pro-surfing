@@ -1,6 +1,7 @@
 import {COMBO_LINK_SECONDS,groupComboMoves} from './surf-combo';
 import type {SurfScoring} from './surf-scoring';
 import './surf-combo-hud.css';
+import {reducedMotionQuery} from './motion-preference';
 
 const number=new Intl.NumberFormat('en-US');
 const moveStyle=(name:string)=>/air|aerial|superman|snap air/i.test(name)?'air':/barrel|tube/i.test(name)?'tube':/turn|carve|snap|re-entry|reentry|cutback/i.test(name)?'turn':'flow';
@@ -19,7 +20,7 @@ export function createSurfComboHud(){
  const chainCaption=chain.querySelector<HTMLElement>('.combo-chain-caption')!,chainMoves=chain.querySelector<HTMLElement>('.combo-chain-moves')!;
  const write=(el:HTMLElement,value:string)=>{if(el.textContent!==value)el.textContent=value;};
  let lastResult='',lastChainKey='',previousCount=0;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=reducedMotionQuery;
  let entries=new Map<string,HTMLElement>();
  return {
   update(score:SurfScoring,enabled:boolean,paused=false){

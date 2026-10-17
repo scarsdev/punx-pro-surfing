@@ -8,7 +8,7 @@
 
 .home-animated-backdrop{position:fixed;inset:0;z-index:0;overflow:hidden;background:#07152b;pointer-events:none}.home-animated-backdrop-frame{display:block;width:100%;height:100%;border:0;pointer-events:none;opacity:1}.game-front{position:relative;z-index:1}
 body[data-home-backdrop=loading] .home-animated-backdrop-frame,body[data-home-backdrop=static] .home-animated-backdrop-frame{visibility:hidden}body[data-home-backdrop=animated] .home-animated-backdrop-frame{visibility:visible}
-@media(prefers-reduced-motion:reduce){.home-animated-backdrop{display:none}}
+:where(html.motion-reduced) .home-animated-backdrop{display:none}
 
 
 body[data-home-backdrop=animated] .home-animated-backdrop{display:block}

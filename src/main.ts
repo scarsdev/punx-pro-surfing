@@ -98,7 +98,7 @@ import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent
 import {createStatToast,statsPauseControl} from './stat-points-screen';
 import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
 import {createEraserWipe} from './eraser-wipe';
-import {motionReduced} from './motion-preference';
+import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
@@ -1365,7 +1365,7 @@ let boostPreview=0;
 const boostPreviewButton=document.createElement('button');boostPreviewButton.textContent='Preview boost · 1 second';boostPreviewButton.id='boost-preview';
 rideControls.append(boostPreviewButton);
 boostPreviewButton.addEventListener('click',()=>{if(surfaceStyle.value<2||(document.getElementById('surfer-controller') as HTMLSelectElement).value!=='dynamic')return;startRide();boostPreview=1;});
-const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion=reducedMotionQuery;
 const boostHud=document.createElement('div');boostHud.id='boost-hud';
 boostHud.innerHTML='<small>V3 / ARCADE</small><strong id="boost-label">Boost ready</strong><meter id="boost-meter" aria-label="Boost charge" min="0" max="1" value="1"></meter><span>Hold L3 · click left stick / B · keyboard</span>';
 const boostEdges=document.createElement('div');boostEdges.id='boost-edges';boostEdges.setAttribute('aria-hidden','true');

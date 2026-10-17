@@ -50,4 +50,4 @@
 .board-select-confirm:is(:focus,:hover),.board-select-back:is(:focus,:hover){opacity:1}
 .board-select-confirm:is(:focus,:hover)::before,.board-select-confirm:is(:focus,:hover)::after{content:'';display:inline-block;width:28px;height:1px;background:currentColor;vertical-align:middle;margin:0 16px}
 .board-select-modal[data-board-motion=off] :is(.board-select-shape,.board-select-stringer,.board-select-fins,.board-select-stats i){transition:none}
-@media(prefers-reduced-motion:reduce){.board-select-card{animation:none}}
+:where(html.motion-reduced) .board-select-card{animation:none}

@@ -17,7 +17,7 @@
 #stat-toast span{font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em}
 #stat-toast.stat-toast-on{animation:stat-toast 2.4s ease-out forwards}
 @keyframes stat-toast{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
-@media(prefers-reduced-motion:reduce){#stat-toast.stat-toast-on{animation-name:stat-toast-fade}}
+:where(html.motion-reduced) #stat-toast.stat-toast-on{animation-name:stat-toast-fade}
 @keyframes stat-toast-fade{0%,85%{opacity:1}100%{opacity:0}}
 /* On the highlighted row (the pause menu's acid fill), the pips go to its ink. */
 .pause-stats nav>[data-pause-selected=true] .stat-pips i{outline-color:#17241f}
