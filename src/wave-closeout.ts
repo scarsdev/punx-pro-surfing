@@ -3,21 +3,38 @@ import {sampleTravellingWave,type WaveSettings} from './wave';
 export const CLOSEOUT_SECONDS=9;
 export const FADE_OUT_SECONDS=.65;
 export const FADE_IN_SECONDS=.85;
+/** A wipeout's page wipe (user, Oct 2026: "a page wipe transition from the wipeout to the moment the surfer's then
+ * paddling into his next wave"): the broadcast stinger covers the screen in place of the black, the next wave goes in
+ * under it once it reports covered (wipeCovered; given up on after WIPE_COVER_GIVE_UP s), and it sweeps off over
+ * WIPE_OFF_SECONDS (broadcast.ts STINGER: .46 s and the bars' stagger). */
+export const WIPE_COVER_GIVE_UP=2;
+export const WIPE_OFF_SECONDS=.6;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export const ease=(n:number)=>{const t=clamp(n);return t*t*(3-2*t);};
 export function createWaveCloseout(){
- let phase:'idle'|'runout'|'out'|'black'|'in'='idle',elapsed=0,wipedOut=false;
+ let phase:'idle'|'runout'|'out'|'black'|'in'='idle',elapsed=0,wipedOut=false,wipe=false;
  const departing=()=>phase==='runout'||phase==='out'||phase==='black';
+ const fade=()=>phase==='out'?ease((elapsed-CLOSEOUT_SECONDS)/FADE_OUT_SECONDS):phase==='black'?1:phase==='in'?1-ease(elapsed/FADE_IN_SECONDS):0;
  return {
   get active(){return phase!=='idle';},get departing(){return departing();},get carrying(){return !wipedOut&&departing();},
   get phase(){return phase;},get age(){return Math.min(elapsed,CLOSEOUT_SECONDS);},
-  get opacity(){return phase==='out'?ease((elapsed-CLOSEOUT_SECONDS)/FADE_OUT_SECONDS):phase==='black'?1:phase==='in'?1-ease(elapsed/FADE_IN_SECONDS):0;},
-  // A wipeout has already played its fall/recovery. Fade that pose directly, without a standing runout.
-  start(outcome:'completed'|'wipeout'='completed'){wipedOut=outcome==='wipeout';phase=wipedOut?'out':'runout';elapsed=wipedOut?CLOSEOUT_SECONDS:0;},reset(){phase='idle';elapsed=0;wipedOut=false;},
+  /** The black drawn over the scene (none under a page wipe: the stinger covers it). */
+  get opacity(){return wipe?0:fade();},
+  /** The screen is covered, by the black or the stinger: the last wave's score and its call wait. */
+  get covered(){return wipe?phase==='out'||phase==='black'||phase==='in'&&elapsed<WIPE_OFF_SECONDS:fade()>0;},
+  /** This closeout is a page wipe (main.ts covers and uncovers the stinger). */
+  get wipe(){return wipe;},
+  // A wipeout has already played its fall/recovery. Fade that pose directly, without a standing runout (or wipe it).
+  start(outcome:'completed'|'wipeout'='completed',transition:'fade'|'wipe'='fade'){wipedOut=outcome==='wipeout';wipe=wipedOut&&transition==='wipe';phase=wipedOut?'out':'runout';elapsed=wipedOut?CLOSEOUT_SECONDS:0;},
+  reset(){phase='idle';elapsed=0;wipedOut=false;wipe=false;},
+  /** The stinger has covered the screen: the next wave can go in under it. */
+  wipeCovered(){if(wipe&&phase==='out')phase='black';},
   step(dt:number){
    if(!Number.isFinite(dt)||dt<=0||phase==='idle'||phase==='black')return;
    elapsed+=dt;
-   if(phase==='in'){if(elapsed>=FADE_IN_SECONDS){phase='idle';elapsed=0;}return;}
+   if(phase==='in'){if(elapsed>=(wipe?WIPE_OFF_SECONDS:FADE_IN_SECONDS)){phase='idle';elapsed=0;wipe=false;}return;}
+   // A wipe waits for the stinger, not the clock (unless it never reports).
+   if(wipe){if(elapsed>=CLOSEOUT_SECONDS+WIPE_COVER_GIVE_UP)phase='black';return;}
    if(elapsed>=CLOSEOUT_SECONDS+FADE_OUT_SECONDS)phase='black';
    else if(elapsed>=CLOSEOUT_SECONDS)phase='out';
   },

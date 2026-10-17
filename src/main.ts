@@ -97,6 +97,8 @@ import {setRiderUpgrades} from './rider-upgrades';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
 import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {createBroadcast,type Broadcast} from './broadcast';
+import {motionReduced} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
@@ -340,6 +342,10 @@ const superAirApproachCue=createSuperAirApproachCue();
 const sectionCaller=createSectionCaller();
 const rideFinish=createRideFinish();
 const waveCloseout=createWaveCloseout();
+/** A wipeout's page wipe to the next wave (wave-closeout.ts wipe): the broadcast stinger, made when first needed. The
+ * ticket drops a cover that lands after the closeout it was for has gone. */
+let wipeStinger:Broadcast|undefined,wipeTicket=0;
+const pageWipe=()=>wipeStinger??=createBroadcast(document.body);
 // After a Super Wedge splashdown the runout glides on across the flat water past the Rock (super-wedge.ts): its direction and speed.
 let closeoutGlide:{dir:THREE.Vector3;speed:number}|undefined;
 const closeoutStart=new THREE.Vector3(),closeoutPosition=new THREE.Vector3(),closeoutCamera=new THREE.Vector3(),closeoutTarget=new THREE.Vector3(),closeoutDelta=new THREE.Vector3(),closeoutSurfaceOffset=new THREE.Vector3();
@@ -2428,6 +2434,7 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
 }
 function resetWaveCloseout(){
  if(swappingCloseout)return;
+ wipeTicket++;if(wipeStinger?.covered)void wipeStinger.uncover();
  waveCloseout.reset();impactWhitewater.mesh.position.set(0,0,0);previousWaveHud.reset();nextWavePaddleLead=0;inspectCloseoutAt=0;inspectNextEntry=false;
 }
 function beginWaveCloseout(wipedOut=false){
@@ -2436,7 +2443,10 @@ function beginWaveCloseout(wipedOut=false){
  const result=competitionActive?submitCompetitionWave():finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged);
  if(!competitionActive)recordFinishedWave(result);
  previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
- if(wipedOut){clearRideKeys();praiseAudio.reset();waveCloseout.start('wipeout');return;}
+ if(wipedOut){clearRideKeys();praiseAudio.reset();
+  // The page wipe; with the game's MOTION reduced, the fade to black (the stinger would only flash).
+  if(motionReduced()){waveCloseout.start('wipeout');return;}
+  waveCloseout.start('wipeout','wipe');const ticket=++wipeTicket;void pageWipe().cover().then(()=>{if(ticket===wipeTicket)waveCloseout.wipeCovered();});return;}
  closeoutStart.copy(surferLab.position);closeoutPosition.copy(closeoutStart);
  closeoutCamera.copy(camera.position);closeoutTarget.copy(orbit.target);
  closeoutHeading=new THREE.Euler().setFromQuaternion(surferLab.boardOrientation,'YXZ').y;
@@ -2465,6 +2475,8 @@ function advanceWaveCloseout(dt:number){
    nextWavePaddleLead=2.5;updateSurfer();focusSurfer();
   }
  });}finally{swappingCloseout=false;}
+ // Under the stinger: the next wave's first frames drawn, then the bars sweep off onto him paddling into it.
+ if(waveCloseout.wipe){const ticket=wipeTicket;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ticket===wipeTicket)void wipeStinger?.uncover();}));}
  impactWhitewater.mesh.position.set(0,0,0);
 }
 function beginRideFinish(preview=false){
@@ -3978,7 +3990,7 @@ function frame(now:number){
  if(airMoveActive&&(!surfMotion||!isDynamic(surfMotion)||!!surfMotion.reason||!isAirMovePhase(surfMotion.aerial.phase))){
   carveTime.reset();setData(readout,'timeScale','1');setData(readout,'airSlowMotion','false');
  }
- previousWaveHud.update(paused||document.hidden||heatVersus.active||playerSelect.active?0:dt,waveCloseout.departing,waveCloseout.opacity,rideFinish.active||breakComplete);
+ previousWaveHud.update(paused||document.hidden||heatVersus.active||playerSelect.active?0:dt,waveCloseout.departing,waveCloseout.opacity,rideFinish.active||breakComplete,waveCloseout.covered);
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);

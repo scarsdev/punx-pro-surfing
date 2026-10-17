@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,CLOSEOUT_SECONDS,FADE_OUT_SECONDS,FADE_IN_SECONDS} from './wave-closeout';
+import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,CLOSEOUT_SECONDS,FADE_OUT_SECONDS,FADE_IN_SECONDS,WIPE_COVER_GIVE_UP,WIPE_OFF_SECONDS} from './wave-closeout';
 import {advanceSurfHeat,newSurfHeat,recordHeatWave,sealSurfHeat,HEAT_SECONDS,heatStandings} from './surf-heat';
 import {defaults,sampleTravellingWave} from './wave';
 import {averageJudgeCards} from './surf-wave-judging';
@@ -46,6 +46,16 @@ test('new wave preparation runs under opaque black with the old carrying pose re
  assert(handoffWaveCloseout(c,()=>{assert.equal(c.opacity,1);assert(!c.carrying);assert.equal(c.phase,'in');prepared++;}));
  assert.equal(prepared,1);
  assert(!handoffWaveCloseout(c,()=>prepared++));
+});
+test('a wipeout page wipe: no black, the next wave goes in only once the stinger has covered, then it sweeps off',()=>{
+ const c=createWaveCloseout();c.start('wipeout','wipe');
+ assert(c.wipe);assert.equal(c.opacity,0,'the stinger covers it, not the black');assert(c.covered);
+ c.step(1);assert.equal(c.phase,'out','waits for the stinger, not the clock');assert(!handoffWaveCloseout(c,()=>{}));
+ c.wipeCovered();assert.equal(c.phase,'black');let prepared=0;assert(handoffWaveCloseout(c,()=>prepared++));assert.equal(prepared,1);
+ assert(c.covered,'still covered as the bars start off');c.step(WIPE_OFF_SECONDS);assert(!c.active);assert(!c.wipe);assert(!c.covered);
+ const stuck=createWaveCloseout();stuck.start('wipeout','wipe');stuck.step(WIPE_COVER_GIVE_UP+.01);assert.equal(stuck.phase,'black','a stinger that never reports is given up on');
+ const ridden=createWaveCloseout();ridden.start('completed','wipe');assert(!ridden.wipe,'a ridden wave keeps its runout and fade');
+ ridden.reset();ridden.start('wipeout','wipe');ridden.reset();assert(!ridden.wipe&&!ridden.covered);
 });
 test('runout starts at the rider contact and stays on the original travelling wave',()=>{
  for(const height of [2,4,6]){
