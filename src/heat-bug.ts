@@ -16,7 +16,7 @@ export function createHeatBug(parent:HTMLElement=document.body){
  // better idea for name abbrev its too hard to see there"); a surfer without a flag, the name on navy.)
  const side=(key:'a'|'b')=>`<div class="bug-side bug-${key}"><span class="bug-shot"><b></b></span><span class="bug-flag"><b class="bug-abbr"></b></span><strong class="bug-total"></strong></div>`;
  root.innerHTML=`<div class="bug-brand"><span class="bug-mark"><img src="/assets/brand/stab-logo-white.svg" alt="STAB"></span><b>SURFER</b><i>WCT</i></div>`
-  +`<div class="bug-match">${side('a')}<span class="bug-vs">VS</span>${side('b')}</div>`
+  +`<div class="bug-match">${side('a')}<span class="bug-vs">VS</span>${side('b')}<div class="bug-live"></div></div>`
   +`<div class="bug-heat"><span class="bug-round"><small></small><b></b></span><b class="bug-clock"></b><span class="bug-priority"><i>P</i><b></b></span></div>`
   +`<div class="bug-needs"><small></small><b></b></div><p class="bug-news" hidden></p>`;
  parent.append(root);

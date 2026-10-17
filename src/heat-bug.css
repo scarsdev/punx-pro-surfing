@@ -51,15 +51,28 @@
 .bug-needs small{font-size:9px;font-weight:800;letter-spacing:.18em;color:#10161a99}
 .bug-needs b{font-size:24px;font-weight:900;font-style:italic;color:var(--bug-navy);line-height:1;font-variant-numeric:tabular-nums}
 .bug-needs b.is-score::before{content:"▲";font-size:.6em;font-style:normal;margin-right:5px;vertical-align:.25em}
+/* The contest's live note (contest-scene.ts #contest-pressure): a tab on the bug just above the heat totals (user, Oct
+   2026: "i dont like this set passing panel redesign it - move it maybe to be just above the heat totals"): the label
+   on the takeoff banner's yellow, the rival and their wave on the navy, in the bug's own type. */
+.bug-match{position:relative}
+.bug-live{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);display:flex;justify-content:center;pointer-events:none}
+#contest-pressure{display:flex;align-items:stretch;height:24px;font-family:var(--bug-font,"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif);color:#fff;white-space:nowrap;filter:drop-shadow(0 4px 10px #0006);pointer-events:none}
+#contest-pressure[hidden]{display:none}
+body>#contest-pressure{position:fixed;right:24px;bottom:max(24px,env(safe-area-inset-bottom));z-index:25}
+#contest-pressure .cp-label{display:flex;align-items:center;padding:0 10px;background:var(--bug-yellow,var(--hud-accent,#ffe45c));color:var(--bug-ink,#10161a);font-size:12px;font-weight:900;font-style:italic;letter-spacing:.1em;text-transform:uppercase}
+#contest-pressure .cp-item{display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bug-navy,#0e2236);font-size:13px;line-height:1}
+#contest-pressure .cp-item+.cp-item{border-left:1px solid #ffffff26}
+#contest-pressure .cp-item strong{font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+#contest-pressure .cp-item em{font-style:italic;font-weight:900;font-size:15px;color:var(--bug-yellow,#ffe45c);font-variant-numeric:tabular-nums}
+#contest-pressure .cp-item small{font-size:10px;font-weight:700;letter-spacing:.14em;color:#ffffffb3;text-transform:uppercase}
 /* The news, a tab over the heat. */
 .bug-news{position:absolute;right:0;bottom:calc(100% + 4px);margin:0;padding:5px 12px 4px;background:var(--bug-yellow);color:var(--bug-ink);
  font-size:12px;font-weight:900;font-style:italic;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .bug-news[hidden]{display:none}
 /* The board's own table and news give way to the bug (its top five stays at top centre); the flow meter ends above it,
-   and the contest's live note (contest-scene.ts: the next set, the rival's wave) sits over the bug's left end. */
+   and the contest's live note (contest-scene.ts: the next set, the rival's wave) docks on the match below. */
 body:has(#heat-bug:not([hidden])) #heat-clock table,body:has(#heat-bug:not([hidden])) #heat-clock .heat-status{display:none}
 html body:not(.ride-finale):has(#heat-bug:not([hidden])) #flowmeter-hud{--flow-top:max(64px,8vh);--flow-bottom:190px}
-body:has(#heat-bug:not([hidden])) #contest-pressure{right:auto!important;left:calc(50vw - min(590px,50vw - 16px))!important;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)!important}
 /* The low ones lift clear of it: the hold gauge, and the move chain's in-air place (surf-arcade-panels.css). */
 body:has(#heat-bug:not([hidden])) #hold-gauge{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px)}
 body:has(#heat-bug:not([hidden])):has(#aerial-hud:not([hidden])) #surf-combo-chain{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px)}
@@ -74,7 +87,6 @@ body:has(#heat-bug:not([hidden])):has(#aerial-hud:not([hidden])) #surf-combo-cha
  .bug-heat{flex:1 1 auto;justify-content:center;gap:10px;padding:0 8px}.bug-round b{font-size:15px}.bug-round small{font-size:7px}.bug-clock{font-size:20px}
  .bug-priority{padding:3px 6px 3px 3px}.bug-priority i{width:16px;height:16px;font-size:11px}.bug-priority b{font-size:12px}
  .bug-needs{flex-direction:row!important;align-items:center!important;gap:6px;padding:0 10px}.bug-needs small{font-size:8px}.bug-needs b{font-size:16px}
- body:has(#heat-bug:not([hidden])) #contest-pressure{left:8px!important;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 84px)!important;max-width:60vw!important}
  /* (The phone's crowded above the bug already: no news tab; the gauge keeps its own height; the pause button lifts.) */
  .bug-news{display:none!important}
  body:has(#heat-bug:not([hidden])) #hold-gauge{bottom:calc(max(28px,env(safe-area-inset-bottom)) + 128px)}

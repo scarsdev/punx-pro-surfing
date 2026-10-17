@@ -50,14 +50,17 @@ export function createContestScene(lighting:ReturnType<typeof createLightingUnif
    actors.push({lab,carrier,motion:startDynamicRide(0,s),id:'',age:0,label});
   }return actors[index];
  }
- const hud=document.createElement('section');hud.id='contest-pressure';hud.setAttribute('aria-label','Opponent live wave');hud.hidden=true;
- hud.style.cssText='position:fixed;right:24px;bottom:26px;max-width:300px;padding:12px 16px;background:#082e40df;color:#e7faff;border-left:4px solid #59b4ed;font:600 13px/1.5 system-ui;pointer-events:none;z-index:25';document.body.append(hud);
+ // The live note (the rival's wave, the next set): a tab docked on the heat bug just above the heat totals, in the
+ // bug's broadcast type (heat-bug.css .bug-live; user, Oct 2026: "i dont like this set passing panel redesign it -
+ // move it maybe to be just above the heat totals"); without the bug, a tab of its own at the bottom right.
+ const hud=document.createElement('section');hud.id='contest-pressure';hud.setAttribute('aria-label','Opponent live wave');hud.setAttribute('aria-live','polite');hud.hidden=true;document.body.append(hud);
+ const dock=()=>{const slot=document.querySelector('#heat-bug:not([hidden]) .bug-live');if(slot&&hud.parentElement!==slot)slot.append(hud);else if(!slot&&hud.parentElement!==document.body)document.body.append(hud);};
  function labelActor(a:ReturnType<typeof actor>,name:string){
   const map=a.label.material.map!,canvas=map.image as HTMLCanvasElement,ctx=canvas.getContext('2d')!;
   ctx.clearRect(0,0,512,96);ctx.fillStyle='#082e40dd';ctx.fillRect(0,0,512,96);ctx.fillStyle='#65c7ff';ctx.fillRect(0,0,10,96);ctx.font='bold 34px system-ui';ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(name.toUpperCase(),256,59,470);map.needsUpdate=true;
  }
  return {root,focusPoint,get clearance(){return clearance;},get diagnostics(){return actors.map(a=>({ready:a.lab.animationReady,palmError:a.lab.airGrabContactError}));},update(heat:HeatState,active:boolean,worldTime:number,s:WaveSettings,player:{x:number;age:number}|undefined,hand=1,style=3){
-  root.visible=active&&!!s.profile&&!s.secret;hud.hidden=!root.visible;if(!root.visible)return;
+  root.visible=active&&!!s.profile&&!s.secret;hud.hidden=!root.visible;if(!root.visible)return;dock();
   root.scale.x=hand;
   const key=`${heat.seed}:${heat.breakId}:${s.profile?.length}:${s.profile?.start}:${style}:${s.height}:${s.speed}:${s.steepness}:${s.throw}:${s.hollow}:${s.waveSpeed}:${s.thickness}:${s.incomingSteepness}`;
   if(key!==signature){signature=key;settingsCache.clear();lastGeometry=-Infinity;actors.forEach(a=>a.id='');}
@@ -105,9 +108,18 @@ export function createContestScene(lighting:ReturnType<typeof createLightingUnif
    if(pose.failed)m.reason='Opponent missed the landing';
    a.lab.update(t,ws,0,m.u,m.heading,false,m);a.label.position.copy(a.lab.position).add(new T.Vector3(0,3,0));
    if(index===0)focusPoint.copy(a.lab.position).add(a.carrier.position).multiply(new T.Vector3(hand,1,1));
-   messages.push(`${entry.name} · ${pose.label}`);
+   messages.push(`${entry.name}\u0000${pose.label}`);
   });
-  if(!messages.length){const next=plan.rides.find(r=>r.start>elapsed);const last=heat.entrants[1]?.waves.at(-1);messages.push(next?`Next set · ${Math.ceil(next.start-elapsed)}s`:'Set passing');if(last)messages.push(`${heat.entrants[1].name} · ${last.score.toFixed(2)} on wave ${last.number}`);}
-  const text=messages.join('\n');if(hud.textContent!==text)hud.textContent=text;hud.style.whiteSpace='pre-line';hud.dataset.waves=String(selected.length);lastTime=elapsed;lastWorldTime=worldTime;
+  // A label (LIVE while a rival rides, else the next set or the set passing) and the detail: who and what.
+  let label='LIVE',items=messages.map(m=>{const [who,what]=m.split('\u0000');return {who,what};});
+  if(!messages.length){const next=plan.rides.find(r=>r.start>elapsed),last=heat.entrants[1]?.waves.at(-1);label=next?`Next set ${Math.ceil(next.start-elapsed)}s`:'Set passing';
+   items=last?[{who:heat.entrants[1].name,what:`${last.score.toFixed(2)}\u0000Wave ${last.number}`}]:[];}
+  const noteKey=label+'|'+items.map(i=>i.who+i.what).join('|');
+  if(hud.dataset.key!==noteKey){hud.dataset.key=noteKey;hud.replaceChildren();
+   const tag=document.createElement('b');tag.className='cp-label';tag.textContent=label;hud.append(tag);
+   for(const item of items){const line=document.createElement('span');line.className='cp-item';const who=document.createElement('strong');who.textContent=item.who;line.append(who);
+    const [score,wave]=item.what.split('\u0000');if(wave){const value=document.createElement('em');value.textContent=score;const tail=document.createElement('small');tail.textContent=wave;line.append(value,tail);}else{const what=document.createElement('small');what.textContent=score;line.append(what);}
+    hud.append(line);}}
+  hud.dataset.waves=String(selected.length);lastTime=elapsed;lastWorldTime=worldTime;
  },dispose(){sheets.forEach(s=>s.dispose());actors.forEach(a=>{a.lab.dispose();a.label.material.map?.dispose();a.label.material.dispose();});root.removeFromParent();hud.remove();}};
 }
