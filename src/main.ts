@@ -91,6 +91,9 @@ import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,ty
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
 import {createComboLettersView} from './combo-letters-view';
+import {FOLLOWER_GAINS,addFollowers,dollAt,findDoll,formatFollowers,placeDoll,readSocial,waveFollowers,type FollowerGain} from './social-status';
+import {createSocialStatusHud} from './social-status-hud';
+import {SECRET_TAPE,SECRET_TAPES,findTape,placeTape,readTapes,tapeAt,tapeHit,type TapePickup,type TapeRider} from './secret-tapes';
 import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
 import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {setRiderUpgrades} from './rider-upgrades';
@@ -322,6 +325,7 @@ function recordFinishedWave(result:ReturnType<typeof finishSummary>){
  settleAsyncWave(valid?result.judging.score:0,valid?tube:0);
  if(ladderVenue)recordTapeWave(result.judging,valid);
  if(showdown)settleShowdown();
+ if(valid)rewardFollowers(waveFollowers(result.judging.score,ladderTier??'free'));
 }
 
 if(isBreakId(initialBreak))settings.profile=createBreakProfile(initialBreak,Number(breakQuery.get('seed')??1),breakQuery.has('rideLength')?Number(breakQuery.get('rideLength')):undefined,initialBreak==='cloudbreak'&&settings.height<SECOND_REEF_HEIGHT?0:Number(breakQuery.get('start')??0)/100);
@@ -392,7 +396,7 @@ function endShowdown(won:boolean){
  if(!showdown||showdown.over)return;showdown.over=true;const total=boardTotal();
  if(won&&ladder){const result=winTierGate(ladder,showdown.tier);if(result.reward){ladder=result.ladder;writeLadder(careerStorage,ladder);unlockBoard(careerStorage,result.reward);}
   careerTape?.announce(`${showdown.label} WON`,`THE ${QUIVER[TIERS[showdown.tier].reward].name.split(' ')[0].toUpperCase()} IS YOURS`,`${total.toFixed(2)} BEAT ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
-  try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:tier-won');}
+  try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:tier-won');rewardFollowers(FOLLOWER_GAINS.tier[showdown.tier],`${showdown.label} WON`);}
  else careerTape?.announce(showdown.label,'NOT THIS TIME',`YOUR ${total.toFixed(2)} · ${showdown.name.toUpperCase()}'S ${showdown.mark.toFixed(2)}`);
  paintBoard();setTimeout(()=>{location.href=ladderHubUrl();},6500);
 }
@@ -435,7 +439,7 @@ function recordTapeEvent(){
 function tapeResult(result:{ladder:NonNullable<typeof ladder>;completed:import('./career-ladder').TapeGoal[]}){
  if(!ladderVenue||result.ladder===ladder)return;
  ladder=result.ladder;writeLadder(careerStorage,ladder);paintTape();paintBoard();
- if(result.completed.length){const tape=tapeFor(ladderVenue,ladderTier);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');}
+ if(result.completed.length){const tape=tapeFor(ladderVenue,ladderTier);careerTape!.complete(result.completed,`${ladderVenueName} · ${tape.filter(g=>ladder!.goals[g.id]?.done).length} / ${tape.length}`);try{goalCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}goalCue.play('career:goal-complete');rewardFollowers(result.completed.length*FOLLOWER_GAINS.goal[ladderTier??'grom'],result.completed.length>1?`${result.completed.length} GOALS MADE`:'GOAL MADE');}
 }
 const careerHubUrl=()=>`/?screen=tour&surferId=${careerSurfer}&circuit=${routeCircuit}`;
 function currentDraw(){const {career,status}=readCareer(tourStorage,careerSurfer,routeCircuit);const event=career.events.find(e=>e.id===careerEventId),match=event&&nextPlayerMatch(event,careerSurfer);return status==='ready'&&event&&match&&match.id===careerMatchId?{event,match}:undefined;}
@@ -1924,6 +1928,17 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   props:[...crew.group.children,...channelBoats.group.children].filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))}))};},
  /** Stat points (stat-points.ts): the surfer's found pickups, spent pips and this wave's pickups. 'grant' marks his next
   * unfound pickup found (to try the STATS page). */
+ /** Social status (social-status.ts): the rider's following and dolls, this stop's doll on the wave; 'doll-here' lays
+  * it 40 m ahead of the rider (a grounded pickup at the face), 'tape-here' shows the stop's secret tape 30 m ahead (to
+  * look at), 'add' 10,000 followers. */
+ social(action?:'doll-here'|'tape-here'|'add'){
+  const storage=statStorage(),here=dollAt(ladderTier,ladderVenue);
+  if(action==='add')rewardFollowers(10_000,'DEV');
+  if(action==='doll-here'&&here&&surfMotion){igDollLaid=true;igDoll={id:here.id,char:`phone:${here.value}`,spot:'lip',x:surfMotion.x+40,u:.2,collected:false};}
+  const tape=tapeAt(ladderTier,ladderVenue);
+  if(action==='tape-here'&&tape&&surfMotion){secretTapeLaid=true;secretTape={id:tape.id,char:'tape',spot:'barrel',hide:tape.hide,x:surfMotion.x+30,u:.2,collected:false};}
+  return {rider:riderId,...readSocial(storage,riderId),stop:here?.id,doll:igDoll?{x:igDoll.x,spot:igDoll.spot,collected:igDoll.collected}:undefined,tape:secretTape?{x:secretTape.x,hide:secretTape.hide,collected:secretTape.collected}:undefined,tapes:readTapes(storage,riderId),riderX:surfMotion?.x};
+ },
  stats(action?:'grant'){
   const storage=statStorage();
   if(action==='grant'){const points=readStatPoints(storage,riderId),next=STAT_VENUES.flatMap(v=>[pickupId(v,1),pickupId(v,2)]).find(id=>!points.found.includes(id));if(next)findPickup(storage,riderId,next);}
@@ -2315,7 +2330,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);stepWildlife(m,s,dt);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepStatPickups(m,s);stepIgDoll(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'){const look=playstylePresentation(settings.playstyle,move);stylePunch=Math.max(stylePunch,look.cameraPunch);}
@@ -2517,7 +2532,7 @@ function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
  * (combo-letters.ts), the HUD and the letters on the water. */
 const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
 let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNext:ReturnType<TimedRun['next']>;
-const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode?createComboLettersView(scene):undefined;
+const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode?createComboLettersView(scene,{camera}):undefined;
 const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
 const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
 function beginTimedRun(){
@@ -2539,7 +2554,7 @@ function stepRun(m:SurfMotion,s:WaveSettings){
  if(!timedRun||timedRun.finished||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
- const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;
+ const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
  for(const l of comboLetters.step(r))if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}
  if(comboLetters.complete&&timedRun.completeCombo()){
   const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
@@ -2593,7 +2608,7 @@ function endTimedRun(){
 }
 /** Stat points (stat-points.ts): this wave's pickups for the surfer being ridden (the ones he hasn't found), laid out as
  * the wave is first ridden; one found goes straight into his save. Not in heats, practice or demos. */
-const statPickupsView=createComboLettersView(scene,{count:2,palette:'stat',name:'stat-pickups'}),statToast=createStatToast();
+const statPickupsView=createComboLettersView(scene,{count:2,palette:'stat',name:'stat-pickups',camera}),statToast=createStatToast();
 let statPickups:StatPickup[]=[],statPickupsLaid=false;
 const statRider:PickupRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
 const statStorage=()=>{try{return localStorage;}catch{return undefined;}};
@@ -2601,6 +2616,50 @@ const venueBarrelsCache=new Map<string,boolean>();
 /** Whether the break barrels (its first pickup is in a barrel, else a big air). */
 function venueBarrels(id:string){let b=venueBarrelsCache.get(id);if(b===undefined){b=isBreakId(id)&&breakOpportunities(createBreakProfile(id)).some(o=>o.kind==='barrel');venueBarrelsCache.set(id,b);}return b;}
 /** The surfer being ridden rides with his own spent pips (rider-upgrades.ts). */
+/** Social status (social-status.ts): the rider's IG following, built as he succeeds and boosted by the IG doll hidden
+ * at ten of the World Tour career's stops (a smartphone showing its boost; found once by each surfer). */
+const socialHud=createSocialStatusHud(),igDollView=createComboLettersView(scene,{count:1,palette:'ig',name:'ig-doll',camera});
+let igDoll:StatPickup|undefined,igDollLaid=false;
+socialHud.render(readSocial(statStorage(),riderId).followers);
+function rewardFollowers(amount:number,label?:string,storage=statStorage()):FollowerGain|undefined{
+ if(!(amount>0))return;const gain=addFollowers(storage,riderId,amount);socialHud.gained(gain,label);return gain;
+}
+function stepIgDoll(m:SurfMotion,s:WaveSettings){
+ if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
+ const here=dollAt(ladderTier,ladderVenue);if(!here)return;
+ if(!igDollLaid){
+  igDollLaid=true;if(readSocial(statStorage(),riderId).dolls.includes(here.id))return;
+  const venue=s.profile?.id??'wave-pool',p=s.profile,spots=p?breakOpportunities(p):[],at=(kind:'air'|'barrel')=>p?spots.filter(o=>o.kind===kind).map(o=>breakPosition(p,o.progress)):[];
+  igDoll=placeDoll(here,{startX:m.x,endX:p?breakPosition(p,1):undefined,air:at('air'),barrel:at('barrel'),barrels:venueBarrels(venue)});
+ }
+ if(!igDoll||igDoll.collected)return;
+ const r=statRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;
+ if(!pickupHit(igDoll,r))return;
+ igDoll.collected=true;const gain=findDoll(statStorage(),riderId,here);if(!gain)return;
+ socialHud.gained(gain,'IG DOLL FOUND');actionAudio.runCue('sfx:ig-doll');
+ careerTape?.announce('IG DOLL FOUND',`+${here.value} FOLLOWERS`,`${formatFollowers(gain.after)} FOLLOWERS${gain.promoted?` · NEW STATUS · ${gain.promoted}`:''}`);
+}
+/** Secret tapes (secret-tapes.ts): one at each career stop, in the hardest place its wave has. */
+const secretTapeView=createComboLettersView(scene,{count:1,palette:'tape',name:'secret-tape',camera});
+let secretTape:TapePickup|undefined,secretTapeLaid=false;
+const tapeRider:TapeRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false,tubeTime:0,superAir:false};
+function stepSecretTape(m:SurfMotion,s:WaveSettings){
+ if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
+ const here=tapeAt(ladderTier,ladderVenue);if(!here)return;
+ if(!secretTapeLaid){
+  secretTapeLaid=true;if(readTapes(statStorage(),riderId).includes(here.id))return;
+  const venue=s.profile?.id??'wave-pool',p=s.profile,spots=p?breakOpportunities(p):[],at=(kind:'air'|'barrel')=>p?spots.filter(o=>o.kind===kind).map(o=>breakPosition(p,o.progress)):[];
+  secretTape=placeTape(here,{startX:m.x,endX:p?breakPosition(p,1):undefined,air:at('air'),barrel:at('barrel'),barrels:venueBarrels(venue)});
+ }
+ if(!secretTape||secretTape.collected)return;
+ const r=tapeRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.tubeTime=m.barrel.inside?m.barrel.time:0;r.superAir=!!m.aerial.superAir;
+ if(!tapeHit(secretTape,r))return;
+ secretTape.collected=true;const storage=statStorage();if(!findTape(storage,riderId,here))return;
+ actionAudio.runCue('sfx:secret-tape');
+ careerTape?.announce('SECRET TAPE FOUND',`${readTapes(storage,riderId).length} / ${SECRET_TAPES.length} TAPES`,`${ladderVenueName} · ${here.tier.toUpperCase()}`);
+}
 /** A cheat code keyed in on the pause menu (secret-surfers.ts): its unlock, kept for good, and the line the menu shows. */
 function onCheat(cheat:CheatCode){
  const fresh=unlockCheat(cheat,statStorage());actionAudio.runCue('sfx:cheat');
@@ -2767,7 +2826,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  // The last wave's points into the 2-minute run before the scorer starts the next one.
  if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
- statPickups=[];statPickupsLaid=false;applyRiderUpgrades();
+ statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igDoll=undefined;igDollLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;
  surfScoring.reset();landingImpact.reset();
  carveTime.reset();scriptedCircleHeld=false;
@@ -3994,7 +4053,7 @@ function frame(now:number){
  crowdWarning=surfMotion?sessionCrowd.update(time,settings,surfMotion.x,surfMotion.u,sessionSetup.crowds&&!rideFinish.active):'';
  const cloudDrift=sessionSetup.weatherDrift?.12+.12*Math.sin(time/24+(settings.conditions?.seed??1)) :0;
  lighting.weatherSky.value.y=THREE.MathUtils.clamp(weatherConditions.cover+cloudDrift,0,1);lighting.weatherSky.value.z=THREE.MathUtils.clamp(weatherConditions.dark+cloudDrift*.6,0,1);lighting.weatherSun.value=weatherConditions.sun*(1-cloudDrift*.6);
- updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
+ updateBoostFeedback(dt);superWedgeHud.update(paused?0:dt,!surferLab.enabled||rideFinish.active);careerTape?.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active);socialHud.update(paused?0:dt,!surfMotion||waveCloseout.active||isDynamic(surfMotion)&&surfMotion.takeoff?.phase==='paddling',!surferLab.enabled||rideFinish.active||!minimalGameMode||competitionActive);updateWipeoutFeedback();updateRideAudio();updateExtraAudio();updateEntryJetskiAudio();
  if(flyAround.active)flyAround.update(impactDt);else{updateDroneFollow();orbit.update();updateSurfCamera(paused?0:dt);}
  // The filmed views draw from further out (game-camera.ts FILMED_NEAR): the far coast resolves without stripes.
  {const near=flyAround.active||povActive||!cineView?.1:filmedNear(camera.position,camera.getWorldDirection(filmedNearDirection),camera.fov,ocean.position.y,previousRider);
@@ -4065,7 +4124,7 @@ function frame(now:number){
   channelBoats.sync(settings.profile);channelBoats.update(time);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
   crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
-  propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);}
+  propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igDollView.update(igDoll?[igDoll]:undefined,!!igDoll,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);

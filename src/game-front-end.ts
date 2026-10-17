@@ -14,6 +14,7 @@ import './career-ladder.css';
 import {freeSurfHeightName} from './free-surf-height';
 import {GROM_FIELD,readSelectedSurfer,saveSelectedRider,surferProfile,isSurferId,type SurferId} from './surf-roster';
 import {readSelectedRider} from './secret-surfers';
+import {FOLLOWER_GAINS,addFollowers,formatFollowers} from './social-status';
 import {readCareer,writeCareer,newCareer,startTourEvent,nextPlayerMatch,eventPlacings,seasonStandings,liveRankings,EVENT_POINTS,tourStatus,isCareerCircuit,type CareerCircuit,type CareerStorage} from './tour-career';
 import {liveRankingsMarkup} from './live-rankings';
 import {createMainMenuAudio} from './main-menu-audio';
@@ -278,7 +279,9 @@ function claimGate(l:Ladder):Ladder{
  }else if(!last?.complete||eventPlacings(last)[player]!==1)return l;
  const won=winTierGate(l,tier);if(!won.reward||!writeLadder(storage,won.ladder))return l;
  unlockBoard(storage,won.reward);
- notice=`${TIERS[tier].gate.label} WON · THE ${boardWord(won.reward)} IS YOURS`;
+ // (Social status: a tier won is worth its tier's followers, social-status.ts.)
+ const followers=addFollowers(storage,player,FOLLOWER_GAINS.tier[tier]);
+ notice=`${TIERS[tier].gate.label} WON · THE ${boardWord(won.reward)} IS YOURS · +${formatFollowers(followers.gained)} FOLLOWERS`;
  try{tierCue.setMuted(localStorage.getItem('breakwater-versus-muted')==='true');}catch{}tierCue.play('career:tier-won');
  return won.ladder;
 }

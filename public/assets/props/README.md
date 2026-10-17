@@ -33,5 +33,14 @@ Bounding boxes are normalised to about 1 unit; scale them to their real size whe
 | `pool-float.glb` | kid on a donut float | 8k | the wave pool |
 | `luxury-yacht-2.glb` | dark superyacht | 26k | in the channel (placed) |
 | `sailboat-2.glb` | sports boat, sails and spinnaker up | 20k | in the channel (placed) |
+| `toadstool-mushroom.glb` | toadstool mushrooms | 16k | the Magic Mushroom cheat (planned) |
+| `magical-portal.glb` | swirling portal | 2k | Parted Sea / a secret area's way in (planned) |
+| `treasure-map.glb` | rolled treasure map | 16k | hints to where a stop's IG doll and tape hide (planned) |
+| `antique-treasure-map.glb` | flat treasure map | 16k | the same, on the World Tour hub (planned) |
+| `mermaid.glb` | mermaid | 24k | a social-status trophy (planned) |
+| `shark-head.glb` | shark head | 16k | a social-status trophy (planned) |
+| `ocean-wave.glb` | breaking wave sculpture | 30k | a social-status trophy (planned) |
+| `professional-video-camera.glb` | broadcast camera on a tripod | 16k | the beach filmers / secret-tape clips (planned) |
+| `voodoo-doll.glb` | voodoo doll | 24k | spare (the user's first IG doll idea) |
 
 (The fantasy queen moved to `../surfers/`: she's the secret surfer.)
