@@ -1549,8 +1549,12 @@ document.addEventListener('visibilitychange',updateSoundtrack);
 if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',updateSoundtrack);pauseMusic?.dispose();relaxMusic?.dispose();replayMusic?.dispose();sessionMusic?.dispose();studioMusic?.dispose();replayView.dispose();soundtrack.dispose();musicElement.remove();musicControls.remove();});
 const wipeoutHud=document.createElement('div');wipeoutHud.id='wipeout-hud';wipeoutHud.hidden=true;
 wipeoutHud.setAttribute('role','status');wipeoutHud.setAttribute('aria-live','polite');
-wipeoutHud.innerHTML='<div class="wipeout-burst" aria-hidden="true"></div><div class="wipeout-art"><span class="wipeout-kicker">HEAVY WATER!</span><strong>WIPEOUT</strong><span class="wipeout-retry">L2 + R2 / R · NEXT WAVE</span></div>';
+wipeoutHud.innerHTML='<div class="wipeout-art"><span class="wipeout-kicker">HEAVY WATER!</span><strong>WIPEOUT</strong><span class="wipeout-retry"></span></div>';
 document.body.append(wipeoutHud);
+// The retry / breathing line names its buttons as keycaps, like the takeoff banner's chips; rebuilt only when it changes.
+const wipeoutRetry=wipeoutHud.querySelector<HTMLElement>('.wipeout-retry')!;let wipeoutRetryLine='';
+const setWipeoutRetry=(text:string,...keys:string[])=>{const line=[...keys,text].join(' ');if(line===wipeoutRetryLine)return;wipeoutRetryLine=line;
+ wipeoutRetry.replaceChildren(...keys.map(key=>Object.assign(document.createElement('kbd'),{textContent:key})),text);};
 const wipeoutAudioButton=document.createElement('button');wipeoutAudioButton.id='wipeout-audio';wipeoutAudioButton.textContent='Enable wipeout audio';rideControls.append(wipeoutAudioButton);
 const unlockWipeoutAudio=()=>{for(const sound of wipeoutSounds)if(!sound.status.ready||!sound.status.unlocked||sound.status.error)void sound.unlock();};
 window.addEventListener('pointerdown',unlockWipeoutAudio);window.addEventListener('keydown',unlockWipeoutAudio);
@@ -1559,8 +1563,9 @@ wipeoutAudioButton.title='Impact cues, followed by birds and light wind while wa
 function updateWipeoutFeedback(){
  const w=surferLab.wipeout;w.setBreathing(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')||padSteering&&padInput.crouch>.5);
  wipeoutHud.hidden=!w.active||!w.impact;
- wipeoutHud.querySelector('.wipeout-retry')!.textContent=settings.profile&&!carvingTest&&!superAirDemo?'NEXT WAVE INCOMING':'L2 + R2 / R · NEXT WAVE';
- if(w.holding)wipeoutHud.querySelector('.wipeout-retry')!.textContent=sessionSetup.breathing?`${w.breathPhase>.5?'HOLD SHIFT / CROSS · BREATHE':'RELEASE · STAY CALM'} · ${Math.round(w.breathProgress*100)}% rhythm`:'HOLD STEADY · SURFACING';
+ // QS / CT heats breathe too (ladderBreathing switches auto-surface off), so they get the breathing prompt.
+ if(w.holding){const rhythm=`${Math.round(w.breathProgress*100)}% rhythm`;if(!(sessionSetup.breathing||ladderBreathing))setWipeoutRetry('HOLD STEADY · SURFACING');else if(w.breathPhase>.5)setWipeoutRetry(`HOLD · BREATHE · ${rhythm}`,'SHIFT','✕');else setWipeoutRetry(`RELEASE · STAY CALM · ${rhythm}`);}
+ else if(settings.profile&&!carvingTest&&!superAirDemo)setWipeoutRetry('NEXT WAVE INCOMING');else setWipeoutRetry('NEXT WAVE','R','L2+R2');
  const age=w.impactAge;
  const pop=reducedMotion.matches?1:age<.12?.65+.53*Math.max(0,age)/.12:age<.28?1.18-.18*(age-.12)/.16:1;
  wipeoutHud.style.setProperty('--wipeout-pop',String(pop));
