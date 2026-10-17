@@ -8,9 +8,11 @@
  font-family:var(--bug-font);color:var(--bug-ink);filter:drop-shadow(0 6px 14px #0007)}
 #heat-bug[hidden]{display:none}
 #heat-bug>div{display:flex;align-items:center;min-width:0}
-/* The brand: STAB, the title, the tour's mark. */
-.bug-brand{background:var(--bug-light);gap:9px;padding:0 14px;flex:none}
-.bug-brand img{height:17px;width:auto;display:block}
+/* The brand: the white STAB mark on its own black block (user, Oct 2026: "use white stab logo and black background for
+   that area of the first section"), then the title and the tour's mark on the light. */
+.bug-brand{background:var(--bug-light);gap:10px;padding:0 14px 0 0;flex:none}
+.bug-mark{height:100%;display:grid;place-items:center;padding:0 14px;background:#0b0e10}
+.bug-mark img{height:17px;width:auto;display:block}
 .bug-brand b{font-size:23px;font-weight:900;font-style:italic;letter-spacing:.01em;line-height:1}
 .bug-brand i{font-style:normal;font-size:11px;font-weight:800;letter-spacing:.14em;color:#fff;background:var(--bug-navy);padding:4px 6px 3px}
 /* The match: headshot, flag (a block the headshot's size, the flag filling it, the name big across it), total; VS;
