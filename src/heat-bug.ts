@@ -12,8 +12,9 @@ import {bugNeeds,bugRound,bugSide,headshotStyle} from './heat-bug-data';
  */
 export function createHeatBug(parent:HTMLElement=document.body){
  const root=document.createElement('section');root.id='heat-bug';root.hidden=true;root.setAttribute('aria-label','Heat score');
- // (The flag a block the headshot's size beside it; the name's abbreviation over the total, underlined in the surfer's colour.)
- const side=(key:'a'|'b')=>`<div class="bug-side bug-${key}"><span class="bug-shot"><b></b></span><span class="bug-flag"></span><span class="bug-score"><b class="bug-abbr"></b><strong class="bug-total"></strong></span></div>`;
+ // (The flag a block the headshot's size beside it, the name's abbreviation big across it (user, Oct 2026: "we need a
+ // better idea for name abbrev its too hard to see there"); a surfer without a flag, the name on navy.)
+ const side=(key:'a'|'b')=>`<div class="bug-side bug-${key}"><span class="bug-shot"><b></b></span><span class="bug-flag"><b class="bug-abbr"></b></span><strong class="bug-total"></strong></div>`;
  root.innerHTML=`<div class="bug-brand"><img src="/assets/brand/stab-logo-black.svg" alt="STAB"><b>SURFER</b><i>WCT</i></div>`
   +`<div class="bug-match">${side('a')}<span class="bug-vs">VS</span>${side('b')}</div>`
   +`<div class="bug-heat"><span class="bug-round"><small></small><b></b></span><b class="bug-clock"></b><span class="bug-priority"><i>P</i><b></b></span></div>`
@@ -44,7 +45,7 @@ export function createHeatBug(parent:HTMLElement=document.body){
     const who=bugSide(heat,e);el.root.title=who.name;el.root.style.setProperty('--surfer-accent',who.accent);
     if(who.portrait){Object.assign(el.shot.style,headshotStyle(who.portrait.url,who.portrait.crop));text(el.initials,'');}
     else{el.shot.style.backgroundImage='none';text(el.initials,who.initials);}
-    el.flag.hidden=!who.flag;if(who.flag)el.flag.style.backgroundImage=`url("/flags/${who.flag}.svg")`;
+    el.flag.style.backgroundImage=who.flag?`linear-gradient(#06101a40,#06101a73),url("/flags/${who.flag}.svg")`:'none';
     text(el.abbr,who.abbr);text(el.total,e.total.toFixed(2));
     el.root.classList.toggle('is-leading',standings.length>1&&e.rank===1&&e.total>0&&standings.filter(s=>s.rank===1).length===1);
    });
