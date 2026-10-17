@@ -97,7 +97,7 @@ import {setRiderUpgrades} from './rider-upgrades';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
 import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
-import {createBroadcast,type Broadcast} from './broadcast';
+import {createEraserWipe} from './eraser-wipe';
 import {motionReduced} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
 import {createCrew} from './surf-crew';
@@ -342,10 +342,10 @@ const superAirApproachCue=createSuperAirApproachCue();
 const sectionCaller=createSectionCaller();
 const rideFinish=createRideFinish();
 const waveCloseout=createWaveCloseout();
-/** A wipeout's page wipe to the next wave (wave-closeout.ts wipe): the broadcast stinger, made when first needed. The
- * ticket drops a cover that lands after the closeout it was for has gone. */
-let wipeStinger:Broadcast|undefined,wipeTicket=0;
-const pageWipe=()=>wipeStinger??=createBroadcast(document.body);
+/** A wipeout's page wipe to the next wave (wave-closeout.ts wipe; eraser-wipe.ts): its last frame held as a still
+ * (grabbed straight after the next render: wipeHoldPending), then rubbed away once the next wave is in. The ticket
+ * drops an erase meant for a closeout that has gone. */
+const eraserWipe=createEraserWipe();let wipeHoldPending=false,wipeTicket=0;
 // After a Super Wedge splashdown the runout glides on across the flat water past the Rock (super-wedge.ts): its direction and speed.
 let closeoutGlide:{dir:THREE.Vector3;speed:number}|undefined;
 const closeoutStart=new THREE.Vector3(),closeoutPosition=new THREE.Vector3(),closeoutCamera=new THREE.Vector3(),closeoutTarget=new THREE.Vector3(),closeoutDelta=new THREE.Vector3(),closeoutSurfaceOffset=new THREE.Vector3();
@@ -2434,7 +2434,7 @@ function startCompetitionRide(withEntry=true,selectionConfirmed=false){
 }
 function resetWaveCloseout(){
  if(swappingCloseout)return;
- wipeTicket++;if(wipeStinger?.covered)void wipeStinger.uncover();
+ wipeTicket++;wipeHoldPending=false;eraserWipe.clear();
  waveCloseout.reset();impactWhitewater.mesh.position.set(0,0,0);previousWaveHud.reset();nextWavePaddleLead=0;inspectCloseoutAt=0;inspectNextEntry=false;
 }
 function beginWaveCloseout(wipedOut=false){
@@ -2444,9 +2444,9 @@ function beginWaveCloseout(wipedOut=false){
  if(!competitionActive)recordFinishedWave(result);
  previousWaveHud.show(competitionActive?heat.entrants[0].name:riderProfile(riderId).name,result.judging.score);
  if(wipedOut){clearRideKeys();praiseAudio.reset();
-  // The page wipe; with the game's MOTION reduced, the fade to black (the stinger would only flash).
+  // The eraser wipe; with the game's MOTION off, the fade to black.
   if(motionReduced()){waveCloseout.start('wipeout');return;}
-  waveCloseout.start('wipeout','wipe');const ticket=++wipeTicket;void pageWipe().cover().then(()=>{if(ticket===wipeTicket)waveCloseout.wipeCovered();});return;}
+  waveCloseout.start('wipeout','wipe');wipeTicket++;wipeHoldPending=true;return;}
  closeoutStart.copy(surferLab.position);closeoutPosition.copy(closeoutStart);
  closeoutCamera.copy(camera.position);closeoutTarget.copy(orbit.target);
  closeoutHeading=new THREE.Euler().setFromQuaternion(surferLab.boardOrientation,'YXZ').y;
@@ -2475,8 +2475,8 @@ function advanceWaveCloseout(dt:number){
    nextWavePaddleLead=2.5;updateSurfer();focusSurfer();
   }
  });}finally{swappingCloseout=false;}
- // Under the stinger: the next wave's first frames drawn, then the bars sweep off onto him paddling into it.
- if(waveCloseout.wipe){const ticket=wipeTicket;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ticket===wipeTicket)void wipeStinger?.uncover();}));}
+ // Under the still: the next wave's first frames drawn, then it's rubbed away onto him paddling into it.
+ if(waveCloseout.wipe){const ticket=wipeTicket;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ticket===wipeTicket)eraserWipe.erase();}));}
  impactWhitewater.mesh.position.set(0,0,0);
 }
 function beginRideFinish(preview=false){
@@ -3864,7 +3864,7 @@ function frame(now:number){
  if(releaseMove&&surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.id!==hitStopId&&snapReleaseSinceHit(surfMotion.tailFlair)>=0){hitStopId=surfMotion.tailFlair.id;hitStop=reducedMotion.matches?0:HIT_STOP.time;}
  if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
  reoShake=(reoHit??0)*(releaseMove?1.4:1);
- stepKayakCut(dt);
+ stepKayakCut(dt);eraserWipe.step(dt);
  const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale*kayakCutScale;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);
@@ -4133,6 +4133,8 @@ function frame(now:number){
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
    (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt));
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
+  // The wipeout's last frame, held as the eraser wipe's still while the next wave goes in under it.
+  if(wipeHoldPending){wipeHoldPending=false;if(waveCloseout.wipe&&waveCloseout.phase==='out'){eraserWipe.hold(renderer.domElement);waveCloseout.wipeCovered();}}
   if(moveRecorder&&surfMotion&&isDynamic(surfMotion)&&!paused){const m=surfMotion,f=m.tailFlair,b=surferLab.reoBoard;
    moveRecorder.capture(performance.now()/1000,{age:+m.age.toFixed(3),u:+m.u.toFixed(4),heading:+m.heading.toFixed(3),course:+m.course.toFixed(3),speed:+m.speed.toFixed(2),bank:+m.bank.toFixed(3),
     rail:+m.pressure.toFixed(2),across:+m.velocityAcross.toFixed(2),mode:f.mode??null,phase:f.phase,time:+f.time.toFixed(3),extra:+(f.extra??0).toFixed(3),weight:+f.weight.toFixed(3),

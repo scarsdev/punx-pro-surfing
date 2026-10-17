@@ -4,9 +4,9 @@ export const CLOSEOUT_SECONDS=9;
 export const FADE_OUT_SECONDS=.65;
 export const FADE_IN_SECONDS=.85;
 /** A wipeout's page wipe (user, Oct 2026: "a page wipe transition from the wipeout to the moment the surfer's then
- * paddling into his next wave"): the broadcast stinger covers the screen in place of the black, the next wave goes in
- * under it once it reports covered (wipeCovered; given up on after WIPE_COVER_GIVE_UP s), and it sweeps off over
- * WIPE_OFF_SECONDS (broadcast.ts STINGER: .46 s and the bars' stagger). */
+ * paddling into his next wave"): a still of its last frame covers the screen in place of the black (eraser-wipe.ts),
+ * the next wave goes in under it once it's held (wipeCovered; given up on after WIPE_COVER_GIVE_UP s), and it's rubbed
+ * away over WIPE_OFF_SECONDS (ERASER.seconds and the two frames before it starts). */
 export const WIPE_COVER_GIVE_UP=2;
 export const WIPE_OFF_SECONDS=.6;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
