@@ -72,6 +72,8 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .select-rating{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .select-rating-label{font:500 8px var(--sm-ui);letter-spacing:.14em;color:var(--sm-cream-2);white-space:nowrap}
 .select-rating-track{display:flex;gap:4px}
+/* Gold stat-point pips spent on a rating (stat-points.ts). */
+.select-rating-up{margin-left:5px;color:#ffe45c;font-weight:700}
 .select-rating-track i{display:block;width:6px;height:6px;outline:1px solid rgba(244,238,230,.32);outline-offset:-1px}
 .select-rating-track i[data-filled=true]{background:var(--sm-cream);outline:0}
 /* LOCK IN: the menu line, always lit; its status under it. */

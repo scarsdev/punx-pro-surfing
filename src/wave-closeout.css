@@ -1,6 +1,9 @@
 #wave-transition-fade{position:fixed;inset:0;background:#020b11;z-index:9000;pointer-events:none}
 #previous-wave{position:fixed;left:6%;bottom:7%;width:min(680px,88%);display:flex;align-items:stretch;color:#f4ffff;background:linear-gradient(100deg,rgba(4,28,42,.94),rgba(4,28,42,.7));border-left:6px solid #27c1ea;box-shadow:0 10px 40px #0003;z-index:105;pointer-events:none;font-family:Arial,sans-serif;backdrop-filter:blur(8px)}
 #previous-wave[hidden],#wave-transition-fade[hidden]{display:none}
+/* The wipeout's eraser wipe (eraser-wipe.ts): its last frame over everything, rubbed away. */
+#eraser-wipe{position:fixed;z-index:9000;pointer-events:none}
+#eraser-wipe[hidden]{display:none}
 .previous-wave-brand{display:flex;flex-direction:column;justify-content:center;padding:15px 22px;font-size:32px;font-weight:950;font-style:italic;border-right:1px solid #b7e2ee33}
 .previous-wave-brand span{font-size:8px;font-style:normal;letter-spacing:1px;margin-top:5px}
 .previous-wave-surfer{padding:17px 22px;flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}

@@ -1,0 +1,45 @@
+/* The World Tour career's Goal Tape in the water (career-tape-hud.ts): an arcade HUD panel on the WSL board's navy
+   (surf-heat-hud.css) with its condensed type, a yellow title bar (the HUD's one accent, hud-modern.css), a tile per goal
+   and each button as a keycap, so it reads over a bright sky (user, Oct 2026: "more HUD and arcade"). */
+#career-tape{--tape-navy:#0e2236eb;--tape-accent:var(--hud-accent,#ffe45c);--tape-ink:#10161a;
+ position:fixed;top:clamp(70px,10vh,96px);right:clamp(14px,2.4vw,32px);z-index:9;width:min(360px,44vw);pointer-events:none;
+ color:#fff;font:500 16px/1.15 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
+ box-shadow:0 6px 18px #0006}
+#career-tape[hidden]{display:none}
+#career-tape .tape-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px 7px 14px;background:var(--tape-accent);color:var(--tape-ink)}
+#career-tape .tape-title{display:grid;gap:2px;min-width:0}
+#career-tape .tape-venue{font-size:19px;font-weight:800;font-style:italic;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#career-tape .tape-title span{font-size:11px;font-weight:700;letter-spacing:.2em}
+#career-tape .tape-count{font-size:30px;font-weight:800;font-style:italic;letter-spacing:-.02em;line-height:1}
+#career-tape ol{list-style:none;margin:0;padding:4px 0;display:grid;background:var(--tape-navy)}
+#career-tape li{display:grid;grid-template-columns:24px 1fr;column-gap:10px;align-items:start;padding:7px 12px 7px 12px;border-top:1px solid #ffffff1c}
+#career-tape li:first-child{border-top:0}
+#career-tape .tape-tile{display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;margin-top:1px;border:2px solid #ffffff8a;
+ font-style:normal;font-weight:800;font-size:14px;line-height:1;color:#fff}
+#career-tape li[data-kind=key] .tape-tile{border-color:var(--tape-accent);color:var(--tape-accent);font-size:12px}
+#career-tape li[data-kind=hidden] .tape-tile{border-style:dashed;color:#ffffffb0}
+#career-tape li[data-done=true] .tape-tile{background:var(--tape-accent);border-color:var(--tape-accent);color:var(--tape-ink)}
+#career-tape .tape-text{display:grid;gap:4px;min-width:0}
+#career-tape .tape-label{font-weight:600}
+#career-tape li[data-done=true] .tape-label{color:#ffffff8c}
+#career-tape .tape-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#career-tape .tape-meta:has(kbd:empty):has(em:empty){display:none}
+#career-tape kbd{padding:2px 7px;border:1px solid #ffffff4d;border-radius:3px;background:#ffffff14;color:var(--tape-accent);
+ font:700 11px/1.2 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase}
+#career-tape kbd:empty,#career-tape em:empty{display:none}
+#career-tape em{margin-left:auto;font-style:normal;font-weight:700;font-size:13px;color:var(--tape-accent)}
+
+/* GOAL COMPLETE: the kicker on a yellow tag, the goal in the HUD's big italic. */
+#career-goal-banner{position:fixed;top:17%;left:50%;z-index:11;transform:translateX(-50%);pointer-events:none;text-align:center;
+ width:min(820px,90vw);color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
+#career-goal-banner[hidden]{display:none}
+#career-goal-banner span{display:inline-block;padding:5px 14px;background:var(--hud-accent,#ffe45c);color:#10161a;text-shadow:none;
+ font:800 13px/1 system-ui,sans-serif;letter-spacing:.28em;transform:skewX(-10deg)}
+#career-goal-banner strong{display:block;margin-top:10px;font:italic 900 clamp(24px,3.6vw,42px)/1.05 system-ui,sans-serif;text-transform:uppercase}
+#career-goal-banner small{display:block;margin-top:8px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.18em;color:#ffffffd0}
+#career-goal-banner.pop{animation:career-goal-pop 2.8s cubic-bezier(.2,1.2,.4,1) both}
+@keyframes career-goal-pop{0%{opacity:0;transform:translateX(-50%) translateY(10px) scale(.92)}10%{opacity:1;transform:translateX(-50%) translateY(0) scale(1.03)}
+ 16%{transform:translateX(-50%) scale(1)}86%{opacity:1}100%{opacity:0}}
+:where(html.motion-reduced) #career-goal-banner.pop{animation:career-goal-fade 2.8s linear both}
+ @keyframes career-goal-fade{0%,86%{opacity:1}100%{opacity:0}}
+@media(max-width:700px){#career-tape{width:min(320px,calc(100vw - 32px));font-size:14px}#career-tape .tape-count{font-size:24px}}

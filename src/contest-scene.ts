@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {GROM_SCALE} from './surf-roster';
 import {createWater,type createLightingUniforms} from './water';
 import {sampleTravellingWave,travellingFoam,peelPosition,waveLifecycle,type WaveSettings} from './wave';
 import {createBreakProfile} from './break-profile';
@@ -89,7 +90,9 @@ export function createContestScene(lighting:ReturnType<typeof createLightingUnif
   const messages:string[]=[];
   rides.forEach((ride,index)=>{
    if(!ride||heat.priority&&heat.priority.claims[ride.id]!==heat.entrants[index+1].id)return;const ws=settingsFor(ride.wave),t=origin(ws)+elapsed-ride.start,a=actor(index,ws),entry=heat.entrants[index+1];
-   if(a.id!==ride.id||elapsed<a.age){a.id=ride.id;a.motion=startDynamicRide(t,ws);a.lab.resetAnimation();labelActor(a,entry.name);}
+   if(a.id!==ride.id||elapsed<a.age){a.id=ride.id;a.motion=startDynamicRide(t,ws);a.lab.resetAnimation();labelActor(a,entry.name);
+    // (A GROM COMP rival is a grom: drawn at grom size.)
+    a.lab.bodyScale=heat.field==='groms'?GROM_SCALE:1;}
    a.age=elapsed;a.carrier.visible=true;a.carrier.position.set(crestShift(ws,t),0,transform(ride.wave,ws,t));a.lab.handedness=hand;
    const pose=contestAction(ride,elapsed,t,ws),m=a.motion;
    m.age=pose.age;m.x=pose.x;m.u=pose.u;m.heading=m.course=pose.heading;m.speed=ws.speed;m.bank=pose.bank;m.lean=pose.bank;m.power=pose.bank?1:0;m.compression=pose.air?.9:pose.landing?.8:.45;

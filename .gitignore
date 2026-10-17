@@ -15,3 +15,4 @@ tools/mocap/_out/
 # Lip moves filmed from play by the dev move recorder (src/move-recorder.ts)
 debug/recordings/
 debug/judging/
+debug/runs/

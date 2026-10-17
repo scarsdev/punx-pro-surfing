@@ -1,11 +1,9 @@
-import type {CareerFrameEvidence} from './surf-career-film';
 /** Render-only recording. World/physics and scoring are never stepped when seeking. */
 export type ReplayVector = [number, number, number];
 export interface SessionReplayFrame {
  time:number; worldTime:number; pose:Float32Array; target:ReplayVector; heading:number; waterLevel:number;
  /** JSON-safe wave settings / break / weather snapshot owned by the scene adapter. */
  world?:unknown;
- career?:CareerFrameEvidence;
 }
 export interface SessionReplaySample {a:SessionReplayFrame;b:SessionReplayFrame;mix:number;time:number;worldTime:number;target:ReplayVector;heading:number;waterLevel:number}
 export type HighlightKind='manual'|'tube-pb'|'big-air'|'combo'|'wipeout';
@@ -13,7 +11,7 @@ export interface ReplayHighlight {id:string;kind:Exclude<HighlightKind,'manual'>
 export interface ReplayCapture {frames:SessionReplayFrame[];kind:HighlightKind;label:string;eventId?:string}
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 export function replayFrameBytes(frame:SessionReplayFrame){try{return frame.pose.byteLength+256+JSON.stringify(frame.world??null).length*2;}catch{return Infinity;}}
-export function cloneReplayFrame(frame:SessionReplayFrame):SessionReplayFrame{return {...frame,career:frame.career?{...frame.career}:undefined,pose:frame.pose.slice(),target:[...frame.target],world:frame.world===undefined?undefined:structuredClone(frame.world)};}
+export function cloneReplayFrame(frame:SessionReplayFrame):SessionReplayFrame{return {...frame,pose:frame.pose.slice(),target:[...frame.target],world:frame.world===undefined?undefined:structuredClone(frame.world)};}
 export function sampleSessionReplay(frames:readonly SessionReplayFrame[],time:number):SessionReplaySample|undefined {
  if(!frames.length)return;
  const t=clamp(time,frames[0].time,frames[frames.length-1].time);let lo=0,hi=frames.length-1;

@@ -122,7 +122,7 @@ test('actual stance rig preserves reflected ankles and the same physical rear-ha
 
 test('UI initializes the right-hand world and camera together and publishes stance before pose update',()=>{
  const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
- assert.match(source,/let handedness=-1/);assert.match(source,/let stance:SurferStance=surferProfile\(careerSurfer\)\.stance/);
+ assert.match(source,/let handedness=-1/);assert.match(source,/let stance:SurferStance=riderProfile\(riderId\)\.stance/);
  assert.match(source,/waveWorld\.scale\.x=handedness/);assert.match(source,/value="-1" selected>Right hander/);
  assert.match(source,/camera\.position\.set\(p\[0\]\*handedness/);
  assert.match(source,/orbit\.target\.set\(p\[3\]\*handedness/);

@@ -1,5 +1,5 @@
 import {faceContact} from './surf-contact';
-import {HOLD_GAUGES,gaugeBar,gaugeProgress} from './surf-hold-gauge';
+import {HOLD_GAUGES,gaugeBar,gaugeProgress,perfectBand} from './surf-hold-gauge';
 import {resetLipCarve} from './surf-lip-carve';
 import {reoLipU} from './surf-backside-reo';
 import {peelPosition,sampleTravellingWave,waveLifecycle,type WaveSettings} from './wave';
@@ -126,8 +126,8 @@ export type CutbackTiming=NonNullable<TailFlairState['timing']>;
 export function cutbackHoldGauge(f:TailFlairState){return 100*((f.held??0)+(f.overHeld??0))/Math.max(.1,f.arcTime??CUTBACK.arc);}
 /** How a release at this gauge is graded. */
 export function cutbackTimingAt(gauge:number):CutbackTiming{
- const H=CUTBACK_HOLD;
- return gauge>=H.lame?'lame':gauge>=H.spin?'spun':gauge<H.good?'sloppy':gauge>=H.perfect[0]&&gauge<=H.perfect[1]?'perfect':'good';
+ const H=CUTBACK_HOLD,[p0,p1]=perfectBand(H);
+ return gauge>=H.lame?'lame':gauge>=H.spin?'spun':gauge<H.good?'sloppy':gauge>=p0&&gauge<=p1?'perfect':'good';
 }
 /** The hold gauge on the HUD's turn-timing dial (surf-score-hud.ts), its perfect window on the dial's
  * perfect band, while Circle is still held. */

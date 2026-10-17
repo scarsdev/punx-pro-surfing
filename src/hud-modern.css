@@ -15,12 +15,16 @@ body #flowmeter-hud .flow-orb{filter:none;opacity:1}
 #flowmeter-hud[data-ready=true] .flow-gauge-lit{filter:drop-shadow(0 0 8px #ff8a4d) drop-shadow(0 0 16px #ff4d6d99);animation:flow-gauge-ready 1.1s ease-in-out infinite alternate}
 #flowmeter-hud[data-draining=true] .flow-gauge-lit{filter:drop-shadow(0 0 10px #ffb347)}
 @keyframes flow-gauge-ready{to{opacity:.72}}
-@media(prefers-reduced-motion:reduce){#flowmeter-hud .flow-gauge-lit{animation:none}}
+:where(html.motion-reduced) #flowmeter-hud .flow-gauge-lit{animation:none}
 body #flowmeter-hud .flow-caption{margin-top:4px;align-items:flex-start;padding-left:18%;text-shadow:var(--hud-shadow)}
 body #flowmeter-hud .flow-caption>span{font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:var(--hud-accent)}
-body #flowmeter-hud .flow-caption strong{font:italic 900 30px/1 system-ui,sans-serif;color:#fff;text-shadow:var(--hud-shadow)}
-body #flowmeter-hud[data-ready=true] .flow-caption strong{font-size:16px;color:var(--hud-accent);text-shadow:var(--hud-shadow)}
-body #flowmeter-hud .flow-caption small{background:none;border:0;padding:0;color:#ffffffc7;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.1em}
+body #flowmeter-hud .flow-caption strong{font:italic 900 clamp(18px,4.4vw,30px)/1 system-ui,sans-serif;white-space:nowrap;color:#fff;text-shadow:var(--hud-shadow)}
+body #flowmeter-hud[data-ready=true] .flow-caption strong{font-size:clamp(18px,4.4vw,30px);color:var(--hud-accent);text-shadow:var(--hud-shadow)}
+/* The flow meter's zone (surf-flowmeter.ts) colours its name: gold WARM, orange HOT, red ON FIRE. */
+body #flowmeter-hud[data-zone=warm] .flow-caption strong{color:#ffd76a}
+body #flowmeter-hud[data-zone=hot] .flow-caption strong{color:#ff9a3d}
+body #flowmeter-hud[data-zone=fire] .flow-caption strong{color:#ff4d5e}
+body #flowmeter-hud .flow-caption small{background:none;border:0;padding:0;color:#ffffffc7;font:700 9px/1.3 system-ui,sans-serif;letter-spacing:.1em;white-space:nowrap}
 
 /* ── Combo: floating, angled in from the bottom-left ───────────────────── */
 body #surf-combo-hud{left:28px;bottom:max(28px,env(safe-area-inset-bottom));width:340px;padding:0;background:none;border:0;box-shadow:none;clip-path:none;
@@ -136,7 +140,7 @@ body #surf-combo-chain .combo-link-entry *{animation:none!important}
 body #surf-combo-chain[data-paused=false] .combo-link-entry.is-new{animation:hud-bar-in .32s cubic-bezier(.2,.8,.2,1) both}
 body #surf-combo-chain .combo-link-entry.is-merged{--bar:#fff}
 @keyframes hud-bar-in{from{opacity:0;transform:translateX(28px)}}
-@media(prefers-reduced-motion:reduce){body #surf-combo-chain .combo-link-entry{animation:none!important}}
+:where(html.motion-reduced) body #surf-combo-chain .combo-link-entry{animation:none!important}
 @media(max-width:700px){body #surf-combo-chain{left:16px;right:16px;width:auto;bottom:150px;transform:rotateZ(-1.5deg)}}
 /* Outranks the older body:has(#aerial-hud…) #surf-combo-chain placement so the list stays put during airs. */
 body #surf-combo-chain#surf-combo-chain#surf-combo-chain{left:calc(50% + min(11vw,190px));right:auto;bottom:max(210px,29vh);width:min(360px,34vw);transform:perspective(900px) rotateY(-14deg) rotateZ(-2deg)}

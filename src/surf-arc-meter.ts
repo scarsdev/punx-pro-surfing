@@ -5,7 +5,7 @@
  * posture/load, while course is the distance the board actually travelled
  * through the turn.
  */
-import {HOLD_GAUGES,gaugeBar,gaugeProgress,type GaugeBar} from './surf-hold-gauge';
+import {HOLD_GAUGES,gaugeBar,gaugeProgress,perfectBand,type GaugeBar} from './surf-hold-gauge';
 /** 'lame': carved on past the last sloppy (HOLD_GAUGES.carve.lame): over-cooked, a Lame (surf-hold-gauge.ts). */
 export type SquareArcTiming='perfect'|'good'|'sloppy'|'lame';
 
@@ -40,7 +40,9 @@ export function squareArcTiming(degrees:number):SquareArcTiming|null {
  const arc=Math.abs(Number.isFinite(degrees)?degrees:0);
  if(arc<SQUARE_ARC_MIN_DEG)return null;
  if(arc>=HOLD_GAUGES.carve.lame)return 'lame';
- if(arc>=SQUARE_ARC_PERFECT_WINDOW[0]&&arc<=SQUARE_ARC_PERFECT_WINDOW[1])return 'perfect';
+ // The flow meter's zone narrows the band about its centre (surf-hold-gauge.ts perfectBand).
+ const [p0,p1]=perfectBand({perfect:SQUARE_ARC_PERFECT_WINDOW});
+ if(arc>=p0&&arc<=p1)return 'perfect';
  if(arc>=SQUARE_ARC_GOOD_WINDOW[0]&&arc<=SQUARE_ARC_GOOD_WINDOW[1])return 'good';
  return 'sloppy';
 }

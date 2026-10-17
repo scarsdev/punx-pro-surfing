@@ -3,7 +3,7 @@ import {generateWaveSets,type SetWave} from './surf-lineup';
 import {scoreAir,scoreBarrel,scoreTurn,type TrickScore} from './surf-scoring';
 import {averageJudgeCards,judgeSurfWave,type Execution,type JudgedWave} from './surf-wave-judging';
 export interface ContestMove {kind:'turn'|'barrel'|'air';label:string;start:number;duration:number;height:number;spin:number;landed:boolean;score:TrickScore}
-export type ContestDifficulty='tour'|'challenger';
+export type ContestDifficulty='tour'|'challenger'|'qs';
 export interface ContestRide {id:string;index:number;number:number;wave:SetWave;start:number;end:number;moves:ContestMove[];difficulty?:ContestDifficulty}
 export interface ContestPlan {waves:readonly SetWave[];rides:ContestRide[];difficulty:ContestDifficulty}
 const cache=new Map<string,ContestPlan>();
@@ -11,10 +11,12 @@ const cache=new Map<string,ContestPlan>();
  * single judged result once at the heat boundary; do not dampen a stored wave
  * again during frame advancement or restore. */
 export const CHALLENGER_SCORE_SCALE=.55;
+/** The World Tour career's Qualifying Series (career-ladder.ts): a field between the learners and the tour's. */
+export const QS_SCORE_SCALE=.8;
 /** Only what a heat stores (cards and criteria, as recordHeatWave keeps the player's): the per-move breakdown stays out
  * of saves, so a restored heat reads the same. */
 export function judgeCpuWave(wave:JudgedWave,difficulty:ContestDifficulty='tour'):JudgedWave{
- const scale=difficulty==='tour'?1:CHALLENGER_SCORE_SCALE;
+ const scale=difficulty==='tour'?1:difficulty==='qs'?QS_SCORE_SCALE:CHALLENGER_SCORE_SCALE;
  return {...averageJudgeCards(wave.cards.map(score=>score*scale) as [number,number,number,number,number]),...(wave.criteria?{criteria:{...wave.criteria}}:{})};
 }
 /** How cleanly a CPU rider (skill q, 0–1) did an authored move: the better the rider, the more often it is perfect;

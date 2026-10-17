@@ -32,6 +32,8 @@ export interface TrickScore {
  /** For the judges (surf-wave-judging.ts): the kind of move, an authored execution (CPU rides), ride time when it banked,
   * the wave's height, a barrel's depth and time near its limit, and a Plan B move performed but lost to a wipeout. */
  maneuver?:ManeuverClass;execution?:Execution;at?:number;waveHeight?:number;depth?:number;riskSeconds?:number;flowLost?:boolean;
+ /** The flow meter's zone multiplier on this move's arcade points when it banked (surf-flowmeter.ts). Never judge marks. */
+ flowMultiplier?:number;
 }
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(n)?n:lo));
 const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
@@ -201,8 +203,10 @@ export function hiddenPathScore(value:TrickScore,bonus:number):TrickScore{
 
 /** Observes finished physics steps. It never changes ride forces, pose, input or
  * clocks. Plan B holds completed maneuvers until their combo banks once.
- * The separate barrel simulation score is legacy telemetry, not added here. */
-export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefined,flowMode:()=>boolean=()=>false){
+ * The separate barrel simulation score is legacy telemetry, not added here.
+ * `pointsMultiplier` is the flow meter's zone (surf-flowmeter.ts): it scales a move's arcade points as it banks and
+ * nothing the judges read (surf-wave-judging.ts grades moves, never points). */
+export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefined,flowMode:()=>boolean=()=>false,pointsMultiplier:()=>number=()=>1){
  const flowWindow=createFlowWindow(),flowAllowed={turn:false,air:false,barrel:false};
  const combo=createSurfCombo(flowMode),discipline=createScoreDiscipline(),telemetry=createRideScoreTelemetry();let comboBonus=0;
  let total=0,count=0,id=0,age=-1,course:number|undefined,completedBarrels=0,lastFaceAge=-Infinity;
@@ -257,6 +261,8 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
   const result=card({...value,status:failed?'bailed':'banked',points:failed?0:value.points,quality:failed?0:value.quality,detail:detail??value.detail},++id);
   result.at=Math.max(0,age);result.waveHeight=waveHeight;judged.push(result);
   if(!failed&&style()&&style()!=='balanced'){result.rawPoints=result.points;result.points=scoreForPlaystyle(style(),result);}
+  const flowX=failed?1:pointsMultiplier();
+  if(flowX!==1&&Number.isFinite(flowX)&&flowX>0){result.points=Math.round(result.points*flowX);result.flowMultiplier=flowX;result.detail+=` · Flow ×${flowX}`;}
   if(flowMode()&&!failed){
    if(!flowAllowed[result.kind]){result.points=0;result.detail='No section window · enter with speed and a clean line';}
    result.provisional=result.points>0;

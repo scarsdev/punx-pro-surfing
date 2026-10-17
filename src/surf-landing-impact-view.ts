@@ -1,6 +1,7 @@
 import type {TrickScore} from './surf-scoring';
 import {createLandingImpactTracker,landingImpactFrame,LANDING_IMPACTS,type LandingRotation} from './surf-landing-impact';
 import './surf-landing-impact.css';
+import {reducedMotionQuery} from './motion-preference';
 
 const tau=Math.PI*2;
 const random=(n:number)=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
@@ -15,7 +16,7 @@ export function createSurfLandingImpact(viewport:HTMLElement|null){
  const canvas=root.querySelector('canvas')!,ctx=canvas.getContext('2d');
  const title=root.querySelector<HTMLElement>('.landing-impact-title')!,number=root.querySelector('strong')!;
  const announcement=root.querySelector('.landing-impact-announcement')!;
- const tracker=createLandingImpactTracker(),motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const tracker=createLandingImpactTracker(),motion=reducedMotionQuery;
  let active:LandingRotation|null=null,age=0,width=0,height=0,dpr=0,triggers=0;
  const restoreWorld=()=>{viewport?.classList.remove('rotation-impact-world');viewport?.style.removeProperty('--impact-x');viewport?.style.removeProperty('--impact-y');viewport?.style.removeProperty('--impact-scale');};
  const clear=()=>{active=null;root.hidden=true;announcement.textContent='';restoreWorld();};

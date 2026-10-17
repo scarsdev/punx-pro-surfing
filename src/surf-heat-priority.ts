@@ -9,11 +9,22 @@ export function advancePriority(p:HeatPriority,time:number){
  const returned=Object.entries(p.riding).filter(([,ride])=>time>=ride.returnAt).sort((a,b)=>a[1].returnAt-b[1].returnAt||a[0].localeCompare(b[0]));
  for(const [id] of returned){delete p.riding[id];if(!exhausted(p,id)&&!p.queue.includes(id))p.queue.push(id);}
 }
-export function priorityReason(p:HeatPriority,id:string){if(exhausted(p,id))return 'Wave limit reached';if(p.riding[id])return 'Return to the lineup first';if(p.queue[0]!==id)return 'Higher-priority surfer has first choice';return '';}
+/** The one reason that still lets a surfer go: someone else has priority. Going anyway is a drop-in (interferePriority). */
+export const NO_PRIORITY='Higher-priority surfer has first choice';
+export function priorityReason(p:HeatPriority,id:string){if(exhausted(p,id))return 'Wave limit reached';if(p.riding[id])return 'Return to the lineup first';if(p.queue[0]!==id)return NO_PRIORITY;return '';}
 export function claimPriority(p:HeatPriority,id:string,waveId:string,returnAt:number){
  if(!waveId||['__proto__','constructor','prototype'].includes(waveId)||!Number.isFinite(returnAt)||returnAt<0)return false;
  if(Object.hasOwn(p.claims,waveId))return p.claims[waveId]===id;
  if(priorityReason(p,id))return false;
+ p.claims[waveId]=id;p.queue=p.queue.filter(x=>x!==id);p.riding[id]={waveId,returnAt};p.attempts[id]=(p.attempts[id]??0)+1;return true;
+}
+/** Going without priority (user's v1 scope: "drop-ins follow priority rules"): the wave is still his to ride and record,
+ * and he goes to the back, but it is an interference (surf-heat.ts addInterference). Never past the wave limit, nor
+ * before he is back in the lineup. */
+export function interferePriority(p:HeatPriority,id:string,waveId:string,returnAt:number){
+ if(!waveId||['__proto__','constructor','prototype'].includes(waveId)||!Number.isFinite(returnAt)||returnAt<0)return false;
+ if(Object.hasOwn(p.claims,waveId))return p.claims[waveId]===id;
+ const reason=priorityReason(p,id);if(reason&&reason!==NO_PRIORITY)return false;
  p.claims[waveId]=id;p.queue=p.queue.filter(x=>x!==id);p.riding[id]={waveId,returnAt};p.attempts[id]=(p.attempts[id]??0)+1;return true;
 }
 export function releasePriority(p:HeatPriority,id:string,time:number){if(p.riding[id]&&Number.isFinite(time))p.riding[id].returnAt=time+3;}

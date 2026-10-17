@@ -19,8 +19,9 @@ export function createPreviousWaveHud(voice?:{announce:(score:number)=>void;sile
  };
  document.body.append(root,fade);
  return {show(name:string,score:number){voice?.silence();nameLabel.textContent=name;reveal.start(score);render();},
- update(dt:number,carrying:boolean,opacity:number,postHeat:boolean){reveal.step(dt,carrying,opacity>0,postHeat);render();fade.style.opacity=String(opacity);fade.hidden=opacity===0;
-  if(dt<=0||carrying||opacity>0||postHeat)voice?.silence();
+ /** `covered`: the screen is covered (the black, or a wipeout's page wipe with no black drawn). */
+ update(dt:number,carrying:boolean,opacity:number,postHeat:boolean,covered=opacity>0){reveal.step(dt,carrying,covered,postHeat);render();fade.style.opacity=String(opacity);fade.hidden=opacity===0;
+  if(dt<=0||carrying||covered||postHeat)voice?.silence();
   else {const score=reveal.takeAnnouncement();if(score!==null)voice?.announce(score);}
  },
  /** A score is on its way in: the last-3-waves strip holds the newest wave back until it has counted in. */

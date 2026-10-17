@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {HOLD_GAUGES,HOLD_BULLSEYE_EVENT,bullseyeBand,gaugeBar,gaugeProgress,gradeHold,isBullseye} from './surf-hold-gauge';
+import {HOLD_GAUGES,HOLD_BULLSEYE_EVENT,bullseyeBand,gaugeBar,gaugeProgress,gradeHold,isBullseye,perfectBand,setPerfectWindowScale} from './surf-hold-gauge';
+import {squareArcTiming} from './surf-arc-meter';
+import {cutbackTimingAt} from './surf-cutback';
+import {FLOW_ZONES} from './surf-flowmeter';
 import {AUDIO_EVENTS} from './audio-allocations';
 
 test('every gauged move runs one bar: sloppy, good, perfect, good, sloppy, then Lame',()=>{
@@ -31,4 +34,21 @@ test('dead centre: the middle of the perfect zone, the same on the bar as in the
  }
  const e=AUDIO_EVENTS.find(a=>a.id===HOLD_BULLSEYE_EVENT);
  assert.ok(e&&e.category==='Ride & effects'&&/Silent until/.test(e.note??''),'a sound slot you can assign');
+});
+
+test('the flow meter tightens every gauge\'s PERFECT band about its centre, on the bar and in each move\'s own grading',t=>{
+ t.after(()=>setPerfectWindowScale(1));
+ const hottest=FLOW_ZONES[FLOW_ZONES.length-1].perfectWindow;
+ for(const z of Object.values(HOLD_GAUGES)){
+  const [a,b]=z.perfect,mid=(a+b)/2,edge=a+(b-a)*.04;
+  setPerfectWindowScale(1);assert.deepEqual(perfectBand(z),z.perfect);assert.equal(gradeHold(z,edge),'perfect');
+  setPerfectWindowScale(hottest);
+  const [p0,p1]=perfectBand(z);assert.ok(Math.abs((p0+p1)/2-mid)<1e-9);assert.ok(Math.abs((p1-p0)-(b-a)*hottest)<1e-9);
+  assert.equal(gradeHold(z,mid),'perfect');assert.equal(gradeHold(z,edge),'good','the edge of the old band is only good when hot');
+  const bar=gaugeBar(z);assert.ok(Math.abs(bar[1]-gaugeProgress(z,p0))<1e-9&&Math.abs(bar[2]-gaugeProgress(z,p1))<1e-9);
+  assert.ok(isBullseye(z,mid));
+ }
+ const carve=HOLD_GAUGES.carve.perfect,cut=HOLD_GAUGES.cutback.perfect;
+ setPerfectWindowScale(1);assert.equal(squareArcTiming(carve[0]+.5),'perfect');assert.equal(cutbackTimingAt(cut[0]+.5),'perfect');
+ setPerfectWindowScale(hottest);assert.equal(squareArcTiming(carve[0]+.5),'good');assert.equal(cutbackTimingAt(cut[0]+.5),'good');
 });

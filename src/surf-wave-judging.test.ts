@@ -90,3 +90,17 @@ test('the last-3 strip reads oldest to newest, holds the newest during its revea
  const strip=recentWaves([],heat);
  assert.deepEqual(strip.map(w=>w.score),[8,3,7]);assert.deepEqual(strip.map(w=>!!w.counting),[true,false,true]);
 });
+
+test('the flow meter\'s zone multiplies arcade points as moves bank and never the judges\' marks',()=>{
+ const ride=(flowX:number)=>{
+  const s=createSurfScoring(()=>undefined,()=>false,()=>flowX),m=startDynamicRide(26,defaults),dt=1/120;m.u=.18;
+  m.speed=12;m.bank=.5;m.pressure=.8;for(let i=0;i<120;i++){m.age+=dt;m.heading=m.course+=.012;s.step(m,dt,1,{waveHeight:3});}
+  m.pressure=0;for(let i=0;i<20;i++){m.age+=dt;s.step(m,dt,1,{waveHeight:3});}
+  s.endSection();return s;
+ };
+ const cold=ride(1),hot=ride(2);
+ assert.equal(cold.judged.length,1);assert.equal(cold.judged[0].flowMultiplier,undefined);assert.equal(hot.judged[0].flowMultiplier,2);
+ assert.ok(Math.abs(hot.total-2*cold.total)<=1,'arcade points doubled');
+ assert.deepEqual(judgeSurfWave(hot.judged).score,judgeSurfWave(cold.judged).score);
+ assert.deepEqual(gradeManeuver(hot.judged[0]),gradeManeuver(cold.judged[0]));
+});

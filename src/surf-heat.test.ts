@@ -2,7 +2,7 @@ import {contestPlan} from './contest-plan';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {averageJudgeCards,judgeSurfWave} from './surf-wave-judging';
-import {advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
+import {addInterference,heatInterferenceTotal,INTERFERENCE,advanceSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat,scoreNeededToLead,simulateOpponentWave} from './surf-heat';
 import {createSurfCombo} from './surf-combo';
 import {scoreTurn} from './surf-scoring';
 const wave=(n:number)=>averageJudgeCards([n,n,n,n,n]);
@@ -140,4 +140,17 @@ test('the horn closes uncaught entries but retains waves already caught before t
  assert.equal(heat.elapsed,180);assert(!heat.finished,'The last ride is not sealed at the horn');
  recordHeatWave(heat,wave(9),'last-wave-after-horn',{},true);
  assert(heat.finished);assert.equal(heat.entrants[0].waves[0].score,9,'Post-horn maneuvers still contribute to the wave');
+});
+
+test('an interference halves the second counting wave, a second leaves only the best; it survives a reload',()=>{
+ assert.equal(heatInterferenceTotal([{score:8},{score:6}],0),14);
+ assert.equal(heatInterferenceTotal([{score:8},{score:6}],INTERFERENCE.halve),11);
+ assert.equal(heatInterferenceTotal([{score:8},{score:6}],INTERFERENCE.lose),8);
+ const heat=newSurfHeat('snapper',1,7);
+ heat.entrants[0].waves.push({cards:[8,8,8,8,8],dropped:[0,4],score:8,id:'a',number:1},{cards:[6,6,6,6,6],dropped:[0,4],score:6,id:'b',number:2});
+ assert.equal(heatStandings(heat).standings.find(e=>e.id==='player')!.total,14);
+ assert.equal(addInterference(heat,'player'),1);assert.equal(heatStandings(heat).standings.find(e=>e.id==='player')!.total,11);
+ const back=restoreSurfHeat(JSON.stringify(heat));assert.equal(back?.interference?.player,1);
+ for(let i=0;i<5;i++)addInterference(heat,'player');assert.equal(heat.interference!.player,INTERFERENCE.max);
+ const junk=restoreSurfHeat(JSON.stringify({...heat,interference:{player:'x',ghost:2,'cpu-0':-1}}));assert.equal(junk?.interference,undefined);
 });

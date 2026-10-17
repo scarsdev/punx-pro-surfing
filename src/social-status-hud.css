@@ -1,0 +1,9 @@
+/* Follower gains in the water (social-status-hud.ts): floated up under the scoreboard. (The following itself is on
+   the career page only.) */
+#social-gain{position:fixed;top:28px;left:32px;z-index:10;pointer-events:none;display:grid;justify-items:start;gap:4px;
+ font:800 italic 26px/1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;color:#fff;
+ text-shadow:0 2px 0 #10161a,0 0 14px #d6297699}
+#social-gain[hidden]{display:none}
+#social-gain small{font-size:14px;font-style:normal;letter-spacing:.16em;color:var(--hud-accent,#ffe45c)}
+#social-gain.rise{animation:social-rise 2.4s ease-out both}
+@keyframes social-rise{0%{opacity:0;transform:translateY(14px) scale(.96)}12%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}

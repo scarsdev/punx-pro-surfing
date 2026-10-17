@@ -1,0 +1,92 @@
+import {COMBO_WORD,type ComboLetter} from './combo-letters';
+import {TIMED_RUN,type RunRecord,type RunSummary,type RunTarget} from './timed-run';
+import {createSelectPadInput} from './player-select-input';
+import {createConfiguredScreenMusic} from './screen-music';
+import './timed-run-hud.css';
+
+export interface RunHudView {
+ visible:boolean;remaining:number;score:number;
+ /** The next target and the score of the one before it; none once the last is beaten. */next?:{target:RunTarget;from:number};
+ letters?:readonly ComboLetter[];combo:boolean;
+ /** The horn has gone and the wave is still being ridden. */over:boolean;
+}
+export type RunCallTone='target'|'letter'|'combo'|'lost'|'horn';
+export interface RunResultsActions {again:()=>void;freeSurf:()=>void;menu:()=>void}
+
+const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
+const points=(n:number)=>Math.round(n).toLocaleString('en-US');
+const clock=(seconds:number)=>{const s=Math.max(0,Math.ceil(seconds));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
+/** A call (GROM SCORE!, C-O-M-B-O!) holds this long (seconds). */
+const CALL_SECONDS=1.8;
+
+/** The 2-minute run on screen (timed-run.ts): one strip across the top centre (the clock, the run's points, the next
+ * target and the C-O-M-B-O letters), big calls under it, and the results when the run is over. Modern HUD style: text on the
+ * scene with shadows, one accent. */
+export function createTimedRunHud(){
+ const root=document.createElement('section');root.id='run-hud';root.hidden=true;root.setAttribute('aria-label','Two-minute run');
+ root.innerHTML=`<div class="run-head"><span class="run-kicker">2-MIN RUN</span><strong class="run-clock">2:00</strong></div>`
+  +`<div class="run-points"><strong>0</strong><span>PTS</span></div>`
+  +`<div class="run-target"><span class="run-target-name"></span><span class="run-target-score"></span><i aria-hidden="true"><b></b></i></div>`
+  +`<div class="run-letters" aria-label="C-O-M-B-O letters">${COMBO_WORD.map(c=>`<span>${c}</span>`).join('')}</div>`;
+ const call=document.createElement('div');call.id='run-call';call.setAttribute('role','status');call.setAttribute('aria-live','polite');
+ const results=document.createElement('section');results.id='run-results';results.hidden=true;results.setAttribute('aria-label','Run results');
+ document.body.append(root,call,results);
+ const clockEl=root.querySelector<HTMLElement>('.run-clock')!,kicker=root.querySelector<HTMLElement>('.run-kicker')!,pointsEl=root.querySelector<HTMLElement>('.run-points strong')!;
+ const targetName=root.querySelector<HTMLElement>('.run-target-name')!,targetScore=root.querySelector<HTMLElement>('.run-target-score')!,bar=root.querySelector<HTMLElement>('.run-target b')!;
+ const letterEls=[...root.querySelectorAll<HTMLElement>('.run-letters span')];
+ const shown={clock:'',kicker:'',points:'',name:'',score:'',bar:'',letters:'',urgent:'',hidden:true};
+ let callAge=CALL_SECONDS,callSticky=false;
+ const pad=createSelectPadInput();let music:ReturnType<typeof createConfiguredScreenMusic>,buttons:HTMLButtonElement[]=[];
+ function showCall(text:string,tone:RunCallTone,sticky=false){call.textContent=text;call.dataset.tone=tone;call.classList.remove('run-call-on');void call.offsetWidth;call.classList.add('run-call-on');callAge=0;callSticky=sticky;}
+ function clearCall(){call.classList.remove('run-call-on');call.textContent='';callSticky=false;callAge=CALL_SECONDS;}
+ function hideResults(){results.hidden=true;results.innerHTML='';buttons=[];music?.reset();}
+ return {
+  get resultsOpen(){return !results.hidden;},
+  update(view:RunHudView,dt:number){
+   const hidden=!view.visible;
+   if(hidden!==shown.hidden){shown.hidden=hidden;root.hidden=hidden;}
+   callAge+=Math.max(0,Math.min(.1,dt));if(!callSticky&&callAge>=CALL_SECONDS&&call.classList.contains('run-call-on'))clearCall();
+   if(hidden)return;
+   const c=clock(view.remaining);if(c!==shown.clock){shown.clock=c;clockEl.textContent=c;}
+   const k=view.over?'FINISH YOUR WAVE':'2-MIN RUN';if(k!==shown.kicker){shown.kicker=k;kicker.textContent=k;}
+   const urgent=String(view.over||view.remaining<=10);if(urgent!==shown.urgent){shown.urgent=urgent;root.dataset.urgent=urgent;}
+   const p=points(view.score);if(p!==shown.points){shown.points=p;pointsEl.textContent=p;}
+   const last=TIMED_RUN.tiers[TIMED_RUN.tiers.length-1].label;
+   const name=view.next?view.next.target.label:`${last} BEATEN`,score=view.next?points(view.next.target.score):'';
+   if(name!==shown.name){shown.name=name;targetName.textContent=name;}
+   if(score!==shown.score){shown.score=score;targetScore.textContent=score;}
+   const fill=view.next?Math.max(0,Math.min(1,(view.score-view.next.from)/Math.max(1,view.next.target.score-view.next.from))):1;
+   const width=`${(fill*100).toFixed(1)}%`;if(width!==shown.bar){shown.bar=width;bar.style.width=width;}
+   const letters=view.combo?'done':view.letters?.map(l=>l.collected?'1':'0').join('')??'off';
+   if(letters!==shown.letters){shown.letters=letters;root.dataset.letters=letters==='done'?'done':letters==='off'?'off':'on';letterEls.forEach((el,i)=>el.dataset.got=String(letters==='done'||letters[i]==='1'));}
+  },
+  /** A big call across the top: a target beaten, a letter, C-O-M-B-O, letters lost; `sticky` holds it (the horn). */
+  call:showCall,clearCall,
+  /** The run is over: its count, the break's record, and what next. */
+  showResults(summary:RunSummary,record:RunRecord,newBest:boolean,where:string,actions:RunResultsActions){
+   clearCall();
+   const tiers=summary.targets.map(t=>{const made=summary.tiers.includes(t.id);return `<li data-made="${made}"><span>${esc(t.label)}</span><b>${points(t.score)}</b><i>${made?'✓':''}</i></li>`;}).join('');
+   results.innerHTML=`<div class="run-results-card"><span class="run-results-kicker">TIME'S UP · ${esc(where.toUpperCase())}</span>`
+    +`<strong class="run-results-score">${points(summary.score)}<small>PTS</small></strong>${newBest?'<span class="run-results-best">NEW BEST RUN</span>':`<span class="run-results-record">BEST ${points(record.best)}</span>`}`
+    +`<ol class="run-results-tiers">${tiers}</ol>`
+    +`<p class="run-results-line"><span data-made="${summary.combo}">C-O-M-B-O ${summary.combo?'✓':'—'}</span><span>${summary.scoringWaves} SCORING WAVE${summary.scoringWaves===1?'':'S'}</span><span>BEST WAVE ${points(summary.bestWave)}</span></p>`
+    +`<nav class="run-results-actions"><button type="button" data-act="again">RUN IT AGAIN</button><button type="button" data-act="free">FREE SURF HERE</button><button type="button" data-act="menu">MAIN MENU</button></nav></div>`;
+   buttons=[...results.querySelectorAll<HTMLButtonElement>('button')];
+   const act={again:actions.again,free:actions.freeSurf,menu:actions.menu} as Record<string,()=>void>;
+   buttons.forEach(b=>b.addEventListener('click',()=>{const run=act[b.dataset.act??''];if(run){hideResults();run();}}));
+   results.hidden=false;pad.reset();buttons[0]?.focus();
+   music??=createConfiguredScreenMusic('screen:run-results',.62);music?.update(true,document.hidden);void music?.unlock();
+  },
+  hideResults,
+  /** Gamepad on the results: up/down picks, ✕ chooses. */
+  updateResults(gamepad:Gamepad|undefined,now:number){
+   if(results.hidden)return;
+   music?.update(true,document.hidden);
+   const intent=pad.read(gamepad,now),i=buttons.indexOf(document.activeElement as HTMLButtonElement);
+   if(intent.dy||intent.dx){const next=buttons[((i<0?0:i)+(intent.dy||intent.dx)+buttons.length)%buttons.length];next?.focus();}
+   else if(intent.confirm)(i>=0?buttons[i]:buttons[0])?.click();
+  },
+  dispose(){music?.dispose();root.remove();call.remove();results.remove();},
+ };
+}
+export type TimedRunHud=ReturnType<typeof createTimedRunHud>;

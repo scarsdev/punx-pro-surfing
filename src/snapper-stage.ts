@@ -3,6 +3,7 @@ import './snapper-stage.css';
 import {SNAPPER_CYCLE_SECONDS,snapperBakedPeople,snapperDepthAt,snapperRockMask,snapperSafeWashMask,snapperWaterMask} from './snapper-stage-math';
 import {createArcadeStageLife} from './arcade-stage-life';
 import {createSnapperWaterEffects} from './snapper-water-effects';
+import {reducedMotionQuery} from './motion-preference';
 
 const PLATE_SOURCE='/assets/snapper-25d/snapper-arcade-plate-v1.png';
 const PLATE_WIDTH=15,PLATE_HEIGHT=10,PLATE_ASPECT=1.5,CYCLE_SECONDS=SNAPPER_CYCLE_SECONDS;
@@ -51,7 +52,7 @@ float bakedPeople(vec2 p){
 const painting=new T.Mesh(geometry,material);painting.name='Snapper Rocks original 3:2 plate with depth';painting.frustumCulled=false;scene.add(painting);
 const stageLife=createArcadeStageLife({scene:'snapper',width:PLATE_WIDTH,height:PLATE_HEIGHT,depthAt:snapperDepthAt,preview});scene.add(stageLife.root);
 const snapperWater=createSnapperWaterEffects({width:PLATE_WIDTH,height:PLATE_HEIGHT,depthAt:snapperDepthAt,waterMask:snapperWaterMask,staticMask:(u,v)=>Math.max(snapperBakedPeople(u,v),snapperRockMask(u,v)),washMask:(u,v)=>snapperSafeWashMask(u,v)*(1-snapperBakedPeople(u,v))});scene.add(snapperWater.root);
-const pointer=new T.Vector2(),current=new T.Vector2(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pointer=new T.Vector2(),current=new T.Vector2(),reducedMotion=reducedMotionQuery.matches;
 const storedMotion=localStorage.getItem('breakwater-stage-motion');
 let time=0,last=performance.now(),raf=0,disposed=false,playing=storedMotion!=='off',hasPlayed=playing,parallax=!reducedMotion;
 const motionButton=document.querySelector<HTMLButtonElement>('#motion')!,peopleButton=document.querySelector<HTMLButtonElement>('#people')!,soundButton=document.querySelector<HTMLButtonElement>('#sound')!,exploreButton=document.querySelector<HTMLButtonElement>('#explore')!;

@@ -52,4 +52,4 @@
 .wave-height-modal button:focus{outline:none}
 .wave-height-confirm:is(:focus,:hover),.wave-height-back:is(:focus,:hover){opacity:1}
 .wave-height-confirm:is(:focus,:hover)::before,.wave-height-confirm:is(:focus,:hover)::after{content:'';display:inline-block;width:28px;height:1px;background:currentColor;vertical-align:middle;margin:0 16px}
-@media(prefers-reduced-motion:reduce){.wave-height-card{animation:none}}
+:where(html.motion-reduced) .wave-height-card{animation:none}

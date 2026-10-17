@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHeatPriority,advancePriority,claimPriority,passPriority,releasePriority,restorePriority,priorityReason} from './surf-heat-priority';
+import {createHeatPriority,advancePriority,claimPriority,passPriority,releasePriority,restorePriority,priorityReason,interferePriority,NO_PRIORITY} from './surf-heat-priority';
 import {advanceSurfHeat,enableHeatPriority,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
 import {averageJudgeCards} from './surf-wave-judging';
 import {contestPlan} from './contest-plan';
@@ -85,4 +85,14 @@ test('enabling priority mid-heat carries existing waves forward without replayin
  const heat=newSurfHeat('jbay',1,19);recordHeatWave(heat,judged(),'legacy-player');advanceSurfHeat(heat,22);
  const before=heat.entrants[1].waves.length,p=enableHeatPriority(heat);assert.equal(p.attempts.player,1);assert.equal(p.attempts['cpu-0'],before);
  advanceSurfHeat(heat,.1);assert.equal(heat.entrants[1].waves.length,before);assert.ok(restoreSurfHeat(JSON.stringify(heat)));
+});
+
+test('a drop-in: with no priority he can still go (an interference), never past the wave limit or before he is back',()=>{
+ const p=createHeatPriority(['cpu-0','player']);
+ assert.equal(priorityReason(p,'player'),NO_PRIORITY);
+ assert.ok(interferePriority(p,'player','w1',30));assert.equal(p.claims.w1,'player');assert.equal(p.attempts.player,1);
+ assert.ok(!interferePriority(p,'player','w2',30),'still riding his last wave');
+ assert.ok(!interferePriority(p,'player','__proto__',30));
+ assert.ok(claimPriority(p,'cpu-0','w3',40),'the surfer with priority keeps it');
+ const full=createHeatPriority(['cpu-0','player'],1);full.attempts.player=1;assert.ok(!interferePriority(full,'player','w4',30),'out of waves');
 });

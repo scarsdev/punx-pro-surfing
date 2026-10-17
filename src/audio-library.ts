@@ -296,6 +296,22 @@ export const BUILTIN_CLIPS = [
   "name": "Player Select"
  },
  {
+  "id": "/audio/props/boat-idle.wav",
+  "name": "Boat Idle (props)"
+ },
+ {
+  "id": "/audio/props/dinghy-outboard.wav",
+  "name": "Dinghy Outboard (props)"
+ },
+ {
+  "id": "/audio/props/drone-buzz.wav",
+  "name": "Drone Buzz (props)"
+ },
+ {
+  "id": "/audio/props/kayak-paddle.wav",
+  "name": "Kayak Paddle (props)"
+ },
+ {
   "id": "/audio/results/beach-crash.mp3",
   "name": "Beach Crash"
  },
@@ -422,6 +438,18 @@ export const BUILTIN_CLIPS = [
  {
   "id": "/audio/tutorial-pass-17.mp3",
   "name": "Tutorial Pass 17"
+ },
+ {
+  "id": "/audio/wildlife/dolphin-calls.wav",
+  "name": "Dolphin Calls (wildlife)"
+ },
+ {
+  "id": "/audio/wildlife/orca-calls.wav",
+  "name": "Orca Calls (wildlife)"
+ },
+ {
+  "id": "/audio/wildlife/whale-song.wav",
+  "name": "Whale Song (wildlife)"
  },
  {
   "id": "/audio/wipeout-birds.mp3",

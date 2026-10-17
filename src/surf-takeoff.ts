@@ -4,6 +4,7 @@ import type {DynamicRide} from './surf-dynamics';
 import type {EntryZoneId,SurfEntryZone} from './surf-entry-zones';
 import type {BreakId} from './break-profile';
 import type {BoardId} from './surf-quiver';
+import {paddlePower} from './rider-upgrades';
 import {renderedSurfaceBandExtent,renderedSurfaceContact} from './surf-water-contact';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 /** The rider waits in the outer lineup, outside the future reefline and ahead
@@ -272,7 +273,8 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // world movement remains a separate, inspectable velocity. S/Down can move
   // the board back out and animate a stroke without building shoreward catch
   // speed because only positive effort charges this scalar.
-  e.speed=clamp(e.speed+(effort*5.2-.52*e.speed)*dt,.3,6.8);
+  // Speed's pips (rider-upgrades.ts) put more into each stroke and a little more top paddle speed.
+  const power=paddlePower();e.speed=clamp(e.speed+(effort*5.2*power-.52*e.speed)*dt,.3,6.8*power);
   e.strokeTime+=Math.max(effort,Math.abs(crossShore)*.35)*dt*(.65+e.speed*.13);
   m.speed=e.speed;
   const movementResponse=1.7+.30*Math.min(6.8,e.speed);

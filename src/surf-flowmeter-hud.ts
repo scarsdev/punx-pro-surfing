@@ -1,13 +1,29 @@
 import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
-import {type Flowmeter} from './surf-flowmeter';
+import {FLOW_ZONES,type Flowmeter,type FlowZone} from './surf-flowmeter';
 import './surf-flowmeter-hud.css';
+import {reducedMotionQuery} from './motion-preference';
 
 let globuleSerial=0;
 // A brief score read, then overlapping melt and suction. All timings use the
 // HUD clock, so gameplay bullet time cannot turn the collection into a crawl.
 
 
-/** Presentation never grants flow: it trails banked scoring with a point-to-orb transfer. */
+/** The liquid's colours in each zone of the flow meter: lagoon teal COLD, gold WARM, orange HOT, red ON FIRE. */
+const ZONE_LIQUID:Record<FlowZone,readonly string[]>={
+ cold:['#26c7aa','#a3ffe6','#59e0ce','#39b8c6','#c6fff0'],
+ warm:['#d9a72a','#ffe7a3','#f2c15a','#e0a03a','#fff3c6'],
+ hot:['#ff7a1f','#ffc38a','#ff9b45','#f06a2a','#ffe2c4'],
+ fire:['#ff2d3d','#ffb08a','#ff5a3c','#e8263f','#ffd9c4'],
+};
+/** A fill this size (HUD units, 0-100) makes the biggest globule and the hardest hit. */
+const FULL_FLIGHT=25;
+/** Smaller fills (HUD units) only raise the gauge: no flight and no orb sound for every bottom turn. */
+const MIN_FLIGHT=1.5;
+/** A locked-special notice shows at most this often (seconds). */
+const LOCKED_REPEAT=2;
+
+/** Presentation never grants flow: it trails the meter's own fills with a move-to-orb transfer, and shows each demerit
+ * as it is taken (surf-flowmeter.ts). */
 export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>void;onSpend?:()=>void;onAbsorb?:(points:number)=>void;onCue?:(points:number)=>void;soundOffset?:()=>number}={}){
  const root=document.createElement('section');root.id='flowmeter-hud';root.hidden=true;
  root.setAttribute('aria-label','Flowmeter');
@@ -38,48 +54,64 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
  <g class="flow-impact-sparks" stroke="#ecfff8" stroke-linecap="round">${Array.from({length:16},(_,i)=>`<path transform="rotate(${i*22.5+7} 110 440)" d="M110 355v-14" stroke-width="${i%3===0?3:1.5}"/>`).join('')}</g>
  </g><ellipse class="flow-absorption" cx="110" cy="440" rx="45" ry="52" fill="none" stroke="#caffef" stroke-width="3" opacity="0"/><g class="flow-glints" fill="#eafff5"><circle cx="151" cy="91" r="2.4"/><circle cx="155" cy="91" r="5" fill="none" stroke="#eafff5" stroke-width=".8"/><circle cx="49" cy="780" r="1.8"/><circle cx="49" cy="780" r="4" fill="none" stroke="#eafff5" stroke-width=".7"/></g>
  
- <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></svg><div class="flow-caption"><span>FLOWMETER</span><strong>0%</strong><small>LAND AIR COMBOS TO CHARGE</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
+ <g class="flow-gauge"><defs><linearGradient id="flow-gauge-heat" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#1fd6b8"/><stop offset=".45" stop-color="#8ff5ff"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient><mask id="flow-gauge-level" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="880"><path class="flow-gauge-reach" d="M160 812C42 640 42 242 160 70" pathLength="100" fill="none" stroke="#fff" stroke-width="44" stroke-dasharray="0 200"/></mask></defs><path class="flow-gauge-bed" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-track" d="M160 812C42 640 42 242 160 70" pathLength="100"/><path class="flow-gauge-lit" d="M160 812C42 640 42 242 160 70" pathLength="100" mask="url(#flow-gauge-level)"/></g></svg><div class="flow-caption"><span>FLOW</span><strong>COLD</strong><small>${FLOW_ZONES[0].perk}</small></div><span class="flow-announcement" role="status" aria-live="polite"></span>`;
  document.body.append(root);
  const flights=document.createElement('div');flights.id='flow-point-flights';document.body.append(flights);
  const gaugeReach=root.querySelector('.flow-gauge-reach')!;let gaugeShown='';
  const fluid=root.querySelector('.flow-fluid')!,back=root.querySelector('.flow-fluid-back')!,foam=root.querySelector('.flow-foam')!;
  const value=root.querySelector('strong')!,hint=root.querySelector('small')!,announcement=root.querySelector('.flow-announcement')!;
+ const liquidStops=root.querySelectorAll<SVGStopElement>('#flow-liquid stop');let zoneShown:FlowZone|undefined,captionShown='',hintShown='';
+ let demeritAge=1,lockedAge=LOCKED_REPEAT;
  root.setAttribute('role','meter');root.setAttribute('aria-valuemin','0');
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=reducedMotionQuery;
  const reduceMotion=()=>options.reducedMotion??reduced.matches;
- type Flight={id:number;points:number;energy:number;age:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
- let time=0,shown=0,revision=-1,wasReady=false,impact=0,impactAge=1,impactStrength=0;
+ type Flight={id:number;points:number;energy:number;label?:string;age:number;timing:ReturnType<typeof createFlowTransferTiming>;node?:HTMLElement;melt?:HTMLElement;letters?:{node:HTMLElement;x:number;y:number}[];body?:SVGPathElement;shine?:SVGPathElement;drops?:NodeListOf<SVGPathElement>;x:number;y:number;tx:number;ty:number};
+ let time=0,shown=0,revision=-1,ariaShown='',impact=0,impactAge=1,impactStrength=0;
  const absorption=root.querySelector('.flow-absorption')!;
  const impactEffects=root.querySelector('.flow-impact-effects')!,impactFlash=root.querySelector('.flow-impact-flash')!;
  const shockRing=root.querySelector('.flow-shock-ring')!,shockEcho=root.querySelector('.flow-shock-echo')!,impactSparks=root.querySelector('.flow-impact-sparks')!;
  function resetImpact(){impact=0;impactAge=1;impactStrength=0;root.style.transform='';root.style.setProperty('--flow-hit-flash','0');impactEffects.setAttribute('opacity','0');}
 
  const fullCue=createFlowFullCue(),drain=createFlowDrainTiming();
- let drainFrom=0;
+ let drainFrom=0,drainTo=0;
  const queue:Flight[]=[];
  function clear(){queue.forEach(f=>{f.node?.remove();f.melt?.remove();});queue.length=0;}
+ /** A word dropping off the orb: a demerit in red, or a special the zone hasn't opened yet. */
+ function flash(text:string,locked=false){
+  if(root.querySelectorAll('.flow-demerit').length>=3)return;
+  const node=document.createElement('span');node.className=locked?'flow-demerit flow-locked':'flow-demerit';node.textContent=text;node.setAttribute('aria-hidden','true');
+  node.addEventListener('animationend',()=>node.remove(),{once:true});root.append(node);
+ }
  return {
-  award(id:number,points:number,earnedPoints=points){if(queue.length<16)queue.push({id,points,energy:Math.max(points,earnedPoints),age:0,timing:createFlowTransferTiming(options.soundOffset?.()??0,reduceMotion()),x:0,y:0,tx:0,ty:0});},
-  reset(points=0){clear();resetImpact();fullCue.reset();drain.reset();root.dataset.draining='false';shown=points;wasReady=false;announcement.textContent='';},
+  /** A fill of `points` (0-100): a move's own (its trick stamp melts into the orb) or one with a `label` (LINKED,
+   * NEW MOVE…) shown in its place. */
+  award(id:number,points:number,label?:string){if(queue.length<16&&points>=MIN_FLIGHT)queue.push({id,points,energy:points,label,age:0,timing:createFlowTransferTiming(options.soundOffset?.()??0,reduceMotion()),x:0,y:0,tx:0,ty:0});},
+  /** A demerit: its label drops off the orb in red and the orb flashes. */
+  demerit(label:string){flash(`−${label}`);demeritAge=0;announcement.textContent=`Flow demerit: ${label.toLowerCase()}.`;},
+  /** A special the zone hasn't opened yet was tried (the tube stall below WARM). */
+  locked(label:string){if(lockedAge<LOCKED_REPEAT)return;lockedAge=0;flash(label,true);announcement.textContent=label;},
+  reset(points=0){clear();resetImpact();fullCue.reset();drain.reset();root.dataset.draining='false';shown=points;announcement.textContent='';demeritAge=1;root.querySelectorAll('.flow-demerit').forEach(n=>n.remove());},
   update(flow:Flowmeter,dt:number,enabled:boolean,paused:boolean){
    root.hidden=!enabled;flights.hidden=!enabled;document.body.classList.toggle('flowmeter-visible',enabled);root.dataset.paused=String(paused);root.dataset.motion=reduceMotion()?'reduced':'full';
    if(revision!==flow.revision){
     const spent=revision>=0&&flow.change==='spent';revision=flow.revision;clear();resetImpact();drain.reset();
-    if(spent){drainFrom=flow.capacity;shown=drainFrom;drain.start();announcement.textContent='Super Air activated. Flowmeter draining.';}
+    if(spent){drainFrom=shown;drainTo=flow.points;drain.start();announcement.textContent='Super Air activated. Flow spent.';}
     else shown=flow.points;
     root.dataset.ready='false';
    }
    if(!flow.ready)fullCue.step(false,false);
    if(!enabled)return;
    const step=paused?0:Math.max(0,Math.min(.1,dt));time+=step;impactAge=Math.min(1,impactAge+step);
+   demeritAge=Math.min(1,demeritAge+step);lockedAge=Math.min(LOCKED_REPEAT,lockedAge+step);
+   const demeriting=demeritAge<.6;if(root.dataset.demerit!==String(demeriting))root.dataset.demerit=String(demeriting);
    for(let i=queue.length-1;i>=0;i--){
     const f=queue[i],event=f.timing.update(step);f.age=f.timing.age;
     if(event.cue)options.onCue?.(f.points);
-    if(event.absorb){options.onAbsorb?.(f.points);impactStrength=Math.min(1,.32+.68*Math.sqrt(f.energy/25000));impactAge=0;f.node?.remove();f.melt?.remove();}
+    if(event.absorb){options.onAbsorb?.(f.points);impactStrength=Math.min(1,.32+.68*Math.sqrt(f.energy/FULL_FLIGHT));impactAge=0;f.node?.remove();f.melt?.remove();}
     if(f.timing.done){queue.splice(i,1);continue;}
     if(f.timing.absorbed)continue;
     if(f.age>=SCORE_READ&&!f.node){
-     const stamp=document.querySelector<HTMLElement>(`.trick-stamp[data-score-id="${f.id}"]`);
+     const stamp=f.label?null:document.querySelector<HTMLElement>(`.trick-stamp[data-score-id="${f.id}"]`);
      const source=stamp;
      const a=source?.getBoundingClientRect(),b=root.querySelector('svg')!.getBoundingClientRect();
      f.x=a&&a.width?a.left+a.width/2:innerWidth*.62;f.y=a&&a.width?a.top+a.height/2:innerHeight*.22;
@@ -103,14 +135,14 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
       }
       source.classList.add('flow-collected');
      }else{
-      const text=`+${Math.round(f.energy).toLocaleString()}`;
+      const text=f.label??`+${Math.round(f.energy)}`;
       for(let j=0;j<text.length;j++){const letter=document.createElement('span');letter.textContent=text[j];const x=(j-(text.length-1)/2)*23;letter.style.left=`${x}px`;letter.style.top='0px';melt.append(letter);f.letters.push({node:letter,x,y:0});}
      }
      const furnace=document.createElement('i');furnace.className='flow-melt-furnace';melt.prepend(furnace);
      flights.append(melt);f.melt=melt;
      const n=document.createElement('div');n.className='flow-liquid-packet';
      // Score controls perceived liquid volume; keep even tiny awards visible.
-     const size=34+42*Math.sqrt(Math.min(1,f.energy/25000));
+     const size=34+42*Math.sqrt(Math.min(1,f.energy/FULL_FLIGHT));
      n.style.width=`${size}px`;n.style.height=`${size}px`;n.dataset.points=String(f.energy);
      const gid=`flow-globule-${++globuleSerial}`;
      n.innerHTML=`<svg viewBox="-70 -70 140 140" aria-hidden="true"><defs>
@@ -169,7 +201,7 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    const pending=queue.reduce((n,f)=>n+(f.timing.absorbed?0:f.points),0),target=Math.max(0,flow.points-pending);
    const draining=drain.active;
    if(drain.update(step,reduceMotion()))options.onSpend?.();
-   if(draining){const p=drain.progress;shown=drainFrom*(1-p*p*(3-2*p));}
+   if(draining){const p=drain.progress;shown=drainTo+(drainFrom-drainTo)*(1-p*p*(3-2*p));}
    else {shown+=(target-shown)*(1-Math.exp(-step*15));if(Math.abs(shown-target)<.5)shown=target;}
    root.dataset.draining=String(drain.active);
    root.style.setProperty('--flow-drain-progress',String(drain.progress));
@@ -197,15 +229,20 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
    impactSparks.setAttribute('opacity',String(Math.pow(Math.max(0,1-hitTime/.45),2)));
    absorption.setAttribute('rx',String(45+ringTravel*30));absorption.setAttribute('ry',String(52+ringTravel*42));absorption.setAttribute('opacity',String(impact*.8));
    root.style.setProperty('--flow-impact',String(impact));
-   const ratio=Math.max(0,Math.min(1,shown/flow.capacity)),ready=flow.ready&&ratio>.997;
-   root.dataset.ready=String(ready);root.dataset.points=String(flow.points);
+   const ratio=Math.max(0,Math.min(1,shown/flow.capacity)),ready=flow.ready&&!drain.active,zone=flow.zone;
+   root.dataset.ready=String(ready);root.dataset.points=String(Math.round(flow.points));
    if(fullCue.step(ready,!paused))options.onFull?.();
    root.style.setProperty('--flow-energy',String(.15+.85*ratio));
-   const percent=Math.floor(ratio*100);value.textContent=drain.active?'USING SUPER AIR':ready?'SUPER AIR READY':`${percent}%`;
-   hint.textContent=drain.active?`RELEASING ENERGY · ${percent}%`:ready?'NEXT AIR = SUPER AIR':`${Math.round(shown).toLocaleString()} / ${flow.capacity.toLocaleString()} · ${flow.difficulty.toUpperCase()}`;
-   if(ready&&!wasReady)announcement.textContent='Flowmeter full. Your next air will automatically be a Super Air.';
-   if(!ready&&wasReady&&!drain.active)announcement.textContent='Flow spent. Land a combo of two or more air moves to charge again.';wasReady=ready;
-   root.setAttribute('aria-valuemax',String(flow.capacity));root.setAttribute('aria-valuenow',String(flow.points));root.setAttribute('aria-valuetext',drain.active?'Super Air activated. Charge spent; gauge draining':flow.ready?'Full. Next air is a Super Air':`${Math.round(flow.ratio*100)} percent charged`);
+   if(zone.id!==zoneShown){
+    const up=zoneShown!==undefined&&FLOW_ZONES.findIndex(z=>z.id===zone.id)>FLOW_ZONES.findIndex(z=>z.id===zoneShown);
+    zoneShown=zone.id;root.dataset.zone=zone.id;liquidStops.forEach((stop,i)=>stop.setAttribute('stop-color',ZONE_LIQUID[zone.id][i]??ZONE_LIQUID[zone.id][0]));
+    announcement.textContent=`Flow ${up?'up to':'down to'} ${zone.label.toLowerCase()}. ${zone.perk.toLowerCase()}.`;
+   }
+   const caption=drain.active?'SUPER AIR':zone.label,perk=drain.active?'SPENDING A ZONE':zone.perk;
+   if(caption!==captionShown){captionShown=caption;value.textContent=caption;}
+   if(perk!==hintShown){hintShown=perk;hint.textContent=perk;}
+   const aria=`${zone.label}, ${Math.round(flow.ratio*100)} percent${flow.ready?'. Next air is a Super Air':''}`;
+   if(aria!==ariaShown){ariaShown=aria;root.setAttribute('aria-valuemax',String(flow.capacity));root.setAttribute('aria-valuenow',String(Math.round(flow.points)));root.setAttribute('aria-valuetext',aria);}
    const reach=`${(ratio*100).toFixed(1)} 200`;if(reach!==gaugeShown){gaugeShown=reach;gaugeReach.setAttribute('stroke-dasharray',reach);}
    const y=820-730*ratio,ripple=reduceMotion()?0:(4+impact*12)*Math.sin(time*(3.2+impact*4));
    const wave=`M49 ${y} Q78 ${y+ripple} 110 ${y} T171 ${y}`;

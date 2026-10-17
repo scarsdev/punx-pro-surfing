@@ -11,7 +11,7 @@
 .menu-loop-backdrop[data-scrim=soft] .menu-loop-scrim{opacity:1}
 .menu-loop-backdrop.has-type .menu-loop-scrim{display:none}
 .menu-loop-backdrop[data-scrim=strong] .menu-loop-scrim{opacity:1;background:radial-gradient(ellipse at 50% 40%,#03101f33,#03101fa6 100%),#03101f59}
-@media(prefers-reduced-motion:reduce){.menu-loop-grain{animation:none}.menu-loop-layer{transition:none}}
+:where(html.motion-reduced) .menu-loop-grain{animation:none}:where(html.motion-reduced) .menu-loop-layer{transition:none}
 
 /* Pages over a loop: their own opaque backgrounds step aside. */
 body[data-menu-loop] .tour-results{position:relative;z-index:1;background:transparent}

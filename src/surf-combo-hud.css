@@ -69,29 +69,28 @@
 @media(min-width:901px) and (max-width:1300px){.combo-link-plate{width:126px;min-height:112px}.combo-link-glyph{width:68px;height:68px}.combo-link-name{font-size:15px}.combo-chain-moves,.combo-link-entry{gap:5px}.combo-link-plus{font-size:30px}}
 @media(max-width:900px){#surf-combo-chain{width:calc(100vw - 44px);bottom:max(24px,env(safe-area-inset-bottom))}.combo-link-plate{width:124px;min-height:108px}.combo-link-glyph{width:64px;height:64px}.combo-link-name{font-size:15px}.combo-link-plus{font-size:30px}.surf-combos footer{display:none}}
 @media(max-width:650px){#surf-combo-chain{width:calc(100vw - 28px);bottom:max(20px,env(safe-area-inset-bottom))}.combo-chain-moves,.combo-link-entry{gap:4px}.combo-link-plate{width:clamp(86px,25vw,112px);min-height:94px;padding:7px 5px}.combo-link-glyph{width:54px;height:54px}.combo-link-name{font-size:12px;-webkit-text-stroke-width:1px}.combo-link-stack{font-size:7px}.combo-link-plus{font-size:24px;-webkit-text-stroke-width:2px}.combo-chain-caption{font-size:9px;margin-bottom:8px}.surf-combos #barrel-hud{bottom:310px}}
-@media(prefers-reduced-motion:no-preference){
- .combo-link-entry.is-new .combo-link-plate{animation:combo-card-hit .72s cubic-bezier(.14,.82,.2,1.1) both}
- .combo-link-entry.is-new .combo-link-name{animation:combo-word-hit .68s cubic-bezier(.16,.8,.28,1.1) both}
- .combo-link-entry.is-new .combo-link-plus{animation:combo-plus-hit .5s cubic-bezier(.16,.8,.28,1.1) both}
- .combo-link-entry.is-new .combo-link-plate::after{animation:combo-scan-hit .58s ease-out .12s both}
- .combo-link-entry.is-new .combo-link-glyph svg{animation:combo-glyph-spin .7s cubic-bezier(.18,.8,.22,1) both}
- .combo-link-entry.is-new .combo-link-glyph::before{animation:combo-orbit-in .72s cubic-bezier(.15,.8,.2,1) both}
- .combo-link-entry.is-new .combo-link-glyph::after{animation:combo-orbit-in .84s cubic-bezier(.15,.8,.2,1) .06s both}
- .combo-link-entry.is-new .combo-burst i{animation:combo-spark-out .62s cubic-bezier(.12,.7,.18,1) both}
- .combo-link-entry.is-merged::before{animation:combo-merge-ring .72s cubic-bezier(.12,.78,.18,1) both}
- .combo-link-entry.is-merged .combo-link-plate{animation:combo-fuse-hit .68s cubic-bezier(.12,.82,.2,1.15) both}
- .combo-link-entry.is-merged .combo-link-name{animation:combo-merge-impact .72s cubic-bezier(.14,.85,.25,1.2) both}
- .combo-link-entry.is-merged .combo-link-plus{animation:combo-merge-plus .62s cubic-bezier(.12,.8,.2,1) both}
- .combo-link-entry.is-merged .combo-link-glyph::before{animation:combo-orbit-in .72s cubic-bezier(.15,.8,.2,1) both}
- .combo-link-entry.is-merged .combo-link-glyph::after{animation:combo-orbit-in .84s cubic-bezier(.15,.8,.2,1) .04s both}
- .combo-link-entry.is-merged .combo-link-stack{animation:combo-stack-pop .56s cubic-bezier(.12,.8,.2,1.2) both}
- .combo-link-entry.is-merged .combo-merge-ghost{animation:combo-suck-in .62s cubic-bezier(.16,.78,.18,1) both}
- .combo-link-entry.is-merged .combo-burst i{animation:combo-spark-in .62s cubic-bezier(.12,.7,.18,1) both}
- .combo-burst i:nth-child(2n){animation-delay:.025s}.combo-burst i:nth-child(3n){animation-delay:.055s}
- .combo-chain-caption:not(:empty){animation:combo-caption-arrive .48s cubic-bezier(.14,.8,.24,1.1) both}
- #surf-combo-chain[data-phase=linking] .combo-chain-moves::after{animation:combo-energy-run 1.05s ease-in-out infinite alternate}
- #surf-combo-chain[data-stack="2"] .combo-chain-caption::after,#surf-combo-chain[data-stack="3"] .combo-chain-caption::after{animation:combo-tier-sweep .78s ease-out both}
- #surf-combo-chain[data-paused=true] .combo-link-entry>*{animation:none}
+:where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-plate{animation:combo-card-hit .72s cubic-bezier(.14,.82,.2,1.1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-name{animation:combo-word-hit .68s cubic-bezier(.16,.8,.28,1.1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-plus{animation:combo-plus-hit .5s cubic-bezier(.16,.8,.28,1.1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-plate::after{animation:combo-scan-hit .58s ease-out .12s both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-glyph svg{animation:combo-glyph-spin .7s cubic-bezier(.18,.8,.22,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-glyph::before{animation:combo-orbit-in .72s cubic-bezier(.15,.8,.2,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-link-glyph::after{animation:combo-orbit-in .84s cubic-bezier(.15,.8,.2,1) .06s both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-new .combo-burst i{animation:combo-spark-out .62s cubic-bezier(.12,.7,.18,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged::before{animation:combo-merge-ring .72s cubic-bezier(.12,.78,.18,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-plate{animation:combo-fuse-hit .68s cubic-bezier(.12,.82,.2,1.15) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-name{animation:combo-merge-impact .72s cubic-bezier(.14,.85,.25,1.2) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-plus{animation:combo-merge-plus .62s cubic-bezier(.12,.8,.2,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-glyph::before{animation:combo-orbit-in .72s cubic-bezier(.15,.8,.2,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-glyph::after{animation:combo-orbit-in .84s cubic-bezier(.15,.8,.2,1) .04s both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-link-stack{animation:combo-stack-pop .56s cubic-bezier(.12,.8,.2,1.2) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-merge-ghost{animation:combo-suck-in .62s cubic-bezier(.16,.78,.18,1) both}
+ :where(html:not(.motion-reduced)) .combo-link-entry.is-merged .combo-burst i{animation:combo-spark-in .62s cubic-bezier(.12,.7,.18,1) both}
+ :where(html:not(.motion-reduced)) .combo-burst i:nth-child(2n){animation-delay:.025s}:where(html:not(.motion-reduced)) .combo-burst i:nth-child(3n){animation-delay:.055s}
+ :where(html:not(.motion-reduced)) .combo-chain-caption:not(:empty){animation:combo-caption-arrive .48s cubic-bezier(.14,.8,.24,1.1) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-phase=linking] .combo-chain-moves::after{animation:combo-energy-run 1.05s ease-in-out infinite alternate}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-stack="2"] .combo-chain-caption::after,:where(html:not(.motion-reduced)) #surf-combo-chain[data-stack="3"] .combo-chain-caption::after{animation:combo-tier-sweep .78s ease-out both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=true] .combo-link-entry>*{animation:none}
  @keyframes combo-word-hit{0%{opacity:0;transform:translateY(28px) rotate(-12deg) scale(.55)}45%{opacity:1;transform:translateY(-9px) rotate(2deg) scale(1.2);filter:brightness(1.5)}72%{transform:translateY(2px) rotate(-5deg) scale(.96)}100%{transform:rotate(-3deg);filter:brightness(1)}}
  @keyframes combo-card-hit{0%{opacity:0;transform:translateY(34px) skew(-4deg) rotate(-8deg) scale(.48);filter:blur(4px) brightness(2)}48%{opacity:1;transform:translateY(-8px) skew(-4deg) rotate(2deg) scale(1.12);filter:blur(0) brightness(1.7)}76%{transform:translateY(2px) skew(-4deg) rotate(-1deg) scale(.97)}100%{transform:skew(-4deg);filter:brightness(1)}}
  @keyframes combo-glyph-spin{0%{transform:rotate(-60deg) scale(.5)}60%{transform:rotate(18deg) scale(1.24)}100%{transform:rotate(0) scale(1)}}
@@ -109,13 +108,12 @@
  @keyframes combo-merge-plus{0%{transform:rotate(8deg) scale(1)}38%{transform:rotate(180deg) scale(.3);opacity:.35}100%{transform:rotate(368deg) scale(1);opacity:1}}
  @keyframes combo-stack-pop{0%{opacity:0;transform:rotate(20deg) scale(.1)}65%{opacity:1;transform:rotate(-7deg) scale(1.35)}100%{transform:rotate(5deg) skew(-8deg) scale(1)}}
  @keyframes combo-suck-in{0%{opacity:0;transform:translate(60%,-125%) scale(1.5);filter:blur(3px)}35%{opacity:1;transform:translate(10%,-90%) scale(1.05);filter:blur(0)}100%{opacity:0;transform:translate(-50%,-50%) scale(.15);filter:blur(4px)}}
-}
 /* Boost sits above the combo; air controls have their own right-side slot. */
 .surf-combos #boost-hud{bottom:350px;width:195px}
 
 @media(max-width:900px){#surf-combo-hud{left:16px;width:330px;padding:13px 16px}.combo-points{font-size:38px}.combo-multiplier{font-size:56px}.combo-heading{font-size:10px}.combo-footer{font-size:10px}.combo-tally{min-height:60px}.surf-combos #barrel-hud{bottom:auto;top:125px}}
 @media(max-width:650px){#surf-combo-hud{left:max(12px,env(safe-area-inset-left));bottom:max(150px,env(safe-area-inset-bottom));width:min(330px,calc(100vw - 24px))}.combo-track{height:24px}.surf-combos #barrel-hud{top:auto;bottom:360px;left:12px}}
-@media(prefers-reduced-motion:no-preference){#surf-combo-hud[data-urgent=true]:not([data-paused=true]) .combo-track{animation:combo-hurry .6s ease-in-out infinite alternate}@keyframes combo-hurry{to{filter:brightness(1.3)}}}
+:where(html:not(.motion-reduced)) #surf-combo-hud[data-urgent=true]:not([data-paused=true]) .combo-track{animation:combo-hurry .6s ease-in-out infinite alternate}@keyframes combo-hurry{to{filter:brightness(1.3)}}
 
 /* Combo callout: let the move names carry the spectacle instead of icon cards. */
 #surf-combo-chain{width:min(1320px,calc(100vw - 460px));bottom:max(34px,env(safe-area-inset-bottom));--chain-ink:#031a31;--chain-hit:#ff735f;--chain-gold:#fff06f}
@@ -155,19 +153,17 @@
 #surf-combo-chain[data-phase=broken] .combo-link-word-wrap::before{background:linear-gradient(90deg,transparent,#ef654f,#781c42,transparent)}
 @media(max-width:900px){#surf-combo-chain{width:calc(100vw - 36px);bottom:max(24px,env(safe-area-inset-bottom))}.combo-chain-moves{min-height:65px;gap:12px;padding:5px 14px 12px}.combo-link-name{font-size:clamp(26px,5vw,40px)}.combo-link-plus{font-size:38px}.combo-chain-caption{font-size:10px}}
 @media(max-width:650px){#surf-combo-chain{width:calc(100vw - 22px);bottom:max(18px,env(safe-area-inset-bottom))}.combo-chain-moves{min-height:55px;gap:7px;padding:4px 4px 11px}.combo-link-entry{gap:7px;padding:8px 0 10px}.combo-link-name{font-size:clamp(21px,6vw,32px);-webkit-text-stroke-width:1.4px}.combo-link-plus{font-size:28px;-webkit-text-stroke-width:2px}.combo-link-stack{right:-8px;top:-10px;padding:4px 7px;font-size:8px}.combo-chain-caption{font-size:9px;padding:6px 12px;letter-spacing:.18em}}
-@media(prefers-reduced-motion:no-preference){
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-link-name{animation:combo-type-slam .78s cubic-bezier(.12,.78,.18,1.16) both;animation-delay:calc(var(--entry-index,0)*65ms)}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-link-plus{animation:combo-plus-hit .52s cubic-bezier(.16,.8,.28,1.1) both}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-burst i{animation:combo-spark-out .66s cubic-bezier(.12,.7,.18,1) both}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-link-name{animation:combo-word-fuse .7s cubic-bezier(.12,.82,.2,1.2) both}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-merge-ghost{animation:combo-word-merge .62s cubic-bezier(.16,.78,.18,1) both}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-link-stack{animation:combo-stack-pop .56s cubic-bezier(.12,.8,.2,1.2) both}
- #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-burst i{animation:combo-spark-out .58s cubic-bezier(.12,.7,.18,1) reverse both}
- #surf-combo-chain[data-phase=linking][data-paused=false] .combo-chain-moves::after{animation:combo-energy-run 1.05s ease-in-out infinite alternate}
+:where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-link-name{animation:combo-type-slam .78s cubic-bezier(.12,.78,.18,1.16) both;animation-delay:calc(var(--entry-index,0)*65ms)}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-link-plus{animation:combo-plus-hit .52s cubic-bezier(.16,.8,.28,1.1) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-new .combo-burst i{animation:combo-spark-out .66s cubic-bezier(.12,.7,.18,1) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-link-name{animation:combo-word-fuse .7s cubic-bezier(.12,.82,.2,1.2) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-merge-ghost{animation:combo-word-merge .62s cubic-bezier(.16,.78,.18,1) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-link-stack{animation:combo-stack-pop .56s cubic-bezier(.12,.8,.2,1.2) both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-paused=false] .combo-link-entry.is-merged .combo-burst i{animation:combo-spark-out .58s cubic-bezier(.12,.7,.18,1) reverse both}
+ :where(html:not(.motion-reduced)) #surf-combo-chain[data-phase=linking][data-paused=false] .combo-chain-moves::after{animation:combo-energy-run 1.05s ease-in-out infinite alternate}
  @keyframes combo-type-slam{0%{opacity:0;transform:translate3d(0,48px,0) skew(-14deg) rotate(-9deg) scale(.48);filter:blur(7px) brightness(2.6)}38%{opacity:1;transform:translate3d(0,-11px,0) skew(-7deg) rotate(2deg) scale(1.22);filter:blur(0) brightness(1.7)}62%{transform:translate3d(0,4px,0) skew(-7deg) rotate(-3deg) scale(.95)}100%{transform:skew(-7deg) rotate(-2deg);filter:brightness(1)}}
  @keyframes combo-word-fuse{0%{transform:skew(-7deg) rotate(-2deg) scale(1)}30%{transform:skew(-7deg) rotate(3deg) scaleX(.72) scaleY(.84);filter:brightness(2.4) blur(1px)}58%{transform:skew(-7deg) rotate(-4deg) scale(1.22);filter:brightness(1.8)}100%{transform:skew(-7deg) rotate(-2deg) scale(1);filter:brightness(1)}}
  @keyframes combo-word-merge{0%{opacity:0;transform:translate(20%,-85%) scale(1.7);filter:blur(4px)}25%{opacity:1}100%{opacity:0;transform:translate(-45%,-10%) scale(.42);filter:blur(5px)}}
  @keyframes combo-word-streak{0%{opacity:0;transform:scaleX(.08);filter:brightness(1)}38%{opacity:1;transform:scaleX(1.12);filter:brightness(2.2)}100%{opacity:.8;transform:scaleX(.9);filter:brightness(1)}}
  @keyframes combo-word-echo{0%{opacity:.55;clip-path:inset(0 100% 0 0);transform:translateX(-16px)}45%{opacity:.4;clip-path:inset(0 0 0 0);transform:translateX(5px)}100%{opacity:0;clip-path:inset(0 0 0 100%);transform:translateX(18px)}}
-}
-@media(prefers-reduced-motion:reduce){.combo-link-entry.is-new,.combo-link-entry.is-merged{animation:none!important}}
+:where(html.motion-reduced) .combo-link-entry.is-new,:where(html.motion-reduced) .combo-link-entry.is-merged{animation:none!important}

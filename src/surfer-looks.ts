@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {SURFER_IDS,type SurferId} from './surf-roster';
+import {SURFER_IDS,isSecretSurferId,type RiderId,type SecretSurferId,type SurferId} from './surf-roster';
 import type {BoardshortPanel} from './select-boardshorts';
 
 /** Each roster surfer's own look, the same at player select and on the wave (user, 9 Oct 2026: in play every
@@ -22,7 +22,9 @@ export const SURFER_LOOKS:Readonly<Record<SurferId,SurferLook>>=Object.fromEntri
  // Jimmy Slade (slot 0) keeps his shaved head; slot 6 has the shortest crop.
  hair:i===0?undefined:HAIR[i],crop:i===6?.985:1,panel:PANELS[i],
 }])) as Record<SurferId,SurferLook>;
-export const surferLook=(id:SurferId):SurferLook=>SURFER_LOOKS[id];
+/** Secret surfers' looks on the game's own body (until their own rigged model rides: surf-roster.ts). */
+export const SECRET_LOOKS:Readonly<Record<SecretSurferId,SurferLook>>={'fantasy-queen':{hair:0xe6dfcf,crop:1,panel:{style:'zigzag',width:.15,color:0xd9c6ff,color2:0xf4efe2}}};
+export const surferLook=(id:RiderId):SurferLook=>isSecretSurferId(id)?SECRET_LOOKS[id]:SURFER_LOOKS[id];
 /** No print: boardshorts with the panel shader before a surfer is known. */
 export const PLAIN_PANEL:BoardshortPanel={style:'solid',width:0,color:0,color2:0};
 

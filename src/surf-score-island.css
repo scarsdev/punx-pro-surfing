@@ -97,9 +97,7 @@
   #surf-score-hud .score-total-live{font-size:6px}
   #surf-score-hud .score-total-caption{font-size:6px}
 }
-@media(prefers-reduced-motion:reduce){
-  #surf-score-hud .score-total-live i{animation:none}
-}
+:where(html.motion-reduced) #surf-score-hud .score-total-live i{animation:none}
 
 /* Minimal score (Shredders-style): no timber plaque, just the label and the
    numbers on the scene, shadowed so they read on day, sunset and night water. */

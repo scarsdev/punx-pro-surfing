@@ -67,5 +67,5 @@
 /* Phones: the combo fills the bottom-left, so the gauge sits just above it, across the screen. */
 @media(max-width:650px){#hold-gauge{width:calc(100vw - 32px);bottom:calc(max(28px,env(safe-area-inset-bottom)) + 128px);transform:translateX(-50%) perspective(700px) rotateX(22deg) rotateZ(-1.5deg)}
  #hold-gauge .hg-grade{font-size:30px}#hold-gauge .hg-zones{font-size:8px;letter-spacing:.06em}#hold-gauge .hg-track{height:20px}#hold-gauge .hg-prompt{display:none}}
-@media(prefers-reduced-motion:reduce){#hold-gauge .hg-marker,#hold-gauge .hg-segs i{transition:none}#hold-gauge[data-released='true'] .hg-grade{animation:none}
- #hold-gauge[data-bullseye='true'] :is(.hg-centre,.hg-grade,.hg-sweep,.hg-burst i,.hg-segs i,.hg-body){animation:none}}
+:where(html.motion-reduced) #hold-gauge .hg-marker,:where(html.motion-reduced) #hold-gauge .hg-segs i{transition:none}:where(html.motion-reduced) #hold-gauge[data-released='true'] .hg-grade{animation:none}
+ :where(html.motion-reduced) #hold-gauge[data-bullseye='true'] :is(.hg-centre,.hg-grade,.hg-sweep,.hg-burst i,.hg-segs i,.hg-body){animation:none}

@@ -128,3 +128,35 @@ test('storage failure is reported, and completed heat IDs remain idempotent afte
  assert.equal(saveFinishedCareerHeat(store,done.heat,e.id,done.match.id),'duplicate');
  assert.equal(readCareer(undefined,c.surferId).status,'unavailable');assert.equal(writeCareer({getItem:()=>null,setItem:()=>{throw Error('quota');}},c),false);
 });
+test('the career ladder\'s GROM COMP runs on its own circuit: its own save, the learner field, no tour lives, at Duranbah',()=>{
+ const store=storage(),c=newCareer('ethan-ewing',2026,'grom'),event=startTourEvent(c,'duranbah',77)!;
+ assert.ok(event);assert(writeCareer(store,c));
+ assert.notEqual(careerKey(c.surferId,'grom'),careerKey(c.surferId,'challenger'));
+ assert.equal(readCareer(store,c.surferId).career.events.length,0);
+ const loaded=readCareer(store,c.surferId,'grom');assert.equal(loaded.status,'ready');assert.equal(loaded.career.events[0].breakId,'duranbah');
+ const heat=createDrawHeat(event,nextPlayerMatch(event,c.surferId)!,c.surferId);assert.equal(heat.difficulty,'challenger');
+ const {result}=finish(c,event,9,4);assert.equal(result,'advanced');
+ assert.deepEqual(tourStatus(c),{lives:0,losses:0,division:'grom',complete:false});
+});
+test('the career ladder\'s CT season runs on the tour\'s rules on a save of its own: the tour\'s field and three lives',()=>{
+ const store=storage(),c=newCareer('ethan-ewing',2026,'ct'),event=startTourEvent(c,'pipeline',91)!;
+ assert.ok(event);assert(writeCareer(store,c));
+ assert.equal(readCareer(store,c.surferId).career.events.length,0,'the old tour save is untouched');
+ assert.equal(readCareer(store,c.surferId,'ct').career.events[0].breakId,'pipeline');
+ assert.equal(createDrawHeat(event,nextPlayerMatch(event,c.surferId)!,c.surferId).difficulty,'tour');
+ assert.equal(tourStatus(c).lives,3);
+});
+test('the GROM COMP\'s rivals are groms: named from the grom field in the heat, after a save, and in CPU heats; the player stays himself',async()=>{
+ const {GROM_FIELD,surferProfile}=await import('./surf-roster');const {restoreSurfHeat}=await import('./surf-heat');
+ const c=newCareer('ethan-ewing',2026,'grom'),event=startTourEvent(c,'duranbah',41)!,match=nextPlayerMatch(event,c.surferId)!;
+ const heat=createDrawHeat(event,match,c.surferId),rival=heat.entrants[1];
+ assert.equal(heat.field,'groms');assert.equal(heat.entrants[0].name,surferProfile('ethan-ewing').name);assert.equal(rival.name,GROM_FIELD[rival.surferId].name);
+ const restored=restoreSurfHeat(JSON.stringify(heat))!;assert.equal(restored.field,'groms');assert.equal(restored.entrants[1].name,rival.name);assert.equal(restored.entrants[0].name,heat.entrants[0].name);
+ const {result}=finish(c,event,9,4);assert.equal(result,'advanced');
+ const cpu=event.matches.find(m=>m.round===0&&!m.surfers.includes(c.surferId)&&m.heat)!.heat!;
+ assert.ok(cpu.entrants.every(e=>e.name===GROM_FIELD[e.surferId].name),'a heat between two groms names both');
+ const store=storage();assert(writeCareer(store,c));const read=readCareer(store,c.surferId,'grom').career.events[0].matches.find(m=>m.id===event.matches.find(x=>x.heat===cpu)!.id)!.heat!;
+ assert.ok(read.entrants.every(e=>e.name===GROM_FIELD[e.surferId].name),'and still after the save is read back');
+ const tour=newCareer('ethan-ewing',2026,'tour'),pro=createDrawHeat(startTourEvent(tour,'jbay',41)!,nextPlayerMatch(tour.events[0],'ethan-ewing')!,'ethan-ewing');
+ assert.equal(pro.field,undefined);assert.equal(pro.entrants[1].name,surferProfile(pro.entrants[1].surferId).name,'the tour meets pros');
+});

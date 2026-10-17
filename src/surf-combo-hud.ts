@@ -1,6 +1,7 @@
 import {COMBO_LINK_SECONDS,groupComboMoves} from './surf-combo';
 import type {SurfScoring} from './surf-scoring';
 import './surf-combo-hud.css';
+import {reducedMotionQuery} from './motion-preference';
 
 const number=new Intl.NumberFormat('en-US');
 const moveStyle=(name:string)=>/air|aerial|superman|snap air/i.test(name)?'air':/barrel|tube/i.test(name)?'tube':/turn|carve|snap|re-entry|reentry|cutback/i.test(name)?'turn':'flow';
@@ -19,11 +20,14 @@ export function createSurfComboHud(){
  const chainCaption=chain.querySelector<HTMLElement>('.combo-chain-caption')!,chainMoves=chain.querySelector<HTMLElement>('.combo-chain-moves')!;
  const write=(el:HTMLElement,value:string)=>{if(el.textContent!==value)el.textContent=value;};
  let lastResult='',lastChainKey='',previousCount=0;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=reducedMotionQuery;
  let entries=new Map<string,HTMLElement>();
  return {
   update(score:SurfScoring,enabled:boolean,paused=false){
-   root.hidden=!enabled;document.body.classList.toggle('surf-combos',enabled);if(!enabled){chain.hidden=true;lastResult='';lastChainKey='';previousCount=0;entries.clear();return;}
+   // The LINK YOUR LINE panel stays off the screen (user, Oct 2026: "remove link your line from the screen to allow flow
+   // meter more vertical space"), and with it the room the other HUD kept for it (body.surf-combos); the chain of
+   // linked moves still shows.
+   root.hidden=true;if(!enabled){chain.hidden=true;lastResult='';lastChainKey='';previousCount=0;entries.clear();return;}
    const c=score.combo;
    if(c.count>previousCount&&!paused&&!reduced.matches){
     [root,multiplier].forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
@@ -37,7 +41,8 @@ export function createSurfComboHud(){
    Object.assign(root.dataset,{count:String(c.count),points:String(c.points),bonus:String(c.bonus),multiplier:String(c.multiplier),remaining:c.remaining.toFixed(3),holding:String(c.holding),bankedBonus:String(score.comboBonus)});
    write(heading,lost?'COMBO BROKEN':c.phase==='banked'?'LINE BANKED!':flow?'FLOW COMBO · PLAN B':'LINK YOUR LINE');
    write(count,idle?'COMBO':`${c.count} ${c.count===1?'MOVE':'LINKED'}`);
-   write(points,idle?'MAKE IT FLOW':number.format(c.points));
+   // (Idle it says nothing: the user, Oct 2026, "Remove Make it flow text its not required".)
+   write(points,idle?'':number.format(c.points));
    write(multiplier,`×${c.multiplier.toFixed(c.multiplier%1?1:0)}`);
    const fill=live?c.remaining/COMBO_LINK_SECONDS:c.phase==='banked'?1:0;
    track.setAttribute('aria-label','Time to link the next move');

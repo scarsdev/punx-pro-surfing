@@ -17,8 +17,9 @@
 /* Riding: colour, name and total only. */
 #heat-clock[data-compact=true]{width:250px}#heat-clock[data-compact=true] .heat-detail{display:none}#heat-clock[data-compact=true] .heat-name-col{width:74%}#heat-clock[data-compact=true] .heat-total-col{width:26%}#heat-clock[data-compact=true] :is(.heat-pair-col,.heat-needs-col){width:0}
 .heat-status{box-sizing:border-box;width:50%;margin:2px 0 0;padding:7px 14px 7px 24px;background:#c4464ceb;color:#fff;font-size:16px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.heat-status[hidden]{display:none}#heat-clock[data-compact=true] .heat-status{width:100%}
-/* The event's top five: names on navy, scores on a pale column; surfers in this heat in yellow. */
-.heat-top{width:50%;margin-top:6px;background:var(--heat-navy);animation:heat-top-in .3s ease-out}.heat-top[hidden]{display:none}
+/* The event's top five: names on navy, scores on a pale column; surfers in this heat in yellow. Top centre of the screen
+   (user, Oct 2026: under the board it squashed the flow meter), out of the board's own height. */
+.heat-top{position:fixed;top:28px;left:0;right:0;width:250px;margin:0 auto;background:var(--heat-navy);animation:heat-top-in .3s ease-out}.heat-top[hidden]{display:none}
 .heat-top h2{margin:0;padding:11px 14px;font:inherit;font-size:16px;letter-spacing:.02em;border-bottom:2px solid #0a1828}
 .heat-top ol{margin:0;padding:0;list-style:none}.heat-top li{display:grid;grid-template-columns:1fr 31%;align-items:center;height:var(--heat-row)}
 .heat-top li b{padding-left:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.heat-top li.is-in-heat b{color:#f6cf3c}
@@ -26,9 +27,9 @@
 @keyframes heat-top-in{from{opacity:0;transform:translateY(-6px)}}
 .heat-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 @media(max-width:700px){#heat-clock{--heat-row:28px;top:16px;left:16px;width:420px;font-size:16px}#heat-clock thead th{height:36px;font-size:12px}.heat-heading{gap:8px;padding:0 6px}.heat-time{font-size:27px}.heat-brand{font-size:17px}.heat-brand svg{width:21px}#heat-clock thead th:not(:first-child){padding-left:8px}#heat-clock .heat-surfer{gap:7px}#heat-clock .heat-surfer i{font-size:18px}#heat-clock .heat-total{padding-right:8px}#heat-clock .heat-counting,#heat-clock .heat-needs{padding:0 8px}#heat-clock .heat-needs span{margin-left:6px;font-size:13px}#heat-clock[data-compact=true]{width:220px}.heat-status{width:60%;font-size:13px;padding:6px 10px 6px 16px}.heat-top{width:60%}.heat-top h2{font-size:13px;padding:8px 10px}.heat-top li b{padding-left:10px}}
-@media(max-width:420px){.heat-name-col{width:35%}.heat-total-col{width:15%}#heat-clock thead th>span:not(.heat-sr-only){display:none}#heat-clock .heat-needs span{display:block;margin:1px 0 0}.heat-status,.heat-top{width:100%}}
-@media(prefers-reduced-motion:reduce){#heat-clock{transition:none}.heat-top{animation:none}}
-@media(prefers-reduced-motion:no-preference){#heat-clock .is-updated .heat-total,#heat-clock .is-updated .heat-counting{animation:heat-score-arrival 1.1s ease-out}@keyframes heat-score-arrival{0%{background:#f7fcff45;color:#fff}100%{background:transparent}}}
+@media(max-width:420px){.heat-name-col{width:35%}.heat-total-col{width:15%}#heat-clock thead th>span:not(.heat-sr-only){display:none}#heat-clock .heat-needs span{display:block;margin:1px 0 0}.heat-status{width:100%}.heat-top{top:auto;bottom:16px}}
+:where(html.motion-reduced) #heat-clock{transition:none}:where(html.motion-reduced) .heat-top{animation:none}
+:where(html:not(.motion-reduced)) #heat-clock .is-updated .heat-total,:where(html:not(.motion-reduced)) #heat-clock .is-updated .heat-counting{animation:heat-score-arrival 1.1s ease-out}@keyframes heat-score-arrival{0%{background:#f7fcff45;color:#fff}100%{background:transparent}}
 /* The heat strip owns the top left; arcade trick feedback stays in the right column. */
 body:has(#heat-clock:not([hidden])) #app>header{visibility:hidden}
 body:has(#heat-clock:not([hidden])) #barrel-hud{top:240px;bottom:auto}
@@ -37,6 +38,11 @@ body:has(#heat-clock:not([hidden])) .surf-score-total{display:flex;align-items:c
 @media(max-width:700px){body:has(#heat-clock:not([hidden])) #surf-score-hud{top:225px;right:16px;width:252px}body:has(#heat-clock:not([hidden])) #barrel-hud{top:auto;bottom:360px}}
 /* Keep the two secondary meters beside one another below the heat strip. */
 @media(min-width:901px){body:has(#heat-clock:not([hidden])) #boost-hud{top:240px;bottom:auto;left:342px;width:195px;box-sizing:border-box}}
+
+/* The board carries the waves: the free-surf strip of the last three waves stands down while it shows. */
+body:has(#heat-clock:not([hidden])) #recent-waves-hud{display:none}
+/* The flow gauge sits a little further under the board, giving it room (user, Oct 2026). */
+body:not(.ride-finale):has(#heat-clock:not([hidden])) #flowmeter-hud{--flow-top:max(64px,8vh,calc(var(--heat-hud-bottom,0px) + 56px))}
 
 /* The lineup notice (hazards, async heat status) docks under the scoreboard rather than behind it, and the
    left gauge steps down to make room. */

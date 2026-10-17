@@ -1,0 +1,24 @@
+/* The pause menu's STATS page (stat-points-screen.ts): the location list's rows (pause-menu.css .pause-locations),
+   one rating a row, its own pips then its gold ones. */
+.pause-stats nav>[data-stat]>span{min-width:6.5em;font-weight:bold;letter-spacing:1.5px}
+.pause-stats .stat-pips{display:flex;gap:4px;align-items:center}
+.pause-stats .stat-pips i{display:block;width:9px;height:9px;outline:1px solid currentColor;outline-offset:-1px;opacity:.45}
+.pause-stats .stat-pips i[data-on=true]{background:currentColor;opacity:1}
+.pause-stats .stat-pips i[data-kind=gold]{outline-color:#ffe45c;transform:rotate(45deg) scale(.86)}
+.pause-stats .stat-pips i[data-kind=gold][data-on=true]{background:#ffe45c;box-shadow:0 0 6px #ffe45c99}
+.pause-stats .stat-pips i[data-kind=own]+i[data-kind=gold]{margin-left:10px}
+.pause-stats nav>[data-stat][data-locked=true]>i{opacity:.55}
+.pause-stats nav>[data-stat][data-spent=true]{animation:stat-spent .45s ease-out}
+@keyframes stat-spent{0%{box-shadow:inset 0 0 0 999px #ffe45c55}100%{box-shadow:none}}
+
+/* +1 STAT POINT, high on the screen as it is found. */
+#stat-toast{position:fixed;z-index:12;top:26%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009);opacity:0}
+#stat-toast b{font:italic 900 clamp(24px,4.4vw,48px)/1 system-ui,sans-serif;color:#7dfff0}
+#stat-toast span{font:800 12px/1 system-ui,sans-serif;letter-spacing:.14em}
+#stat-toast.stat-toast-on{animation:stat-toast 2.4s ease-out forwards}
+@keyframes stat-toast{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
+:where(html.motion-reduced) #stat-toast.stat-toast-on{animation-name:stat-toast-fade}
+@keyframes stat-toast-fade{0%,85%{opacity:1}100%{opacity:0}}
+/* On the highlighted row (the pause menu's acid fill), the pips go to its ink. */
+.pause-stats nav>[data-pause-selected=true] .stat-pips i{outline-color:#17241f}
+.pause-stats nav>[data-pause-selected=true] .stat-pips i[data-on=true]{background:#17241f;box-shadow:none}

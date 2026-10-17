@@ -1,6 +1,7 @@
 import {AIR_REVERSE} from './surf-air-tricks';
 import {RIDE_PACE,rideCruise} from './ride-pace';
-import {boardFit,getBoardHandling} from './surf-quiver';
+import {boardFit} from './surf-quiver';
+import {riderHandling} from './rider-upgrades';
 import {sampleSessionCurrent} from './surf-session-conditions';
 import {superAirApproachRail} from './surf-super-air-approach';
 import {backsideRebound,createTailFlair,isLipBlast,startBacksideReo,startCutbackMove,startFloaterMove,startFrontsideSnapRelease,startTailBlast,stepTailFlair,type TailFlairState,type TailFlairControl} from './surf-tail-flair';
@@ -131,7 +132,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.floaterDrive=Math.max(0,Math.min(1,barrelControl?.drive??0));
  // The board in this swell: the gun sized to it; a board ridden in waves over its range short of drive, one too big for
  // them stiff to turn (surf-quiver.ts boardFit). (Not on the hidden giant surface: it has its own board speed scale.)
- s=resolveSessionWaveSettings(s);const board=getBoardHandling(s.equipment,s.height),fit=s.secret?{drive:1,turn:1}:boardFit(s.equipment,s.height);
+ s=resolveSessionWaveSettings(s);// The board, with the rider's stat-point pips on it (rider-upgrades.ts).
+ const board=riderHandling(s.equipment,s.height),fit=s.secret?{drive:1,turn:1}:boardFit(s.equipment,s.height);
  // A tail blast is the rider's own controlled move at the lip, not a body in the curl.
  const blasting=isLipBlast(m.tailFlair.mode)&&m.tailFlair.phase!=='idle'&&m.tailFlair.phase!=='landed'&&m.tailFlair.phase!=='failed';
  if(!blasting&&(m.aerial.phase==='grounded'||m.aerial.phase==='landing')&&checkBarrelLipCollision(m.barrel,m,dt,time,s)){m.age+=dt;return;}
