@@ -1,5 +1,4 @@
 import {FINISH_VENUES} from './finish-venue-profile';
-import {stabLogoMarkup} from './stab-logo';
 import {FINISH_REVEAL_START,FINISH_CARD_INTERVAL,FINISH_RESULTS_SECONDS,type RideFinish} from './ride-finish';
 import {judgePanelForHeat} from './surf-judge-panel';
 import {createRideFinishAudio,finishHeatOutcome,FINISH_SOUNDS} from './ride-finish-audio';
@@ -8,8 +7,10 @@ import {heatSurferColor} from './surf-heat-hud';
 import {createHeatWaveLedger} from './heat-wave-ledger';
 import {surferProfile} from './surf-roster';
 import {EXTRA_AUDIO} from './extra-audio';
-// Original arcade glyphs share one stroke language; labels retain their native
-// button/link semantics and the artwork stays out of the accessible name.
+// Heat results in the menus' type system (front-menus.css supplies the fonts and colours; ride-finish.css): small
+// wide-tracked cream type over a veil on the finish scene, hairlines instead of panels, katakana under the titles.
+// Only the chevrons of these glyphs still show; labels keep their native button/link semantics and the artwork
+// stays out of the accessible name.
 const finishGlyphs={
  spark:'M14 2 4 14h7l-1 8 10-13h-7l1-7Z',
  highlights:'m12 2 2.8 6 6.6.8-4.8 4.6 1.3 6.5-5.9-3.2-5.9 3.2 1.3-6.5L2.6 8.8l6.6-.8L12 2Z',
@@ -23,18 +24,18 @@ const finishGlyphs={
 const finishIcon=(kind:keyof typeof finishGlyphs)=>`<svg class="finish-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${finishGlyphs[kind]}"/></svg>`;
 export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:string;season:string;nextLabel?:string},options:{worldTour?:()=>boolean}={}){
  const root=document.createElement('section');root.id='ride-finish';root.hidden=true;root.setAttribute('aria-label','Wave judging and heat standings');
- root.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-brand">${stabLogoMarkup()}</span><span class="finish-kicker"></span></div><div class="finish-title-line"><h1></h1><span class="finish-session"></span></div></div>
+ root.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-brand">STAB</span><span class="finish-kicker"></span></div><div class="finish-title-line"><div class="finish-title"><h1></h1><span class="finish-kana" lang="ja"></span></div><span class="finish-session"></span></div></div>
  <div class="finish-report-body"><div id="finish-summary-panel">
  <div class="finish-wave-rider"><span class="finish-rider-name"></span><span class="finish-wave-number">LAST WAVE</span></div>
  <div class="finish-score-strip"><div class="finish-wave"><span>WAVE SCORE</span><div><strong>—</strong><small>/10</small></div><em>AWAITING JUDGES</em></div><div class="finish-judges" aria-label="Five judges">${Array.from({length:5},(_,i)=>`<div aria-label="Judge ${i+1}"><span class="finish-judge-nation"><img width="30" height="20" alt=""><small></small></span><strong>—</strong><em></em></div>`).join('')}</div></div><div class="finish-calculation">5 JUDGES <span>Highest + lowest dropped</span> AVERAGE OF 3</div>
- <div class="finish-heat"><div class="finish-heat-heading"><b>HEAT STANDINGS</b><span>BEST TWO WAVES COUNT</span></div><table aria-label="Heat standings"><thead><tr><th scope="col">SURFER</th><th scope="col">BEST <small>/10</small></th><th scope="col">2ND <small>/10</small></th><th scope="col">TOTAL <small>/20</small></th></tr></thead><tbody></tbody></table><details class="finish-highlight-details"><summary>${finishIcon('highlights')}<span>Heat highlights</span><i class="finish-expand">${finishIcon('plus')}</i></summary><div class="finish-highlights" aria-label="Your heat highlights"></div></details></div>
+ <div class="finish-heat"><div class="finish-heat-heading"><div><b>HEAT STANDINGS</b><i class="finish-kana" lang="ja">ヒート順位</i></div><span>BEST TWO WAVES COUNT</span></div><table aria-label="Heat standings"><thead><tr><th scope="col">SURFER</th><th scope="col">BEST <small>/10</small></th><th scope="col">2ND <small>/10</small></th><th scope="col">TOTAL <small>/20</small></th></tr></thead><tbody></tbody></table><details class="finish-highlight-details"><summary>${finishIcon('highlights')}<span>Heat highlights</span><i class="finish-expand">${finishIcon('plus')}</i></summary><div class="finish-highlights" aria-label="Your heat highlights"></div></details></div>
  </div></div>
  <div class="finish-arcade"><div class="finish-total"><span class="finish-score-emblem">${finishIcon('spark')}</span><div class="finish-points-label"><small>LAST WAVE</small><span>ARCADE POINTS</span></div><div class="finish-points-value"><b></b><span>PTS</span></div></div><p class="finish-best"></p></div>
  <div class="finish-actions"><button class="finish-next"><span class="finish-next-label">Next wave</span>${finishIcon('forward')}</button></div>`;
  const careerNav=document.createElement('nav');careerNav.className='finish-career';careerNav.hidden=true;careerNav.setAttribute('aria-label','Continue your tour');careerNav.innerHTML=`<a class="finish-draw">${finishIcon('draw')}<span>Event draw</span>${finishIcon('forward')}</a><a class="finish-season">${finishIcon('trophy')}<span>Season standings</span>${finishIcon('forward')}</a>`;root.append(careerNav);
  const layout=document.createElement('div');layout.id='finish-hud-layout';layout.hidden=true;
  const wavePanel=document.createElement('section');wavePanel.id='heat-waves-hud';wavePanel.hidden=true;wavePanel.setAttribute('aria-label','All scored waves in the heat');
- wavePanel.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-sheet-label">HEAT SCORE SHEET</span><span class="finish-sheet-status"></span></div><div class="finish-title-line"><h2>All wave scores</h2><span class="finish-sheet-count"></span></div></div><div class="finish-ledger-body"></div>`;
+ wavePanel.innerHTML=`<div class="finish-heading"><div class="finish-event"><span class="finish-sheet-label">HEAT SCORE SHEET</span><span class="finish-sheet-status"></span></div><div class="finish-title-line"><div class="finish-title"><h2>All wave scores</h2><span class="finish-kana" lang="ja">ウェーブスコア</span></div><span class="finish-sheet-count"></span></div></div><div class="finish-ledger-body"></div>`;
  const ledger=createHeatWaveLedger(wavePanel.querySelector<HTMLElement>('.finish-ledger-body')!);
  layout.append(root,wavePanel);
  let showWaves=false,viewActive=false,sheetReady=false;
@@ -95,6 +96,7 @@ export function createRideFinishHud(restart:()=>void,careerLinks?:()=>{draw:stri
   }
   root.querySelector('.finish-kicker')!.textContent=`${s.preview?'SCENE PREVIEW · ':''}${FINISH_VENUES[f.id].title}`;
   root.querySelector('h1')!.textContent=f.phase==='cut'?'Ride complete':s.heat?.complete?'Heat results':'Wave score';
+  root.querySelector('.finish-title .finish-kana')!.textContent=f.phase==='cut'?'ライド':s.heat?.complete?'ヒートリザルト':'ウェーブスコア';
   const player=s.heat?.standings.find(e=>!e.computer),seconds=Math.ceil(s.heat?.remaining??0);
   root.querySelector('.finish-session')!.textContent=s.heat?(s.heat.complete?'FINAL RESULT':`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} REMAINING`):'JUDGES PANEL';
   root.querySelector('.finish-rider-name')!.textContent=player?`${player.name} · YOU`:'YOUR RIDE';

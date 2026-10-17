@@ -4,7 +4,7 @@ import {surferProfile} from './surf-roster';
 
 /** The score sheet reads the same counting waves as the standings. No second scoring rule. */
 export function createHeatWaveLedger(host:HTMLElement){
- host.innerHTML=`<div class="finish-ledger-intro"><p>Every ride, in order · scored out of 10</p><span class="finish-counting-key"><i aria-hidden="true">★</i> Best two count</span></div><div class="finish-wave-rows"></div><section class="finish-wave-detail" aria-label="Selected wave judge scores" hidden></section>`;
+ host.innerHTML=`<div class="finish-ledger-intro"><p>Every ride, in order · scored out of 10</p><span class="finish-counting-key"><i aria-hidden="true">■</i> Best two count</span></div><div class="finish-wave-rows"></div><section class="finish-wave-detail" aria-label="Selected wave judge scores" hidden></section>`;
  const rows=host.querySelector<HTMLElement>('.finish-wave-rows')!,detail=host.querySelector<HTMLElement>('.finish-wave-detail')!;
  let snapshot:HeatSnapshot|undefined;
  function select(entrantId:string,waveId:string){
@@ -47,7 +47,7 @@ export function createHeatWaveLedger(host:HTMLElement){
    if(!entrant.waves.length){const empty=document.createElement('p');empty.textContent='No scored waves yet';waves.append(empty);}
    for(const wave of entrant.waves){
     const counts=counting.has(wave.id),button=document.createElement('button');button.type='button';button.className='finish-wave-chip';button.dataset.counting=String(counts);button.dataset.entrant=entrant.id;button.dataset.wave=wave.id;button.setAttribute('aria-pressed','false');button.setAttribute('aria-label',`${entrant.name}, wave ${wave.number}, ${wave.score.toFixed(2)} out of 10${counts?', counting wave':''}`);
-    button.innerHTML=`<small>W${String(wave.number).padStart(2,'0')}</small><strong>${wave.score.toFixed(2)}</strong><span>${counts?'★ COUNTING':'SCORED'}</span>`;
+    button.innerHTML=`<small>W${String(wave.number).padStart(2,'0')}</small><strong>${wave.score.toFixed(2)}</strong><span>${counts?'■ COUNTING':'SCORED'}</span>`;
     button.onclick=()=>select(entrant.id,wave.id);waves.append(button);
    }
    row.append(waves);rows.append(row);
