@@ -99,6 +99,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:hurdle',name:'Hurdle cleared',category:'Ride & effects',note:'An air over the jet ski, the kayakers or the dinghy: points and flow. Silent until you assign an SFX.'},
  {id:'sfx:kayak-air',name:'Aired the kayakers',category:'Ride & effects',note:'An air over the kayakers on the lip: the bigger bonus. Silent until you assign an SFX (falls back to Hurdle cleared).'},
  {id:'sfx:kayak-spray',name:'Sprayed the kayakers',category:'Ride & effects',note:'A lip move thrown up by the kayakers on the lip, soaking them: a smaller bonus. Silent until you assign an SFX (a drenching splash, their shouts).'},
+ {id:'sfx:kayak-hit',name:'Ran into the kayakers',category:'Ride & effects',note:'Running along the lip into the kayakers: you bail and their boat nearly goes over. Silent until you assign an SFX (falls back to Ran into a hurdle).'},
  {id:'sfx:drop-in',name:'Drop-in (interference)',category:'Ride & effects',note:'A heat: you went without priority. Your second counting wave is halved (a second time, only your best counts). Silent until you assign an SFX.'},
  {id:'sfx:cheat',name:'Cheat code entered',category:'Menus & buttons',note:'A cheat code keyed in on the pause menu (d-pad and L1/R1; keyboard arrows, L, R), e.g. the secret surfer\'s unlock. Silent until you assign an SFX.'},
  {id:'sfx:stat-point',name:'Stat point found',category:'Ride & effects',note:'A hidden stat-point pickup taken on the wave (two at every break, for each surfer); spend them in the pause menu\'s STATS. Silent until you assign an SFX.'},

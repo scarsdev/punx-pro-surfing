@@ -154,7 +154,7 @@ function orient(object:T.Object3D,forwardSign:number,normal:T.Vector3){
 }
 /** One encounter on screen. The view keeps its own clock of when it saw the warning and the end (the encounter's state
  * belongs to wildlife.ts and is only read here). */
-interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Group;shadow?:T.Mesh;warnedAt:number;doneAt:number}
+interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Group;shadow?:T.Mesh;drench?:T.Group;warnedAt:number;doneAt:number}
 /** A whale's (or orca's) blow: soft puffs of mist rising and spreading, one every `every` s, to `height` m. */
 const BLOW={puffs:8,every:2.6,seconds:1.8,height:6,width:3.2,opacity:.6} as const;
 function mistTexture(){
@@ -162,6 +162,11 @@ function mistTexture(){
  const r=g.createRadialGradient(c,c,0,c,c,c);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.55,'rgba(245,250,250,.45)');r.addColorStop(1,'rgba(245,250,250,0)');
  g.fillStyle=r;g.fillRect(0,0,size,size);const t=new T.CanvasTexture(canvas);t.colorSpace=T.SRGBColorSpace;return t;
 }
+/** The kayakers beaten (user, Oct 2026: "build the easy and medium ones"): the boat lurches and rocks out, hardest when
+ * soaked or run down (`roll`/`yaw` rad, `heave` m down, dying away at `decay` /s, rocking at `rate` rad/s). */
+export const KAYAK_REACT={air:{roll:.22,yaw:.12,heave:.12,decay:2,rate:7},spray:{roll:.5,yaw:.35,heave:.3,decay:1.3,rate:8},hit:{roll:1.05,yaw:.6,heave:.45,decay:.9,rate:5}} as const;
+/** A lip move's spray coming down on them: puffs thrown over from his side (up the line, -x) onto the boat. */
+const DRENCH={puffs:14,seconds:.75,stagger:.3,from:[2.8,2.6] as const,spread:1.4,size:[.5,1.9] as const,opacity:.9} as const;
 /** After it is done with: dolphins swim on and turtles dive for this long (s); a stung float blinks this long. */
 const LINGER={dolphins:3,turtle:1.6,shark:2,jellyfish:.6,jetski:6,kayak:6,dinghy:6} as const;
 export function createWildlifeView(parent:T.Object3D){
@@ -176,7 +181,9 @@ export function createWildlifeView(parent:T.Object3D){
  // just after it breaches, underwater or not. Refilled each frame, never reallocated.
  const audibleBy=new Map<Species,T.Object3D[]>([['dolphins',[]],['whale',[]],['orca',[]]]);
  const p=new T.Vector3(),n=new T.Vector3();
- function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}if(actor.blow){group.remove(actor.blow);actor.blow.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
+ // The first kayak's place and face normal (wave frame) as last drawn: the kayak cam (main.ts) films from it.
+ const kayakAt=new T.Vector3(),kayakNormal=new T.Vector3();let kayakShown=false,kayakShore=1;
+ function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}for(const puffs of [actor.blow,actor.drench])if(puffs){group.remove(puffs);puffs.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
  function build(list:readonly Encounter[]){
   clear();
   bySpecies.clear();
@@ -187,6 +194,9 @@ export function createWildlifeView(parent:T.Object3D){
    if(encounter.species==='whale'||encounter.species==='orca'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
    if(encounter.species==='whale'||encounter.species==='orca'){actor.blow=new T.Group();for(let k=0;k<BLOW.puffs;k++)actor.blow.add(new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0})));actor.blow.visible=false;group.add(actor.blow);}
    if(encounter.species==='shark'){actor.shadow=new T.Mesh(shadowGeo,shadowMat.clone());actor.shadow.scale.set(2,1,.7);group.add(actor.shadow);}
+   if(encounter.species==='kayak'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);
+    actor.drench=new T.Group();for(let k=0;k<DRENCH.puffs;k++){const puff=new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0}));
+     puff.userData.seed=[Math.random(),Math.random(),Math.random(),Math.random()];actor.drench.add(puff);}actor.drench.visible=false;group.add(actor.drench);}
    return actor;
   });
  }
@@ -194,10 +204,31 @@ export function createWildlifeView(parent:T.Object3D){
   if(!mesh)return;mesh.visible=k>=0&&k<=1;if(!mesh.visible)return;
   mesh.position.set(at[0],at[1]+.05,at[2]);mesh.scale.setScalar(size+k*grow);(mesh.material as T.MeshBasicMaterial).opacity=.7*(1-k);
  };
+ /** The spray coming down on the kayakers (sprayed: the first moments after), and the ring where it lands. */
+ function drench(actor:Actor,since:number,at:readonly [number,number,number]){
+  const puffs=actor.drench,on=actor.encounter.how==='spray'&&actor.doneAt>=0&&since<DRENCH.seconds+DRENCH.stagger;
+  if(!puffs)return;puffs.visible=on;ring(actor.ring,on?since/(DRENCH.seconds+DRENCH.stagger):-1,at,.8,3.2);if(!on)return;
+  puffs.position.set(at[0],at[1],at[2]);
+  puffs.children.forEach((puff,j)=>{
+   const sprite=puff as T.Sprite,[a,b,c,d]=sprite.userData.seed as number[],t=(since-j/DRENCH.puffs*DRENCH.stagger)/DRENCH.seconds;
+   sprite.visible=t>0&&t<1;if(!sprite.visible)return;
+   // From up the line, over the top, down onto the boat.
+   const fromX=-DRENCH.from[0]*(.7+.6*a),fromY=DRENCH.from[1]*(.7+.6*b),toX=(c-.5)*DRENCH.spread,toZ=(d-.5)*DRENCH.spread;
+   sprite.position.set(fromX+(toX-fromX)*t,fromY*(1-t)+.25+Math.sin(t*Math.PI)*.9,(c-.5)*DRENCH.spread*.6*(1-t)+toZ*t);
+   sprite.scale.setScalar(DRENCH.size[0]+(DRENCH.size[1]-DRENCH.size[0])*t);sprite.material.opacity=DRENCH.opacity*Math.sin(Math.min(1,t*1.4)*Math.PI*.5)*(1-t);
+  });
+ }
  return {
   group,
   /** This wave's members of a species, as built (the same array until the encounters change). */
   members(species:Species):readonly T.Object3D[]{return bySpecies.get(species)??none;},
+  /** The kayakers' boat in world space, the face's normal there, the way down the line and toward the beach (the
+   * trough's side of the wave) (false: none on screen). */
+  kayakAnchor(position:T.Vector3,normal:T.Vector3,along?:T.Vector3,shore?:T.Vector3){
+   if(!kayakShown)return false;group.updateWorldMatrix(true,false);
+   position.copy(kayakAt).applyMatrix4(group.matrixWorld);normal.copy(kayakNormal).transformDirection(group.matrixWorld);
+   along?.set(1,0,0).transformDirection(group.matrixWorld);shore?.set(0,0,kayakShore).transformDirection(group.matrixWorld);return true;
+  },
   /** Those of a species that can be heard now (dolphins, whales, orcas; the same array, refilled each frame). */
   audible(species:Species):readonly T.Object3D[]{return audibleBy.get(species)??none;},
   /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
@@ -205,6 +236,7 @@ export function createWildlifeView(parent:T.Object3D){
    time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;
    if(list!==shown){shown=list;build(list);}
    for(const heard of audibleBy.values())heard.length=0;
+   kayakShown=false;
    for(const actor of actors){
     const e=actor.encounter;
     if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
@@ -254,8 +286,15 @@ export function createWildlifeView(parent:T.Object3D){
        // Afloat on the face, bow up the line toward him; the kayakers shake with rage once they've seen him coming.
        const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,m.model.float??.3);
        m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);
-       const angry=e.species==='kayak'&&actor.warnedAt>=0,roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05;
-       m.object.rotateY(e.species==='dinghy'?member.phase:0);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
+       const angry=e.species==='kayak'&&actor.warnedAt>=0;let roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05,yaw=0;
+       if(e.species==='kayak'){
+        // Beaten: the boat lurches (soaked, run down) or rocks in his wake (aired), and rocks out.
+        const k=actor.doneAt<0?undefined:e.hit?KAYAK_REACT.hit:e.how?KAYAK_REACT[e.how]:undefined;
+        if(k){const fade=Math.exp(-since*k.decay);roll+=k.roll*fade*Math.sin(since*k.rate);yaw=k.yaw*fade*Math.sin(since*k.rate*.6);m.object.position.addScaledVector(n,-k.heave*fade*Math.abs(Math.sin(since*k.rate*.5)));}
+        if(i===0&&m.object.visible){kayakAt.copy(p);kayakNormal.copy(n);kayakShown=true;kayakShore=Math.sign(surface(x,.1)[2]-surface(x,.9)[2])||1;}
+        if(i===0)drench(actor,since,q);
+       }
+       m.object.rotateY(e.species==='dinghy'?member.phase:yaw);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
        return;}
       case 'jellyfish':{
        const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);

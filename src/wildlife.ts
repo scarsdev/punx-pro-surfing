@@ -79,6 +79,7 @@ export interface Encounter {
  /** Friends: seconds ridden alongside. */dwell:number;
  /** Done with: rewarded, hit, or left behind. */done:boolean;
  rewarded:boolean;hit:boolean;
+ /** A hurdle beaten: aired over, or (the kayakers) sprayed. */how?:'air'|'spray';
  /** A pod's or a bloom's members, around x and u. */readonly members:WildlifeMember[];
  /** The whale: seconds since it breached (-1 before). */breach:number;
 }
@@ -147,9 +148,9 @@ export function stepEncounters(list:readonly Encounter[],r:WildlifeRider,dt:numb
     const w=WILDLIFE[e.species];
     if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
     if(!r.riding)break;
-    if(!r.grounded&&(r.airHeight??0)>=w.clear.height&&Math.abs(ahead)<=w.clear.x){e.rewarded=e.done=true;emit('bonus',e);}
+    if(!r.grounded&&(r.airHeight??0)>=w.clear.height&&Math.abs(ahead)<=w.clear.x){e.rewarded=e.done=true;e.how='air';emit('bonus',e);}
     // A lip move thrown up by the kayakers soaks them (and turns him off them before he runs into them).
-    else if(e.species==='kayak'&&r.grounded&&r.lipMove&&ahead>=WILDLIFE.kayak.spray.ahead[0]&&ahead<=WILDLIFE.kayak.spray.ahead[1]&&Math.abs(r.u-e.u)<=WILDLIFE.kayak.spray.u){e.rewarded=e.done=true;emit('spray',e);}
+    else if(e.species==='kayak'&&r.grounded&&r.lipMove&&ahead>=WILDLIFE.kayak.spray.ahead[0]&&ahead<=WILDLIFE.kayak.spray.ahead[1]&&Math.abs(r.u-e.u)<=WILDLIFE.kayak.spray.u){e.rewarded=e.done=true;e.how='spray';emit('spray',e);}
     else if(r.grounded&&Math.abs(ahead)<=w.reach.x&&Math.abs(r.u-e.u)<=w.reach.u){e.hit=e.done=true;emit('hit',e);}
     break;}
    case 'jellyfish':{

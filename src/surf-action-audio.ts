@@ -29,7 +29,7 @@ export const SURF_ACTION_SOUNDS={
 export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
 const BUILT_IN_TRICKS:readonly string[]=['shoveit','rodeo','superman'];
 /** The wildlife and hazard sound slots (audio-allocations.ts). */
-export type WildlifeSound='sfx:dolphins'|'sfx:turtle'|'sfx:whale'|'sfx:orca'|'sfx:wildlife-bonus'|'sfx:shark-warning'|'sfx:shark-bail'|'sfx:bluebottles'|'sfx:jellyfish-sting'|'sfx:drop-in'|'sfx:jetski'|'sfx:kayaker-angry'|'sfx:dinghy'|'sfx:obstacle-hit'|'sfx:hurdle'|'sfx:kayak-air'|'sfx:kayak-spray';
+export type WildlifeSound='sfx:dolphins'|'sfx:turtle'|'sfx:whale'|'sfx:orca'|'sfx:wildlife-bonus'|'sfx:shark-warning'|'sfx:shark-bail'|'sfx:bluebottles'|'sfx:jellyfish-sting'|'sfx:drop-in'|'sfx:jetski'|'sfx:kayaker-angry'|'sfx:dinghy'|'sfx:obstacle-hit'|'sfx:hurdle'|'sfx:kayak-air'|'sfx:kayak-spray'|'sfx:kayak-hit';
 export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'flowDemerit'|'run'|'wildlife'|'yell'|'rotation'|'section'|'gauge';
 export type SurfActionReplayEvent=
  |{time:number;target:'cue';id:SurfActionSound}

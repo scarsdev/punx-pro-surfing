@@ -91,6 +91,8 @@ test('the kayakers hold the lip: air them for the bonus, spray them with a lip m
  const [k]=one('kayak'),x=k.x;stepEncounters([k],rider({x:-500}),1);assert.equal(k.x,x,'holding their line');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u,grounded:false,airHeight:w.clear.height+.2}).filter(e=>e.type!=='warn').map(e=>e.type),['bonus'],'aired');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u,lipMove:true}).filter(e=>e.type!=='warn').map(e=>e.type),['spray'],'sprayed from short of them');
+ const soaked=one('kayak'),aired=one('kayak');ride(soaked,20,{u:w.u,lipMove:true});ride(aired,20,{u:w.u,grounded:false,airHeight:2});
+ assert.equal(soaked[0].how,'spray');assert.equal(aired[0].how,'air','the view knows how they were beaten');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u}).filter(e=>e.type!=='warn').map(e=>e.type),['hit'],'ran into them along the lip');
  assert.equal(ride(one('kayak'),20,{u:.15,lipMove:true}).filter(e=>e.type!=='warn').length,0,'a turn low on the face: nowhere near them');
  const [far]=one('kayak'),me=rider({x:far.x-12,lipMove:true});assert.deepEqual(stepEncounters([far],me,.05).filter(e=>e.type==='spray'),[],'12 m short: out of reach');

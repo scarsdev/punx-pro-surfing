@@ -1887,6 +1887,10 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** The kayak cam on this wave's kayakers now, as if aired or sprayed (to see the cut, the drench and the lurch). */
+ kayakCut(kind?:'air'|'spray'){
+  if(!kind)return {cut:kayakCut?{...kayakCut}:null,scale:+kayakCutScale.toFixed(3),anchor:(()=>{const a=new THREE.Vector3(),n=new THREE.Vector3(),l=new THREE.Vector3(),b=new THREE.Vector3();return wildlifeView.kayakAnchor(a,n,l,b)?{at:a.toArray(),normal:n.toArray(),along:l.toArray(),shore:b.toArray()}:null;})(),reason:surfMotion?.reason??null,camera:cameraReadout.textContent};
+  const e=encounters.find(k=>k.species==='kayak');if(!e)return 'no kayakers on this wave';if(kind==='spray'||!e.done){e.done=e.rewarded=true;e.how=kind;}startKayakCut(kind);return kind;},
  /** The action mixer's loops and voices now (the props in the water: prop-audio.ts). */
  sounds(){const st=actionAudio.status;return {looping:[...st.looping],playing:[...st.playing],error:st.error};},
  /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log. */
@@ -2612,6 +2616,47 @@ let encounters:Encounter[]=[],encountersRolled=false,forcedSpecies:Species|undef
 /** Seconds to the kayakers' next yell of abuse (user, Oct 2026: "kayakers need their own yelling out abuse sfx"). */
 let kayakYellIn=Infinity;
 const KAYAK_YELL={first:.8,every:[2.6,3.8] as const,within:40};
+/** The kayak cam (user, Oct 2026: "brief animation cutscene of them looking up and seeing the surfer air them … of them
+ * getting sprayed"): a slow-motion cut to the kayakers as he goes up to air them (low in front of the boat, looking up
+ * past them at him) or sprays them (down the line beside the boat, his spray coming over onto them), then straight back. */
+const KAYAK_CUT={air:{scale:.35,min:.8,max:2.4},spray:{scale:.35,seconds:1.5},ease:{in:.06,out:.18}} as const;
+let kayakCut:{kind:'air'|'spray';t:number;/** Seen him in the air (the air cut ends once he's down). */flown?:boolean;/** The shot's frame, set as it starts. */framed?:boolean}|undefined,kayakCutScale=1,kayakCutCamera=false;
+const kayakCam={at:new THREE.Vector3(),normal:new THREE.Vector3(),rider:new THREE.Vector3(),along:new THREE.Vector3(),shore:new THREE.Vector3()};
+function startKayakCut(kind:'air'|'spray'){
+ kayakCut={kind,t:0};
+ // His spray thrown at them for the rest of the move (surfer-lab.ts sprayTarget follows the boat: kayakCam.at).
+ if(kind==='spray'&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal))surferLab.sprayTarget=kayakCam.at;
+}
+function endKayakCut(){kayakCut=undefined;surferLab.sprayTarget=undefined;}
+/** Each real frame: the cut's clock (in real seconds, so slow motion doesn't stretch it) and its slow motion. */
+function stepKayakCut(dt:number){
+ const m=surfMotion,c=kayakCut;
+ if(c&&!paused){
+  c.t+=dt;const air=KAYAK_CUT.air,landed=!!m&&isDynamic(m)&&m.aerial.phase==='grounded';c.flown||=!landed;
+  if(!m||m.reason||(c.kind==='spray'?c.t>=KAYAK_CUT.spray.seconds:c.t>=air.max||c.t>=air.min&&c.flown&&landed))endKayakCut();
+ }
+ const want=kayakCut?KAYAK_CUT[kayakCut.kind].scale:1;
+ kayakCutScale+=(want-kayakCutScale)*(1-Math.exp(-dt/(kayakCut?KAYAK_CUT.ease.in:KAYAK_CUT.ease.out)));
+ if(!kayakCut&&kayakCutScale>.999)kayakCutScale=1;
+}
+function filmKayakers(){
+ const c=kayakCut!,{at,rider,along,shore}=kayakCam;
+ rider.set(surferLab.position.x*handedness,surferLab.position.y,surferLab.position.z);
+ // The frame (down the line, toward the beach) is set as the shot starts, so it holds as he goes over them.
+ if(!c.framed){c.framed=true;along.y=0;along.normalize();shore.y=0;shore.normalize();}
+ camera.clearViewOffset();camera.up.set(0,1,0);
+ if(c.kind==='air'){
+  // Low on the beach side of the boat, a little down the line: the kayakers in the foreground, him going over above.
+  camera.position.copy(at).addScaledVector(shore,5.5).addScaledVector(along,3.5);camera.position.y+=.3;
+  orbit.target.copy(at).setY(at.y+.8).lerp(rider,.45);camera.fov=70;
+ }else{
+  // Down the line beside the boat, up and out in front of the face: his spray coming over onto them.
+  camera.position.copy(at).addScaledVector(along,6).addScaledVector(shore,2.5);camera.position.y+=2.6;
+  orbit.target.copy(at).lerp(rider,.35);orbit.target.y+=.7;camera.fov=55;
+ }
+ camera.updateProjectionMatrix();camera.lookAt(orbit.target);
+ cameraReadout.textContent=c.kind==='air'?'Kayak cam · looking up':'Kayak cam · soaked';cameraReadout.dataset.preset='kayak-cam';
+}
 const wildRider:WildlifeRider={x:0,u:0,grounded:true,riding:false};
 const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,WildlifeSound];bonus?:string;spray?:string;hit?:readonly [string,string,WildlifeSound]}>>={
  dolphins:{warn:['DOLPHINS!','RIDE ALONGSIDE THEM','sfx:dolphins'],bonus:'RODE WITH THE DOLPHINS'},
@@ -2621,7 +2666,7 @@ const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,Wildl
  shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
  jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
  jetski:{warn:['JET SKI!','AIR IT OR GO AROUND','sfx:jetski'],bonus:'HURDLED THE JET SKI',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
- kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED THE KAYAKERS',hit:['KAYAKERS!','RAN THEM DOWN','sfx:obstacle-hit']},
+ kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED THE KAYAKERS',hit:['KAYAKERS!','RAN THEM DOWN','sfx:kayak-hit']},
  dinghy:{warn:['DINGHY','AIR IT OR GO AROUND','sfx:dinghy'],bonus:'HURDLED THE DINGHY',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
 };
 function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
@@ -2630,7 +2675,7 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  if(!encountersRolled){
   if(!riding)return;
   encountersRolled=true;const p=s.profile;
-  encounters=rollEncounters(p?.id??'wave-pool',m.x,Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;kayakYellIn=Infinity;
+  encounters=rollEncounters(p?.id??'wave-pool',m.x,Math.random,p?breakPosition(p,1):Infinity,forcedSpecies);forcedSpecies=undefined;kayakYellIn=Infinity;endKayakCut();
  }
  if(!encounters.length)return;
  const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;r.airHeight=m.aerial.height;
@@ -2649,19 +2694,23 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
    const w=WILDLIFE.kayak.spray,points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));
    rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:kayak-spray');
+   startKayakCut('spray');
   }else if(call.hit){
-   rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2]);
+   rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2],e.species==='kayak'?'sfx:obstacle-hit':undefined);
    // A shark: bail to get clear (the wipeout and its demerit); a hurdle hit, the same. Bluebottles: a sting, the meter's hazard demerit.
    if(e.species==='shark')m.reason='Shark! Bailed to get clear of it.';
    else if(isObstacle(e.species))m.reason=`Ran into the ${e.species==='kayak'?'kayakers':e.species==='jetski'?'jet ski':'dinghy'}.`;
    else showFlow(flowmeter.hazard('STUNG'));
   }
  }
+ // Going up to air the kayakers: the kayak cam (in the air by them, at or above their lip).
+ const ahead=encounters.find(e=>e.species==='kayak'&&e.warned&&!e.done);
+ if(ahead&&!kayakCut&&riding&&!r.grounded&&ahead.x-m.x>-1&&ahead.x-m.x<9&&m.u>ahead.u-.12)startKayakCut('air');
  // The kayakers keep yelling while he's close and they're still in his way.
  const kayak=kayakYellIn<Infinity?encounters.find(e=>e.species==='kayak'&&!e.done):undefined;
  if(kayak&&Math.abs(kayak.x-m.x)<KAYAK_YELL.within&&(kayakYellIn-=dt)<=0){actionAudio.kayakerAbuse();kayakYellIn=KAYAK_YELL.every[0]+Math.random()*(KAYAK_YELL.every[1]-KAYAK_YELL.every[0]);}
 }
-function stopRide(){settleAsyncWave();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+function stopRide(){settleAsyncWave();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -3173,6 +3222,8 @@ function updateSurfCamera(dt:number,snap=false){
   camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
+ if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
+ if(kayakCutCamera){kayakCutCamera=false;setCamera(cameraControl.value);snap=true;}
  const wedgeAir=surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded'?surfMotion.aerial:undefined;
  if(wedgeAir&&!isPovCamera(cameraControl.value)&&!devFreeCam){superWedgeCamera(wedgeAir,dt);return;}
  wedgeCameraLive=false;
@@ -3796,7 +3847,8 @@ function frame(now:number){
  if(releaseMove&&surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.id!==hitStopId&&snapReleaseSinceHit(surfMotion.tailFlair)>=0){hitStopId=surfMotion.tailFlair.id;hitStop=reducedMotion.matches?0:HIT_STOP.time;}
  if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
  reoShake=(reoHit??0)*(releaseMove?1.4:1);
- const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale;
+ stepKayakCut(dt);
+ const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale*kayakCutScale;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);
  lipExtensionEligible=turnTimeEligible&&turnHeld;

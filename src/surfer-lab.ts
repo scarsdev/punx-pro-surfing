@@ -16,6 +16,8 @@ import {backsideReoClip,backsideReoFan,REO_SPRAY} from './surf-backside-reo';
 import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BODY,reoUprightShare} from './surf-backside-reo-frame';
 /** Scratch: the board's nose in world space (reoUprightShare). */
 const reoNose=new T.Vector3();
+/** A fan thrown at someone arcs up before it comes down on them. */
+const SPRAY_AIM_LIFT=new T.Vector3(0,.65,0);
 import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
 import {floaterClip,floaterFan,floaterFrame} from './surf-floater';
 import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
@@ -149,6 +151,8 @@ export function capBoardTilt(up:T.Vector3,forward:T.Vector3,max:number){
 export function createSurferLab(nativeModelUrl?:string){
  const baseNativeUrl=nativeModelUrl;let nativeTicket=0;
  const root=new T.Group(),boardGroup=new T.Group(),debug=new T.Group(),rider=createSkinnedSurfer();root.add(boardGroup,rider.root,debug);
+ /** Where a lip move's fan is thrown at (world space; none: its own way). */
+ let sprayTarget:T.Vector3|undefined;const kayakAim=new T.Vector3();
  const wipeout=createSurfWipeout(),wipeoutSplash=createWipeoutSplash();root.add(wipeoutSplash.mesh);let wipeoutAge=0;
  const wake=createSurfWake();root.add(wake.mesh);
  // The face where a cutback's spray comes back down (surf-spray-landing.ts): sampled while it can land.
@@ -477,6 +481,8 @@ export function createSurferLab(nativeModelUrl?:string){
   /** The surfer and his board drawn smaller or larger about where the board sits on the water (1 = as built): a grom
    * is GROM_SCALE (surf-roster.ts). Drawing only: the ride, its spray and wake are untouched. */
   get bodyScale(){return boardGroup.scale.x;},set bodyScale(v:number){boardGroup.scale.setScalar(Number.isFinite(v)&&v>0?v:1);},
+  /** A world point the lip moves throw their spray at (the kayakers on the lip), or none. */
+  get sprayTarget(){return sprayTarget;},set sprayTarget(v:T.Vector3|undefined){sprayTarget=v;},
   setReplayBoard(id:import('./surf-quiver').BoardId|undefined,input?:import('./surf-quiver').BoardFlexInput,length?:number){boardVisual.updateHandlingVisual(id,input,length);boardGroup.userData.deckPad=boardVisual.root.userData.deckPad;},
   setKit(color:number,board:number){kitColor=color;boardVisual.setFinish(board);applyKit();},
   /** Dress the rider as the picked surfer: his hair and boardshorts, as at player select. */
@@ -880,6 +886,8 @@ export function createSurferLab(nativeModelUrl?:string){
      const turnLoad=tf?.mode==='cutback'?cutbackSprayLoad(tf):Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
      // Churn hugs the rail: low and slow, never a tower of spray.
      const emit:CarveSprayEmit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
+     // Throwing it at someone (the kayakers on the lip, main.ts): the lip fan bent toward them, over the top and down.
+     if(sprayTarget&&fan>0){kayakAim.copy(sprayTarget);root.worldToLocal(kayakAim).sub(point);kayakAim.y=Math.max(0,kayakAim.y);if(kayakAim.lengthSq()>1e-6)emit.fanAim=kayakAim.normalize().multiplyScalar(.75).add(SPRAY_AIM_LIFT).normalize();}
      // The reo fan is droplets and mist off the tail; only a thin sheet joins them.
      // A lip move's wall: the continuous sheet (surf-spray-wall.ts) carries the
      // mass, fanned from across the face (back toward the pocket) up to the
@@ -912,7 +920,7 @@ export function createSurferLab(nativeModelUrl?:string){
       const R=SNAP_RELEASE_SPRAY;emit.side=dynamic&&Math.abs(dynamic.yawRate)>.3?Math.sign(dynamic.yawRate):-1;emit.fan=0;emit.speed=Math.max(motion.speed,4);
       emit.load=R.curtainLoad*fan;sprayCurtain.update(sprayDt,emit);
       carveSpray.update(sprayDt,{...emit,load:R.dropletLoad*fan,density:R.density,dropletSize:R.dropletSize});
-     }else if(tf&&isShapedLipMove(tf.mode)&&tf.mode!=='cutback'){const P=REO_SPRAY;if(P.aimBack>0)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
+     }else if(tf&&isShapedLipMove(tf.mode)&&tf.mode!=='cutback'){const P=REO_SPRAY;if(P.aimBack>0&&!emit.fanAim)emit.fanAim=lipFanAim.copy(faceUp).addScaledVector(c.along,-P.aimBack).addScaledVector(c.normal,.6*(1+P.aimBack)).normalize();emit.load=P.load*fan;emit.fan=fan*P.dropletFan;emit.speed=Math.max(emit.speed,P.throwSpeed*fan);carveSpray.update(sprayDt,{...emit,mist:P.mist,density:P.density,whiten:P.whiten,linger:P.linger,dropletSize:P.dropletSize});sprayCurtain.update(sprayDt,{...emit,load:emit.load*P.sheetLoad,fan:fan*P.sheetFan});}
      else if(tf?.mode==='cutback'){
       // Thrown with the face's own travel at his spot (sampled a moment apart), so the spray stays in front of
       // the wave instead of being left behind it.
