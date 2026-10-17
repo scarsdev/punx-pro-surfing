@@ -5,7 +5,7 @@
         --out public/assets/collectibles/collectibles.glb [--preview lookbook.png]
 
 The C-O-M-B-O letters (chunky italic gold, bevelled, made here from Barlow Black Italic) and the user's Tripo models,
-slimmed first (artifacts/tripo-originals): the stat point's dragon coin and the secret VHS tape; and the IG doll, a
+slimmed first (artifacts/tripo-originals): the stat point's dragon coin and the secret VHS tape; and the IG boost, a
 smartphone built here with a screen panel (`phone-screen`) the game lights with the follower boost. Tripo leaves flat things
 tilted or lying down: each is stood up by its own shape (its thinnest axis turned to face glTF +Z), centred on the
 origin and made one unit tall (the tape one unit long); src/collectibles.ts sizes them in the game. Barlow is SIL Open
@@ -231,7 +231,7 @@ stand(tape, (0, 0, 1), (1, 0, 0))
 fit(tape, length=1.0)
 pieces.append(tape)
 
-# The IG doll: a smartphone (the user's pick; Tripo's own came out sheared, its screen bulging off the body, so it's
+# The IG boost: a smartphone (the user's pick; Tripo's own came out sheared, its screen bulging off the body, so it's
 # built here): a rounded titanium frame, black glass, a camera bump on the back, and a screen panel set into the glass
 # that the game lights with the follower boost.
 PW, PH, PT, PR = .48, 1.0, .052, .075

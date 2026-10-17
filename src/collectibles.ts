@@ -5,7 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
  * The wave's collectibles as models (the user, Oct 17 2026: the flat glowing coins "look cheap and lazy"):
  * public/assets/collectibles/collectibles.glb, built by tools/collectibles/build_collectibles.py. The C-O-M-B-O
  * letters in bevelled gold; the user's Tripo dragon coin for a stat point and VHS cassette for the secret tape; and the
- * IG doll, a smartphone (the user's pick) whose screen shows the follower boost. Each faces +z, one unit tall (the
+ * IG boost, a smartphone (the user's pick) whose screen shows the follower boost. Each faces +z, one unit tall (the
  * tape one unit long).
  */
 export const COLLECTIBLES_URL='/assets/collectibles/collectibles.glb';
@@ -53,7 +53,7 @@ export function collectibleName(char:string){
 export function collectibleInstance(models:Map<string,THREE.Object3D>,name:string){
  const source=models.get(name);return source?source.clone(true):undefined;
 }
-/** The marker's model: an IG doll's phone (social-status.ts dollChar) shows its follower boost on its screen. */
+/** The marker's model: an IG boost's phone (social-status.ts boostChar) shows its follower boost on its screen. */
 export function markerInstance(models:Map<string,THREE.Object3D>,char:string){
  const object=collectibleInstance(models,collectibleName(char));
  if(object&&char.startsWith('phone:')){
