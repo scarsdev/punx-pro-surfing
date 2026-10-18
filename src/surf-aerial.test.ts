@@ -90,3 +90,19 @@ test('airs rise high over the moving lip with no beachward projection, including
  assert.ok(minClearance>3,'At least 3m above the actual crest across these approaches');
  t.diagnostic(JSON.stringify({maxBeachwardDrift:maxError,minCrestClearance:minClearance}));
 });
+
+test('a long drop (over a closeout section, down to the flats) lands with at most a little more than the take-off speed',()=>{
+ // The user (Oct 2026): after an air over a closeout section and landing through it, "the game seems to over-speed up
+ // the surfer which makes it really hard to control him - it only lasts for 1-2 seconds". Raise him 4 m mid-flight so
+ // the fall is much longer than the climb, as when he lands well below where he took off.
+ const m=approach();let launch=NaN,raised=false,landed=NaN;
+ for(let i=0;i<650&&!m.reason&&Number.isNaN(landed);i++){
+  stepDynamicRide(m,0,DT,TIME+m.age,defaults,0,0,0,0,0,{held:m.aerial.landings===0&&m.aerial.phase==='grounded'&&m.u<.234});
+  if(Number.isNaN(launch)&&m.aerial.phase==='launch')launch=m.aerial.launchSpeed!;
+  if(!raised&&m.aerial.phase==='flight'&&m.aerial.flightTime>.4){m.aerial.position[1]+=4;raised=true;}
+  if(m.aerial.phase==='landing')landed=m.speed;
+ }
+ assert.ok(raised&&Number.isFinite(launch),'it flew');
+ assert.ok(Number.isFinite(landed),`it landed (${m.reason})`);
+ assert.ok(landed<=launch*1.1+1e-6,`landing ${landed.toFixed(2)} m/s from a ${launch.toFixed(2)} m/s take-off`);
+});

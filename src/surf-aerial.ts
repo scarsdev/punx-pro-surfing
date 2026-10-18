@@ -19,11 +19,15 @@ import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-t
 import {superWedgeArmed,superWedgeFlight,sampleSuperWedgeFlight,SUPER_WEDGE,type SuperWedgeFlight} from './super-wedge';
 
 type Vec=[number,number,number];type Quat=[number,number,number,number];
+/** A landing's speed along the face: at most `over` times the take-off speed (and never capped below `floor` m/s). */
+export const AIR_LANDING_SPEED={over:1.1,floor:8};
 export interface AerialState {
  carry:AirCarryState;
  windup:AirWindup;
  /** Cross-wave flights query the receiving face instead of the original lip. */
  transfer?:'hidden'|'return';
+ /** Board speed at take-off (m/s): a landing keeps at most a little more than this (AIR_LANDING_SPEED). */
+ launchSpeed?:number;
  mermaidGrace?:boolean;
  /** A Super Wedge flight across the bay past the Rock (super-wedge.ts); it owns the trajectory and the splashdown. */
  wedge?:SuperWedgeFlight;
@@ -195,7 +199,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const nose=new Vector3(1,0,0).applyQuaternion(rotation);
  a.transfer=undefined;a.returnArc=undefined;a.transferDrift=undefined;a.wedge=undefined;a.grab=createAerialGrab();a.landingAssist=0;a.releaseBuffer=0;a.charge=0;a.phase='launch';a.time=0;a.flightTime=0;a.progress=0;a.armed=false;a.spin=0;a.yawRate=0;a.impact=0;a.failure='';
  a.scoringSpin=0;a.landingAngle=0;a.reverseLanding=false;a.tailFirst=false;a.airReverse=undefined;a.catchOrientation=undefined;a.trick={...createAirTrick(a.trick.wasHeld,a.trick.catchMode),queuedTrick:a.trick.queuedTrick,inputGrace:a.trick.inputGrace};a.trick.multi=!!a.superAir;a.trickPivotOffset=undefined;a.moves=[];a.remainingTime=undefined;
- a.yaw=a.launchYaw=Math.atan2(-nose.z,nose.x);a.launchVy=velocity.y-carry.y;
+ a.yaw=a.launchYaw=Math.atan2(-nose.z,nose.x);a.launchVy=velocity.y-carry.y;a.launchSpeed=m.speed;
  // Project the approach's turning rate onto world yaw. A face-heading change
  // near a vertical lip is not numerically the same as a world-y rotation.
  const yawAt=(heading:number)=>{
@@ -409,6 +413,11 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
     a.phase='landing';a.time=0;a.progress=1;a.landings++;a.lastResult=`Landed · ${a.grab.performed.length?a.grab.performed.map(grabLabel).join(' + ')+' · ':''}${Math.abs(a.spin)*180/Math.PI<70?'straight air':`${Math.round(Math.abs(a.spin)*180/Math.PI/90)*90}° air`}`;
     if(a.trick.id)a.lastResult=`Landed · ${a.moves.map(airMoveLabel).join(' + ')}${a.tailFirst?' · tail-first':''} · ${a.trick.catchMode==='auto'?'banked on landing':'ride out to bank'}`;
     const retention=clamp(.97-judged*.012,.76,.95);travel.multiplyScalar(retention);
+    // At most a little more speed than he took off with: a long drop (over a closeout section, down onto the flats)
+    // turned the whole fall into board speed, half as fast again as he rode, hard to control for a second or two
+    // through the next bottom turn (user, Oct 2026).
+    const landingCap=AIR_LANDING_SPEED.over*Math.max(a.launchSpeed??travel.length(),AIR_LANDING_SPEED.floor);
+    if(travel.length()>landingCap)travel.setLength(landingCap);
     m.x=p.x;m.u=hit.u;m.velocityAlong=travel.dot(hit.along);m.velocityAcross=travel.dot(hit.across);m.speed=travel.length();
     m.course=Math.atan2(m.velocityAcross,m.velocityAlong);
     // Preserve the nose at contact. Velocity and board heading are distinct;
