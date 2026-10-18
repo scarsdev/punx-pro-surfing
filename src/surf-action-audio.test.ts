@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {SURF_ACTION_SOUNDS,PERFECT_CHEER_URLS,FIRE_AUDIO_FADE,HIGH_SCORE_POINTS,createSurfActionAudio,aerialSoundSnapshot,aerialSoundEvents,scoreSoundEvents,type SurfActionSound} from './surf-action-audio';
+import {SURF_ACTION_SOUNDS,PERFECT_CHEER_URLS,FIRE_AUDIO_FADE,createSurfActionAudio,aerialSoundSnapshot,aerialSoundEvents,scoreSoundEvents,type SurfActionSound} from './surf-action-audio';
 import {createAerialState} from './surf-aerial';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile} from './break-profile';
@@ -10,6 +10,7 @@ import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice'
 import {airTrickDemoInput} from './surf-air-tricks';
 import {AUDIO_STORAGE_KEY,refreshAudioAssignments} from './audio-allocations';
 import {createSuperAirApproachCue} from './surf-super-air-approach';
+import {SCORE_BANDS,SCORE_BAND_TAKES,scoreBandClips} from './score-bands';
 
 class Source {
  buffer:{duration:number}|null=null;loop=false;onended:(()=>void)|null=null;stopped=false;disconnected=false;
@@ -118,26 +119,35 @@ test('Superman air starts the supplied one-shot once at execution, never while h
  a.trick.phase='recovering';assert.deepEqual(aerialSoundEvents(before,aerialSoundSnapshot(a)),[]);
  before=aerialSoundSnapshot(a);a.trick.phase='executing';assert.deepEqual(aerialSoundEvents(before,aerialSoundSnapshot(a)),['superman'],'a distinct execution edge may cue again');
 });
-test('score stamps select inclusive 0–999, 1000–2000 and 2001+ sound bands',()=>{
- for(const points of [0,1,999])assert.deepEqual(scoreSoundEvents({points,status:'banked'}),['score']);
- for(const points of [1000,1500,1999,2000])assert.deepEqual(scoreSoundEvents({points,status:'banked'}),['scoreMid']);
- for(const points of [HIGH_SCORE_POINTS,5000])assert.deepEqual(scoreSoundEvents({points,status:'banked'}),['score','highScore']);
- for(const status of ['building','bailed'] as const)for(const points of [999,1000,2000,5000])assert.deepEqual(scoreSoundEvents({points,status}),['score']);
+// Six points bands, each its own sound with variations (user, Oct 2026), replacing 0-999 / 1000-2000 / 2001+.
+test('score stamps select the six points bands at their edges; a move not banked yet only the first',()=>{
+ const cases:[number,SurfActionSound][]=[[0,'score'],[5000,'score'],[5001,'score5k'],[9999,'score5k'],[10000,'score10k'],[20000,'score10k'],[20001,'score20k'],[49999,'score20k'],[50000,'score50k'],[99999,'score50k'],[100000,'score100k'],[2e6,'score100k']];
+ for(const [points,kind] of cases)assert.deepEqual(scoreSoundEvents({points,status:'banked'}),[kind],String(points));
+ for(const status of ['building','bailed'] as const)for(const points of [999,60000])assert.deepEqual(scoreSoundEvents({points,status}),['score']);
+ for(const band of SCORE_BANDS)for(const clip of scoreBandClips(band))assert.ok(readFileSync(new URL(`../public${clip}`,import.meta.url)).length>1000,clip);
 });
-test('middle-band popup plays the supplied cue once, replaces the previous band, and respects mute',async()=>withAudio(async()=>{
+test('a band plays once, replaces the previous band and respects mute',async()=>withAudio(async()=>{
  const audio=createSurfActionAudio();await audio.unlock();
- audio.scorePopup({points:999,status:'banked'});
+ audio.scorePopup({points:4000,status:'banked'});
  const old=Context.latest.sources.at(-1)!;
- audio.scorePopup({points:1000,status:'banked'});
- assert(old.stopped);assert.deepEqual(audio.status.playing,['scoreMid']);
- assert.equal(audio.status.starts.scoreMid,1);assert.equal(audio.status.starts.highScore,0);
+ audio.scorePopup({points:12000,status:'banked'});
+ assert(old.stopped);assert.deepEqual(audio.status.playing,['score10k']);assert.equal(audio.status.starts.score10k,1);
  for(let i=0;i<300;i++)audio.update(false);
- assert.equal(audio.status.starts.scoreMid,1,'frame updates do not repeat the celebration');
- audio.scorePopup({points:2000,status:'banked'});assert.equal(audio.status.starts.scoreMid,2);
- audio.scorePopup({points:2001,status:'banked'});
- assert.deepEqual(audio.status.playing,['score','highScore']);
- audio.setMuted(true);audio.scorePopup({points:1500,status:'banked'});audio.setMuted(false);
- assert.equal(audio.status.starts.scoreMid,2);assert.deepEqual(audio.status.playing,[]);audio.dispose();
+ assert.equal(audio.status.starts.score10k,1,'frame updates do not repeat the celebration');
+ audio.scorePopup({points:15000,status:'banked'});assert.equal(audio.status.starts.score10k,2);
+ audio.scorePopup({points:150000,status:'banked'});assert.deepEqual(audio.status.playing,['score100k']);
+ audio.setMuted(true);audio.scorePopup({points:60000,status:'banked'});audio.setMuted(false);
+ assert.equal(audio.status.starts.score50k,0);assert.deepEqual(audio.status.playing,[]);audio.dispose();
+}));
+test('each band shuffles its four built-in takes, never the same take twice running',async()=>withAudio(async()=>{
+ const audio=createSurfActionAudio();await audio.unlock();const ctx=Context.latest;
+ for(const band of SCORE_BANDS){
+  const used:unknown[]=[];
+  for(let i=0;i<12;i++){assert.equal(audio.cue(band.kind),true);used.push(ctx.sources.at(-1)!.buffer);}
+  assert.equal(new Set(used).size,SCORE_BAND_TAKES.length,`${band.kind}: every take heard`);
+  assert(used.every((b,i)=>!i||b!==used[i-1]),`${band.kind}: never twice running`);
+ }
+ audio.dispose();
 }));
 test('real super-air tricks emit fire, their execution sound and landing once on both breaks and frame rates',()=>{
  for(const trickId of ['shoveit','rodeo'] as const)for(const id of ['cloudbreak','jbay'] as const)for(const hz of [60,120]){
@@ -160,18 +170,18 @@ test('cue before gesture/load is discarded; simultaneous events stay distinct an
  for(let i=0;i<300;i++)audio.update(false);assert.equal(ctx.sources.length,kinds.length);
  audio.cue('score');assert.equal(ctx.sources[0].stopped,true);assert.equal(ctx.sources[0].disconnected,true);
  assert.equal(ctx.sources[1].stopped,false,'unrelated score/landing one-shots do not interrupt the flight bed');
- assert.deepEqual(audio.status.starts,{score:2,scoreMid:1,fire:1,landing:1,shoveit:1,rodeo:1,superman:1,highScore:1,hiddenPath:1,hiddenReturn:1,superAirApproach:1,perfect:1});
+ assert.deepEqual(audio.status.starts,Object.fromEntries(kinds.map(k=>[k,k==='score'?2:1])));
  ctx.sources.at(-1)!.onended?.();assert(!audio.status.playing.includes('score'));audio.dispose();
 }));
-test('high-score popup starts both effects once and mute never queues a delayed reward',async()=>withAudio(async()=>{
- const audio=createSurfActionAudio();await audio.unlock();audio.scorePopup({points:2300,status:'building'});
- assert.equal(audio.status.starts.highScore,0);
- audio.scorePopup({points:2300,status:'banked'});
- assert.deepEqual(audio.status.playing,['score','highScore']);assert.equal(audio.status.starts.highScore,1);
+test('a band starts once, a move not banked yet never celebrates its band, and mute never queues a delayed reward',async()=>withAudio(async()=>{
+ const audio=createSurfActionAudio();await audio.unlock();audio.scorePopup({points:23000,status:'building'});
+ assert.equal(audio.status.starts.score20k,0);
+ audio.scorePopup({points:23000,status:'banked'});
+ assert.deepEqual(audio.status.playing,['score20k']);assert.equal(audio.status.starts.score20k,1);
  for(let i=0;i<300;i++)audio.update(false);
- assert.equal(audio.status.starts.highScore,1);
- audio.setMuted(true);audio.scorePopup({points:4200,status:'banked'});audio.setMuted(false);
- assert.equal(audio.status.starts.highScore,1);assert.deepEqual(audio.status.playing,[]);audio.dispose();
+ assert.equal(audio.status.starts.score20k,1);
+ audio.setMuted(true);audio.scorePopup({points:42000,status:'banked'});audio.setMuted(false);
+ assert.equal(audio.status.starts.score20k,1);assert.deepEqual(audio.status.playing,[]);audio.dispose();
 }));
 test('fire fades in once, sustains long flights and fades out once at every flight exit',async()=>withAudio(async()=>{
  for(const exit of ['landing','wipeout','grounded'] as const){
@@ -213,7 +223,7 @@ test('hidden tabs suspend existing tails, discard new events and resume without 
 test('failed load retries, concurrent unlocks share loading, and disposal cancels a late load',async()=>{
  let fail=true,fetches=0;
  await withAudio(async()=>{
-  const audio=createSurfActionAudio();await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,Object.keys(SURF_ACTION_SOUNDS).length+PERFECT_CHEER_URLS.length-1);assert.match(audio.status.error,/404/);
+  const audio=createSurfActionAudio();await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,Object.keys(SURF_ACTION_SOUNDS).length+PERFECT_CHEER_URLS.length-1+SCORE_BANDS.length*(SCORE_BAND_TAKES.length-1));assert.match(audio.status.error,/404/);
   assert.equal(audio.cue('fire'),false);fail=false;await audio.unlock();assert.equal(audio.status.ready,true);assert.equal(Context.latest.sources.length,0);audio.dispose();
  },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
  let finish!:()=>void;const gate=new Promise<void>(resolve=>{finish=resolve;});
@@ -241,14 +251,14 @@ test('Super Air voice and SFX play independently once at launch and respect mute
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:{paused:boolean;volume:number;url:string}[]=[];
  class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={'sfx:super-air':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:.25},'trick:super-air':{clip:SURF_ACTION_SOUNDS.landing.url,volume:.5},'trick:backflip':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
+ const assignments={'sfx:super-air':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:.25},'trick:super-air':{clip:SURF_ACTION_SOUNDS.landing.url,volume:.5},'trick:backflip':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
  try{
   await audio.unlock();const grounded=aerialSoundSnapshot(createAerialState()),launch={...grounded,phase:'launch' as const,fire:true},flight={...launch,phase:'flight' as const};
   audio.aerialStep(grounded,{...launch,fire:false});assert.equal(played.length,0,'ordinary airs stay silent');
-  audio.aerialStep(grounded,launch);assert.equal(played.length,2);assert.equal(played[0].volume,.4);assert.equal(played[1].volume,.2);assert.equal(played[1].url,SURF_ACTION_SOUNDS.highScore.url);assert(played.every(p=>!p.paused));
+  audio.aerialStep(grounded,launch);assert.equal(played.length,2);assert.equal(played[0].volume,.4);assert.equal(played[1].volume,.2);assert.equal(played[1].url,SURF_ACTION_SOUNDS.hiddenPath.url);assert(played.every(p=>!p.paused));
   audio.aerialStep(launch,flight);for(let i=0;i<120;i++)audio.aerialStep(flight,flight);assert.equal(played.length,2);
   audio.aerialStep(flight,{...flight,specialId:'backflip'});assert.equal(played.length,3);assert(played.slice(0,2).every(p=>!p.paused),'trick cue does not cut off either Super Air voice');
   audio.setMuted(true);assert(played.every(p=>p.paused));audio.aerialStep(grounded,launch);assert.equal(played.length,3);
@@ -264,12 +274,12 @@ test('orb filling cue stays independent and follows effects volume, mute, visibi
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:{paused:boolean;volume:number;url:string}[]=[];
  class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={'sfx:orb-filling':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
+ const assignments={'sfx:orb-filling':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
  try{
-  audio.orbFill();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.highScore.url);assert.equal(played[0].volume,.4);
+  audio.orbFill();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.hiddenPath.url);assert.equal(played[0].volume,.4);
   audio.scoreSmash();assert.equal(played.length,2);assert(played.every(p=>!p.paused),'score cue must not interrupt the orb');
   audio.setVolume(.6);assert.equal(played[0].volume,.3);
   audio.setMuted(true);assert(played.every(p=>p.paused));audio.orbFill();assert.equal(played.length,2);
@@ -286,12 +296,12 @@ test('full gauge cue stays independent and follows effects volume, mute, visibil
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:{paused:boolean;volume:number;url:string}[]=[];
  class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={'sfx:flowmeter-full':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
+ const assignments={'sfx:flowmeter-full':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
  try{
-  audio.flowFull();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.highScore.url);assert.equal(played[0].volume,.4);
+  audio.flowFull();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.hiddenPath.url);assert.equal(played[0].volume,.4);
   audio.scoreSmash();assert.equal(played.length,2);assert(played.every(p=>!p.paused),'score cue must not interrupt the orb');
   audio.setVolume(.6);assert.equal(played[0].volume,.3);
   audio.setMuted(true);assert(played.every(p=>p.paused));audio.flowFull();assert.equal(played.length,2);
@@ -308,12 +318,12 @@ test('Super Air drain cue stays independent and follows effects volume, mute, vi
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:{paused:boolean;volume:number;url:string}[]=[];
  class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={'sfx:use-super-air':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
+ const assignments={'sfx:use-super-air':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:.5},'score:smash':{clip:SURF_ACTION_SOUNDS.landing.url,volume:1}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
  try{
-  audio.useSuperAir();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.highScore.url);assert.equal(played[0].volume,.4);
+  audio.useSuperAir();assert.equal(played.length,1);assert.equal(played[0].url,SURF_ACTION_SOUNDS.hiddenPath.url);assert.equal(played[0].volume,.4);
   audio.scoreSmash();assert.equal(played.length,2);assert(played.every(p=>!p.paused),'score cue must not interrupt the orb');
   audio.setVolume(.6);assert.equal(played[0].volume,.3);
   audio.setMuted(true);assert(played.every(p=>p.paused));audio.useSuperAir();assert.equal(played.length,2);
@@ -331,7 +341,7 @@ test('rotation announcer starts each milestone immediately, records replay timin
  const played:Media[]=[];
  class Media{paused=true;volume=1;onended:(()=>void)|null=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
  const assignments=Object.fromEntries([540,720,900,1080,1260,1440].map(n=>['air-rotation:'+n,{clip:SURF_ACTION_SOUNDS.landing.url as string,volume:.5}]));
- assignments['spin:900']={clip:SURF_ACTION_SOUNDS.highScore.url,volume:1};assignments['trick:backflip']={clip:SURF_ACTION_SOUNDS.rodeo.url,volume:1};
+ assignments['spin:900']={clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:1};assignments['trick:backflip']={clip:SURF_ACTION_SOUNDS.rodeo.url,volume:1};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>k===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
@@ -357,7 +367,7 @@ test('rotation announcer starts each milestone immediately, records replay timin
   for(const event of rotations.slice(0,2))audio.replayEvent(event);
   assert.equal(played.length,9);assert.ok(played[7].paused);assert.equal(played[8].paused,false);
   audio.replayEvent({time:2,target:'rotation-stop'});assert.ok(played[8].paused);
-  audio.scorePopup({kind:'air',rotation:900,points:2000,status:'banked'});assert.equal(played.at(-1)!.url,SURF_ACTION_SOUNDS.highScore.url,'Ordinary-air landing SFX remain configured');
+  audio.scorePopup({kind:'air',rotation:900,points:2000,status:'banked'});assert.equal(played.at(-1)!.url,SURF_ACTION_SOUNDS.hiddenPath.url,'Ordinary-air landing SFX remain configured');
  }finally{
   audio.dispose();if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else Reflect.deleteProperty(globalThis,'localStorage');
   if(oldAudio)Object.defineProperty(globalThis,'Audio',oldAudio);else Reflect.deleteProperty(globalThis,'Audio');refreshAudioAssignments();
@@ -392,14 +402,14 @@ test('1260 and 1440 landed-air allocations play independently at their saved tri
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:Media[]=[];
  class Media{paused=true;volume=1;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={'spin:1260':{clip:SURF_ACTION_SOUNDS.landing.url,volume:.5},'spin:1440':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:.25}};
+ const assignments={'spin:1260':{clip:SURF_ACTION_SOUNDS.landing.url,volume:.5},'spin:1440':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:.25}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>k===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
  try{
   await audio.unlock();
   for(const rotation of [1260,1440])audio.scorePopup({kind:'air',rotation,points:2000,status:'banked'});
-  assert.deepEqual(played.map(p=>[p.url,p.volume]),[[SURF_ACTION_SOUNDS.landing.url,.4],[SURF_ACTION_SOUNDS.highScore.url,.2]]);
+  assert.deepEqual(played.map(p=>[p.url,p.volume]),[[SURF_ACTION_SOUNDS.landing.url,.4],[SURF_ACTION_SOUNDS.hiddenPath.url,.2]]);
   audio.scorePopup({kind:'air',rotation:1440,points:2000,status:'banked',superAir:true});
   assert.equal(played.length,2,'Super Air keeps its separate rotation announcer');
  }finally{

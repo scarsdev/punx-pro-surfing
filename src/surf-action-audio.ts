@@ -1,4 +1,5 @@
-import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,createAssignedCues,audioSlug,assignedVariations} from './audio-allocations';
+import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,allocatedBuffers,createAssignedCues,audioSlug,assignedVariations,nextVariationIndex} from './audio-allocations';
+import {SCORE_BANDS,scoreBandClips,scoreBandEvent,scoreBandFor,type ScoreBandKind} from './score-bands';
 import {superAirRotationDegrees,createAirRotationMilestones,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {AerialState} from './surf-aerial';
 import type {TrickScore} from './surf-scoring';
@@ -10,9 +11,10 @@ import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CA
 
 export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
 
+/** The trick score's sound by points band (score-bands.ts): each band's built-in takes, through its own audio event. */
+const SCORE_BAND_SOUNDS=Object.fromEntries(SCORE_BANDS.map(band=>[band.kind,{url:scoreBandClips(band)[0],gain:.65,takes:scoreBandClips(band),event:scoreBandEvent(band)}])) as unknown as Record<ScoreBandKind,{url:string;gain:number;takes:readonly string[];event:string}>;
 export const SURF_ACTION_SOUNDS={
- score:{url:'/audio/actions/score-popup.mp3',gain:.65},
- scoreMid:{url:'/audio/actions/score-1000-2000.mp3',gain:.65},
+ ...SCORE_BAND_SOUNDS,
  fire:{url:'/audio/actions/sky-high-fire.mp3',gain:.55},
  landing:{url:'/audio/actions/air-landing.mp3',gain:.6},
  shoveit:{url:'/audio/actions/shove-it.mp3',gain:.65},
@@ -20,7 +22,6 @@ export const SURF_ACTION_SOUNDS={
  // The supplied Superman cue is an edge-triggered trick effect. It is not a
  // held-frame loop; aerialSoundEvents emits it once when execution begins.
  superman:{url:ARCADE_AUDIO.supermanAir,gain:.45},
- highScore:{url:'/audio/actions/high-score.mp3',gain:.55},
  // One discovery edge from the playable split-wave encounter.
  hiddenReturn:{url:'/audio/actions/hidden-return.mp3',gain:.65},
  hiddenPath:{url:'/audio/actions/hidden-wave-path.mp3',gain:.6},
@@ -39,13 +40,10 @@ export type SurfActionReplayEvent=
  |{time:number;target:'rotation-stop'};
 type SurfActionReplayInput=SurfActionReplayEvent extends infer Event?Event extends {time:number}?Omit<Event,'time'>:never:never;
 export const FIRE_AUDIO_FADE={in:.32,out:.65} as const;
-export const MID_SCORE_POINTS=1000;
-export const HIGH_SCORE_POINTS=2001;
-/** Called when a score stamp appears, not on provisional point increments. */
+/** Called when a score stamp appears, not on provisional point increments: a banked score's points band (score-bands.ts);
+ * a move not banked yet only the first band's. */
 export function scoreSoundEvents(score:Pick<TrickScore,'points'|'status'>):SurfActionSound[]{
- if(score.status!=='banked')return ['score'];
- if(score.points>=HIGH_SCORE_POINTS)return ['score','highScore'];
- return score.points>=MID_SCORE_POINTS?['scoreMid']:['score'];
+ return [score.status==='banked'?scoreBandFor(score.points).kind:'score'];
 }
 export function aerialSoundSnapshot(a:AerialState){
  return {flightTime:a.flightTime,rotationDegrees:superAirRotationDegrees(a),specialId:a.trick.phase==='executing'?a.trick.id:null,grabId:a.grab?.weight>.9?a.grab.id:null,phase:a.phase,fire:!!a.superAir,landings:a.landings,
@@ -84,7 +82,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
  const loopBuffers=new Map<string,AudioBuffer>();
  const loopLoading=new Map<string,Promise<void>>();
  const loopRequests=new Map<string,{url:string;gain:number;rate:number;eventId?:string}>();
- const starts:Record<SurfActionSound,number>={score:0,scoreMid:0,fire:0,landing:0,shoveit:0,rodeo:0,superman:0,highScore:0,hiddenPath:0,hiddenReturn:0,superAirApproach:0,perfect:0};
+ const starts=Object.fromEntries(Object.keys(SURF_ACTION_SOUNDS).map(kind=>[kind,0])) as Record<SurfActionSound,number>;
  let muted=false,hidden=false,disposed=false,blocked=false,error='',volume=.8;
  let replayRecording=false,replayClock=0;
  const replayEvents:SurfActionReplayEvent[]=[];
@@ -134,10 +132,10 @@ export function createSurfActionAudio(seed=0xc4ee12){
     ctx??=new AudioContext();if(!master){master=ctx.createGain();master.gain.value=muted?0:volume;master.connect(ctx.destination);}
     blocked=false;error='';await resume();if(disposed||blocked)return;
     const loaded=await Promise.all(kinds.filter(kind=>!buffers.has(kind)).map(async kind=>{
-     const urls=kind==='perfect'?PERFECT_CHEER_URLS:[SURF_ACTION_SOUNDS[kind].url];
-     const variants=await Promise.all(urls.map(async url=>{
-      return allocatedBuffer(ctx!,url);
-     }));
+     const sound:{url:string;takes?:readonly string[];event?:string}=SURF_ACTION_SOUNDS[kind];
+     // A score band: its assigned variations, else its assigned clip, else its built-in takes.
+     const variants=sound.takes&&sound.event?await allocatedBuffers(ctx!,sound.url,sound.event,sound.takes)
+      :await Promise.all((kind==='perfect'?PERFECT_CHEER_URLS:[sound.url]).map(async url=>allocatedBuffer(ctx!,url)));
      return [kind,variants] as const;
     }));
     if(!disposed)for(const [kind,buffer] of loaded)buffers.set(kind,buffer);
@@ -169,7 +167,9 @@ export function createSurfActionAudio(seed=0xc4ee12){
  function cue(kind:SurfActionSound){
    const variants=buffers.get(kind);
    if(!ctx||!master||!variants?.length||muted||volume===0||hidden||disposed||blocked||ctx.state!=='running')return false;
-   const index=kind==='perfect'?chooseCheer():0,buffer=variants[index];
+   const event=(SURF_ACTION_SOUNDS[kind] as {event?:string}).event;
+   // The cheers' own shuffle; a score band's takes through its event's shuffled bag (never the same twice running).
+   const index=kind==='perfect'?chooseCheer():event&&variants.length>1?nextVariationIndex(event,`${kind}:${variants.length}`,variants.length):0,buffer=variants[index];
    recordReplayEvent({target:'cue',id:kind});
    if(kind==='perfect')lastPerfectClip=PERFECT_CHEER_URLS[index];
    stop(kind);const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -248,7 +248,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
    if(score.status==='banked'){if(score.kind==='air'&&score.rotation){if(!score.superAir)playAssigned('assigned','spin:'+score.rotation);}else if(score.name)playAssigned('assigned','move:'+audioSlug(score.name));}
    // A new stamp replaces the previous score cue, including across bands.
-   stop('score');stop('scoreMid');stop('highScore');
+   for(const band of SCORE_BANDS)stop(band.kind);
    for(const sound of scoreSoundEvents(score))cue(sound);
   },
   aerialStep(before:ReturnType<typeof aerialSoundSnapshot>,after:ReturnType<typeof aerialSoundSnapshot>){
