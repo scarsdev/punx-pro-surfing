@@ -11,7 +11,12 @@ export const AIR_SPEED_OVERRIDE=(()=>{
  if(asked!==null)try{sessionStorage.setItem('breakwater-airspeed',String(Math.round(asked*100)));}catch{/* private mode */}
  return scale;
 })();
-export const AIR_MOVE_TIME_SCALE=AIR_SPEED_OVERRIDE??.75;
+/** The default air speed (a grom's: air-speed.ts AIR_SPEED_BY_TIER); the game sets each session's with setAirMoveTimeScale. */
+export const AIR_MOVE_TIME_SCALE=.75;
+let airMoveScale=AIR_SPEED_OVERRIDE??AIR_MOVE_TIME_SCALE;
+/** This session's air speed (a ?airspeed= comparison keeps its own). */
+export function setAirMoveTimeScale(scale:number){if(AIR_SPEED_OVERRIDE===null&&scale>0&&scale<=1)airMoveScale=scale;}
+export const airMoveTimeScale=()=>airMoveScale;
 export const isAirMovePhase=(phase:string|undefined)=>phase==='launch'||phase==='flight';
 export const CARVE_ONSET_TAU=.04;
 export const CARVE_RELEASE_TAU=.14;
@@ -24,7 +29,7 @@ export function createCarveTimeScale(){
    const dt=Number.isFinite(realDt)?Math.max(0,realDt):0;
    if(dt===0)return 0;
    // Flight owns its exact speed, regardless of held trick/grab buttons or carve easing.
-   if(airborne){scale=AIR_MOVE_TIME_SCALE;return dt*scale;}
+   if(airborne){scale=airMoveScale;return dt*scale;}
    if(!eligible){scale=1;return dt;}
    const target=held?CARVE_TIME_SCALE:1,tau=held?CARVE_ONSET_TAU:CARVE_RELEASE_TAU;
    const offset=scale-target,decay=Math.exp(-dt/tau);

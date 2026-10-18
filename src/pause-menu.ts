@@ -1,3 +1,4 @@
+import {airSpeedLabel} from './air-speed';
 import {createPauseFlowGuide} from './pause-flow-guide';
 import {stabLogoMarkup} from './stab-logo';
 import type {ControlPlan} from './surf-flow';
@@ -17,7 +18,9 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  statsControl?:{label:()=>string;mount:(page:HTMLElement)=>{refresh():void}},
  /** Cheat codes (secret-surfers.ts), entered here on the d-pad and L1/R1 (keyboard: the arrows, L, R): what a code
   * does, and the line the menu shows for it. */
- onCheat?:(cheat:CheatCode)=>string){
+ onCheat?:(cheat:CheatCode)=>string,
+ /** AIR SPEED (air-speed.ts), Free Surf's choice: how fast airs play, shown on the badge by the ride score. */
+ airSpeedControl?:{get:()=>number;set:(scale:number)=>void;options:readonly number[]}){
  const root=document.createElement('dialog');root.className='pause-lounge';root.setAttribute('aria-labelledby','pause-lounge-title');
  root.innerHTML=`<div class="pause-shell"><header class="pause-mast"><b>${stabLogoMarkup()}<span>OFF THE CLOCK</span></b><span class="pause-indicator">● GAME PAUSED</span></header><section class="pause-choices"><p class="pause-kicker">TAKE A BREATHER.</p><h1 id="pause-lounge-title">THE OCEAN<br>CAN WAIT<span>.</span></h1><nav aria-label="Pause menu"><button id="pause-resume"><span>01</span>BACK TO THE WAVES <i>↗</i></button><button id="pause-watch"><span>02</span>RELAX & WATCH <i>↓</i></button><a id="pause-world-tour" href="/?screen=tour" title="Your career: the WORLD TOUR ladder, its tiers, venues and goal tapes."><span>06</span>WORLD TOUR <i>↗</i></a><a href="/?screen=home"><span>07</span>MAIN MENU <i>↗</i></a></nav><p class="pause-footnote">Your session stays right here.</p></section><section class="pause-cinema" hidden aria-label="STAB World Tour video lounge"><div class="pause-pvm-rig"><div class="pvm-hanger" aria-hidden="true">${[0,1].map(n=>`<div class="pvm-vine pvm-vine-${n}"><span class="pvm-coir"></span>${[0,1,2,3,4].map(i=>`<i class="pvm-leaf" style="--leaf:${i}"></i>`).join('')}<b class="pvm-husk-knot"></b></div>`).join('')}</div><div class="pause-pvm"><img class="pause-pvm-cabinet" src="/assets/ui/sony-pvm-vines-arcade-v1.png" alt="" aria-hidden="true" decoding="async"><div class="pvm-face"><div class="pvm-glass"><video playsinline controls preload="metadata" muted hidden aria-label="Archive video"></video><div class="pvm-standby"><div class="pvm-bars" aria-hidden="true"></div><div class="pvm-standby-copy"><span>STAB TELEVISION</span><strong>NO TAPE<br>LOADED.</strong><p>The AI surf archive is coming soon.</p><small>STANDBY / CH 01</small></div></div><div class="pvm-scanlines" aria-hidden="true"></div></div></div><div class="pvm-console"><div class="pvm-dials" role="group" aria-label="PVM channels">${[1,2,3].map(n=>`<button type="button" data-pvm-channel="${n}" aria-label="PVM channel ${n}" aria-pressed="false">${n}</button>`).join('')}</div></div></div></div><div class="pause-cinema-caption"><div><span class="pause-kicker">THE SURF ARCHIVE</span><p class="pause-tape-title">No rush. Stay a while.</p></div><button id="pause-load" title="Preview only. Save channels in Audio Settings.">PREVIEW A CLIP ↗</button><input type="file" hidden accept="video/*,.mp4,.webm,.mov" aria-label="Choose an archive video"></div><p class="pause-video-status" role="status"></p><div class="pause-cinema-actions"><button id="pause-back">← PAUSE MENU</button><button id="pause-cinema-resume">RESUME SURFING ↗</button></div></section><footer class="pause-controls">ESC / OPTIONS · RESUME <span>↑ ↓ SELECT · ✕ CONFIRM</span></footer></div>`;
  document.body.append(root);
@@ -114,6 +117,14 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   const control=document.createElement('button');control.id='pause-rider-speed';control.type='button';
   const refresh=()=>{control.textContent=`RIDER SPEED: ${Math.round(riderSpeedControl.get()*100)}% · CHANGE`;};
   control.onclick=()=>{const o=riderSpeedControl.options,i=o.findIndex(v=>Math.abs(v-riderSpeedControl.get())<.001);riderSpeedControl.set(o[(i+1)%o.length]);refresh();};
+  root.querySelector('nav')!.append(control);refresh();
+ }
+ if(airSpeedControl){
+  // AIR SPEED: GROM75 / RIPPER85 / QS92 / CT100, stepped through; the badge by the ride score shows it.
+  const control=document.createElement('button');control.id='pause-air-speed';control.type='button';
+  control.title='How fast airs play: a grom 75%, a ripper 85%, QS 92.5%, the CT 100%. Shown on screen at all times.';
+  const refresh=()=>{control.textContent=`AIR SPEED: ${airSpeedLabel(airSpeedControl.get())} · CHANGE`;};
+  control.onclick=()=>{const o=airSpeedControl.options,i=o.findIndex(v=>Math.abs(v-airSpeedControl.get())<.001);airSpeedControl.set(o[(i+1)%o.length]);refresh();};
   root.querySelector('nav')!.append(control);refresh();
  }
  if(flowControl){

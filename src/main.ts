@@ -55,7 +55,7 @@ import {createContestScene} from './contest-scene';
 import {barrelEntryTime,hasBarrelLine} from './surf-barrel-line';
 import {readCareer,writeCareer,newCareer,startTourEvent,eventPlacings,saveFinishedCareerHeat,createDrawHeat,nextPlayerMatch,isCareerCircuit,type CareerStorage,type CareerCircuit} from './tour-career';
 import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} from './ride-log';
-import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
+import {currentTier,readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
 import {createPlayerSelect} from './player-select';
@@ -179,7 +179,8 @@ import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type Graph
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
-import {AIR_SPEED_OVERRIDE,createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
+import {AIR_SPEED_OVERRIDE,airMoveTimeScale,createCarveTimeScale,isAirMovePhase,setAirMoveTimeScale} from './surf-carve-time';
+import {AIR_SPEED_BY_TIER,AIR_SPEED_OPTIONS,FREE_SURF_AIR_SPEED_STORAGE,createAirSpeedBadge,nearestAirSpeed} from './air-speed';
 import {createSoftParticles} from './soft-particles';
 import {createSurferLab,type SurferVisual} from './surfer-lab';
 import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
@@ -365,6 +366,15 @@ const previousWaveHud=createPreviousWaveHud({announce:score=>{void finishHud.aud
 const careerQuery=new URLSearchParams(location.search),careerEventId=careerQuery.get('eventId')??undefined,careerMatchId=careerQuery.get('matchId')??undefined;
 const careerSurferParam=careerQuery.get('surferId'),careerSurfer=isSurferId(careerSurferParam)?careerSurferParam:readSelectedSurfer();
 const careerStorage:CareerStorage|undefined=(()=>{try{return localStorage;}catch{return undefined;}})();
+// AIR SPEED (air-speed.ts): a career session flies its tier's; Free Surf the player's pause-menu choice (saved), else his
+// surfer's career tier; anything else his surfer's tier. Shown at all times on the hangtime badge by the ride score.
+const freeSurfAirSpeedChoice=isFreeSurf&&!ladderVenue;
+let airSpeed=(()=>{
+ if(ladderTier)return AIR_SPEED_BY_TIER[ladderTier];
+ if(freeSurfAirSpeedChoice)try{const v=Number(localStorage.getItem(FREE_SURF_AIR_SPEED_STORAGE));if(v>0)return nearestAirSpeed(v);}catch{/* no storage */}
+ return AIR_SPEED_BY_TIER[currentTier(readLadder(careerStorage,careerSurfer))];
+})();
+setAirMoveTimeScale(airSpeed);
 const tourStorage=careerStorage;
 let ladder=ladderVenue?readLadder(careerStorage,careerSurfer):undefined;
 const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssignedCues();
@@ -1203,9 +1213,7 @@ const rideControls=document.createElement('div');
 rideControls.innerHTML=`<p>Load the rail, carry speed through the bottom turn, release into the climb, then carve down. A / D: opposite rails · W / S: front / back foot · Shift: compress · Space: pause.</p><label>Controller<select id="surfer-controller"><option value="dynamic">Momentum · experimental</option><option value="baseline">Assisted · previous baseline</option></select></label><small>Momentum integrates gravity, drag and grip. Contact still follows the moving face; V4 includes lip aerials; no free buoyancy simulation.</small><button id="surfer-ride">Start / restart ride</button><button id="surfer-stop">Contact mode</button><label>Rail pressure · down / up face<input id="surfer-rail" aria-label="Rail pressure" type="range" min="-1" max="1" step=".05" value="0"></label><label><input id="surfer-follow" type="checkbox" checked> Follow rider</label><pre id="ride-readout">Ready · start a ride to test carving.</pre>`;
 surferPanel.querySelector('summary')!.after(rideControls);
 // Comparing air speeds (?airspeed=, surf-carve-time.ts): say which this tab is, on screen and in its tab title.
-if(AIR_SPEED_OVERRIDE!==null){const tag=document.createElement('div');tag.textContent=`AIRS ${Math.round(AIR_SPEED_OVERRIDE*100)}% SPEED`;
- tag.style.cssText='position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99999;font:700 11px/1 system-ui;letter-spacing:.12em;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:3px;pointer-events:none';
- document.body.append(tag);document.title=`Airs ${Math.round(AIR_SPEED_OVERRIDE*100)}% · ${document.title}`;}
+if(AIR_SPEED_OVERRIDE!==null)document.title=`Airs ${Math.round(AIR_SPEED_OVERRIDE*100)}% · ${document.title}`;
 const slowMoControl=document.createElement('label');
 slowMoControl.innerHTML='<input id="square-slowmo" type="checkbox"> Square / Circle bullet time · 28% speed (off: carves run at real speed, like the arcade classics)<small style="display:block">Automatic in grounded face turns: hold Square / Q or Circle / E to stretch the action and carve beyond the lip. The wave, surfer and spray share the slower clock; release eases back to real time.</small>';
 document.getElementById('surfer-ride')!.before(slowMoControl);
@@ -3901,9 +3909,12 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
+// The hangtime badge beside the ride score: the air speed this session flies, on screen whenever the score is.
+const airSpeedBadge=createAirSpeedBadge(document.querySelector<HTMLElement>('#surf-score-hud .score-total-readout')!);airSpeedBadge.set(airMoveTimeScale());
 pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
- statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat);
+ statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat,
+ freeSurfAirSpeedChoice&&AIR_SPEED_OVERRIDE===null?{get:()=>airSpeed,set:scale=>{airSpeed=scale;setAirMoveTimeScale(scale);airSpeedBadge.set(scale);try{localStorage.setItem(FREE_SURF_AIR_SPEED_STORAGE,String(scale));}catch{}},options:AIR_SPEED_OPTIONS}:undefined);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
