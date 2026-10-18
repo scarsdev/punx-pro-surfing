@@ -3,6 +3,14 @@ export const SESSION_RECORDS_KEY='breakwater:scoring-records:v1';
 export interface SessionRecords {biggestAir:number;longestTube:number;highestWave:number}
 type StoragePort=Pick<Storage,'getItem'|'setItem'>;
 const empty=():SessionRecords=>({biggestAir:0,longestTube:0,highestWave:0});
+/** The moment a ride's points first pass the best ride before it (user, Oct 2026: a "New high score" sound): once a ride,
+ * and never against an empty record (a first ride would beat nothing). `reset` takes the best as the ride starts. */
+export function createHighScoreWatch(){
+ let best=0,fired=false;
+ return {reset(previousBest:number){best=Number.isFinite(previousBest)?previousBest:0;fired=false;},
+  /** True once, the step the ride's points pass the best. */
+  check(points:number,eligible:boolean){if(fired||!eligible||best<=0||!(points>best))return false;fired=true;return true;}};
+}
 export function createSessionRecords(storage?:StoragePort){
  let best=empty();
  try{const saved=JSON.parse(storage?.getItem(SESSION_RECORDS_KEY)??'null');if(saved?.version===1)for(const key of Object.keys(best) as (keyof SessionRecords)[])if(Number.isFinite(saved[key])&&saved[key]>=0)best[key]=saved[key];}catch{/* Unavailable or old saves start clean. */}

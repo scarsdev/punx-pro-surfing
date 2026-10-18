@@ -2,7 +2,7 @@ import {BarrelCameraRig} from './barrel-camera';
 import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
 import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
 import {createSurfJudgingHud} from './surf-judging-hud';
-import {createSessionRecords} from './surf-session-records';
+import {createHighScoreWatch,createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
 import {createSessionCrowd} from './surf-session-hazards';
 import {breakTravel} from './break-pacing';
@@ -499,7 +499,7 @@ let pendingFreeSurfConfirmOffset:number|undefined=(()=>{
 const arcHudProjection=new THREE.Vector3(),arcHudNose=new THREE.Vector3();
 const flowmeter=createFlowmeter(readFlowDifficulty()),flowHud=createFlowmeterHud({soundOffset:()=>audioEventOffset('sfx:orb-filling'),onCue:points=>actionAudio.orbFill(points),onFull:()=>actionAudio.flowFull(),onSpend:()=>actionAudio.useSuperAir()});
 const landingImpact=createSurfLandingImpact(document.getElementById('viewport'));
-const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),judgingHud=createSurfJudgingHud();
+const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),judgingHud=createSurfJudgingHud(),highScoreWatch=createHighScoreWatch();
 let selectedControlPlan:ControlPlan=readControlPlan(new URLSearchParams(location.search),localStorage),activeControlPlan=selectedControlPlan;
 const flowPump=createFlowPump();
 const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan==='flow'&&!carvingTest&&!superAirDemo&&!hiddenReplay,()=>flowmeter.multiplier),scoreHud=createSurfScoreHud(score=>{
@@ -2392,6 +2392,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
+ if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf))actionAudio.newHighScore();
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'){const look=playstylePresentation(settings.playstyle,move);stylePunch=Math.max(stylePunch,look.cameraPunch);}
  for(const move of scored)if(move.status==='banked'&&move.kind==='air'&&(move.rotation>=360||move.duration>=1.5))studio?.highlight({kind:'big-air',id:`${tubeRunId}:air:${move.id}`,label:move.name,eligible:eligibleSession()});
  if(isDynamic(m)&&m.barrel.lastExit&&m.barrel.lastExit.id!==tubeExitHandled){
@@ -2669,7 +2670,7 @@ function endTimedRun(){
  const run=timedRun;if(!run||run.finished)return;
  const summary=run.finish(surfScoring.total);comboLetters.clear();runHud?.clearCall();
  let storage:Storage|undefined;try{storage=localStorage;}catch{}
- const {record,newBest}=saveRunRecord(storage,summary);
+ const {record,newBest}=saveRunRecord(storage,summary);if(newBest)actionAudio.newHighScore();
  if(import.meta.env.DEV)void fetch('/__run-log',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...summary,height:settings.height,board:settings.equipment,flow:flowmeter.difficulty})}).catch(()=>{});
  clearRideKeys();
  runHud?.showResults(summary,record,newBest,settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',{
@@ -2899,7 +2900,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;
- surfScoring.reset();landingImpact.reset();
+ surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;

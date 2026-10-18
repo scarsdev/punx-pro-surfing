@@ -27,6 +27,8 @@ export const SURF_ACTION_SOUNDS={
  hiddenPath:{url:'/audio/actions/hidden-wave-path.mp3',gain:.6},
  superAirApproach:{url:'/audio/actions/super-air-approach.mp3',gain:.65},
  perfect:{url:PERFECT_CHEER_URLS[0],gain:.65},
+ /** A new high score (sfx:new-high-score): the High Score jingle until the player assigns their own takes. */
+ newHighScore:{url:'/audio/actions/high-score.mp3',gain:.6,takes:['/audio/actions/high-score.mp3'],event:'sfx:new-high-score'},
 } as const;
 export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
 const BUILT_IN_TRICKS:readonly string[]=['shoveit','rodeo','superman'];
@@ -245,6 +247,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   /** A fill hit the flow meter: `points` (HUD units) set how loud and how deep (flowHitSound). */
   orbFill(points?:number){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true,points===undefined?undefined:flowHitSound(points));},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
+  /** A new high score: a ride's points passing the best ride, or a new best 2-minute run (surf-session-records.ts). */
+  newHighScore(){if(!disposed)cue('newHighScore');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
    if(score.status==='banked'){if(score.kind==='air'&&score.rotation){if(!score.superAir)playAssigned('assigned','spin:'+score.rotation);}else if(score.name)playAssigned('assigned','move:'+audioSlug(score.name));}
    // A new stamp replaces the previous score cue, including across bands.
