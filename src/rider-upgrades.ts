@@ -20,8 +20,10 @@ export const STAT_UPGRADES={
  /** Gold pips a rating can take. */cap:6,
  /** What each pip adds. Speed: the board's drive and the paddle's power; Power: the push out of each pump; Control: the
   * landing a rider can still stand up from (degrees off the face, and a harder touchdown); Agility: rail grip and how
-  * fast he rolls onto it; Barrel: steadiness in the tube; Air: lift off the lip and spin. */
- per:{speed:{drive:.01,paddle:.04},power:{burst:.03},control:{landingDeg:2,hardLanding:.3},agility:{rail:.015,roll:.02},barrel:{tube:.025},air:{lift:.015,spin:.02}},
+  * fast he rolls onto it; Barrel: steadiness in the tube; Air: lift off the lip, spin, and a quicker, tighter air (the
+  * user, Oct 19 2026: "pro riders should get less time in the air ... as they're more efficient. Learners should be more
+  * lofty and floaty"): `quick` shortens the flight's time scale, and the rating firms up the apex's pull. */
+ per:{speed:{drive:.01,paddle:.04},power:{burst:.03},control:{landingDeg:2,hardLanding:.3},agility:{rail:.015,roll:.02},barrel:{tube:.025},air:{lift:.015,spin:.02,quick:.025}},
  /** The landing limits with no pips (surf-aerial.ts). */landingDeg:65,hardLanding:13,
 } as const;
 /** What a rating's pips do, for the STATS screen. */
@@ -33,7 +35,7 @@ export function statEffect(key:StatKey,pips:number){
   case 'control':return `Lands up to ${STAT_UPGRADES.landingDeg+P.control.landingDeg*n}° off the face`;
   case 'agility':return `Rail grip ${pc(P.agility.rail)} · roll ${pc(P.agility.roll)}`;
   case 'barrel':return `Tube stability ${pc(P.barrel.tube)}`;
-  case 'air':return `Air lift ${pc(P.air.lift)} · spin ${pc(P.air.spin)}`;
+  case 'air':return `Air lift ${pc(P.air.lift)} · spin ${pc(P.air.spin)} · quicker airs ${pc(P.air.quick).replace('+','−')}`;
  }
 }
 
@@ -67,3 +69,7 @@ export const paddlePower=()=>1+STAT_UPGRADES.per.speed.paddle*pips.speed;
 /** The landing a rider stands up from (surf-aerial.ts): degrees off the face, and how hard a touchdown. */
 export const landingLimitDeg=()=>STAT_UPGRADES.landingDeg+STAT_UPGRADES.per.control.landingDeg*pips.control;
 export const hardLandingLimit=()=>STAT_UPGRADES.hardLanding+STAT_UPGRADES.per.control.hardLanding*pips.control;
+/** How floaty his airs are (surf-aerial.ts, air-gravity.ts): the flight's time scale (1 with no Air pips, a learner's;
+ * shorter as the rating grows), and 0-1 how soft the apex (1 a learner's). */
+export const airTimeScale=()=>1-STAT_UPGRADES.per.air.quick*pips.air;
+export const airFloat=()=>1-pips.air/STAT_UPGRADES.cap;

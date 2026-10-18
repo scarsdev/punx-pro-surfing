@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STAT_KEYS,STAT_UPGRADES,hardLandingLimit,landingLimitDeg,paddlePower,riderHandling,riderUpgrades,setRiderUpgrades,statEffect} from './rider-upgrades';
+import {STAT_KEYS,STAT_UPGRADES,airTimeScale,hardLandingLimit,landingLimitDeg,paddlePower,riderHandling,riderUpgrades,setRiderUpgrades,statEffect} from './rider-upgrades';
+import {airApexHeight,airTimeToDrop} from './air-gravity';
 import {QUIVER,getBoardHandling,type BoardHandling} from './surf-quiver';
 import {startDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch} from './surf-aerial';
@@ -40,12 +41,18 @@ test('pips are whole, capped and never negative; a change reaches the handling s
  const before=riderHandling('shortboard').airLift;setRiderUpgrades({air:1});assert.ok(riderHandling('shortboard').airLift<before);
 });
 
-test('Air\'s pips launch higher off the same lip',t=>{
+test('Air\'s pips: a pro\'s air off the same lip is as high but quicker, a learner\'s floatier',t=>{
  t.after(()=>setRiderUpgrades());
+ // (The user, Oct 19 2026: "pro riders should get less time in the air ... learners more lofty and floaty".)
  const launch=(air:number)=>{
   setRiderUpgrades({air});const m=startDynamicRide(26.125,defaults);
   Object.assign(m,{u:.25,heading:1.05,course:1.05,speed:9,velocityAlong:4,velocityAcross:8});Object.assign(m.aerial,{wasHeld:true,charge:.45});
-  assert.ok(tryAerialLaunch(m,false,1/120,26.125,defaults));return m.aerial.launchVy;
+  assert.ok(tryAerialLaunch(m,false,1/120,26.125,defaults));
+  const p=m.aerial.airProfile!,scale=airTimeScale();
+  return {apex:airApexHeight(m.aerial.launchVy,p,scale),airtime:airTimeToDrop(m.aerial.launchVy,0,p,scale),apexPull:p.hang};
  };
- assert.ok(launch(STAT_UPGRADES.cap)>launch(0));
+ const pro=launch(STAT_UPGRADES.cap),learner=launch(0);
+ assert.ok(pro.apex>learner.apex*.98,`as high (${pro.apex.toFixed(2)} vs ${learner.apex.toFixed(2)} m)`);
+ assert.ok(pro.airtime<learner.airtime*.95,`quicker (${pro.airtime.toFixed(2)} vs ${learner.airtime.toFixed(2)} s)`);
+ assert.ok(pro.apexPull>learner.apexPull,'firmer over the top');
 });
