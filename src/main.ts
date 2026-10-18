@@ -495,7 +495,7 @@ let pendingFreeSurfConfirmOffset:number|undefined=(()=>{
  }catch{return undefined;}
 })();
 const arcHudProjection=new THREE.Vector3(),arcHudNose=new THREE.Vector3();
-const flowmeter=createFlowmeter(readFlowDifficulty()),flowHud=createFlowmeterHud({soundOffset:()=>audioEventOffset('sfx:orb-filling'),onCue:()=>actionAudio.orbFill(),onFull:()=>actionAudio.flowFull(),onSpend:()=>actionAudio.useSuperAir()});
+const flowmeter=createFlowmeter(readFlowDifficulty()),flowHud=createFlowmeterHud({soundOffset:()=>audioEventOffset('sfx:orb-filling'),onCue:points=>actionAudio.orbFill(points),onFull:()=>actionAudio.flowFull(),onSpend:()=>actionAudio.useSuperAir()});
 const landingImpact=createSurfLandingImpact(document.getElementById('viewport'));
 const scoringRecords=createSessionRecords((()=>{try{return localStorage;}catch{return undefined;}})()),judgingHud=createSurfJudgingHud();
 let selectedControlPlan:ControlPlan=readControlPlan(new URLSearchParams(location.search),localStorage),activeControlPlan=selectedControlPlan;
