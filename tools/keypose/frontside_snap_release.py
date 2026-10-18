@@ -71,25 +71,26 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
 # From the hook-up on, the user's reference (Oct 2026: their stills of the frontside re-entry, on their 5202 build,
-# which plays the Pro Surfer study's own re-entry there): three key poses read off it planted on our board in a
-# fixed-board viewer, joints rounded to 5 cm, our own timing and easing between them and our own ride-out after. At
-# the hook-up the board stands vertical and he hangs beside it off the heel-side rail, hips about deck level ~0.7 m
-# out, balled up, legs reaching across the deck to the feet (the user: "legs angled with the body lower than the
-# feet locations on the tail pad"), front hand up by his head, back arm out toward the tail; through the drop the
-# ball comes back over the deck and up. Each a direct key: joint positions in the feet frame (x nose, y off the
-# deck, z toes; the feet stay at their stance spots).
+# which plays the Pro Surfer study's own re-entry there): three key poses read off it on our rig as the game shows it
+# (the body on the board; a clip's root track tilts board and body together, never the body alone), joints rounded
+# to 5 cm, our own timing and easing between them and our own ride-out after. At the hook-up he's balled up beside the
+# vertical board, hips below his feet, legs angled up to the deck, head below the tail, the near hand at his head
+# (the user: "legs angled with the body lower than the feet locations on the tail pad"); through the drop he comes
+# back over the board and up. Each a direct key: joint positions in the feet frame (x nose, y off the deck, z toes),
+# ankles included; the body set back 0.2 m against them, as in bottom_turn_ref.py, so the planted pose lands where
+# the reference's does.
 def direct(J):
  return {'direct':{k:np.array(v,float) for k,v in J.items()}}
 REO=SNAP[:4]+[
- (0.33,direct({'pelvis':[.20,-.15,-.70],'thigh_l':[.30,-.05,-.70],'thigh_r':[.10,-.20,-.70],'calf_l':[.35,.30,-.50],'calf_r':[-.10,-.05,-.40],
-  'spine_01':[.15,-.05,-.75],'spine_03':[.10,.15,-.85],'neck_01':[.05,.35,-.85],'Head':[.00,.45,-.75],
-  'upperarm_l':[.20,.50,-.80],'lowerarm_l':[.45,.65,-.80],'hand_l':[.30,.80,-.70],'upperarm_r':[-.20,.35,-.70],'lowerarm_r':[-.40,.35,-.60],'hand_r':[-.40,.55,-.40]})),
- (0.48,direct({'pelvis':[.30,.00,-.55],'thigh_l':[.40,.05,-.55],'thigh_r':[.20,-.05,-.60],'calf_l':[.50,.45,-.40],'calf_r':[.00,.25,-.35],
-  'spine_01':[.30,.10,-.60],'spine_03':[.25,.35,-.60],'neck_01':[.20,.55,-.55],'Head':[.15,.60,-.50],
-  'upperarm_l':[.40,.65,-.45],'lowerarm_l':[.60,.75,-.40],'hand_l':[.40,.90,-.25],'upperarm_r':[-.05,.50,-.45],'lowerarm_r':[-.25,.50,-.30],'hand_r':[-.30,.55,-.10]})),
- (0.63,direct({'pelvis':[.50,.30,-.45],'thigh_l':[.65,.30,-.45],'thigh_r':[.40,.30,-.45],'calf_l':[.60,.50,-.05],'calf_r':[.05,.25,-.25],
-  'spine_01':[.50,.40,-.45],'spine_03':[.50,.65,-.40],'neck_01':[.45,.80,-.25],'Head':[.40,.85,-.20],
-  'upperarm_l':[.65,.85,-.15],'lowerarm_l':[.80,.95,.05],'hand_l':[.60,1.05,.15],'upperarm_r':[.20,.75,-.20],'lowerarm_r':[.00,.75,-.05],'hand_r':[-.15,.75,.10]})),
+ (0.33,direct({'pelvis':[-.40,.55,-.20],'thigh_l':[-.30,.55,-.20],'thigh_r':[-.55,.55,-.20],'calf_l':[-.05,.45,.15],'calf_r':[-.50,.30,.15],'foot_l':[.20,.10,-.05],'foot_r':[-.60,.15,-.10],
+  'spine_01':[-.45,.60,-.10],'spine_03':[-.40,.75,.10],'neck_01':[-.35,.80,.30],'Head':[-.35,.75,.35],
+  'upperarm_l':[-.10,.80,.30],'lowerarm_l':[.10,.90,.25],'hand_l':[.15,.80,.50],'upperarm_r':[-.50,.65,.40],'lowerarm_r':[-.65,.50,.55],'hand_r':[-.50,.35,.70]})),
+ (0.48,direct({'pelvis':[-.15,.45,-.35],'thigh_l':[-.05,.45,-.30],'thigh_r':[-.30,.45,-.40],'calf_l':[.05,.50,.10],'calf_r':[-.45,.40,.00],'foot_l':[.20,.15,-.05],'foot_r':[-.60,.15,-.10],
+  'spine_01':[-.20,.50,-.30],'spine_03':[-.25,.65,-.10],'neck_01':[-.30,.70,.10],'Head':[-.35,.65,.20],
+  'upperarm_l':[-.10,.70,.25],'lowerarm_l':[.10,.70,.35],'hand_l':[.00,.65,.55],'upperarm_r':[-.50,.55,.15],'lowerarm_r':[-.70,.40,.25],'hand_r':[-.70,.25,.40]})),
+ (0.63,direct({'pelvis':[.10,.35,-.45],'thigh_l':[.20,.40,-.45],'thigh_r':[.00,.35,-.45],'calf_l':[.20,.50,.00],'calf_r':[-.35,.30,-.20],'foot_l':[.20,.15,-.10],'foot_r':[-.60,.15,-.10],
+  'spine_01':[.10,.50,-.40],'spine_03':[.05,.70,-.30],'neck_01':[.00,.80,-.15],'Head':[-.05,.80,-.05],
+  'upperarm_l':[.20,.85,.00],'lowerarm_l':[.35,.85,.20],'hand_l':[.20,.95,.35],'upperarm_r':[-.20,.70,-.05],'lowerarm_r':[-.40,.70,.05],'hand_r':[-.60,.65,.25]})),
  (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
 ]
 # The frontside snap (Triangle, one swing: surf-frontside-snap.ts snapPivotHeading, FRONTSIDE_SNAP_CLIP), from the
@@ -162,7 +163,8 @@ def build(U,hip,lean,twist,hb,hf,push):
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  return [pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
 def direct_joints(D):
- lank,rank=np.array([ANKLE_X,.08,0]),np.array([-ANKLE_X,.08,0])
+ # (The ankles as read when given, so the shins keep the rig's length; the game plants the feet at their spots.)
+ lank,rank=D.get('foot_l',np.array([ANKLE_X,.08,0])),D.get('foot_r',np.array([-ANKLE_X,.08,0]))
  neck=D['neck_01'];head=neck+n(D['Head']-neck)*.10
  lcol,rcol=neck+(D['upperarm_l']-neck)*.3,neck+(D['upperarm_r']-neck)*.3
  return [D['pelvis'],D['thigh_l'],D['thigh_r'],D['spine_01'],D['calf_l'],D['calf_r'],(D['spine_01']+D['spine_03'])/2,lank,rank,D['spine_03'],

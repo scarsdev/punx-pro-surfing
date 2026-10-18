@@ -226,7 +226,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let powerCarvePose:ReturnType<typeof createPowerCarvePose>|undefined;
  let secondaryEnabled=true;
  // ?motion=capture: mocap-retargeted clips replace authored clips of the same name.
- const captureMotion=captureMotionRequested();let capturedClips=new Set<string>();
+ const captureMotion=captureMotionRequested();let capturedClips=new Set<string>(),frontsideOnlyClips=new Set<string>();
  let secondaryPose:ReturnType<typeof createSurferSecondaryPose>|undefined;
  let windupPose:ReturnType<typeof createAirWindupPose>|undefined;
  let backsideTurn:ReturnType<typeof createSurfBacksideTurn>|undefined,backsideAge=0;
@@ -294,7 +294,9 @@ export function createSurferLab(nativeModelUrl?:string){
    airGrab?.restore();railGrab?.restore();drivePose?.restore();
    v4.update({dt,age,lean:NEW_BODY&&blast?0:bodyInput.lean,compression:NEW_BODY&&blast?.8:bodyInput.compression,power:NEW_BODY&&blast?0:bodyInput.power??0,grab:bodyInput.grab??0,u:motion?.u??.2,yawRate:bodyInput.yawRate??0,stanceSign,entry,tailFlair:dynamic&&tailFlairActive(dynamic.tailFlair)?{phase:dynamic.tailFlair.phase as 'pivot'|'slide'|'reentry',time:dynamic.tailFlair.time,balance:dynamic.tailFlair.balance,carve360:dynamic.tailFlair.mode==='carve360',move:dynamic.tailFlair.mode==='reo'?{clip:'BacksideReo',hold:'BacksideReoSlide',...backsideReoClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='release'?(snapReleaseMoveClip(dynamic.tailFlair)?{clip:snapReleaseMoveClip(dynamic.tailFlair)!,hold:'FrontsideSnapReleaseSlide',...snapReleaseClip(dynamic.tailFlair)}:undefined):dynamic.tailFlair.mode==='cutback'?{clip:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',hold:dynamic.tailFlair.backside?'BacksideCutback':'FrontsideCutback',...cutbackClip(dynamic.tailFlair)}:dynamic.tailFlair.mode==='floater'?{clip:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',hold:dynamic.tailFlair.backside?'BacksideFloater':'FrontsideFloater',...floaterClip(dynamic.tailFlair)}:undefined}:undefined,paddle:motion?.takeoff&&(motion.takeoff.phase==='paddling'||motion.takeoff.phase==='popup'||calmEntryMiss)?{phase:motion.takeoff.phase==='popup'?'popup':'paddling',time:motion.takeoff.phase==='popup'?motion.takeoff.popupTime:motion.takeoff.strokeTime}:undefined,barrel:dynamic?{inside:dynamic.barrel.inside,drag:dynamic.barrel.dragRequest,tall:dynamic.barrel.headClearance>.6,stance:dynamic.tubeStance}:undefined,flow:dynamic?{bank:dynamic.bank,releasing:dynamic.drive.releasing,extension:dynamic.drive.extension,push:dynamic.drive.push,recovery:dynamic.recovery,lip:dynamic.lipCarve}:undefined,aerial:dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.aerial.armed&&(dynamic.aerial.charge>.03||dynamic.aerial.releaseBuffer>0)&&dynamic.u>.19?{phase:'load',time:0,progress:0,impact:0,spin:0}:dynamic&&dynamic.aerial.phase!=='grounded'?{phase:dynamic.aerial.phase,time:dynamic.aerial.phase==='launch'?dynamic.aerial.flightTime:dynamic.aerial.time,progress:dynamic.aerial.progress,impact:dynamic.aerial.impact,spin:dynamic.aerial.spin,plain:!dynamic.aerial.trick?.id&&!dynamic.aerial.grab.id&&Math.abs(dynamic.aerial.spin)<.6}:undefined});
    placeV4Stance(human.root,human.model,v4.clipName,v4.poseTime);
-   const captureDriven=capturedClips.has(v4.clipName);
+   // (A clip's exit subclip, BottomTurnExit say, belongs to it: no procedural styling over the end of a captured clip.)
+   const ownClip=v4.clipName.endsWith('Exit')&&capturedClips.has(v4.clipName.slice(0,-4))?v4.clipName.slice(0,-4):v4.clipName;
+   const captureDriven=capturedClips.has(ownClip)&&!(frontsideOnlyClips.has(ownClip)&&stanceSign===1);
    drivePose?.update(dt,bodyInput.lean,bodyInput.yawRate??0,stanceSign,!captureDriven&&!!dynamic&&dynamic.aerial.phase==='grounded'&&dynamic.grab<.01&&['Trim','Pump','BottomTurn','BottomTurnHeel','TopTurnToe','TopTurnToeHack','TopTurnToeCarve','TopTurnToeVert','TopCarve','PowerCarve','PowerCarveExit'].includes(v4.clipName),v4.clipName,v4.poseTime);
    // Deep, exerted power-carve body (Kelly Slater's-style): crouch, chest
    // rotation and thrown arms, on the live carve clip and through a tail blast.
@@ -420,6 +422,9 @@ export function createSurferLab(nativeModelUrl?:string){
   Promise.all([Promise.all(['surfer-study','surfer-aerials','surfer-wipeout','surfer-power-carve-extended'].map(name=>loadSurferAsset(()=>loader.loadAsync(`/assets/surfer-v4/${name}.glb`),()=>disposed))),captured,moves]).then(([packs,captureClips,moveClips])=>{
    const gltf=packs[0];gltf.animations=[...gltf.animations.filter(c=>c.name!=='Wipeout'&&c.name!=='PowerCarve'),...packs[1].animations,...packs[2].animations,...packs[3].animations];
    const withMoves=mergeCaptureClips(gltf.animations,moveClips),merged=mergeCaptureClips(withMoves.clips,captureClips);capturedClips=new Set([...withMoves.names,...merged.names]);
+   // The bottom turn's own clip (bottom_turn_ref.py) is made for a frontside rider; backside riders' toe-side turns keep
+   // the styling layered on the authored one (the backside turn, drive and bottom-turn poses).
+   frontsideOnlyClips=new Set(['BottomTurn'].filter(n=>withMoves.names.has(n)&&!merged.names.has(n)));
    if(!disposed){v4Clips=merged.clips;initializeV4();}
    // The game retains its remodeled body, board and materials. Only clips transfer.
    const textures=new Set<T.Texture>(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),skeletons=new Set<T.Skeleton>();
