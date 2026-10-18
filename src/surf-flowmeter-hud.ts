@@ -1,4 +1,4 @@
-import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
+import {createFlowDrainTiming,createFlowFullCue,createFlowTransferTiming,FLIGHT_SHOW,flightShown,FLOW_SCORE_READ as SCORE_READ,FLOW_MELT_TIME as MELT_TIME,FLOW_PULL_START as PULL_START,FLOW_PULL_TIME as PULL_TIME} from './surf-flowmeter-timing';
 import {FLOW_ZONES,type Flowmeter,type FlowZone} from './surf-flowmeter';
 import './surf-flowmeter-hud.css';
 import {reducedMotionQuery} from './motion-preference';
@@ -160,6 +160,8 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
      // Immediate forward motion, accelerating into the gauge without a pause
      // between melting and flight. A shallow curl straightens on absorption.
      const pull=p*(.55+.45*p),dx=f.tx-f.x,dy=f.ty-f.y;
+     // (Out of sight for most of the way: FLIGHT_SHOW. A short reduced-motion hop stays in view.)
+     const shown=shortFlight?1:flightShown(pull);
      const distance=Math.max(1,Math.hypot(dx,dy)),nx=-dy/distance,ny=dx/distance;
      const bend=shortFlight?0:Math.min(36,distance*.055)*(f.id%2?1:-1);
      const curl=Math.sin(p*Math.PI)*(1-p)*bend;
@@ -175,24 +177,25 @@ export function createFlowmeterHud(options:{reducedMotion?:boolean;onFull?:()=>v
      const q=Math.max(0,Math.min(1,meltAge/MELT_TIME)),gather=q*q*(3-2*q),stretch=Math.sin(q*Math.PI);
      f.letters?.forEach(letter=>{
       letter.node.style.transform=`translate(-50%,-50%) translate(${x-f.x-letter.x*gather}px,${y-f.y-letter.y*gather}px) rotate(${angle}deg) scale(${1-.94*q+2.1*stretch},${1-.97*q}) rotate(${-angle}deg)`;
-      letter.node.style.opacity=String(1-q*q*q);
+      letter.node.style.opacity=String((1-q*q*q)*shown);
       const heat=Math.min(1,meltAge/.07);letter.node.style.color=`rgb(255,${Math.round(174+81*heat)},${Math.round(55+165*heat)})`;
       letter.node.style.textShadow=`0 0 ${3+heat*7}px #fff0a0,0 0 ${8+heat*14}px #ff9800`;
       letter.node.style.filter=`blur(${q*q*1.2}px)`;
      });
      if(meltAge>=MELT_TIME+.08){f.melt?.remove();f.melt=undefined;f.letters=undefined;}
-     const merge=Math.max(0,(p-.76)/.24),birth=Math.max(0,Math.min(1,(meltAge-.045)/.13));
-     const speed=Math.sin(p*Math.PI),tail=46+220*Math.pow(speed,.65),width=12-5*p;
-     f.node.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(.2+.8*birth)*(1-.88*merge)})`;
-     f.node.style.opacity=String(birth*(1-.45*merge));
+     // Back in view at the meter, it bursts into it (swelling and flying apart) instead of shrinking in.
+     const merge=shortFlight?Math.max(0,(p-.76)/.24):0,burst=shortFlight?0:Math.max(0,(p-(1-FLIGHT_SHOW.burst))/FLIGHT_SHOW.burst),birth=Math.max(0,Math.min(1,(meltAge-.045)/.13));
+     const speed=Math.sin(p*Math.PI),tail=46+220*Math.pow(speed,.65)*(1-burst),width=12-5*p+10*burst;
+     f.node.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(.2+.8*birth)*(1-.88*merge)*(1+.9*burst)})`;
+     f.node.style.opacity=String(birth*(1-.45*merge)*shown*(1-burst*burst));
      const ripple=Math.sin(meltAge*24+f.id)*2*speed;
      f.body!.setAttribute('d',`M30 0 C19 ${-width} 1 ${-width-3} -18 ${-width+1} C${-tail*.48} ${-6+ripple} ${-tail*.8} -2 ${-tail} 0 C${-tail*.75} 3 ${-tail*.4} ${8+ripple} -18 ${width} C3 ${width+2} 23 ${width} 30 0Z`);
      f.shine!.setAttribute('d',`M${-tail*.64} 0 Q-20 ${-4+ripple} 22 -1`);
      f.shine!.setAttribute('opacity',String(.4+.6*speed));
      f.drops!.forEach((drop,j)=>{
-      const lane=(j%2?1:-1)*(14+j*2),back=23+j*27+(shortFlight?0:Math.sin(meltAge*18+j)*7);
+      const lane=(j%2?1:-1)*(14+j*2)*(1+2.5*burst),back=(23+j*27)*(1-1.6*burst)+(shortFlight?0:Math.sin(meltAge*18+j)*7);
       drop.setAttribute('d',`M${-back-12-18*speed} ${lane+ripple} Q${-back} ${lane} ${-back+10} ${lane*.7}`);
-      drop.setAttribute('stroke-width',String(j%2?1:2));drop.setAttribute('opacity',String(speed*(1-.13*j)*(1-merge)));
+      drop.setAttribute('stroke-width',String(j%2?1:2));drop.setAttribute('opacity',String(Math.max(speed,burst)*(1-.13*j)*(1-merge)));
      });
     }
 

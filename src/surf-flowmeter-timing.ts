@@ -45,3 +45,10 @@ export function createFlowDrainTiming(){
   },
  };
 }
+/** The flying points don't cross the screen in view (the user, Oct 19 2026: not to distract): seen forming and leaving
+ * the score at the top right, gone for most of the way, back in view just short of the meter to burst into it. By the
+ * share of the way travelled: fading out over `leave`, back in over `arrive`; it bursts over the flight's last `burst`. */
+export const FLIGHT_SHOW={leave:[.12,.2],arrive:[.68,.76],burst:.14} as const;
+const ramp=(v:number,[a,b]:readonly [number,number])=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+/** How much of the flying points shows `pull` of the way along (0 at the score, 1 in the meter). */
+export function flightShown(pull:number){return Math.max(1-ramp(pull,FLIGHT_SHOW.leave),ramp(pull,FLIGHT_SHOW.arrive));}
