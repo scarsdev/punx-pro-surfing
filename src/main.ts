@@ -179,7 +179,7 @@ import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type Graph
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
-import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
+import {AIR_SPEED_OVERRIDE,createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
 import {createSurferLab,type SurferVisual} from './surfer-lab';
 import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvingTest,carvingTestRail,type SurfMotion} from './surf-motion';
@@ -1202,6 +1202,10 @@ document.getElementById('surfer-model')!.addEventListener('change',()=>{
 const rideControls=document.createElement('div');
 rideControls.innerHTML=`<p>Load the rail, carry speed through the bottom turn, release into the climb, then carve down. A / D: opposite rails · W / S: front / back foot · Shift: compress · Space: pause.</p><label>Controller<select id="surfer-controller"><option value="dynamic">Momentum · experimental</option><option value="baseline">Assisted · previous baseline</option></select></label><small>Momentum integrates gravity, drag and grip. Contact still follows the moving face; V4 includes lip aerials; no free buoyancy simulation.</small><button id="surfer-ride">Start / restart ride</button><button id="surfer-stop">Contact mode</button><label>Rail pressure · down / up face<input id="surfer-rail" aria-label="Rail pressure" type="range" min="-1" max="1" step=".05" value="0"></label><label><input id="surfer-follow" type="checkbox" checked> Follow rider</label><pre id="ride-readout">Ready · start a ride to test carving.</pre>`;
 surferPanel.querySelector('summary')!.after(rideControls);
+// Comparing air speeds (?airspeed=, surf-carve-time.ts): say which this tab is, on screen and in its tab title.
+if(AIR_SPEED_OVERRIDE!==null){const tag=document.createElement('div');tag.textContent=`AIRS ${Math.round(AIR_SPEED_OVERRIDE*100)}% SPEED`;
+ tag.style.cssText='position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:99999;font:700 11px/1 system-ui;letter-spacing:.12em;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:3px;pointer-events:none';
+ document.body.append(tag);document.title=`Airs ${Math.round(AIR_SPEED_OVERRIDE*100)}% · ${document.title}`;}
 const slowMoControl=document.createElement('label');
 slowMoControl.innerHTML='<input id="square-slowmo" type="checkbox"> Square / Circle bullet time · 28% speed (off: carves run at real speed, like the arcade classics)<small style="display:block">Automatic in grounded face turns: hold Square / Q or Circle / E to stretch the action and carve beyond the lip. The wave, surfer and spray share the slower clock; release eases back to real time.</small>';
 document.getElementById('surfer-ride')!.before(slowMoControl);
