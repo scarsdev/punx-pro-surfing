@@ -2,7 +2,7 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
-import {WEB_OCEAN_PICTURE,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
+import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -28,7 +28,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
   glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},
   // Water model E's picture (web-ocean's composite): on, exposure, bloom strength, the bloom chain's top level.
-  eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
+  eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBalance:{value:new T.Vector3(...webOceanBalance([1,1,1]))},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -73,7 +73,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    // The time of day's white balance (water.ts lightingPresets grade: golden hour's warm light), then the filmed
    // views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
    if(eoLook>.5){
-    // E: web-ocean's bloom, exposure, vignette, white balance and AgX (display-referred: back to linear for the
+    // E: web-ocean's bloom, exposure, vignette, white balance (golden hour's warm grade kept) and AgX (display-referred: back to linear for the
     // colour-space conversion below), then the filmed views' lens.
     // (The time of day's exposure carries over: toneMappingExposure is 1 but for golden hour, sunset and night.)
     gl_FragColor=vec4(pow(eoPicture(mix(c,texture2D(tBloom,vUv).rgb/8.,eoBloom)*eoExposure*toneMappingExposure,vUv,texel,cineFrame),vec3(2.2)),1.);
@@ -147,7 +147,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    }finally{renderer.setRenderTarget(target,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(clear,alpha);renderer.autoClear=auto;}
   },
   /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs. */
-  setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);},
+  setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);uniforms.eoBalance.value.fromArray(webOceanBalance(tint));},
   /** Water model E's picture (web-ocean's bloom, exposure and AgX) in place of the glare and tone mapping. */
   setWebOceanLook(on:boolean){uniforms.eoLook.value=on?1:0;},
   get diagnostics(){return {passes:targets?3:0,targets:targets?3:0,textureMiB:targets?(targets.scene.width*targets.scene.height*12+targets.bright.width*targets.bright.height*16)/1048576:0};},

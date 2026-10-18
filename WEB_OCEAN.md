@@ -47,7 +47,8 @@ sun elevation, camera height and heading.
 - **Picture** (`web-ocean-picture.ts`, in `clearwater-glare.ts`): web-ocean's 8-level bloom,
   exposure 1.35 (times the time of day's exposure), a slight vignette, its cool white balance,
   desaturated glints and AgX tone mapping. These replace the game's glare and tone curve.
-  Golden hour's warm grade is web-ocean's cool balance under E.
+  Golden hour keeps the game's warm grade in place of the cool balance (the user's call; both at
+  once cancelled most of the gold).
 - E replaces the distant-ocean trial while it runs. Choosing it compiles its code into the
   water and the sky dome; switching away releases everything.
 
