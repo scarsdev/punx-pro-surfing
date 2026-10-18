@@ -1,4 +1,4 @@
-import {airTrickBinding,airTrickKeyboardKeys,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
+import {isExitAir,airTrickBinding,airTrickKeyboardKeys,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Quaternion} from 'three';
@@ -16,7 +16,8 @@ import {isAirborne} from './surf-aerial';
 
 const dt=1/120,full=2*Math.PI;
 const release:AirTrickInput={held:false,id:null};
-const ids=Object.keys(AIR_TRICKS) as AirTrickId[];
+// (Exits, never land: they end the ride on purpose; surf-auto-air.test.ts covers them.)
+const ids=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>!isExitAir(id));
 function tick(t:AirTrickState,input=release,step=dt,time=5,height=5){stepAirTrick(t,input,step,1,height,false,time);}
 function miss(id:AirTrickId='backflip',degrees=90){
  const t=createAirTrick(true,'manual');
@@ -128,7 +129,7 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
  prior.pressure=0;for(let i=0;i<20;i++){prior.age+=dt;score.step(prior,dt);}
  const bankedBefore=score.total;assert.ok(bankedBefore>0);assert.equal(score.combo.count,1);
  const pad={index:0,id:'DualSense last chance',connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
- const reader=createSurfGamepad(),binding=airTrickBinding(id);
+ const reader=createSurfGamepad({chords:true}),binding=airTrickBinding(id);
  let launched=false,missed=false,retried=false,landedAt:number|undefined,bankedAt:number|undefined;
  for(let frame=0;frame<hz*8&&!m.reason&&!events.some(e=>e.kind==='air');frame++){
   const a=m.aerial,t=a.trick;
@@ -137,7 +138,9 @@ function fly(id:AirTrickId,breakId:'cloudbreak'|'jbay',hz=120,mode:'retry'|'seco
   else if(t.phase==='retry'&&mode!=='none')held=mode==='second-miss'||airTrickTimingValue(t)>=340;
   else if(t.phase==='executing')held=isExtensionAir(id)?t.heldTime<.30:t.rotation<310*Math.PI/180;
   pad.buttons[0].pressed=normal?a.landings===0&&a.phase==='grounded'&&m.u<.234:superAirDemoHeld(m);
-  pad.buttons[2].pressed=held&&binding?.family==='square';pad.buttons[3].pressed=held&&binding?.family==='triangle';pad.axes=held&&binding&&t.phase!=='retry'?[binding.x,binding.y,0,0]:[0,0,0,0];
+  pad.buttons[2].pressed=held&&(binding?.family==='square'||binding?.family==='square-triangle');pad.buttons[3].pressed=held&&(binding?.family==='triangle'||binding?.family==='circle-triangle'||binding?.family==='square-triangle');
+  // (The chord airs: two-button chords, ○ + △ and ✕ + ○.)
+  pad.buttons[1].pressed=held&&(binding?.family==='circle-triangle'||binding?.family==='cross-circle');if(held&&binding?.family==='cross-circle')pad.buttons[0].pressed=true;pad.axes=held&&binding&&t.phase!=='retry'?[binding.x,binding.y,0,0]:[0,0,0,0];
   const mapped=reader.read([pad],true,isAirborne(a));
   if(!binding)mapped.trick=mappedKeyboard(new Set(held?airTrickKeyboardKeys(id):[]));
   stepDynamicRide(m,mapped.rail,1/hz,setup.time+m.age,s,0,0,mapped.power,0,0,{held:mapped.aerial,trick:mapped.trick},{stall:0,armDrag:0});

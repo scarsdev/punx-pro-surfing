@@ -1,4 +1,6 @@
 import {BarrelCameraRig} from './barrel-camera';
+import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
+import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
 import {createSurfJudgingHud} from './surf-judging-hud';
 import {createSessionRecords} from './surf-session-records';
 import {createCommunityOutbox} from './surf-community-outbox';
@@ -190,7 +192,7 @@ import {SHOREY,newShorey,shoreyStartX,shoreyVerdict,stepShorey,type ShoreyState}
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {createSuperAirApproachCue,superAirOpportunity} from './surf-super-air-approach';
 import {createSectionCaller} from './section-callouts';
-import {AIR_TRICKS,keyboardAirTrick,airTrickTargetTurns,airTrickName,airTrickLastChance,airMoveLabel,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
+import {AIR_TRICKS,keyboardAirChord,chordTricksEnabled,keyboardAirTrick,airTrickTargetTurns,airTrickName,airTrickLastChance,airMoveLabel,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
 import {airSequenceDemoInput,type AirSequencePlan} from './surf-air-sequence-demo';
 import {airTrickCue,paintAirTrickMeter} from './surf-air-trick-cue';
 import './surf-air-trick-cue.css';
@@ -1758,7 +1760,7 @@ function pollSurfGamepad(){
  const inputBlocked=sfxMixer.active||sessionDesk?.active||studio?.active;
  const focused=!inputBlocked&&!document.hidden&&document.hasFocus();
  const airborne=!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight');
- try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan);}
+ try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan,!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside);}
  catch{padInput=gamepad.read([]);padInput.status='Browser gamepad access unavailable. Keyboard remains available.';}
  if(inputBlocked){clearRideKeys();padSteering=false;return;}
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
@@ -2062,7 +2064,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
-  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,air:m.aerial.phase,trick:m.aerial.trick.id??undefined,clip:surferLab.clipName};},
+  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,air:m.aerial.phase,trick:m.aerial.trick?.id??undefined,turn:+(m.aerial.trick?.rotation??0).toFixed(2),grab:m.aerial.grab.id??undefined,clip:surferLab.clipName};},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
@@ -2083,6 +2085,19 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  superWedge(){devSuperWedge='wait';return !!superWedgePad(settings);},
  /** The Super Wedge speed pad's shader uniforms (dev): box (x0,x1,u0,u1), (shown, seconds since ridden over), and the peel. */
  superWedgePad(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return {pad:superWedgePadUniform.value.toArray(),fx:superWedgeFx.value.toArray(),lip:lipState.value.toArray(),flight:m?.aerial.wedge,landing:settings.profile?superWedgeLanding(settings):undefined};},
+ /** Start a face or tube trick now if he is where it is done (dev; surf-face-trick.ts); a held one holds until
+  * faceTrick(null). */
+ faceTrick(id:FaceTrickId|null){
+  // (A face trick from the face's middle, trimming along it, so a ride still low in the flats can show it.)
+  if(id&&FACE_TRICKS[id].where==='face'&&!isArcMove(id)&&surfMotion&&isDynamic(surfMotion)&&!surfMotion.barrel.inside){const m=surfMotion,h=.1,v=Math.max(9,m.speed);Object.assign(m,{u:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});}
+  devFaceTrick=id;return true;},
+ /** A □ + △ turn move from where it can start (surf-arc-moves.ts): climbing at the lip (Tail Chuck, Layback Slide), up
+  * the face (Gouge) or along it, out where a cutback can go (Revert Cutback, Rebound); then why not, if it couldn't. */
+ move(id:ArcMoveId){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,from=ARC_MOVES[id].from,h=from==='lip'?1.1:from==='face'?.6:.2,v=from==='lip'?11:10;
+  Object.assign(m,{u:from==='lip'?.228:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+  const why=arcMoveRefusal(m,id,surfStartTime+m.age,rideWaveSettings());if(why)return why;devFaceTrick=id;return true;},
+ /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
+ clip(name?:string,time=0){return surferLab.inspectClip(name,time);},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
  setStance(next:'natural'|'goofy'){stance=next;stanceOverride=true;syncStanceControl();updateSurfer();return surferFacing(stance,handedness);},
  reo(push=0,triangle=false){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2-.2,v=Math.max(13,m.speed);
@@ -2100,7 +2115,8 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let devFaceTrick:FaceTrickId|null=null;
+let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
@@ -2273,7 +2289,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // power carve, and cutting its power near the lip stood the rider up then
   // flicked him back into the carve.
   const lipTrickChord=padSteering&&padInput.aerial&&m.aerial.phase==='grounded'&&!!padInput.trick?.id&&m.u>=LIP_CHORD_U[0]&&m.u<=LIP_CHORD_U[1];
-  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')?1:0;
+  squarePower=flow||secretDemo||hiddenPath.cinematic||superAirDemo||lipTrickChord?0:carvingTest?(demo?.power??0):padSteering?padInput.power:rideKeys.has('KeyQ')&&!(chordTricksEnabled()&&rideKeys.has('KeyT'))?1:0;
   const grab=flow?0:carvingTest||superAirDemo?(demo?.grab??0):padSteering?padInput.grab:rideKeys.has('KeyE')?1:0;
   scriptedCircleHeld=carvingTest&&grab>.35;
   // Backside and covered: the rider drops into a pigdog on the outside (toe)
@@ -2289,11 +2305,21 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // stays free for the air. A Circle press on the face is a cutback, held good a
   // moment so a press just before the face qualifies still counts.
   const scripted=carvingTest||superAirDemo||secretDemo||hiddenPath.cinematic;
+  // A chord held riding: a face trick (○ + △) or, in the tube, a tube trick (○ + △, ✕ + ○) (
+  // surf-face-trick.ts), not the cutback, rail grab or △ moves. Keyboard: E + T, Shift + E, with the arrows.
+  const keyPoseFamily:PoseTrickFamily|null=!padSteering&&chordTricksEnabled()&&m.aerial.phase==='grounded'?rideKeys.has('KeyE')?rideKeys.has('KeyT')?'circle-triangle':m.barrel.inside&&(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'))?'cross-circle':null
+   :rideKeys.has('KeyQ')&&rideKeys.has('KeyT')?'square-triangle':null:null;
+  const keyFaceChord=!!keyPoseFamily;
+  const poseChord=padSteering?padInput.poseChord:keyPoseFamily?{family:keyPoseFamily,x:Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),y:Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp'))}:null;
+  m.faceTrickRequest=devFaceTrick??(scripted||!poseChord?null:selectPoseTrick(m.barrel.inside?'tube':'face',poseChord.family,poseChord.x,poseChord.y));
+  // The Super Stall is the tube stall's, so it opens with it (at WARM on the flow meter; practice rides keep it).
+  if(m.faceTrickRequest==='super-stall'&&!tubePractice&&!flowmeter.tubeStallUnlocked&&!devFaceTrick){m.faceTrickRequest=null;flowHud.locked('SUPER STALL · NEEDS WARM');}
+  if(devFaceTrick&&!FACE_TRICKS[devFaceTrick].hold)devFaceTrick=null;
   // R1 + Circle (G + E) at the lip is the tail flair (surf-tail-flair.ts), not a cutback press; only at the lip
   // (flairChordAt): anywhere else R1 is the hand drag and Circle still the cutback.
   const flairChord=carvingTest||flairChordAt(m,t,s)&&(padSteering?padInput.rightDrag>0:rideKeys.has('KeyG'));
-  const circleNow=!scripted&&!flairChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
-  m.triangle=!scripted&&!popHeld&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
+  const circleNow=!scripted&&!flairChord&&!keyFaceChord&&(devCutback||(padSteering?padInput.grab>.35:rideKeys.has('KeyE')));
+  m.triangle=!scripted&&!popHeld&&!keyFaceChord&&(!!devReo?.triangle||devFloaterHold>0||(padSteering?padInput.triangle>0:rideKeys.has('KeyT')));
   m.floaterSkill=rideFloaterSkill;
   const circlePress=circleNow&&!circleWasHeld;circleSincePress+=dt;
   m.circleDouble=circlePress&&circleSincePress<=CIRCLE_DOUBLE_TAP?MOVE_BUTTON_BUFFER:Math.max(0,(m.circleDouble??0)-dt);if(circlePress)circleSincePress=0;
@@ -2332,12 +2358,12 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    const pumpAcceleration=stepFlowPump(flowPump,{dt,pressure:padSteering?padInput.pump:Number(rideKeys.has('KeyV')),u:m.u,across:m.velocityAcross,speed:m.speed,alignment:Math.cos(m.heading-m.course),bank:m.bank,grounded:m.aerial.phase==='grounded',inside:m.barrel.inside,blocked:stall>.1||popHeld||!!m.reason,distance:m.distance,ceiling:s.secret?26:18});
    stepDynamicRide(m,rail,dt,t,s,crouch,padSteering?padInput.weight:rightY*.6,0,0,0,
     {carryAssist:!!ladderAssists?.carry,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,held:!m.takeoff?.blockAir&&popHeld,tilt:surferLab.aerialLaunchTilt,spin:padSteering?padInput.airSpin:(Number(rideKeys.has('KeyG'))-Number(rideKeys.has('KeyF')))*.65,
-     trick:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),rightX,rightY)},
+     trick:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),rightX,rightY)},
     {stall,drive:barrelDrive,armDrag:0},false,undefined,{turn,pumpAcceleration,tuck});
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
@@ -3135,7 +3161,7 @@ if(import.meta.env.DEV){
  superAirControls.append(hornAirInspect);
 }
 const specialGuide=document.createElement('details');specialGuide.id='special-air-controls';
-specialGuide.innerHTML=`<summary>Flip / spin airs and signatures · □ / △ + direction</summary><p>Auto catch is the default. Tap Square + direction for one flip/spin, or Triangle + direction for a signature. Hold Triangle to extend suitable poses; the board catches automatically. Link up to four tricks in a super air; tap a fifth only if you want to risk an unfinished landing. Circle holds grabs. Left stick / D-pad selects tricks; L1/R1 spins, release to align. A successful landing banks the air; a smooth ride-out adds 10%. Pause / Options → Air catch switches to the original Manual challenge for the next air.</p>${(['square','triangle'] as const).map(family=>`<h4>${family==='square'?'□ Flips / spins':'△ Signatures'}</h4><table><tbody>${(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>AIR_TRICKS[id].family===family).map(id=>`<tr><td>${AIR_TRICKS[id].direction} · ${AIR_TRICKS[id].name}</td><td>tap ${AIR_TRICKS[id].key}</td></tr>`).join('')}</tbody></table>`).join('')}<p>Keyboard: 1–8 for flips/spins, Alt + 1–8 for signatures. 9 / 0 retain Rodeo Clown / 360 shove-it. The meter measures a complete trick cycle; McTwist includes 540° of yaw. Release spin after a half-turn trick to align nose-first before touchdown. Holding spin overrides catch alignment. Keep the board aligned with travel; sideways and uncaught landings still fail.</p><label>Example trick <select id="special-air-selection">${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label><input type="checkbox" id="special-air-grace-preview"> Preview Mermaid’s Grace in the scripted example</label><button id="special-air-demo">Watch selected trick</button><small>Examples use your selected catch mode and the real launch and landing rules. Release-timing and multi-rotation examples apply to Manual catch.</small>`;
+specialGuide.innerHTML=`<summary>Flip / spin airs and signatures · □ / △ + direction</summary><p>Auto catch is the default. Tap Square + direction for one flip/spin, or Triangle + direction for a signature. Hold Triangle to extend suitable poses; the board catches automatically. Link up to four tricks in a super air; tap a fifth only if you want to risk an unfinished landing. Circle holds grabs. Left stick / D-pad selects tricks; L1/R1 spins, release to align. A successful landing banks the air; a smooth ride-out adds 10%. Pause / Options → Air catch switches to the original Manual challenge for the next air.</p>${(['square','triangle',...(chordTricksEnabled()?['circle-triangle','cross-circle','square-triangle'] as const:[])] as const).map(family=>`<h4>${family==='square'?'□ Flips / spins':family==='triangle'?'△ Signatures':family==='circle-triangle'?'○ + △ Flips and airs (keys E + T + arrow)':family==='cross-circle'?'✕ + ○ Grabs and kicks (keys Shift + E + arrow)':'□ + △ Exits: bail into the water on purpose (keys Q + T + arrow)'}</h4><table><tbody>${(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>AIR_TRICKS[id].family===family).map(id=>`<tr><td>${AIR_TRICKS[id].direction} · ${AIR_TRICKS[id].name}</td><td>tap ${AIR_TRICKS[id].key}</td></tr>`).join('')}</tbody></table>`).join('')}${chordTricksEnabled()?([['face','circle-triangle','○ + △ on the face · face tricks (E + T)'],['face','square-triangle','□ + △ on the face · turn moves (Q + T)'],['tube','circle-triangle','○ + △ in the tube (E + T)'],['tube','cross-circle','✕ + ○ in the tube (Shift + E)'],['tube','square-triangle','□ + △ in the tube (Q + T)']] as const).map(([where,family,title])=>`<h4>${title}</h4><table><tbody>${(Object.keys(FACE_TRICKS) as FaceTrickId[]).filter(id=>FACE_TRICKS[id].where===where&&FACE_TRICKS[id].family===family).map(id=>`<tr><td>${FACE_TRICKS[id].direction==='*'?'any':FACE_TRICKS[id].direction} · ${FACE_TRICKS[id].name}</td><td>${FACE_TRICKS[id].hold?'hold':'press'}</td></tr>`).join('')}</tbody></table>`).join(''):''}<p>Keyboard: 1–8 for flips/spins, Alt + 1–8 for signatures. 9 / 0 retain Rodeo Clown / 360 shove-it. The meter measures a complete trick cycle; McTwist includes 540° of yaw. Release spin after a half-turn trick to align nose-first before touchdown. Holding spin overrides catch alignment. Keep the board aligned with travel; sideways and uncaught landings still fail.</p><label>Example trick <select id="special-air-selection">${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label><input type="checkbox" id="special-air-grace-preview"> Preview Mermaid’s Grace in the scripted example</label><button id="special-air-demo">Watch selected trick</button><small>Examples use your selected catch mode and the real launch and landing rules. Release-timing and multi-rotation examples apply to Manual catch.</small>`;
 superAirControls.after(specialGuide);
 specialGuide.querySelector('#special-air-demo')!.insertAdjacentHTML('beforebegin','<p>Manual catch only: release in amber for SLOPPY, green for CLEAN, or red for PERFECT. Auto catch completes one move per tap; it does not use this timing meter.</p><label>Example release timing <select id="special-air-timing"><option value="clean">Clean</option><option value="sloppy-early">Sloppy · early buffer</option><option value="perfect">Perfect · red centre</option><option value="sloppy-late">Sloppy · late buffer</option></select></label>');
 specialGuide.querySelector('#special-air-demo')!.insertAdjacentHTML('beforebegin',`<label>Rotations <select id="special-air-rotations"><option value="1">Single</option><option value="2">Double · 2 cycles</option><option value="3">Triple · 3 cycles</option></select></label><label>After the catch <select id="special-air-follow"><option value="none">Land this trick</option><option value="indy">+ Indy grab</option>${(Object.keys(AIR_TRICKS) as AirTrickId[]).map(id=>`<option value="${id}">+ ${AIR_TRICKS[id].name}</option>`).join('')}</select></label><label>Approach speed <select id="special-air-speed"><option value="12">Standard · 12 m/s setup</option><option value="24">Fast · 24 m/s setup</option></select></label><small>Qualified super airs now provide room to link four tricks. The fifth risks an uncaught landing. These are approach speeds, not guaranteed launch results. All examples obey gravity and real catch/landing checks.</small>`);
@@ -4144,7 +4170,7 @@ function frame(now:number){
 
  // Project the rendered rider after the camera update; HUD timing stays in real time.
  camera.updateMatrixWorld(true);
- const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode); // a blast has no balance game
+ const balanceVisible=!!surfMotion&&isDynamic(surfMotion)&&tailFlairActive(surfMotion.tailFlair)&&!isLipBlast(surfMotion.tailFlair.mode)&&surfMotion.tailFlair.mode!=='face'; // a blast has no balance game
  arcHudProjection.copy(surferLab.position);arcHudProjection.x*=handedness;if(!balanceVisible)arcHudProjection.y+=.55;
  arcHudProjection.project(camera);
  const arcViewport=renderer.domElement.getBoundingClientRect();

@@ -24,7 +24,9 @@ test('Plan A is the default; only an explicit Plan B preference enables it',()=>
  assert.equal(readControlPlan(new URLSearchParams(),{getItem:()=>{throw Error();}}),'classic');
 });
 test('Plan B separates triggers, air, stall, grab selection, intensity and bumpers',()=>{
- const p=pad(),r=createSurfGamepad();p.axes=[-.8,.7,.4,-.8];p.buttons[7].value=.63;p.buttons[6].value=.29;p.buttons[0].pressed=true;
+ // (Chords off: this presses ✕ and then ○ within a millisecond, which the two-button chords read as ✕ + ○; in play ✕
+ // is held from the launch long before the grab.)
+ const p=pad(),r=createSurfGamepad({chords:false});p.axes=[-.8,.7,.4,-.8];p.buttons[7].value=.63;p.buttons[6].value=.29;p.buttons[0].pressed=true;
  const a=r.read([p],true,false,'flow');assert.equal(a.pump,.63);assert.equal(a.crouch,.29);assert.equal(a.aerial,true);assert.equal(a.power,0);assert.ok(a.stall>0&&a.stall<1,'stick Down feathers the tail stall');assert.ok(a.rail>0&&a.turnIntensity>.5&&a.weight<0);
  p.buttons[2].pressed=true;assert.equal(r.read([p],true,false,'flow').stall,1);
  p.buttons[1].pressed=true;p.axes=[-1,1,0,-1];p.buttons[4].pressed=true;

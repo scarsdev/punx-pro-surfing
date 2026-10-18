@@ -1,4 +1,6 @@
 import {faceContact,FACE_MAX} from './surf-contact';
+import {stepFaceTrick,type FaceTrickId} from './surf-face-trick';
+import {stepArcMove,type ArcMoveId} from './surf-arc-moves';
 import {sampleTravellingWave,type WaveSettings} from './wave';
 import {BOARD} from './surf-board';
 import {resetLipCarve} from './surf-lip-carve';
@@ -33,7 +35,12 @@ export interface TailFlairState {
   * the arc round to pointing back at the curl, slide the drive back toward it.
   * 'floater': up onto a section's roof, along it, down with its lip (surf-floater.ts): pivot is the climb on,
   * slide the ride along the roof, reentry the way down with the lip and the absorb. */
- mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater';yawDir?:number;heading?:number;travel?:number;
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater'|'face'|'arc';
+ /** 'arc': a □ + △ turn move (surf-arc-moves.ts): which one, the leg under way, when it began (s into the move), and
+  * the heading, speed and bank it began from. */
+ arcMove?:ArcMoveId;arcLeg?:number;arcLegAt?:number;arcFrom?:number;arcFromSpeed?:number;arcFromBank?:number;
+ /** 'face': a face trick held while trimming (surf-face-trick.ts): which one. */
+ faceTrick?:FaceTrickId;yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
  extra?:number;quality?:number;sweep?:number;
@@ -81,7 +88,9 @@ export interface TailFlairState {
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
  * the snap, the carving 360, the backside reo and the frontside snap to tail release. */
-export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater';
+/** A face trick (surf-face-trick.ts): an active move with no balance game, no fins-out board frame and no lip spray. */
+export const isFaceTrickMove=(mode:TailFlairState['mode'])=>mode==='face';
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater'||mode==='arc';
 /** The moves with their own board frame, key-pose clip and spray (the reo,
  * the frontside snap to tail release and the cutbacks). */
 export const isShapedLipMove=(mode:TailFlairState['mode'])=>mode==='reo'||mode==='release'||mode==='cutback';
@@ -118,6 +127,8 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(f.mode==='release')return stepSnapRelease(m,f,rail,dt,time,s);
  if(f.mode==='cutback')return stepCutback(m,f,rail,dt,time,s);
  if(f.mode==='floater')return stepFloater(m,f,rail,dt,time,s);
+ if(f.mode==='face')return stepFaceTrick(m,f,m.faceTrickRequest??null);
+ if(f.mode==='arc')return stepArcMove(m,f,rail,dt,time,s);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};

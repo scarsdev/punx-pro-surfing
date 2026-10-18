@@ -96,7 +96,7 @@ export function createFlowmeter(difficulty:FlowDifficulty='easy'){
  let heat=0,revision=0,superAirsUsed=0;
  let change:'reset'|'practice'|'spent'='reset';
  // This wave: the moves already counted, the kinds done, the last kind (for back to back), and the section ridden.
- let seen=new Set<number>(),kinds=new Set<ManeuverClass>(),lastKind:ManeuverClass|undefined;
+ let seen=new Set<number>(),kinds=new Set<ManeuverClass>(),lastKind:string|undefined;
  let section:{label:string;moves:number;clean:boolean}|undefined,sectionsSeen=new Set<string>(),startX=NaN;
  let ridingTime=0,slowTime=0,stalled=false,closeoutTime=0,closeoutPaid=0,wiped=false,tookOff=false;
  let stroke:{load:number;work:number}|undefined,wasReleasing=false,lastCharge=0;
@@ -135,9 +135,11 @@ export function createFlowmeter(difficulty:FlowDifficulty='easy'){
    if(card.status==='bailed'){if(!card.lame)return NONE;spoil();lastKind=undefined;return out(apply('lame',-FLOW.sloppy,'LAME',card.id));}
    const kind=maneuverClass(card),graded=gradeManeuver(card),join=kind==='bottom-turn';
    if(section)section.moves++;
-   // The same kind straight after itself (a bottom turn between doesn't break it): no heat, a small demerit.
-   if(!join&&kind===lastKind)return out(apply('repeat',-FLOW.repeat,'REPEAT',card.id));
-   if(!join)lastKind=kind;
+   // The same kind straight after itself (a bottom turn between doesn't break it): no heat, a small demerit. (Face and
+   // tube tricks are told apart by name: a head stand then a dark slide is no repeat.)
+   const repeatKey=kind==='face-trick'||kind==='tube-trick'?`${kind}:${card.name}`:kind;
+   if(!join&&repeatKey===lastKind)return out(apply('repeat',-FLOW.repeat,'REPEAT',card.id));
+   if(!join)lastKind=repeatKey;
    const events:(FlowEvent|undefined)[]=[];
    if(graded.execution==='perfect')events.push(apply('perfect',FLOW.perfectPerGrade*graded.grade,'PERFECT',card.id));
    else if(graded.execution==='clean')events.push(apply('clean',FLOW.cleanPerGrade*graded.grade,'CLEAN',card.id));

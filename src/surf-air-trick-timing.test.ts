@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AIR_TRICKS,isExtensionAir,AIR_TRICK_CATCH_TIME,airTrickTimingGrade,airTrickTimingWindow,createAirTrick,stepAirTrick,airTrickDemoInput,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
+import {isExitAir,AIR_TRICKS,isExtensionAir,AIR_TRICK_CATCH_TIME,airTrickTimingGrade,airTrickTimingWindow,createAirTrick,stepAirTrick,airTrickDemoInput,type AirTrickId,type AirTrickDemoTiming} from './surf-air-tricks';
 import {airTrickCue,paintAirTrickMeter} from './surf-air-trick-cue';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile} from './break-profile';
@@ -9,7 +9,8 @@ import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice'
 import {createSurfScoring,type TrickScore} from './surf-scoring';
 import {aerialSoundSnapshot,aerialSoundEvents} from './surf-action-audio';
 
-const ids=Object.keys(AIR_TRICKS) as AirTrickId[];
+// (Exits, have no catch to time: they end the ride on purpose.)
+const ids=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>!isExitAir(id));
 test('clean band stays 335–385, 15 degree buffers make, only the narrow centre is perfect',()=>{
  for(const id of ids.filter(id=>!isExtensionAir(id))){
   const t=createAirTrick(false,'manual');t.id=id;t.phase='executing';

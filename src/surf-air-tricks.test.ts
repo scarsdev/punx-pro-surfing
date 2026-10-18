@@ -1,4 +1,4 @@
-import {airTrickBinding,airTrickKeyboardKeys,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
+import {airTrickBinding,airTrickChordFamily,chordTricksEnabled,airTrickKeyboardKeys,createAirChordGate,isExitAir,isChordAirTrick,keyboardAirChord,keyboardAirTrick as mappedKeyboard} from './surf-air-tricks';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {AIR_TRICKS,createAirTrick,stepAirTrick,airTrickReady,airTrickDemoInput,selectAirTrick,keyboardAirTrick,type AirTrickId} from './surf-air-tricks';
@@ -9,7 +9,8 @@ import {createBreakProfile} from './break-profile';
 import {superAirPracticeSetup,superAirDemoHeld} from './surf-super-air-practice';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createSurfScoring,type TrickScore} from './surf-scoring';
-const ids=Object.keys(AIR_TRICKS) as AirTrickId[],DT=1/120;
+// (The chord-entered airs have their own tests below.)
+const ids=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>!isChordAirTrick(id)),DT=1/120;
 test('DualSense Square/left stick selects physical directions in air without adding yaw',()=>{
  for(const [x,y,id] of [[0,-1,'mctwist'],[0,1,'backflip'],[-1,0,'madonna'],[1,-1,'kickflip-indy'],[1,0,'varial']] as const){
   assert.equal(selectAirTrick(true,x,y).id,id);
@@ -121,4 +122,52 @@ test('D-pad up-right selects Kickflip Indy while left selects Madonna, with stic
  pad.buttons[12].pressed=pad.buttons[15].pressed=false;pad.buttons[14].pressed=true;
  assert.equal(reader.read([pad],true,true).trick.id,'madonna');
  for(const [x,y,id] of [[1,-.1,'varial'],[.1,-1,'mctwist'],[.7,-.7,'kickflip-indy']] as const)assert.equal(selectAirTrick(true,x,y).id,id);
+});
+test('chord airs are two-button chords + direction, ○ + △ first, then ✕ + ○, unless ?chords=off',()=>{
+ // (The user, 12 Oct 2026: every button + direction was taken; "use circle and triangle first", "x+circle is the next easiest".)
+ const ids=(family:string)=>(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>AIR_TRICKS[id].family===family);
+ for(const family of ['circle-triangle','cross-circle']){
+  const dirs=ids(family).map(id=>AIR_TRICKS[id].direction);
+  assert.equal(dirs.length,8,family);assert.equal(new Set(dirs).size,8,`${family}: one trick per direction`);
+ }
+ assert.ok(ids('circle-triangle').includes('front-flip')&&ids('circle-triangle').includes('right-flip')&&ids('circle-triangle').includes('left-flip'),'the flips sit on the easy chord');
+ assert.equal(chordTricksEnabled(''),true,'the chords are on in the game');assert.equal(chordTricksEnabled('?chords=off'),false);
+ assert.equal(airTrickChordFamily(false,true,true,false,false),'triangle','with the chords off the chord is plain △');
+ assert.equal(airTrickChordFamily(false,true,true,false,true),'circle-triangle');
+ assert.equal(airTrickChordFamily(false,true,false,true,true),'cross-circle');
+ assert.equal(selectAirTrick(true,0,-1,'circle-triangle').id,'front-flip');
+ assert.equal(selectAirTrick(true,1,1,'cross-circle').id,'heelflip');
+});
+test('a chord needs both buttons down together; a △ a moment early gives way to the chord, with no button delayed',()=>{
+ const gate=createAirChordGate();
+ assert.equal(gate(false,false,true,0,true),'triangle','△ counts at once (no input lag)');
+ assert.equal(gate(false,true,true,.04,true),'circle-triangle','○ joins within the window');
+ assert.equal(gate(false,true,true,.5,true),'circle-triangle','held, the chord stays made');
+ const late=createAirChordGate();
+ assert.equal(late(false,false,false,0,true,true),null,'✕ held from the launch');
+ assert.equal(late(false,true,false,.6,true,true),null,'○ much later is a grab, not a ✕ + ○ chord');
+ const t=createAirTrick(false,'auto');
+ stepAirTrick(t,{held:true,id:'christ',strength:1},DT,.5,3,false,3);stepAirTrick(t,{held:true,id:'christ',strength:1},DT,.5,3,false,3);
+ assert.equal(t.id,'christ');stepAirTrick(t,{held:true,id:'front-flip',strength:1},DT,.5,3,false,3);
+ assert.equal(t.id,'front-flip','the just-started signature gives way to the chord');
+ const busy=createAirTrick(false,'auto');for(let i=0;i<40;i++)stepAirTrick(busy,{held:true,id:'christ',strength:1},DT,.5,3,false,3);
+ stepAirTrick(busy,{held:true,id:'front-flip',strength:1},DT,.5,3,false,3);assert.equal(busy.id,'christ','but not once it is well under way');
+ assert.equal(keyboardAirChord(new Set(['KeyE','KeyT','ArrowUp']),true,0)?.id,'front-flip');
+ assert.equal(keyboardAirChord(new Set(['KeyE','KeyT','ArrowUp']),false,0),null,'keyboard chords go off with them');
+});
+test('every chord air completes one cycle and is caught in auto catch, the flips through a full turn',()=>{
+ for(const id of (Object.keys(AIR_TRICKS) as AirTrickId[]).filter(id=>isChordAirTrick(id)&&!isExitAir(id))){
+  const t=createAirTrick(false,'auto');let caught=false;
+  for(let i=0;i<Math.ceil(2.5/DT)&&!caught;i++){stepAirTrick(t,{held:i<4,id,strength:1},DT,i*DT,3,false,10);caught=t.phase==='caught';}
+  assert.ok(caught,`${id} is caught`);assert.ok(airTrickReady(t),`${id} leaves the rider ready to land`);
+ }
+});
+test('exits (□ + △) play through with no catch and hold their last pose for the water',()=>{
+ assert.equal(airTrickChordFamily(true,false,true,false,true),'square-triangle');
+ assert.equal(selectAirTrick(true,1,0,'square-triangle').id,'pressure-drop');
+ const exits=(Object.keys(AIR_TRICKS) as AirTrickId[]).filter(isExitAir);assert.equal(exits.length,8);
+ const t=createAirTrick(false,'auto');
+ for(let i=0;i<Math.ceil(2.5/DT);i++)stepAirTrick(t,{held:i<4,id:'back-flop',strength:1},DT,i*DT,3,false,10);
+ assert.equal(t.phase,'executing','never caught');assert.equal(airTrickReady(t),false);
+ assert.ok(t.rotation<Math.PI*2&&t.rotation>Math.PI*2*.99,'held at the end of its animation');
 });
