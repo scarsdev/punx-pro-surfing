@@ -37,6 +37,17 @@ export const MANEUVER_BANDS={
  'power-carve':{family:'rail',floor:.9,ceiling:2.8,label:'Power carve'},
  cutback:{family:'rail',floor:1.5,ceiling:4.2,label:'Cutback'},
  roundhouse:{family:'rail',floor:1.8,ceiling:4.6,label:'Roundhouse'},
+ // The chord's face and tube tricks (surf-face-trick.ts): style flourishes the judges count as support only, never a
+ // major (graded on the rail family so a tube trick never reads as a barrel of its own).
+ 'face-trick':{family:'rail',floor:.3,ceiling:1.8,label:'Face trick'},
+ 'tube-trick':{family:'rail',floor:.4,ceiling:2,label:'Tube trick'},
+ // The □ + △ turn moves (surf-arc-moves.ts) and the Chop Hop.
+ gouge:{family:'rail',floor:1.2,ceiling:3.6,label:'Gouge'},
+ 'revert-cutback':{family:'rail',floor:2,ceiling:5,label:'Revert cutback'},
+ rebound:{family:'lip',floor:1.9,ceiling:4.8,label:'Rebound'},
+ 'tail-chuck':{family:'lip',floor:2,ceiling:4.9,label:'Tail chuck'},
+ 'layback-slide':{family:'lip',floor:2.6,ceiling:5.6,label:'Layback slide'},
+ 'chop-hop':{family:'air',floor:.5,ceiling:2,label:'Chop hop'},
  floater:{family:'lip',floor:.8,ceiling:3,label:'Floater'},
  snap:{family:'lip',floor:1.8,ceiling:4.7,label:'Snap'},
  're-entry':{family:'lip',floor:2.1,ceiling:5.1,label:'Re-entry'},

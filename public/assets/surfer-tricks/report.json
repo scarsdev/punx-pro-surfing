@@ -1,0 +1,522 @@
+[
+  {
+    "name": "AirTrick_air-walk",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 34.9,
+    "worstStep": "foot_r @12"
+  },
+  {
+    "name": "AirTrick_back-flop",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 7,
+    "worstStep": "foot_l @16"
+  },
+  {
+    "name": "AirTrick_cannonball-exit",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 22.3,
+    "worstStep": "foot_r @13"
+  },
+  {
+    "name": "AirTrick_cross-air",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 39.5,
+    "worstStep": "foot_r @45"
+  },
+  {
+    "name": "AirTrick_fist-pump",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 15.3,
+    "worstStep": "upperarm_l @22"
+  },
+  {
+    "name": "AirTrick_flapper",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 17.8,
+    "worstStep": "foot_r @4"
+  },
+  {
+    "name": "AirTrick_front-flip",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 33.6,
+    "worstStep": "upperarm_r @6"
+  },
+  {
+    "name": "AirTrick_heelflip",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 15.8,
+    "worstStep": "foot_l @12"
+  },
+  {
+    "name": "AirTrick_helicopter",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 39.5,
+    "worstStep": "upperarm_r @16"
+  },
+  {
+    "name": "AirTrick_indian",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 15.9,
+    "worstStep": "foot_r @6"
+  },
+  {
+    "name": "AirTrick_indy-bail",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 27.5,
+    "worstStep": "foot_r @26"
+  },
+  {
+    "name": "AirTrick_jc-air",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 28.3,
+    "worstStep": "foot_r @51"
+  },
+  {
+    "name": "AirTrick_left-flip",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 17.4,
+    "worstStep": "upperarm_l @6"
+  },
+  {
+    "name": "AirTrick_lien",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 15.9,
+    "worstStep": "upperarm_r @6"
+  },
+  {
+    "name": "AirTrick_monkeyman",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 28.9,
+    "worstStep": "foot_r @57"
+  },
+  {
+    "name": "AirTrick_nacnac",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 27.3,
+    "worstStep": "foot_r @56"
+  },
+  {
+    "name": "AirTrick_nose-dive",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 33.8,
+    "worstStep": "foot_l @20"
+  },
+  {
+    "name": "AirTrick_nuclear",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 23.9,
+    "worstStep": "upperarm_l @6"
+  },
+  {
+    "name": "AirTrick_pressure-drop",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 19.4,
+    "worstStep": "foot_l @12"
+  },
+  {
+    "name": "AirTrick_right-flip",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 14.3,
+    "worstStep": "upperarm_l @5"
+  },
+  {
+    "name": "AirTrick_roastbeef",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 17.5,
+    "worstStep": "thigh_r @8"
+  },
+  {
+    "name": "AirTrick_sun-child",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 41.6,
+    "worstStep": "foot_r @11"
+  },
+  {
+    "name": "AirTrick_tuck-and-roll",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 27.3,
+    "worstStep": "foot_r @33"
+  },
+  {
+    "name": "AirTrick_tweaker",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 15,
+    "worstStep": "upperarm_r @5"
+  },
+  {
+    "name": "FaceTrick_caveman",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 12.9,
+    "worstStep": "upperarm_l @86"
+  },
+  {
+    "name": "FaceTrick_cheaters-five",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 7.9,
+    "worstStep": "foot_l @11"
+  },
+  {
+    "name": "FaceTrick_chop-hop",
+    "frames": 55,
+    "duration": 0.9,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 5,
+    "worstStep": "lowerarm_r @12"
+  },
+  {
+    "name": "FaceTrick_christ-tube",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @16"
+  },
+  {
+    "name": "FaceTrick_coffin",
+    "frames": 191,
+    "duration": 3.167,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 17.5,
+    "worstStep": "foot_r @172"
+  },
+  {
+    "name": "FaceTrick_cruzer",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 16.1,
+    "worstStep": "upperarm_r @146"
+  },
+  {
+    "name": "FaceTrick_dark-slide",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 26.7,
+    "worstStep": "foot_l @22"
+  },
+  {
+    "name": "FaceTrick_foot-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 0.4,
+    "worstStep": "upperarm_r @46"
+  },
+  {
+    "name": "FaceTrick_gouge",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 12.8,
+    "worstStep": "upperarm_l @52"
+  },
+  {
+    "name": "FaceTrick_gouge_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 7.5,
+    "worstStep": "upperarm_r @54"
+  },
+  {
+    "name": "FaceTrick_grab-n-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.3,
+    "worstStep": "upperarm_r @17"
+  },
+  {
+    "name": "FaceTrick_grab-n-drag_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "neck_01 @12"
+  },
+  {
+    "name": "FaceTrick_hang-ten",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 25.2,
+    "worstStep": "foot_l @38"
+  },
+  {
+    "name": "FaceTrick_head-stand",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 40.2,
+    "worstStep": "foot_l @140"
+  },
+  {
+    "name": "FaceTrick_lawndart",
+    "frames": 131,
+    "duration": 2.167,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 21.1,
+    "worstStep": "foot_l @106"
+  },
+  {
+    "name": "FaceTrick_layback-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.3,
+    "worstStep": "upperarm_r @46"
+  },
+  {
+    "name": "FaceTrick_layback-slide",
+    "frames": 67,
+    "duration": 1.1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 11.5,
+    "worstStep": "upperarm_r @53"
+  },
+  {
+    "name": "FaceTrick_layback-slide_bs",
+    "frames": 67,
+    "duration": 1.1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 34.4,
+    "worstStep": "clavicle_r @46"
+  },
+  {
+    "name": "FaceTrick_manual",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 10.1,
+    "worstStep": "foot_r @140"
+  },
+  {
+    "name": "FaceTrick_one-hand-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @14"
+  },
+  {
+    "name": "FaceTrick_one-hand-drag_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @46"
+  },
+  {
+    "name": "FaceTrick_one-hand-roof-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_l @15"
+  },
+  {
+    "name": "FaceTrick_one-hand-roof-drag_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_l @15"
+  },
+  {
+    "name": "FaceTrick_quick-cut-left",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 7.3,
+    "worstStep": "lowerarm_r @10"
+  },
+  {
+    "name": "FaceTrick_quick-cut-right",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 8.8,
+    "worstStep": "lowerarm_l @11"
+  },
+  {
+    "name": "FaceTrick_rebound",
+    "frames": 97,
+    "duration": 1.6,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 14.6,
+    "worstStep": "upperarm_r @54"
+  },
+  {
+    "name": "FaceTrick_rebound_bs",
+    "frames": 97,
+    "duration": 1.6,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 14.7,
+    "worstStep": "upperarm_r @53"
+  },
+  {
+    "name": "FaceTrick_revert-cutback",
+    "frames": 99,
+    "duration": 1.633,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 11.8,
+    "worstStep": "lowerarm_l @50"
+  },
+  {
+    "name": "FaceTrick_revert-cutback_bs",
+    "frames": 99,
+    "duration": 1.633,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 11.4,
+    "worstStep": "lowerarm_l @50"
+  },
+  {
+    "name": "FaceTrick_shove-it-ollie",
+    "frames": 151,
+    "duration": 2.5,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 26.3,
+    "worstStep": "foot_r @22"
+  },
+  {
+    "name": "FaceTrick_sitter",
+    "frames": 161,
+    "duration": 2.667,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 34.2,
+    "worstStep": "foot_r @38"
+  },
+  {
+    "name": "FaceTrick_super-stall",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.1,
+    "worstStep": "calf_r @16"
+  },
+  {
+    "name": "FaceTrick_super-stall_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.1,
+    "worstStep": "calf_r @45"
+  },
+  {
+    "name": "FaceTrick_tail-chuck",
+    "frames": 39,
+    "duration": 0.633,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 32.1,
+    "worstStep": "upperarm_r @22"
+  },
+  {
+    "name": "FaceTrick_tail-chuck_bs",
+    "frames": 39,
+    "duration": 0.633,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 30.3,
+    "worstStep": "upperarm_r @23"
+  },
+  {
+    "name": "FaceTrick_tube-spit",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 29.2,
+    "worstStep": "upperarm_l @9"
+  },
+  {
+    "name": "FaceTrick_tube-tailslide",
+    "frames": 37,
+    "duration": 0.6,
+    "boardTrack": true,
+    "maxPerFrameRotationDeg": 9.2,
+    "worstStep": "thigh_r @11"
+  },
+  {
+    "name": "FaceTrick_two-hand-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @19"
+  },
+  {
+    "name": "FaceTrick_two-hand-drag_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_l @17"
+  },
+  {
+    "name": "FaceTrick_two-hand-roof-drag",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @14"
+  },
+  {
+    "name": "FaceTrick_two-hand-roof-drag_bs",
+    "frames": 61,
+    "duration": 1,
+    "boardTrack": false,
+    "maxPerFrameRotationDeg": 0.2,
+    "worstStep": "upperarm_r @47"
+  }
+]

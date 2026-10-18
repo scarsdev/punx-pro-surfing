@@ -1,4 +1,6 @@
 import {createFlowWindow,stepFlowWindow,flowSection} from './surf-flow';
+import {FACE_TRICKS} from './surf-face-trick';
+import type {ArcMoveId} from './surf-arc-moves';
 import {SCORE_DIFFICULTY as D,createScoreDiscipline,createRideScoreTelemetry,formulaPoints,type ScoreBasis,type ScoreFactors} from './surf-score-formula';
 import {scoreForPlaystyle,type SurfPlaystyle} from './surf-playstyle';
 import {barrelDisciplinePoints} from './surf-barrel';
@@ -68,15 +70,26 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 }
 
 
+/** How far round each □ + △ turn move carries the board (deg), for its card. */
+const ARC_ROTATION:Record<ArcMoveId,number>={gouge:125,'revert-cutback':360,rebound:360,'tail-chuck':160,'layback-slide':210};
 /** The kind of lip move a tail flair is, for the judges (surf-wave-judging.ts). */
 function flairManeuver(f:TailFlairState,name:string):ManeuverClass{
  // A snap the game calls a tail release (every frontside snap since its own hold gauge) is judged as one.
  if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':/tail release/i.test(name)?'tail-release':'snap';
  const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',snap:'snap',blast:'tail-blast'};
+ if(f.mode==='arc'&&f.arcMove)return f.arcMove;
+ if(f.mode==='face'&&f.faceTrick)return f.faceTrick==='chop-hop'?'chop-hop':FACE_TRICKS[f.faceTrick].where==='tube'?'tube-trick':'face-trick';
  return (f.mode&&kinds[f.mode])||'tail-flair';
 }
 export function scoreTailFlair(f:TailFlairState):TrickScore{const card=tailFlairCard(f);return {...card,maneuver:flairManeuver(f,card.name)};}
 function tailFlairCard(f:TailFlairState):TrickScore{
+ // A □ + △ turn move (surf-arc-moves.ts): graded by the speed he brought into it.
+ if(f.mode==='arc'&&f.arcMove){const t=FACE_TRICKS[f.arcMove],entry=f.startSpeed??f.entrySpeed,execution=entry>=10?'perfect':entry>=7.5?'clean':'sloppy';
+  return card({basis:{difficulty:D.tailFlair+t.difficulty,input:1,risk:.35,fullness:1,section:'wall'},kind:'turn',name:t.name,quality:execution==='perfect'?.95:execution==='clean'?.85:.6,execution,status:'building',duration:f.slideTime,held:f.slideTime,rotation:ARC_ROTATION[f.arcMove],landingAngle:null,
+   detail:`${Math.round(entry*3.6)} km/h in · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});}
+ if(f.mode==='face'&&f.faceTrick){const t=FACE_TRICKS[f.faceTrick];
+  return card({basis:{difficulty:D.tailFlair+t.difficulty,input:1,risk:.2,fullness:1,section:'wall'},kind:'turn',name:t.name,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
+   detail:`Held on the face · ${f.phase==='landed'?'Rode it out':'Hold it to bank'}`});}
  if(f.mode==='carve360')return card({basis:{difficulty:D.tailFlair+520,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:'Carving 360',quality:.9,status:'building',duration:f.slideTime,held:f.slideTime,rotation:360,landingAngle:null,
    detail:`Carried round by the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  // Named for the trick feed; values reuse the snap's until scoring is redesigned.
@@ -375,7 +388,7 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
      flairPending=false;return updateCombo(events,elapsed);
     }
     if(tailFlairActive(flair)){
-     balanceMeter=isLipBlast(flair.mode)?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
+     balanceMeter=isLipBlast(flair.mode)||flair.mode==='face'?null:flair;active=hiddenPathScore(scoreTailFlair(flair),bonus); // a blast has no balance game
      // Their hold gauges (surf-hold-gauge.ts) on the HUD.
      if(flair.mode==='cutback')arcMeter=cutbackHoldMeter(flair);
      else if(flair.mode==='release'&&isFrontsideReentry(flair))arcMeter=reentryHoldMeter(flair);
@@ -385,11 +398,13 @@ export function createSurfScoring(style:()=>SurfPlaystyle|undefined=()=>undefine
    }
 
    if(m.reason||a?.phase==='wipeout'){
-    add(finishTurn(true));
-    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),true,'Missed landing · air not banked'));air=undefined;}
+    // An exit ends the ride on purpose: the air banks, the combo is kept.
+    const exit=!!a?.exitMove;
+    add(finishTurn(!exit));
+    if(air){add(settle(hiddenPathScore(scoreAir(air),air.bonus),!exit,exit?`${a!.failure} · into the water on purpose`:'Missed landing · air not banked'));air=undefined;}
     if(tube){add(settle(scoreTube(tube),true,'Wipeout · barrel not banked'));tube=undefined;}
-    wipeout(events,m.reason);
-    return updateCombo(events,elapsed,true);
+    if(!exit)wipeout(events,m.reason);
+    return updateCombo(events,elapsed,!exit);
    }
    const flying=a?.phase==='launch'||a?.phase==='flight';
    if(flying&&a){
