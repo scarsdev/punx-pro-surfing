@@ -106,7 +106,7 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:cheat',name:'Cheat code entered',category:'Menus & buttons',note:'A cheat code keyed in on the pause menu (d-pad and L1/R1; keyboard arrows, L, R), e.g. the secret surfer\'s unlock. Silent until you assign an SFX.'},
  {id:'sfx:stat-point',name:'Stat point found',category:'Ride & effects',note:'A hidden stat-point pickup taken on the wave (two at every break, for each surfer); spend them in the pause menu\'s STATS. Silent until you assign an SFX.'},
  {id:'sfx:flow-demerit',name:'Flow demerit',category:'Ride & effects',note:'When the flow meter takes a demerit (a speed stall, a wasted pump, the same move back to back, a sloppy landing, a Lame, a wipeout): its name drops off the gauge in red. Silent until you assign an SFX.'},
- {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',note:'When a fill reaches the flow meter: a perfect or clean move, a new kind of move, linked sections, a late drop, a clean tube exit. Plays once per fill; later ride-out bonuses do not trigger it. Silent until you assign an SFX.'},
+ {id:'sfx:orb-filling',name:'Orb filling',category:'Ride & effects',variations:6,note:'When a fill reaches the flow meter: a perfect or clean move, a new kind of move, linked sections, a late drop, a clean tube exit. Plays once per fill; later ride-out bonuses do not trigger it. Big fills play louder and a little deeper, small ones quieter and brighter. Up to 6 variations: one plays each time, shuffled, never the same twice running. Silent until you assign an SFX.'},
  {id:'career:goal-complete',name:'World Tour career · goal complete',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays as GOAL COMPLETE comes up after a wave that made a goal on the venue\'s Goal Tape (the World Tour career, career-ladder.ts). Silent until assigned.'},
  {id:'career:tier-won',name:'World Tour career · tier won',category:'Menus & buttons',note:'Plays on the WORLD TOUR ladder when a tier\'s gate is won (the GROM COMP) and its board is unlocked. Silent until assigned.'},
  {id:HOLD_BULLSEYE_EVENT,name:'Hold gauge · dead-centre perfect',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment you let go of a held move\'s button (the frontside re-entry\'s Square, the cutback\'s Circle, the power carve\'s Square) right on the centre bar of the gauge\'s PERFECT zone, as the gauge celebrates. Silent until assigned.'+VARIED},
@@ -235,15 +235,18 @@ export function nextVariationIndex(id:string,key:string,count:number){
 }
 /** How many recordings an event has assigned (1 for a single clip, 0 for none or silent). */
 export function assignedVariations(id:string){const a=assignmentFor(id);return a?.clips?.length??(a?.clip?1:0);}
-/** Short additional event cues use a single voice and never bypass gameplay mute or pause. */
+/** Short additional event cues use a single voice and never bypass gameplay mute or pause. A play may carry its own
+ * `gain` (0-1, under the event's level) and `rate` (playback speed, pitch with it): the flow meter's hits by size. */
 export function createAssignedCues(){
  let voice:HTMLAudioElement|undefined,muted=false,volume=1,hidden=false,removeLevelListener:(()=>void)|undefined,cancelPlayback:(()=>void)|undefined;
  function stop(){cancelPlayback?.();cancelPlayback=undefined;removeLevelListener?.();removeLevelListener=undefined;voice?.pause();if(typeof document!=='undefined')voice?.remove();voice=undefined;}
- return {play(id:string,fallback?:string,options:{timingHandled?:boolean}={}){
+ return {play(id:string,fallback?:string,options:{timingHandled?:boolean;gain?:number;rate?:number}={}){
   const key=assignmentFor(id)?id:fallback,a=key?assignmentFor(key):undefined;if(!a)return false;
   stop();const clip=a.clip&&a.clips&&a.clips.length>1?nextVariation(key!,a.clips):a.clip;
   if(!clip||muted||hidden||typeof Audio==='undefined')return true;const url=clipUrl(clip);if(!url)return true;
-  const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume;};update();removeLevelListener=onAudioLevelsChanged(update);
+  const gain=Number.isFinite(options.gain)?Math.max(0,Math.min(1,options.gain!)):1;
+  const current=voice=new Audio(url),update=()=>{current.volume=audioEventLevel(key!)*volume*gain;};update();removeLevelListener=onAudioLevelsChanged(update);
+  if(Number.isFinite(options.rate)&&options.rate!==1){current.preservesPitch=false;current.playbackRate=Math.max(.5,Math.min(2,options.rate!));}
   current.onended=()=>{if(voice===current)stop();};
   if(typeof document!=='undefined'){current.hidden=true;current.dataset.audioRole='assigned-event';current.dataset.audioEvent=id;document.body.append(current);}
   cancelPlayback=playTimedMedia(current,audioTiming(options.timingHandled?0:audioEventOffset(key!)),()=>{},()=>{if(voice===current)stop();});return true;

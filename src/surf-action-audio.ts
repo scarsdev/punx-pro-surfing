@@ -5,6 +5,7 @@ import type {TrickScore} from './surf-scoring';
 import {createPraiseShuffle} from './surf-feedback-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
 import {HOLD_BULLSEYE_EVENT} from './surf-hold-gauge';
+import {flowHitSound} from './surf-flowmeter-timing';
 import {sectionCallEvent,type SectionCall,SUPER_WEDGE_CALL,SUPER_WEDGE_LANDED_CALL,WAIMEA_SHOREY_CALL} from './section-call-events';
 
 export const PERFECT_CHEER_URLS=[1,2,3].map(n=>`/audio/actions/perfect-cheer-0${n}.mp3`);
@@ -33,7 +34,7 @@ export type WildlifeSound='sfx:dolphins'|'sfx:turtle'|'sfx:whale'|'sfx:orca'|'sf
 export type SurfActionReplayGroup='assigned'|'score'|'superAirCue'|'superAirSfx'|'orb'|'flowFull'|'flowSpend'|'flowDemerit'|'run'|'wildlife'|'yell'|'rotation'|'section'|'gauge';
 export type SurfActionReplayEvent=
  |{time:number;target:'cue';id:SurfActionSound}
- |{time:number;target:'assigned';group:SurfActionReplayGroup;id:string;fallback?:string;timingHandled?:boolean}
+ |{time:number;target:'assigned';group:SurfActionReplayGroup;id:string;fallback?:string;timingHandled?:boolean;gain?:number;rate?:number}
  |{time:number;target:'fire-stop'}
  |{time:number;target:'rotation-stop'};
 type SurfActionReplayInput=SurfActionReplayEvent extends infer Event?Event extends {time:number}?Omit<Event,'time'>:never:never;
@@ -89,10 +90,10 @@ export function createSurfActionAudio(seed=0xc4ee12){
  const replayEvents:SurfActionReplayEvent[]=[];
  const recordReplayEvent=(event:SurfActionReplayInput)=>{if(replayRecording)replayEvents.push({...event,time:replayClock} as SurfActionReplayEvent);};
  const replayGroups:Record<SurfActionReplayGroup,ReturnType<typeof createAssignedCues>>={assigned,score:scoreReplacement,superAirCue,superAirSfx,orb:orbFilling,flowFull,flowSpend,flowDemerit,run:runCue,wildlife:wildlifeCues,yell:kayakerYells,rotation:rotationCue,section:sectionCalls,gauge:gaugeCue};
- function playAssigned(group:SurfActionReplayGroup,id:string,fallback?:string,timingHandled=false){
+ function playAssigned(group:SurfActionReplayGroup,id:string,fallback?:string,timingHandled=false,expression?:{gain:number;rate:number}){
   if(group==='rotation'&&(disposed||muted||hidden||!volume))return false;
-  const mixer=replayGroups[group],played=mixer.play(id,fallback,timingHandled?{timingHandled:true}:undefined);
-  if(played)recordReplayEvent({target:'assigned',group,id,...(fallback?{fallback}:{}),...(timingHandled?{timingHandled:true}:{})});
+  const mixer=replayGroups[group],played=mixer.play(id,fallback,timingHandled||expression?{...(timingHandled?{timingHandled:true}:{}),...expression}:undefined);
+  if(played)recordReplayEvent({target:'assigned',group,id,...(fallback?{fallback}:{}),...(timingHandled?{timingHandled:true}:{}),...expression});
   return played;
  }
  const kinds=Object.keys(SURF_ACTION_SOUNDS) as SurfActionSound[];
@@ -205,7 +206,7 @@ export function createSurfActionAudio(seed=0xc4ee12){
    if(event.target==='fire-stop'){finishFire();return true;}
    if(event.target==='rotation-stop'){rotationCue.stop();return true;}
    const mixer=replayGroups[event.group];
-   return mixer.play(event.id,event.fallback,event.timingHandled?{timingHandled:true}:undefined);
+   return mixer.play(event.id,event.fallback,{...(event.timingHandled?{timingHandled:true}:{}),...(event.gain!==undefined?{gain:event.gain}:{}),...(event.rate!==undefined?{rate:event.rate}:{})});
   },
   useSuperAir(){if(!disposed)playAssigned('flowSpend','sfx:use-super-air');},
   /** The flow meter took a demerit (surf-flowmeter.ts): a stall, wasted pump, repeat, sloppy landing, Lame or wipeout. */
@@ -241,7 +242,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   superWedgeLanded(){if(!disposed)playAssigned('section',SUPER_WEDGE_LANDED_CALL.id);},
   /** Waimea's shorey made (waimea-shorey.ts). */
   waimeaShorey(){if(!disposed)playAssigned('section',WAIMEA_SHOREY_CALL.id);},
-  orbFill(){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true);},
+  /** A fill hit the flow meter: `points` (HUD units) set how loud and how deep (flowHitSound). */
+  orbFill(points?:number){if(!disposed)playAssigned('orb','sfx:orb-filling',undefined,true,points===undefined?undefined:flowHitSound(points));},
   scoreSmash(){if(!disposed)playAssigned('score','score:smash');},
   scorePopup(score:Pick<TrickScore,'points'|'status'>&Partial<Pick<TrickScore,'name'|'rotation'|'kind'|'superAir'>>){
    if(score.status==='banked'){if(score.kind==='air'&&score.rotation){if(!score.superAir)playAssigned('assigned','spin:'+score.rotation);}else if(score.name)playAssigned('assigned','move:'+audioSlug(score.name));}
