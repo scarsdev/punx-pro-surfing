@@ -1,12 +1,15 @@
 export const FLOW_SCORE_READ=.65,FLOW_MELT_TIME=.2,FLOW_PULL_START=.12,FLOW_PULL_TIME=.43;
 export const FLOW_ABSORB_AT=FLOW_SCORE_READ+FLOW_PULL_START+FLOW_PULL_TIME;
 /** The meter hit's sound by the size of the fill (user, Oct 2026: "big points hitting the meter are louder and smaller
- * points are quieter"): `gain` from `quietest` (the smallest fill that flies) up to full at `full` HUD units, and the
- * pitch a touch deeper for big hits and brighter for small ones, with a little `jitter` so no two land the same. */
-export const FLOW_HIT_SOUND={full:25,quietest:.25,deep:.92,bright:1.08,jitter:.03} as const;
+ * points are quieter", then "increase the gap between them more"): the fill's size on a log scale from the smallest that
+ * flies (`min` HUD units) to `full`, its level from `range` dB down up to the set level, and the pitch a touch deeper for
+ * big hits and brighter for small ones, with a little `jitter` so no two land the same. 3 units ≈ -15 dB, 5 ≈ -11 dB,
+ * 8 ≈ -7 dB, 12 ≈ -4 dB, 20+ full. */
+export const FLOW_HIT_SOUND={min:1.5,full:20,range:20,deep:.92,bright:1.08,jitter:.03} as const;
 export function flowHitSound(points:number,roll=Math.random()){
- const size=Math.sqrt(Math.max(0,Math.min(1,(Number.isFinite(points)?points:0)/FLOW_HIT_SOUND.full))),{quietest,deep,bright,jitter}=FLOW_HIT_SOUND;
- return {gain:quietest+(1-quietest)*size,rate:(bright+(deep-bright)*size)*(1+(Math.max(0,Math.min(1,roll))*2-1)*jitter)};
+ const {min,full,range,deep,bright,jitter}=FLOW_HIT_SOUND,fill=Number.isFinite(points)?Math.max(min,points):min;
+ const size=Math.max(0,Math.min(1,Math.log(fill/min)/Math.log(full/min)));
+ return {gain:10**(-range*(1-size)/20),rate:(bright+(deep-bright)*size)*(1+(Math.max(0,Math.min(1,roll))*2-1)*jitter)};
 }
 
 /** The HUD owns the clock, so pause, reset and hidden tabs cannot leak cues. */
