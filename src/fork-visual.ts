@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import {createWater,type createLightingUniforms} from './water';
+import {createWater,type createLightingUniforms,type OpenWaterModels} from './water';
 import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
-import type {NagiOceanUniforms} from './nagi-ocean';
-import type {NagiPrograms} from './nagi-ocean-shader';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,smooth} from './wave';
 import {updateWaveSurfaceDistance} from './wave-surface-distance';
@@ -20,7 +18,7 @@ export const FORK_VISUAL={
  /** Metres past the split over which the branch rises out of the main wave, and its length drawn. */
  rise:30,length:320,
 };
-export function createForkVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
+export function createForkVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:OpenWaterModels){
  const root=new THREE.Group();root.name='Pipeline · the fork’s inside branch';root.visible=false;
  const nx=240,nu=120,g=new THREE.BufferGeometry(),p=new Float32Array((nx+1)*(nu+1)*3);
  g.setAttribute('position',new THREE.BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));

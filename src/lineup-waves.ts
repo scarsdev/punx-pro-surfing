@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import {createWater,setWaterSeeThrough,type createLightingUniforms,type SeeThroughMode} from './water';
+import {createWater,setWaterSeeThrough,type createLightingUniforms,type OpenWaterModels,type SeeThroughMode} from './water';
 import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
-import type {NagiOceanUniforms} from './nagi-ocean';
-import type {NagiPrograms} from './nagi-ocean-shader';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,oceanSwell,smooth,type WaveSettings} from './wave';
 import {crestSampleX} from './wave-detail';
@@ -93,7 +91,7 @@ export interface LineupWaveOptions {
  ahead?:boolean;
 }
 
-export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
+export function createLineupWaves(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,foamTint={value:new THREE.Color(0xffffff)},nagi?:OpenWaterModels){
  const root=new THREE.Group();root.name='Lineup · the rest of the set, breaking';root.visible=false;
  const whitewater=createLineupWhitewater(MAX,NX,foamTint);root.add(whitewater.mesh);
  const index:number[]=[];

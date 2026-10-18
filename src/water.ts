@@ -11,6 +11,9 @@ import {weatherSkyGLSL} from './weather-sky';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import {addNagiOcean,type NagiPrograms} from './nagi-ocean-shader';
 import type {NagiOceanUniforms} from './nagi-ocean';
+import {addWebOcean} from './web-ocean-shader';
+import type {WebOceanUniforms} from './web-ocean';
+import {webOceanSkyGLSL,type WebOceanSkyUniforms} from './web-ocean-sky';
 import {sceneColor} from './screen-refraction';
 import {effectLight} from './effect-light';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
@@ -178,19 +181,37 @@ vec3 skyRadiance(vec3 d){
  return c+(sun*2.*pin+pow(alignment,12.)*skyWarmth*.35*pin)*skyCloud;
 }
 `;
-export function createSky(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms){
- return new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{...lighting,cwSkyEnabled:experiment?.cwEnabled??{value:0}},
+/** `webSky`: water model E's sky (web-ocean-sky.ts), compiled in while the material defines EO_SKY
+ * (setWebOceanSky) and drawn while it runs. */
+export function createSky(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,webSky?:WebOceanSkyUniforms){
+ return new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{...lighting,cwSkyEnabled:experiment?.cwEnabled??{value:0},...webSky},
  vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec3 dir;uniform float cwSkyEnabled;${noise}${clearwaterSkyGLSL}
+ #ifdef EO_SKY
+ ${webOceanSkyGLSL}
+ uniform float eoSkyOn;
+ #endif
  void main(){vec3 d=normalize(dir);vec3 c=cwSkyEnabled>.5?cwSkyRadiance(d):skyRadiance(d);
+ #ifdef EO_SKY
+ if(eoSkyOn>.5)c=eoSkyDome(d);
+ #endif
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }` }));
 }
+/** Compiles water model E's sky into the sky dome's material, or takes it out. */
+export function setWebOceanSky(sky:THREE.Mesh,on:boolean){
+ const material=sky.material as THREE.ShaderMaterial;
+ if(('EO_SKY' in material.defines)===on)return;
+ if(on)material.defines.EO_SKY='';else delete material.defines.EO_SKY;
+ material.needsUpdate=true;
+}
 /** `nagi`: water model D's open ocean (nagi-ocean-shader.ts), compiled in while
  * D is chosen; the material with `distant` is the flat sea, which also carries
- * its long swell and drops the distant-ocean trial meanwhile (texture units). */
+ * its long swell and drops the distant-ocean trial meanwhile (texture units).
+ * Its `web`: water model E's (web-ocean-shader.ts), the same way while E is. */
+export type OpenWaterModels={uniforms:NagiOceanUniforms;programs:NagiPrograms;web?:{uniforms:WebOceanUniforms;programs:NagiPrograms}};
 // The see-through in 'screen' mode (screen-refraction.ts): three's transmission is off (material.transmission 0, so it
 // draws no second scene), and the shader keeps its transmission code, refracting the copy of the frame instead.
 const SCREEN_TRANSMISSION=`#ifdef CW_SCREEN_TRANSMISSION
@@ -222,7 +243,7 @@ export function setWaterSeeThrough(material:THREE.MeshPhysicalMaterial,amount:nu
  const transmission=screen?0:amount;
  if(material.transmission!==transmission){if((material.transmission>0)!==(transmission>0))material.needsUpdate=true;material.transmission=transmission;}
 }
-export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
+export function createWater(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,distant?:OpenOceanUniforms,nagi?:OpenWaterModels){
  const clock={value:0};
  const reef=createReefUniforms();
  const surfaceStyle={value:1};
@@ -254,6 +275,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   seeThrough.attenuationDistance.value=material.attenuationDistance;seeThrough.attenuationColor.value.copy(material.attenuationColor);
  };
  material.onBeforeCompile=shader=>{
+  // Every open-sea model's uniforms, whichever is compiled: three keeps the uniforms of the program it built last
+  // and reuses them when a switch picks one it built before, so a sampler missing from them (switching from E or D
+  // back to C: the distant-ocean trial's) fell to unit 0, onto a texture of another type (GL_INVALID_OPERATION).
+  if(experiment&&distant)Object.assign(shader.uniforms,distant);
+  if(experiment&&nagi){Object.assign(shader.uniforms,nagi.uniforms);if(nagi.web)Object.assign(shader.uniforms,nagi.web.uniforms);}
   Object.assign(shader.uniforms,seeThrough,sceneColor);
   shader.uniforms.waveTime=clock;
   shader.uniforms.surfaceStyle=surfaceStyle;
@@ -750,11 +776,12 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    #include <opaque_fragment>
   `);
   if(experiment)addClearwaterOptics(shader,experiment);
-  const withNagi=!!experiment&&!!nagi?.programs.on;
-  if(experiment&&distant&&!withNagi)addOpenOcean(shader,distant);
+  const withWeb=!!experiment&&!!nagi?.web?.programs.on,withNagi=!!experiment&&!!nagi?.programs.on&&!withWeb;
+  if(experiment&&distant&&!withNagi&&!withWeb)addOpenOcean(shader,distant);
   if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
+  if(withWeb)addWebOcean(shader,nagi.web!.uniforms,!!distant);
  };
- material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.programs.on?'-nagi-v1':'');
- if(experiment&&nagi)nagi.programs.add(material);
+ material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.web?.programs.on?'-webocean-v1':experiment&&nagi?.programs.on?'-nagi-v1':'');
+ if(experiment&&nagi){nagi.programs.add(material);nagi.web?.programs.add(material);}
  return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
 }

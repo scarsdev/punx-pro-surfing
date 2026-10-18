@@ -2,6 +2,7 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
+import {WEB_OCEAN_PICTURE,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -25,7 +26,9 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  const uniforms={tScene:{value:null as T.Texture|null},tBright:{value:null as T.Texture|null},tBlur:{value:null as T.Texture|null},tDepth:{value:null as T.Texture|null},texel:{value:new T.Vector2()},blurTexel:{value:new T.Vector2()},near:{value:camera.near},far:{value:camera.far},
-  glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
+  glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},
+  // Water model E's picture (web-ocean's composite): on, exposure, bloom strength, the bloom chain's top level.
+  eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
@@ -54,7 +57,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
   }`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CINE_LENS_GLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CINE_LENS_GLSL}${webOceanPictureGLSL}
   void main(){
    vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
@@ -69,13 +72,47 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    }
    // The time of day's white balance (water.ts lightingPresets grade: golden hour's warm light), then the filmed
    // views' lens (cine-lens.ts): a vignette, then film grain over the finished picture.
+   if(eoLook>.5){
+    // E: web-ocean's bloom, exposure, vignette, white balance and AgX (display-referred: back to linear for the
+    // colour-space conversion below), then the filmed views' lens.
+    // (The time of day's exposure carries over: toneMappingExposure is 1 but for golden hour, sunset and night.)
+    gl_FragColor=vec4(pow(eoPicture(mix(c,texture2D(tBloom,vUv).rgb/8.,eoBloom)*eoExposure*toneMappingExposure,vUv,texel,cineFrame),vec3(2.2)),1.);
+    gl_FragColor.rgb=cineLens(gl_FragColor.rgb,vUv);
+   }else{
    gl_FragColor=vec4(cineLens((c+glow/weight*.18*glareOn)*gradeTint,vUv),1.);
    #include <tonemapping_fragment>
+   }
    #include <colorspace_fragment>
    gl_FragColor.rgb=cineGrainAt(gl_FragColor.rgb,gl_FragCoord.xy,receiver);
   }`});
  const quad=new FullScreenQuad(extract);
- function release(){targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
+ // E's bloom (web-ocean post.js): a Karis-weighted 13-tap downsample chain of 8 levels from half resolution, each
+ // tent-upsampled and added into the level above.
+ const bloomDown=new T.ShaderMaterial({uniforms:{src:{value:null},bloomTexel:uniforms.bloomTexel},vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:webOceanBloomDown});
+ const bloomUp=new T.ShaderMaterial({uniforms:{src:{value:null},bloomTexel:uniforms.bloomTexel},vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:webOceanBloomUp,
+  blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation});
+ let bloom:T.WebGLRenderTarget[]=[];
+ const releaseBloom=()=>{bloom.forEach(t=>t.dispose());bloom=[];uniforms.tBloom.value=null;};
+ function runBloom(){
+  const w=Math.max(1,targets!.scene.width>>1),h=Math.max(1,targets!.scene.height>>1);
+  if(!bloom.length||bloom[0].width!==w||bloom[0].height!==h){
+   releaseBloom();
+   for(let m=0;m<WEB_OCEAN_PICTURE.bloomLevels;m++)bloom.push(nameRenderTarget(new T.WebGLRenderTarget(Math.max(1,w>>m),Math.max(1,h>>m),{type:T.HalfFloatType,depthBuffer:false}),'E bloom'));
+   uniforms.tBloom.value=bloom[0].texture;
+  }
+  for(let m=0;m<bloom.length;m++){
+   const src=m===0?targets!.scene:bloom[m-1];
+   bloomDown.uniforms.src.value=src.texture;uniforms.bloomTexel.value.set(1/src.width,1/src.height,m===0?1:0,0);
+   renderer.setRenderTarget(bloom[m]);quad.material=bloomDown;quad.render(renderer);
+  }
+  renderer.autoClear=false;
+  for(let m=bloom.length-1;m>0;m--){
+   bloomUp.uniforms.src.value=bloom[m].texture;uniforms.bloomTexel.value.set(1/bloom[m].width,1/bloom[m].height,1,1);
+   renderer.setRenderTarget(bloom[m-1]);quad.material=bloomUp;quad.render(renderer);
+  }
+  renderer.autoClear=true;
+ }
+ function release(){releaseBloom();targets?.scene.dispose();targets?.bright.dispose();targets?.blur.dispose();targets=undefined;uniforms.tScene.value=uniforms.tBright.value=uniforms.tBlur.value=uniforms.tDepth.value=null;}
  const restore=()=>release();renderer.domElement.addEventListener('webglcontextrestored',restore);
  return {
   /** `enabled`: the clearwater glare; `lens`: the filmed views' softening, vignette and grain (cine-lens.ts). Either runs the pass. */
@@ -100,14 +137,20 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     // During an airborne lens pass, its scene depth is authoritative: its
     // fullscreen colour composite intentionally does not write outer depth.
     uniforms.tDepth.value=depthOverride?.()??targets.scene.depthTexture;
-    renderer.setRenderTarget(targets.bright);quad.material=extract;quad.render(renderer);
-    renderer.setRenderTarget(targets.blur);quad.material=blur;quad.render(renderer);
+    if(uniforms.eoLook.value>.5)runBloom();
+    else{
+     if(bloom.length)releaseBloom();
+     renderer.setRenderTarget(targets.bright);quad.material=extract;quad.render(renderer);
+     renderer.setRenderTarget(targets.blur);quad.material=blur;quad.render(renderer);
+    }
     renderer.setRenderTarget(target,face,mip);quad.material=composite;quad.render(renderer);
    }finally{renderer.setRenderTarget(target,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(clear,alpha);renderer.autoClear=auto;}
   },
   /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs. */
   setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);},
+  /** Water model E's picture (web-ocean's bloom, exposure and AgX) in place of the glare and tone mapping. */
+  setWebOceanLook(on:boolean){uniforms.eoLook.value=on?1:0;},
   get diagnostics(){return {passes:targets?3:0,targets:targets?3:0,textureMiB:targets?(targets.scene.width*targets.scene.height*12+targets.bright.width*targets.bright.height*16)/1048576:0};},
-  dispose(){if(disposed)return;disposed=true;release();extract.dispose();blur.dispose();composite.dispose();quad.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restore);}
+  dispose(){if(disposed)return;disposed=true;release();extract.dispose();blur.dispose();composite.dispose();bloomDown.dispose();bloomUp.dispose();quad.dispose();renderer.domElement.removeEventListener('webglcontextrestored',restore);}
  };
 }

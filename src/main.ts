@@ -144,7 +144,7 @@ import {createHeatVersusGate} from './heat-versus-state';
 import {advanceSurfHeat,sealSurfHeat,competitionRideAction,HEAT_SECONDS,heatStandings,newSurfHeat,recordHeatWave,restoreSurfHeat} from './surf-heat';
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,lightingGradeOf,foamOf,setWaterSeeThrough,type LightingPreset,type SeeThroughMode } from './water';
+import { createSky, createWater,createLightingUniforms,setSkyLighting,lightingPresets,lightingGradeOf,foamOf,setWaterSeeThrough,setWebOceanSky,type LightingPreset,type OpenWaterModels,type SeeThroughMode } from './water';
 import {createScreenRefraction,WATER_RENDER_ORDER} from './screen-refraction';
 import { aFramePeak, defaults, ridingDefaults, waveBarrelRoundness, waveWallVariance, barrelDimensions, sampleTravellingWave, travellingWaveColumn, sampleTravellingWaveAt, type ReefDrawSample, travellingFoamColumn, travellingFoamAt, waveLifecycle, oceanSwell, peelPosition, smooth, type WaveSettings } from './wave';
 import './style.css';
@@ -162,11 +162,14 @@ import {createClearwaterDetail,createClearwaterUniforms} from './clearwater-deta
 import {createOpenOcean,createOpenOceanUniforms} from './open-ocean';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
 import {createNagiPrograms} from './nagi-ocean-shader';
+import {createWebOcean,createWebOceanUniforms} from './web-ocean';
+import {createWebOceanPrograms} from './web-ocean-shader';
+import {createWebOceanSky,createWebOceanSkyUniforms} from './web-ocean-sky';
 import {distantOceanFromQuery} from './open-ocean-spectrum';
 import {oceanTuningFromQuery,writeOceanTuning} from './open-ocean-settings';
 import {createOceanControls} from './open-ocean-controls';
 import {createClearwaterGlare} from './clearwater-glare';
-import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
+import {defaultWaterModel,isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,usesWebOcean,waterModelChosen,waterModelFromQuery,type WaterModel} from './clearwater-spectrum';
 import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
@@ -769,9 +772,15 @@ const openOceanUniforms=createOpenOceanUniforms(),openOcean=createOpenOcean(rend
 openOcean.setChoice(distantOceanFromQuery(new URLSearchParams(location.search)));
 openOcean.setTuning(oceanTuningFromQuery(new URLSearchParams(location.search)));
 // Water model D: NAGI's open ocean on the sea around the waves (its own sea state; replaces the distant-ocean trial).
-const nagiOceanUniforms=createNagiOceanUniforms(),nagiOcean=createNagiOcean(renderer,nagiOceanUniforms),nagiWater={uniforms:nagiOceanUniforms,programs:createNagiPrograms()};
-let nagiFailed=false; // D's water could not run here (prepareOpenWater)
-const sky=createSky(lighting,clearwaterUniforms);scene.add(sky);
+// Water model E: web-ocean's open ocean the same way (web-ocean.ts), with its sky and picture.
+const nagiOceanUniforms=createNagiOceanUniforms(),nagiOcean=createNagiOcean(renderer,nagiOceanUniforms);
+const webOceanUniforms=createWebOceanUniforms(),webOcean=createWebOcean(renderer,webOceanUniforms);
+const nagiWater:OpenWaterModels={uniforms:nagiOceanUniforms,programs:createNagiPrograms(),web:{uniforms:webOceanUniforms,programs:createWebOceanPrograms()}};
+let nagiFailed=false,webFailed=false; // D's or E's water could not run here (prepareOpenWater)
+// E's sky by day (web-ocean-sky.ts): on the sky dome, so the reflection probe and the scene's environment see it.
+const webSkyUniforms=createWebOceanSkyUniforms(),webSky=createWebOceanSky(renderer,webSkyUniforms);
+const sky=createSky(lighting,clearwaterUniforms,webSkyUniforms);scene.add(sky);
+let lightingName:LightingPreset='midday',webSkyBaked=false;
 const weatherClouds=createWeatherClouds(lighting); // volumetric cloud panorama, one strip per frame
 const weatherRain=createWeatherRain();scene.add(weatherRain.mesh);
 const weatherFog=new THREE.FogExp2(0x8da4b2,0);
@@ -804,12 +813,12 @@ const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
 styleControl.after(transmissionControl);
 const waterModelControl=document.createElement('label');
-waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option><option value="d">D · NAGI ocean</option></select><small id="water-model-status" role="status">C is the default with the realistic coast, A with the others. D is C with NAGI’s open ocean around the waves. Switch at any time to compare.</small>';
+waterModelControl.innerHTML='Water model comparison<select id="water-model" aria-label="Water model comparison"><option value="a">A · Current water</option><option value="b">B · Clearwater trial</option><option value="c">C · Photographic</option><option value="d">D · NAGI ocean</option><option value="e">E · web-ocean</option></select><small id="water-model-status" role="status">C is the default with the realistic coast, A with the others. D is C with NAGI’s open ocean around the waves, E with web-ocean’s. Switch at any time to compare.</small>';
 transmissionControl.after(waterModelControl);
 const waterModelSelect=waterModelControl.querySelector('select')!;
 waterModelSelect.value=clearwater.model;
 function setWaterModel(value:WaterModel){
- waterChosen=true;nagiFailed=false;clearwater.setModel(value);waterModelSelect.value=value;
+ waterChosen=true;nagiFailed=webFailed=false;clearwater.setModel(value);waterModelSelect.value=value;
  const url=new URL(location.href);url.searchParams.set('waterModel',value);history.replaceState(null,'',url);
 }
 waterModelSelect.addEventListener('change',()=>setWaterModel(isWaterModel(waterModelSelect.value)?waterModelSelect.value:'a'));
@@ -828,23 +837,33 @@ const oceanTuningControl=createOceanControls(openOcean.tuning,value=>{
  const url=new URL(location.href);url.searchParams.set('ocean','spectral');writeOceanTuning(url.searchParams,value);history.replaceState(null,'',url);
 });
 distantOceanControl.after(oceanTuningControl);
-const disposeWaterTrial=(event:PageTransitionEvent)=>{if(!event.persisted){clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();}};
+const disposeWaterTrial=(event:PageTransitionEvent)=>{if(!event.persisted){clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();webOcean.dispose();webSky.dispose();}};
 window.addEventListener('pagehide',disposeWaterTrial);
-if(import.meta.hot)import.meta.hot.dispose(()=>{clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();window.removeEventListener('pagehide',disposeWaterTrial);});
-/** Water model D compiled into a water program that cannot run (past the GPU's
- * texture units, say) would draw no water at all, only the bare seabed: drop
- * back to C's programs and say so. Choosing a water model again retries. */
+if(import.meta.hot)import.meta.hot.dispose(()=>{clearwater.dispose();clearwaterGlare.dispose();openOcean.dispose();nagiOcean.dispose();webOcean.dispose();webSky.dispose();window.removeEventListener('pagehide',disposeWaterTrial);});
+/** Water model D or E compiled into a water program that cannot run (past the
+ * GPU's texture units, say) would draw no water at all, only the bare seabed:
+ * drop back to C's programs and say so. Choosing a water model again retries. */
 function nagiProgramsRunnable(){
  for(const m of [water,oceanWater.material]){const program=(renderer.properties.get(m) as {currentProgram?:{diagnostics?:{runnable:boolean}}}).currentProgram;if(program?.diagnostics?.runnable===false)return false;}
  return true;
 }
 /** The open water's simulations for this frame: the distant-ocean trial, or
- * water model D's NAGI ocean, which takes its place. */
+ * water model D's NAGI ocean or E's web-ocean, which take its place. */
 function prepareOpenWater(at:number,visible:boolean){
  if(!nagiFailed&&nagiWater.programs.on&&!nagiProgramsRunnable()){nagiFailed=true;console.warn('D ocean water could not run on this device and setting; showing C water.');}
+ if(!webFailed&&nagiWater.web!.programs.on&&!nagiProgramsRunnable()){webFailed=true;console.warn('E ocean water could not run on this device and setting; showing C water.');}
  const nagi=usesNagiOcean(clearwater.model)&&!nagiFailed;nagiOcean.setActive(nagi);nagiWater.programs.set(nagi);
- openOcean.prepare(at,openOceanWind,visible&&!nagi);
+ const web=usesWebOcean(clearwater.model)&&!webFailed;webOcean.setActive(web);nagiWater.web!.programs.set(web);
+ openOcean.prepare(at,openOceanWind,visible&&!nagi&&!web);
  nagiOcean.prepare(at,openOceanWind,camera,visible);
+ webOcean.prepare(at,openOceanWind,handedness,camera,visible);
+ // E's sky by day (web-ocean has no night): its sun lights E's sea; the environment is baked again from it.
+ const daySky=web&&!lightingPresets[lightingName].night;
+ webSky.setActive(daySky);setWebOceanSky(sky,daySky);
+ webSky.update(lighting.skySun.value,weatherConditions.cover,weatherConditions.dark,at,camera);
+ webOceanUniforms.eoSunE.value.copy(webSky.sunIlluminance);webOceanUniforms.eoSunOwn.value=webSky.active?1:0;
+ clearwaterGlare.setWebOceanLook(web&&visible); // its picture: web-ocean's bloom, exposure and AgX
+ if(webSky.active!==webSkyBaked&&skyReady)applyLighting(lightingName);
 }
 function updateTransmission(){
  const enabled=(document.getElementById('lip-transmission') as HTMLInputElement).checked;
@@ -923,9 +942,10 @@ const isolateWaterProbe=()=>{
  const saved:[THREE.Object3D,boolean][]=[],hide=(o:THREE.Object3D)=>{saved.push([o,o.visible]);o.visible=false;};
  for(const o of scene.children)if(o!==sky&&o!==waveWorld&&!(o as THREE.Light).isLight)hide(o);
  for(const o of waveWorld.children)if(o!==breakEnvironment.root&&o!==ocean)hide(o);
- const on=clearwaterUniforms.cwProbeOn.value,mirror=clearwaterUniforms.cwMirrorOn.value;
- clearwaterUniforms.cwProbeOn.value=0;clearwaterUniforms.cwMirrorOn.value=0;
- return ()=>{for(const [o,v] of saved)o.visible=v;clearwaterUniforms.cwProbeOn.value=on;clearwaterUniforms.cwMirrorOn.value=mirror;};
+ const on=clearwaterUniforms.cwProbeOn.value,mirror=clearwaterUniforms.cwMirrorOn.value,disc=webSkyUniforms.eoSunDisk.value;
+ // (E's sun disc left out: the water's glitter is the sun's reflection.)
+ clearwaterUniforms.cwProbeOn.value=0;clearwaterUniforms.cwMirrorOn.value=0;webSkyUniforms.eoSunDisk.value=0;
+ return ()=>{for(const [o,v] of saved)o.visible=v;clearwaterUniforms.cwProbeOn.value=on;clearwaterUniforms.cwMirrorOn.value=mirror;webSkyUniforms.eoSunDisk.value=disc;};
 };
 breakEnvironment.configure(settings.profile?.id,settings.profile?.length??480,handedness,rideFinish.active?undefined:settings);
 breakEnvironment.bind(waveReef);breakEnvironment.bind(oceanWater.reef);
@@ -1049,6 +1069,7 @@ const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
 const finishHud=createRideFinishHud(()=>{if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
 function applyLighting(name:LightingPreset){
+ lightingName=name;
  // At a break the sun (or moon) stands where it really is for the time of day (sun-position.ts): Snapper's sun sets
  // in the west over Kirra, not out over the Pacific. An A-frame's other shoulder keeps the native coast, so its sky.
  const breakId=settings.profile?.id,sunHand=breakId&&isAFrameBreak(breakId)?BREAK_CONFIG[breakId].hand:handedness;
@@ -1080,7 +1101,9 @@ function applyLighting(name:LightingPreset){
  // Bake the sky only, never the wave itself. Release the previous target.
  weatherClouds.update(renderer,true);
  const skyScene=new THREE.Scene();const bakeSky=sky.clone();bakeSky.position.set(0,0,0);skyScene.add(bakeSky);
- const generator=new THREE.PMREMGenerator(renderer);const next=generator.fromScene(skyScene,.02);
+ // (Without E's sun disc: the key light is the sun.)
+ const disc=webSkyUniforms.eoSunDisk.value;webSkyUniforms.eoSunDisk.value=0;webSkyBaked=webSky.active;
+ const generator=new THREE.PMREMGenerator(renderer);const next=generator.fromScene(skyScene,.02);webSkyUniforms.eoSunDisk.value=disc;
  scene.environment=next.texture;environment?.dispose();environment=next;generator.dispose();
 }
 const lightingControl=document.createElement('label');
@@ -1907,6 +1930,11 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** Water model E's sea (web-ocean.ts): its wind sea and swell, per-cascade heights, slopes and folding, foam cover. */
+ webOcean(set?:Record<string,number|number[]>){
+  for(const [k,v] of Object.entries(set??{})){const u=(webOceanUniforms as Record<string,{value:unknown}>)[k];if(u&&typeof u.value==='number'&&typeof v==='number')u.value=v;else if(Array.isArray(v))(u?.value as {fromArray?:(a:number[])=>void})?.fromArray?.(v);}
+  return {sun:lighting.skySun.value.toArray(),skyOn:webSky.active,sunE:webSky.sunIlluminance.toArray(),...webOcean.stats()};
+ },
  /** The kayak cam on this wave's kayakers now, as if aired or sprayed (to see the cut, the drench and the lurch). */
  kayakCut(kind?:'air'|'spray'){
   if(!kind)return {cut:kayakCut?{...kayakCut}:null,scale:+kayakCutScale.toFixed(3),anchor:(()=>{const a=new THREE.Vector3(),n=new THREE.Vector3(),l=new THREE.Vector3(),b=new THREE.Vector3();return wildlifeView.kayakAnchor(a,n,l,b)?{at:a.toArray(),normal:n.toArray(),along:l.toArray(),shore:b.toArray()}:null;})(),reason:surfMotion?.reason??null,camera:cameraReadout.textContent};
@@ -3605,6 +3633,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  clearwaterUniforms.cwChop.value=surfZoneChop(settings.profile?.id,wind);
  // The open sea's wind: a trade-wind break's trades (trade-winds.ts), or the local wind when stronger.
  openOceanWind.set(sea.wind[0]*handedness,sea.wind[1]);nagiOceanUniforms.noTrade.value=sea.trade;nagiOceanUniforms.noInside.value=sea.inside;nagiOceanUniforms.noTradeDeep.value=sea.deep;
+ webOceanUniforms.eoTrade.value=sea.trade;webOceanUniforms.eoInside.value=sea.inside;webOceanUniforms.eoTradeDeep.value=sea.deep;
  surferLab.wind=wind;
  const v5=surfaceStyle.value===3,enhancedWhitewater=enhancedWhitewaterForStyle(surfaceStyle.value),gust=v5?visualWindGust(time):1;
  const visualWind:readonly [number,number]=v5?[wind[0]*gust,wind[1]*gust]:wind;
@@ -3718,7 +3747,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  const offshoreEdge=waveColumns.minZ(stride); // (columns out of view keep their last extent)
  // Keep the larger hidden set and its landing zone inside the protected surf area.
  seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
- openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=openOceanUniforms.ooBoundary.value;
+ openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=webOceanUniforms.eoBoundary.value=openOceanUniforms.ooBoundary.value;
  updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride);
  geometry.attributes.surfaceDistance.needsUpdate=true;
  geometry.attributes.surfaceFlow.needsUpdate=true;
@@ -4168,7 +4197,7 @@ function frame(now:number){
  surferLab.setFirstPerson(povActive&&!flyAround.active);
  setData(document.documentElement,'characterStatus',surferLab.characterStatus);
  const waterDetailStart=performance.now();clearwater.prepare(time,camera,!rideFinish.active&&!document.hidden);profiler.record('Water B submit',performance.now()-waterDetailStart);
- lighting.realSea.value=usesRealSea(clearwater.model)?1:0; // water models C and D: photographic whitewater and sea
+ lighting.realSea.value=usesRealSea(clearwater.model)?1:0; // water models C, D and E: photographic whitewater and sea
  // The shallows tint stands in for Clearwater's seabed only where C has to fall back without it.
  breakEnvironment.setShallows(usesRealSea(clearwater.model)&&!!clearwater.diagnostics.error);
  const oceanDetailStart=performance.now();prepareOpenWater(time,clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active&&!document.hidden);profiler.record('Distant ocean submit',performance.now()-oceanDetailStart);
@@ -4176,8 +4205,8 @@ function frame(now:number){
  setText(distantStatus,distantDetail.error||(openOcean.choice==='current'?'Current distant water':clearwater.model==='a'?'Spectral preview needs water model B or C':`Spectral ocean · ${distantDetail.state} · 3 scales · ${distantDetail.passes} passes`));
  Object.assign(distantStatus.dataset,{state:distantDetail.state,frames:String(distantDetail.frames),passes:String(distantDetail.passes),targets:String(distantDetail.targets),textureMiB:String(distantDetail.textureMiB)});
  const waterDetail=clearwater.diagnostics,waterStatus=byId('water-model-status');
- const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined;
- setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
+ const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined,webDetail=waterDetail.model==='e'?webOcean.diagnostics:undefined;
+ setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:webDetail?(webFailed?'E · web-ocean could not run here · showing C water':webDetail.error||`E · web-ocean · ${webDetail.state} · ${webDetail.passes} passes`):!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
  catchUpWaveSheet();chooseSeeThrough();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);

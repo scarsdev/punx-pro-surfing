@@ -25,9 +25,11 @@ export function clearwaterSpectrum(size=CLEARWATER_SIZE){
  return data;
 }
 /** a: current water. b: Clearwater trial. c: photographic (Clearwater's optics with real whitewater).
- * d: C with NAGI's open ocean on the sea around the waves (nagi-ocean.ts). */
-export type WaterModel='a'|'b'|'c'|'d';
-export const isWaterModel=(m:unknown):m is WaterModel=>m==='a'||m==='b'||m==='c'||m==='d';
+ * d: C with NAGI's open ocean on the sea around the waves (nagi-ocean.ts).
+ * e: C with web-ocean's open ocean, sky and picture (web-ocean.ts). */
+export type WaterModel='a'|'b'|'c'|'d'|'e';
+export const WATER_MODELS:readonly WaterModel[]=['a','b','c','d','e'];
+export const isWaterModel=(m:unknown):m is WaterModel=>WATER_MODELS.includes(m as WaterModel);
 export function waterModelFromQuery(query:URLSearchParams,fallback:WaterModel='a'):WaterModel{const m=query.get('waterModel');return isWaterModel(m)?m:fallback;}
 /** Whether the URL names a water model (a choice the player made), rather than leaving the default. */
 export function waterModelChosen(query:URLSearchParams){return isWaterModel(query.get('waterModel'));}
@@ -36,6 +38,8 @@ export const defaultWaterModel=(scenery:string):WaterModel=>scenery==='real'?'c'
 /** Models that run Clearwater's optics (its surface and caustics on the GPU). */
 export const usesClearwater=(m:WaterModel)=>m!=='a';
 /** Models with the photographic sea and whitewater (realSea). */
-export const usesRealSea=(m:WaterModel)=>m==='c'||m==='d';
+export const usesRealSea=(m:WaterModel)=>m==='c'||m==='d'||m==='e';
 /** The model that runs NAGI's open ocean. */
 export const usesNagiOcean=(m:WaterModel)=>m==='d';
+/** The model that runs web-ocean's open ocean, sky and picture. */
+export const usesWebOcean=(m:WaterModel)=>m==='e';
