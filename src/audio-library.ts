@@ -466,5 +466,101 @@ export const BUILTIN_CLIPS = [
  {
   "id": "/audio/wipeoutsong.mp3",
   "name": "Wipeoutsong"
+ },
+ {
+  "id": "/audio/actions/score-bands/0-5000-a.mp3",
+  "name": "Trick score 0–5,000 · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/0-5000-b.mp3",
+  "name": "Trick score 0–5,000 · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/0-5000-c.mp3",
+  "name": "Trick score 0–5,000 · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/0-5000-d.mp3",
+  "name": "Trick score 0–5,000 · take D"
+ },
+ {
+  "id": "/audio/actions/score-bands/5001-9999-a.mp3",
+  "name": "Trick score 5,001–9,999 · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/5001-9999-b.mp3",
+  "name": "Trick score 5,001–9,999 · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/5001-9999-c.mp3",
+  "name": "Trick score 5,001–9,999 · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/5001-9999-d.mp3",
+  "name": "Trick score 5,001–9,999 · take D"
+ },
+ {
+  "id": "/audio/actions/score-bands/10000-20000-a.mp3",
+  "name": "Trick score 10,000–20,000 · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/10000-20000-b.mp3",
+  "name": "Trick score 10,000–20,000 · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/10000-20000-c.mp3",
+  "name": "Trick score 10,000–20,000 · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/10000-20000-d.mp3",
+  "name": "Trick score 10,000–20,000 · take D"
+ },
+ {
+  "id": "/audio/actions/score-bands/20001-49999-a.mp3",
+  "name": "Trick score 20,001–49,999 · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/20001-49999-b.mp3",
+  "name": "Trick score 20,001–49,999 · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/20001-49999-c.mp3",
+  "name": "Trick score 20,001–49,999 · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/20001-49999-d.mp3",
+  "name": "Trick score 20,001–49,999 · take D"
+ },
+ {
+  "id": "/audio/actions/score-bands/50000-99999-a.mp3",
+  "name": "Trick score 50,000–99,999 · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/50000-99999-b.mp3",
+  "name": "Trick score 50,000–99,999 · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/50000-99999-c.mp3",
+  "name": "Trick score 50,000–99,999 · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/50000-99999-d.mp3",
+  "name": "Trick score 50,000–99,999 · take D"
+ },
+ {
+  "id": "/audio/actions/score-bands/100000-plus-a.mp3",
+  "name": "Trick score 100,000+ · take A"
+ },
+ {
+  "id": "/audio/actions/score-bands/100000-plus-b.mp3",
+  "name": "Trick score 100,000+ · take B"
+ },
+ {
+  "id": "/audio/actions/score-bands/100000-plus-c.mp3",
+  "name": "Trick score 100,000+ · take C"
+ },
+ {
+  "id": "/audio/actions/score-bands/100000-plus-d.mp3",
+  "name": "Trick score 100,000+ · take D"
  }
 ] as const;

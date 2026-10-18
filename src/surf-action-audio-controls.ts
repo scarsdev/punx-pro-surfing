@@ -1,4 +1,5 @@
 import type {SurfActionAudio} from './surf-action-audio';
+import {SCORE_BANDS} from './score-bands';
 
 export function createSurfActionAudioControls(audio:SurfActionAudio,parent:HTMLElement){
  const controls=document.createElement('details');controls.id='surf-action-audio-controls';
@@ -15,8 +16,8 @@ export function createSurfActionAudioControls(audio:SurfActionAudio,parent:HTMLE
   const label=status.error?'Retry trick sounds':!status.ready?'Enable trick sounds':audio.muted?'Unmute trick sounds':'Mute trick sounds';
   if(toggle.textContent!==label)toggle.textContent=label;toggle.title=status.error||'One sound per event, with separate effects volume.';
   Object.assign(controls.dataset,{ready:String(status.ready),playing:status.playing.join(','),looping:status.looping.join(','),muted:String(audio.muted),volume:String(audio.volume),
-   scoreStarts:String(status.starts.score),scoreMidStarts:String(status.starts.scoreMid),fireStarts:String(status.starts.fire),landingStarts:String(status.starts.landing),shoveitStarts:String(status.starts.shoveit),
-   rodeoStarts:String(status.starts.rodeo),supermanStarts:String(status.starts.superman),highScoreStarts:String(status.starts.highScore),hiddenPathStarts:String(status.starts.hiddenPath),hiddenReturnStarts:String(status.starts.hiddenReturn),
+   scoreStarts:String(status.starts.score),scoreBandStarts:SCORE_BANDS.map(band=>status.starts[band.kind]).join(','),fireStarts:String(status.starts.fire),landingStarts:String(status.starts.landing),shoveitStarts:String(status.starts.shoveit),
+   rodeoStarts:String(status.starts.rodeo),supermanStarts:String(status.starts.superman),hiddenPathStarts:String(status.starts.hiddenPath),hiddenReturnStarts:String(status.starts.hiddenReturn),
    superAirApproachStarts:String(status.starts.superAirApproach),rotationMilestone:String(status.lastRotation),
    perfectStarts:String(status.starts.perfect),lastPerfectClip:status.lastPerfectClip,perfectDurations:JSON.stringify(status.perfectDurations),
    fireState:status.fireState,durations:JSON.stringify(status.durations),error:status.error});

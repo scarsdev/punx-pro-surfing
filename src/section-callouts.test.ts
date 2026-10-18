@@ -76,7 +76,7 @@ test('a call plays its recording on its own voice: tricks and calls never cut ea
  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),oldAudio=Object.getOwnPropertyDescriptor(globalThis,'Audio');
  const played:{paused:boolean;url:string}[]=[];
  class Media{paused=true;volume=1;onended=null;constructor(public url:string){played.push(this);}play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}}
- const assignments={[sectionCallEvent('wedge')]:{clip:SURF_ACTION_SOUNDS.landing.url,volume:1},[sectionCallEvent('speed')]:{clip:SURF_ACTION_SOUNDS.score.url,volume:1},'trick:backflip':{clip:SURF_ACTION_SOUNDS.highScore.url,volume:1}};
+ const assignments={[sectionCallEvent('wedge')]:{clip:SURF_ACTION_SOUNDS.landing.url,volume:1},[sectionCallEvent('speed')]:{clip:SURF_ACTION_SOUNDS.score.url,volume:1},'trick:backflip':{clip:SURF_ACTION_SOUNDS.hiddenPath.url,volume:1}};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key===AUDIO_STORAGE_KEY?JSON.stringify(assignments):null}});
  Object.defineProperty(globalThis,'Audio',{configurable:true,value:Media});refreshAudioAssignments();
  const audio=createSurfActionAudio();
