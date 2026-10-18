@@ -14,10 +14,11 @@ const knots=(kn:number)=>kn*1852/3600;
 test('D is a fourth water model: photographic C with the NAGI open ocean',()=>{
  assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=d')),'d');
  assert.equal(waterModelChosen(new URLSearchParams('waterModel=d')),true);
- assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=e')),'a');
- assert.ok(isWaterModel('d')&&!isWaterModel('e'));
+ // (An unknown letter falls back to A: since E (web-ocean) exists, F is the unknown one.)
+ assert.equal(waterModelFromQuery(new URLSearchParams('waterModel=f')),'a');
+ assert.ok(isWaterModel('d')&&!isWaterModel('f'));
  assert.ok(usesClearwater('d')&&usesRealSea('d')&&usesNagiOcean('d'));
- for(const m of ['a','b','c'] as const)assert.equal(usesNagiOcean(m),false);
+ for(const m of ['a','b','c','e'] as const)assert.equal(usesNagiOcean(m),false);
  assert.ok(usesRealSea('c')&&!usesRealSea('b'));
 });
 test('NAGI spectra are deterministic, finite and split across the 1024 m, 96 m and 9 m cascades',()=>{

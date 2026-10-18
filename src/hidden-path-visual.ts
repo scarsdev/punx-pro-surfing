@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import {createWater,type createLightingUniforms} from './water';
+import {createWater,type createLightingUniforms,type OpenWaterModels} from './water';
 import {WATER_RENDER_ORDER} from './screen-refraction';
 import type {ClearwaterUniforms} from './clearwater-detail';
-import type {NagiOceanUniforms} from './nagi-ocean';
-import type {NagiPrograms} from './nagi-ocean-shader';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,smooth,type WaveSettings} from './wave';
 import {faceContact} from './surf-contact';
@@ -14,7 +12,7 @@ import {computeVertexNormalsFast} from './fast-normals';
 
 /** Offshore big set, using the same water optics and selected break sampler as
  * the main wave. Opaque depth keeps the rider correctly behind a throwing lip. */
-export function createHiddenPathVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:{uniforms:NagiOceanUniforms;programs:NagiPrograms}){
+export function createHiddenPathVisual(lighting:ReturnType<typeof createLightingUniforms>,experiment?:ClearwaterUniforms,nagi?:OpenWaterModels){
  const root=new THREE.Group();root.name='Local break · 12 metre hidden set';root.visible=false;
  const nx=360,nu=140,g=new THREE.BufferGeometry(),p=new Float32Array((nx+1)*(nu+1)*3);
  g.setAttribute('position',new THREE.BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));
