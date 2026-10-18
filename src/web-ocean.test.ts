@@ -8,7 +8,8 @@ import {createWebOceanPrograms} from './web-ocean-shader';
 import {createNagiPrograms} from './nagi-ocean-shader';
 import {createNagiOceanUniforms} from './nagi-ocean';
 import {createWebOceanSkyUniforms,webOceanSunVisibility,webOceanTransmittance} from './web-ocean-sky';
-import {WEB_OCEAN_PICTURE,webOceanPictureGLSL} from './web-ocean-picture';
+import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanPictureGLSL} from './web-ocean-picture';
+import {lightingGradeOf} from './water';
 import {createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOceanUniforms} from './open-ocean';
 import {createSky,createWater,createLightingUniforms,setWebOceanSky} from './water';
@@ -74,6 +75,9 @@ test('E\'s sunlight: reddened and dimmed toward the horizon, gone below it; clou
 test('E\'s picture: web-ocean\'s exposure, bloom and cool white balance, with valid constants',()=>{
  assert.equal(WEB_OCEAN_PICTURE.exposure,1.35);assert.equal(WEB_OCEAN_PICTURE.bloomLevels,8);
  assert.ok(WEB_OCEAN_PICTURE.warmth<0,'a cooler picture');
+ const cool=webOceanBalance(lightingGradeOf('midday'));assert.ok(cool[0]<1&&cool[2]>1,'web-ocean\'s cool balance by day');
+ assert.deepEqual(webOceanBalance(lightingGradeOf('golden')),[...lightingGradeOf('golden')],'golden hour keeps its warm grade, not cancelled by the cool balance');
+ assert.ok(webOceanBalance(lightingGradeOf('golden'))[0]>1);
  // (A negative constant pasted after a minus once wrote "1.--0.19" and broke the whole composite.)
  assert.ok(!/[-+]-\d/.test(webOceanPictureGLSL));
 });
