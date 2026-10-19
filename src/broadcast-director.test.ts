@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BROADCAST,createBroadcastDirector,type BroadcastMoment,type BroadcastShot} from './broadcast-director';
+import {BROADCAST,createBroadcastDirector,isSnapMove,type BroadcastMoment,type BroadcastShot} from './broadcast-director';
 import {GAME_CAMERA_PRESETS} from './game-camera';
 
 const calm=(o:Partial<BroadcastMoment>={}):BroadcastMoment=>({entry:'riding',rideAge:10,airborne:false,airHeight:0,tube:false,lipMove:false,bigTurn:false,section:false,wipeout:false,finished:false,...o});
@@ -30,7 +30,25 @@ test('a big turn or lip move crash-zooms in from the beach, then back out to the
  play(d,.8,calm({bigTurn:true}));assert.equal(d.shot,'beach-zoom');
  play(d,.3,calm());assert.equal(d.shot,'beach-zoom','held a beat after the turn');
  play(d,3,calm());assert.notEqual(d.shot,'beach-zoom');
- play(d,.8,calm({lipMove:true}));assert.equal(d.shot,'beach-zoom');
+ play(d,.8,calm({lipMove:true}));assert.equal(d.shot,'beach-zoom','a cutback or floater: the crash zoom');
+});
+
+// (User, Oct 2026: "re-entries and snaps are always from down the line or kelly follow".)
+test('re-entries and snaps are always from down the line or Kelly follow, in turn, cut to at once',()=>{
+ assert.ok(['release','snap','reo','blast'].every(isSnapMove));assert.ok(!['cutback','floater','carve360'].some(isSnapMove));
+ const d=createBroadcastDirector(),angles:BroadcastShot[]=[];play(d,4,calm());
+ for(let n=0;n<4;n++){
+  // Straight after a cut (a bottom turn's zoom 0.1 s before) the snap still cuts at once.
+  play(d,.1,calm({bigTurn:true}));play(d,1/60,calm({snap:true}));angles.push(d.shot);
+  play(d,.7,calm({snap:true}));assert.equal(d.shot,angles.at(-1),'held through the snap');
+  play(d,.5,calm());assert.equal(d.shot,angles.at(-1),'and a beat after');play(d,4,calm());
+ }
+ assert.deepEqual(angles,['line-follow','kelly-follow','line-follow','kelly-follow']);
+ // Even in the seconds after the takeoff, where the jetski otherwise holds.
+ const e=createBroadcastDirector();play(e,.1,calm({entry:'paddling',rideAge:0,takeoffNear:true}));play(e,1,calm({entry:'riding',rideAge:.5}));assert.equal(e.shot,'jetski');
+ play(e,1/60,calm({entry:'riding',rideAge:1.5,snap:true}));assert.ok((BROADCAST.snapShots as readonly string[]).includes(e.shot),e.shot);
+ // And where the beach is far off: these views are the rider's own, never swapped.
+ const f=createBroadcastDirector();play(f,4,calm({beachFar:true}));play(f,.5,calm({snap:true,beachFar:true}));assert.equal(f.shot,'line-follow');
 });
 
 test('an air: a launch angle, a different one each air; the jetski as the rider comes down onto the face to land',()=>{
