@@ -1,5 +1,6 @@
 import {startAllocatedSource,connectAllocatedSource,allocatedBuffer,allocatedBuffers,createAssignedCues,audioSlug,assignedVariations,nextVariationIndex} from './audio-allocations';
 import {SCORE_BANDS,scoreBandClips,scoreBandEvent,scoreBandFor,type ScoreBandKind} from './score-bands';
+import {HIGH_SCORE_URL,NEW_HIGH_SCORE_TAKES} from './sound-takes';
 import {superAirRotationDegrees,createAirRotationMilestones,rotationVoiceEvent} from './surf-air-rotation-milestones';
 import type {AerialState} from './surf-aerial';
 import type {TrickScore} from './surf-scoring';
@@ -27,8 +28,8 @@ export const SURF_ACTION_SOUNDS={
  hiddenPath:{url:'/audio/actions/hidden-wave-path.mp3',gain:.6},
  superAirApproach:{url:'/audio/actions/super-air-approach.mp3',gain:.65},
  perfect:{url:PERFECT_CHEER_URLS[0],gain:.65},
- /** A new high score (sfx:new-high-score): the High Score jingle until the player assigns their own takes. */
- newHighScore:{url:'/audio/actions/high-score.mp3',gain:.6,takes:['/audio/actions/high-score.mp3'],event:'sfx:new-high-score'},
+ /** A new high score (sfx:new-high-score): the High Score jingle's four takes until the player assigns their own. */
+ newHighScore:{url:HIGH_SCORE_URL,gain:.6,takes:NEW_HIGH_SCORE_TAKES,event:'sfx:new-high-score'},
 } as const;
 export type SurfActionSound=keyof typeof SURF_ACTION_SOUNDS;
 const BUILT_IN_TRICKS:readonly string[]=['shoveit','rodeo','superman'];
