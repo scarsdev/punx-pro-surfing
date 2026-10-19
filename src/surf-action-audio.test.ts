@@ -223,7 +223,7 @@ test('hidden tabs suspend existing tails, discard new events and resume without 
 test('failed load retries, concurrent unlocks share loading, and disposal cancels a late load',async()=>{
  let fail=true,fetches=0;
  await withAudio(async()=>{
-  const audio=createSurfActionAudio();await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,Object.keys(SURF_ACTION_SOUNDS).length+PERFECT_CHEER_URLS.length-1+SCORE_BANDS.length*(SCORE_BAND_TAKES.length-1));assert.match(audio.status.error,/404/);
+  const audio=createSurfActionAudio();await Promise.all([audio.unlock(),audio.unlock()]);assert.equal(fetches,Object.values(SURF_ACTION_SOUNDS).reduce((n,sound)=>n+((sound as {takes?:readonly string[]}).takes?.length??1),0)+PERFECT_CHEER_URLS.length-1,'every built-in take is fetched once');assert.match(audio.status.error,/404/);
   assert.equal(audio.cue('fire'),false);fail=false;await audio.unlock();assert.equal(audio.status.ready,true);assert.equal(Context.latest.sources.length,0);audio.dispose();
  },(async()=>{fetches++;return {ok:!fail,status:404,arrayBuffer:async()=>new ArrayBuffer(1)};}) as unknown as typeof fetch);
  let finish!:()=>void;const gate=new Promise<void>(resolve=>{finish=resolve;});

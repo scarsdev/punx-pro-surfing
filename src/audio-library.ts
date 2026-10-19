@@ -562,5 +562,209 @@ export const BUILTIN_CLIPS = [
  {
   "id": "/audio/actions/score-bands/100000-plus-d.mp3",
   "name": "Trick score 100,000+ · take D"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-01-b.mp3",
+  "name": "Tutorial Pass 01 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-01-c.mp3",
+  "name": "Tutorial Pass 01 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-01-d.mp3",
+  "name": "Tutorial Pass 01 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-02-b.mp3",
+  "name": "Tutorial Pass 02 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-02-c.mp3",
+  "name": "Tutorial Pass 02 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-02-d.mp3",
+  "name": "Tutorial Pass 02 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-03-b.mp3",
+  "name": "Tutorial Pass 03 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-03-c.mp3",
+  "name": "Tutorial Pass 03 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-03-d.mp3",
+  "name": "Tutorial Pass 03 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-04-b.mp3",
+  "name": "Tutorial Pass 04 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-04-c.mp3",
+  "name": "Tutorial Pass 04 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-04-d.mp3",
+  "name": "Tutorial Pass 04 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-05-b.mp3",
+  "name": "Tutorial Pass 05 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-05-c.mp3",
+  "name": "Tutorial Pass 05 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-05-d.mp3",
+  "name": "Tutorial Pass 05 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-06-b.mp3",
+  "name": "Tutorial Pass 06 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-06-c.mp3",
+  "name": "Tutorial Pass 06 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-06-d.mp3",
+  "name": "Tutorial Pass 06 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-07-b.mp3",
+  "name": "Tutorial Pass 07 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-07-c.mp3",
+  "name": "Tutorial Pass 07 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-07-d.mp3",
+  "name": "Tutorial Pass 07 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-08-b.mp3",
+  "name": "Tutorial Pass 08 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-08-c.mp3",
+  "name": "Tutorial Pass 08 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-08-d.mp3",
+  "name": "Tutorial Pass 08 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-10-b.mp3",
+  "name": "Tutorial Pass 10 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-10-c.mp3",
+  "name": "Tutorial Pass 10 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-10-d.mp3",
+  "name": "Tutorial Pass 10 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-11-b.mp3",
+  "name": "Tutorial Pass 11 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-11-c.mp3",
+  "name": "Tutorial Pass 11 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-11-d.mp3",
+  "name": "Tutorial Pass 11 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-12-b.mp3",
+  "name": "Tutorial Pass 12 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-12-c.mp3",
+  "name": "Tutorial Pass 12 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-12-d.mp3",
+  "name": "Tutorial Pass 12 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-13-b.mp3",
+  "name": "Tutorial Pass 13 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-13-c.mp3",
+  "name": "Tutorial Pass 13 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-13-d.mp3",
+  "name": "Tutorial Pass 13 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-14-b.mp3",
+  "name": "Tutorial Pass 14 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-14-c.mp3",
+  "name": "Tutorial Pass 14 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-14-d.mp3",
+  "name": "Tutorial Pass 14 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-15-b.mp3",
+  "name": "Tutorial Pass 15 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-15-c.mp3",
+  "name": "Tutorial Pass 15 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-15-d.mp3",
+  "name": "Tutorial Pass 15 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-16-b.mp3",
+  "name": "Tutorial Pass 16 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-16-c.mp3",
+  "name": "Tutorial Pass 16 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-16-d.mp3",
+  "name": "Tutorial Pass 16 · higher"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-17-b.mp3",
+  "name": "Tutorial Pass 17 · stadium PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-17-c.mp3",
+  "name": "Tutorial Pass 17 · beach PA"
+ },
+ {
+  "id": "/audio/tutorial-pass-variants/tutorial-pass-17-d.mp3",
+  "name": "Tutorial Pass 17 · higher"
+ },
+ {
+  "id": "/audio/actions/new-high-score/high-score-b.mp3",
+  "name": "High Score · up a tone"
+ },
+ {
+  "id": "/audio/actions/new-high-score/high-score-c.mp3",
+  "name": "High Score · down a tone"
+ },
+ {
+  "id": "/audio/actions/new-high-score/high-score-d.mp3",
+  "name": "High Score · big hall"
  }
 ] as const;

@@ -11,6 +11,7 @@ import {startDynamicRide} from './surf-dynamics';
 import {stepBarrel} from './surf-barrel';
 import {createWaveCloseout,handoffWaveCloseout,CLOSEOUT_SECONDS,FADE_OUT_SECONDS,FADE_IN_SECONDS} from './wave-closeout';
 import {createPreviousWaveScore} from './previous-wave-score';
+import {praiseTakes,NEW_HIGH_SCORE_TAKES} from './sound-takes';
 
 class Source {
  buffer:{duration:number}|null=null;loop=false;onended:(()=>void)|null=null;at=-1;stopped=false;disconnected=false;
@@ -187,5 +188,22 @@ test('a held wave-end voice is discarded by manual restart or post-heat exit',as
    assert.equal(audio.status.starts,starts);assert.equal(audio.status.playing,false);assert.equal(audio.status.queued,'');
    assert(ctx.sources.at(-1)!.stopped);
   }
+ }finally{audio.dispose();}
+}));
+
+// Each praise line plays its built-in alternate takes too (user, Oct 2026: variations for all tutorial pass sfx).
+test('every praise line and the High Score jingle have their alternate takes on disk',()=>{
+ for(const url of SURF_PRAISE_URLS){const takes=praiseTakes(url);assert.equal(takes.length,4,url);for(const take of takes)assert.ok(readFileSync(new URL(`../public${take}`,import.meta.url)).length>1000,take);}
+ assert.equal(NEW_HIGH_SCORE_TAKES.length,4);for(const take of NEW_HIGH_SCORE_TAKES)assert.ok(readFileSync(new URL(`../public${take}`,import.meta.url)).length>1000,take);
+});
+test('a praise line rotates through its takes, never the same take twice running',async()=>withAudio(async()=>{
+ const audio=createSurfPraiseAudio([SURF_PRAISE_URLS[4]]);
+ try{
+  await audio.unlock();const ctx=Context.all[0];audio.update(true,false);const heard:unknown[]=[];
+  for(let i=0;i<12;i++){
+   ctx.currentTime+=5;assert.equal(audio.cue({kind:'air',points:2000,status:'banked'}),true);
+   const voice=ctx.sources.at(-1)!;heard.push(voice.buffer);voice.onended?.();
+  }
+  assert.equal(new Set(heard).size,4,'all four takes heard');assert(heard.every((b,i)=>!i||b!==heard[i-1]),'never twice running');
  }finally{audio.dispose();}
 }));

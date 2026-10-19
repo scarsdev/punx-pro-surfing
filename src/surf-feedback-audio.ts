@@ -1,4 +1,5 @@
-import {startAllocatedSource,connectAllocatedSource,allocatedBuffer} from './audio-allocations';
+import {startAllocatedSource,connectAllocatedSource,allocatedBuffers,eventForSource,nextVariationIndex} from './audio-allocations';
+import {TUTORIAL_PASS_URLS,praiseTakes} from './sound-takes';
 import {createBarrelAudio} from './barrel-audio';
 import type {TrickScore} from './surf-scoring';
 
@@ -6,8 +7,7 @@ type SurfAchievement=TrickScore['kind'];
 export const TRICK_COMMENTARY_MIN_POINTS=1500;
 
 // Pass 09 was not supplied. Wind is the identical user-supplied aerial asset.
-export const SURF_PRAISE_URLS=[1,2,3,4,5,6,7,8,10,11,12,13,14,15,16,17]
- .map(n=>`/audio/tutorial-pass-${String(n).padStart(2,'0')}.mp3`);
+export const SURF_PRAISE_URLS=TUTORIAL_PASS_URLS;
 export const WAITING_AUDIO_URLS=['/audio/wipeout-birds.mp3','/audio/aerial-wind.mp3'] as const;
 
 export function createWipeoutWaitingAudio(){
@@ -44,7 +44,8 @@ export function createPraiseShuffle(count:number,seed=0x51a7){
  * is playing; pause freezes it, failure/restart/mute discard stale praise. */
 export function createSurfPraiseAudio(urls:readonly string[]=SURF_PRAISE_URLS,seed=0x51a7){
  const choose=createPraiseShuffle(urls.length,seed),volume=.65;
- let ctx:AudioContext|undefined,gain:GainNode|undefined,buffers:AudioBuffer[]=[];
+ // Each line's takes (sound-takes.ts): its assigned variations, else the line and its built-in alternates.
+ let ctx:AudioContext|undefined,gain:GainNode|undefined,buffers:AudioBuffer[][]=[];
  let loading:Promise<void>|undefined,source:AudioBufferSourceNode|undefined;
  let active=false,paused=false,muted=false,disposed=false,error='',starts=0,nextAt=0,lastClip='';
  let pending:{kind:SurfAchievement;at:number}|undefined,lastEvent:SurfAchievement|''='';
@@ -55,10 +56,12 @@ export function createSurfPraiseAudio(urls:readonly string[]=SURF_PRAISE_URLS,se
   if(paused){if(ctx.state==='running')void ctx.suspend();return;}
   if(pending&&ctx.currentTime-pending.at>2.5)pending=undefined;
   if(source||!pending||muted||buffers.length!==urls.length||ctx.state!=='running'||ctx.currentTime<nextAt)return;
-  const index=choose(),voice=ctx.createBufferSource();voice.buffer=buffers[index];connectAllocatedSource(ctx!,voice,gain!);
+  // A line from the shuffled set, then one of its takes, never the same take twice running.
+  const index=choose(),takes=buffers[index],take=takes.length>1?nextVariationIndex(eventForSource(urls[index]),`praise:${takes.length}`,takes.length):0;
+  const voice=ctx.createBufferSource();voice.buffer=takes[take];connectAllocatedSource(ctx!,voice,gain!);
   lastEvent=pending.kind;pending=undefined;lastClip=urls[index];source=voice;
   voice.onended=()=>{voice.disconnect();if(source===voice){source=undefined;sync();}};
-  const at=ctx.currentTime;nextAt=at+buffers[index].duration+.45;startAllocatedSource(ctx!,voice,at);starts++;
+  const at=ctx.currentTime;nextAt=at+takes[take].duration+.45;startAllocatedSource(ctx!,voice,at);starts++;
  }
  async function unlock(){
   if(disposed)return;
@@ -67,7 +70,7 @@ export function createSurfPraiseAudio(urls:readonly string[]=SURF_PRAISE_URLS,se
    if(!gain){gain=ctx.createGain();gain.gain.value=muted?0:volume;gain.connect(ctx.destination);}
    await ctx.resume();if(disposed)return;
    if(buffers.length!==urls.length&&!loading)loading=Promise.all(urls.map(async url=>{
-    return allocatedBuffer(ctx!,url);
+    return allocatedBuffers(ctx!,url,eventForSource(url),praiseTakes(url));
    })).then(result=>{if(!disposed)buffers=result;}).finally(()=>{loading=undefined;});
    await loading;error='';sync();
   }catch(e){if(!disposed)error=e instanceof Error?e.message:String(e);}
@@ -88,7 +91,7 @@ export function createSurfPraiseAudio(urls:readonly string[]=SURF_PRAISE_URLS,se
   setMuted(value:boolean){muted=value;if(gain)gain.gain.value=value?0:volume;if(value)stop();},
   get muted(){return muted;},
   get status(){return {ready:buffers.length===urls.length,unlocked:ctx?.state==='running',playing:!!source&&ctx?.state==='running'&&!muted,
-   starts,error,lastClip,lastEvent,queued:pending?.kind??'',durations:buffers.map(b=>b.duration)};},
+   starts,error,lastClip,lastEvent,queued:pending?.kind??'',durations:buffers.map(b=>b[0].duration)};},
   dispose(){if(disposed)return;disposed=true;stop();gain?.disconnect();if(ctx)void ctx.close();},
  };
 }
