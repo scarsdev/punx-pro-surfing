@@ -64,6 +64,7 @@ import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm,filmAlignment} from './beach-film';
+import {nearestShoreSpot,shorelineSpot,SHORELINE_SPOT} from './shoreline-spot';
 import {createSceneryClearance} from './scenery-clearance';
 import {SECTION_CUE,createSectionCue,sectionsAhead} from './section-cue';
 import {createWaterProbe} from './water-probe';
@@ -739,6 +740,9 @@ const gameCameraShore=new THREE.Vector3(),gameCameraShoulder=new THREE.Vector3()
 const shoreDroneCrests:number[]=[],shoreDroneScratch:number[]=[],shoreDroneFront:[number,number]=[0,0];
 // The beach cameras' spots on the sand: From the beach (close) and the Beach filmer (far up the beach, a zoom lens).
 const beachFilm=createBeachFilm(),beachFilmer=createBeachFilm();let beachLensBlur=0;
+// Where there's no beach straight in from the rider (Duranbah's river mouth), the beach cameras hold their last spot on
+// the sand, or the nearest one along the coast, looked for once a stretch of ride (shoreline-spot.ts).
+let beachSpotHeld:{x:number;z:number;y:number}|undefined,beachSpotSearchedAt:number|undefined;
 /** The beach filmer's highest footing (m above the sea: the sand or a low bank, not up the wooded point), and how
  * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
 const FILMER_SAND=6,FILMER_BACKDROP=25;
@@ -2038,6 +2042,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** World positions of objects with this name (dev). */
  find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  triangles(){return renderer.info.render.triangles;},
+ /** The real coast's ground height (m) at a wave-local point, if known (dev: the beach cameras' spot, shoreline-spot.ts). */
+ ground(x:number,z:number){return breakEnvironment.groundSeenAt(x,z);},
  /** The first object with this name (for headless checks). */
  object(name:string){let r:THREE.Object3D|undefined;scene.traverse(o=>{if(!r&&o.name===name)r=o;});return r;},
  named(re:string){const out:string[]=[];const rx=new RegExp(re,'i');scene.traverse(o=>{if(rx.test(o.name)&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(o.name+' @'+p.toArray().map(v=>v.toFixed(0)).join(','));}});return out.slice(0,30);},
@@ -2876,7 +2882,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;
- surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);
+ surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);beachSpotHeld=beachSpotSearchedAt=undefined;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;
@@ -3477,7 +3483,24 @@ function updateSurfCamera(dt:number,snap=false){
   const filmerSpot=(x:number,z:number)=>{const eye=film!.filmer!.eye,b=film!.beach(x,z,eye);return b&&b[1]-eye<=FILMER_SAND?b:undefined;};
   const filmCoast=film?{beach:filmerCam?filmerSpot:(x:number,z:number)=>film.beach(x,z),sees:film.sees,clear:beachClearance.clear,toward:filmerCam?film.toward:undefined}:undefined;
   const beach=film&&filmCoast&&profile?(filmerCam?beachFilmer:beachFilm).update(p.x,[p.x,p.y,p.z],filmCoast,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
-  if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(shoreX,5,shoreZ);
+  // Elsewhere (Snapper), on the sand at the water's edge in from the shoreline estimate, in front of the beachfront
+  // buildings rather than back among them (shoreline-spot.ts); the estimate itself where no real ground is known.
+  const beachView=preset==='beach-follow'||preset==='beach-filmer';
+  let sand:{x:number;z:number;y:number}|undefined;
+  if(!beach&&beachView){
+   const spot=shorelineSpot(z=>breakEnvironment.groundSeenAt(shoreX,z),shoreZ,p.z);
+   if(spot)sand=beachSpotHeld={x:shoreX,...spot};
+   else if(breakEnvironment.groundSeenAt(p.x,p.z)!==undefined){
+    // No beach straight in (Duranbah's river mouth, the Tweed behind): the last spot on the sand, the filmer panning
+    // from the end of the beach; else the nearest beach along the coast, looked for once a stretch of ride.
+    if(beachSpotHeld&&Math.abs(beachSpotHeld.x-shoreX)>SHORELINE_SPOT.aside)beachSpotHeld=undefined;
+    if(!beachSpotHeld&&(beachSpotSearchedAt===undefined||Math.abs(beachSpotSearchedAt-shoreX)>SHORELINE_SPOT.aside/2)){
+     beachSpotSearchedAt=shoreX;beachSpotHeld=nearestShoreSpot((x,z)=>breakEnvironment.groundSeenAt(x,z),shoreX,p.z,Math.sign(shoreZ-p.z)||1);
+    }
+    sand=beachSpotHeld;
+   }
+  }
+  if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
   if(preset==='shoulder-jetski')gameCameraShoulderFace.fromArray(sampleTravellingWave(p.x+Math.max(SHOULDER_JETSKI.ahead,input.height*SHOULDER_JETSKI.aheadHeights),SHOULDER_JETSKI.u,time,rideWave));
