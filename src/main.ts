@@ -178,7 +178,7 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {BROADCAST,createBroadcastDirector} from './broadcast-director';
+import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
 import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
@@ -2036,6 +2036,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Review: the section warning's turn (section-cue.ts): how far (0-1), toward what, at wave x. */
  sectionCue(){return {weight:+sectionCue.weight.toFixed(3),kind:sectionCue.kind,x:+sectionCue.x.toFixed(1)};},
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
+ broadcast(){return {shot:broadcastDirector.shot,reason:broadcastDirector.reason,tube:broadcastDirector.insideTube};},
  /** Force a barrel blowout now (dev). */
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
  plume(){return blowoutMist.stats();},
@@ -3395,7 +3396,8 @@ function updateSurfCamera(dt:number,snap=false){
   const ridden=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,entry=surfMotion?.takeoff,air=ridden?.aerial;
   broadcastDirector.step({entry:entry?.phase,takeoffNear:entry?.phase==='paddling'&&entry.gap<24,
    rideAge:entry?entry.phase==='riding'?surfMotion!.age-entry.plantedAge:0:surfMotion?.age??0,
-   airborne:!!air&&(air.phase==='launch'||air.phase==='flight'),airHeight:air?.height??0,tube:inBarrel,lipMove:!!ridden&&tailFlairActive(ridden.tailFlair),
+   airborne:!!air&&(air.phase==='launch'||air.phase==='flight'),airHeight:air?.height??0,tube:inBarrel,
+   snap:!!ridden&&tailFlairActive(ridden.tailFlair)&&isSnapMove(ridden.tailFlair.mode),lipMove:!!ridden&&tailFlairActive(ridden.tailFlair)&&!isSnapMove(ridden.tailFlair.mode),
    bigTurn:!!ridden&&!ridden.reason&&ridden.power>.35&&ridden.aerial.phase==='grounded',section:sectionCue.weight>.5,
    wipeout:surferLab.wipeout.active||!!surfMotion?.reason,finished:waveCloseout.active||rideFinish.active,
    beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar},paused?0:dt);
