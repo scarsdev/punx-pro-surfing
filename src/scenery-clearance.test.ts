@@ -38,3 +38,16 @@ test('sightlines are blocked by houses, palm crowns and trunks, and impostor tre
  assert.ok(c.clear([-50,5,-500],[1200,5,-480]),'a long sightline across the grid that misses them');
  assert.ok(!c.clear([-500,5,-3],[700,5,2]),'a long one through the house');
 });
+
+test('a coast that slides or mirrors as a whole takes its scenery with it, without building it again',()=>{
+ // Duranbah: the coast slides with the ride (coast-parallax.ts), and an A-frame's other shoulder mirrors it about the peak.
+ const frame=new THREE.Group(),root=coast();root.matrixAutoUpdate=false;frame.add(root);
+ const c=createSceneryClearance(root,frame);
+ assert.ok(!c.clear([100,5,-50],[100,5,50]),'the house where it was built');
+ root.matrix.makeTranslation(40,0,25);
+ assert.ok(c.clear([100,5,-50],[100,5,50]),'gone from there once the coast has slid');
+ assert.ok(!c.clear([140,5,-50],[140,5,50]),'and in the way where it now stands');
+ root.matrix.makeScale(-1,1,1).premultiply(new THREE.Matrix4().makeTranslation(40,0,0)); // mirrored about x = 20
+ assert.ok(!c.clear([-60,5,-50],[-60,5,50]),'mirrored to the far side of the peak');
+ assert.ok(c.clear([100,5,-50],[100,5,50]));
+});

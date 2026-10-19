@@ -414,6 +414,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   followCamera(camera:THREE.Camera){real?.followCamera(camera);},
   /** False travel distance (coast-parallax.ts): shift the coast and its seabed, wave-local metres. */
   setParallax(dx:number,dz:number){if(parallax.x===dx&&parallax.y===dz)return;parallax.set(dx,dz);applyParallax();},
+  /** The coast's slide now (setParallax), wave-local x and z: what stands on it moves with it. */
+  get parallax():readonly [number,number]{return [parallax.x,parallax.y];},
   /** A landmark's top (world) for the cameras to frame, at a location that has one. */
   frameLandmark(out:THREE.Vector3){return real?.root.visible?real.frameLandmark(out):undefined;},
   /** The shown real coast's beach for the shoreline cameras, when it has one (laid along the reef: its sand,

@@ -68,3 +68,21 @@ export function nearestShoreSpot(ground:(x:number,z:number)=>number|undefined,x:
  }
  return undefined;
 }
+/** The beach filmer on these stands (beach-film.ts's rule, for a coast with no filming spots of its own: Snapper,
+ * Duranbah): it stays put while it can see the rider, then cuts to a new stand down the beach, the first in sight from
+ * `ahead` back to `nearest` m down the line of the rider every `step`, once the rider is `past` m past it down the line
+ * or the land is in the way; with none in sight it keeps to a spot and looks again `retry` s on. (User, Oct 2026: at the
+ * end of a Duranbah ride the filmer, still where the ride began, filmed 300 m down the shore through the training wall
+ * and Point Danger's rocks: "couldn't see myself". A short ride keeps the one stand, as before.) */
+export const FILMER_STAND={ahead:90,step:22,nearest:24,past:250,retry:1};
+export function landClear(ground:(x:number,z:number)=>number|undefined,from:readonly number[],to:readonly number[],samples=24){
+ for(let i=1;i<samples;i++){
+  const t=i/samples,g=ground(from[0]+(to[0]-from[0])*t,from[2]+(to[2]-from[2])*t);
+  if(g!==undefined&&g>from[1]+(to[1]-from[1])*t-.5)return false;
+ }
+ return true;
+}
+/** Whether the filmer keeps the stand at `stand` ([x, y, z]) for the rider at `rider`, `sees` whether it's in sight. */
+export function keepsStand(stand:readonly number[],rider:readonly number[],sees:(from:readonly number[],to:readonly number[])=>boolean){
+ return rider[0]-stand[0]<FILMER_STAND.past&&sees(stand,rider);
+}

@@ -64,7 +64,7 @@ import {hiddenPreviewInput} from './hidden-path-preview';
 import {createHiddenPath,hiddenPracticeSetup,hiddenBackwashCut,HIDDEN_WAVE} from './surf-hidden-path';
 import {createHiddenPathVisual} from './hidden-path-visual';
 import {createBeachFilm,filmAlignment} from './beach-film';
-import {nearestShoreSpot,shorelineSpot,SHORELINE_SPOT} from './shoreline-spot';
+import {FILMER_STAND,keepsStand,landClear,nearestShoreSpot,shorelineSpot,SHORELINE_SPOT} from './shoreline-spot';
 import {createSceneryClearance} from './scenery-clearance';
 import {SECTION_CUE,createSectionCue,sectionsAhead} from './section-cue';
 import {createWaterProbe} from './water-probe';
@@ -744,6 +744,9 @@ const beachFilm=createBeachFilm(),beachFilmer=createBeachFilm();let beachLensBlu
 // Where there's no beach straight in from the rider (Duranbah's river mouth), the beach cameras hold their last spot on
 // the sand, or the nearest one along the coast, looked for once a stretch of ride (shoreline-spot.ts).
 let beachSpotHeld:{x:number;z:number;y:number}|undefined,beachSpotSearchedAt:number|undefined;
+// The beach filmer's stand where the coast has no filming spots (shoreline-spot.ts FILMER_STAND): on the sand, so in
+// the coast's own frame (Duranbah's coast slides with the ride); when it last looked for one (s).
+let filmerStand:{x:number;z:number;y:number}|undefined,filmerLooked=-Infinity,filmerChecks=0;
 /** The beach filmer's highest footing (m above the sea: the sand or a low bank, not up the wooded point), and how
  * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
 const FILMER_SAND=6,FILMER_BACKDROP=25;
@@ -2889,7 +2892,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;
- surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=undefined;
+ surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;
@@ -3523,6 +3526,26 @@ function updateSurfCamera(dt:number,snap=false){
     }
     sand=beachSpotHeld;
    }
+  }
+  // The beach filmer there stands where it can see the rider, and cuts to the next stand down the beach once they're
+  // well past or the land is in the way (FILMER_STAND). With none in sight it stands in from the rider, or (Duranbah's
+  // river mouth) where it was: never back at the shoreline estimate over the Tweed, and never walking with the ride.
+  if(!beach&&(preset==='beach-filmer'||preset==='beach-zoom')){
+   const [sx,sz]=breakEnvironment.parallax,ground=(x:number,z:number)=>breakEnvironment.groundSeenAt(x,z),rider=[p.x,p.y+1,p.z];
+   // (The houses and palms, a longer check, now and then for a stand kept; always for a new one.)
+   const scenery=++filmerChecks%20===0;
+   const sees=(from:readonly number[],to:readonly number[])=>landClear(ground,from,to)&&(!scenery||beachClearance.clear(from,to));
+   const held=filmerStand&&[filmerStand.x+sx,filmerStand.y,filmerStand.z+sz],now=performance.now()/1000;
+   if((!held||!keepsStand(held,rider,sees))&&now-filmerLooked>=FILMER_STAND.retry){
+    filmerLooked=now;let found:typeof filmerStand;
+    for(let a=FILMER_STAND.ahead;a>=FILMER_STAND.nearest&&!found;a-=FILMER_STAND.step){
+     const x=p.x+a,from=profile?breakEnvironment.worldZ(x,reefLine(profile.id,x)+coastalShoreOffset(profile.id,x,profile.length)+4):p.z+75;
+     const s=shorelineSpot(z=>ground(x,z),from,p.z),at=s&&[x,s.y,s.z];
+     if(at&&landClear(ground,at,rider)&&beachClearance.clear(at,rider))found={x:x-sx,y:s.y,z:s.z-sz};
+    }
+    filmerStand=found??(sand?{x:sand.x-sx,y:sand.y,z:sand.z-sz}:filmerStand);
+   }
+   if(filmerStand)sand={x:filmerStand.x+sx,y:filmerStand.y,z:filmerStand.z+sz};
   }
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
   if(beachView)broadcastBeach={id:profile?.id??'',distance:Math.hypot(gameCameraShore.x-p.x,gameCameraShore.z-p.z)};
