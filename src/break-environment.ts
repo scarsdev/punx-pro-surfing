@@ -30,6 +30,15 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  // would mirror the coast too (Duranbah's breakwall north of Point Danger). Mirror it
  // back about the peak, so the coast is the real one whichever way the wave runs.
  let mirrorAt:number|undefined;
+ /** The shown real coast's ground height at a wave-local point, the parallax's slide undone (groundAt, groundSeenAt). */
+ function groundSeen(px:number,pz:number){
+  if(!real||real.status!=='ready'||!real.root.visible)return undefined;
+  const x=px-parallax.x,z=pz-parallax.y;
+  if(realInverseKey!==landMarked||!landMarked){realInverse.copy(real.root.matrix).invert();realInverseKey=landMarked;}
+  const xr=mirrorAt===undefined?x:2*mirrorAt-x;
+  const e=realInverse.elements,zr=geographyReferenceZ(fit,xr,z),h=real.heightAt(e[0]*xr+e[8]*zr+e[12],e[2]*xr+e[10]*zr+e[14]),top=solidTop(x,z);
+  return top!==undefined?Math.max(h??-Infinity,top):h;
+ }
  function applyParallax(){
   root.matrix.copy(baseMatrix);
   if(mirrorAt!==undefined)root.matrix.premultiply(mirror.set(-1,0,0,2*mirrorAt, 0,1,0,0, 0,0,1,0, 0,0,0,1));
@@ -411,13 +420,10 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    * the rider's sightline over the water, how far down the line to film from; beach-film.ts). */
   /** The shown real coast's ground height (m) at a wave-local point (read through an A-frame's mirror), where it
    * has one: the beach for a wipeout thrown up onto the sand to land on, the water's edge a closeout carries to. */
-  groundAt(x:number,z:number){
-   if(!real||real.status!=='ready'||!real.root.visible||parallax.x!==0||parallax.y!==0)return undefined;
-   if(realInverseKey!==landMarked||!landMarked){realInverse.copy(real.root.matrix).invert();realInverseKey=landMarked;}
-   const xr=mirrorAt===undefined?x:2*mirrorAt-x;
-   const e=realInverse.elements,zr=geographyReferenceZ(fit,xr,z),h=real.heightAt(e[0]*xr+e[8]*zr+e[12],e[2]*xr+e[10]*zr+e[14]),top=solidTop(x,z);
-   return top!==undefined?Math.max(h??-Infinity,top):h;
-  },
+  groundAt(x:number,z:number){return parallax.x!==0||parallax.y!==0?undefined:groundSeen(x,z);},
+  /** The same ground as it is shown, where the coast parallax has slid it along (Duranbah, coast-parallax.ts): for the
+   * beach cameras, which stand on the beach the player sees (shoreline-spot.ts). */
+  groundSeenAt(x:number,z:number){return groundSeen(x,z);},
   /** Landmarks standing in the surf (the Rock), wave-local: for the water's play round them (rock-surge.ts). */
   get solids(){return solids as readonly {poly:Float32Array;root:[number,number];axis:[number,number];length:number;bounds:[number,number,number,number];shoreP:[number,number]}[];},
   get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
