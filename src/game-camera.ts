@@ -259,9 +259,10 @@ export class GameCameraRig {
    const cuts=filmer||(beachCam&&!!input.shoreCuts);
    recut=!first&&this.point.set(input.shore.x*h,input.shore.y,input.shore.z).distanceTo(this.lastShore)>(cuts?1:BEACH_JUMP);
    this.lastShore.set(input.shore.x*h,input.shore.y,input.shore.z);
-   if(first||recut){
+   if(first||recut||cuts){
+    // (A spot that moves without jumping is the sand under it sliding, Duranbah's false travel: it goes with it.)
     this.beach.set(input.shore.x*h,input.shore.y,input.shore.z);
-    if(preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;this.riderStart.copy(this.point);}
+    if((first||recut)&&preset==='paddle-out'){this.beach.lerp(this.point.set(rider.x*h,rider.y,rider.z),.5);this.beach.y=Math.max(input.shoulder.y,0)+1.4;this.riderStart.copy(this.point);}
    }
    this.desiredPosition.copy(this.beach);
    if(preset==='paddle-out'){

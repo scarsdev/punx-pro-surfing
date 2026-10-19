@@ -21,6 +21,19 @@ export function createSceneryClearance(root:THREE.Object3D,frame:THREE.Object3D)
  const cell=(i:number,j:number)=>(i+32768)*65536+(j+32768);
  const m=new THREE.Matrix4(),inv=new THREE.Matrix4(),local=new THREE.Matrix4(),b=new THREE.Box3(),own=new THREE.Box3(),trunk=new THREE.Box3();
  const at=new THREE.Vector3(),size=new THREE.Vector3(),q=new THREE.Quaternion();
+ // Where the root stood in the frame when the boxes were built, and now: a coast that moves as a whole (Duranbah's
+ // false travel slides it every frame of a ride; an A-frame's other shoulder mirrors it) is met by moving the
+ // sightline back to where the boxes were taken, rather than building them again.
+ const built=new THREE.Matrix4(),now=new THREE.Matrix4(),back=new THREE.Matrix4(),pa=new THREE.Vector3(),pb=new THREE.Vector3();
+ function rootAt(out:THREE.Matrix4){
+  if(root.parent===frame)return out.copy(root.matrix);
+  root.updateWorldMatrix(true,false);frame.updateWorldMatrix(true,false);return out.copy(frame.matrixWorld).invert().multiply(root.matrixWorld);
+ }
+ /** The segment from `from` to `to` (frame coordinates now) where it lies among the boxes: pa and pb. */
+ function taken(from:readonly number[],to:readonly number[]){
+  pa.set(from[0],from[1],from[2]);pb.set(to[0],to[1],to[2]);
+  if(!rootAt(now).equals(built)){back.copy(built).multiply(now.invert());pa.applyMatrix4(back);pb.applyMatrix4(back);}
+ }
  const isPlant=(o:THREE.Object3D)=>/plant|palm|tree|forest/i.test(o.name);
  function dryLand(o:THREE.Object3D){for(let n:THREE.Object3D|null=o;n;n=n.parent)if(n.userData.dryLand)return true;return false;}
  /** The impostor cards' plants (x, y, z, height; yaw, tint, width), when `o` is a fixed set of them. */
@@ -42,6 +55,7 @@ export function createSceneryClearance(root:THREE.Object3D,frame:THREE.Object3D)
   const total=list.reduce((n,s)=>n+s.count*(s.plant?2:1),0);
   box=new Float32Array(total*6);owner=new Uint16Array(total);names=list.map(s=>s.object.name);count=0;
   root.updateMatrixWorld(true);frame.updateMatrixWorld(true);inv.copy(frame.matrixWorld).invert();
+  rootAt(built);
   for(const [k,{object:o,plant}] of list.entries()){
    local.multiplyMatrices(inv,o.matrixWorld);
    if(o instanceof THREE.InstancedMesh){
@@ -95,15 +109,15 @@ export function createSceneryClearance(root:THREE.Object3D,frame:THREE.Object3D)
  return {
   /** Whether the segment from `from` to `to` (frame coordinates) misses every piece of scenery (so `from` stands clear). */
   clear(from:readonly number[],to:readonly number[]){
-   refresh();
-   const ax=from[0],ay=from[1],az=from[2],dx=to[0]-ax,dy=to[1]-ay,dz=to[2]-az;let blocked=false;
+   refresh();taken(from,to);
+   const ax=pa.x,ay=pa.y,az=pa.z,dx=pb.x-ax,dy=pb.y-ay,dz=pb.z-az;let blocked=false;
    along(ax,az,dx,dz,n=>blocked=hits(n,ax,ay,az,dx,dy,dz));
    return !blocked;
   },
   /** (dev) what is in the way: the first few pieces of scenery the segment passes through. */
   blockers(from:readonly number[],to:readonly number[],max=5){
-   refresh();const out:{name:string;min:number[];max:number[]}[]=[];
-   const ax=from[0],ay=from[1],az=from[2],dx=to[0]-ax,dy=to[1]-ay,dz=to[2]-az;
+   refresh();taken(from,to);const out:{name:string;min:number[];max:number[]}[]=[];
+   const ax=pa.x,ay=pa.y,az=pa.z,dx=pb.x-ax,dy=pb.y-ay,dz=pb.z-az;
    along(ax,az,dx,dz,i=>{if(hits(i,ax,ay,az,dx,dy,dz))out.push({name:names[owner[i]],min:Array.from(box.subarray(i*6,i*6+3),Math.round),max:Array.from(box.subarray(i*6+3,i*6+6),Math.round)});return out.length>=max;});
    return out;
   },

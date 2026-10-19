@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inFromRider,nearestShoreSpot,shorelineSpot,SHORELINE_SPOT} from './shoreline-spot';
+import {FILMER_STAND,inFromRider,keepsStand,landClear,nearestShoreSpot,SHORELINE_SPOT,shorelineSpot} from './shoreline-spot';
 
 // A beach rising inland (+z): water below z = 100, sand to 140, the beachfront from 140 (raised ground, houses); the
 // wet edge (0.3 m up) at z = 106.
@@ -50,4 +50,18 @@ test('a creek or park at sea level behind the beach isn\'t the sea: the filmer w
  const creek=(z:number)=>z>=180&&z<200?.1:beach(z);
  const s=shorelineSpot(creek,230,-20)!;
  assert.ok(s.z<EDGE&&s.z>=EDGE-SHORELINE_SPOT.shallows-1,`${s.z}`);
+});
+
+test('the filmer keeps a stand while it sees the rider, and moves on once they are well past or the land is in the way',()=>{
+ // A beach at z 100 and up; a rock wall across the shore at x 500-515 (the Tweed's training wall at Duranbah).
+ const ground=(x:number,z:number)=>x>=500&&x<=515&&z>-60?6:z>=100?1+(z-100)*.05:-3;
+ const sees=(a:readonly number[],b:readonly number[])=>landClear(ground,a,b);
+ const stand=[100,5,98];
+ assert.ok(keepsStand(stand,[60,1,20],sees),'the rider coming toward it');
+ assert.ok(keepsStand(stand,[100+FILMER_STAND.past-10,1,20],sees),'and on past it a way');
+ assert.ok(!keepsStand(stand,[100+FILMER_STAND.past+10,1,20],sees),'not once they are well past');
+ assert.ok(!keepsStand([490,5,98],[540,1,20],sees),'nor with the wall between them');
+ assert.ok(landClear(ground,[100,5,98],[100,1,-200]),'straight out to sea is clear');
+ assert.ok(!landClear(ground,[300,5,98],[600,1,40]),'along the shore through the wall is not');
+ assert.ok(keepsStand(stand,[60,1,-600],sees),'however far out, in sight');
 });
