@@ -164,6 +164,9 @@ function mistTexture(){
 }
 /** The kayakers beaten (user, Oct 2026: "build the easy and medium ones"): the boat lurches and rocks out, hardest when
  * soaked or run down (`roll`/`yaw` rad, `heave` m down, dying away at `decay` /s, rocking at `rate` rad/s). */
+/** A hurdle sprayed sinks (the user, Oct 19 2026: "it should sink them"): soaked, it capsizes over `capsize` s to `over`
+ * radians, settles and goes under `depth` m over `sink` s from `settle` s, and is gone at `gone` s. */
+export const HURDLE_SINK={capsize:.9,over:2.5,settle:.4,sink:1.7,depth:1.8,gone:2.4} as const;
 export const KAYAK_REACT={air:{roll:.22,yaw:.12,heave:.12,decay:2,rate:7},spray:{roll:.5,yaw:.35,heave:.3,decay:1.3,rate:8},hit:{roll:1.05,yaw:.6,heave:.45,decay:.9,rate:5}} as const;
 /** A lip move's spray coming down on them: puffs thrown over from his side (up the line, -x) onto the boat. */
 const DRENCH={puffs:14,seconds:.75,stagger:.3,from:[2.8,2.6] as const,spread:1.4,size:[.5,1.9] as const,opacity:.9} as const;
@@ -194,7 +197,7 @@ export function createWildlifeView(parent:T.Object3D){
    if(encounter.species==='whale'||encounter.species==='orca'||encounter.species==='dolphins'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);}
    if(encounter.species==='whale'||encounter.species==='orca'){actor.blow=new T.Group();for(let k=0;k<BLOW.puffs;k++)actor.blow.add(new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0})));actor.blow.visible=false;group.add(actor.blow);}
    if(encounter.species==='shark'){actor.shadow=new T.Mesh(shadowGeo,shadowMat.clone());actor.shadow.scale.set(2,1,.7);group.add(actor.shadow);}
-   if(encounter.species==='kayak'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);
+   if(RIGID.has(encounter.species)){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);
     actor.drench=new T.Group();for(let k=0;k<DRENCH.puffs;k++){const puff=new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0}));
      puff.userData.seed=[Math.random(),Math.random(),Math.random(),Math.random()];actor.drench.add(puff);}actor.drench.visible=false;group.add(actor.drench);}
    return actor;
@@ -247,7 +250,7 @@ export function createWildlifeView(parent:T.Object3D){
     actor.members.forEach((m,i)=>{
      const member=e.members[i];m.model.swim(time+member.phase);
      const x=e.x+member.dx,u=e.u+member.du;
-     m.object.visible=actor.doneAt<0||since<linger;
+     m.object.visible=actor.doneAt<0||since<(RIGID.has(e.species)&&e.how==='spray'?HURDLE_SINK.gone:linger);
      switch(e.species){
       case 'whale':case 'orca':{
        // Out the back, seaward of the wave; under until it breaches: up out of the water nose high, and back down.
@@ -289,10 +292,15 @@ export function createWildlifeView(parent:T.Object3D){
        const angry=e.species==='kayak'&&actor.warnedAt>=0;let roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05,yaw=0;
        if(e.species==='kayak'){
         // Beaten: the boat lurches (soaked, run down) or rocks in his wake (aired), and rocks out.
-        const k=actor.doneAt<0?undefined:e.hit?KAYAK_REACT.hit:e.how?KAYAK_REACT[e.how]:undefined;
+        const k=actor.doneAt<0?undefined:e.hit?KAYAK_REACT.hit:e.how==='air'?KAYAK_REACT.air:undefined;
         if(k){const fade=Math.exp(-since*k.decay);roll+=k.roll*fade*Math.sin(since*k.rate);yaw=k.yaw*fade*Math.sin(since*k.rate*.6);m.object.position.addScaledVector(n,-k.heave*fade*Math.abs(Math.sin(since*k.rate*.5)));}
         if(i===0&&m.object.visible){kayakAt.copy(p);kayakNormal.copy(n);kayakShown=true;kayakShore=Math.sign(surface(x,.1)[2]-surface(x,.9)[2])||1;}
-        if(i===0)drench(actor,since,q);
+       }
+       if(i===0)drench(actor,since,q);
+       // Sprayed: it capsizes and goes under (HURDLE_SINK).
+       if(e.how==='spray'&&actor.doneAt>=0){
+        const S=HURDLE_SINK,ease=(v:number)=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
+        roll+=S.over*ease(since/S.capsize)*(member.phase>=0?1:-1);m.object.position.addScaledVector(n,-S.depth*ease((since-S.settle)/S.sink));
        }
        m.object.rotateY(e.species==='dinghy'?member.phase:yaw);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
        return;}

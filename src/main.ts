@@ -101,7 +101,7 @@ import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {setRiderUpgrades} from './rider-upgrades';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
-import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider,HURDLE_AIR_BONUS,HURDLE_SPRAY} from './wildlife';
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
@@ -1968,8 +1968,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  wildlife(species?:Species|'on-line'){
   // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
   if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
-  else if(species)forcedSpecies=species;
-  return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
+  // (A species: on this wave now, re-rolled with it, as well as the next.)
+  // (The lab's face start is a practice ride, with no wildlife: forcing one makes it a ride that has them.)
+  else if(species){forcedSpecies=species;encountersRolled=false;tubePractice=false;}
+  return {off:Object.entries({competitionActive,tubePractice,carvingTest,superAirDemo,hiddenReplay}).filter(([,v])=>v).map(([k])=>k),next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
   seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))),
   // The crew and the channel boats (surf-crew.ts, channel-boats.ts), where they are.
   props:[...crew.group.children,...channelBoats.group.children].filter(c=>c.visible).map(c=>({name:c.name,at:c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))}))};},
@@ -2826,9 +2828,9 @@ const WILDLIFE_CALLS:Readonly<Record<Species,{warn:readonly [string,string,Wildl
  orca:{warn:['ORCAS OUT THE BACK','STAY ON YOUR WAVE','sfx:orca'],bonus:'ORCA BREACH'},
  shark:{warn:['SHARK!','FIN LOW ON THE FACE · GO HIGH OR AIR IT','sfx:shark-warning'],hit:['SHARK!','BAILED TO GET CLEAR','sfx:shark-bail']},
  jellyfish:{warn:['BLUEBOTTLES','KEEP YOUR BOTTOM TURN OFF THEM','sfx:bluebottles'],hit:['STUNG!','BLUEBOTTLES IN THE TROUGH','sfx:jellyfish-sting']},
- jetski:{warn:['JET SKI!','AIR IT OR GO AROUND','sfx:jetski'],bonus:'HURDLED THE JET SKI',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
- kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED THE KAYAKERS',hit:['KAYAKERS!','RAN THEM DOWN','sfx:kayak-hit']},
- dinghy:{warn:['DINGHY','AIR IT OR GO AROUND','sfx:dinghy'],bonus:'HURDLED THE DINGHY',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
+ jetski:{warn:['JET SKI!','AIR IT OR SPRAY IT','sfx:jetski'],bonus:'HURDLED THE JET SKI',spray:'SPRAYED · JET SKI SUNK',hit:['JET SKI!','RAN INTO IT','sfx:obstacle-hit']},
+ kayak:{warn:['KAYAKERS ON THE LIP','AIR THEM OR SPRAY THEM','sfx:kayaker-angry'],bonus:'AIRED THE KAYAKERS',spray:'SPRAYED · KAYAKERS SUNK',hit:['KAYAKERS!','RAN THEM DOWN','sfx:kayak-hit']},
+ dinghy:{warn:['DINGHY','AIR IT OR SPRAY IT','sfx:dinghy'],bonus:'HURDLED THE DINGHY',spray:'SPRAYED · DINGHY SUNK',hit:['DINGHY!','RAN INTO IT','sfx:obstacle-hit']},
 };
 function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
@@ -2840,22 +2842,22 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  }
  if(!encounters.length)return;
  const r=wildRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.riding=riding;r.airHeight=m.aerial.height;
- // A lip move throwing its spray (the kayakers on the lip get soaked); the cutback's and floater's are not thrown at the lip.
- const f=m.tailFlair;r.lipMove=tailFlairActive(f)&&isLipBlast(f.mode)&&f.mode!=='cutback'&&f.mode!=='floater';
+ // A move throwing spray (a lip move, a cutback, a □ + △ turn) sinks a hurdle it lands on (HURDLE_SPRAY); not a floater.
+ const f=m.tailFlair;r.lipMove=tailFlairActive(f)&&isLipBlast(f.mode)&&f.mode!=='floater';
  for(const {type,encounter:e} of stepEncounters(encounters,r,dt)){
   const call=WILDLIFE_CALLS[e.species];
   if(e.species==='kayak'&&type!=='warn'){actionAudio.kayakerAbuse();kayakYellIn=Infinity;}
   if(type==='warn'){rideCall.show(call.warn[0],call.warn[1],isHazard(e.species)?'hazard':isObstacle(e.species)?'rule':'friend');actionAudio.wildlifeCue(call.warn[2]);if(e.species==='kayak')kayakYellIn=KAYAK_YELL.first;}
   else if(type==='bonus'){
-   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
+   const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'],points=isObstacle(e.species)?HURDLE_AIR_BONUS:Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
    rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');
    if(e.species==='kayak')actionAudio.wildlifeCue('sfx:kayak-air','sfx:hurdle');else actionAudio.wildlifeCue(isObstacle(e.species)?'sfx:hurdle':'sfx:wildlife-bonus');
   }else if(type==='spray'){
-   const w=WILDLIFE.kayak.spray,points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
-   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));
-   rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:kayak-spray');
-   startKayakCut('spray');
+   const points=HURDLE_SPRAY.bonus,kayak=e.species==='kayak';
+   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(kayak?'KAYAKERS SUNK':e.species==='jetski'?'JET SKI SUNK':'DINGHY SUNK',HURDLE_SPRAY.flow));
+   rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue(kayak?'sfx:kayak-spray':'sfx:hurdle');
+   if(kayak)startKayakCut('spray');
   }else if(call.hit){
    rideCall.show(call.hit[0],call.hit[1],'hazard');actionAudio.wildlifeCue(call.hit[2],e.species==='kayak'?'sfx:obstacle-hit':undefined);
    // A shark: bail to get clear (the wipeout and its demerit); a hurdle hit, the same. Bluebottles: a sting, the meter's hazard demerit.

@@ -62,12 +62,17 @@ export const WILDLIFE={
   * the line, and how high above the face, m). */
  jetski:{ahead:[70,140] as const,u:.18,speed:-7,warnAt:55,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
  /** The kayakers hold their line on the lip (user, Oct 2026: "make the kayakers hold the line of the lip of the wave"),
-  * paddling to stay put: air over them for the bonus, or spray them for less ("surfer can spray them and get less bonus
-  * points") with a lip move thrown up to `spray.ahead` m short of them (or alongside) and up by them on the face. */
- kayak:{ahead:[60,140] as const,u:.245,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.4,height:1},flow:1.5,points:.4,
-  spray:{ahead:[-2,7] as const,u:.06,flow:.75,points:.2}},
+  * paddling to stay put: air over them for the bonus, or spray them (HURDLE_SPRAY). */
+ kayak:{ahead:[60,140] as const,u:.245,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.4,height:1},flow:1.5,points:.4},
  dinghy:{ahead:[60,150] as const,u:.135,speed:0,warnAt:45,reach:{x:2.6,u:.035},clear:{x:3.6,height:1},flow:1.5,points:.4},
 } as const;
+/** Spraying a hurdle sinks it (the user, Oct 19 2026: "it should sink them ... same with the guy on jetski and
+ * inflatable"): any move throwing spray (a lip move, a cutback, a □ + △ turn; not a floater) from `ahead` m short of it
+ * to past it, at its height on the face or above it (the spray comes down the face onto the jet ski and the dinghy below
+ * the lip): a flat `bonus` and `flow`. Airing over one is harder and pays HURDLE_AIR_BONUS (the user: "airing [a] hurdle
+ * is h[a]rd it should be 10000 and spray ... 5000"). */
+export const HURDLE_SPRAY={ahead:[-4,12] as const,below:.06,above:.14,flow:.75,bonus:5000} as const;
+export const HURDLE_AIR_BONUS=10000;
 /** Bonus points are a share of a tour pro's wave here (timed-run.ts runReference); flow, times the meter's wildlife fill. */
 
 export interface WildlifeMember {dx:number;du:number;phase:number;stung?:boolean}
@@ -85,7 +90,7 @@ export interface Encounter {
 }
 export interface WildlifeRider {x:number;u:number;grounded:boolean;riding:boolean;/** Height above the face (m) in the air. */airHeight?:number;
  /** A lip move throwing its spray now (a snap, a fin blast, a re-entry, a tail release, a carving 360). */lipMove?:boolean}
-/** `spray`: the kayakers sprayed by a lip move (a smaller bonus). */
+/** `spray`: a hurdle sprayed and sunk (HURDLE_SPRAY). */
 export type WildlifeEvent={type:'warn'|'bonus'|'spray'|'hit';encounter:Encounter};
 
 const between=(r:readonly [number,number],random:()=>number)=>r[0]+(r[1]-r[0])*random();
@@ -149,8 +154,8 @@ export function stepEncounters(list:readonly Encounter[],r:WildlifeRider,dt:numb
     if(!e.warned&&ahead<w.warnAt){e.warned=true;emit('warn',e);}
     if(!r.riding)break;
     if(!r.grounded&&(r.airHeight??0)>=w.clear.height&&Math.abs(ahead)<=w.clear.x){e.rewarded=e.done=true;e.how='air';emit('bonus',e);}
-    // A lip move thrown up by the kayakers soaks them (and turns him off them before he runs into them).
-    else if(e.species==='kayak'&&r.grounded&&r.lipMove&&ahead>=WILDLIFE.kayak.spray.ahead[0]&&ahead<=WILDLIFE.kayak.spray.ahead[1]&&Math.abs(r.u-e.u)<=WILDLIFE.kayak.spray.u){e.rewarded=e.done=true;e.how='spray';emit('spray',e);}
+    // Spray thrown onto it sinks it (and turns him off it before he runs into it).
+    else if(r.grounded&&r.lipMove&&ahead>=HURDLE_SPRAY.ahead[0]&&ahead<=HURDLE_SPRAY.ahead[1]&&r.u-e.u>=-HURDLE_SPRAY.below&&r.u-e.u<=HURDLE_SPRAY.above){e.rewarded=e.done=true;e.how='spray';emit('spray',e);}
     else if(r.grounded&&Math.abs(ahead)<=w.reach.x&&Math.abs(r.u-e.u)<=w.reach.u){e.hit=e.done=true;emit('hit',e);}
     break;}
    case 'jellyfish':{

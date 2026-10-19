@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_FAUNA,FRIENDS,HAZARDS,OBSTACLES,WILDLIFE,WILDLIFE_PER_WAVE,rollEncounters,stepEncounters,isHazard,isObstacle,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {BREAK_FAUNA,FRIENDS,HAZARDS,OBSTACLES,WILDLIFE,WILDLIFE_PER_WAVE,rollEncounters,stepEncounters,isHazard,isObstacle,type Encounter,type Species,type WildlifeRider,HURDLE_SPRAY,HURDLE_AIR_BONUS} from './wildlife';
 import {BREAK_IDS} from './break-profile';
 
 const always=()=>0,rider=(over:Partial<WildlifeRider>={}):WildlifeRider=>({x:0,u:.2,grounded:true,riding:true,airHeight:0,...over});
@@ -85,15 +85,27 @@ test('hurdles: air over one for the bonus, ride into one and he bails, round it 
  const [ski]=one('jetski'),x=ski.x;stepEncounters([ski],rider({x:-500}),1);assert.ok(ski.x<x,'the jet ski comes up the line at him');
 });
 
-test('the kayakers hold the lip: air them for the bonus, spray them with a lip move for less, run along the lip into them and he bails',()=>{
+test('the kayakers hold the lip: air them or spray them (it sinks them), run along the lip into them and he bails',()=>{
  const w=WILDLIFE.kayak;
- assert.ok(w.u>=.228,'up on the lip (the letters\' lip line)');assert.ok(w.spray.points<w.points&&w.spray.flow<w.flow,'a spray is worth less than the air');
+ assert.ok(w.u>=.228,'up on the lip (the letters\' lip line)');
  const [k]=one('kayak'),x=k.x;stepEncounters([k],rider({x:-500}),1);assert.equal(k.x,x,'holding their line');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u,grounded:false,airHeight:w.clear.height+.2}).filter(e=>e.type!=='warn').map(e=>e.type),['bonus'],'aired');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u,lipMove:true}).filter(e=>e.type!=='warn').map(e=>e.type),['spray'],'sprayed from short of them');
  const soaked=one('kayak'),aired=one('kayak');ride(soaked,20,{u:w.u,lipMove:true});ride(aired,20,{u:w.u,grounded:false,airHeight:2});
- assert.equal(soaked[0].how,'spray');assert.equal(aired[0].how,'air','the view knows how they were beaten');
+ assert.equal(soaked[0].how,'spray');assert.equal(aired[0].how,'air','the view knows how they were beaten (sprayed: it sinks them)');
  assert.deepEqual(ride(one('kayak'),20,{u:w.u}).filter(e=>e.type!=='warn').map(e=>e.type),['hit'],'ran into them along the lip');
- assert.equal(ride(one('kayak'),20,{u:.15,lipMove:true}).filter(e=>e.type!=='warn').length,0,'a turn low on the face: nowhere near them');
- const [far]=one('kayak'),me=rider({x:far.x-12,lipMove:true});assert.deepEqual(stepEncounters([far],me,.05).filter(e=>e.type==='spray'),[],'12 m short: out of reach');
+ assert.equal(ride(one('kayak'),20,{u:.15,lipMove:true}).filter(e=>e.type!=='warn').length,0,'a turn low on the face: the spray goes nowhere near them');
+ const [far]=one('kayak'),me=rider({x:far.x-HURDLE_SPRAY.ahead[1]-4,lipMove:true});assert.deepEqual(stepEncounters([far],me,.05).filter(e=>e.type==='spray'),[],'well short: out of reach');
+});
+// (The user, Oct 19 2026: "it should sink them ... same with the guy on jetski and inflatable"; "airing [a] hurdle is h[a]rd it
+// should be 10000 and spray ... 5000".)
+test('spray thrown down the face onto the jet ski or the dinghy sinks it too, for the same flat bonus; airing one pays double',()=>{
+ assert.equal(HURDLE_SPRAY.bonus,5000);assert.equal(HURDLE_AIR_BONUS,10000);
+ for(const s of ['jetski','dinghy','kayak'] as const){
+  const [e]=one(s),me=rider({x:e.x-6,u:Math.min(.25,e.u+HURDLE_SPRAY.above-.01),lipMove:true});
+  assert.deepEqual(stepEncounters([e],me,.05).filter(v=>v.type!=='warn').map(v=>v.type),['spray'],`${s}: sprayed from the lip above`);
+  assert.equal(e.how,'spray');
+  const [low]=one(s),under=rider({x:low.x-6,u:low.u-HURDLE_SPRAY.below-.03,lipMove:true});
+  assert.deepEqual(stepEncounters([low],under,.05).filter(v=>v.type==='spray'),[],`${s}: thrown from below it, the spray misses`);
+ }
 });
