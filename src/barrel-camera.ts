@@ -1,13 +1,18 @@
 import {Ray,Vector3} from 'three';
 import type {SurfCameraInput} from './surf-camera';
 
+/** The drone into the barrel, face-on: `ahead` m down the tube toward the exit (`closer` nearer in deep cover), `eye` m
+ * over the rider's feet and `out` m seaward of their line, a `fov`-degree lens (wider in deep cover). */
+export const BARREL_DRONE={ahead:3,closer:.6,eye:.85,out:.35,fov:66};
 /** A temporary view: the chosen open-face camera is never overwritten. */
 export class BarrelCameraRig {
  readonly position=new Vector3();readonly target=new Vector3();
  fov=68;
  private readonly sight=new Ray();
  private readonly a=new Vector3();private readonly b=new Vector3();private readonly c=new Vector3();private readonly hit=new Vector3();
- update({rider,handedness,aspect,forward,depth=0}:Pick<SurfCameraInput,'rider'|'handedness'|'aspect'>&{forward?:Vector3;depth?:number}){
+ update({rider,handedness,aspect,forward,depth=0,facing='behind'}:Pick<SurfCameraInput,'rider'|'handedness'|'aspect'>&{forward?:Vector3;depth?:number;
+  /** 'ahead': the drone into the barrel (user, Oct 2026, a photo of a rider coming at the lens through the tube): down the
+   * tube toward the exit, filming back at the rider's face with the barrel wrapped round him. */facing?:'behind'|'ahead'}){
   // Stay about 2.8 m behind the rider along the tube, below the roof, with just
   // enough shoulder offset to see the opening beside the surfer. No entry easing.
   // Deep cover pulls the lens closer to the rider.
@@ -18,6 +23,15 @@ export class BarrelCameraRig {
   // exit. Aiming 3.2 m down the board heading swung the rider out of frame
   // whenever the board angled across the face, because the lens is held on the
   // open side of the back wall and cannot follow that heading shoreward.
+  if(facing==='ahead'){
+   // A little low and a little seaward of the rider's line, looking back up the tube at the chest: the rider comes
+   // at the lens, the lip and the back wall framing him (BARREL_DRONE).
+   const ahead=BARREL_DRONE.ahead-deep*BARREL_DRONE.closer;
+   this.position.set((rider.x+along*ahead)*handedness,rider.y+BARREL_DRONE.eye,rider.z+BARREL_DRONE.out);
+   this.target.set((rider.x-along*.4)*handedness,rider.y+1.05,rider.z+.1);
+   this.fov=Math.min(100,2*Math.atan(Math.tan((BARREL_DRONE.fov+deep*10)*Math.PI/360)/Math.min(1,Math.max(.5,aspect)))*180/Math.PI);
+   return;
+  }
   this.position.set((rider.x-along*distance)*handedness,rider.y+1.15,rider.z+.28);
   this.target.set((rider.x+along*.9)*handedness,rider.y+.95,rider.z+.18+direction.z*.35);
   // Widen the lens on portrait screens instead of moving outside the tube.

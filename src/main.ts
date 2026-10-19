@@ -178,7 +178,8 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
+import {BROADCAST,createBroadcastDirector} from './broadcast-director';
+import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -754,6 +755,11 @@ const surfCameraOption=document.createElement('option');surfCameraOption.value='
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
 const planningCameraOption=document.createElement('option');planningCameraOption.value='planning';planningCameraOption.textContent='Wide planning · previous camera';cameraControl.append(planningCameraOption);
 for(const view of GAME_CAMERA_PRESETS){const option=document.createElement('option');option.value=view.value;option.textContent=view.label;cameraControl.append(option);}
+{const option=document.createElement('option');option.value=BROADCAST_CAMERA;option.textContent='Broadcast · TV director';cameraControl.append(option);}
+// The broadcast camera's director (broadcast-director.ts), and the view live this frame (its shot, or the chosen view).
+const broadcastDirector=createBroadcastDirector();let liveCameraView='surf';
+// How far the beach cameras stand from the rider at this break, measured while one is live (broadcast-director.ts beachFar).
+let broadcastBeach:{id:string;distance:number}|undefined;
 for(const [value,label] of [[POV_CAMERA,POV_LABEL],[POV_WIDE_CAMERA,POV_WIDE_LABEL]]){const option=document.createElement('option');option.value=value;option.textContent=label;cameraControl.append(option);}
 const cameraReadout=document.createElement('small');cameraReadout.id='surf-camera-readout';cameraControl.after(cameraReadout);
 const usesSurfCamera=()=>cameraControl.value==='surf'||cameraControl.value==='planning'||cameraControl.value==='coastal'||isPlayerCameraView(cameraControl.value);
@@ -2906,7 +2912,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;
- surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);beachSpotHeld=beachSpotSearchedAt=undefined;
+ surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=undefined;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
  boostPreview=0;
@@ -3382,20 +3388,35 @@ function updateSurfCamera(dt:number,snap=false){
  if(wedgeAir&&!isPovCamera(cameraControl.value)&&!devFreeCam){superWedgeCamera(wedgeAir,dt);return;}
  wedgeCameraLive=false;
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
+ // Broadcast: the director picks this moment's view (a change is a cut). Stepped here, ahead of the tube's barrel
+ // camera, which it hands the lens to once deep in a tube (broadcast-director.ts).
+ const broadcasting=cameraControl.value===BROADCAST_CAMERA;
+ if(broadcasting){
+  const ridden=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,entry=surfMotion?.takeoff,air=ridden?.aerial;
+  broadcastDirector.step({entry:entry?.phase,takeoffNear:entry?.phase==='paddling'&&entry.gap<24,
+   rideAge:entry?entry.phase==='riding'?surfMotion!.age-entry.plantedAge:0:surfMotion?.age??0,
+   airborne:!!air&&(air.phase==='launch'||air.phase==='flight'),airHeight:air?.height??0,tube:inBarrel,lipMove:!!ridden&&tailFlairActive(ridden.tailFlair),
+   bigTurn:!!ridden&&!ridden.reason&&ridden.power>.35&&ridden.aerial.phase==='grounded',section:sectionCue.weight>.5,
+   wipeout:surferLab.wipeout.active||!!surfMotion?.reason,finished:waveCloseout.active||rideFinish.active,
+   beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar},paused?0:dt);
+ }
+ liveCameraView=broadcasting?broadcastDirector.shot:cameraControl.value;
  // The jetski view films from the channel (like real Teahupoo footage), so it
  // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&!filmsFromWater(cameraControl.value)&&!isPovCamera(cameraControl.value)&&!devFreeCam){
+ if(inBarrel&&surferLab.enabled&&(broadcasting?broadcastDirector.insideTube:!filmsFromWater(cameraControl.value))&&!isPovCamera(cameraControl.value)&&!devFreeCam){
+  // The drone into the barrel films face-on from down the tube; every other view from behind the rider.
+  const facing=!broadcasting&&cameraControl.value==='barrel-drone'?'ahead':'behind';
   // Own the lens immediately for every selected view, including manual orbit.
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
   const {width,height}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,panel);
-  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0});
+  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0,facing});
   barrelCamera.clearWave(positions,nx,nu,surfaceStyle.value>=2?2:1,surferLab.position,handedness);
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-width)/2,(innerHeight-height)/2,innerWidth,innerHeight);
   camera.position.copy(barrelCamera.position);orbit.target.copy(barrelCamera.target);
   camera.fov=2*Math.atan(Math.tan(barrelCamera.fov*Math.PI/360)*innerHeight/height)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
-  cameraReadout.textContent='Barrel · tight follow behind';
+  cameraReadout.textContent=facing==='ahead'?(broadcasting?'Broadcast · Drone into the barrel':'Drone into the barrel · face-on'):broadcasting?'Broadcast · Barrel cam':'Barrel · tight follow behind';
   Object.assign(cameraReadout.dataset,{preset:'barrel-tight',selected:cameraControl.value,distance:String(camera.position.distanceTo(new THREE.Vector3(surferLab.position.x*handedness,surferLab.position.y,surferLab.position.z))),airborne:'false'});
   barrelCameraOverride=true;return;
  }
@@ -3492,7 +3513,8 @@ function updateSurfCamera(dt:number,snap=false){
   Object.assign(cameraReadout.dataset,{preset:cameraControl.value,distance:'0',airborne:String(input.airborne)});
   return;
  }
- const preset=isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
+ // Broadcast: the director's shot this moment (stepped above); every view below then works as if chosen.
+ const preset=broadcasting?broadcastDirector.shot:isGameCameraPreset(cameraControl.value)?cameraControl.value:undefined;
  if(preset){
   const shoreX=p.x+24;
   const profile=settings.profile;
@@ -3500,8 +3522,8 @@ function updateSurfCamera(dt:number,snap=false){
   // On a real coast laid along the reef (Temae), film from its real sand, in sight of the rider (beach-film.ts).
   const film=profile?breakEnvironment.realFilm:undefined;
   // Its long lens focused on the rider: the far shore soft, the scene antialiased (air-lens.ts steady).
-  const filmerCam=preset==='beach-filmer'&&!!film?.filmer;
-  if(preset==='beach-follow'||preset==='beach-filmer')beachLensBlur=film?.blur??0;
+  const filmerCam=(preset==='beach-filmer'||preset==='beach-zoom')&&!!film?.filmer;
+  if(preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'||preset==='beach-zoom')beachLensBlur=film?.blur??0;
   // The filmer lines the rider up with the far coast's towns (Temae: Papeete), from as far up the beach as that takes.
   // (It stands on the sand: not up a bank in the trees, where the beach ends in a wooded rise.)
   const filmerSpot=(x:number,z:number)=>{const eye=film!.filmer!.eye,b=film!.beach(x,z,eye);return b&&b[1]-eye<=FILMER_SAND?b:undefined;};
@@ -3509,7 +3531,7 @@ function updateSurfCamera(dt:number,snap=false){
   const beach=film&&filmCoast&&profile?(filmerCam?beachFilmer:beachFilm).update(p.x,[p.x,p.y,p.z],filmCoast,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   // Elsewhere (Snapper), on the sand at the water's edge in from the shoreline estimate, in front of the beachfront
   // buildings rather than back among them (shoreline-spot.ts); the estimate itself where no real ground is known.
-  const beachView=preset==='beach-follow'||preset==='beach-filmer';
+  const beachView=preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'||preset==='beach-zoom';
   let sand:{x:number;z:number;y:number}|undefined;
   if(!beach&&beachView){
    const spot=shorelineSpot(z=>breakEnvironment.groundSeenAt(shoreX,z),shoreZ,p.z);
@@ -3525,6 +3547,7 @@ function updateSurfCamera(dt:number,snap=false){
    }
   }
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
+  if(beachView)broadcastBeach={id:profile?.id??'',distance:Math.hypot(gameCameraShore.x-p.x,gameCameraShore.z-p.z)};
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
   if(preset==='shoulder-jetski')gameCameraShoulderFace.fromArray(sampleTravellingWave(p.x+Math.max(SHOULDER_JETSKI.ahead,input.height*SHOULDER_JETSKI.aheadHeights),SHOULDER_JETSKI.u,time,rideWave));
@@ -3551,7 +3574,7 @@ function updateSurfCamera(dt:number,snap=false){
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
   camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
-  cameraReadout.textContent=GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
+  cameraReadout.textContent=broadcasting?`Broadcast · ${broadcastDirector.label}`:GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
   cameraReadout.dataset.preset=preset;
   cameraReadout.dataset.distance=String(camera.position.distanceTo(orbit.target));
   cameraReadout.dataset.airborne=String(input.airborne);
@@ -3775,7 +3798,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
   clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
   // The beach cameras don't draw the set's waves rolling in between them and the rider (lineup-waves.ts `ahead`).
-  const beachView=cameraControl.value==='beach-follow'||cameraControl.value==='beach-filmer';
+  const beachView=liveCameraView==='beach-follow'||liveCameraView==='beach-filmer'||liveCameraView==='judges-tower'||liveCameraView==='beach-zoom';
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld,ahead:!beachView});
   profiler.record('Lineup waves',performance.now()-lineupStart);}
  const shapeStart=performance.now();

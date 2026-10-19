@@ -6,7 +6,8 @@ import {GAME_CAMERA_PRESETS,filmsFromWater} from './game-camera';
 test('the jetski and filmer views get the cinematic lens; the follow cameras the game is played from do not',()=>{
  // The player (Oct 13): "add anamorphic flares and vignette to the jetski and filmer views" (the flares then removed).
  for(const {value} of GAME_CAMERA_PRESETS){
-  const filmed=filmsFromWater(value)||value==='beach-filmer'||value==='beach-follow';
+  // (The broadcast's judges' tower and beach zoom are filmed from the beach too.)
+  const filmed=filmsFromWater(value)||value==='beach-filmer'||value==='beach-follow'||value==='judges-tower'||value==='beach-zoom';
   assert.equal(filmedView(value),filmed,value);
  }
  assert.equal(filmedView('surf'),false,'the automatic camera');assert.equal(filmedView(undefined),false);
