@@ -229,7 +229,8 @@ body.lab-panel-hidden #surf-score-hud{right:max(24px,env(safe-area-inset-right))
  * in the score's own arcade type, on screen whenever the score is. */
 .score-total-readout{position:relative}
 .air-speed-badge{position:absolute;right:calc(100% + 14px);bottom:6px;display:flex;align-items:baseline;white-space:nowrap;pointer-events:none;
- font:italic 900 22px/1 Impact,'Arial Black',sans-serif;letter-spacing:.01em;-webkit-text-stroke:2.5px var(--score-ink);paint-order:stroke fill;
- text-shadow:2px 2px 0 #fe8648,4px 4px 0 var(--score-ink)}
-.air-speed-tier{color:#fffdf0;font-size:17px}
-.air-speed-number{color:#ffe966}
+ font:italic 900 22px/1 Impact,'Arial Black',sans-serif;letter-spacing:.01em;-webkit-text-stroke:3px #fffdf0;paint-order:stroke fill;
+ text-shadow:2px 2px 0 rgba(7,29,50,.55)}
+/* (Black level, red number, the user, Oct 19 2026; a cream outline keeps them readable over dark water.) */
+.air-speed-tier{color:#0b0b0b;font-size:17px}
+.air-speed-number{color:#e3141f}
