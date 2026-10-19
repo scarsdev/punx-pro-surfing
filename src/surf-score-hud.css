@@ -225,12 +225,8 @@ body.lab-panel-hidden #surf-score-hud{right:max(24px,env(safe-area-inset-right))
 @media(max-width:900px) and (min-width:651px){#surf-score-hud .surf-score-total{min-height:132px;padding:9px 17px 10px 14px}#surf-score-hud .score-total-value{font-size:55px}#surf-score-hud .score-total-side-stamp{top:38px;font-size:8px}}
 @media(max-width:650px){#surf-score-hud .surf-score-total{min-height:118px;padding:8px 15px 9px 14px;gap:4px 8px}#surf-score-hud .score-total-value{font-size:49px}#surf-score-hud .score-total-side-stamp{top:34px;right:8px;font-size:7px}#surf-score-hud .score-total-track{height:6px}}
 :where(html.motion-reduced) #surf-score-hud .surf-score-total{animation:none}:where(html.motion-reduced) #surf-score-hud .surf-score-total:after,:where(html.motion-reduced) #surf-score-hud .score-total-live i,:where(html.motion-reduced) #surf-score-hud .score-total-scan:after,:where(html.motion-reduced) #surf-score-hud .score-total-track i{animation:none}
-/* AIR SPEED (air-speed.ts): GROM75 / RIPPER85 / QS92 / CT100 beside the ride score's digits (moving out as they grow),
- * in the score's own arcade type, on screen whenever the score is. */
+/* AIR SPEED (air-speed.ts): the level's logo (GROM / RIPPER / QS / CT) beside the ride score's digits (moving out as
+ * they grow), on screen whenever the score is. Plain black, no outline (the user, Oct 19 2026). */
 .score-total-readout{position:relative}
-.air-speed-badge{position:absolute;right:calc(100% + 14px);bottom:6px;display:flex;align-items:baseline;white-space:nowrap;pointer-events:none;
- font:italic 900 22px/1 Impact,'Arial Black',sans-serif;letter-spacing:.01em;-webkit-text-stroke:3px #fffdf0;paint-order:stroke fill;
- text-shadow:2px 2px 0 rgba(7,29,50,.55)}
-/* (Black level, red number, the user, Oct 19 2026; a cream outline keeps them readable over dark water.) */
-.air-speed-tier{color:#0b0b0b;font-size:17px}
-.air-speed-number{color:#e3141f}
+.air-speed-badge{position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-58%);pointer-events:none;line-height:0}
+.air-speed-logo{display:block;height:58px;width:auto}

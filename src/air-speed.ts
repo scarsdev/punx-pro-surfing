@@ -17,16 +17,18 @@ export const airSpeedTier=(scale:number):LadderTier=>scale>=.99?'ct':scale>=.9?'
 /** What the badge reads: GROM75, RIPPER85, QS92, CT100. */
 export const airSpeedLabel=(scale:number)=>`${airSpeedTier(scale).toUpperCase()}${airSpeedNumber(scale)}`;
 
-/** The air speed beside the ride score in the HUD's arcade type (the user, Oct 19 2026: "just write in cool arcade style
- * HUD font GROM75 RIPPER85 QS92 CT100"), pinned to `host` (the score's digits), always shown with it. */
+/** The level's logo (the user's GROM / RIPPER / QS / CT marks, Oct 19 2026, cut from their sheet: a surfer in the air
+ * with the name; "they dont need a number now"). */
+export const airSpeedLogo=(scale:number)=>`/assets/hud/air-speed/${airSpeedTier(scale)}.png`;
+
+/** The air speed's level logo beside the ride score, pinned to `host` (the score's digits), always shown with it. */
 export function createAirSpeedBadge(host:HTMLElement){
  const badge=document.createElement('div');badge.className='air-speed-badge';
- badge.innerHTML='<span class="air-speed-tier"></span><span class="air-speed-number"></span>';
- const tier=badge.querySelector<HTMLElement>('.air-speed-tier')!,number=badge.querySelector<HTMLElement>('.air-speed-number')!;
+ const logo=document.createElement('img');logo.className='air-speed-logo';logo.alt='';logo.decoding='async';badge.append(logo);
  host.append(badge);
  return {
-  set(scale:number){tier.textContent=airSpeedTier(scale).toUpperCase();number.textContent=airSpeedNumber(scale);
-   badge.dataset.speed=airSpeedNumber(scale);badge.setAttribute('aria-label',`Air speed ${airSpeedLabel(scale)}`);},
+  set(scale:number){logo.src=airSpeedLogo(scale);badge.dataset.speed=airSpeedNumber(scale);badge.dataset.tier=airSpeedTier(scale);
+   badge.setAttribute('role','img');badge.setAttribute('aria-label',`Air speed ${airSpeedLabel(scale)}`);},
   dispose(){badge.remove();},
  };
 }
