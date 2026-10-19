@@ -11,6 +11,9 @@ export const GAME_CAMERA_PRESETS=[
  {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
  {value:'beach-filmer',label:'Beach filmer · zoom lens'},
+ {value:'judges-tower',label:"Judges' tower · up on the beach"},
+ {value:'beach-zoom',label:'Beach zoom · tight long lens'},
+ {value:'barrel-drone',label:'Drone into the barrel · face-on'},
  {value:'paddle-out',label:'Paddling out'},
  {value:'shore-drone',label:'Shoreline drone'},
  {value:'drone-follow',label:'Drone follow from above'},
@@ -80,9 +83,21 @@ export const BEACH_HEADROOM=.3;
  * far that the backdrop's waterline rises past `backdropAt` up it: the town and its hills fill the top of the
  * frame (from a raised spot a long lens looks down on the rider and the far coast leaves the top of it). */
 export const BEACH_FILMER={half:4.2,halfHeights:1.15,punch:2.4,punchTime:1.5,creep:.14,creepTime:9,riderAt:.36,backdropAt:.74};
+/** Judges' tower (the broadcast's main camera, broadcast-director.ts): the beach spot raised `up` m on the judges'
+ * scaffold, framing `half` m (or `halfHeights` wave heights) either side of the rider, wide enough for the wave and
+ * the lineup around them. */
+export const JUDGES_TOWER={up:11,half:10,halfHeights:2.6};
+/** Drone into the barrel on the open face: `ahead` m down the line of the rider, `eye` m over the water (or the rider's
+ * feet), `out` m to the open side, a `fov`-degree lens; in a tube, barrel-camera.ts flies it face-on inside. */
+export const BARREL_DRONE_OPEN={ahead:8,eye:1.6,out:1.8,fov:58};
+/** Beach zoom: the beach filmer's spot on a tight long lens, `half` m (or `halfHeights` wave heights) of frame either
+ * side of the rider; a cut to it crash-zooms in from the filmer's framing (`from` times wider) over `crash` s. */
+export const BEACH_ZOOM={half:2.1,halfHeights:.6,from:2,crash:.4};
 export type GameCameraPreset=typeof GAME_CAMERA_PRESETS[number]['value'];
 export const isGameCameraPreset=(value:unknown):value is GameCameraPreset=>GAME_CAMERA_PRESETS.some(p=>p.value===value);
-export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
+/** The broadcast camera: a TV director cutting between the views as the ride unfolds (broadcast-director.ts). */
+export const BROADCAST_CAMERA='broadcast';
+export const GAME_CAMERA_OPTIONS=[{value:'surf',label:'Automatic surf camera'},{value:BROADCAST_CAMERA,label:'Broadcast · TV director'},...GAME_CAMERA_PRESETS,{value:POV_CAMERA,label:POV_LABEL},{value:POV_WIDE_CAMERA,label:POV_WIDE_LABEL}] as const;
 /** The filmed views' near plane (the player, Oct 14: Papeete's houses across the channel at Temae striped with the
  * hill behind them). The depth buffer resolves about z^2 / (near x 2^24) m at z: at 0.1 m and 20 km, ~240 m, so a
  * house and the hillside a few metres behind it fought. A filmed view has nothing right at its lens: the near plane
@@ -100,7 +115,7 @@ export function filmedNear(position:Vector3,direction:Vector3,fov:number,seaLeve
 /** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
 export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
-export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value);
+export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value)||value===BROADCAST_CAMERA;
 export interface GameCameraInput extends SurfCameraInput {
  /** Fixed world geography and a sampled flat-water shoulder, before mirroring. */
  shore:Vector3;shoulder:Vector3;time:number;
@@ -226,7 +241,8 @@ export class GameCameraRig {
   const kelly=preset==='kelly-follow';
   const follow=preset==='follow-close'||preset==='follow-medium'||kelly;
   // Fixed tripods: the shoreline, or halfway out to the rider at paddler eye height.
-  const filmer=preset==='beach-filmer',beachCam=preset==='beach-follow'||filmer;
+  const zoomIn=preset==='beach-zoom',tower=preset==='judges-tower';
+  const filmer=preset==='beach-filmer'||zoomIn,beachCam=preset==='beach-follow'||filmer||tower;
   const tripod=beachCam||preset==='paddle-out';
   // Views far from the rider frame with the lens (zoom) rather than by moving closer.
   const shoulderJetski=preset==='shoulder-jetski',setJetski=preset==='set-jetski';
@@ -261,7 +277,7 @@ export class GameCameraRig {
     this.desiredPosition.z=Math.max(this.desiredPosition.z,Math.max(rider.z,input.crest.z)+gap);
     this.desiredPosition.y+=.22*Math.sin(input.time*1.15)+.1*Math.sin(input.time*.61+1);
    }
-   if(preset==='beach-follow'&&!input.shoreCuts){
+   if((preset==='beach-follow'||tower)&&!input.shoreCuts){
     // Someone filming from the sand: they stand and pan while the surfer is
     // near, and only walk (a person's pace, never the surfer's) once the ride
     // is well past them, so a long ride isn't filmed back through whitewater.
@@ -271,21 +287,26 @@ export class GameCameraRig {
     if(gap>BEACH_STAND)this.walker.addScaledVector(this.step,Math.min(gap-BEACH_STAND,BEACH_WALK_SPEED*clamp(dt,0,.1))/gap);
     this.desiredPosition.copy(this.walker);
    }
-   const distance=this.desiredPosition.distanceTo(this.desiredTarget);
-   const halfFrame=filmer?Math.max(BEACH_FILMER.half,height*BEACH_FILMER.halfHeights,3.4/Math.max(.45,input.aspect)):Math.max(6,height*1.7,5/Math.max(.45,input.aspect));
+   // The judges' tower: the same spot up on the scaffold.
+   if(tower)this.desiredPosition.y=input.shore.y+JUDGES_TOWER.up;
+   const distance=this.desiredPosition.distanceTo(this.desiredTarget),aspect=Math.max(.45,input.aspect);
+   const halfFrame=zoomIn?Math.max(BEACH_ZOOM.half,height*BEACH_ZOOM.halfHeights,1.7/aspect)
+    :filmer?Math.max(BEACH_FILMER.half,height*BEACH_FILMER.halfHeights,3.4/aspect)
+    :tower?Math.max(JUDGES_TOWER.half,height*JUDGES_TOWER.halfHeights,8/aspect):Math.max(6,height*1.7,5/aspect);
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,input.lensFloor??.2,65);
    if(filmer){
     // The zoom: a new spot opens wide and zooms in on the rider, then creeps in tighter while they ride.
     if(first||recut)this.zoomAge=0;else this.zoomAge+=clamp(dt,0,.1);
-    const k=clamp(this.zoomAge/BEACH_FILMER.punchTime,0,1),ease=1-Math.pow(1-k,3);
+    // (The beach zoom crash-zooms in from the filmer's framing.)
+    const punch=zoomIn?BEACH_ZOOM.from:BEACH_FILMER.punch,k=clamp(this.zoomAge/(zoomIn?BEACH_ZOOM.crash:BEACH_FILMER.punchTime),0,1),ease=1-Math.pow(1-k,3);
     lens*=1-BEACH_FILMER.creep*clamp(this.zoomAge/BEACH_FILMER.creepTime,0,1);
-    if(input.backdrop){
+    if(input.backdrop&&!zoomIn){
      // Wide enough for the drop from the rider (below the lens) up to the backdrop's waterline (degrees).
      const P=this.desiredPosition,T=this.desiredTarget,B=this.mark.set(input.backdrop.x*h,input.backdrop.y,input.backdrop.z);
      const down=Math.atan2(P.y-T.y,Math.hypot(T.x-P.x,T.z-P.z)),up=Math.atan2(B.y-P.y,Math.hypot(B.x-P.x,B.z-P.z));
      lens=Math.max(lens,Math.min(65,(down+up)*180/Math.PI/(BEACH_FILMER.backdropAt-BEACH_FILMER.riderAt)));
     }
-    lens*=1+(BEACH_FILMER.punch-1)*(1-ease);
+    lens*=1+(punch-1)*(1-ease);
    }
    const cue=beachCam&&input.sectionAt?clamp(input.sectionCue??0,0,1):0;
    if(cue>0){
@@ -300,7 +321,8 @@ export class GameCameraRig {
    }
    if(beachCam){
     // Headroom: the rider a little below the middle, the coast behind above the wave.
-    const v=Math.tan(lens*Math.PI/360)*distance;this.desiredTarget.y+=v*(filmer?1-2*BEACH_FILMER.riderAt:BEACH_HEADROOM);
+    // (The tight zoom keeps the rider nearer the middle: its frame is the turn and its spray.)
+    const v=Math.tan(lens*Math.PI/360)*distance;this.desiredTarget.y+=v*(zoomIn?BEACH_HEADROOM*.5:filmer?1-2*BEACH_FILMER.riderAt:BEACH_HEADROOM);
    }
   }else if(preset==='shore-drone'){
    // Flies 2 m above the water on the beach side of the ride, keeping pace just
@@ -386,6 +408,12 @@ export class GameCameraRig {
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
    if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
+  }else if(preset==='barrel-drone'){
+   // The drone into the barrel on the open face: low over the water down the line ahead of the rider, filming back at
+   // them (in a tube the barrel camera flies it face-on inside: barrel-camera.ts BARREL_DRONE).
+   const D=BARREL_DRONE_OPEN;
+   this.desiredPosition.set((rider.x+D.ahead)*h,Math.max(Math.max(input.shoulder.y,0),rider.y)+D.eye,rider.z+D.out);
+   lens=D.fov;
   }else if(setJetski){
    // On the back of the next wave in, just behind its crest (input.foreground: the set's crests ahead of the
    // ridden one), filming back at the rider's face; the nearest wave ahead is the same wave all ride.

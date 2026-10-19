@@ -12,7 +12,7 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,13); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead (Oct 2026)
+ assert.equal(GAME_CAMERA_PRESETS.length,16); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead, then the broadcast's Judges' tower, Beach zoom and Drone into the barrel (Oct 2026)
  assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
@@ -20,7 +20,7 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,12); // (the jetski on the wave ahead adds its own spot, Oct 13)
+ assert.equal(positions.size,14); // (the jetski on the wave ahead adds its own spot, Oct 13; the judges' tower and the drone into the barrel theirs, the beach zoom shares the filmer's)
 });
 test('Down the line: a low drone close behind the rider looking on down the line, the wall running away in frame',()=>{
  // (The user, Oct 2026, flying the camera to it: "see right down the line and also see the barrel ... focused on the surfer".)
@@ -66,7 +66,8 @@ test('high airs remain framed while jetski stays on the ocean and beach camera s
   visible(r,i,points);
   // The tripods (beach, beach filmer, paddling out) stay put and zoom; they do not rise with the air.
   // The jetskis stay on the water too (the shoulder jetski joined them, Oct 2026).
-  if(filmsFromWater(value)||value==='beach-follow'||value==='beach-filmer'||value==='paddle-out')assert.deepEqual(r.position,original);
+  // (The judges' tower and the beach zoom are tripods on the beach too: broadcast-director.ts.)
+  if(filmsFromWater(value)||value==='beach-follow'||value==='beach-filmer'||value==='judges-tower'||value==='beach-zoom'||value==='paddle-out')assert.deepEqual(r.position,original);
   else if(value==='shore-drone')assert(r.position.y<4,'stays low over the shoreline; zooms instead');
   else if(value==='line-follow')assert(r.position.y<10,'Down the line stays low out in front of the wave; zooms instead');
   else assert(r.position.y>i.rider.y);
@@ -88,7 +89,7 @@ test('beach camera is a filmer on foot: stands while the surfer is near, walks a
 test('moving follow views translate immediately instead of losing fast waves',()=>{
  // Fixed tripods (beach, beach filmer, paddling out) deliberately do not travel with the wave.
  // The shoreline drone keeps to the shoreline, so it only follows the along-shore part.
- for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','beach-filmer','paddle-out','shore-drone'].includes(p.value))){
+ for(const {value} of GAME_CAMERA_PRESETS.filter(p=>!['beach-follow','beach-filmer','judges-tower','beach-zoom','paddle-out','shore-drone'].includes(p.value))){
   const i=input(-1),r=new GameCameraRig();r.update(value,i,0);const initial=r.position.clone();
   for(const p of [i.rider,i.crest,i.ahead,i.shoulder])p.add(new Vector3(20,0,15));
   r.update(value,i,1/60);assert(r.position.distanceTo(initial.add(new Vector3(-20,0,15)))<1e-8);
@@ -180,7 +181,7 @@ test('beach camera sways like a handheld shot, gently and at any zoom; other vie
   const d=r.aim.distanceTo(r.target);assert(d<=half()*.075,'surfer stays near centre frame');moved=Math.max(moved,d/half());}
  assert(moved>.01,'the aim does move');
  // (The beach filmer is handheld too.)
- for(const {value} of GAME_CAMERA_PRESETS)if(value!=='beach-follow'&&value!=='beach-filmer'){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
+ for(const {value} of GAME_CAMERA_PRESETS)if(!['beach-follow','beach-filmer','judges-tower','beach-zoom'].includes(value)){const c=new GameCameraRig();c.update(value,input(),0);assert.deepEqual(c.aim,c.target);}
 });
 test('in a bottom turn the follow lens swings its aim up toward the lip; the camera itself stays put',()=>{
  for(const preset of ['follow-close','follow-medium'] as const){

@@ -17,7 +17,7 @@
  *   (cineBackgroundShare) slightly blurred, `soften` screen points across; samples from the rider, his wave and the
  *   water in front are left out of it, so nothing of them haloes into the soft background round his silhouette.
  * Eased in and out over `ease` s as the view changes. */
-export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-filmer','beach-follow'] as readonly string[],
+export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-filmer','beach-follow','judges-tower','beach-zoom'] as readonly string[],
  vignette:.6,inner:.3,grain:.1,size:1.6,shadows:.55,highlights:.45,behind:30,behindShare:.2,ramp:60,rampShare:.4,soften:1.3,
  /** Further off the lens blurs more (depth of field): softer by this share from farFrom to farTo m (the user, Oct 14, of
   * Tahiti across the channel: "a tad more blur ... play it off as lens DOF"). */
