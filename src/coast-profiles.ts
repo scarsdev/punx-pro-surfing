@@ -423,9 +423,10 @@ const duranbah:CoastFeatureProfile={...snapper,seed:2817,
   return out;}},
 };
 
-/** The long flat sandstone shelf from Spooky Point past the Blue and Green Pools to Point Beach: pale and tide-washed,
- * not boulders (the user's drone photos; traced from the NSW imagery, as build_osm.py's ANGOURIE_SHELF: OSM maps only a
- * narrow strip of it, way 725378919). */
+/** The long flat rock shelf from Spooky Point past the Blue and Green Pools to Point Beach: the same dark weathered rock as
+ * the point's (the user, Oct 23 2026: "the rock shelves need to be the same dark colour as the rocks at angourie point"),
+ * not boulders (their drone photos; traced from the NSW imagery, as build_osm.py's ANGOURIE_SHELF: OSM maps only a narrow
+ * strip of it, way 725378919). */
 const POOLS_PLATFORM:[number,number][]=[[-29.478163, 153.364085], [-29.478689, 153.364297], [-29.479216, 153.364418], [-29.479637, 153.364629], [-29.480058, 153.36475], [-29.480479, 153.364811], [-29.480847, 153.364871], [-29.481374, 153.36475], [-29.481795, 153.36466], [-29.482005, 153.364569], [-29.482005, 153.364448], [-29.481742, 153.364539], [-29.481321, 153.364599], [-29.480847, 153.364599], [-29.480479, 153.364629], [-29.480058, 153.364599], [-29.479637, 153.364508], [-29.479426, 153.364146], [-29.479216, 153.364085], [-29.478794, 153.363964], [-29.478689, 153.363783], [-29.478373, 153.363662], [-29.478163, 153.363723]];
 /** Angourie Point's grassy dome, the top of the point inside its rock wall (traced from NSW Spatial Services imagery,
  * as build_osm.py's EXTRA_AREAS): latitude, longitude. */
@@ -437,8 +438,8 @@ const DOME:[number,number][]=[[-29.483242, 153.366745], [-29.483163, 153.367229]
  * a grassy rock outcrop ringed with grey-brown boulders and dark weedy shelves, and the village's weatherboard and
  * fibro beach houses under iron roofs on the hill behind; no towers, no Norfolk pine parks. */
 const angourie:CoastFeatureProfile={...snapper,seed:2464,
- // (Mapped rock is the pale sandstone of the platforms; the point's own dark rock is its rockShore, below.)
- palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x8c8274,1]},
+ // (Mapped rock is the dark weathered rock of the point and its shelves, the rockShores below.)
+ palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x4a4540,1]},
   // Painted weatherboard and fibro (whites, pale greys and blues, sage, sand) and the odd brick or cedar house.
   walls:[0xf2f0ea,0xe6e2d8,0xd4dade,0xc8d2c4,0xd8ccb4,0xb8a48c,0x9a8a74],roofs:[0x5a5e62,0x6e7476,0x8a8c8c,0x3e4a56,0x4e5a4a,0x7a4a3a]}},
  plant(kind,y,slope,r,inland){
@@ -484,8 +485,8 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  // sand beach ringing it (the build's waterline profile paints sand below 3 m everywhere else).
  // (The point only, to Point Beach: past it the shore is the pale platform below the pools, the user's photos.)
  rockShore:[{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1},
-  // The pale sandstone shelf from Point Beach to Spooky Point, out to the water (no sand strip along its edge).
-  {area:{x:[470,900],z:[30,290]},top:2.8,color:0x8c8274,alpha:1}],
+  // The shelf from Point Beach to Spooky Point, the point's dark rock out to the water (no sand strip along its edge).
+  {area:{x:[470,900],z:[30,290]},top:2.8,color:0x4a4540,alpha:1}],
  boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,420],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b]},
  // The point stands ~14 m (the user; the 30 m elevation data rounds it to ~4). Its grassy dome (the traced top) sits on
  // a ring of eroded rock standing 2-3.5 m out of the sea in small cliffs, highest in the layered shelf at the tip
