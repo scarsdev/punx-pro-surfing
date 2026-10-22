@@ -5,7 +5,7 @@ import {mkdir, open, readFile, rename, unlink} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const BREAKS=['cloudbreak','jbay','snapper','hts','desert-point','teahupoo','skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran'];
+const BREAKS=['cloudbreak','jbay','snapper','hts','desert-point','teahupoo','skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran','angourie'];
 const MAX_BODY=8192, DAY=86400000, VERIFICATION='self-reported';
 const tokenHash=token=>createHash('sha256').update(token).digest('hex');
 const iso=time=>new Date(time).toISOString();

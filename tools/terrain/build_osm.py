@@ -32,6 +32,16 @@ def stitch_rings(parts,tol=1e-7):
   if same(ring[0],ring[-1]) and len(ring)>=4:rings.append(ring)
  return rings
 
+# Land cover OpenStreetMap doesn't map, traced from NSW Spatial Services imagery (reference): (kind, [(lat, lon), ...]).
+# Angourie Point: the outcrop's open grassy dome (OSM leaves it blank, so it was planted as heath) and the flat
+# rock shelf at its tip, where the sets break (the user's flat-day photo: a grassy dome with a few windswept trees),
+# and the low grassy dunes of the sand neck between Angourie Point Beach and the Back Beach (the user's drone photos).
+EXTRA_AREAS={'angourie':[('grass',[(-29.482716, 153.364811), (-29.482742, 153.365174), (-29.4829, 153.365597), (-29.483005, 153.36602), (-29.483032, 153.366504), (-29.483084, 153.366806), (-29.483216, 153.366927), (-29.483321, 153.366625), (-29.483268, 153.366262), (-29.483321, 153.365839), (-29.483321, 153.365415), (-29.4834, 153.365113), (-29.483426, 153.364871), (-29.483216, 153.364781), (-29.482953, 153.36475)]),('grass',[(-29.483242, 153.366745), (-29.483163, 153.367229), (-29.483242, 153.367652), (-29.483426, 153.367924), (-29.483637, 153.367985), (-29.4839, 153.367955), (-29.484111, 153.367894), (-29.48419, 153.367652), (-29.484269, 153.36735), (-29.484216, 153.367048), (-29.484058, 153.366866), (-29.483847, 153.366776), (-29.483532, 153.366715)]),
+ ('rock',[(-29.483426, 153.367924), (-29.483242, 153.368136), (-29.483295, 153.368348), (-29.483505, 153.368559), (-29.483742, 153.36862), (-29.484058, 153.368529), (-29.484321, 153.368378), (-29.484453, 153.368196), (-29.484426, 153.367894), (-29.484269, 153.367652), (-29.484111, 153.367894), (-29.483847, 153.367985), (-29.483611, 153.368015)])]}
+# Trees OpenStreetMap doesn't map, (lat, lon): Angourie Point's few old beach she-oaks (casuarinas) out on the dome
+# at the end of the headland (the user, Oct 2026), placed on the crowns in the NSW imagery.
+EXTRA_TREES={'angourie':[(-29.483282, 153.366836), (-29.483242, 153.367002), (-29.483979, 153.36738), (-29.484058, 153.367773)]}
+
 def main(bid,src,tdir,overture=None):
  meta=json.load(open(f'{tdir}/meta.json'));F=meta['frame']
  lat0,lon0=F['lat0'],F['lon0'];mlat=111320.;mlon=111320.*math.cos(math.radians(lat0))
@@ -73,6 +83,8 @@ def main(bid,src,tdir,overture=None):
    else:
     kind=next((v for (k,val),v in AREA.items() if t.get(k)==val),None)
     if kind and len(p)>=6:res['areas'].append([p,kind])
+ for q in EXTRA_TREES.get(bid,[]):res['trees']+=[round(v,1) for v in to_frame(*q)]
+ for kind,ring in EXTRA_AREAS.get(bid,[]):res['areas'].append([[round(v,1) for q in ring for v in to_frame(*q)],kind])
  if overture:add_overture(overture,res,to_frame,X0,X1,Z0,Z1)
  photo_towers(res,to_frame)
  json.dump(res,open(f'{tdir}/osm.json','w'),separators=(',',':'))

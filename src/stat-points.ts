@@ -13,7 +13,8 @@ import {isRiderId,type RiderId} from './surf-roster';
  * - the second: the lip right at the end of the wave, for riding all of it.
  * They show only when close, so they are found, not aimed at from the takeoff.
  */
-export const STAT_VENUES=[...BREAK_IDS,'wave-pool'] as const;
+// (Angourie Point, added Oct 22 2026, has none yet: two more would leave two found points with nothing to spend them on.)
+export const STAT_VENUES=[...BREAK_IDS.filter(id=>id!=='angourie'),'wave-pool'] as const;
 export const STAT_POINTS={perVenue:2,
  /** A pickup shows this far ahead down the line (m). */showAhead:70,
  /** Taken: in the tube within `barrel` m along; airborne at least `airHeight` m within `air` m; at the lip (u from
@@ -30,6 +31,7 @@ export const pickupId=(venue:string,slot:1|2)=>`${venue}:${slot}`;
 
 /** This wave's two pickups at `venue` (only the ones `found` hasn't got): `barrels` says whether the break barrels. */
 export function placeStatPickups(venue:string,o:{startX:number;endX?:number;air?:readonly number[];barrel?:readonly number[];barrels:boolean},found:ReadonlySet<string>=new Set()):StatPickup[]{
+ if(!(STAT_VENUES as readonly string[]).includes(venue))return [];
  const P=STAT_POINTS,ahead=(xs:readonly number[]|undefined,from:number)=>(xs??[]).filter(x=>Number.isFinite(x)&&x>=from).sort((a,b)=>a-b)[0];
  const end=o.endX!==undefined&&Number.isFinite(o.endX)?o.endX-P.endMargin:o.startX+P.poolEnd;
  const tube=o.barrels?ahead(o.barrel,o.startX+20):undefined;

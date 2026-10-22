@@ -114,7 +114,9 @@ const SHOULDER_LEAD=.65;
 
 /** Heavy reef breaks (waves of consequence) where backside riders take the
  * late drop folded on the outside rail. Temae is the Moorea break. */
-export const CONSEQUENCE_REEFS=new Set<string>(['hts','macaronis','teahupoo','cloudbreak','desert-point','pipeline','sunset','skeleton-bay','temae','g-land','beran']);
+export const CONSEQUENCE_REEFS=new Set<string>(['hts','macaronis','teahupoo','cloudbreak','desert-point','pipeline','sunset','skeleton-bay','temae','g-land','beran',
+ // Angourie's boulder shelf: a late drop off the end of the rock is a wave of consequence.
+ 'angourie']);
 
 /** Metres ahead of the lip's throw (takeoffApexGap) still counted as a late
  * drop under the pitching lip; further out on the shoulder it is an easy drop. */

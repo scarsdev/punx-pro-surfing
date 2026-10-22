@@ -37,6 +37,7 @@ export const BREAK_COMPASS:Record<BreakId,BreakCompass>={
  lowers:{lat:33.3826,downLine:[.9697,-.2441],shoreward:[.2441,.9697]},
  macaronis:{lat:-2.7898,downLine:[-.079,.9969],shoreward:[.9969,.079]},
  beran:{lat:7.4759,downLine:[-.9945,.1045],shoreward:[-.1045,-.9945]},
+ angourie:{lat:-29.484,downLine:[-.866,.5],shoreward:[-.5,-.866]},
 };
 
 /** Each time of day as a height on the real sky (deg) and which side of noon; the moon low, on whichever side of a full

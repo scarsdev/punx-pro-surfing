@@ -30,7 +30,7 @@ test('the arrows move to what looks that way on the map, round the world both wa
  const ids=Object.keys(places),points=ids.map(id=>places[id]);
  const from=(id:string)=>{const [lon,lat]=places[id];return mapLayout({lon,y:mercator(lat)},points,10).map(p=>[p.x,p.y] as [number,number]);};
  const step=(id:string,dx:number,dy:number)=>ids[moveFreeSurfMapSelection(ids.indexOf(id),{dx,dy},from(id))];
- assert.equal(ids.length,18);
+ assert.equal(ids.length,19); // (Angourie Point added Oct 22 2026)
  assert.equal(step('cloudbreak',1,0),'temae','east of Fiji: the Society Islands');
  assert.equal(step('g-land',-1,0),'macaronis');
  const layout=from('teahupoo');assert.ok(layout[ids.indexOf('cloudbreak')][0]<0,'Fiji lies west (left) of Tahiti across the date line');

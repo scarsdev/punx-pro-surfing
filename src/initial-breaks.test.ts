@@ -15,7 +15,7 @@ import {seabedKind,sampleReef,reefLine,coastalShoreOffset} from './reef-topograp
 import {Vector3,Mesh} from 'three';
 
 test('ten first-pass waves are registered without changing the existing tour calendar',()=>{
- assert.equal(new Set(BREAK_IDS).size,17);assert.equal(INITIAL_BREAK_IDS.length,11); // (Beran Island added Oct 2026)
+ assert.equal(new Set(BREAK_IDS).size,18);assert.equal(INITIAL_BREAK_IDS.length,12); // (Beran Island added Oct 2026, Angourie Point Oct 22)
  assert.equal(TOUR_BREAK_IDS.length,6);
  const lefts=['skeleton-bay','g-land','pipeline','macaronis'];
  for(const id of INITIAL_BREAK_IDS){const d=INITIAL_BREAKS[id];assert.ok(BREAK_IDS.includes(id));assert.equal(BREAK_CONFIG[id].hand,lefts.includes(id)?1:-1);assert.ok(BREAK_NAMES[id].includes(d.name));assert.equal(breakArchetype(id),d.archetype);}
@@ -60,7 +60,7 @@ test('initial scenic meshes and finish points are finite and retain their own pl
 });
 test('initial breaks show real aerial plates with animated routes on their water, peeling the way the break does',()=>{
  // North-up plates (atlas-initial-aerial.ts): each main route runs the way its wave peels on the map.
- const heading:Record<string,[number,number]>={pipeline:[1,-1],sunset:[-1,1],waimea:[1,1],lowers:[1,1],duranbah:[-1,-1],'skeleton-bay':[1,-1],'g-land':[1,-1],nias:[-1,-1],macaronis:[1,-1],temae:[1,-1],beran:[-1,-1]};
+ const heading:Record<string,[number,number]>={pipeline:[1,-1],sunset:[-1,1],waimea:[1,1],lowers:[1,1],duranbah:[-1,-1],'skeleton-bay':[1,-1],'g-land':[1,-1],nias:[-1,-1],macaronis:[1,-1],temae:[1,-1],beran:[-1,-1],angourie:[-1,-1]};
  for(const id of INITIAL_BREAK_IDS){
   assert.match(ATLAS_AERIAL_PLATE_URLS[id],/^\/assets\/atlas\/.+\.jpg$/,id);
   for(const route of ATLAS_AERIAL_WAVE_ROUTES[id])for(const [x,y] of route.points)assert.ok(atlasAerialWaterMask(id,x,y)>.95,`${id} ${x},${y}`);

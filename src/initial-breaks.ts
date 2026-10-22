@@ -2,7 +2,7 @@ import type {BreakSection} from './break-profile';
 
 /** First-pass game pacing and scenic proportions, not measured bathymetry.
  * Observed identity / sources: design/TEN-BREAKS-REFERENCES.md. */
-export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran'] as const;
+export const INITIAL_BREAK_IDS=['skeleton-bay','g-land','nias','temae','sunset','pipeline','waimea','duranbah','lowers','macaronis','beran','angourie'] as const;
 export type InitialBreakId=typeof INITIAL_BREAK_IDS[number];
 export const isInitialBreak=(id:unknown):id is InitialBreakId=>typeof id==='string'&&(INITIAL_BREAK_IDS as readonly string[]).includes(id);
 export interface InitialSection {at:number;shape:BreakSection;cue?:'barrel'|'air'}
@@ -133,6 +133,20 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   description:'A private 45-acre islet of coconut palms on the north rim of Ailinglaplap Atoll: a heavy right out of a deep reef pass, running down the shallow rim, a wide reef flat and a calm lagoon behind. Natural Selection Surf’s first season stop (2025).',source:'https://www.beranisland.com/',clarity:.96,fog:0x2b6c93,
   coast:{shore:270,curve:18,slope:.5,beach:22,hill:4,vegetation:.9,palms:1,houses:6,seed:1911,sand:0xe9e2cf,green:0x2c4f26},
   sections:[section(0,'The pass · out of deep water it stands up square',[1.12,1.2,1,1,1.75,.98,1,.8],'barrel'),section(.14,'Running like Kirra · the long tube in front of the island',[1.38,1.1,1,1,1.6,1,1,.6],'barrel'),section(.5,'Double-section · a second barrel stacks up',[1.2,1.3,1,1,1.85,1,1,.75],'barrel'),section(.72,'Down the reef · it keeps running over shallow coral',[1.32,1,.95,.97,1.35,.9,.95,.4],'barrel'),section(.96,'Inside · it closes down on the flat',[1.4,.95,.85,.9,1.1,.6,.75,.2])],
+ },
+ // Angourie Point (user, Oct 2026: "my home break and a top 20 wave world wide"). Yaegl Country, 5 km south of
+ // Yamba on the NSW north coast; Australia's second National Surfing Reserve (2007), Nat Young's break, Morning of
+ // the Earth's coast. A right over boulders: east-to-south-east swell wraps the north-east corner of the point's rock
+ // outcrop (a grassy platform on a sand neck) and peels west-north-west (288 deg) along the boulder shelf off its
+ // north side to Angourie Point Beach, then on up the rocks past the Blue and Green Pools (NSW imagery; the user's
+ // aerial), from the ledge at the very tip (user: "run moreso from the tip down ... 'the ledge' section at the very tip"). Steep and hollow on east swells, a fatter, more sloping wall on big south swells; offshore in a
+ // south-westerly. Sections as authored; break-pacing.ts paces each wave.
+ angourie:{
+  name:'Angourie Point',region:'Yamba',country:'Australia',hand:-1,archetype:'point',substrate:'boulder',length:430,minLength:160,maxLength:700,recommendedHeight:3,
+  intent:'Take off on the ledge at the tip, race round the corner and along the boulders, then draw your turns to the beach.',lon:153.369,lat:-29.483,offset:[68,-58],swell:'E–SE groundswell, SW offshore',
+  description:'A rock outcrop on a sand neck at the tip of Yuraygir National Park: a powerful right grinding over a boulder shelf, deep navy water off the point, emerald over the sand in the bay, coastal heath, Angourie village and the Blue and Green Pools behind. Australia’s second National Surfing Reserve (2007).',source:'https://www.surfingreserves.org/angourie/',clarity:.62,fog:0x2f6f86,
+  coast:{shore:150,curve:16,slope:.5,beach:26,hill:60,vegetation:.85,palms:0,houses:10,seed:1912,sand:0xdcc9a0,green:0x2f4a2c},
+  sections:[section(0,'The Ledge · a steep drop off the very tip of the rock',[1.05,1.14,1,1,1.6,.96,1,.65],'barrel'),section(.1,'The corner · it wraps and races along the boulders',[1.3,1.06,1,1,1.6,1,1,.5],'barrel'),section(.42,'The wall · it bends into the bay, draw your turns',[.9,1,.7,.8,.78,.36,.5,.08],'air'),section(.7,'The inside · it stands up again over the shelf',[1.15,1.02,.94,.97,1.3,.9,.96,.35],'barrel'),section(.95,'Point Beach · it backs off on the sand',[.9,.85,.66,.76,.66,.3,.38,.04])],
  },
 };
 

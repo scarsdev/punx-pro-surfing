@@ -11,7 +11,7 @@ import type {LandmarkKind} from './coast-landmarks';
  * rocks at the waterline and anything particular to the place.
  */
 export type Species='palm'|'ironwood'|'broadleaf'|'shrub'|'mound'|'sycamore'|'pandanus'|'pine'|'grass';
-export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay'|'beran';
+export type FeatureProfile='pipeline'|'waimea'|'lowers'|'duranbah'|'teahupoo'|'jbay'|'snapper'|'cloudbreak'|'temae'|'hts'|'macaronis'|'g-land'|'nias'|'desert-point'|'skeleton-bay'|'beran'|'angourie';
 export interface Palette {paint:Partial<Record<Kind,[number,number]>>;walls:number[];roofs:number[];flatRoof:number}
 /** Species, height (m) and width factor for a candidate spot (land-cover kind, ground height, slope, inland of the game shoreline), or null. */
 export type PlantRule=(kind:Kind,y:number,slope:number,r:()=>number,inland:number,sandTop:number)=>[Species,number,number]|null;
@@ -395,6 +395,46 @@ const duranbah:CoastFeatureProfile={...snapper,seed:2817,
   return out;}},
 };
 
+/** Angourie Point (Yamba, NSW): the northern tip of Yuraygir National Park. Dense coastal heath and littoral
+ * forest to the rocks (banksia, tea tree, she-oak, tuckeroo; dark greens), pandanus and spinifex on the sand neck,
+ * a grassy rock outcrop ringed with grey-brown boulders and dark weedy shelves, and the village's weatherboard and
+ * fibro beach houses under iron roofs on the hill behind; no towers, no Norfolk pine parks. */
+const angourie:CoastFeatureProfile={...snapper,seed:2464,
+ palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x5e574e,1]},
+  // Painted weatherboard and fibro (whites, pale greys and blues, sage, sand) and the odd brick or cedar house.
+  walls:[0xf2f0ea,0xe6e2d8,0xd4dade,0xc8d2c4,0xd8ccb4,0xb8a48c,0x9a8a74],roofs:[0x5a5e62,0x6e7476,0x8a8c8c,0x3e4a56,0x4e5a4a,0x7a4a3a]}},
+ plant(kind,y,slope,r,inland){
+  if(slope>.75)return null;
+  // The headland and the park: heath and littoral thicket over everything, the odd taller banksia or she-oak.
+  if(kind!=='residential'&&kind!=='paved'&&kind!=='rock'&&y>2.2){const v=r();
+   // (The outcrop's open grassy dome and the neck's dunes, traced: pandanus clumps and low shrubs in the grass, the
+   // user's photos; the dome's few old she-oaks are placed trees, build_osm.py EXTRA_TREES.)
+   if(kind==='grass')return v<.07?['pandanus',2.8+r()*2.4,1.1]:v<.14?['mound',.9+r()*.9,2.2+r()]:null;
+   // (Pandanus thick along the slopes just above the sand: the user, Oct 2026, "angourie beach is littered with pandanus palms".)
+   if(y<9&&v<.3)return ['pandanus',3+r()*3.5,1.1];
+   return v<.6?['mound',1.8+r()*2.4,2.6+r()*1.4]:v<.78?['broadleaf',6+r()*7,1.4+r()*.6]:v<.88?['ironwood',8+r()*8,1]:v<.94&&y<14?['pandanus',3+r()*3,1]:null;}
+  if(kind==='residential')return r()<.14?(r()<.25?['ironwood',9+r()*6,1]:['broadleaf',6+r()*6,1.2+r()*.5]):null;
+  return null;
+ },
+ // Goat's-foot vine and spinifex at the top of the sand, the beach littered with leaning pandanus (the user's photo,
+ // Oct 2026), she-oaks and littoral shrubs behind.
+ strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:r()*3}];const v=r();
+  if(v<.4)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:r()*5});else if(v<.47)out.push({sp:'ironwood',h:8+r()*6,w:1,back:5+r()*6});else if(v<.6)out.push({sp:'mound',h:1.6+r()*1.2,w:2.4+r(),back:3+r()*4});
+  return out;}},
+ houses:{...snapper.houses,styles:[{...PH.planks,roof:'corrugated_iron_02',roofScale:2.2,pitch:.24,door},{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:.18,door}],
+  pick:(_h,r)=>r<.7?0:1,height:(r,_inland,osm)=>osm>10?Math.min(osm,9):r()<.6?3.4:6.2,lanai:(inland,h)=>inland<600&&h<8,maxArea:2500},
+ tints:{...snapper.tints,broadleaf:[0x3a5530,0x34502c,0x40583a],mound:[0x34492a,0x3c5230,0x2f4428],ironwood:[0x5e6a52,0x56624c],pandanus:[0x5e6e4c]},
+ // The boulder field: dark rounded boulders packed from the outcrop's north side to the sand neck and along the rocks
+ // to the pools, grey-brown, darker with weed below the tide line (the user's flat-day photo, Oct 2026).
+ boulders:{count:2600,size:1.8,flat:.85,albedo:[[.09,.083,.074],[.11,.1,.088],[.065,.062,.056],[.075,.07,.058]],x:[-400,900],band:[-12,8],area:{x:[-300,900],z:[-160,420]},kinds:['rock'],top:7},
+ // The point is rock to the water all round (grey-brown shelf and boulders), and on up the rocks past the pools: no
+ // sand beach ringing it (the build's waterline profile paints sand below 3 m everywhere else).
+ rockShore:{area:{x:[30,1000],z:[-20,300]},top:4,color:0x4a4540,alpha:1},
+ // (Mapped trees: the old beach she-oaks out on the point's dome.)
+ mappedTree:'ironwood',
+ strata:undefined,steepen:undefined,walls:undefined,paths:undefined,towers:undefined,lifeguard:undefined,landmarks:undefined,
+};
+
 /** Tropical reef islands (the Mentawais, Java, Nias, Fiji, Moorea): coral sand, a strand of beach
  * hibiscus, naupaka and hala under leaning coconut palms, palm forest and broadleaf jungle behind,
  * and the buildings each place has: surf camps and losmen of plank and thatch or iron. */
@@ -481,4 +521,4 @@ const skeletonBay:CoastFeatureProfile={
  houses:{styles:[{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:0,door}],pick:()=>0,height:()=>3.4,lanai:()=>false,maxArea:1500},
  cards:{broadleaf:'broadleaf',shrub:'scrub'},tints:{},toon:{},ez:{},grown:{},impostor:{},
 };
-export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,duranbah,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay,beran};
+export const FEATURE_PROFILES:Record<FeatureProfile,CoastFeatureProfile>={pipeline,waimea,lowers,duranbah,teahupoo,jbay,snapper,cloudbreak,temae,hts,macaronis,'g-land':gland,nias,'desert-point':desertPoint,'skeleton-bay':skeletonBay,beran,angourie};

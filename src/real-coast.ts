@@ -162,6 +162,19 @@ REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sa
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
 // (Placed by its peak off D'Bah beach: Point Danger's hill at the north end, the Tweed wall at the south.)
 REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true,takeoffOut:0,takeoffAlong:0,swellTurn:0,sandyFace:0,superbank:undefined,silt:0,shore:{runup:1.1,swashT:2.7,period:10,breaker:1.1}};
+// Angourie Point (Yamba): placed by its peak off the north-east corner of the point's outcrop, as Snapper; the land
+// at its true distance, the sand neck and Angourie Point Beach down the line. Clear water (no Gold Coast silt): deep
+// navy off the point, emerald over the sand in the bay (the user's aerial, Oct 2026). Yuraygir's dense dark heath
+// and forest to the rocks; the village's houses are its mapped footprints (OSM and Overture), so no made-up town.
+// (Swell turned 55 deg (Snapper 20): the game's crest is straight and its curl runs ~50 deg toward the shore as it peels,
+// so the real coast is swung until the outcrop's north edge runs along the curl's path, the ride ~10-25 m off the
+// boulders from the Ledge round the corner (top-down check, Oct 22 2026: at 20-40 the path ran into the rock).)
+REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:55,sandyFace:0,superbank:undefined,silt:.5,ocean:.3,
+ // (The shallows strip off the rock: dark boulder and weed under the lineup, which sits only ~40 m off the tip, not
+ // a pale sand lagoon. A little fine sand in the water, the bed fading within a few metres: navy and teal.)
+ shallows:{sand:0x5c6560,reef:0x1c2420,slope:.07,churn:.3},
+ shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x4a6234,canopy:.72,town:undefined,
+ crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
 const reefIsland=(o:{features:FeatureProfile;sand:number;haze?:number;palmBand?:[number,number];jungleBand?:[number,number];vegTint?:number})=>({

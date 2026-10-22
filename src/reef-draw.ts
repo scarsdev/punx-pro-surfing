@@ -14,7 +14,9 @@ const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/
  * Teahupoʻo (user call); sand and cobble breaks barely draw. */
 export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  teahupoo:1,cloudbreak:.92,nias:.72,pipeline:.95,'skeleton-bay':.62,hts:.62,temae:.66,
- 'desert-point':0,'g-land':.36,macaronis:.32,beran:.7,snapper:.34,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
+ 'desert-point':0,'g-land':.36,macaronis:.32,beran:.7,snapper:.34,
+ // Angourie's boulder shelf draws off the end of the rock as the set stands up, harder than Snapper's sand.
+ angourie:.42,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
 };
 
 /** 0-1 per break: how far the back of the wave carries the lip's height.

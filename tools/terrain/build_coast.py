@@ -50,9 +50,15 @@ BREAKS={
  # Beran Island: the peak at the north rim's reef corner by the pass (Sentinel-2 2021-12-30), the right peeling
  # west along the rim (276 deg): shoreward given, as the islet's small round coast says nothing of the reef's line.
  'beran':dict(lat=7.47588,lon=168.68425,hand=-1,a=274.0,b=.483,x_peak=40,L=600,shoreward=186),
+ # Angourie Point: the peak ~40 m off the ledge at the very tip of the point's rock outcrop (the user, Oct 2026: "run
+ # moreso from the tip down ... 'the ledge' section at the very tip"), the right wrapping the north-east corner and
+ # peeling north-west (300 deg, between the corner's ~330 and the north side's ~288) along the boulder shelf to Angourie Point Beach,
+ # then on up the rocks past the Blue and Green Pools. Placed by its peak, as Snapper (the same set-up); the
+ # outcrop and the headland's height kept (relief), Lake Wooloweyah and the Clarence carved as water.
+ 'angourie':dict(lat=-29.48401,lon=153.36921,hand=-1,a=190.0,b=.5,x_peak=40,L=430,shoreward=210,inland='real',relief=True,keep_peak=True,sink=False,water=True),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(angourie=(-6000,9000,-300,9000,16),beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})

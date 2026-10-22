@@ -44,6 +44,8 @@ export const BREAK_FAUNA:Readonly<Record<string,Partial<Record<Species,number>>>
  lowers:{dolphins:.2,shark:.06,kayak:.08,dinghy:.06},
  macaronis:{dolphins:.08,turtle:.12,kayak:.08,dinghy:.06},
  beran:{dolphins:.08,turtle:.1,shark:.08,kayak:.08,dinghy:.06},
+ // Angourie: dolphins surf the point most days, humpbacks pass on their migration, and the bait schools bring sharks.
+ angourie:{dolphins:.25,whale:.1,shark:.08,kayak:.08,dinghy:.06},
 };
 /** Encounters a wave at most: one friend, one hazard and one hurdle. */
 export const WILDLIFE_PER_WAVE=3;

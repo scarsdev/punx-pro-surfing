@@ -213,6 +213,24 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
    events:{count:[1,3],pool:{speed:2,race:1.5,wedge:1.5,narrow:1.2,ledge:1,mush:.6,long:.8}},
    pulses:{count:[0,2],width:[14,24],shape:P(1.25,1.02,.97,.98,1.9,.95,1,.45),label:'Reef tube · it throws again, tuck in',cue:'barrel',chance:.7}},
  ]},
+ // Angourie Point (initial-breaks.ts; the user's home break, Oct 2026). East-to-south-east swell stands up on the
+ // Ledge at the very tip of the rock (the user: "'the ledge' section at the very tip"): a steep, ledgy drop with a
+ // thick lip; it wraps the corner and runs fast and hollow along the boulder shelf off the outcrop's north side; it bends into the bay and backs off into a wall for turns
+ // (the bigger south swells' "more sloping, fatter wall"); over the inside shelf it stands up and throws again,
+ // and it backs off into Angourie Point Beach. Mechanical on its day: a fifth of the waves peel perfect. It runs a
+ // touch faster than a sand point (1.15x), its sets at a 3 m wave's speed (28 km/h).
+ angourie:{pace:1.15,travel:28,perfect:.2,stretches:[
+  {from:0,label:'The Ledge · a steep, ledgy drop off the very tip of the rock',shape:P(1.05,1.16,1,1,1.7,.97,1,.7),cue:'barrel',heavy:1.4},
+  {from:.1,label:'The corner · it wraps and runs fast and hollow along the boulders',shape:P(1.32,1.06,1,1,1.65,1,1,.5),cue:'barrel',heavy:1.2,
+   events:{count:[0,2],pool:{long:2,speed:1.6,narrow:1,ledge:1}}},
+  {from:.4,label:'The bay wall · it bends in and backs off, draw your turns',shape:P(.86,1,.66,.77,.7,.3,.44,.05),cue:'air',airs:[.78],
+   crumbles:{count:[0,1],width:[12,24],reform:.6},
+   events:{count:[1,3],pool:{wedge:1.6,mush:1.3,race:1.3,shrink:1,speed:1,doubleUp:.6}},
+   pulses:{count:[0,1],width:[14,24],shape:P(1.08,1,.93,.96,1.18,.88,.94,.25),label:'Wall barrel · it stands up and throws, tuck in',cue:'barrel',chance:.5}},
+  {from:.7,label:'The inside shelf · it stands up over the rocks again',shape:P(1.2,1.04,.97,.99,1.4,.95,1,.4),cue:'barrel',heavy:1.15,
+   events:{count:[0,2],pool:{narrow:1.5,ledge:1.2,speed:1.2,wedge:.8}}},
+  {from:.9,label:'Point Beach · it backs off over the sand: finish in the air',shape:P(.92,.92,.74,.84,.8,.4,.56,.08),cue:'air',airs:[.5]},
+ ]},
  // (Its own rhythm carries the speed: the generic peel surges, slowing a train or racing a stall, mostly kept out.)
  'g-land':{jitter:12,surges:.15,stretches:(['Kongs','Kongs','Money Trees','Money Trees','Launching Pad','Speedies'] as const).flatMap((reef,i):PacingStretch[]=>[
   {from:i*130/780,label:`${reef} · freight train: a fast, heavy barrel, hold your line`,shape:P(1.5,1.15,1,1,1.75,1,1,.6),cue:'barrel',heavy:1.7,events:{count:[1,1],pool:{doubleUp:1},chance:.25}},

@@ -53,7 +53,9 @@ export const breakProgress=(p:BreakProfile,x:number)=>(x-BREAK_ORIGIN)/p.length;
 export const breakPosition=(p:BreakProfile,progress:number)=>BREAK_ORIGIN+progress*p.length;
 /** Points whose wave ends up the line behind the takeoff: metres behind BREAK_ORIGIN where it has given
  * way to the sea. Past Snapper's rocks lies Point Danger, and the beaches on its far side. */
-export const POINT_END:Partial<Record<BreakId,number>>={snapper:40};
+export const POINT_END:Partial<Record<BreakId,number>>={snapper:40,
+ // Angourie: up the line of the Ledge at the tip lies the open sea; the set doesn't break out there.
+ angourie:20};
 /** 1 along the break, easing to 0 over the 60 m up to the end of its point (POINT_END): the wave there,
  * its foam and whitewater give way to the sea. */
 export function upThePoint(id:BreakId|undefined,x:number){
