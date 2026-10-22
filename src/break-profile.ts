@@ -139,6 +139,21 @@ export function setBreakShoreline(p:BreakProfile,line:BreakShoreline|undefined){
  if(line)shorelines.set(p,line);else shorelines.delete(p);
  shapeVersions.set(p,(shapeVersions.get(p)??0)+1);
 }
+/** Refraction round a point (user, Oct 2026, Angourie: "the swells need to refract as angourie is known as 'the
+ * anga bowl' as the wave refracts so much around the point"; their drone shots: the lines wrap round both sides of
+ * the headland and square up to the beach). The wave's crest is otherwise straight: here it bends toward the shore
+ * down the line, a fixed shoreward offset (m) growing with the square of the distance from the takeoff, so the set
+ * wraps into the bay and the wall ahead of the rider bowls. `bend` (deg): the crest's angle to the line by the end
+ * of the ride; past it the crest runs on straight. Physics, the sheet, the sets and the spray all sample the wave
+ * through wave.ts (sampleTravellingWaveAt), which adds it; the pocket's path (ride-geography.ts pocketZ) too. */
+export const CREST_REFRACTION:Partial<Record<BreakId,{bend:number}>>={angourie:{bend:30}};
+export function crestRefraction(p:BreakProfile|undefined,x:number){
+ const r=p?CREST_REFRACTION[p.id]:undefined;if(!r)return 0;
+ const L=Math.max(1,p!.length),k=Math.tan(r.bend*Math.PI/180),d=Math.max(0,x-BREAK_ORIGIN);
+ return d<L?k*d*d/(2*L):k*(d-L/2);
+}
+/** The most a break's crest is bent anywhere along its ride and a little past it (m): for bounding boxes. */
+export const crestRefractionReach=(p:BreakProfile|undefined)=>p?crestRefraction(p,BREAK_ORIGIN+p.length+200):0;
 /** The wave-local z where dry sand begins at x (Infinity where there is none). */
 export function breakShoreZ(p:BreakProfile,x:number){
  const l=shorelines.get(p);if(!l)return Infinity;

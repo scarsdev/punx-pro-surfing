@@ -5,7 +5,7 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,crestRefraction,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -746,7 +746,7 @@ export function waveLandfall(x:number,time:number,s:WaveSettings,state?:ReturnTy
  if(!s.profile||s.secret)return 0;
  const shore=breakShoreZ(s.profile,x);if(shore===Infinity)return 0;
  state??=waveLifecycle(time,s);
- return smooth(shore-LANDFALL.before,shore+LANDFALL.after,state.z+LANDFALL.lead);
+ return smooth(shore-LANDFALL.before,shore+LANDFALL.after,state.z+crestRefraction(s.profile,x)+LANDFALL.lead);
 }
 /** One crest column of the travelling wave. Pass a frame's waveLifecycle
  * state to share it across columns; results match sampleTravellingWave exactly. */
@@ -757,7 +757,7 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
-  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+column.drawTrough*zScale,zScale,column.drawSlope)/yScale);
+  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+(s.secret?0:crestRefraction(s.profile,x))+column.drawTrough*zScale,zScale,column.drawSlope)/yScale);
  }
  return {x,time,s,state,column,alive};
 }
@@ -767,7 +767,7 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const p=sampleWaveAt(c.column,u,drawOut);
  if(drawOut)drawOut.draw*=mix(.24,1,state.build);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
- const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
+ const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):crestRefraction(s.profile,x))+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
  return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];

@@ -55,7 +55,11 @@ BREAKS={
  # peeling north-west (300 deg, between the corner's ~330 and the north side's ~288) along the boulder shelf to Angourie Point Beach,
  # then on up the rocks past the Blue and Green Pools. Placed by its peak, as Snapper (the same set-up); the
  # outcrop and the headland's height kept (relief), Lake Wooloweyah and the Clarence carved as water.
- 'angourie':dict(lat=-29.48401,lon=153.36921,hand=-1,a=190.0,b=.5,x_peak=40,L=430,shoreward=210,inland='real',relief=True,keep_peak=True,sink=False,water=True),
+ 'angourie':dict(lat=-29.48401,lon=153.36921,hand=-1,a=190.0,b=.5,x_peak=40,L=430,shoreward=210,inland='real',relief=True,keep_peak=True,sink=False,water=True,
+  # Deep water off the tip (the user: "water off the end of the tip of the headland is quite deep irl"): the sea floor
+  # falls ~2.2 m per 16 m cell from the rocks round the tip (~3 m beside them, ~13 m 80 m out), easing to the 1:40 the
+  # bays keep over 380 m; laid again after the waterline blur, which lifted it onto the data's smeared outcrop.
+  deep=dict(lat=-29.4841,lon=153.3690,radius=380,slope=2.2)),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
 EXTENT=dict(angourie=(-6000,9000,-300,9000,16),beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
@@ -284,12 +288,21 @@ def main(bid,dem_root,out,osm_path=None):
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
  Hl=np.where(sea,np.minimum(Hl,-.5-d*.4),np.maximum(Hl,.6))  # ~12 m deep a few hundred metres out
+ deep_floor=None
+ if B.get('deep'):
+  # A steeper sea floor round a place (deep: lat, lon, radius m, slope m a cell), fading out over its radius.
+  D=B['deep'];de,dn=(D['lon']-lon0)*mlon,(D['lat']-lat0)*mlat;du,dw=de*c[0]+dn*c[1],de*s[0]+dn*s[1]
+  dx,dz=xp+du*math.cos(th)-(dw-wc)*math.sin(th),zp+du*math.sin(th)+(dw-wc)*math.cos(th)
+  wt=np.clip(1-np.hypot(Xg-dx,Zg-dz)/D['radius'],0,1);wt=wt*wt*(3-2*wt)
+  deep_floor=np.where(sea&(wt>0),-.5-d*(.4+(D['slope']-.4)*wt),np.inf)
+  Hl=np.where(sea,np.minimum(Hl,deep_floor),Hl)
  # Soften the stair-stepped coast (DEM cells and the land/sea clamp) into a
  # smooth beach slope where it crosses sea level.
  def blur(A,k=2):
   for _ in range(k):A=(A+np.roll(A,1,0)+np.roll(A,-1,0)+np.roll(A,1,1)+np.roll(A,-1,1))/5
   return A
  Hs=blur(Hl,18);band=np.clip(1-(np.abs(Hl)-4)/8,0,1);Hl=Hl*(1-band)+Hs*band
+ if deep_floor is not None:Hl=np.minimum(Hl,deep_floor) # (the blur lifted the deep water by the rocks)
  # The ride is the game's own reef and beach: real land that juts seaward of the
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)

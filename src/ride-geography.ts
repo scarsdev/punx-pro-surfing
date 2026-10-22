@@ -1,4 +1,4 @@
-import {BREAK_ORIGIN,breakPeelTime,breakPosition,type BreakProfile} from './break-profile';
+import {BREAK_ORIGIN,breakPeelTime,breakPosition,crestRefraction,type BreakProfile} from './break-profile';
 import {reefLine,reefSlope,sampleReef} from './reef-topography';
 import {sampleTravellingWave,type WaveSettings} from './wave';
 import {CLOSEOUT_SECONDS,FADE_OUT_SECONDS} from './wave-closeout';
@@ -19,6 +19,12 @@ export function pocketArrivalTime(profile:BreakProfile,x:number,s:WaveSettings){
  return 40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(profile,x,s.speed);
 }
 
+/** Where the pocket is (parent z) as the curl reaches x: the packet's travel by then, on the crest bent by its
+ * refraction round a point (break-profile.ts crestRefraction). */
+export function pocketZ(profile:BreakProfile,x:number,s:WaveSettings){
+ return -48+s.waveSpeed/3.6*pocketArrivalTime(profile,x,s)+crestRefraction(profile,x);
+}
+
 export function fitRideGeography(s:WaveSettings):RideGeography{
  const p=s.profile;
  if(!p||!Number.isFinite(s.speed)||s.speed<=0||!Number.isFinite(s.waveSpeed)||s.waveSpeed<=0)return {...REFERENCE_GEOGRAPHY};
@@ -26,20 +32,20 @@ export function fitRideGeography(s:WaveSettings):RideGeography{
  // rebuild or drag scenery as their temporary origin/epoch changes.
  const main={...s,secret:undefined},travel=s.waveSpeed/3.6;
  const start=breakPosition(p,p.start),end=breakPosition(p,1)+32;
- const pocketZ=(x:number)=>-48+travel*pocketArrivalTime(p,x,main);
- const slope=(pocketZ(end)-pocketZ(start))/(end-start);
+ const pocketAt=(x:number)=>pocketZ(p,x,main);
+ const slope=(pocketAt(end)-pocketAt(start))/(end-start);
  // Extend the cross-reef space as well as its down-line alignment, so the
  // longer shoreward journey stays over a reef rather than moving offshore.
  const across=Math.max(1,slope/reefSlope(p.id));
  const shear=slope-across*reefSlope(p.id);
- const fit={shear,across,offset:pocketZ(start)-across*reefLine(p.id,start)-shear*(start-BREAK_ORIGIN)};
+ const fit={shear,across,offset:pocketAt(start)-across*reefLine(p.id,start)-shear*(start-BREAK_ORIGIN)};
  const steps=Math.ceil((end-start)/4);
  // Fit the shoreward envelope of the irregular, seeded peel, rather than
  // assuming that the old straight reference line is still the ride path.
  let curvature=0;
  for(let i=0;i<=steps;i++){
   const x=start+(end-start)*i/steps;
-  curvature=Math.max(curvature,pocketZ(x)-fit.across*reefLine(p.id,x)-geographyShift(fit,x));
+  curvature=Math.max(curvature,pocketAt(x)-fit.across*reefLine(p.id,x)-geographyShift(fit,x));
  }
  fit.offset+=curvature;
  let clearance=0;

@@ -32,7 +32,9 @@ export interface CoastFeatureProfile {
  spacing:number;
  plant:PlantRule;
  /** The strip along the top of the sand: the plants of one step, every `step` m along x. */
- strand?:{step:number;x:[number,number];plants:(r:()=>number)=>StrandPlant[]};
+ strand?:{step:number;x:[number,number];plants:(r:()=>number)=>StrandPlant[];
+  /** Only on these land-cover kinds (a point's grassy top and its rock stay clear); anywhere by default. */
+  kinds?:Kind[]};
  /** What the trees mapped in OpenStreetMap are. */
  mappedTree:Species;
  houses:{styles:HouseStyle[];
@@ -61,6 +63,11 @@ export interface CoastFeatureProfile {
   /** Height as a share of the usual (flat shelf slabs: under 1). */
   flat?:number};
  cobbles?:boolean;
+ /** A packed field of rounded boulders over the mapped rock (Angourie's, from the point's dome to the beach): low-poly
+  * stones (~80 triangles each, one merged mesh; the scanned boulders above are ~3,700 each), `count` of them sized
+  * size[0]-size[1] m (mostly small), in an area of the frame on these land-cover kinds, up to `top` m, sunk a third
+  * into the ground, in these tones (darker and wet below the tide line). */
+ boulderField?:{count:number;size:[number,number];area:{x:[number,number];z:[number,number]};kinds:Kind[];top:number;colors:number[]};
  /** Wooden power poles and their lines along the highways, on the inland side (coast-power-lines.ts). */
  powerLines?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
@@ -77,12 +84,23 @@ export interface CoastFeatureProfile {
   to?:[number,number];
   /** The jetski camera frames it behind the barrel. */
   frame?:boolean}[];
+ /** A rocky headland the elevation data rounds off (Angourie's point): its top (outline, latitude/longitude) domed up
+  * to `crest` m over a step of eroded rock `cliff` m high, on a rock platform standing shelf[0]-shelf[1] m out of the
+  * sea (both vary round the point) within `platform` m of the top, dropping into the water in small cliffs
+  * (real-coast.ts headlandSculpt). */
+ headland?:{outline:[number,number][];crest:number;cliff:[number,number];shelf:[number,number];platform:number;
+  /** A higher shelf of rock (outline, latitude/longitude) standing `height` m out of the sea. */
+  tip?:{outline:[number,number][];height:number}};
  /** Rubble breakwalls (river training walls) from their mapped line (latitude, longitude): crest height
   * above the sea and crest width (m), flank run per metre of drop, and the concrete path along the top. */
  walls?:WallLook[];
  /** Headlands whose slopes the elevation data rounds off (Point Danger): around a place (latitude, longitude),
   * within radius (m, fading over fade), heights between lo and hi are remapped steeper mid-slope. */
  steepen?:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number}[];
+ /** Headlands whose height the elevation data spreads into a long low slope (Angourie's, the car park's): within
+  * radius of a place (fading over fade), land between lo and hi m is remapped up a convex curve of this power, so it
+  * climbs from the rocks to the top near the shore; the water's edge (lo) and the top (hi) stay where they are. */
+ lift?:{lat:number;lon:number;radius:number;fade:number;lo:number;hi:number;power:number}[];
  /** Rock outcrops of steeply tilted beds (Snapper Rocks): the mapped bare rock within a radius of a place
   * (latitude, longitude) is built as broad blocky ridges along the beds' strike. */
  strata?:{lat:number;lon:number;radius:number}[];
@@ -395,6 +413,11 @@ const duranbah:CoastFeatureProfile={...snapper,seed:2817,
   return out;}},
 };
 
+/** Angourie Point's grassy dome, the top of the point inside its rock wall (traced from NSW Spatial Services imagery,
+ * as build_osm.py's EXTRA_AREAS): latitude, longitude. */
+/** The raised shelf of layered rock at the very tip, where the Ledge breaks (traced as build_osm.py's 'rock'). */
+const TIP_SHELF:[number,number][]=[[-29.483426, 153.367924], [-29.483242, 153.368136], [-29.483295, 153.368348], [-29.483505, 153.368559], [-29.483742, 153.36862], [-29.484058, 153.368529], [-29.484321, 153.368378], [-29.484453, 153.368196], [-29.484426, 153.367894], [-29.484269, 153.367652], [-29.484111, 153.367894], [-29.483847, 153.367985], [-29.483611, 153.368015]];
+const DOME:[number,number][]=[[-29.483242, 153.366745], [-29.483163, 153.367229], [-29.483242, 153.367652], [-29.483426, 153.367924], [-29.483637, 153.367985], [-29.4839, 153.367955], [-29.484111, 153.367894], [-29.48419, 153.367652], [-29.484269, 153.36735], [-29.484216, 153.367048], [-29.484058, 153.366866], [-29.483847, 153.366776], [-29.483532, 153.366715]];
 /** Angourie Point (Yamba, NSW): the northern tip of Yuraygir National Park. Dense coastal heath and littoral
  * forest to the rocks (banksia, tea tree, she-oak, tuckeroo; dark greens), pandanus and spinifex on the sand neck,
  * a grassy rock outcrop ringed with grey-brown boulders and dark weedy shelves, and the village's weatherboard and
@@ -405,6 +428,8 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
   walls:[0xf2f0ea,0xe6e2d8,0xd4dade,0xc8d2c4,0xd8ccb4,0xb8a48c,0x9a8a74],roofs:[0x5a5e62,0x6e7476,0x8a8c8c,0x3e4a56,0x4e5a4a,0x7a4a3a]}},
  plant(kind,y,slope,r,inland){
   if(slope>.75)return null;
+  // (The neck's sandy dunes and the tops of the beaches: spinifex clumps, pandanus, the odd low shrub.)
+  if(kind==='sand'||kind==='beach'){if(y<1.8)return null;const v=r();return v<.05?['pandanus',3+r()*3,1.1]:v<.13?['grass',.5+r()*.4,1.6+r()]:v<.16?['mound',.9+r()*.8,2+r()]:null;}
   // The headland and the park: heath and littoral thicket over everything, the odd taller banksia or she-oak.
   if(kind!=='residential'&&kind!=='paved'&&kind!=='rock'&&y>2.2){const v=r();
    // (The outcrop's open grassy dome and the neck's dunes, traced: pandanus clumps and low shrubs in the grass, the
@@ -412,7 +437,7 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
    if(kind==='grass')return v<.07?['pandanus',2.8+r()*2.4,1.1]:v<.14?['mound',.9+r()*.9,2.2+r()]:null;
    // (Pandanus thick along the slopes just above the sand: the user, Oct 2026, "angourie beach is littered with pandanus palms".)
    if(y<9&&v<.3)return ['pandanus',3+r()*3.5,1.1];
-   return v<.6?['mound',1.8+r()*2.4,2.6+r()*1.4]:v<.78?['broadleaf',6+r()*7,1.4+r()*.6]:v<.88?['ironwood',8+r()*8,1]:v<.94&&y<14?['pandanus',3+r()*3,1]:null;}
+   return v<.62?['mound',1.8+r()*2.4,2.6+r()*1.4]:v<.84?['broadleaf',6+r()*7,1.4+r()*.6]:v<.88?['ironwood',8+r()*7,1]:v<.94&&y<14?['pandanus',3+r()*3,1]:null;}
   if(kind==='residential')return r()<.14?(r()<.25?['ironwood',9+r()*6,1]:['broadleaf',6+r()*6,1.2+r()*.5]):null;
   return null;
  },
@@ -420,16 +445,29 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  // Oct 2026), she-oaks and littoral shrubs behind.
  strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:r()*3}];const v=r();
   if(v<.4)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:r()*5});else if(v<.47)out.push({sp:'ironwood',h:8+r()*6,w:1,back:5+r()*6});else if(v<.6)out.push({sp:'mound',h:1.6+r()*1.2,w:2.4+r(),back:3+r()*4});
-  return out;}},
+  return out;},
+  // (Along the beaches and the bush behind them: the strand walked inland onto the point's dome and planted a row
+  // of trees round its rim.)
+  kinds:['beach','sand','none','scrub','wood']},
  houses:{...snapper.houses,styles:[{...PH.planks,roof:'corrugated_iron_02',roofScale:2.2,pitch:.24,door},{...PH.plaster,roof:'corrugated_iron_02',roofScale:2.2,pitch:.18,door}],
   pick:(_h,r)=>r<.7?0:1,height:(r,_inland,osm)=>osm>10?Math.min(osm,9):r()<.6?3.4:6.2,lanai:(inland,h)=>inland<600&&h<8,maxArea:2500},
  tints:{...snapper.tints,broadleaf:[0x3a5530,0x34502c,0x40583a],mound:[0x34492a,0x3c5230,0x2f4428],ironwood:[0x5e6a52,0x56624c],pandanus:[0x5e6e4c]},
  // The boulder field: dark rounded boulders packed from the outcrop's north side to the sand neck and along the rocks
  // to the pools, grey-brown, darker with weed below the tide line (the user's flat-day photo, Oct 2026).
- boulders:{count:2600,size:1.8,flat:.85,albedo:[[.09,.083,.074],[.11,.1,.088],[.065,.062,.056],[.075,.07,.058]],x:[-400,900],band:[-12,8],area:{x:[-300,900],z:[-160,420]},kinds:['rock'],top:7},
+ // (The big scanned boulders at the water's edge; the field itself is boulderField below.)
+ boulders:{count:500,size:2.4,flat:.85,albedo:[[.09,.083,.074],[.11,.1,.088],[.065,.062,.056],[.075,.07,.058]],x:[-400,900],band:[-12,8],area:{x:[-300,900],z:[-160,420]},kinds:['rock'],top:7},
  // The point is rock to the water all round (grey-brown shelf and boulders), and on up the rocks past the pools: no
  // sand beach ringing it (the build's waterline profile paints sand below 3 m everywhere else).
- rockShore:{area:{x:[30,1000],z:[-20,300]},top:4,color:0x4a4540,alpha:1},
+ rockShore:{area:{x:[30,1000],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1},
+ boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,900],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b]},
+ // The point stands ~14 m (the user; the 30 m elevation data rounds it to ~4). Its grassy dome (the traced top) sits on
+ // a ring of eroded rock standing 2-3.5 m out of the sea in small cliffs, highest in the layered shelf at the tip
+ // (the user: "the actual rocks around the headland have elevation like small 2-4m cliffs"; their aerial from the
+ // north-east), and a further 1-2 m step up to the grass.
+ headland:{outline:DOME,crest:14,cliff:[1,2],shelf:[2,3.5],platform:30,tip:{outline:TIP_SHELF,height:3.6}},
+ // The headland behind Point Beach, the car park and the Green Pool on top, stands ~25-30 m straight off its rocks (the
+ // user, Oct 2026: "2-3x higher altitude than what we show here"; the data spreads it over ~100 m of gentle slope).
+ lift:[{lat:-29.4808,lon:153.3632,radius:170,fade:120,lo:1.5,hi:34,power:2.6}],
  // (Mapped trees: the old beach she-oaks out on the point's dome.)
  mappedTree:'ironwood',
  strata:undefined,steepen:undefined,walls:undefined,paths:undefined,towers:undefined,lifeguard:undefined,landmarks:undefined,

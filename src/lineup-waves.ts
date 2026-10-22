@@ -7,7 +7,7 @@ import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravelling
 import {crestSampleX} from './wave-detail';
 import {updateWaveSurfaceDistance,waveSurfaceSeamAlong} from './wave-surface-distance';
 import {computeVertexNormalsFast} from './fast-normals';
-import {breakPosition,breakShoreZ,upThePoint,type BreakId} from './break-profile';
+import {breakPosition,breakShoreZ,crestRefractionReach,upThePoint,type BreakId} from './break-profile';
 import {breakArchetype} from './surf-session-conditions';
 import type {SwellTrainFrame} from './ocean-swell-train';
 import {createLineupWhitewater,ANCHOR_ROWS} from './lineup-whitewater';
@@ -136,7 +136,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const inside=(x:number)=>dies<1&&s.profile&&breakShoreZ(s.profile,x)>LINEUP_INSIDE[0]+LINEUP_INSIDE[1]?dies:1;
     if(fade<=0){w.mesh.visible=false;whitewater.show(k,false);return;}
     const xStart=crestSampleX(0,NX,pocket),xEnd=crestSampleX(NX,NX,pocket);
-    box.min.set(xStart,-4,travel-70);box.max.set(xEnd,s.height*2.5+4,travel+60);box.applyMatrix4(o.world.matrixWorld);
+    box.min.set(xStart,-4,travel-70);box.max.set(xEnd,s.height*2.5+4,travel+60+crestRefractionReach(s.profile));box.applyMatrix4(o.world.matrixWorld);
     if(!frustum.intersectsBox(box)){w.mesh.visible=false;whitewater.show(k,false);return;}
     // (Reshaped every other frame, every third or fourth far off (0.2-0.4 m of travel between, a fraction of a
     // pixel at that range); one coming into view is shaped at once.)

@@ -22,6 +22,13 @@ export interface InitialBreak {
   /** The inside: from `from` of the ride the flat rises to `depth` m and runs `out` m further seaward, under
    * the wave itself (the trough draws over coral, reef-draw.ts keeping 0.8 m of water on it). */
   inside?:{from:number;depth:number;out:number}};
+ /** A ledge at the takeoff: over the first `to` of the ride the reef's flat sits only `depth` m down, rising off deep
+  * water in a sharp step (its outer edge drops away within ~25 m, not the usual ~60): the set jacks onto it
+  * (Angourie's Ledge, the user: "going from 5-6m to .3m deep over the first reef"). Keep `depth` above the draw-down's
+  * film (reef-draw.ts reefDrawSeabedCap): a flat right at the surface stops the trough sucking off it. */
+ ledge?:{to:number;depth:number};
+ /** Share of a rock or boulder bed that is bare rock rather than sand between it (default .58). */
+ rockCover?:number;
  /** A performance wave: walls for turns and airs that rarely barrel (Lowers). Its sections soften the wave as well
   * as strengthen it (wave.ts, as a paced break's do), down to this hollow, under the tube (surf-barrel.ts forms one
   * over .15), and this share of the usual throw: the lip pitches short and low over a clean face, no foam spilling
@@ -142,11 +149,19 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  // aerial), from the ledge at the very tip (user: "run moreso from the tip down ... 'the ledge' section at the very tip"). Steep and hollow on east swells, a fatter, more sloping wall on big south swells; offshore in a
  // south-westerly. Sections as authored; break-pacing.ts paces each wave.
  angourie:{
-  name:'Angourie Point',region:'Yamba',country:'Australia',hand:-1,archetype:'point',substrate:'boulder',length:430,minLength:160,maxLength:700,recommendedHeight:3,
+  // Deep water off and past the tip of the point (the user: "water off the end of the tip of the headland is quite
+  // deep irl"): the reef ends just up the line of the takeoff and the bank stands out of 14 m. The Ledge: the first
+  // reef rises off it to ~1 m (0.3 m at low tide in life; the game's draw-down needs some water over it).
+  // (Its rock: dark weathered rock with sand pockets; the pale river cobbles of Lowers' bed lit the Ledge up like a flat.)
+  // Behind the Ledge's strip the boulder shelf sits ~4 m down all along: shallower, the water model's surf-stirred sand
+  // (under ~3 m) turned the whole lineup a milky turquoise flat, and the Ledge across the whole flat made a pale tongue
+  // of shallow water off the tip.
+  reefEnd:0,bankDepth:14,ledge:{to:.12,depth:1},rockCover:.9,shoal:{from:-.12,depth:4},
+  name:'Angourie Point',region:'Yamba',country:'Australia',hand:-1,archetype:'point',substrate:'rock',length:430,minLength:160,maxLength:700,recommendedHeight:3,
   intent:'Take off on the ledge at the tip, race round the corner and along the boulders, then draw your turns to the beach.',lon:153.369,lat:-29.483,offset:[68,-58],swell:'E–SE groundswell, SW offshore',
   description:'A rock outcrop on a sand neck at the tip of Yuraygir National Park: a powerful right grinding over a boulder shelf, deep navy water off the point, emerald over the sand in the bay, coastal heath, Angourie village and the Blue and Green Pools behind. Australia’s second National Surfing Reserve (2007).',source:'https://www.surfingreserves.org/angourie/',clarity:.62,fog:0x2f6f86,
   coast:{shore:150,curve:16,slope:.5,beach:26,hill:60,vegetation:.85,palms:0,houses:10,seed:1912,sand:0xdcc9a0,green:0x2f4a2c},
-  sections:[section(0,'The Ledge · a steep drop off the very tip of the rock',[1.05,1.14,1,1,1.6,.96,1,.65],'barrel'),section(.1,'The corner · it wraps and races along the boulders',[1.3,1.06,1,1,1.6,1,1,.5],'barrel'),section(.42,'The wall · it bends into the bay, draw your turns',[.9,1,.7,.8,.78,.36,.5,.08],'air'),section(.7,'The inside · it stands up again over the shelf',[1.15,1.02,.94,.97,1.3,.9,.96,.35],'barrel'),section(.95,'Point Beach · it backs off on the sand',[.9,.85,.66,.76,.66,.3,.38,.04])],
+  sections:[section(0,'The Ledge · it jacks into a huge takeoff barrel',[1.08,1.45,1,1,2.1,1,1,.85],'barrel'),section(.12,'The corner · it wraps and races along the boulders',[1.3,1.06,1,1,1.6,1,1,.5],'barrel'),section(.42,'The wall · it bends into the bay, draw your turns',[.9,1,.7,.8,.78,.36,.5,.08],'air'),section(.7,'The inside · it stands up again over the shelf',[1.15,1.02,.94,.97,1.3,.9,.96,.35],'barrel'),section(.95,'Point Beach · it backs off on the sand',[.9,.85,.66,.76,.66,.3,.38,.04])],
  },
 };
 

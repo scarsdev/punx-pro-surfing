@@ -169,10 +169,11 @@ REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true
 // (Swell turned 55 deg (Snapper 20): the game's crest is straight and its curl runs ~50 deg toward the shore as it peels,
 // so the real coast is swung until the outcrop's north edge runs along the curl's path, the ride ~10-25 m off the
 // boulders from the Ledge round the corner (top-down check, Oct 22 2026: at 20-40 the path ran into the rock).)
-REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:55,sandyFace:0,superbank:undefined,silt:.5,ocean:.3,
- // (The shallows strip off the rock: dark boulder and weed under the lineup, which sits only ~40 m off the tip, not
- // a pale sand lagoon. A little fine sand in the water, the bed fading within a few metres: navy and teal.)
- shallows:{sand:0x5c6560,reef:0x1c2420,slope:.07,churn:.3},
+REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:55,sandyFace:0,superbank:undefined,silt:.85,ocean:.3,
+ // (No shallows strip: it only ever lightens the water toward a sand colour, 110 m out from every waterline, and lit
+ // the rock shelf and the Ledge off the tip up like a sand spit. A little fine sand in the water, the bed fading
+ // within a few metres: navy and teal.)
+ shallows:false,
  shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x4a6234,canopy:.72,town:undefined,
  crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
@@ -362,6 +363,48 @@ export function steepenSculpt(data:RealCoastHeights,list:{lat:number;lon:number;
    const t=(h-s.lo)/(s.hi-s.lo),r=t*t*t*(t*(t*6-15)+10),w=1-THREE.MathUtils.smoothstep(d,s.radius,s.radius+s.fade);
    h+=(s.lo+(s.hi-s.lo)*r-h)*w;}
   return h;
+ };
+}
+/** Headlands the data spreads into a long low slope (coast-profiles.ts lift): land between lo and hi remapped up a
+ * convex curve (1-(1-t)^power), the rocks at the water and the top kept, the slope between climbing near the shore. */
+export function liftSculpt(data:RealCoastHeights,list:NonNullable<import('./coast-profiles').CoastFeatureProfile['lift']>){
+ const at=list.flatMap(s=>{const c=geoToFrame(data.meta,s.lat,s.lon);return c?[{...s,cx:c[0],cz:c[1]}]:[];});
+ return (x:number,z:number,h:number)=>{
+  for(const s of at){const d=Math.hypot(x-s.cx,z-s.cz);if(d>=s.radius+s.fade||h<=s.lo||h>=s.hi)continue;
+   const t=(h-s.lo)/(s.hi-s.lo),r=1-Math.pow(1-t,s.power),w=1-THREE.MathUtils.smoothstep(d,s.radius,s.radius+s.fade);
+   h+=(s.lo+(s.hi-s.lo)*r-h)*w;}
+  return h;
+ };
+}
+/** A rocky headland the elevation data rounds off (coast-profiles.ts headland; Angourie's point: ~14 m in life, ~4 m in
+ * the data): its rock platform raised shelf[0]-shelf[1] m out of the sea within `platform` m of its top (higher in its
+ * tip shelf), so the land breaks off into the water in small cliffs; a step of `cliff` m up to the top (steep over
+ * ~2.5 m: the sculpted cells are drawn 4x finer); and the top domed up to its crest. The sea is never raised. */
+export function headlandSculpt(data:RealCoastHeights,H:NonNullable<import('./coast-profiles').CoastFeatureProfile['headland']>){
+ const toRing=(o:[number,number][])=>o.map(([lat,lon])=>geoToFrame(data.meta,lat,lon)).filter((p):p is [number,number]=>!!p);
+ const ring=toRing(H.outline),tip=H.tip?toRing(H.tip.outline):[];
+ if(ring.length<3)return (_x:number,_z:number,h:number)=>h;
+ let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity,cx=0,cz=0;
+ for(const [x,z] of [...ring,...tip]){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+ for(const [x,z] of ring){cx+=x/ring.length;cz+=z/ring.length;}
+ // Signed distance to an outline (m, + inside).
+ const sd=(r:[number,number][],x:number,z:number)=>{let d=Infinity,inside=false;
+  for(let i=0,j=r.length-1;i<r.length;j=i++){const [ax,az]=r[j],[bx,bz]=r[i],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+   d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/(dz||1e-9))inside=!inside;}
+  return inside?d:-d;};
+ let deep=1;for(let x=x0;x<=x1;x+=3)for(let z=z0;z<=z1;z+=3)deep=Math.max(deep,sd(ring,x,z));
+ const RUN=2.5,M=H.platform+8,ss=THREE.MathUtils.smoothstep,wave=(a:number)=>.5+.3*Math.sin(a*3+1.3)+.2*Math.sin(a*7+.4);
+ return (x:number,z:number,h:number)=>{
+  if(x<x0-M||x>x1+M||z<z0-M||z>z1+M)return h;
+  const d=sd(ring,x,z),inTip=tip.length>2?ss(sd(tip,x,z),-3,3):0;if(d< -H.platform&&inTip<=0)return h;
+  // (Heights round the point from the bearing about the top's middle; the platform a little rough.)
+  const a=Math.atan2(z-cz,x-cx),shelf=H.shelf[0]+(H.shelf[1]-H.shelf[0])*wave(a),step=H.cliff[0]+(H.cliff[1]-H.cliff[0])*wave(a+2.1);
+  const plat=Math.max(shelf,(H.tip?.height??0)*inTip)+.25*Math.sin(x*.7)*Math.sin(z*.9),rim=Math.max(shelf,plat)+step;
+  if(d>=0){const t=ss(d,3,deep);return Math.max(h,rim+(H.crest-rim)*t);}
+  if(h<.3)return h; // (the sea stays the sea: where the land ends, the platform breaks off in a cliff)
+  if(d>-RUN)return plat+(rim-plat)*ss(d,-RUN,0);
+  // The platform, easing back into the data's ground at its outer edge (the boulder field runs on low beyond).
+  return h+(plat-h)*Math.max(inTip,1-ss(d,-H.platform,-H.platform+10));
  };
 }
 export function bluffSculpt(data:RealCoastHeights,B:BluffLook){
@@ -760,7 +803,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(disposed)return;meta=data.meta;place();
   loaded=data;
   {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
-   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
+   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
    if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);

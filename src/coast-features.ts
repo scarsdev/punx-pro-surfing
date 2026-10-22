@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {sampleHeight,terrainSurface,addHaze,mulberry,treeGeometry,lightPalmGeometry,geoToFrame,wallLines,polylineDistance,type RealCoastHeights} from './real-coast';
 import {LANDMARKS,LANDMARK_CLEAR,LANDMARK_FOOTPRINT,LANDMARK_TOP} from './coast-landmarks';
 import {foliageAtlas,cardTree,cardPalm,foliageMaterial} from './foliage';
@@ -379,7 +379,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  // hala, J-Bay's dune fynbos, Snapper's spinifex): found by walking inland to the berm.
  if(P.strand){const hr=mulberry(P.seed+404),st=P.strand,add=(sp:Species,p:Plant)=>(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(p);
   for(let x=st.x[0];x<st.x[1];x+=st.step){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
-   const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building')continue;
+   const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building'||st.kinds&&!st.kinds.includes(kindAt(x,z)))continue;
    for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road'||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue;
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
     add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
@@ -569,6 +569,22 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   base.dispose();
   if(parts.length){const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
    const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}
+ // A packed boulder field (P.boulderField): low-poly rounded stones knocked out of round, one merged mesh.
+ if(!toon&&P.boulderField){const B=P.boulderField,fr=mulberry(P.seed+131),raw=new THREE.IcosahedronGeometry(1,1),base=mergeVertices(raw),bp=base.attributes.position,bi=base.index!,nv=bp.count,ni=bi.count;raw.dispose(); // (welded: the polyhedron comes unindexed)
+  const pos=new Float32Array(B.count*nv*3),colr=new Float32Array(B.count*nv*3),idx=new Uint32Array(B.count*ni);let n=0;
+  for(let tries=0;tries<B.count*30&&n<B.count;tries++){
+   const x=B.area.x[0]+fr()*(B.area.x[1]-B.area.x[0]),z=B.area.z[0]+fr()*(B.area.z[1]-B.area.z[0]),y=h(x,z);
+   if(y< -1||y>B.top||!B.kinds.includes(kindAt(x,z))||strataPolys.some(p=>holds(p,x,z)))continue;
+   const s=B.size[0]+(B.size[1]-B.size[0])*fr()*fr(),ry=fr()*6.28,cy=Math.cos(ry),sy=Math.sin(ry),sq=.55+fr()*.3,ph=fr()*9;
+   col.setHex(B.colors[fr()*B.colors.length|0]).multiplyScalar((.8+fr()*.35)*(y<.4?.72:1));
+   for(let i=0;i<nv;i++){const vx=bp.getX(i),vy=bp.getY(i),vz=bp.getZ(i),k=1+.16*Math.sin(vx*3.1+vy*2.3+vz*2.7+ph)+.08*Math.sin(vx*7+vz*5+ph);
+    const lx=vx*k*s*(1.05+.25*Math.sin(ph)),ly=vy*k*s*sq,lz=vz*k*s,o=(n*nv+i)*3;
+    pos[o]=x+lx*cy-lz*sy;pos[o+1]=y-s*sq*.35+ly;pos[o+2]=z+lx*sy+lz*cy;colr[o]=col.r;colr[o+1]=col.g;colr[o+2]=col.b;}
+   for(let i=0;i<ni;i++)idx[n*ni+i]=n*nv+bi.getX(i);n++;}
+  base.dispose();
+  if(n){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(0,n*nv*3),3));g.setAttribute('color',new THREE.BufferAttribute(colr.subarray(0,n*nv*3),3));
+   g.setIndex(new THREE.BufferAttribute(idx.subarray(0,n*ni),1));g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.9},'boulder-field'));m.name='Boulder field';group.add(m);}}
  // A seawall's railing along the land-side edge of its path: posts every 2.4 m, a top rail and a mid rail.
  if(!toon){const rails:{m:THREE.Matrix4}[]=[],dir=new THREE.Quaternion();
   for(const l of breakwalls){if(l.w.rail===undefined||!l.landSide)continue;const line=offsetLine(l.pts,l.landSide*(l.w.walk/2+.15));

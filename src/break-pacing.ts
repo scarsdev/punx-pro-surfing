@@ -220,8 +220,10 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // and it backs off into Angourie Point Beach. Mechanical on its day: a fifth of the waves peel perfect. It runs a
  // touch faster than a sand point (1.15x), its sets at a 3 m wave's speed (28 km/h).
  angourie:{pace:1.15,travel:28,perfect:.2,stretches:[
-  {from:0,label:'The Ledge · a steep, ledgy drop off the very tip of the rock',shape:P(1.05,1.16,1,1,1.7,.97,1,.7),cue:'barrel',heavy:1.4},
-  {from:.1,label:'The corner · it wraps and runs fast and hollow along the boulders',shape:P(1.32,1.06,1,1,1.65,1,1,.5),cue:'barrel',heavy:1.2,
+  // (Out of 5-6 m onto the first reef at ~0.3 m (user): it jacks to nearly half again its size and throws a thick,
+  // square lip, the huge takeoff barrel.)
+  {from:0,label:'The Ledge · out of deep water it jacks into a huge takeoff barrel',shape:P(1.08,1.45,1,1,2.15,1,1,.85),cue:'barrel',heavy:1.9},
+  {from:.12,label:'The corner · it wraps and runs fast and hollow along the boulders',shape:P(1.32,1.06,1,1,1.65,1,1,.5),cue:'barrel',heavy:1.2,
    events:{count:[0,2],pool:{long:2,speed:1.6,narrow:1,ledge:1}}},
   {from:.4,label:'The bay wall · it bends in and backs off, draw your turns',shape:P(.86,1,.66,.77,.7,.3,.44,.05),cue:'air',airs:[.78],
    crumbles:{count:[0,1],width:[12,24],reform:.6},

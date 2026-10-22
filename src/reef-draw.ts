@@ -15,8 +15,9 @@ const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/
 export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  teahupoo:1,cloudbreak:.92,nias:.72,pipeline:.95,'skeleton-bay':.62,hts:.62,temae:.66,
  'desert-point':0,'g-land':.36,macaronis:.32,beran:.7,snapper:.34,
- // Angourie's boulder shelf draws off the end of the rock as the set stands up, harder than Snapper's sand.
- angourie:.42,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
+ // Angourie: the set comes out of deep water onto the Ledge and sucks it dry (the user: "the wave jacks up into a huge
+ // takeoff barrel at the ledge"), near Pipeline's draw.
+ angourie:.8,sunset:0,waimea:0,jbay:0,duranbah:0,lowers:0,
 };
 
 /** 0-1 per break: how far the back of the wave carries the lip's height.
@@ -24,7 +25,7 @@ export const REEF_DRAW:Readonly<Record<BreakId,number>>={
  * stays up near its height and falls away slowly (user note and Surfline's
  * Teahupoʻo diagram: the face is 2-3 times the back). */
 // (Beran: a heavy wave's mass behind its thick crest, not a thin ridge: the user, Oct 2026, "theirs looks fierce".)
-export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45,beran:.85};
+export const REEF_BACK:Readonly<Partial<Record<BreakId,number>>>={teahupoo:1,'skeleton-bay':1,nias:1,temae:.85,cloudbreak:.45,beran:.85,angourie:.8};
 /** A full back leaves the crown level for PLATEAU metres, then falls away
  * steadily to meet the sea at the wave sheet's edge REACH metres behind (an
  * ordinary wave reaches sea level within 15 m). No level apron and no step

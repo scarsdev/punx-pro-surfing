@@ -12,7 +12,7 @@ import {priorityReason,claimPriority,passPriority,releasePriority,interferePrior
 import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
-import {pocketArrivalTime} from './ride-geography';
+import {pocketZ} from './ride-geography';
 import {normalizeSessionConditions,sessionHazardAt,sessionConditionsSummary} from './surf-session-conditions';
 import {createReplayStudio,applyStudioCamera} from './replay-studio';
 import {playstylePresentation} from './surf-playstyle';
@@ -2018,7 +2018,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Review: the break's shoals (line-sections.ts) and the ride's speeds they are laid for. */
  shoals(){const s=rideWaveSettings();return {speed:s.speed,waveSpeed:s.waveSpeed,variant:s.profile?breakVariant(s.profile):0,list:s.profile?breakShoals(s.profile,s.speed,s.waveSpeed/3.6).map(o=>({kind:o.kind,x:+o.x.toFixed(1),reach:+o.reach.toFixed(1)})):[]};},
  /** Review: where the ride's waves break as the curl reaches wave-local x (world metres; the shoals lie out to sea of it). */
- breakLine(x:number){const s=rideWaveSettings();if(!s.profile)return null;return [x*handedness,0,-48+s.waveSpeed/3.6*pocketArrivalTime(s.profile,x,s)];},
+ breakLine(x:number){const s=rideWaveSettings();if(!s.profile)return null;return [x*handedness,0,pocketZ(s.profile,x,s)];},
  /** Review: the wave's surface at wave-local x and face position u now, in world metres. */
  sample(x:number,u:number){const p=sampleTravellingWave(x,u,time,rideWaveSettings());return [p[0]*handedness,p[1],p[2]];},
  /** Review: this wave's fork (wave-fork.ts) — where it splits and the path taken, if any. */

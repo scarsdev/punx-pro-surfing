@@ -14,7 +14,7 @@ import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
 import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
-import {fitRideGeography,geographyShift,geographyReferenceZ,pocketArrivalTime,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
+import {fitRideGeography,geographyShift,geographyReferenceZ,pocketZ,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
 import {COAST_PARALLAX} from './coast-parallax';
 import {rockTableAt,type LandmarkSolid} from './coast-landmarks';
@@ -235,7 +235,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   // ride fit puts the break frame's own reef line ~190 m inshore of the waves at Snapper, and on a diagonal, so
   // the bank is laid in the parent space.) It only raises deeper water.
   const bank=breakRide?.profile?real_.superbank:undefined,takeoffX=real_.takeoff?.[0]??20,breakZ=new Float32Array(w);
-  if(bank&&breakRide?.profile)for(let i=0;i<w;i++)breakZ[i]=-48+breakRide.waveSpeed/3.6*pocketArrivalTime(breakRide.profile,x0+(x1-x0)*i/(w-1),breakRide);
+  if(bank&&breakRide?.profile)for(let i=0;i<w;i++)breakZ[i]=pocketZ(breakRide.profile,x0+(x1-x0)*i/(w-1),breakRide);
   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
    for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
     // Past the surf zone the real sea bed is the bed (shallower or deeper: the game's straight beach line
@@ -271,7 +271,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     // (Drawn a little broader along the line than its reach falls off, so its top reads as one patch.)
     const x=x0+(x1-x0)*i/(w-1),reach=Math.max(shoalReachAt(sh,x),.6*shoalReachAt(sh,x+(sh.x-x)*.35));if(reach<=.5)continue;
     // The break line here: where the pocket is as the curl reaches x (ride-geography.ts), and its depth.
-    const lineZ=-48+swell*pocketArrivalTime(p,x,ride),lineQ=texel(x,across(lineZ,x));if(lineQ<0)continue;
+    const lineZ=pocketZ(p,x,ride),lineQ=texel(x,across(lineZ,x));if(lineQ<0)continue;
     const lineBed=height(lineQ),c=lineQ*4,fall=Math.max(.04,sh.face);
     for(let j=0;j<h;j++){
      const v=v0+(v1-v0)*j/(h-1),z=geographyShift(fit,x)+fit.across*(v+reefLine(p.id,x)),out_=lineZ-z;
@@ -350,7 +350,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=1200;z+=4)if(ground(x,z)){let zz=z-4;while(zz<z&&!ground(x,zz))zz+=.5;line[i]=zz;break;}}
   setBreakShoreline(p,{x0,step,z:line});
   let land:number|undefined;
-  for(let x=entryZone(p,'peak').x;x<=breakPosition(p,1)+40;x+=2)if(dry(x,-48+travel*pocketArrivalTime(p,x,ride))){land=breakProgress(p,x);break;}
+  for(let x=entryZone(p,'peak').x;x<=breakPosition(p,1)+40;x+=2)if(dry(x,pocketZ(p,x,ride))){land=breakProgress(p,x);break;}
   setBreakLandEnd(p,land);
  }
  function syncPhoto(){

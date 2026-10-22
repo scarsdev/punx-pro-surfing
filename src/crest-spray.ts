@@ -4,7 +4,7 @@ import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,bayWall,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
-import {upThePoint} from './break-profile';
+import {crestRefraction,upThePoint} from './break-profile';
 import {performanceWave} from './initial-breaks';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
@@ -321,7 +321,7 @@ export function createBarrelSpit(){
    const radius=s.height*(.08+.55*progress)*Math.sqrt(q);
    positions[i*3]=pocket-b.contact-b.depth*.65+travel-r*s.height*(1.3+2*progress);
    positions[i*3+1]=s.height*.36+Math.sin(angle)*radius;
-   positions[i*3+2]=state.z+b.projection*.6+Math.cos(angle)*radius;
+   positions[i*3+2]=state.z+crestRefraction(s.profile,pocket)+b.projection*.6+Math.cos(angle)*radius;
    const drift=windDrift(event.age);
    positions[i*3]+=wind[0]*drift;
    positions[i*3+2]+=wind[1]*drift;
