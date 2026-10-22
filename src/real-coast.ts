@@ -4,7 +4,7 @@ import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
 import {createImpostors} from './coast-impostors';
 import {roadCorridor} from './coast-roads';
-import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
+import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSurfZone,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {BreakId} from './break-profile';
 import {palmGeometry} from './coastal-palms';
@@ -78,6 +78,9 @@ export interface RealCoastLook {
  shallows?:import('./shore-water').ShallowsLook|false;
  /** Aerial perspective density (1/m at sea level); humid tropical air is thick. */
  haze?:number;
+ /** A beach break's surf zone (shore-water.ts buildSurfZone) along a beach at any angle: its ends (latitude,
+  * longitude), how far out it breaks (m), the rows' spacing (m) and speed (m/s). */
+ surfZone?:{from:[number,number];to:[number,number];width:number;spacing:number;speed:number};
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
  /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
@@ -170,10 +173,12 @@ REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true
 // so the real coast is swung until the outcrop's north edge runs along the curl's path, the ride ~10-25 m off the
 // boulders from the Ledge round the corner (top-down check, Oct 22 2026: at 20-40 the path ran into the rock).)
 REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:63,sandyFace:0,superbank:undefined,silt:.85,ocean:.3,
- // (No shallows strip: it only ever lightens the water toward a sand colour, 110 m out from every waterline, and lit
- // the rock shelf and the Ledge off the tip up like a sand spit. A little fine sand in the water, the bed fading
- // within a few metres: navy and teal.)
- shallows:false,
+ // (The shallows strip only along the beaches: the rock shores leave out their own waterline, so the point, the Ledge
+ // and the shelf stay dark; over the sand, turquoise, as at the Back Beach in the user's aerial. A little fine sand in
+ // the water, the bed fading within a few metres: navy and teal off the rock.)
+ shallows:{sand:0xb4c8b8,reef:0x3c4c44,slope:.035,churn:.55},
+ // Back Beach, the beach break south of the point: rows of whitewater the length of its curve (the user's aerial).
+ surfZone:{from:[-29.48337,153.36644],to:[-29.49683,153.35860],width:270,spacing:34,speed:4.5},
  shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x3a4a2a,canopy:.72,town:undefined,
  crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
@@ -983,6 +988,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup,!!fp?.waterline).map(c=>c&&rocky.some(a=>c.x>a.x[0]&&c.x<a.x[1]&&c.z>a.z[0]&&c.z<a.z[1])?undefined:c);
    const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false){shallowsMesh=buildShallows(data,cols,look.shallows);shallowsMesh.visible=shallowsOn;water.push(shallowsMesh);}
    if(shoreLook.breaker>0)water.push(buildShorebreak(cols,shore,shoreLook.breaker));
+   if(look.surfZone){const S=look.surfZone,A=geoToFrame(data.meta,S.from[0],S.from[1]),B=geoToFrame(data.meta,S.to[0],S.to[1]);if(A&&B)water.push(buildSurfZone(data,A,B,shore,S));}
    root.add(...water);
    for(const o of water)if(o instanceof THREE.Mesh){geometries.push(o.geometry);materials.push(o.material as THREE.Material);o.userData.noCoastShadow=true;} // water casts no shadow
   }
