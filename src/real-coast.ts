@@ -978,9 +978,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   }
   if(style==='real'){
    // The water at the edge of the beach: shorebreak, swash, wet sand.
-   const fp=look.features?FEATURE_PROFILES[look.features]:undefined,rocky=fp?.rockShore?.keepWater?undefined:fp?.rockShore?.area;
+   const fp=look.features?FEATURE_PROFILES[look.features]:undefined,rocky=(fp?.rockShore?[fp.rockShore].flat():[]).filter(r=>!r.keepWater).map(r=>r.area);
    // (A rocky shore takes no swash sheet or shore break: the waves break on its boulders.)
-   const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup,!!fp?.waterline).map(c=>c&&rocky&&c.x>rocky.x[0]&&c.x<rocky.x[1]&&c.z>rocky.z[0]&&c.z<rocky.z[1]?undefined:c);
+   const cols=waterlineColumns(data,shoreXs(-1800,2400),shoreLook.runup,!!fp?.waterline).map(c=>c&&rocky.some(a=>c.x>a.x[0]&&c.x<a.x[1]&&c.z>a.z[0]&&c.z<a.z[1])?undefined:c);
    const water:THREE.Mesh[]=[buildSwashSheet(data,cols,shore)];if(look.shallows!==false){shallowsMesh=buildShallows(data,cols,look.shallows);shallowsMesh.visible=shallowsOn;water.push(shallowsMesh);}
    if(shoreLook.breaker>0)water.push(buildShorebreak(cols,shore,shoreLook.breaker));
    root.add(...water);

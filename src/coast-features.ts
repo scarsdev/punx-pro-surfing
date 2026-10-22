@@ -126,7 +126,7 @@ function coverMaps(ctx:FeatureCtx){
  const rockImg=rockG.getImageData(0,0,W,H),rm=rockImg.data;
  // A rocky shore (Waimea's point): weathered lava over the shore zone of an area, from the tide line up
  // to R.top, wherever no beach is mapped (fading out over the top 1.5 m).
- if(P.rockShore){const R=P.rockShore,X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
+ for(const R of P.rockShore?[P.rockShore].flat():[]){const X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
   Z0=Math.max(0,Math.floor((R.area.z[0]-COVER.z0)/COVER.res)),Z1=Math.min(H,Math.ceil((R.area.z[1]-COVER.z0)/COVER.res));
   if(X1>X0&&Z1>Z0){const img=paint.getImageData(X0,Z0,X1-X0,Z1-Z0),d=img.data,rc=[R.color>>16&255,R.color>>8&255,R.color&255];
    for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand))continue;

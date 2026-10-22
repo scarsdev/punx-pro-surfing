@@ -25,6 +25,11 @@ export interface WallLook {path:[number,number][];crest:number;top:number;flank:
  bare?:boolean}
 export interface StrandPlant {sp:Species;h:number;w:number;/** metres back from the top of the sand */back:number}
 type CardKind='broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka';
+/** A rocky shore: weathered rock painted over the shore zone (from the tide line up to `top` m) in an area of the
+ * frame, wherever no beach is mapped; colour and cover. */
+export interface RockShore {area:{x:[number,number];z:[number,number]};top:number;color:number;alpha:number;
+ /** Over the mapped beaches too (a reef shelf in front of the sand), and the waves still wash over it. */
+ overBeach?:boolean;keepWater?:boolean}
 export interface CoastFeatureProfile {
  seed:number;
  palette:Record<CoastStyle,Palette>;
@@ -121,11 +126,8 @@ export interface CoastFeatureProfile {
  gridX?:[number,number];
  /** Plants no taller than max (m) in an area of the frame (a landmark seen over them from the water). */
  heightCap?:{area:{x:[number,number];z:[number,number]};max:number};
- /** A rocky shore: weathered rock painted over the shore zone (from the tide line up to `top` m) in an
-  * area of the frame, wherever no beach is mapped; colour and cover. */
- rockShore?:{area:{x:[number,number];z:[number,number]};top:number;color:number;alpha:number;
-  /** Over the mapped beaches too (a reef shelf in front of the sand), and the waves still wash over it. */
-  overBeach?:boolean;keepWater?:boolean};
+ /** Rocky shores (RockShore): one, or several in their own areas (Angourie: the point's dark rock, the pale shelf). */
+ rockShore?:RockShore|RockShore[];
 }
 
 const PH={
@@ -421,9 +423,10 @@ const duranbah:CoastFeatureProfile={...snapper,seed:2817,
   return out;}},
 };
 
-/** The wide flat sandstone platform under the headland north of Point Beach, below the Blue and Green Pools (OSM
- * bare rock, way 725378919): pale and tide-washed, not boulders (the user's drone photo of Spooky Point and the pools). */
-const POOLS_PLATFORM:[number,number][]=[[-29.478353, 153.362873], [-29.478559, 153.362561], [-29.478674, 153.362258], [-29.478398, 153.362361], [-29.478206, 153.362512], [-29.478062, 153.362703], [-29.477968, 153.362974], [-29.477926, 153.363292], [-29.477923, 153.363555], [-29.478009, 153.36382], [-29.478214, 153.364068], [-29.478313, 153.36428], [-29.478675, 153.364502], [-29.47901, 153.364474], [-29.47943, 153.364657], [-29.480142, 153.364851], [-29.480637, 153.364907], [-29.481019, 153.36505], [-29.481335, 153.365063], [-29.481546, 153.364909], [-29.481708, 153.364882], [-29.481808, 153.364794], [-29.481915, 153.364621], [-29.481596, 153.364696], [-29.481263, 153.364664], [-29.480992, 153.364654], [-29.48073, 153.364691], [-29.480525, 153.364627], [-29.48024, 153.364637], [-29.47982, 153.364541], [-29.479413, 153.364385], [-29.479114, 153.364369], [-29.47875, 153.364267], [-29.478601, 153.364058], [-29.478657, 153.363795], [-29.478442, 153.363629], [-29.47826, 153.363586], [-29.478185, 153.363361], [-29.478255, 153.363076], [-29.478353, 153.362873]];
+/** The long flat sandstone shelf from Spooky Point past the Blue and Green Pools to Point Beach: pale and tide-washed,
+ * not boulders (the user's drone photos; traced from the NSW imagery, as build_osm.py's ANGOURIE_SHELF: OSM maps only a
+ * narrow strip of it, way 725378919). */
+const POOLS_PLATFORM:[number,number][]=[[-29.478163, 153.364085], [-29.478689, 153.364297], [-29.479216, 153.364418], [-29.479637, 153.364629], [-29.480058, 153.36475], [-29.480479, 153.364811], [-29.480847, 153.364871], [-29.481374, 153.36475], [-29.481795, 153.36466], [-29.482005, 153.364569], [-29.482005, 153.364448], [-29.481742, 153.364539], [-29.481321, 153.364599], [-29.480847, 153.364599], [-29.480479, 153.364629], [-29.480058, 153.364599], [-29.479637, 153.364508], [-29.479426, 153.364146], [-29.479216, 153.364085], [-29.478794, 153.363964], [-29.478689, 153.363783], [-29.478373, 153.363662], [-29.478163, 153.363723]];
 /** Angourie Point's grassy dome, the top of the point inside its rock wall (traced from NSW Spatial Services imagery,
  * as build_osm.py's EXTRA_AREAS): latitude, longitude. */
 /** The raised shelf of layered rock at the very tip, where the Ledge breaks (traced as build_osm.py's 'rock'). */
@@ -480,7 +483,9 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  // The point is rock to the water all round (grey-brown shelf and boulders), and on up the rocks past the pools: no
  // sand beach ringing it (the build's waterline profile paints sand below 3 m everywhere else).
  // (The point only, to Point Beach: past it the shore is the pale platform below the pools, the user's photos.)
- rockShore:{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1},
+ rockShore:[{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1},
+  // The pale sandstone shelf from Point Beach to Spooky Point, out to the water (no sand strip along its edge).
+  {area:{x:[470,900],z:[30,290]},top:2.8,color:0x8c8274,alpha:1}],
  boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,420],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b]},
  // The point stands ~14 m (the user; the 30 m elevation data rounds it to ~4). Its grassy dome (the traced top) sits on
  // a ring of eroded rock standing 2-3.5 m out of the sea in small cliffs, highest in the layered shelf at the tip
