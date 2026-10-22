@@ -5,7 +5,7 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,crestRefraction,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,crestRefraction,wrapSwellDistance,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -236,7 +236,7 @@ export function waveLineSections(s:WaveSettings):readonly LineSection[]{
  * at a column should come from here. */
 export function breakDistance(x:number,time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
- return s.profile&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
+ return s.profile&&!s.secret?wrapSwellDistance(s.profile,x,d+lineLeadAt(waveLineSections(s),x)):d;
 }
 /** A section down the line breaking ahead of the curl now (game time), and where its two arms' whitewater
  * lands from: its down-line arm's landing edge with the broken water back to the peak behind it, and its

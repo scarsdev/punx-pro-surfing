@@ -144,23 +144,58 @@ export function setBreakShoreline(p:BreakProfile,line:BreakShoreline|undefined){
  * down the line, a fixed shoreward offset (m) growing with the square of the distance from the takeoff, so the set
  * wraps into the bay and the wall ahead of the rider bowls. `bend` (deg): the crest's angle to the line by the end
  * of the ride; past it the crest runs on straight. `wrap`: the crest up the line of the takeoff wraps the other way,
- * round the back of the point, reaching `bend` deg over `length` m from `from` m up the line (the takeoff stays where it
- * is). Physics, the sheet, the sets and the spray all sample the wave through wave.ts (sampleTravellingWaveAt), which
+ * round the back of the point, from `from` m up the line (the takeoff stays where it is), eased in over `length` m:
+ * reaching `bend` deg, or with `shore`, following a beach the swell wraps into, as refraction lays the lines along it
+ * (`line`: its waterline in wave x, z, from its point end up the line; held `peel` deg off it, lagging down the beach,
+ * so they reach the point end first). With `swell`, out there it is an unbroken swell line (breakDistance reads it as
+ * far ahead of the curl), breaking only on the beach it wraps into. Physics, the sheet, the sets and the spray all sample the wave through wave.ts (sampleTravellingWaveAt), which
  * adds it; the pocket's path (ride-geography.ts pocketZ) too. */
-export const CREST_REFRACTION:Partial<Record<BreakId,{bend:number;wrap?:{bend:number;length:number;from:number}}>>={
+export const CREST_REFRACTION:Partial<Record<BreakId,{bend:number;wrap?:{bend?:number;length:number;from:number;swell?:boolean;shore?:{line:[number,number][];peel:number}}}>>={
  // Angourie (user, Oct 2026: "refraction pull needs to be stronger and especially much more refracted to the south
  // wrapping around the southern headland called Backpoint"): 45 deg by the end of the ride, and up the line past the
- // Ledge the set wraps round Backpoint into the Back Beach, 65 deg within 160 m.
- angourie:{bend:45,wrap:{bend:65,length:160,from:20}}};
+ // Ledge the set wraps round Backpoint into the Back Beach as unbroken swell lines laid along its sand (the user,
+ // Oct 23: "it should match up and link the same swell lines that we now see running along back beach"; "refract the
+ // swell lines more on the back beach side to match the beach angle like waves do IRL"). The beach curves from 45 deg
+ // off the crest at the takeoff by Backpoint to 13 deg 1.3 km down, so no straight line fits it: the lines follow its
+ // waterline (measured in the scene, from the corner behind the point), 8 deg off it as its surf zone's rows come in
+ // (real-coast.ts surfZone peel): a left point, peeling from Backpoint.
+ angourie:{bend:45,wrap:{length:90,from:20,swell:true,shore:{peel:8,line:[[5,419],[-40,466],[-85,512],[-132,555],[-182,590],
+  [-234,620],[-287,649],[-341,675],[-396,700],[-449,728],[-504,752],[-560,773],[-619,788],[-677,805],[-737,818],[-796,833],
+  [-856,847],[-915,862],[-974,875],[-1036,885],[-1098,893],[-1158,906],[-1217,919],[-1276,934],[-1336,948]]}}}};
 const bent=(k:number,d:number,L:number)=>d<=0?0:d<L?k*d*d/(2*L):k*(d-L/2);
+// (A shore wrap's line resampled every 10 m down from its first point, the peel's lag taken off: it's read per vertex.)
+type ShoreWrap={line:[number,number][];peel:number};
+const shoreWraps=new WeakMap<ShoreWrap,{x0:number;z:Float64Array}>();
+function shoreWrapZ(w:ShoreWrap,x:number){
+ let t=shoreWraps.get(w);
+ if(!t){const L=w.line,lag=Math.tan(w.peel*Math.PI/180),n=Math.floor((L[0][0]-L[L.length-1][0])/10)+1,z=new Float64Array(n);
+  let i=0,a=0;for(let k=0;k<n;k++){const xx=L[0][0]-k*10;
+   while(i<L.length-2&&xx<L[i+1][0]){a+=Math.hypot(L[i+1][0]-L[i][0],L[i+1][1]-L[i][1]);i++;}
+   const f=(xx-L[i][0])/(L[i+1][0]-L[i][0]),zz=L[i][1]+(L[i+1][1]-L[i][1])*f;
+   z[k]=zz-lag*(a+f*Math.hypot(L[i+1][0]-L[i][0],L[i+1][1]-L[i][1]));}
+  t={x0:L[0][0],z};shoreWraps.set(w,t);}
+ // (Straight on past either end.)
+ const f=(t.x0-x)/10,i=clamp(Math.floor(f),0,t.z.length-2);return t.z[i]+(t.z[i+1]-t.z[i])*(f-i);
+}
 export function crestRefraction(p:BreakProfile|undefined,x:number){
  const r=p?CREST_REFRACTION[p.id]:undefined;if(!r)return 0;
- const d=x-BREAK_ORIGIN;
+ const d=x-BREAK_ORIGIN,w=r.wrap;
  if(d>=0)return bent(Math.tan(r.bend*Math.PI/180),d,Math.max(1,p!.length));
- return r.wrap?bent(Math.tan(r.wrap.bend*Math.PI/180),-d-r.wrap.from,r.wrap.length):0;
+ if(!w)return 0;
+ if(!w.shore)return bent(Math.tan((w.bend??0)*Math.PI/180),-d-w.from,w.length);
+ const j=BREAK_ORIGIN-w.from;if(x>=j)return 0;
+ const t=clamp((j-x)/w.length,0,1);return t*t*(3-2*t)*(shoreWrapZ(w.shore,x)-shoreWrapZ(w.shore,j));
+}
+/** Metres a column is past the breaking front (breakDistance's `d`), where a point's wrap is an unbroken swell line
+ * (CREST_REFRACTION wrap.swell): from 30 m past the wrap's start it reads as far ahead of the curl (an unbroken swell),
+ * eased in over 50 m. */
+export function wrapSwellDistance(p:BreakProfile|undefined,x:number,d:number){
+ const w=p?CREST_REFRACTION[p.id]?.wrap:undefined;if(!w?.swell)return d;
+ const c=BREAK_ORIGIN-w.from-30;if(x>=c)return d;
+ const t=clamp((c-x)/50,0,1),k=t*t*(3-2*t);return d+(-(c-x)-80-d)*k;
 }
 /** The most a break's crest is bent anywhere along its ride and a little past it either way (m): for bounding boxes. */
-export const crestRefractionReach=(p:BreakProfile|undefined)=>p?Math.max(crestRefraction(p,BREAK_ORIGIN+p.length+200),crestRefraction(p,BREAK_ORIGIN-500)):0;
+export const crestRefractionReach=(p:BreakProfile|undefined)=>p?Math.max(crestRefraction(p,BREAK_ORIGIN+p.length+200),...[500,1000,1500].map(u=>crestRefraction(p,BREAK_ORIGIN-u))):0;
 /** The wave-local z where dry sand begins at x (Infinity where there is none). */
 export function breakShoreZ(p:BreakProfile,x:number){
  const l=shorelines.get(p);if(!l)return Infinity;

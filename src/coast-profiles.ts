@@ -29,7 +29,9 @@ type CardKind='broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'nau
  * frame, wherever no beach is mapped; colour and cover. */
 export interface RockShore {area:{x:[number,number];z:[number,number]};top:number;color:number;alpha:number;
  /** Over the mapped beaches too (a reef shelf in front of the sand), and the waves still wash over it. */
- overBeach?:boolean;keepWater?:boolean}
+ overBeach?:boolean;keepWater?:boolean;
+ /** Mapped land cover it leaves as it is, like the beaches (Angourie's dune patches on the neck). */
+ spare?:Kind[]}
 export interface CoastFeatureProfile {
  seed:number;
  palette:Record<CoastStyle,Palette>;
@@ -42,6 +44,8 @@ export interface CoastFeatureProfile {
   kinds?:Kind[]};
  /** What the trees mapped in OpenStreetMap are. */
  mappedTree:Species;
+ /** Land cover planted below the top of the sand too, from 1.2 m (Angourie's dune patches on its low neck). */
+ lowPlant?:Kind[];
  houses:{styles:HouseStyle[];
   /** Which style a house of this height takes (r: 0..1, stable per house). */
   pick:(h:number,r:number)=>number;
@@ -437,7 +441,7 @@ const DOME:[number,number][]=[[-29.483242, 153.366745], [-29.483163, 153.367229]
  * forest to the rocks (banksia, tea tree, she-oak, tuckeroo; dark greens), pandanus and spinifex on the sand neck,
  * a grassy rock outcrop ringed with grey-brown boulders and dark weedy shelves, and the village's weatherboard and
  * fibro beach houses under iron roofs on the hill behind; no towers, no Norfolk pine parks. */
-const angourie:CoastFeatureProfile={...snapper,seed:2464,
+const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['grass'],
  // (Mapped rock is the dark weathered rock of the point and its shelves, the rockShores below.)
  palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x4a4540,1]},
   // Painted weatherboard and fibro (whites, pale greys and blues, sage, sand) and the odd brick or cedar house.
@@ -447,6 +451,8 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
   if(slope>(kind==='none'||kind==='scrub'||kind==='wood'?3:.75))return null;
   // (The neck's sandy dunes and the tops of the beaches: spinifex clumps, pandanus, the odd low shrub.)
   // (Nothing on the beach face: the user, Oct 2026, "trees much closer to the water edge than what we see in IRL".)
+  // (The neck's dune patches: thick low scrub, spinifex and pandanus, the user's aerial; it lies only 1-2 m up.)
+  if(kind==='grass'&&y<7){const v=r();return v<.07?['pandanus',2.6+r()*2.2,1.1]:v<.55?['mound',.8+r()*1,2.2+r()*1.2]:v<.75?['grass',.5+r()*.4,1.6+r()]:null;}
   if(kind==='sand'||kind==='beach'){if(y<3.4)return null;const v=r();return v<.03?['pandanus',3+r()*3,1.1]:v<.13?['grass',.5+r()*.4,1.6+r()]:v<.16?['mound',.9+r()*.8,2+r()]:null;}
   // The headland and the park: heath and littoral thicket over everything, the odd taller banksia or she-oak.
   if(kind!=='residential'&&kind!=='paved'&&kind!=='rock'&&y>2.2){const v=r();
@@ -484,7 +490,7 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  // The point is rock to the water all round (grey-brown shelf and boulders), and on up the rocks past the pools: no
  // sand beach ringing it (the build's waterline profile paints sand below 3 m everywhere else).
  // (The point only, to Point Beach: past it the shore is the pale platform below the pools, the user's photos.)
- rockShore:[{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1},
+ rockShore:[{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1,spare:['grass']},
   // The shelf from Point Beach to Spooky Point, the point's dark rock out to the water (no sand strip along its edge).
   {area:{x:[470,900],z:[30,290]},top:2.8,color:0x4a4540,alpha:1}],
  boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,420],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b]},

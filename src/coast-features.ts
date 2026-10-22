@@ -129,7 +129,7 @@ function coverMaps(ctx:FeatureCtx){
  for(const R of P.rockShore?[P.rockShore].flat():[]){const X0=Math.max(0,Math.floor((R.area.x[0]-COVER.x0)/COVER.res)),X1=Math.min(W,Math.ceil((R.area.x[1]-COVER.x0)/COVER.res)),
   Z0=Math.max(0,Math.floor((R.area.z[0]-COVER.z0)/COVER.res)),Z1=Math.min(H,Math.ceil((R.area.z[1]-COVER.z0)/COVER.res));
   if(X1>X0&&Z1>Z0){const img=paint.getImageData(X0,Z0,X1-X0,Z1-Z0),d=img.data,rc=[R.color>>16&255,R.color>>8&255,R.color&255];
-   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand))continue;
+   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){const k=grid[(j*W+i)*4];if(!R.overBeach&&(k===KIND.beach||k===KIND.sand)||R.spare?.some(s=>KIND[s]===k))continue;
     const y=sampleHeight(ctx.data,COVER.x0+(i+.5)*COVER.res,COVER.z0+(j+.5)*COVER.res);if(y< -3||y>R.top)continue;
     const f=Math.min(1,(R.top-y)/1.5)*R.alpha,o=((j-Z0)*(X1-X0)+(i-X0))*4,a=d[o+3]/255,na=f+a*(1-f);
     // Blotched: rock faces, cracks and wet hollows (a flat fill read as mud).
@@ -370,7 +370,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  for(let z=COVER.z0;z<COVER.z1;z+=spacing)for(let x=gx0;x<gx1;x+=spacing){
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-300||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
-  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<ctx.sandTop+.5)continue;
+  const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<(P.lowPlant?.includes(kind)?1.2:ctx.sandTop+.5))continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<LANDMARK_CLEAR[m.kind]))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});

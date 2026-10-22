@@ -253,13 +253,17 @@ float shA;
  return mesh;
 }
 
-/** A beach break's surf zone (Angourie's Back Beach: the user's aerial, rows of whitewater lined up along the whole
- * curve of the sand): the waterline traced from the heights along a guide line from `a` to `b` (break frame, m; the
- * sea side found on each cross-section, so a beach at any angle to the ride's own shoreline), and off it, out to
- * `width` m, rows of broken whitewater rolling in to the sand at `speed` m/s, `spacing` m apart: a bore with lace
- * behind it, each row and stretch of beach its own strength, the outer break line wandering along the beach, the rows
- * fading into the swash at the sand. Flat foam on the sea (the open sea's own swell runs under it), lit as the sea is. */
-export function buildSurfZone(data:RealCoastHeights,a:[number,number],b:[number,number],uniforms:ShoreUniforms,o:{width:number;spacing:number;speed:number},step=5,rows=36){
+/** A beach's surf zone (Angourie's Back Beach: the user's aerial, rows of whitewater lined up along the whole curve of
+ * the sand): the waterline traced from the heights along a guide line from `a` to `b` (break frame, m; the sea side
+ * found on each cross-section, so a beach at any angle to the ride's own shoreline), and off it, out to `width` m, rows
+ * of broken whitewater rolling in to the sand at `speed` m/s, `spacing` m apart: a bore with lace behind it, each row
+ * and stretch of beach its own strength, the rows fading into the swash at the sand. A beach break's outer break line
+ * wanders along the beach and its rows break in sections; with `peel` (deg) it is a point's: the rows come in at that
+ * angle to the sand, the `a` end first, and refract to lie along it as they near it (closer together and slower, as
+ * waves do in shallowing water); its break line steps out toward `a` over the first 500 m, so each row peels down the
+ * beach from `a`, its lip feathering ahead. Flat foam on the sea (the open sea's own swell runs under it), lit as the
+ * sea is. */
+export function buildSurfZone(data:RealCoastHeights,a:[number,number],b:[number,number],uniforms:ShoreUniforms,o:{width:number;spacing:number;speed:number;peel?:number},step=5,rows=36){
  const L=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L,px=-dz,pz=dx,n=Math.floor(L/step)+1;
  // The waterline on each cross-section: where the ground crosses -0.2 m nearest the guide line, the sea on its far side.
  const raw:({x:number;z:number;nx:number;nz:number}|undefined)[]=[];
@@ -278,31 +282,36 @@ export function buildSurfZone(data:RealCoastHeights,a:[number,number],b:[number,
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nrm,3));g.setAttribute('aSea',new THREE.BufferAttribute(sea,1));g.setAttribute('aAlong',new THREE.BufferAttribute(along,1));g.setIndex(idx);g.computeBoundingSphere();
  // (Opaque, its thin foam dithered out against screen-space noise: no sorting against the sea under it.)
  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,metalness:0,side:THREE.DoubleSide});
- const u={szShape:{value:new THREE.Vector3(o.width,o.spacing,o.speed)}};
+ const u={szShape:{value:new THREE.Vector4(o.width,o.spacing,o.speed,Math.tan((o.peel??0)*Math.PI/180))}};
  m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms,u);
   shader.vertexShader='attribute float aSea,aAlong;varying float szS,szA;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nszS=aSea;szA=aAlong;');
-  shader.fragmentShader=`uniform float swTime;uniform vec3 szShape;varying float szS,szA;
+  shader.fragmentShader=`uniform float swTime;uniform vec4 szShape;varying float szS,szA;
 float szH(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float szN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(szH(i),szH(i+vec2(1,0)),f.x),mix(szH(i+vec2(0,1)),szH(i+vec2(1,1)),f.x),f.y);}
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float W=szShape.x,sp=szShape.y,v=szShape.z,s=szS;
-   // The outer break line wanders along the beach (the bars), the rows roll in from it to the sand.
-   float edge=W*(.7+.35*szN(vec2(szA*.004,1.7)));
-   float q=(s+swTime*v)/sp,k=floor(q);
+   float W=szShape.x,sp=szShape.y,v=szShape.z,tn=szShape.w,pl=step(.001,tn),s=szS;
+   // The outer break line wanders along the beach (the bars), the rows roll in from it to the sand; a point's holds
+   // steady, its rows angled to the sand (further out down the beach) so each peels along it.
+   float edge=W*mix(.7+.35*szN(vec2(szA*.004,1.7)),.74+.06*szN(vec2(szA*.004,1.7))+.22*(1.-smoothstep(0.,500.,szA)),pl);
+   // (Refraction: the rows' spacing across the zone shrinks to 1/2.5 at the sand, turning them that much nearer it.)
+   float rs=1.-clamp(s/W,0.,1.),P=s+1.5*pl*W/3.*(1.-rs*rs*rs);
+   float q=(P-tn*szA+swTime*v)/sp,k=floor(q);
    float f=fract(q+(szN(vec2(szA*.018,k*.37))-.5)*.3);k=floor(q+(szN(vec2(szA*.018,k*.37))-.5)*.3);
    float strength=.55+.45*szH(vec2(k,floor(szA/80.)))*(.6+.4*szN(vec2(szA*.01,k)));
    // (A thick white bore, 10-15 m, then lace trailing far behind it: the user's aerial of the Back Beach.)
    float bore=smoothstep(0.,.03,f)*(1.-smoothstep(.12,.42,f))*(.8+.4*szN(vec2(szA*.06,s*.12)));
    float lace=(1.-smoothstep(.2,.8,f))*smoothstep(.3,.7,szN(vec2(szA,s)*.14+k*3.1));
    // (Rows break in sections along the beach, gaps between them where the bar is deeper: not one even line.)
-   float gap=smoothstep(.22,.48,szN(vec2(szA*.006+k*1.7,k*.9)));
+   float gap=mix(smoothstep(.22,.48,szN(vec2(szA*.006+k*1.7,k*.9))),1.,pl);
    float foam=max(bore,lace*.75)*strength*gap;
-   foam*=1.-smoothstep(edge-30.,edge,s);
+   foam*=mix(1.-smoothstep(edge-30.,edge,s),(1.-smoothstep(edge-3.,edge+1.,s))*(1.+.35*smoothstep(edge-45.,edge,s)),pl);
+   // (A point's peel: just ahead of where each row has broken, its lip feathers along the unbroken shoulder.)
+   foam=max(foam,pl*(1.-smoothstep(0.,.05,f))*step(edge,s)*(1.-smoothstep(edge,edge+28.,s))*.7*strength);
    foam*=smoothstep(3.,16.,s);
    if(foam<.08+.82*szH(gl_FragCoord.xy))discard;
    diffuseColor=vec4(vec3(.93,.95,.96),1.);`);
  };
- m.customProgramCacheKey=()=>'shore-surf-zone-v2';
+ m.customProgramCacheKey=()=>'shore-surf-zone-v3';
  const mesh=new THREE.Mesh(g,m);mesh.name='Beach break surf zone';mesh.frustumCulled=false;mesh.renderOrder=4;
  return mesh;
 }

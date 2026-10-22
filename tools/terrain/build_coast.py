@@ -65,7 +65,9 @@ BREAKS={
   pools=1200,
   # The rock shelf from Spooky Point to Point Beach stands just out of the water, where OSM draws it as sea (traced, as
   # build_osm.py's ANGOURIE_SHELF), and the sand behind it below the Blue Pool: land at least this high (m).
-  shelves=[dict(ring=[(-29.478163, 153.364085), (-29.478689, 153.364297), (-29.479216, 153.364418), (-29.479637, 153.364629), (-29.480058, 153.36475), (-29.480479, 153.364811), (-29.480847, 153.364871), (-29.481374, 153.36475), (-29.481795, 153.36466), (-29.482005, 153.364569), (-29.482005, 153.364448), (-29.481742, 153.364539), (-29.481321, 153.364599), (-29.480847, 153.364599), (-29.480479, 153.364629), (-29.480058, 153.364599), (-29.479637, 153.364508), (-29.479426, 153.364146), (-29.479216, 153.364085), (-29.478794, 153.363964), (-29.478689, 153.363783), (-29.478373, 153.363662), (-29.478163, 153.363723)],height=1.0),dict(ring=[(-29.479479, 153.364146), (-29.479584, 153.364508), (-29.480058, 153.364599), (-29.480479, 153.364629), (-29.480821, 153.364581), (-29.480821, 153.364388), (-29.480479, 153.364218), (-29.480058, 153.364146)],height=2.2)]),
+  shelves=[dict(ring=[(-29.478163, 153.364085), (-29.478689, 153.364297), (-29.479216, 153.364418), (-29.479637, 153.364629), (-29.480058, 153.36475), (-29.480479, 153.364811), (-29.480847, 153.364871), (-29.481374, 153.36475), (-29.481795, 153.36466), (-29.482005, 153.364569), (-29.482005, 153.364448), (-29.481742, 153.364539), (-29.481321, 153.364599), (-29.480847, 153.364599), (-29.480479, 153.364629), (-29.480058, 153.364599), (-29.479637, 153.364508), (-29.479426, 153.364146), (-29.479216, 153.364085), (-29.478794, 153.363964), (-29.478689, 153.363783), (-29.478373, 153.363662), (-29.478163, 153.363723)],height=1.0),dict(ring=[(-29.479479, 153.364146), (-29.479584, 153.364508), (-29.480058, 153.364599), (-29.480479, 153.364629), (-29.480821, 153.364581), (-29.480821, 153.364388), (-29.480479, 153.364218), (-29.480058, 153.364146)],height=2.2),
+   # The neck (tombolo) to the point: a low dune above both beaches, its scrub patches clear of the sand line.
+   dict(ring=[(-29.4829, 153.365355), (-29.482953, 153.366564), (-29.483268, 153.366745), (-29.483374, 153.366443), (-29.483321, 153.365839), (-29.483268, 153.365294), (-29.483111, 153.365113)],height=5.2,soft=9)]),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
 EXTENT=dict(angourie=(-6000,9000,-300,9000,16),beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
@@ -313,10 +315,17 @@ def main(bid,dem_root,out,osm_path=None):
  # (The pools are flooded quarries 15-20 m deep: dark water, steep sides, no sandy rim.)
  if pools_mask is not None:Hl=np.where(pools_mask,np.minimum(Hl,-15.),Hl)
  for sh in B.get('shelves',[]):
-  # (Rasterised at the grid's cells: inside the ring the ground is raised to the shelf's height, never lowered.)
+  # (Rasterised at the grid's cells: inside the ring the ground is raised to the shelf's height, never lowered; with
+  # `soft`, a dune, rising to it over that many metres in from the ring's edge.)
   from matplotlib.path import Path as _P
   ring=[((q[1]-lon0)*mlon,(q[0]-lat0)*mlat) for q in sh['ring']];inside=_P(ring).contains_points(np.stack([e.ravel(),n.ravel()],1)).reshape(e.shape)
-  Hl=np.where(inside,np.maximum(Hl,sh['height']),Hl)
+  rise=np.where(inside,sh['height'],-1e9)
+  if sh.get('soft'):
+   R=np.array(ring);pts=np.stack([e[inside],n[inside]],1);dmin=np.full(len(pts),np.inf)
+   for a,b in zip(R,np.roll(R,-1,0)):
+    ab=b-a;t=np.clip(((pts-a)@ab)/(ab@ab),0,1);dmin=np.minimum(dmin,np.hypot(*(pts-(a+t[:,None]*ab)).T))
+   k=np.clip(dmin/sh['soft'],0,1);rise[inside]=sh['height']*k*k*(3-2*k)
+  Hl=np.maximum(Hl,rise)
  # The ride is the game's own reef and beach: real land that juts seaward of the
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)

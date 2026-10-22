@@ -79,8 +79,9 @@ export interface RealCoastLook {
  /** Aerial perspective density (1/m at sea level); humid tropical air is thick. */
  haze?:number;
  /** A beach break's surf zone (shore-water.ts buildSurfZone) along a beach at any angle: its ends (latitude,
-  * longitude), how far out it breaks (m), the rows' spacing (m) and speed (m/s). */
- surfZone?:{from:[number,number];to:[number,number];width:number;spacing:number;speed:number};
+  * longitude), how far out it breaks (m), the rows' spacing (m) and speed (m/s); with `peel` (deg), a point's: the
+  * rows come in at that angle to the sand and peel from the `from` end. */
+ surfZone?:{from:[number,number];to:[number,number];width:number;spacing:number;speed:number;peel?:number};
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
  /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
@@ -178,7 +179,10 @@ REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true
  // the water, the bed fading within a few metres: navy and teal off the rock.)
  shallows:{sand:0xb4c8b8,reef:0x3c4c44,slope:.035,churn:.55},
  // Back Beach, the beach break south of the point: rows of whitewater the length of its curve (the user's aerial).
- surfZone:{from:[-29.48337,153.36644],to:[-29.49683,153.35860],width:270,spacing:34,speed:4.5},
+ // The Back Beach: a left point off Backpoint (the user, Oct 23: "back beach is a left hand point break (unsurfable in
+ // our game) so it should visually peel like the point break it is"), the set wrapping round the point laid along
+ // its sand 8 deg off it (CREST_REFRACTION's wrap.shore) and peeling south down it.
+ surfZone:{from:[-29.48337,153.36644],to:[-29.49683,153.35860],width:270,spacing:34,speed:4.5,peel:8},
  shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x3a4a2a,canopy:.72,town:undefined,
  crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
