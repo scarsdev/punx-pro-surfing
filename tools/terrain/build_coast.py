@@ -59,7 +59,10 @@ BREAKS={
   # Deep water off the tip (the user: "water off the end of the tip of the headland is quite deep irl"): the sea floor
   # falls ~2.2 m per 16 m cell from the rocks round the tip (~3 m beside them, ~13 m 80 m out), easing to the 1:40 the
   # bays keep over 380 m; laid again after the waterline blur, which lifted it onto the data's smeared outcrop.
-  deep=dict(lat=-29.4841,lon=153.3690,radius=380,slope=2.2)),
+  deep=dict(lat=-29.4841,lon=153.3690,radius=380,slope=2.2),
+  # The Blue and Green Pools (flooded quarries a few metres in from the rock platform): mapped water carved whatever the
+  # 30 m data's height there (it smears them into the headland), within this far (m) of the peak.
+  pools=1200),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
 EXTENT=dict(angourie=(-6000,9000,-300,9000,16),beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
@@ -249,7 +252,7 @@ def main(bid,dem_root,out,osm_path=None):
  e=u*c[0]+w*s[0];n=u*c[1]+w*s[1]
  Hl=height(e,n).astype(np.float32)
  Hl=np.maximum(Hl,-80) # void cells in some tiles read as -1400 m
- sea=sea_of(Hl)
+ sea=sea_of(Hl);pools_mask=None
  if segs:
   sdg=coast_side(segs,e,n)
   # The mapped coastline only exists inside the OpenStreetMap download (+-0.035 deg lat,
@@ -283,7 +286,8 @@ def main(bid,dem_root,out,osm_path=None):
   if B.get('water'):
    # The mapped estuary (the Tweed behind its mouth's closing line) is water, not the low land the
    # coastline makes it: low-lying mapped water is carved 2.2 m below the sea, its banks smoothed below.
-   wm=water_mask(osm_path,lat0,lon0,e,n)&(Hdem<3);sea=sea|wm;Hl=np.where(wm,np.minimum(Hl,-2.2),Hl)
+   wm=water_mask(osm_path,lat0,lon0,e,n)&((Hdem<3)|(np.hypot(e,n)<B.get('pools',0)));sea=sea|wm;Hl=np.where(wm,np.minimum(Hl,-2.2),Hl)
+   if B.get('pools'):pools_mask=wm&(Hdem>=3) # (re-laid after the waterline blur, which lifts them back into the land)
    print(f'{bid}: carved mapped water ({int(wm.sum())} cells)')
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
@@ -303,6 +307,7 @@ def main(bid,dem_root,out,osm_path=None):
   return A
  Hs=blur(Hl,18);band=np.clip(1-(np.abs(Hl)-4)/8,0,1);Hl=Hl*(1-band)+Hs*band
  if deep_floor is not None:Hl=np.minimum(Hl,deep_floor) # (the blur lifted the deep water by the rocks)
+ if pools_mask is not None:Hl=np.where(pools_mask,np.minimum(Hl,-2.2),Hl)
  # The ride is the game's own reef and beach: real land that juts seaward of the
  # game's shoreline along the ride (and 600 m either side, fading) sinks under the sea.
  L=B['L'];w=np.clip(1-np.maximum(0,np.maximum(-150-Xg,Xg-(L+150)))/600,0,1);sw=(B['a']+B['b']*Xg)-Zg+B.get('margin',25)

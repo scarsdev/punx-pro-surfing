@@ -174,7 +174,7 @@ REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true
  // the rock shelf and the Ledge off the tip up like a sand spit. A little fine sand in the water, the bed fading
  // within a few metres: navy and teal.)
  shallows:false,
- shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x4a6234,canopy:.72,town:undefined,
+ shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x3a4a2a,canopy:.72,town:undefined,
  crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
 // (A reef break's shore water is a lagoon or a reef flat: no shore break.)
@@ -362,6 +362,22 @@ export function steepenSculpt(data:RealCoastHeights,list:{lat:number;lon:number;
   for(const s of at){const d=Math.hypot(x-s.cx,z-s.cz);if(d>=s.radius+s.fade||h<=s.lo||h>=s.hi)continue;
    const t=(h-s.lo)/(s.hi-s.lo),r=t*t*t*(t*(t*6-15)+10),w=1-THREE.MathUtils.smoothstep(d,s.radius,s.radius+s.fade);
    h+=(s.lo+(s.hi-s.lo)*r-h)*w;}
+  return h;
+ };
+}
+/** Rock platforms the data smears into a slope (coast-profiles.ts flats): land inside the outline levelled at its
+ * height, easing back to the data's ground over 8 m round the edge; the sea is never raised. */
+export function flatSculpt(data:RealCoastHeights,list:NonNullable<import('./coast-profiles').CoastFeatureProfile['flats']>){
+ const flats=list.map(f=>{const r=f.outline.map(([lat,lon])=>geoToFrame(data.meta,lat,lon)).filter((p):p is [number,number]=>!!p);
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const [x,z] of r){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  return {r,height:f.height,x0:x0-8,x1:x1+8,z0:z0-8,z1:z1+8};}).filter(f=>f.r.length>2);
+ return (x:number,z:number,h:number)=>{
+  if(h<.3)return h;
+  for(const f of flats){if(x<f.x0||x>f.x1||z<f.z0||z>f.z1)continue;
+   let d=Infinity,inside=false;
+   for(let i=0,j=f.r.length-1;i<f.r.length;j=i++){const [ax,az]=f.r[j],[bx,bz]=f.r[i],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+    d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/(dz||1e-9))inside=!inside;}
+   const w=THREE.MathUtils.smoothstep(inside?d:-d,-8,0);if(w>0)h+=(f.height+.15*Math.sin(x*.9)*Math.sin(z*1.1)-h)*w;}
   return h;
  };
 }
@@ -807,7 +823,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(disposed)return;meta=data.meta;place();
   loaded=data;
   {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
-   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
+   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined,fp?.flats?.length?flatSculpt(data,fp.flats):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
    if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);
