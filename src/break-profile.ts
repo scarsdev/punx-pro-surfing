@@ -53,9 +53,8 @@ export const breakProgress=(p:BreakProfile,x:number)=>(x-BREAK_ORIGIN)/p.length;
 export const breakPosition=(p:BreakProfile,progress:number)=>BREAK_ORIGIN+progress*p.length;
 /** Points whose wave ends up the line behind the takeoff: metres behind BREAK_ORIGIN where it has given
  * way to the sea. Past Snapper's rocks lies Point Danger, and the beaches on its far side. */
-export const POINT_END:Partial<Record<BreakId,number>>={snapper:40,
- // Angourie: up the line of the Ledge at the tip lies the open sea; the set doesn't break out there.
- angourie:20};
+export const POINT_END:Partial<Record<BreakId,number>>={snapper:40};
+// (Not Angourie: past its tip the set wraps round Backpoint into the Back Beach, CREST_REFRACTION.)
 /** 1 along the break, easing to 0 over the 60 m up to the end of its point (POINT_END): the wave there,
  * its foam and whitewater give way to the sea. */
 export function upThePoint(id:BreakId|undefined,x:number){
@@ -144,16 +143,24 @@ export function setBreakShoreline(p:BreakProfile,line:BreakShoreline|undefined){
  * the headland and square up to the beach). The wave's crest is otherwise straight: here it bends toward the shore
  * down the line, a fixed shoreward offset (m) growing with the square of the distance from the takeoff, so the set
  * wraps into the bay and the wall ahead of the rider bowls. `bend` (deg): the crest's angle to the line by the end
- * of the ride; past it the crest runs on straight. Physics, the sheet, the sets and the spray all sample the wave
- * through wave.ts (sampleTravellingWaveAt), which adds it; the pocket's path (ride-geography.ts pocketZ) too. */
-export const CREST_REFRACTION:Partial<Record<BreakId,{bend:number}>>={angourie:{bend:30}};
+ * of the ride; past it the crest runs on straight. `wrap`: the crest up the line of the takeoff wraps the other way,
+ * round the back of the point, reaching `bend` deg over `length` m from `from` m up the line (the takeoff stays where it
+ * is). Physics, the sheet, the sets and the spray all sample the wave through wave.ts (sampleTravellingWaveAt), which
+ * adds it; the pocket's path (ride-geography.ts pocketZ) too. */
+export const CREST_REFRACTION:Partial<Record<BreakId,{bend:number;wrap?:{bend:number;length:number;from:number}}>>={
+ // Angourie (user, Oct 2026: "refraction pull needs to be stronger and especially much more refracted to the south
+ // wrapping around the southern headland called Backpoint"): 45 deg by the end of the ride, and up the line past the
+ // Ledge the set wraps round Backpoint into the Back Beach, 65 deg within 160 m.
+ angourie:{bend:45,wrap:{bend:65,length:160,from:20}}};
+const bent=(k:number,d:number,L:number)=>d<=0?0:d<L?k*d*d/(2*L):k*(d-L/2);
 export function crestRefraction(p:BreakProfile|undefined,x:number){
  const r=p?CREST_REFRACTION[p.id]:undefined;if(!r)return 0;
- const L=Math.max(1,p!.length),k=Math.tan(r.bend*Math.PI/180),d=Math.max(0,x-BREAK_ORIGIN);
- return d<L?k*d*d/(2*L):k*(d-L/2);
+ const d=x-BREAK_ORIGIN;
+ if(d>=0)return bent(Math.tan(r.bend*Math.PI/180),d,Math.max(1,p!.length));
+ return r.wrap?bent(Math.tan(r.wrap.bend*Math.PI/180),-d-r.wrap.from,r.wrap.length):0;
 }
-/** The most a break's crest is bent anywhere along its ride and a little past it (m): for bounding boxes. */
-export const crestRefractionReach=(p:BreakProfile|undefined)=>p?crestRefraction(p,BREAK_ORIGIN+p.length+200):0;
+/** The most a break's crest is bent anywhere along its ride and a little past it either way (m): for bounding boxes. */
+export const crestRefractionReach=(p:BreakProfile|undefined)=>p?Math.max(crestRefraction(p,BREAK_ORIGIN+p.length+200),crestRefraction(p,BREAK_ORIGIN-500)):0;
 /** The wave-local z where dry sand begins at x (Infinity where there is none). */
 export function breakShoreZ(p:BreakProfile,x:number){
  const l=shorelines.get(p);if(!l)return Infinity;

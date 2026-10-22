@@ -169,7 +169,7 @@ REAL_COASTS.duranbah={...REAL_COASTS.snapper!,features:'duranbah',alignPeak:true
 // (Swell turned 55 deg (Snapper 20): the game's crest is straight and its curl runs ~50 deg toward the shore as it peels,
 // so the real coast is swung until the outcrop's north edge runs along the curl's path, the ride ~10-25 m off the
 // boulders from the Ledge round the corner (top-down check, Oct 22 2026: at 20-40 the path ran into the rock).)
-REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:55,sandyFace:0,superbank:undefined,silt:.85,ocean:.3,
+REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true,takeoffOut:4,takeoffAlong:0,swellTurn:63,sandyFace:0,superbank:undefined,silt:.85,ocean:.3,
  // (No shallows strip: it only ever lightens the water toward a sand colour, 110 m out from every waterline, and lit
  // the rock shelf and the Ledge off the tip up like a sand spit. A little fine sand in the water, the bed fading
  // within a few metres: navy and teal.)
@@ -393,6 +393,9 @@ export function headlandSculpt(data:RealCoastHeights,H:NonNullable<import('./coa
    d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/(dz||1e-9))inside=!inside;}
   return inside?d:-d;};
  let deep=1;for(let x=x0;x<=x1;x+=3)for(let z=z0;z<=z1;z+=3)deep=Math.max(deep,sd(ring,x,z));
+ // (The top's tilt: along the axis from its middle toward the high end, -1 at the far side of the top, 1 at the near.)
+ const hi=H.tilt?geoToFrame(data.meta,H.tilt.toward[0],H.tilt.toward[1]):undefined;let ax=0,az=0,span=1;
+ if(hi){ax=hi[0]-cx;az=hi[1]-cz;const l=Math.hypot(ax,az)||1;ax/=l;az/=l;for(const [x,z] of ring)span=Math.max(span,Math.abs((x-cx)*ax+(z-cz)*az));}
  const RUN=2.5,M=H.platform+8,ss=THREE.MathUtils.smoothstep,wave=(a:number)=>.5+.3*Math.sin(a*3+1.3)+.2*Math.sin(a*7+.4);
  return (x:number,z:number,h:number)=>{
   if(x<x0-M||x>x1+M||z<z0-M||z>z1+M)return h;
@@ -400,7 +403,8 @@ export function headlandSculpt(data:RealCoastHeights,H:NonNullable<import('./coa
   // (Heights round the point from the bearing about the top's middle; the platform a little rough.)
   const a=Math.atan2(z-cz,x-cx),shelf=H.shelf[0]+(H.shelf[1]-H.shelf[0])*wave(a),step=H.cliff[0]+(H.cliff[1]-H.cliff[0])*wave(a+2.1);
   const plat=Math.max(shelf,(H.tip?.height??0)*inTip)+.25*Math.sin(x*.7)*Math.sin(z*.9),rim=Math.max(shelf,plat)+step;
-  if(d>=0){const t=ss(d,3,deep);return Math.max(h,rim+(H.crest-rim)*t);}
+  if(d>=0){const t=ss(d,2,H.plateau?Math.min(H.plateau,deep*.9):deep*.6),crest=H.tilt?H.crest*(H.tilt.low+(1-H.tilt.low)*ss(((x-cx)*ax+(z-cz)*az)/span,-1,.7)):H.crest;
+   return Math.max(h,rim+(Math.max(rim,crest)-rim)*t);}
   if(h<.3)return h; // (the sea stays the sea: where the land ends, the platform breaks off in a cliff)
   if(d>-RUN)return plat+(rim-plat)*ss(d,-RUN,0);
   // The platform, easing back into the data's ground at its outer edge (the boulder field runs on low beyond).

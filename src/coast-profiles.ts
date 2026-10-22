@@ -89,6 +89,10 @@ export interface CoastFeatureProfile {
   * sea (both vary round the point) within `platform` m of the top, dropping into the water in small cliffs
   * (real-coast.ts headlandSculpt). */
  headland?:{outline:[number,number][];crest:number;cliff:[number,number];shelf:[number,number];platform:number;
+  /** The top reaches its height this far (m) in from its edge, then runs on nearly level (a plateau, not a dome). */
+  plateau?:number;
+  /** The top's height falls toward its far end from a point (latitude, longitude), to `low` of the crest. */
+  tilt?:{toward:[number,number];low:number};
   /** A higher shelf of rock (outline, latitude/longitude) standing `height` m out of the sea. */
   tip?:{outline:[number,number][];height:number}};
  /** Rubble breakwalls (river training walls) from their mapped line (latitude, longitude): crest height
@@ -429,22 +433,27 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  plant(kind,y,slope,r,inland){
   if(slope>.75)return null;
   // (The neck's sandy dunes and the tops of the beaches: spinifex clumps, pandanus, the odd low shrub.)
-  if(kind==='sand'||kind==='beach'){if(y<1.8)return null;const v=r();return v<.05?['pandanus',3+r()*3,1.1]:v<.13?['grass',.5+r()*.4,1.6+r()]:v<.16?['mound',.9+r()*.8,2+r()]:null;}
+  // (Nothing on the beach face: the user, Oct 2026, "trees much closer to the water edge than what we see in IRL".)
+  if(kind==='sand'||kind==='beach'){if(y<3.4)return null;const v=r();return v<.03?['pandanus',3+r()*3,1.1]:v<.13?['grass',.5+r()*.4,1.6+r()]:v<.16?['mound',.9+r()*.8,2+r()]:null;}
   // The headland and the park: heath and littoral thicket over everything, the odd taller banksia or she-oak.
   if(kind!=='residential'&&kind!=='paved'&&kind!=='rock'&&y>2.2){const v=r();
    // (The outcrop's open grassy dome and the neck's dunes, traced: pandanus clumps and low shrubs in the grass, the
    // user's photos; the dome's few old she-oaks are placed trees, build_osm.py EXTRA_TREES.)
-   if(kind==='grass')return v<.07?['pandanus',2.8+r()*2.4,1.1]:v<.14?['mound',.9+r()*.9,2.2+r()]:null;
-   // (Pandanus thick along the slopes just above the sand: the user, Oct 2026, "angourie beach is littered with pandanus palms".)
-   if(y<9&&v<.3)return ['pandanus',3+r()*3.5,1.1];
+   if(kind==='grass')return v<.04?['pandanus',2.8+r()*2.4,1.1]:v<.12?['mound',.9+r()*.9,2.2+r()]:null;
+   // Low ground by the water (dunes, the backs of the beaches): grass, low shrubs and pandanus, no trees: the bush
+   // stands back from the sand on the rising ground (IRL and the aerials).
+   if(y<6)return v<.12?['pandanus',3+r()*3,1.1]:v<.3?['mound',.8+r()*1,2+r()]:null;
+   // (Pandanus thick along the slopes just above: the user, Oct 2026, "angourie beach is littered with pandanus palms".)
+   if(y<10&&v<.25)return ['pandanus',3+r()*3.5,1.1];
    return v<.62?['mound',1.8+r()*2.4,2.6+r()*1.4]:v<.84?['broadleaf',6+r()*7,1.4+r()*.6]:v<.88?['ironwood',8+r()*7,1]:v<.94&&y<14?['pandanus',3+r()*3,1]:null;}
   if(kind==='residential')return r()<.14?(r()<.25?['ironwood',9+r()*6,1]:['broadleaf',6+r()*6,1.2+r()*.5]):null;
   return null;
  },
  // Goat's-foot vine and spinifex at the top of the sand, the beach littered with leaning pandanus (the user's photo,
  // Oct 2026), she-oaks and littoral shrubs behind.
- strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:r()*3}];const v=r();
-  if(v<.4)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:r()*5});else if(v<.47)out.push({sp:'ironwood',h:8+r()*6,w:1,back:5+r()*6});else if(v<.6)out.push({sp:'mound',h:1.6+r()*1.2,w:2.4+r(),back:3+r()*4});
+ strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:2+r()*4}];const v=r();
+  // (Set back off the top of the sand: the strand plants stood right at the water's edge.)
+  if(v<.32)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:6+r()*8});else if(v<.37)out.push({sp:'ironwood',h:8+r()*6,w:1,back:14+r()*8});else if(v<.52)out.push({sp:'mound',h:1.2+r()*1,w:2.4+r(),back:5+r()*6});
   return out;},
   // (Along the beaches and the bush behind them: the strand walked inland onto the point's dome and planted a row
   // of trees round its rim.)
@@ -464,7 +473,9 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,
  // a ring of eroded rock standing 2-3.5 m out of the sea in small cliffs, highest in the layered shelf at the tip
  // (the user: "the actual rocks around the headland have elevation like small 2-4m cliffs"; their aerial from the
  // north-east), and a further 1-2 m step up to the grass.
- headland:{outline:DOME,crest:14,cliff:[1,2],shelf:[2,3.5],platform:30,tip:{outline:TIP_SHELF,height:3.6}},
+ // (Round 3, the user: "the headland at the very end of the point needs more elevation still", and their close aerial:
+ // a broad grassy plateau, gently tilted, climbing steeply off its rock ring and boulders, highest toward the sea.)
+ headland:{outline:DOME,crest:16,plateau:22,cliff:[1.5,2.5],shelf:[2,3.5],platform:30,tip:{outline:TIP_SHELF,height:3.6},tilt:{toward:[-29.4836,153.3684],low:.75}},
  // The headland behind Point Beach, the car park and the Green Pool on top, stands ~25-30 m straight off its rocks (the
  // user, Oct 2026: "2-3x higher altitude than what we show here"; the data spreads it over ~100 m of gentle slope).
  lift:[{lat:-29.4808,lon:153.3632,radius:170,fade:120,lo:1.5,hi:34,power:2.6}],

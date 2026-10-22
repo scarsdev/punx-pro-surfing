@@ -83,7 +83,7 @@ export const SEABED_SAND:Record<BreakId|'default',readonly [number,number,number
  temae:[.64,.61,.52],sunset:[.6,.56,.45],pipeline:[.6,.56,.45],waimea:[.6,.56,.45],macaronis:[.62,.59,.49],beran:[.65,.62,.53],
  // Angourie: weedy sand between the dark rock of its shelf and Ledge (the user's photos: navy and teal over the rock;
  // the golden sand of the bay pale under it read as a sandy spit off the tip).
- angourie:[.24,.24,.2],
+ angourie:[.18,.17,.14],
 };
 export const seabedSandColor=(id:BreakId|'wave-pool'|undefined)=>id&&id!=='wave-pool'?SEABED_SAND[id]:SEABED_SAND.default;
 export function sampleReef(id:BreakId,x:number,z:number,length=480):ReefSample{

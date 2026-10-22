@@ -153,10 +153,10 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   // deep irl"): the reef ends just up the line of the takeoff and the bank stands out of 14 m. The Ledge: the first
   // reef rises off it to ~1 m (0.3 m at low tide in life; the game's draw-down needs some water over it).
   // (Its rock: dark weathered rock with sand pockets; the pale river cobbles of Lowers' bed lit the Ledge up like a flat.)
-  // Behind the Ledge's strip the boulder shelf sits ~4 m down all along: shallower, the water model's surf-stirred sand
+  // Behind the Ledge's strip the boulder shelf sits ~5.5 m down all along (the user: 5-6 m outside the Ledge): shallower, the water model's surf-stirred sand
   // (under ~3 m) turned the whole lineup a milky turquoise flat, and the Ledge across the whole flat made a pale tongue
   // of shallow water off the tip.
-  reefEnd:0,bankDepth:14,ledge:{to:.12,depth:1},rockCover:.9,shoal:{from:-.12,depth:4},
+  reefEnd:0,bankDepth:14,ledge:{to:.12,depth:1},rockCover:.9,shoal:{from:-.12,depth:5.5},
   name:'Angourie Point',region:'Yamba',country:'Australia',hand:-1,archetype:'point',substrate:'rock',length:430,minLength:160,maxLength:700,recommendedHeight:3,
   intent:'Take off on the ledge at the tip, race round the corner and along the boulders, then draw your turns to the beach.',lon:153.369,lat:-29.483,offset:[68,-58],swell:'E–SE groundswell, SW offshore',
   description:'A rock outcrop on a sand neck at the tip of Yuraygir National Park: a powerful right grinding over a boulder shelf, deep navy water off the point, emerald over the sand in the bay, coastal heath, Angourie village and the Blue and Green Pools behind. Australia’s second National Surfing Reserve (2007).',source:'https://www.surfingreserves.org/angourie/',clarity:.62,fog:0x2f6f86,
