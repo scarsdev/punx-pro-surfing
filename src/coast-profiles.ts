@@ -42,7 +42,8 @@ export interface CoastFeatureProfile {
  strand?:{step:number;x:[number,number];plants:(r:()=>number)=>StrandPlant[];
   /** Only on these land-cover kinds (a point's grassy top and its rock stay clear); anywhere by default. */
   kinds?:Kind[];
-  /** Planted from where the mapped sand ends and the bush begins (each plant's `back` from there), not the berm. */
+  /** Planted from where the mapped sand ends and the bush begins (each plant's `back` from there), not the berm, and
+   * never on or beside the sand nor on bare ground below the top of the sand. */
   edge?:boolean};
  /** Places with their own planting (outline, latitude/longitude): its rule instead of `plant` inside. */
  zones?:{outline:[number,number][];plant:PlantRule}[];
@@ -136,8 +137,9 @@ export interface CoastFeatureProfile {
   * the sea, easing back to the data's ground within 10 m outside it. */
  dunes?:{outline:[number,number][];top:number;run:number}[];
  /** Rock pools and flooded quarries (outline, latitude/longitude): the ground falls from the sea's level at the edge to
-  * `depth` m down over `wall` m in, cut at the mesh's own resolution. */
- pools?:{outline:[number,number][];depth:number;wall:number}[];
+  * `depth` m down over `wall` m in, cut at the mesh's own resolution. With `still`, its own still water of that colour
+  * at that height (m), over the sea's (a quarry's dark water, cut off from the swell). */
+ pools?:{outline:[number,number][];depth:number;wall:number;still?:{color:number;level:number}}[];
  /** Rock outcrops of steeply tilted beds (Snapper Rocks): the mapped bare rock within a radius of a place
   * (latitude, longitude) is built as broad blocky ridges along the beds' strike. */
  strata?:{lat:number;lon:number;radius:number}[];
@@ -499,11 +501,11 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
   return null;
  },
  // Spinifex at the top of the sand, the beach littered with leaning pandanus (the user's photo, Oct 2026), she-oaks
- // and the odd bitou bush: nothing else on the sand (the user, Oct 23). Along where the sand meets the bush, not out on
- // the open beach (the user, Oct 23: "Pandanus palms grow predominantly where the beach sand meets the bush beginning
- // edges they dont grow in the middle of the beach").
- strand:{step:2.2,x:[-800,1600],edge:true,plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:-4+r()*4}];const v=r();
-  if(v<.42)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:-2+r()*5});else if(v<.5)out.push({sp:'ironwood',h:8+r()*6,w:1,back:3+r()*8});else if(v<.56)out.push({sp:'mound',h:.7+r()*.6,w:2+r(),back:r()*5});
+ // and the odd bitou bush (the user, Oct 23). Along where the sand meets the bush ("Pandanus palms grow predominantly
+ // where the beach sand meets the bush beginning edges"), from the grass line on: none on the sand ("remove all
+ // trees and plants and palms from the shoreline and assure all plantlife only grows from the grassline and beyond").
+ strand:{step:2.2,x:[-800,1600],edge:true,plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:1+r()*3}];const v=r();
+  if(v<.42)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:1.5+r()*4.5});else if(v<.5)out.push({sp:'ironwood',h:8+r()*6,w:1,back:4+r()*8});else if(v<.56)out.push({sp:'mound',h:.7+r()*.6,w:2+r(),back:1+r()*5});
   return out;},
   // (Along the beaches and the bush behind them: the strand walked inland onto the point's dome and planted a row
   // of trees round its rim, and onto the neck's raised dunes, over its sand tracks.)
@@ -548,10 +550,11 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
   // from the water to the sand with just a slight hill of grass and rocks and a few pandanuses". Traced on the NSW
   // imagery.)
   {outline:[[-29.478689,153.363813],[-29.478689,153.363976],[-29.478847,153.364013],[-29.479321,153.364085],[-29.479426,153.364206],[-29.479479,153.364569],[-29.479847,153.364690],[-29.480268,153.364720],[-29.480795,153.364720],[-29.481031,153.364629],[-29.481058,153.364218],[-29.481031,153.364146],[-29.480795,153.364085],[-29.480374,153.363964],[-29.480058,153.363856],[-29.479584,153.363831],[-29.479426,153.363813],[-29.479110,153.363795],[-29.478847,153.363783]],height:3}],
- // The Blue and Green Pools, flooded quarries with sheer sides, and the long rock pool out on the shelf beside them
- // (OSM; the user's Google map, Oct 23: "you have the pools shapes wrong and your missing the third seapool").
- pools:[{outline:[[-29.479097,153.363313],[-29.478995,153.363381],[-29.4789,153.36342],[-29.478826,153.363442],[-29.478818,153.363491],[-29.478846,153.363569],[-29.478908,153.363601],[-29.47899,153.363682],[-29.479108,153.363773],[-29.479204,153.363815],[-29.479297,153.363812],[-29.479354,153.363763],[-29.479407,153.363692],[-29.479422,153.36365],[-29.479409,153.36362],[-29.479373,153.363603],[-29.479299,153.363505],[-29.479231,153.363428],[-29.479225,153.363343],[-29.479135,153.363309]],depth:15,wall:2.5},
-  {outline:[[-29.480166,153.363747],[-29.480154,153.363823],[-29.480058,153.363855],[-29.480078,153.363917],[-29.480391,153.363986],[-29.48075,153.364114],[-29.480862,153.364167],[-29.480935,153.36415],[-29.480939,153.364066],[-29.480939,153.36399],[-29.480929,153.363937],[-29.480564,153.363809],[-29.480473,153.363814],[-29.480357,153.363754]],depth:15,wall:2.5},
+ // The Blue and Green Pools, flooded quarries with sheer sides and dark still water (the user, Oct 23: "make the pools
+ // darker"), and the long rock pool out on the shelf beside them, the sea's (OSM; the user's Google map, Oct 23: "you
+ // have the pools shapes wrong and your missing the third seapool").
+ pools:[{outline:[[-29.479097,153.363313],[-29.478995,153.363381],[-29.4789,153.36342],[-29.478826,153.363442],[-29.478818,153.363491],[-29.478846,153.363569],[-29.478908,153.363601],[-29.47899,153.363682],[-29.479108,153.363773],[-29.479204,153.363815],[-29.479297,153.363812],[-29.479354,153.363763],[-29.479407,153.363692],[-29.479422,153.36365],[-29.479409,153.36362],[-29.479373,153.363603],[-29.479299,153.363505],[-29.479231,153.363428],[-29.479225,153.363343],[-29.479135,153.363309]],depth:15,wall:2.5,still:{color:0x0a1c2a,level:.7}},
+  {outline:[[-29.480166,153.363747],[-29.480154,153.363823],[-29.480058,153.363855],[-29.480078,153.363917],[-29.480391,153.363986],[-29.48075,153.364114],[-29.480862,153.364167],[-29.480935,153.36415],[-29.480939,153.364066],[-29.480939,153.36399],[-29.480929,153.363937],[-29.480564,153.363809],[-29.480473,153.363814],[-29.480357,153.363754]],depth:15,wall:2.5,still:{color:0x0b2420,level:.7}},
   {outline:[[-29.478736,153.363977],[-29.47869,153.364037],[-29.478685,153.364102],[-29.478725,153.364148],[-29.478898,153.364241],[-29.47905,153.364296],[-29.479142,153.36433],[-29.479199,153.364354],[-29.479237,153.364333],[-29.479241,153.364268],[-29.479221,153.364212],[-29.479118,153.364171],[-29.479042,153.3641],[-29.478924,153.36403],[-29.478812,153.363962]],depth:1.8,wall:1.5}],
  // Point Beach climbs steeply from the water to the bush, 5 m up across its sand (the user, Oct 23: "always very steep
  // from water edge to bush beginning. usually at least 4m height difference along the whole beach"), and the neck's

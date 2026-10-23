@@ -388,6 +388,8 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(st.edge)for(let k=0;k<60&&(kindAt(x,z)==='beach'||kindAt(x,z)==='sand');k++)z+=1.5; // (on to where the bush begins)
    const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building'||st.kinds&&!st.kinds.includes(kindAt(x,z)))continue;
    for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road'||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue;
+    // (From the grass line on: nothing on the sand, beside it, or on bare ground below the top of the sand.)
+    if(st.edge&&(h(px,pz)<ctx.sandTop+.3||[[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const k=kindAt(px+a*COVER.res*1.5,pz+b*COVER.res*1.5);return k==='beach'||k==='sand';})))continue;
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
     add(sp.sp,{x:px,y:h(px,pz)-.2,z:pz,h:capped,w:sp.w,rot:hr()*6.28,tint:hr()});}
   }}
@@ -635,6 +637,10 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
      if(i)for(let r=0;r+1<R;r++){const q=(i-1)*R+r,w=i*R+r;idx.push(q,w,q+1,q+1,w,w+1);}}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();ctx.geometries.push(g);
     const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.92,side:THREE.DoubleSide,flatShading:true},'sea-cliffs'));m.name='Sea cliffs';group.add(m);}}}
+ // A quarry pool's own still water (P.pools still): dark and glassy, over the sea's, which would run its swell through.
+ if(!toon)for(const q of P.pools??[]){if(!q.still)continue;const r=q.outline.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];});if(r.length<3)continue;
+  const g=new THREE.ShapeGeometry(new THREE.Shape(r.map(([x,z])=>new THREE.Vector2(x,-z)))).rotateX(-Math.PI/2).translate(0,q.still.level,0);g.deleteAttribute('uv');ctx.geometries.push(g);
+  const m=new THREE.Mesh(g,material({color:q.still.color,roughness:.06,metalness:0,envMapIntensity:.7},'pool-still-'+q.still.color));m.name='Pool water';m.renderOrder=5;group.add(m);}
  // Parked cars and campervans (P.parked): a body, a glasshouse and a dark underside, one merged mesh.
  if(!toon&&P.parked?.length){const vr=mulberry(P.seed+211),paints=[0xf2f2ee,0xd8dadc,0x9aa2a8,0x3c4a5e,0x8a2a24,0x2e3236,0xe8e2d0],glass=new THREE.Color(0x22282e),under=new THREE.Color(0x1c1c1c);
   const parts:THREE.BufferGeometry[]=[];
