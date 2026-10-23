@@ -182,7 +182,9 @@ REAL_COASTS.angourie={...REAL_COASTS.snapper!,features:'angourie',alignPeak:true
  // The Back Beach: a left point off Backpoint (the user, Oct 23: "back beach is a left hand point break (unsurfable in
  // our game) so it should visually peel like the point break it is"), the set wrapping round the point laid along
  // its sand 8 deg off it (CREST_REFRACTION's wrap.shore) and peeling south down it.
- surfZone:{from:[-29.48337,153.36644],to:[-29.49683,153.35860],width:270,spacing:34,speed:4.5,peel:8},
+ // (From the corner behind the point: from the neck, the waterline search found the point's flank first and laid
+ // whitewater off it out in the deep water.)
+ surfZone:{from:[-29.48429,153.3659],to:[-29.49683,153.35860],width:270,spacing:34,speed:4.5,peel:8},
  shore:{runup:1.1,swashT:2.7,period:11,breaker:1},sandTint:0xeadcb8,rockTint:0x8c8478,vegTint:0x2f5228,groundTint:0x3a4a2a,canopy:.72,town:undefined,
  crown:7,trees:{count:14000,palms:0,pines:30,height:[7,18],width:7,colors:[0x2c4a28,0x355530,0x2a4424,0x3a5a32]}};
 // Tropical reef islands: coral sand, palm forest on the flat, rainforest on the hills, humid air.
@@ -387,6 +389,32 @@ export function flatSculpt(data:RealCoastHeights,list:NonNullable<import('./coas
    for(let i=0,j=f.r.length-1;i<f.r.length;j=i++){const [ax,az]=f.r[j],[bx,bz]=f.r[i],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
     d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/(dz||1e-9))inside=!inside;}
    const w=THREE.MathUtils.smoothstep(inside?d:-d,-8,0);if(w>0)h+=(f.height+.15*Math.sin(x*.9)*Math.sin(z*1.1)-h)*w;}
+  return h;
+ };
+}
+/** Steep beaches and high dunes (coast-profiles.ts dunes): the ground in an outline climbs from the waterline to `top`
+ * over `run` m from the data's sea (measured on a 2 m grid), easing back down to the data's ground within 10 m outside
+ * it; the sea stays the sea. */
+export function duneSculpt(data:RealCoastHeights,list:NonNullable<import('./coast-profiles').CoastFeatureProfile['dunes']>){
+ const C=2,E=10,INF=1e9;
+ // (Distance on the grid to the nearest zero cell: two chamfer passes.)
+ const chamfer=(d:Float32Array,nx:number,nz:number)=>{const s=C*Math.SQRT2;
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i;let v=d[k];if(i>0)v=Math.min(v,d[k-1]+C);
+   if(j>0){v=Math.min(v,d[k-nx]+C);if(i>0)v=Math.min(v,d[k-nx-1]+s);if(i<nx-1)v=Math.min(v,d[k-nx+1]+s);}d[k]=v;}
+  for(let j=nz-1;j>=0;j--)for(let i=nx-1;i>=0;i--){const k=j*nx+i;let v=d[k];if(i<nx-1)v=Math.min(v,d[k+1]+C);
+   if(j<nz-1){v=Math.min(v,d[k+nx]+C);if(i<nx-1)v=Math.min(v,d[k+nx+1]+s);if(i>0)v=Math.min(v,d[k+nx-1]+s);}d[k]=v;}};
+ const grids=list.flatMap(D=>{const r=D.outline.map(([lat,lon])=>geoToFrame(data.meta,lat,lon)).filter((p):p is [number,number]=>!!p);if(r.length<3)return [];
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const [x,z] of r){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  const M=D.run+E+4;x0-=M;z0-=M;const nx=Math.ceil((x1+M-x0)/C)+1,nz=Math.ceil((z1+M-z0)/C)+1,n=nx*nz,sea=new Float32Array(n),out=new Float32Array(n);
+  const inside=(x:number,z:number)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [ax,az]=r[j],[bx,bz]=r[i];if((az>z)!==(bz>z)&&x<ax+(z-az)*(bx-ax)/(bz-az))c=!c;}return c;};
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*C,z=z0+j*C,k=j*nx+i;sea[k]=rawHeight(data,x,z)<0?0:INF;out[k]=inside(x,z)?0:INF;}
+  chamfer(sea,nx,nz);chamfer(out,nx,nz);
+  const raise=new Float32Array(n);for(let k=0;k<n;k++)raise[k]=D.top*Math.min(1,sea[k]/D.run)*(1-THREE.MathUtils.smoothstep(out[k],0,E));
+  return [{x0,z0,nx,nz,raise}];});
+ return (x:number,z:number,h:number)=>{
+  if(h<0)return h;
+  for(const g of grids){const fx=(x-g.x0)/C,fz=(z-g.z0)/C,i=Math.floor(fx),j=Math.floor(fz);if(i<0||j<0||i>=g.nx-1||j>=g.nz-1)continue;
+   const a=fx-i,b=fz-j,R=g.raise,k=j*g.nx+i,v=(R[k]*(1-a)+R[k+1]*a)*(1-b)+(R[k+g.nx]*(1-a)+R[k+g.nx+1]*a)*b;if(v>h)h=v;}
   return h;
  };
 }
@@ -832,7 +860,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(disposed)return;meta=data.meta;place();
   loaded=data;
   {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
-   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined,fp?.flats?.length?flatSculpt(data,fp.flats):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
+   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined,fp?.flats?.length?flatSculpt(data,fp.flats):undefined,fp?.dunes?.length?duneSculpt(data,fp.dunes):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
    if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);

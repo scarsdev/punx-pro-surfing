@@ -4,7 +4,7 @@ import {createBarrelImpactClouds} from './barrel-impact-clouds';
 import {sprayLayers} from './water-v5';
 import {CALM,windDrift,type WindVector} from './wind';
 import {barrelDimensions,bayWall,breakDistance,localWaveSettings,localWavePitch,peelPosition,waveLineSections,sampleTravellingWave,travellingWaveColumn,sampleTravellingWaveAt,smooth,waveLifecycle,type WaveSettings} from './wave';
-import {crestRefraction,upThePoint} from './break-profile';
+import {crestRefraction,hardShoreClip,upThePoint} from './break-profile';
 import {performanceWave} from './initial-breaks';
 
 // Wind strips the falling leading edge, independently of landing whitewater.
@@ -110,7 +110,7 @@ export function createCrestSpray(){
     if(!launch||launch.cycle!==cycle){
      const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket-C.window[1]+random(i+29)*(C.window[1]-C.window[0]);
      const p=sampleTravellingWave(x,3/7,Math.max(0,birth),s);
-     launch={cycle,p:[p[0],p[1],p[2]],strength:lipCrumbleEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
+     launch={cycle,p:[p[0],p[1],p[2]],strength:lipCrumbleEmission(x,birth,s)*upThePoint(s.profile?.id,x)*(1-hardShoreClip(s.profile,x,p[2])),fall:0};launches[i]=launch;
     }
     const {p,strength}=launch,a=age/life,mist=i%3!==0;
     const rise=C.rise[0]+random(i+61)*(C.rise[1]-C.rise[0]),forward=C.forward[0]+random(i+83)*(C.forward[1]-C.forward[0]);
@@ -129,7 +129,7 @@ export function createCrestSpray(){
     const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket+WALL_FEATHER.ahead[0]+random(i+29)*(WALL_FEATHER.ahead[1]-WALL_FEATHER.ahead[0]);
     // (From the crest's top, just behind the roof: the wall hasn't thrown a lip yet.)
     const p=sampleTravellingWave(x,3/7+.02,Math.max(0,birth),s);
-    launch={cycle,p:[p[0],p[1],p[2]],strength:wallFeatherEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
+    launch={cycle,p:[p[0],p[1],p[2]],strength:wallFeatherEmission(x,birth,s)*upThePoint(s.profile?.id,x)*(1-hardShoreClip(s.profile,x,p[2])),fall:0};launches[i]=launch;
    }
    if(feather){
     const {p,strength}=launch!,a=age/life;
@@ -151,7 +151,9 @@ export function createCrestSpray(){
     const section=s.secret?undefined:waveLineSections(s).find(o=>birthState.peelTime>o.onset-4&&pocket<o.peak+40);
     const atSection=section&&i<count*pocketShare*.4;
     const x=atSection?section.peak-24+random(i+29)*48:i<count*pocketShare?pocket-18+random(i+29)*48:i<count*.9?-180+random(i+29)*300:-600+random(i+29)*1200;
-    const strength=lipDropletEmission(x,birth,s)*upThePoint(s.secret?undefined:s.profile?.id,x),p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
+    const p=lipSprayAnchor(x,birth,s),previous=lipSprayAnchor(x,birth-.04,s);
+    // (None off a lip that has met a hard shore, a point's rock edge: HARD_SHORE.)
+    const strength=lipDropletEmission(x,birth,s)*upThePoint(s.secret?undefined:s.profile?.id,x)*(s.secret?1:1-hardShoreClip(s.profile,x,p[2]));
     launch={cycle,p,strength,fall:Math.max(-4,Math.min(0,(p[1]-previous[1])/.04))};launches[i]=launch;
    }
    const {p,strength,fall}=launch,a=age/life;

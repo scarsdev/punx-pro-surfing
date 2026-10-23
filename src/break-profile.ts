@@ -196,6 +196,16 @@ export function wrapSwellDistance(p:BreakProfile|undefined,x:number,d:number){
 }
 /** The most a break's crest is bent anywhere along its ride and a little past it either way (m): for bounding boxes. */
 export const crestRefractionReach=(p:BreakProfile|undefined)=>p?Math.max(crestRefraction(p,BREAK_ORIGIN+p.length+200),...[500,1000,1500].map(u=>crestRefraction(p,BREAK_ORIGIN-u))):0;
+/** Breaks whose shore stops the wave dead, its lip and spray too (a point's rock edge; the user at Angourie, Oct 2026:
+ * "waves shouldnt get past the rock edges of the headland ... theyre breaking through the headland which is
+ * impossible irl"): any part of the wave within this many metres of the shore at its x (setBreakShoreline) flattens
+ * into it. A column's own landfall goes by its crest, and a jacking lip threw on over the rock first. */
+export const HARD_SHORE:Partial<Record<BreakId,number>>={angourie:8};
+/** 0-1 how far a point of the wave at (x, z) has flattened into a hard shore (HARD_SHORE). */
+export function hardShoreClip(p:BreakProfile|undefined,x:number,z:number){
+ const m=p?HARD_SHORE[p.id]:undefined;if(m===undefined)return 0;
+ const shore=breakShoreZ(p!,x);return shore===Infinity?0:smooth(shore-m,shore-1,z);
+}
 /** The wave-local z where dry sand begins at x (Infinity where there is none). */
 export function breakShoreZ(p:BreakProfile,x:number){
  const l=shorelines.get(p);if(!l)return Infinity;

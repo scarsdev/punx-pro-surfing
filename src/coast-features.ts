@@ -371,6 +371,9 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   const px=x+(rng()-.5)*spacing,pz=z+(rng()-.5)*spacing,inland=pz-shoreZ(px);if(inland<-300||inland>650)continue;const y=h(px,pz);
   // Open ground only (never on the beach, roads or buildings, nor the open sand below the strand).
   const kind=kindAt(px,pz);if(['beach','sand','road','rail','paved','building','water','rock'].includes(kind)||y<.8||y<(P.lowPlant?.includes(kind)?1.2:ctx.sandTop+.5))continue;
+  // (The cover map's antialiased rim round mapped sand reads as other kinds, mostly none: bush. On Angourie's raised
+  // neck it lined every sand track with trees. Only a mapped patch's own planting there.)
+  if(kind!=='grass'&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const k=kindAt(px+a*COVER.res,pz+b*COVER.res);return k==='sand'||k==='beach';}))continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<LANDMARK_CLEAR[m.kind]))continue; // (the landmark stands clear)
   const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
@@ -585,6 +588,45 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   if(n){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(0,n*nv*3),3));g.setAttribute('color',new THREE.BufferAttribute(colr.subarray(0,n*nv*3),3));
    g.setIndex(new THREE.BufferAttribute(idx.subarray(0,n*ni),1));g.computeVertexNormals();ctx.geometries.push(g);
    const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.9},'boulder-field'));m.name='Boulder field';group.add(m);}}
+ // A point's sea cliffs (P.cliffs): a sheer face of jointed rock from under the water up to the ground behind it,
+ // along the waterline either way round from the tip. (The terrain alone slopes its edge across a mesh cell.)
+ if(!toon&&P.cliffs&&P.headland){const C=P.cliffs,cr=mulberry(P.seed+173);
+  const top=P.headland.outline.flatMap(([la,lo])=>{const c=geoToFrame(ctx.data.meta,la,lo);return c?[c]:[];}),tip=geoToFrame(ctx.data.meta,C.tip[0],C.tip[1]);
+  if(top.length>2&&tip){let cx=0,cz=0;for(const [x,z] of top){cx+=x/top.length;cz+=z/top.length;}
+   // The waterline round the point: out along rays from the top's middle, the last ground before the sea.
+   const N=1440,edge:([number,number]|undefined)[]=[];
+   for(let k=0;k<N;k++){const a=k/N*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a);let last:[number,number]|undefined,hit:[number,number]|undefined;
+    for(let r=0;r<400;r+=.4){const x=cx+dx*r,z=cz+dz*r;if(h(x,z)<.3){hit=last;break;}last=[x,z];}edge.push(hit);}
+   const at=(k:number)=>edge[((k%N)+N)%N];
+   let k0=0,best=Infinity;edge.forEach((p,k)=>{if(p){const d=Math.hypot(p[0]-tip[0],p[1]-tip[1]);if(d<best){best=d;k0=k;}}});
+   // Each side: the way round that heads toward its point, to its length (stopping at a gap in the rays: a cove).
+   const side=(S:{toward:[number,number];length:number})=>{const to=geoToFrame(ctx.data.meta,S.toward[0],S.toward[1]);if(!to)return [] as [number,number][];
+    const walk=(dir:number)=>{const out:[number,number][]=[at(k0)!];let len=0;
+     for(let k=k0+dir;len<S.length;k+=dir){const p=at(k),q=out[out.length-1];if(!p)break;const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>6)break;if(d<.6)continue;out.push(p);len+=d;}
+     return out;};
+    const a=walk(1),b=walk(-1),end=(w:[number,number][])=>{const p=w[Math.min(w.length-1,40)];return Math.hypot(p[0]-to[0],p[1]-to[1]);};
+    return end(a)<end(b)?a:b;};
+   const [s0,s1]=C.sides.map(side);const line=[...(s0??[]).slice(1).reverse(),...(s1??[at(k0)!])];
+   // (Eased along: the rays step in and out round the rocks.)
+   const pts=line.map((_,i)=>{let x=0,z=0,c=0;for(let j=-2;j<=2;j++){const p=line[Math.min(line.length-1,Math.max(0,i+j))];x+=p[0];z+=p[1];c++;}return [x/c,z/c] as [number,number];});
+   if(pts.length>3){const R=7,cols=pts.length,pos=new Float32Array(cols*R*3),colr=new Float32Array(cols*R*3),idx:number[]=[],base=new THREE.Color(C.color),c=new THREE.Color();
+    const hash=(a:number,b:number)=>{const t=Math.sin(a*127.1+b*311.7)*43758.5453;return t-Math.floor(t);};
+    const vnoise=(u:number,v:number)=>{const i=Math.floor(u),j=Math.floor(v),f=u-i,g=v-j,s=f*f*(3-2*f),t=g*g*(3-2*g);return (hash(i,j)*(1-s)+hash(i+1,j)*s)*(1-t)+(hash(i,j+1)*(1-s)+hash(i+1,j+1)*s)*t-.5;};
+    let arc=0;const ph=cr()*50;
+    for(let i=0;i<cols;i++){const p=pts[i],a=pts[Math.max(0,i-1)],b=pts[Math.min(cols-1,i+1)];if(i)arc+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]);
+     let tx=b[0]-a[0],tz=b[1]-a[1];const tl=Math.hypot(tx,tz)||1;tx/=tl;tz/=tl;let nx=tz,nz=-tx;if(nx*(p[0]-cx)+nz*(p[1]-cz)<0){nx=-nx;nz=-nz;}
+     // Its top: the ground just in from the edge (the platform), eased down into the water at either end.
+     const ends=THREE.MathUtils.smoothstep(Math.min(i,cols-1-i),0,14),T=Math.max(.6,h(p[0]-nx*2.2,p[1]-nz*2.2))*ends+.3*(1-ends);
+     for(let r=0;r<R;r++){const v=r/(R-2),y=r<R-1?-2.6+(T+.06+2.6)*Math.min(1,v):T+.06;
+      // Ragged, jointed and undercut at the waterline; the last row a lip back over the top of the platform.
+      const joint=.35*Math.max(0,1-Math.abs(((arc+ph)/3.4)%1-.5)*7),out=r<R-1?.45+.55*vnoise(arc*.35+ph,y*.6)+.3*vnoise(arc*1.3,y*1.7+ph)-joint-.45*Math.exp(-((y-.4)**2)/.5):-2.6;
+      const o=(i*R+r)*3;pos[o]=p[0]+nx*out;pos[o+1]=r<R-1?y:Math.max(T,h(p[0]-nx*2.6,p[1]-nz*2.6))+.06;pos[o+2]=p[1]+nz*out;
+      // Dark rock: its beds in bands, wet and darker toward the water, the dry top a shade paler.
+      const band=.85+.3*vnoise(arc*.05+ph,y*1.9),wet=y<1.2?.62+.38*THREE.MathUtils.smoothstep(y,-.5,1.2):1;
+      c.copy(base).multiplyScalar(band*wet*(.9+.2*hash(i,r)));colr[o]=c.r;colr[o+1]=c.g;colr[o+2]=c.b;}
+     if(i)for(let r=0;r+1<R;r++){const q=(i-1)*R+r,w=i*R+r;idx.push(q,w,q+1,q+1,w,w+1);}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();ctx.geometries.push(g);
+    const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.92,side:THREE.DoubleSide,flatShading:true},'sea-cliffs'));m.name='Sea cliffs';group.add(m);}}}
  // A seawall's railing along the land-side edge of its path: posts every 2.4 m, a top rail and a mid rail.
  if(!toon){const rails:{m:THREE.Matrix4}[]=[],dir=new THREE.Quaternion();
   for(const l of breakwalls){if(l.w.rail===undefined||!l.landSide)continue;const line=offsetLine(l.pts,l.landSide*(l.w.walk/2+.15));

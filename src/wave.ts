@@ -5,7 +5,7 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,crestRefraction,wrapSwellDistance,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,crestRefraction,hardShoreClip,wrapSwellDistance,breakPeelPosition,breakPeelTime,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -770,7 +770,9 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const z=state.z+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):crestRefraction(s.profile,x))+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
- return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];
+ // (At a hard shore, a point's rock edge, every part of it, the lip too, flattens into the rock: HARD_SHORE.)
+ const ashore=s.secret?1:1-(1-LANDFALL.floor)*hardShoreClip(s.profile,x,z);
+ return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive*ashore+oceanSwell(x,z,time)*.5,z];
 }
 /** World-space height (<=0) that the reef draw-down removes from the
  * forewater (u < 1/7) of a travelling column. The renderer feathers the sheet
