@@ -106,6 +106,7 @@ import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounte
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
+import {createAmbientWhales} from './ambient-whales';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
 import {createPropAudio,type PropAudioView} from './prop-audio';
@@ -2772,6 +2773,9 @@ function stepStatPickups(m:SurfMotion,s:WaveSettings){
 /** Wildlife and hazards (wildlife.ts): this wave's encounters, rolled as it is first ridden; the calls, sounds, bonuses
  * and penalties. Not in heats (the CPU surfers never meet them), practice or demos. */
 const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void loadWildlifeModels();
+// Humpbacks breaching out to sea where they pass (ambient-whales.ts: Angourie), scenery on their own clock. (Out of
+// the soft-particle depth pass: there its blows and white water wrote solid squares the sea drew black.)
+const ambientWhales=createAmbientWhales(waveWorld);softParticles.exclude(ambientWhales.group);
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
 const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld);
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.
@@ -4267,6 +4271,7 @@ function frame(now:number){
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
  {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface);
+  ambientWhales.update(paused?0:dt,settings.profile?.id);
   channelBoats.sync(settings.profile);channelBoats.update(time);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
   crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);

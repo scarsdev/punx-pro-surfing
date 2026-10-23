@@ -134,7 +134,10 @@ export async function loadWildlifeModels(base='/assets/wildlife/'){
   if(model)loaded.set(species as Species,model);
  }));
 }
-function modelFor(species:Species):Model{
+/** Whether a species' own model has loaded (else modelFor gives its stand-in). */
+export const hasLoadedModel=(species:Species)=>loaded.has(species);
+/** A species' model (its loaded one, else the stand-in): the scenery's whales out to sea (ambient-whales.ts) too. */
+export function modelFor(species:Species):Model{
  const real=loaded.get(species);
  if(!real)return STAND_INS[species]();
  const draft=WILDLIFE_LOOK.draft[species];
