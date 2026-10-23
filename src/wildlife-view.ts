@@ -2,6 +2,7 @@ import * as T from 'three';
 import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {loadPropModel,propInstance,swimClock,type Forward,type PropModel} from './prop-models';
 import {WILDLIFE,type Encounter,type Species} from './wildlife';
+import {applyEncounterFrame,encounterFrame,encounterFromFrame,wildlifeFrameKey,type WildlifeFrame} from './wildlife-replay';
 
 /**
  * The animals on the wave (wildlife.ts), drawn in the wave's own frame (a child of the mirrored wave world, so they swim
@@ -174,7 +175,8 @@ export function createWildlifeView(parent:T.Object3D){
  const ringGeo=new T.TorusGeometry(1,.03,4,36),ringMat=new T.MeshBasicMaterial({color:0xe2fff8,transparent:true,opacity:.7,depthWrite:false});
  const mist=mistTexture();
  const shadowGeo=new T.CircleGeometry(1,24),shadowMat=new T.MeshBasicMaterial({color:0x0b1c22,transparent:true,opacity:.32,depthWrite:false});
- let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0;
+ // `wave`: which list the live view shows (a new one, a new number); `replayed`: which recorded list a replay's does.
+ let actors:Actor[]=[],shown:readonly Encounter[]=[],time=0,wave=0,replayed='';
  // This wave's members of each species (prop-audio.ts hears the jet ski hurdles' engines), kept with the actors.
  const bySpecies=new Map<Species,T.Object3D[]>(),none:readonly T.Object3D[]=[];
  // Those that can be heard now (prop-audio.ts: their calls): a pod in the face; a whale or orca from its blow until
@@ -183,7 +185,7 @@ export function createWildlifeView(parent:T.Object3D){
  const p=new T.Vector3(),n=new T.Vector3();
  // The first kayak's place and face normal (wave frame) as last drawn: the kayak cam (main.ts) films from it.
  const kayakAt=new T.Vector3(),kayakNormal=new T.Vector3();let kayakShown=false,kayakShore=1;
- function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}for(const puffs of [actor.blow,actor.drench])if(puffs){group.remove(puffs);puffs.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];}
+ function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}for(const puffs of [actor.blow,actor.drench])if(puffs){group.remove(puffs);puffs.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];replayed='';}
  function build(list:readonly Encounter[]){
   clear();
   bySpecies.clear();
@@ -218,6 +220,76 @@ export function createWildlifeView(parent:T.Object3D){
    sprite.scale.setScalar(DRENCH.size[0]+(DRENCH.size[1]-DRENCH.size[0])*t);sprite.material.opacity=DRENCH.opacity*Math.sin(Math.min(1,t*1.4)*Math.PI*.5)*(1-t);
   });
  }
+ /** Draws the encounters as they are now on the wave's surface (the live view's and a replay's alike). */
+ function draw(surface:Surface){
+  for(const heard of audibleBy.values())heard.length=0;
+  kayakShown=false;
+  for(const actor of actors){
+   const e=actor.encounter;
+   if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
+   if(e.done&&actor.doneAt<0)actor.doneAt=time;
+   const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'||e.species==='orca'?0:LINGER[e.species];
+   const heard=audibleBy.get(e.species);
+   if(heard&&(e.species==='dolphins'?actor.doneAt<0||since<linger:e.warned&&(actor.doneAt<0||since<3)))for(const m of actor.members)heard.push(m.object);
+   actor.members.forEach((m,i)=>{
+    const member=e.members[i];m.model.swim(time+member.phase);
+    const x=e.x+member.dx,u=e.u+member.du;
+    m.object.visible=actor.doneAt<0||since<linger;
+    switch(e.species){
+     case 'whale':case 'orca':{
+      // Out the back, seaward of the wave; under until it breaches: up out of the water nose high, and back down.
+      const look=WILDLIFE_LOOK.breach[e.species],front=surface(x,.2),back=surface(x,.98);p.set(back[0],back[1],back[2]);
+      n.set(0,0,back[2]-front[2]).normalize();p.addScaledVector(n,look.seaward);
+      const s=e.breach<0?-1:e.breach/WILDLIFE[e.species].seconds,arc=s<0?0:Math.sin(Math.min(1,s)*Math.PI);
+      m.object.visible=s>=0&&s<=1;
+      m.object.position.set(p.x,p.y-look.rise*.55+arc*look.rise*1.55,p.z);
+      m.object.rotation.set(Math.sin(Math.max(0,s)*Math.PI)*.6,0,Math.PI/2*(1-Math.max(0,s)*1.4)*.8);
+      if(actor.blow){
+       const show=e.warned&&e.breach<0,k=((time-Math.max(0,actor.warnedAt))%BLOW.every)/BLOW.seconds,small=e.species==='orca'?.6:1;actor.blow.visible=show&&k<=1;
+       if(actor.blow.visible){actor.blow.position.set(p.x,p.y,p.z);actor.blow.children.forEach((puff,j)=>{const at=Math.min(1,k*1.4-j/BLOW.puffs*.4),sprite=puff as T.Sprite;
+        sprite.visible=at>0;if(!sprite.visible)return;sprite.position.set(0,(.4+at*BLOW.height*(.45+.55*j/BLOW.puffs))*small,0);sprite.scale.setScalar((.6+at*BLOW.width)*small);sprite.material.opacity=BLOW.opacity*Math.sin(Math.min(1,at)*Math.PI)*(1-k*.5);});}
+      }
+      ring(actor.ring,s<0?-1:s<.25?s/.25:s>.75?(s-.75)/.25:-1,[p.x,p.y,p.z],look.rise*.27,look.rise*.55);
+      return;}
+     case 'dolphins':{
+      // In the face; each breaches once as the warning goes, staggered.
+      const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.dolphins);
+      const B=WILDLIFE_LOOK.dolphinBreach,P=WILDLIFE_LOOK.porpoise,t=actor.warnedAt<0?-1:(time-actor.warnedAt-i*B.stagger)/B.seconds;
+      const cycle=((time+member.phase)%P.every)/P.seconds,breaching=t>=0&&t<=1,arc=breaching?t:cycle<=1?cycle:-1;
+      const jump=arc>=0?Math.sin(arc*Math.PI)*(breaching?B.height:P.height):Math.sin(time*1.3+i)*.08;
+      p.addScaledVector(n,arc>=0?jump+WILDLIFE_LOOK.depth.dolphins*Math.sin(arc*Math.PI):jump);
+      m.object.position.copy(p);orient(m.object,1,n);m.object.rotateZ(arc>=0?Math.cos(arc*Math.PI)*(breaching?.7:.45):Math.sin(time*1.3+i)*.05);
+      if(i===0)ring(actor.ring,t<0?-1:t<.2?t/.2:t>.8&&t<1.2?(t-.8)/.4:-1,q,.6,1.8);
+      return;}
+     case 'turtle':{
+      const q=surface(x,u);faceNormal(surface,x,u,n);
+      p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.turtle-(e.rewarded?since:0));m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(Math.sin(time*.3)*.3);return;}
+     case 'shark':{
+      const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.shark);
+      m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);m.object.rotateY(Math.sin(time*1.6)*.12);
+      if(actor.shadow){actor.shadow.visible=m.object.visible;actor.shadow.position.set(q[0],q[1],q[2]).addScaledVector(n,-1.1);actor.shadow.quaternion.copy(m.object.quaternion);actor.shadow.rotateX(-Math.PI/2);}
+      return;}
+     case 'jetski':case 'kayak':case 'dinghy':{
+      // Afloat on the face, bow up the line toward him; the kayakers shake with rage once they've seen him coming.
+      const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,m.model.float??.3);
+      m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);
+      const angry=e.species==='kayak'&&actor.warnedAt>=0;let roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05,yaw=0;
+      if(e.species==='kayak'){
+       // Beaten: the boat lurches (soaked, run down) or rocks in his wake (aired), and rocks out.
+       const k=actor.doneAt<0?undefined:e.hit?KAYAK_REACT.hit:e.how?KAYAK_REACT[e.how]:undefined;
+       if(k){const fade=Math.exp(-since*k.decay);roll+=k.roll*fade*Math.sin(since*k.rate);yaw=k.yaw*fade*Math.sin(since*k.rate*.6);m.object.position.addScaledVector(n,-k.heave*fade*Math.abs(Math.sin(since*k.rate*.5)));}
+       if(i===0&&m.object.visible){kayakAt.copy(p);kayakNormal.copy(n);kayakShown=true;kayakShore=Math.sign(surface(x,.1)[2]-surface(x,.9)[2])||1;}
+       if(i===0)drench(actor,since,q);
+      }
+      m.object.rotateY(e.species==='dinghy'?member.phase:yaw);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
+      return;}
+     case 'jellyfish':{
+      const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);
+      if(member.stung)m.object.visible=false;return;}
+    }
+   });
+  }
+ }
  return {
   group,
   /** This wave's members of a species, as built (the same array until the encounters change). */
@@ -234,74 +306,20 @@ export function createWildlifeView(parent:T.Object3D){
   /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
   update(list:readonly Encounter[],dt:number,surface:Surface){
    time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;
-   if(list!==shown){shown=list;build(list);}
-   for(const heard of audibleBy.values())heard.length=0;
-   kayakShown=false;
-   for(const actor of actors){
-    const e=actor.encounter;
-    if(e.warned&&actor.warnedAt<0)actor.warnedAt=time;
-    if(e.done&&actor.doneAt<0)actor.doneAt=time;
-    const since=actor.doneAt<0?0:time-actor.doneAt,linger=e.species==='whale'||e.species==='orca'?0:LINGER[e.species];
-    const heard=audibleBy.get(e.species);
-    if(heard&&(e.species==='dolphins'?actor.doneAt<0||since<linger:e.warned&&(actor.doneAt<0||since<3)))for(const m of actor.members)heard.push(m.object);
-    actor.members.forEach((m,i)=>{
-     const member=e.members[i];m.model.swim(time+member.phase);
-     const x=e.x+member.dx,u=e.u+member.du;
-     m.object.visible=actor.doneAt<0||since<linger;
-     switch(e.species){
-      case 'whale':case 'orca':{
-       // Out the back, seaward of the wave; under until it breaches: up out of the water nose high, and back down.
-       const look=WILDLIFE_LOOK.breach[e.species],front=surface(x,.2),back=surface(x,.98);p.set(back[0],back[1],back[2]);
-       n.set(0,0,back[2]-front[2]).normalize();p.addScaledVector(n,look.seaward);
-       const s=e.breach<0?-1:e.breach/WILDLIFE[e.species].seconds,arc=s<0?0:Math.sin(Math.min(1,s)*Math.PI);
-       m.object.visible=s>=0&&s<=1;
-       m.object.position.set(p.x,p.y-look.rise*.55+arc*look.rise*1.55,p.z);
-       m.object.rotation.set(Math.sin(Math.max(0,s)*Math.PI)*.6,0,Math.PI/2*(1-Math.max(0,s)*1.4)*.8);
-       if(actor.blow){
-        const show=e.warned&&e.breach<0,k=((time-Math.max(0,actor.warnedAt))%BLOW.every)/BLOW.seconds,small=e.species==='orca'?.6:1;actor.blow.visible=show&&k<=1;
-        if(actor.blow.visible){actor.blow.position.set(p.x,p.y,p.z);actor.blow.children.forEach((puff,j)=>{const at=Math.min(1,k*1.4-j/BLOW.puffs*.4),sprite=puff as T.Sprite;
-         sprite.visible=at>0;if(!sprite.visible)return;sprite.position.set(0,(.4+at*BLOW.height*(.45+.55*j/BLOW.puffs))*small,0);sprite.scale.setScalar((.6+at*BLOW.width)*small);sprite.material.opacity=BLOW.opacity*Math.sin(Math.min(1,at)*Math.PI)*(1-k*.5);});}
-       }
-       ring(actor.ring,s<0?-1:s<.25?s/.25:s>.75?(s-.75)/.25:-1,[p.x,p.y,p.z],look.rise*.27,look.rise*.55);
-       return;}
-      case 'dolphins':{
-       // In the face; each breaches once as the warning goes, staggered.
-       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.dolphins);
-       const B=WILDLIFE_LOOK.dolphinBreach,P=WILDLIFE_LOOK.porpoise,t=actor.warnedAt<0?-1:(time-actor.warnedAt-i*B.stagger)/B.seconds;
-       const cycle=((time+member.phase)%P.every)/P.seconds,breaching=t>=0&&t<=1,arc=breaching?t:cycle<=1?cycle:-1;
-       const jump=arc>=0?Math.sin(arc*Math.PI)*(breaching?B.height:P.height):Math.sin(time*1.3+i)*.08;
-       p.addScaledVector(n,arc>=0?jump+WILDLIFE_LOOK.depth.dolphins*Math.sin(arc*Math.PI):jump);
-       m.object.position.copy(p);orient(m.object,1,n);m.object.rotateZ(arc>=0?Math.cos(arc*Math.PI)*(breaching?.7:.45):Math.sin(time*1.3+i)*.05);
-       if(i===0)ring(actor.ring,t<0?-1:t<.2?t/.2:t>.8&&t<1.2?(t-.8)/.4:-1,q,.6,1.8);
-       return;}
-      case 'turtle':{
-       const q=surface(x,u);faceNormal(surface,x,u,n);
-       p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.turtle-(e.rewarded?since:0));m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(Math.sin(time*.3)*.3);return;}
-      case 'shark':{
-       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,-WILDLIFE_LOOK.depth.shark);
-       m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);m.object.rotateY(Math.sin(time*1.6)*.12);
-       if(actor.shadow){actor.shadow.visible=m.object.visible;actor.shadow.position.set(q[0],q[1],q[2]).addScaledVector(n,-1.1);actor.shadow.quaternion.copy(m.object.quaternion);actor.shadow.rotateX(-Math.PI/2);}
-       return;}
-      case 'jetski':case 'kayak':case 'dinghy':{
-       // Afloat on the face, bow up the line toward him; the kayakers shake with rage once they've seen him coming.
-       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1],q[2]).addScaledVector(n,m.model.float??.3);
-       m.object.position.copy(p);orient(m.object,Math.sign(e.speed)||-1,n);
-       const angry=e.species==='kayak'&&actor.warnedAt>=0;let roll=angry?Math.sin(time*13+member.phase)*.18:Math.sin(time*1.1+member.phase)*.05,yaw=0;
-       if(e.species==='kayak'){
-        // Beaten: the boat lurches (soaked, run down) or rocks in his wake (aired), and rocks out.
-        const k=actor.doneAt<0?undefined:e.hit?KAYAK_REACT.hit:e.how?KAYAK_REACT[e.how]:undefined;
-        if(k){const fade=Math.exp(-since*k.decay);roll+=k.roll*fade*Math.sin(since*k.rate);yaw=k.yaw*fade*Math.sin(since*k.rate*.6);m.object.position.addScaledVector(n,-k.heave*fade*Math.abs(Math.sin(since*k.rate*.5)));}
-        if(i===0&&m.object.visible){kayakAt.copy(p);kayakNormal.copy(n);kayakShown=true;kayakShore=Math.sign(surface(x,.1)[2]-surface(x,.9)[2])||1;}
-        if(i===0)drench(actor,since,q);
-       }
-       m.object.rotateY(e.species==='dinghy'?member.phase:yaw);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
-       return;}
-      case 'jellyfish':{
-       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);
-       if(member.stung)m.object.visible=false;return;}
-     }
-    });
-   }
+   if(list!==shown){shown=list;wave++;build(list);}
+   draw(surface);
+  },
+  /** This frame's encounters as drawn, for the replay studio to draw again (wildlife-replay.ts; none: none on this wave). */
+  frame():WildlifeFrame|undefined{return actors.length?{wave,time:Math.round(time*1e3)/1e3,list:actors.map(a=>encounterFrame(a.encounter,a.warnedAt,a.doneAt))}:undefined;},
+  /** A replay's encounters (on a view of its own, never the live one): as recorded in frame `a`, eased toward the next,
+   * `b`, by `mix`, on the replayed wave's surface. None (a clip saved before they were recorded): hidden. */
+  replay(a:WildlifeFrame|undefined,b:WildlifeFrame|undefined,mix:number,surface:Surface){
+   group.visible=!!a;if(!a)return;
+   const key=wildlifeFrameKey(a),next=b&&wildlifeFrameKey(b)===key?b:undefined,k=next?mix:0;
+   if(key!==replayed){build(a.list.map(encounterFromFrame));replayed=key;}
+   time=a.time+((next?.time??a.time)-a.time)*k;swimClock.value=time;
+   actors.forEach((actor,i)=>{const f=a.list[i];applyEncounterFrame(actor.encounter,f,next?.list[i],k);actor.warnedAt=f.warnedAt??-1;actor.doneAt=f.doneAt??-1;});
+   draw(surface);
   },
   clear,
   dispose(){clear();ringGeo.dispose();shadowGeo.dispose();ringMat.dispose();shadowMat.dispose();mist.dispose();group.removeFromParent();},
