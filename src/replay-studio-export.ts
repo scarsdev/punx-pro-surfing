@@ -14,7 +14,7 @@ export async function exportReplayFilm(request:ReplayExportRequest):Promise<Blob
  let stream:MediaStream|undefined,context:AudioContext|undefined,music:HTMLAudioElement|undefined,musicUrl:string|undefined,raf=0;
  let recorder:MediaRecorder|undefined;
  try{
-  request.render(0);stream=request.canvas.captureStream(30);
+  request.render(0);stream=request.canvas.captureStream(60);
   if(request.music){
    context=new AudioContext();await context.resume();music=new Audio();music.preload='auto';music.loop=true;musicUrl=URL.createObjectURL(request.music);music.src=musicUrl;
    if(request.signal.aborted)throw new DOMException('Export cancelled.','AbortError');

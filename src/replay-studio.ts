@@ -59,7 +59,8 @@ export function createReplayStudio(options:ReplayStudioOptions){
   const thumb=thumbnail();await ready;if(disposed)return;
   try{library=addStoredClip(library,makeStoredClip(capture.frames,capture.label,capture.kind,thumb));selectedClip||=library.clips[0].id;persist(`${capture.label} saved to your clip roll.`);if(active)renderLists();options.onNotice?.(`${capture.label} captured.`);}catch(error){notice(error instanceof Error?error.message:String(error),true);}
  }
- const tape=createSessionReplay({onCapture:capture=>void saveCapture(capture)});
+ // (Recorded at 60 a second like the live game, the byte cap doubled so it still holds the same 45 s.)
+ const tape=createSessionReplay({fps:60,maxBytes:64*1024*1024,onCapture:capture=>void saveCapture(capture)});
  function renderLists(){
   role('storage').textContent=`${library.clips.length}/30 · ${Math.round(libraryBytes(library)/1024/1024)} MB`;
   role('empty').hidden=library.clips.length>0;

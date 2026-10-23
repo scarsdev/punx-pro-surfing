@@ -4021,8 +4021,8 @@ function renderStudioFx(sample:Parameters<Parameters<typeof createReplayStudio>[
  // Scrubbing back, jumping ahead or a new ride restarts the trail.
  if(sample.time<studioTrailClock-.05||sample.time>studioTrailClock+.5||(studioTrail.length&&now.age<studioTrail[studioTrail.length-1].age))studioTrail=[];
  studioTrailClock=sample.time;
- if(!studioTrail.length||now.age-studioTrail[studioTrail.length-1].age>=1/30)studioTrail.push(now);else studioTrail[studioTrail.length-1]=now;
- if(studioTrail.length>90)studioTrail.splice(0,studioTrail.length-90);
+ if(!studioTrail.length||now.age-studioTrail[studioTrail.length-1].age>=1/60)studioTrail.push(now);else studioTrail[studioTrail.length-1]=now;
+ if(studioTrail.length>180)studioTrail.splice(0,studioTrail.length-180);
  surferLab.updateReplayWake(studioTrail,worldTime,settings,a.grounded&&b.grounded);
  if(a.air&&b.air)surferLab.updateSuperAirReplay(mix(a.air.age,b.air.age),a.air.velocity.map((v,i)=>mix(v,b.air!.velocity[i])) as [number,number,number],a.air.waveOrdinal);
  else surferLab.clearSuperAirEffects();
@@ -4386,7 +4386,8 @@ function frame(now:number){
  if(heat.finished&&competitionActive&&lastHeatEvidence!==String(heat.seed)){lastHeatEvidence=String(heat.seed);recordTapeHeat();}
  if(!paused&&surfMotion&&surferLab.animationReady&&!rideFinish.active&&!waveCloseout.active){
   sessionTapeClock+=gameDt;
-  if(sessionTapeClock-sessionTapeStamp>=1/30){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined,wildlife:wildlifeView.frame()}});}
+  // (60 a second, as live: at 30 fast tricks replayed with half their frames; user, Oct 2026.)
+  if(sessionTapeClock-sessionTapeStamp>=1/60){sessionTapeStamp=sessionTapeClock;studioPose??=createReplayPose(surferLab.focusSubjects);const focus=surferLab.position.clone();surferLab.root.localToWorld(focus);studio?.record({time:sessionTapeClock,worldTime:time,pose:studioPose.capture(),target:focus.toArray() as [number,number,number],heading:handedness<0?Math.PI-surfMotion.heading:surfMotion.heading,waterLevel:0,world:{fx:studioFx(surfMotion),settings:structuredClone(rideWaveSettings()),handedness,outfit:surferLab.outfit,weather:weatherSelection,sky:lighting.weatherSky.value.toArray(),sun:lighting.weatherSun.value,flex:{speed:surfMotion.speed,compression:isDynamic(surfMotion)?surfMotion.compression:0,bank:isDynamic(surfMotion)?surfMotion.bank:0,grounded:!isDynamic(surfMotion)||!isAirborne(surfMotion.aerial),time},lipHit:isDynamic(surfMotion)?surfMotion.aerial.lipCrossing:undefined,wildlife:wildlifeView.frame()}});}
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
