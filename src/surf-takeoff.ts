@@ -65,10 +65,16 @@ const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
 /** Teahupoo's takeoff sits up the reef at the peak, where the wave first heaves:
  * the paddler pops just as it starts to break and the lip pitches over them
  * (10 m: further and the swell has not broken yet when they stand). */
+/** How much sooner (s) on the wave's clock a takeoff well behind the peak is laid out (startPaddleEntry): 2-4 s keeps
+ * both a timely and the latest pop clear of the breaking peak at Angourie; at 6 the swell passed before it could be
+ * caught. */
+export const DEEP_TAKEOFF_LEAD=3;
 export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
 /** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start
- * with its backdoor ledge (line-sections.ts) moved up with it. */
-export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4};
+ * with its backdoor ledge (line-sections.ts) moved up with it; Angourie's 50 m, the paddle-in dropped behind the
+ * peak (the user, Oct 23: "taking off behind the peak - so 50m deeper than current takeoff"; "dont change anything
+ * but just move the drop location for the users paddle in"). */
+export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4,angourie:-50};
 /** Waimea: the rider takes off with the barrel already begun ~20 m down the line, off its backdoor ledge
  * (line-sections.ts), drives under it from behind the peak, and the curl comes through ~3.7 s after the pop to
  * carry them on into the mega barrel (user, Oct 2026: "as user bottom turns they can just sneak in the barrel
@@ -114,12 +120,17 @@ export function beginPaddleEntry(m:DynamicRide,zone?:SurfEntryZone,worldZ?:numbe
  * Atlas dot is the intended takeoff, with paddling taking place upstream.
  * Time and rider position stay continuous through the eventual pop-up. */
 export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,zone?:SurfEntryZone){
- const time=Math.max(0,entryClock-PADDLE_ENTRY_LEAD_TIME);
+ const raw=entryClock-PADDLE_ENTRY_LEAD_TIME,time=Math.max(0,raw),deep=takeoffSpotShift(s)<-20;
  m.x=(zone?.x??m.x)-PADDLE_ENTRY_RUNUP;
  // The lineup is a place on the reef: measure it from the packet's
  // constant-speed travel, not from a heavy reef's faster-arriving swell.
- beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE);
- return time;
+ // (A takeoff well behind the peak (Angourie's, TAKEOFF_SPOT_SHIFT) is out where the wave stood DEEP_TAKEOFF_LEAD s
+ // sooner: there the face reaches the paddler before the peak breaks, so even the latest pop is up and away; behind
+ // the peak, once it breaks the lip has overtaken the spot.)
+ beginPaddleEntry(m,zone,waveLifecycle(deep?Math.max(-DEEP_TAKEOFF_LEAD,raw):time,s).travel+PADDLE_APPROACH_DISTANCE);
+ // (And the wave held back by what the clamp cut off, as the set's next wave is, main.ts startNextSetWave: clamped,
+ // it was already breaking past the paddler as they arrived.)
+ return deep?Math.min(time,raw):time;
 }
 /** Seaward drain (m/s, >=0) at a waiting board. Under a heavy reef's draw-down
  * the water in front of the rising face runs back out toward it, so a paddler
