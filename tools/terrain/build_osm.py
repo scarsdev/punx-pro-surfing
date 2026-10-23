@@ -42,21 +42,56 @@ def stitch_rings(parts,tol=1e-7):
 # The long rock shelf from Spooky Point past the Blue and Green Pools to Point Beach, the sand behind it below the Blue
 # Pool and the long tidal pool in it beside the Green Pool (the user's aerial, Oct 23 2026: "the long rock shelf buffer
 # that stretches between spooky point and Angourie point"; traced from the NSW imagery: OSM maps a narrow strip of it).
+# NSW imagery px (the 2048 px reference image over 1200 m about -29.4825, 153.3655, north up) to (lat, lon); a
+# polygon of them; and a polyline as a strip `w` m wide.
+NSW_M=1200/2048
+def nsw_px(x,y):return (round(-29.4825-(y-1024)*NSW_M/111320,6),round(153.3655+(x-1024)*NSW_M/96916,6))
+def nsw_poly(pts):return [nsw_px(x,y) for x,y in pts]
+def nsw_strip(pts,w):
+ h=w/2/NSW_M;left=[];right=[]
+ for i,(x,y) in enumerate(pts):
+  ax,ay=pts[max(0,i-1)];bx,by=pts[min(len(pts)-1,i+1)];dx,dy=bx-ax,by-ay;l=math.hypot(dx,dy) or 1
+  left.append((x-dy/l*h,y+dx/l*h));right.append((x+dy/l*h,y-dx/l*h))
+ return nsw_poly(left+right[::-1])
+# The neck's dune scrub: its edge along the top of Point Beach (north, west to east) and of the Back Beach (south).
+NECK_N=[(885,1050),(930,1058),(960,1070),(1000,1088),(1040,1100),(1080,1110),(1120,1118),(1160,1125),(1200,1130),(1222,1140)]
+NECK_S=[(1215,1205),(1180,1192),(1140,1182),(1100,1176),(1060,1180),(1020,1182),(980,1180),(950,1180),(925,1190),(905,1198),(885,1192)]
+NECK_SCRUB=nsw_poly(NECK_N+NECK_S)
 ANGOURIE_SHELF=[(-29.478163, 153.364085), (-29.478689, 153.364297), (-29.479216, 153.364418), (-29.479637, 153.364629), (-29.480058, 153.36475), (-29.480479, 153.364811), (-29.480847, 153.364871), (-29.481374, 153.36475), (-29.481795, 153.36466), (-29.482005, 153.364569), (-29.482005, 153.364448), (-29.481742, 153.364539), (-29.481321, 153.364599), (-29.480847, 153.364599), (-29.480479, 153.364629), (-29.480058, 153.364599), (-29.479637, 153.364508), (-29.479426, 153.364146), (-29.479216, 153.364085), (-29.478794, 153.363964), (-29.478689, 153.363783), (-29.478373, 153.363662), (-29.478163, 153.363723)]
 EXTRA_AREAS={'angourie':[('rock',ANGOURIE_SHELF),
  ('sand',[(-29.479479, 153.364146), (-29.479584, 153.364508), (-29.480058, 153.364599), (-29.480479, 153.364629), (-29.480821, 153.364581), (-29.480821, 153.364388), (-29.480479, 153.364218), (-29.480058, 153.364146)]),
  ('water',[(-29.478716, 153.364085), (-29.478716, 153.364218), (-29.479189, 153.364255), (-29.479205, 153.364146), (-29.478952, 153.364097)]),
  ('beach',[(-29.481847, 153.364629), (-29.482058, 153.36469), (-29.482242, 153.364841), (-29.4824, 153.365053), (-29.482532, 153.365355), (-29.482647, 153.365718), (-29.482742, 153.36608), (-29.482821, 153.366383), (-29.482874, 153.366564), (-29.482953, 153.366564), (-29.482926, 153.366262), (-29.4829, 153.365839), (-29.482858, 153.365476), (-29.482742, 153.365174), (-29.482611, 153.364962), (-29.482453, 153.364781), (-29.482268, 153.364629), (-29.482058, 153.364545), (-29.481874, 153.364508)]),
- ('scrub',[(-29.4829, 153.365355), (-29.482953, 153.366564), (-29.483268, 153.366745), (-29.483374, 153.366443), (-29.483321, 153.365839), (-29.483268, 153.365294), (-29.483111, 153.365113)]),
- # (The sand between the neck's patches, over its grass: ragged fringes along both beaches, tracks and blowouts across.)
- ('sand',[(-29.48287, 153.3653), (-29.48292, 153.3666), (-29.483, 153.36655), (-29.48297, 153.36635), (-29.483, 153.36615), (-29.48296, 153.36595), (-29.48299, 153.36575), (-29.48295, 153.36555), (-29.48298, 153.3654), (-29.48296, 153.36528)]),
- ('sand',[(-29.48312, 153.36508), (-29.48329, 153.36529), (-29.48334, 153.36584), (-29.4834, 153.36645), (-29.48329, 153.36678), (-29.4832, 153.36668), (-29.48326, 153.3665), (-29.48331, 153.3663), (-29.48325, 153.36612), (-29.48327, 153.36592), (-29.48321, 153.36572), (-29.48322, 153.36552), (-29.48316, 153.36535), (-29.48306, 153.3652)]),
- ('sand',[(-29.48283, 153.36538), (-29.4829, 153.36552), (-29.483, 153.36556), (-29.48312, 153.36551), (-29.48322, 153.36556), (-29.48336, 153.3655), (-29.48334, 153.36532), (-29.4832, 153.3653), (-29.48306, 153.36536), (-29.48294, 153.3653)]),
- ('sand',[(-29.48286, 153.36596), (-29.483, 153.36601), (-29.48314, 153.36598), (-29.48328, 153.36606), (-29.48341, 153.36611), (-29.48341, 153.36619), (-29.48327, 153.36614), (-29.48313, 153.36606), (-29.48299, 153.36609), (-29.48286, 153.36604)]),
- ('sand',[(-29.48289, 153.36638), (-29.48302, 153.36645), (-29.48316, 153.36642), (-29.4833, 153.36652), (-29.48343, 153.3665), (-29.48343, 153.36628), (-29.4833, 153.36631), (-29.48316, 153.36633), (-29.48302, 153.36631), (-29.48289, 153.36632)]),
- ('sand',[(-29.48305, 153.3657), (-29.483, 153.3658), (-29.48306, 153.36588), (-29.48314, 153.36584), (-29.48316, 153.36574)]),
+ # The neck (tombolo) and the national park's picnic area behind it, traced on the NSW imagery in its pixels (nsw_px)
+ # (the user's close aerial, Oct 23: low dune scrub over most of it, a sand blowout and tracks through the middle, a
+ # strip of grass along the top of Point Beach): the scrub, then sand over it along both beaches, the tracks and the
+ # blowout; the gravel car park and its loop (OSM maps the road and a parking node), the paths to it and to the
+ # timber lookout (OSM: Angourie Walk and the lookout path).
+ ('scrub',NECK_SCRUB),
+ ('sand',nsw_poly([(x,y-25) for x,y in NECK_N]+NECK_N[::-1])),('sand',nsw_poly(NECK_S+[(x,y+22) for x,y in NECK_S[::-1]])),
+ ('sand',nsw_strip([(917,1028),(949,1043),(948,1060),(942,1072),(929,1101),(908,1123),(907,1146),(909,1173),(955,1215)],4)),
+ ('sand',nsw_strip([(1000,1086),(1015,1105),(1030,1125),(1045,1150),(1058,1182)],5)),
+ ('sand',nsw_poly([(1012,1130),(1032,1124),(1050,1142),(1058,1178),(1022,1182),(1004,1160)])),
+ ('sand',nsw_strip([(930,1160),(960,1158),(1010,1158),(1040,1162)],3)),
+ ('sand',nsw_strip([(1060,1105),(1075,1125),(1094,1146),(1125,1158),(1150,1164),(1185,1172)],3)),
+ ('sand',nsw_strip([(1140,1126),(1146,1145),(1150,1164)],2.5)),
+ ('sand',nsw_strip([(907,1146),(894,1149),(874,1135),(851,1148),(818,1140),(773,1145),(770,1132),(775,1121),(748,1108),(726,1099)],2.5)),
+ ('sand',nsw_strip([(796,1232),(773,1218),(762,1204),(752,1185),(745,1167),(716,1154)],2.5)),
+ ('paved',nsw_poly([(690,1072),(720,1068),(738,1080),(745,1105),(735,1120),(716,1121),(700,1110),(688,1095)])),
+ ('paved',nsw_strip([(702,1087),(715,1089),(726,1099),(730,1115),(727,1130),(716,1154),(676,1236),(661,1241),(629,1225),(572,1197)],9)),
+ # The main car park at the end of Pacific Street above Point Beach (the user's Google map, Oct 23): a sealed loop
+ # round a planted island, cars nose in along its east side, and its lane down to the toilets.
+ # (Sealed: painted as road.)
+ ('road',nsw_strip([(670,812),(672,786),(690,772),(712,768),(728,776),(733,790),(733,815),(726,826),(700,827),(678,826),(670,812)],9)),
+ ('road',nsw_strip([(666,826),(660,854),(655,866),(645,870)],8)),
+ # The open grassy dune face below the national park's lookout, down to the Back Beach (the user's aerial).
+ ('grass',nsw_poly([(775,1222),(800,1203),(840,1198),(880,1194),(905,1200),(900,1230),(870,1250),(840,1262),(805,1262),(780,1245)])),
  ('grass',[(-29.483242, 153.366745), (-29.483163, 153.367229), (-29.483242, 153.367652), (-29.483426, 153.367924), (-29.483637, 153.367985), (-29.4839, 153.367955), (-29.484111, 153.367894), (-29.48419, 153.367652), (-29.484269, 153.36735), (-29.484216, 153.367048), (-29.484058, 153.366866), (-29.483847, 153.366776), (-29.483532, 153.366715)]),
  ('rock',[(-29.483426, 153.367924), (-29.483242, 153.368136), (-29.483295, 153.368348), (-29.483505, 153.368559), (-29.483742, 153.36862), (-29.484058, 153.368529), (-29.484321, 153.368378), (-29.484453, 153.368196), (-29.484426, 153.367894), (-29.484269, 153.367652), (-29.484111, 153.367894), (-29.483847, 153.367985), (-29.483611, 153.368015)])]}
+
+# Mapped roads that end sooner than OpenStreetMap runs them (way id: nodes kept): Angourie's Pacific Street runs on
+# through the main car park's planted island; it ends at the car park's loop.
+ROAD_END={392887359:6}
 
 # Trees OpenStreetMap doesn't map, (lat, lon): Angourie Point's few old beach she-oaks (casuarinas) out on the dome
 # at the end of the headland (the user, Oct 2026), placed on the crowns in the NSW imagery.
@@ -88,6 +123,7 @@ def main(bid,src,tdir,overture=None):
   # cut a polygon across the land: the Tweed River painted over Letitia Spit.)
   geoms=[el['geometry']] if 'geometry' in el else stitch_rings([m['geometry'] for m in el.get('members',[]) if m.get('role')=='outer' and 'geometry' in m])
   for geom in geoms:
+   if el.get('id') in ROAD_END:geom=geom[:ROAD_END[el['id']]]
    p=pts(geom)
    if not p:continue
    if t.get('historic')=='ruins':continue # (a heiau's stone platform, a ruin: not a standing building)

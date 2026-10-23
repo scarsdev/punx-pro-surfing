@@ -84,7 +84,7 @@ function coverMaps(ctx:FeatureCtx){
  const P=FEATURE_PROFILES[ctx.profile],pal=P.palette[ctx.style].paint;
  const path=(g:CanvasRenderingContext2D,p:number[],close:boolean)=>{g.beginPath();for(let i=0;i<p.length;i+=2){const X=(p[i]-COVER.x0)/COVER.res,Z=(p[i+1]-COVER.z0)/COVER.res;i?g.lineTo(X,Z):g.moveTo(X,Z);}if(close)g.closePath();};
  const css=(hex:number,a:number)=>`rgba(${hex>>16&255},${hex>>8&255},${hex&255},${a})`;
- const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved'];
+ const order:Kind[]=['farm','grass','park','residential','scrub','wood','wetland','water','sand','beach','rock','paved','road'];
  const areas=[...ctx.osm.areas].sort((a,b)=>order.indexOf(a[1] as Kind)-order.indexOf(b[1] as Kind));
  // (Outcrops of strata, Snapper Rocks: sand between the ridges, which are built as their own rock.)
  const inStrata=(p:number[])=>strataOutcrop(ctx,p);
@@ -206,8 +206,8 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const onMark=(x:number,z:number)=>marks.some(m=>{const dx=x-m.x,dz=z-m.z,u=dx*Math.cos(m.angle)+dz*Math.sin(m.angle),v=-dx*Math.sin(m.angle)+dz*Math.cos(m.angle),f=LANDMARK_FOOTPRINT[m.kind];
   return u>f.x[0]&&u<f.x[1]&&v>f.z[0]&&v<f.z[1];});
  for(const m of marks){
-  let base=Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]])base=Math.min(base,h(m.x+a,m.z+c));
-  const g=LANDMARKS[m.kind](material,ctx.geometries,{length:m.length,foot:base-.2});
+  let base=Infinity,top=-Infinity;for(const [a,c] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]]){const y=h(m.x+a,m.z+c);base=Math.min(base,y);top=Math.max(top,y);}
+  const g=LANDMARKS[m.kind](material,ctx.geometries,{length:m.length,foot:base-.2,rise:top-base});
   g.position.set(m.x,base-.2,m.z);g.rotation.y=-m.angle;g.userData.frame=m.frame;g.userData.top=LANDMARK_TOP[m.kind];group.add(g);shadowAt.push({x:m.x,z:m.z,r:8,a:.4});}
 
  // Buildings: walls from the footprint's oriented box, hip roof (flat on big blocks).
@@ -574,11 +574,15 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}
  // A packed boulder field (P.boulderField): low-poly rounded stones knocked out of round, one merged mesh.
  if(!toon&&P.boulderField){const B=P.boulderField,fr=mulberry(P.seed+131),raw=new THREE.IcosahedronGeometry(1,1),base=mergeVertices(raw),bp=base.attributes.position,bi=base.index!,nv=bp.count,ni=bi.count;raw.dispose(); // (welded: the polyhedron comes unindexed)
-  const pos=new Float32Array(B.count*nv*3),colr=new Float32Array(B.count*nv*3),idx=new Uint32Array(B.count*ni);let n=0;
-  for(let tries=0;tries<B.count*30&&n<B.count;tries++){
-   const x=B.area.x[0]+fr()*(B.area.x[1]-B.area.x[0]),z=B.area.z[0]+fr()*(B.area.z[1]-B.area.z[0]),y=h(x,z);
-   if(y< -1||y>B.top||!B.kinds.includes(kindAt(x,z))||strataPolys.some(p=>holds(p,x,z)))continue;
-   const s=B.size[0]+(B.size[1]-B.size[0])*fr()*fr(),ry=fr()*6.28,cy=Math.cos(ry),sy=Math.sin(ry),sq=.55+fr()*.3,ph=fr()*9;
+  const W=B.wade,all=B.count+(W?.count??0),pos=new Float32Array(all*nv*3),colr=new Float32Array(all*nv*3),idx=new Uint32Array(all*ni);let n=0;
+  // (Wading: under the water within reach of the field's ground, looked for along eight bearings.)
+  const nearField=(x:number,z:number,r:number)=>{for(let k=0;k<8;k++){const a=k*Math.PI/4;for(const d of [r*.35,r*.7,r])if(B.kinds.includes(kindAt(x+Math.cos(a)*d,z+Math.sin(a)*d)))return true;}return false;};
+  for(let tries=0;tries<all*30&&n<all;tries++){
+   const x=B.area.x[0]+fr()*(B.area.x[1]-B.area.x[0]),z=B.area.z[0]+fr()*(B.area.z[1]-B.area.z[0]),y=h(x,z),wading=n>=B.count;
+   if(wading?(y>0||y< -W!.depth||!nearField(x,z,W!.reach)):(y< -1||y>B.top||!B.kinds.includes(kindAt(x,z))))continue;
+   if(strataPolys.some(p=>holds(p,x,z)))continue;
+   // (Those out in the water bigger, so more of them break its surface.)
+   const s=(B.size[0]+(B.size[1]-B.size[0])*fr()*fr())*(wading?1.4:1),ry=fr()*6.28,cy=Math.cos(ry),sy=Math.sin(ry),sq=.55+fr()*.3,ph=fr()*9;
    col.setHex(B.colors[fr()*B.colors.length|0]).multiplyScalar((.8+fr()*.35)*(y<.4?.72:1));
    for(let i=0;i<nv;i++){const vx=bp.getX(i),vy=bp.getY(i),vz=bp.getZ(i),k=1+.16*Math.sin(vx*3.1+vy*2.3+vz*2.7+ph)+.08*Math.sin(vx*7+vz*5+ph);
     const lx=vx*k*s*(1.05+.25*Math.sin(ph)),ly=vy*k*s*sq,lz=vz*k*s,o=(n*nv+i)*3;
@@ -627,6 +631,21 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
      if(i)for(let r=0;r+1<R;r++){const q=(i-1)*R+r,w=i*R+r;idx.push(q,w,q+1,q+1,w,w+1);}}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();ctx.geometries.push(g);
     const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.92,side:THREE.DoubleSide,flatShading:true},'sea-cliffs'));m.name='Sea cliffs';group.add(m);}}}
+ // Parked cars and campervans (P.parked): a body, a glasshouse and a dark underside, one merged mesh.
+ if(!toon&&P.parked?.length){const vr=mulberry(P.seed+211),paints=[0xf2f2ee,0xd8dadc,0x9aa2a8,0x3c4a5e,0x8a2a24,0x2e3236,0xe8e2d0],glass=new THREE.Color(0x22282e),under=new THREE.Color(0x1c1c1c);
+  const parts:THREE.BufferGeometry[]=[];
+  for(const v of P.parked){const c=geoToFrame(ctx.data.meta,v.at[0],v.at[1]);if(!c)continue;
+   // (The heading as a direction in the frame: a point 10 m along it.)
+   const k=Math.PI/180,f=geoToFrame(ctx.data.meta,v.at[0]+10*Math.cos(v.heading*k)/111320,v.at[1]+10*Math.sin(v.heading*k)/(111320*Math.cos(v.at[0]*k)));if(!f)continue;
+   const a=Math.atan2(f[1]-c[1],f[0]-c[0]),y=h(c[0],c[1]),paint=new THREE.Color(paints[vr()*paints.length|0]);
+   const L=v.van?5.4:4.4,B=v.van?2:1.8,H=v.van?2.1:1.05,cab=v.van?0:.7;
+   const piece=(w:number,hh:number,d:number,x:number,yy:number,col:THREE.Color)=>{const g=new THREE.BoxGeometry(w,hh,d).translate(x,yy+hh/2,0);g.deleteAttribute('uv');g.deleteAttribute('normal');
+    const n=g.attributes.position.count,cc=new Float32Array(n*3);for(let i=0;i<n;i++)cc.set([col.r,col.g,col.b],i*3);g.setAttribute('color',new THREE.BufferAttribute(cc,3));return g;};
+   const car=[piece(L-.3,.32,B-.1,0,.12,under),piece(L,H,B,0,.42,paint)];
+   if(cab)car.push(piece(L*.5,cab,B-.15,-L*.08,.42+H,glass));else car.push(piece(.12,.9,B-.2,L/2-.02,.42+H*.45,glass));
+   for(const g of car){g.rotateY(-a);g.translate(c[0],y,c[1]);parts.push(mergeVertices(g));}}
+  if(parts.length){const g=mergeGeometries(parts);parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
+   const m=new THREE.Mesh(g,material({vertexColors:true,roughness:.45,metalness:.2,flatShading:true},'parked-cars'));m.name='Parked cars';group.add(m);}}
  // A seawall's railing along the land-side edge of its path: posts every 2.4 m, a top rail and a mid rail.
  if(!toon){const rails:{m:THREE.Matrix4}[]=[],dir=new THREE.Quaternion();
   for(const l of breakwalls){if(l.w.rail===undefined||!l.landSide)continue;const line=offsetLine(l.pts,l.landSide*(l.w.walk/2+.15));

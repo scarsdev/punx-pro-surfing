@@ -12,9 +12,10 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall'|'waimea-rock';
-/** Placement facts a landmark's builder may need: its length (a line landmark) and its foot's ground height. */
-export interface LandmarkPlace {length:number;foot:number}
+export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall'|'waimea-rock'|'timber-lookout';
+/** Placement facts a landmark's builder may need: its length (a line landmark), its foot's ground height and how far
+ * the ground rises across its foot (m above the foot's lowest). */
+export interface LandmarkPlace {length:number;foot:number;rise?:number}
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
 
 const box=(w:number,h:number,d:number,x:number,y:number,z:number)=>new THREE.BoxGeometry(w,h,d).translate(x,y+h/2,z);
@@ -123,6 +124,27 @@ export function seaWall(material:MaterialFor,geometries:THREE.BufferGeometry[],o
  return group;
 }
 
+/** Angourie's lookout in Yuraygir National Park (the user's aerial, Oct 23; OSM's viewpoint): a timber deck on the
+ * dune crest above the Back Beach, at the end of the path from the picnic area's car park. Weathered hardwood: a
+ * 5 x 6 m deck held level on posts out over the slope toward the sea (+x), railed on three sides, open to the path
+ * behind with a step down to it. */
+export function timberLookout(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
+ const group=new THREE.Group();group.name='Landmark: Angourie lookout';
+ const F=(o?.rise??1)+.75,deck:THREE.BufferGeometry[]=[],frame:THREE.BufferGeometry[]=[],rail:THREE.BufferGeometry[]=[];
+ deck.push(box(5,.14,6,1.5,F-.14,0));
+ for(const x of [-.8,1.5,3.8]){frame.push(box(.2,.24,6.1,x,F-.38,0));for(const z of [-2.85,0,2.85])frame.push(box(.2,F-.3,.2,x,0,z));}
+ // (Railed on the three sides out over the slope: posts every ~1.5 m, a top rail and a mid rail.)
+ const side=(x0:number,z0:number,x1:number,z1:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(L/1.5)),ax=(x1-x0)/L,az=(z1-z0)/L;
+  for(let i=0;i<=n;i++)rail.push(box(.12,1.05,.12,x0+ax*L*i/n,F,z0+az*L*i/n));
+  for(const [y,t] of [[F+.98,.1],[F+.5,.07]] as const){const g=box(L,t,.09,0,y,0);g.rotateY(-Math.atan2(az,ax));g.translate((x0+x1)/2,0,(z0+z1)/2);rail.push(g);}};
+ side(-.95,-2.95,3.95,-2.95);side(3.95,-2.95,3.95,2.95);side(3.95,2.95,-.95,2.95);
+ frame.push(box(1.2,.14,2.4,-1.6,F-.55,0)); // (the step down to the path)
+ const parts:[THREE.BufferGeometry[],number,string][]=[[deck,0x8c7458,'landmark-lookout-deck'],[frame,0x5e4c3c,'landmark-lookout-frame'],[rail,0x9c8a74,'landmark-lookout-rail']];
+ for(const [list,color,key] of parts){const g=mergeGeometries(list.map(b=>{b.deleteAttribute('uv');return b;}));list.forEach(b=>b.dispose());geometries.push(g);
+  const m=new THREE.Mesh(g,material({color,roughness:.9},key));m.name=group.name;m.castShadow=true;group.add(m);}
+ return group;
+}
+
 /** The Rock's outline along its length (as a share of it): the edges across it (m, + toward the bay's
  * north) and its top's height above the sea; shared with the environment, which makes it solid to the wave. */
 export const WAIMEA_ROCK={
@@ -187,9 +209,9 @@ export function waimeaRock(material:MaterialFor,geometries:THREE.BufferGeometry[
 
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-rock':{x:[-2,46],z:[-10,6]},'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]}};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-rock':{x:[-2,46],z:[-10,6]},'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]},'timber-lookout':{x:[-2.5,4.5],z:[-3.5,3.5]}};
 /** How far round a landmark's foot nothing is planted (m): it stands clear (the sea wall's knoll keeps its pandanus). */
-export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-rock':10,'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0};
+export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-rock':10,'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0,'timber-lookout':6};
 /** Height of a landmark's top above its foot (m). */
-export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-rock':9.5,'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5};
-export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-rock':waimeaRock,'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall};
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-rock':9.5,'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5,'timber-lookout':3};
+export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-rock':waimeaRock,'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall,'timber-lookout':timberLookout};

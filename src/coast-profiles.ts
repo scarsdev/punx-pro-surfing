@@ -76,11 +76,16 @@ export interface CoastFeatureProfile {
   * stones (~80 triangles each, one merged mesh; the scanned boulders above are ~3,700 each), `count` of them sized
   * size[0]-size[1] m (mostly small), in an area of the frame on these land-cover kinds, up to `top` m, sunk a third
   * into the ground, in these tones (darker and wet below the tide line). */
- boulderField?:{count:number;size:[number,number];area:{x:[number,number];z:[number,number]};kinds:Kind[];top:number;colors:number[]};
+ boulderField?:{count:number;size:[number,number];area:{x:[number,number];z:[number,number]};kinds:Kind[];top:number;colors:number[];
+  /** More boulders on out under the water off the field's own ground, down to `depth` m within `reach` m of it: the
+   * rocks running on into the shallows (Angourie's north side, the user's aerial). */
+  wade?:{count:number;depth:number;reach:number}};
  /** Sea cliffs round a point (Angourie's tip): a sheer face of rock from under the water up to the ground behind,
   * along the waterline from the shore nearest `tip` (latitude, longitude) round either way, each side `length` m
   * toward its `toward` point (the way round that heads there). Needs `headland` (the middle of its top). */
  cliffs?:{tip:[number,number];sides:{toward:[number,number];length:number}[];color:number};
+ /** Parked cars and campervans (latitude, longitude, heading in degrees from north; `van` for a campervan). */
+ parked?:{at:[number,number];heading:number;van?:boolean}[];
  /** Wooden power poles and their lines along the highways, on the inland side (coast-power-lines.ts). */
  powerLines?:boolean;
  lifeguard?:{color:number;x:number;inland:number};
@@ -446,7 +451,7 @@ const POOLS_PLATFORM:[number,number][]=[[-29.478163, 153.364085], [-29.478689, 1
 const TIP_SHELF:[number,number][]=[[-29.483426, 153.367924], [-29.483242, 153.368136], [-29.483295, 153.368348], [-29.483505, 153.368559], [-29.483742, 153.36862], [-29.484058, 153.368529], [-29.484321, 153.368378], [-29.484453, 153.368196], [-29.484426, 153.367894], [-29.484269, 153.367652], [-29.484111, 153.367894], [-29.483847, 153.367985], [-29.483611, 153.368015]];
 // Angourie Point Beach's sand (as build_osm.py traces it) and the neck to the point between it and the Back Beach.
 const POINT_BEACH:[number,number][]=[[-29.481847,153.364629],[-29.482058,153.36469],[-29.482242,153.364841],[-29.4824,153.365053],[-29.482532,153.365355],[-29.482647,153.365718],[-29.482742,153.36608],[-29.482821,153.366383],[-29.482874,153.366564],[-29.482953,153.366564],[-29.482926,153.366262],[-29.4829,153.365839],[-29.482858,153.365476],[-29.482742,153.365174],[-29.482611,153.364962],[-29.482453,153.364781],[-29.482268,153.364629],[-29.482058,153.364545],[-29.481874,153.364508]];
-const NECK:[number,number][]=[[-29.4829,153.365355],[-29.482953,153.366564],[-29.483268,153.366745],[-29.483374,153.366443],[-29.483321,153.365839],[-29.483268,153.365294],[-29.483111,153.365113]];
+const NECK:[number,number][]=[[-29.482637,153.36466],[-29.482679,153.364932],[-29.482742,153.365113],[-29.482837,153.365355],[-29.4829,153.365597],[-29.482953,153.365839],[-29.482995,153.36608],[-29.483032,153.366322],[-29.483058,153.366564],[-29.483111,153.366697],[-29.483453,153.366655],[-29.483384,153.366443],[-29.483332,153.366201],[-29.4833,153.365959],[-29.483321,153.365718],[-29.483332,153.365476],[-29.483321,153.365234],[-29.483321,153.365053],[-29.483374,153.364901],[-29.483416,153.364781],[-29.483384,153.36466]];
 const DOME:[number,number][]=[[-29.483242, 153.366745], [-29.483163, 153.367229], [-29.483242, 153.367652], [-29.483426, 153.367924], [-29.483637, 153.367985], [-29.4839, 153.367955], [-29.484111, 153.367894], [-29.48419, 153.367652], [-29.484269, 153.36735], [-29.484216, 153.367048], [-29.484058, 153.366866], [-29.483847, 153.366776], [-29.483532, 153.366715]];
 /** Angourie Point (Yamba, NSW): the northern tip of Yuraygir National Park. Dense coastal heath and littoral
  * forest to the rocks (banksia, tea tree, she-oak, tuckeroo; dark greens), pandanus and spinifex on the sand neck,
@@ -454,7 +459,9 @@ const DOME:[number,number][]=[[-29.483242, 153.366745], [-29.483163, 153.367229]
  * fibro beach houses under iron roofs on the hill behind; no towers, no Norfolk pine parks. */
 const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
  // (Mapped rock is the dark weathered rock of the point and its shelves, the rockShores below.)
- palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x4a4540,1]},
+ palette:{...snapper.palette,real:{...snapper.palette.real,paint:{...snapper.palette.real.paint,scrub:[0x3e5530,.5],wood:[0x2e4626,.45],sand:[0xe6d3a6,.9],beach:[0xe6d3a6,.9],grass:[0x5a6a3e,.55],rock:[0x4a4540,1],
+  // (The national park's gravel car park: pale compacted grey-brown.)
+  paved:[0xb3aa98,.9]},
   // Painted weatherboard and fibro (whites, pale greys and blues, sage, sand) and the odd brick or cedar house.
   walls:[0xf2f0ea,0xe6e2d8,0xd4dade,0xc8d2c4,0xd8ccb4,0xb8a48c,0x9a8a74],roofs:[0x5a5e62,0x6e7476,0x8a8c8c,0x3e4a56,0x4e5a4a,0x7a4a3a]}},
  plant(kind,y,slope,r,inland){
@@ -507,7 +514,10 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
  rockShore:[{area:{x:[30,420],z:[-20,300]},top:6.5,color:0x4a4540,alpha:1,spare:['scrub']},
   // The shelf from Point Beach to Spooky Point, the point's dark rock out to the water (no sand strip along its edge).
   {area:{x:[470,900],z:[30,290]},top:2.8,color:0x4a4540,alpha:1}],
- boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,420],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b]},
+ boulderField:{count:6000,size:[.45,1.6],area:{x:[-300,420],z:[-160,420]},kinds:['rock'],top:6,colors:[0x3a3632,0x2f2c29,0x46413b,0x524a42,0x28262a,0x5e554b],
+  // (On into the shallows: the user, Oct 23, "note the rocks layout on the angourie side and how it blends with the
+  // shallow waters".)
+  wade:{count:2400,depth:1.6,reach:14}},
  // The point stands ~14 m (the user; the 30 m elevation data rounds it to ~4). Its grassy dome (the traced top) sits on
  // a ring of eroded rock standing 3-5 m out of the sea in small cliffs, highest in the layered shelf at the tip
  // (the user: "the actual rocks around the headland have elevation like small 2-4m cliffs"; their aerial from the
@@ -531,7 +541,25 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
  dunes:[{outline:POINT_BEACH,top:5,run:26},{outline:NECK,top:7.5,run:22}],
  // (Mapped trees: the old beach she-oaks out on the point's dome.)
  mappedTree:'ironwood',
- strata:undefined,steepen:undefined,walls:undefined,paths:undefined,towers:undefined,lifeguard:undefined,landmarks:undefined,
+ strata:undefined,steepen:undefined,walls:undefined,paths:undefined,towers:undefined,lifeguard:undefined,
+ // The national park's timber lookout above the Back Beach (OSM's viewpoint; the user's aerial, Oct 23), facing down
+ // the beach.
+ landmarks:[{kind:'timber-lookout',lat:-29.48359,lon:153.36412,bearing:150}],
+ // Surfers' cars and campervans in its gravel car park (the user's aerial), and in the main car park above Point Beach
+ // (the user's Google map).
+ parked:[{at:[-29.482805,153.363577],heading:100,van:true},{at:[-29.482789,153.363662],heading:100},{at:[-29.482868,153.363759],heading:10},
+  {at:[-29.482963,153.363765],heading:24,van:true},{at:[-29.483142,153.363692],heading:204},{at:[-29.483268,153.363626],heading:24,van:true},
+  {at:[-29.483395,153.363553],heading:204},{at:[-29.483511,153.363493],heading:24},
+  {at:[-29.481237,153.363729],heading:90},
+  {at:[-29.481279,153.363729],heading:270},
+  {at:[-29.481321,153.363729],heading:90,van:true},
+  {at:[-29.481363,153.363729],heading:90},
+  {at:[-29.481405,153.363729],heading:270},
+  {at:[-29.481447,153.363716],heading:90},
+  {at:[-29.481142,153.363565],heading:0,van:true},
+  {at:[-29.481153,153.363638],heading:180},
+  {at:[-29.481521,153.363311],heading:0},
+  {at:[-29.481584,153.363305],heading:180}],
 };
 
 /** Tropical reef islands (the Mentawais, Java, Nias, Fiji, Moorea): coral sand, a strand of beach
