@@ -107,6 +107,7 @@ import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
 import {createAmbientWhales} from './ambient-whales';
+import {createLensDrops} from './lens-drops';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
 import {createPropAudio,type PropAudioView} from './prop-audio';
@@ -2776,6 +2777,8 @@ const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void 
 // Humpbacks breaching out to sea where they pass (ambient-whales.ts: Angourie), scenery on their own clock. (Out of
 // the soft-particle depth pass: there its blows and white water wrote solid squares the sea drew black.)
 const ambientWhales=createAmbientWhales(waveWorld);softParticles.exclude(ambientWhales.group);
+// Water thrown on the lens by a splash near the camera (lens-drops.ts: the close whale's).
+const lensDrops=createLensDrops(),lensSplash=new THREE.Vector3();
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
 const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld);
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.
@@ -4271,9 +4274,15 @@ function frame(now:number){
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
  {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface);
-  ambientWhales.update(paused?0:dt,settings.profile?.id);
   channelBoats.sync(settings.profile);channelBoats.update(time);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
+  // (The close whale launches beside a rider; its white water within 90 m of the camera throws water on the lens, the
+  // close one's a good spray whatever the distance.)
+  const up=riding&&!!m&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding');
+  ambientWhales.update(paused?0:dt,settings.profile?.id,up?{x:m!.x,back:x=>sampleTravellingWave(x,.72,time,ride)[2]}:undefined,(at,close,size)=>{
+   const d=camera.position.distanceTo(at);if(d>=90)return;lensSplash.copy(at).project(camera);
+   lensDrops.splash(size*Math.max(close?.6:0,Math.pow(1-d/90,.6)),lensSplash.z<1?THREE.MathUtils.clamp(lensSplash.x,-1,1):0);});
+  lensDrops.update(paused?0:dt);
   crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
   propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igBoostView.update(igBoost?[igBoost]:undefined,!!igBoost,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
