@@ -41,7 +41,11 @@ export interface CoastFeatureProfile {
  /** The strip along the top of the sand: the plants of one step, every `step` m along x. */
  strand?:{step:number;x:[number,number];plants:(r:()=>number)=>StrandPlant[];
   /** Only on these land-cover kinds (a point's grassy top and its rock stay clear); anywhere by default. */
-  kinds?:Kind[]};
+  kinds?:Kind[];
+  /** Planted from where the mapped sand ends and the bush begins (each plant's `back` from there), not the berm. */
+  edge?:boolean};
+ /** Places with their own planting (outline, latitude/longitude): its rule instead of `plant` inside. */
+ zones?:{outline:[number,number][];plant:PlantRule}[];
  /** What the trees mapped in OpenStreetMap are. */
  mappedTree:Species;
  /** Land cover planted below the top of the sand too, from 1.2 m (Angourie's dune patches where its neck dips). */
@@ -131,6 +135,9 @@ export interface CoastFeatureProfile {
   * neck's dunes): in each outline (latitude, longitude) the ground climbs from the waterline to `top` m `run` m in from
   * the sea, easing back to the data's ground within 10 m outside it. */
  dunes?:{outline:[number,number][];top:number;run:number}[];
+ /** Rock pools and flooded quarries (outline, latitude/longitude): the ground falls from the sea's level at the edge to
+  * `depth` m down over `wall` m in, cut at the mesh's own resolution. */
+ pools?:{outline:[number,number][];depth:number;wall:number}[];
  /** Rock outcrops of steeply tilted beds (Snapper Rocks): the mapped bare rock within a radius of a place
   * (latitude, longitude) is built as broad blocky ridges along the beds' strike. */
  strata?:{lat:number;lon:number;radius:number}[];
@@ -492,10 +499,11 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
   return null;
  },
  // Spinifex at the top of the sand, the beach littered with leaning pandanus (the user's photo, Oct 2026), she-oaks
- // and the odd bitou bush: nothing else on the sand (the user, Oct 23).
- strand:{step:2.2,x:[-800,1600],plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:2+r()*4}];const v=r();
-  // (Set back off the top of the sand: the strand plants stood right at the water's edge.)
-  if(v<.32)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:6+r()*8});else if(v<.39)out.push({sp:'ironwood',h:8+r()*6,w:1,back:10+r()*10});else if(v<.45)out.push({sp:'mound',h:.7+r()*.6,w:2+r(),back:4+r()*6});
+ // and the odd bitou bush: nothing else on the sand (the user, Oct 23). Along where the sand meets the bush, not out on
+ // the open beach (the user, Oct 23: "Pandanus palms grow predominantly where the beach sand meets the bush beginning
+ // edges they dont grow in the middle of the beach").
+ strand:{step:2.2,x:[-800,1600],edge:true,plants:r=>{const out:StrandPlant[]=[{sp:'grass',h:.5+r()*.4,w:1.6+r(),back:-4+r()*4}];const v=r();
+  if(v<.42)out.push({sp:'pandanus',h:3+r()*4,w:1.1+r()*.3,back:-2+r()*5});else if(v<.5)out.push({sp:'ironwood',h:8+r()*6,w:1,back:3+r()*8});else if(v<.56)out.push({sp:'mound',h:.7+r()*.6,w:2+r(),back:r()*5});
   return out;},
   // (Along the beaches and the bush behind them: the strand walked inland onto the point's dome and planted a row
   // of trees round its rim, and onto the neck's raised dunes, over its sand tracks.)
@@ -534,14 +542,34 @@ const angourie:CoastFeatureProfile={...snapper,seed:2464,lowPlant:['scrub'],
  // user, Oct 2026: "2-3x higher altitude than what we show here"; the data spreads it over ~100 m of gentle slope).
  // (From 3 m: the rock platform at its foot stays low and flat, flats below.)
  lift:[{lat:-29.4808,lon:153.3632,radius:170,fade:120,lo:3,hi:34,power:2.6}],
- flats:[{outline:POOLS_PLATFORM,height:1.4}],
+ flats:[{outline:POOLS_PLATFORM,height:1.4},
+  // (From the pools out to the shelf, the strip beside them and the sand behind the shelf, low: the data's 30 m smear
+  // stood it 9-12 m, a ridge between the pools and the sea; the user, Oct 23: "There is no weird ridge IRL it goes
+  // from the water to the sand with just a slight hill of grass and rocks and a few pandanuses". Traced on the NSW
+  // imagery.)
+  {outline:[[-29.478689,153.363813],[-29.478689,153.363976],[-29.478847,153.364013],[-29.479321,153.364085],[-29.479426,153.364206],[-29.479479,153.364569],[-29.479847,153.364690],[-29.480268,153.364720],[-29.480795,153.364720],[-29.481031,153.364629],[-29.481058,153.364218],[-29.481031,153.364146],[-29.480795,153.364085],[-29.480374,153.363964],[-29.480058,153.363856],[-29.479584,153.363831],[-29.479426,153.363813],[-29.479110,153.363795],[-29.478847,153.363783]],height:3}],
+ // The Blue and Green Pools, flooded quarries with sheer sides, and the long rock pool out on the shelf beside them
+ // (OSM; the user's Google map, Oct 23: "you have the pools shapes wrong and your missing the third seapool").
+ pools:[{outline:[[-29.479097,153.363313],[-29.478995,153.363381],[-29.4789,153.36342],[-29.478826,153.363442],[-29.478818,153.363491],[-29.478846,153.363569],[-29.478908,153.363601],[-29.47899,153.363682],[-29.479108,153.363773],[-29.479204,153.363815],[-29.479297,153.363812],[-29.479354,153.363763],[-29.479407,153.363692],[-29.479422,153.36365],[-29.479409,153.36362],[-29.479373,153.363603],[-29.479299,153.363505],[-29.479231,153.363428],[-29.479225,153.363343],[-29.479135,153.363309]],depth:15,wall:2.5},
+  {outline:[[-29.480166,153.363747],[-29.480154,153.363823],[-29.480058,153.363855],[-29.480078,153.363917],[-29.480391,153.363986],[-29.48075,153.364114],[-29.480862,153.364167],[-29.480935,153.36415],[-29.480939,153.364066],[-29.480939,153.36399],[-29.480929,153.363937],[-29.480564,153.363809],[-29.480473,153.363814],[-29.480357,153.363754]],depth:15,wall:2.5},
+  {outline:[[-29.478736,153.363977],[-29.47869,153.364037],[-29.478685,153.364102],[-29.478725,153.364148],[-29.478898,153.364241],[-29.47905,153.364296],[-29.479142,153.36433],[-29.479199,153.364354],[-29.479237,153.364333],[-29.479241,153.364268],[-29.479221,153.364212],[-29.479118,153.364171],[-29.479042,153.3641],[-29.478924,153.36403],[-29.478812,153.363962]],depth:1.8,wall:1.5}],
  // Point Beach climbs steeply from the water to the bush, 5 m up across its sand (the user, Oct 23: "always very steep
  // from water edge to bush beginning. usually at least 4m height difference along the whole beach"), and the neck's
  // dunes stand 7.5 m ("the sand dunes adjoining the tombolo need to be 6-8m high"); the data has them 1-3 m.
- dunes:[{outline:POINT_BEACH,top:5,run:26},{outline:NECK,top:7.5,run:22}],
+ // The national park lookout's dune crest above the Back Beach stands ~20 m, up from the data's 13 (the user, Oct 23:
+ // "Height of the national lookout should be at least another 6-8m"), level with the car park behind.
+ dunes:[{outline:POINT_BEACH,top:5,run:26},{outline:NECK,top:7.5,run:22},{outline:[[-29.483258,153.363904],[-29.483300,153.364327],[-29.483405,153.364629],[-29.483605,153.364581],[-29.483690,153.364327],[-29.483700,153.364085],[-29.483574,153.363874],[-29.483405,153.363795]],top:20.5,run:70}],
  // (Mapped trees: the old beach she-oaks out on the point's dome.)
  mappedTree:'ironwood',
  strata:undefined,steepen:undefined,walls:undefined,paths:undefined,towers:undefined,lifeguard:undefined,
+ // Out on the point (the dome, its rocks and the neck) only pandanus, she-oaks, bitou and dune grass, plenty of pandanus
+ // and she-oaks (the user, Oct 23: "There should be much more pandanus palms and more sheoaks - and some bitou bush and
+ // dune grasses only no other species grows out on the headland").
+ zones:[{outline:[[-29.4824,153.36466],[-29.4824,153.3702],[-29.4852,153.3702],[-29.4852,153.36466]],plant(kind,_y,slope,r){
+  if(slope>2.5||kind==='rock'||kind==='paved'||kind==='road')return null;const v=r();
+  // (The open grassy top: dune grass, a pandanus, she-oak or bitou here and there.)
+  if(kind==='grass')return v<.08?['pandanus',2.8+r()*2.6,1.1]:v<.12?['ironwood',7+r()*6,1]:v<.18?['mound',.9+r()*.9,2.4+r()]:v<.42?['grass',.5+r()*.4,1.6+r()]:null;
+  return v<.22?['pandanus',2.8+r()*3,1.1]:v<.31?['ironwood',7+r()*7,1]:v<.56?['mound',1+r()*1.2,2.6+r()*1.4]:v<.86?['grass',.5+r()*.4,1.6+r()]:null;}}],
  // The national park's timber lookout above the Back Beach (OSM's viewpoint; the user's aerial, Oct 23), facing down
  // the beach.
  landmarks:[{kind:'timber-lookout',lat:-29.48359,lon:153.36412,bearing:150}],

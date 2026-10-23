@@ -60,9 +60,8 @@ BREAKS={
   # falls ~2.2 m per 16 m cell from the rocks round the tip (~3 m beside them, ~13 m 80 m out), easing to the 1:40 the
   # bays keep over 380 m; laid again after the waterline blur, which lifted it onto the data's smeared outcrop.
   deep=dict(lat=-29.4841,lon=153.3690,radius=380,slope=2.2),
-  # The Blue and Green Pools (flooded quarries a few metres in from the rock platform): mapped water carved whatever the
-  # 30 m data's height there (it smears them into the headland), within this far (m) of the peak.
-  pools=1200,
+  # (The Blue and Green Pools and the shelf's rock pool are cut at run time, real-coast.ts poolSculpt: carved in this
+  # grid, `pools` m round the peak, they came out squared off and the rock pool raised out by the shelf.)
   # The rock shelf from Spooky Point to Point Beach stands just out of the water, where OSM draws it as sea (traced, as
   # build_osm.py's ANGOURIE_SHELF), and the sand behind it below the Blue Pool: land at least this high (m).
   shelves=[dict(ring=[(-29.478163, 153.364085), (-29.478689, 153.364297), (-29.479216, 153.364418), (-29.479637, 153.364629), (-29.480058, 153.36475), (-29.480479, 153.364811), (-29.480847, 153.364871), (-29.481374, 153.36475), (-29.481795, 153.36466), (-29.482005, 153.364569), (-29.482005, 153.364448), (-29.481742, 153.364539), (-29.481321, 153.364599), (-29.480847, 153.364599), (-29.480479, 153.364629), (-29.480058, 153.364599), (-29.479637, 153.364508), (-29.479426, 153.364146), (-29.479216, 153.364085), (-29.478794, 153.363964), (-29.478689, 153.363783), (-29.478373, 153.363662), (-29.478163, 153.363723)],height=1.0),dict(ring=[(-29.479479, 153.364146), (-29.479584, 153.364508), (-29.480058, 153.364599), (-29.480479, 153.364629), (-29.480821, 153.364581), (-29.480821, 153.364388), (-29.480479, 153.364218), (-29.480058, 153.364146)],height=2.2),

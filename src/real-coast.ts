@@ -392,6 +392,22 @@ export function flatSculpt(data:RealCoastHeights,list:NonNullable<import('./coas
   return h;
  };
 }
+/** Rock pools and flooded quarries (coast-profiles.ts pools): inside an outline the ground falls from the sea's level at
+ * its edge to `depth` m down over `wall` m in, at the mesh's own resolution (the 8 m data grid squared them off and
+ * the shelf's rock pool was raised out of it). */
+export function poolSculpt(data:RealCoastHeights,list:NonNullable<import('./coast-profiles').CoastFeatureProfile['pools']>){
+ const pools=list.map(f=>{const r=f.outline.map(([lat,lon])=>geoToFrame(data.meta,lat,lon)).filter((p):p is [number,number]=>!!p);
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const [x,z] of r){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  return {r,depth:f.depth,wall:f.wall,x0,x1,z0,z1};}).filter(f=>f.r.length>2);
+ return (x:number,z:number,h:number)=>{
+  for(const f of pools){if(x<f.x0||x>f.x1||z<f.z0||z>f.z1)continue;
+   let d=Infinity,inside=false;
+   for(let i=0,j=f.r.length-1;i<f.r.length;j=i++){const [ax,az]=f.r[j],[bx,bz]=f.r[i],dx=bx-ax,dz=bz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+    d=Math.min(d,Math.hypot(x-ax-t*dx,z-az-t*dz));if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/(dz||1e-9))inside=!inside;}
+   if(inside)h=Math.min(h,-f.depth*THREE.MathUtils.smoothstep(d,0,f.wall));}
+  return h;
+ };
+}
 /** Steep beaches and high dunes (coast-profiles.ts dunes): the ground in an outline climbs from the waterline to `top`
  * over `run` m from the data's sea (measured on a 2 m grid), easing back down to the data's ground within 10 m outside
  * it; the sea stays the sea. */
@@ -860,7 +876,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(disposed)return;meta=data.meta;place();
   loaded=data;
   {const fp=look.features?FEATURE_PROFILES[look.features]:undefined,walls=fp?.walls;
-   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined,fp?.flats?.length?flatSculpt(data,fp.flats):undefined,fp?.dunes?.length?duneSculpt(data,fp.dunes):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
+   const parts=[look.bluff?bluffSculpt(data,look.bluff):undefined,fp?.steepen?.length?steepenSculpt(data,fp.steepen):undefined,walls?.length?wallSculpt(data,walls):undefined,fp?.headland?headlandSculpt(data,fp.headland):undefined,fp?.lift?.length?liftSculpt(data,fp.lift):undefined,fp?.flats?.length?flatSculpt(data,fp.flats):undefined,fp?.dunes?.length?duneSculpt(data,fp.dunes):undefined,fp?.pools?.length?poolSculpt(data,fp.pools):undefined].filter(Boolean) as ((x:number,z:number,h:number)=>number)[];
    if(parts.length)data.sculpt=(x,z,h)=>{for(const f of parts)h=f(x,z,h);return h;};}
   const g=realCoastGeometry(data);geometries.push(g);
   if(style==='toon')toonTerrainColors(g,look);

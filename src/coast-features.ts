@@ -101,6 +101,8 @@ function coverMaps(ctx:FeatureCtx){
  // Trails, footpaths and tracks steer the planting but are not painted: thinner than a texel,
  // their overlapping round caps showed as rows of dots across the sand.
  for(const [p,w,t] of ctx.osm.roads){const trail=t==='path'||t==='footway'||t==='track'||t==='steps';
+  // (An unsealed road, build_osm.py: the land's gravel, painted; never built as tarmac.)
+  if(t==='dirt'){stroke(p,w,'paved');continue;}
   if(trail){path(kind,p,false);kind.lineWidth=w*.8/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();continue;}
   // (Real roads are built as their own surface, coast-roads.ts: their verges are kept clear of plants and houses too.)
   const verge=ctx.style==='real'?roadVerge(t):0;if(verge){path(kind,p,false);kind.lineWidth=(w+2*verge)/COVER.res;kind.strokeStyle=`rgb(${KIND.road},0,0)`;kind.stroke();}
@@ -361,7 +363,8 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
       vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
       vec3 nb=abs(det)*normal-sign(det)*(dFdx(hb)*r1+dFdy(hb)*r2);if(dot(nb,nb)>1e-20)normal=normalize(nb);}`);}:undefined);
    const mesh=new THREE.Mesh(g,m);mesh.name='Rock strata';group.add(mesh);}}
- // Planting on a jittered grid over the cover map.
+ // Planting on a jittered grid over the cover map (a zone of its own planting by its rule).
+ const zones=(P.zones??[]).map(o=>({plant:o.plant,p:o.outline.flatMap(([la,lo])=>geoToFrame(ctx.data.meta,la,lo)??[])}));
  const plants=new Map<Species,Plant[]>();
  // Near zone only (card trees are seen up close); the hills behind are the
  // terrain canopy and cheap crowns.
@@ -375,13 +378,14 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
   // neck it lined every sand track with trees. Only a mapped patch's own planting there.)
   if(kind!=='grass'&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const k=kindAt(px+a*COVER.res,pz+b*COVER.res);return k==='sand'||k==='beach';}))continue;
   if(onMark(px,pz)||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<LANDMARK_CLEAR[m.kind]))continue; // (the landmark stands clear)
-  const rule=P.plant(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
+  const zone=zones.find(o=>holds(o.p,px,pz)),rule=(zone?.plant??P.plant)(kind,y,slopeAt(px,pz),rng,inland,ctx.sandTop);if(!rule)continue;
   const [sp,h0,width]=rule,C=P.heightCap,height=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(h0,C.max*(.75+rng()*.25)):h0;if(sp!=='mound')shadowAt.push({x:px,z:pz,r:height*(sp==='palm'?.35:sp==='shrub'?.5*width:.45*width),a:sp==='palm'?.25:.4});(plants.get(sp)??plants.set(sp,[]).get(sp)!).push({x:px,y:y-.3,z:pz,h:height,w:width,rot:rng()*Math.PI*2,tint:rng()});
  }
  // The strand along the top of the sand (Pipeline's naupaka hedge, Teahupoo's hibiscus and
  // hala, J-Bay's dune fynbos, Snapper's spinifex): found by walking inland to the berm.
  if(P.strand){const hr=mulberry(P.seed+404),st=P.strand,add=(sp:Species,p:Plant)=>(plants.get(sp)??plants.set(sp,[]).get(sp)!).push(p);
   for(let x=st.x[0];x<st.x[1];x+=st.step){let z=shoreZ(x)+10;for(let k=0;k<60&&h(x,z)<ctx.sandTop+.35;k++)z+=1.5;
+   if(st.edge)for(let k=0;k<60&&(kindAt(x,z)==='beach'||kindAt(x,z)==='sand');k++)z+=1.5; // (on to where the bush begins)
    const y=h(x,z);if(y<ctx.sandTop||kindAt(x,z)==='building'||st.kinds&&!st.kinds.includes(kindAt(x,z)))continue;
    for(const sp of st.plants(hr)){const px=x+(hr()-.5)*st.step*.6,pz=z+sp.back;if(kindAt(px,pz)==='building'||kindAt(px,pz)==='road'||marks.some(m=>Math.hypot(px-m.x,pz-m.z)<34))continue;
     const C=P.heightCap,capped=C&&px>C.area.x[0]&&px<C.area.x[1]&&pz>C.area.z[0]&&pz<C.area.z[1]?Math.min(sp.h,C.max):sp.h;
