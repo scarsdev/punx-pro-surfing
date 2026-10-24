@@ -3,6 +3,7 @@ import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUt
 import {loadPropModel,propInstance,swimClock,type Forward,type PropModel} from './prop-models';
 import {WILDLIFE,type Encounter,type Species} from './wildlife';
 import {applyEncounterFrame,encounterFrame,encounterFromFrame,wildlifeFrameKey,type WildlifeFrame} from './wildlife-replay';
+import {createJetSkiWake,type JetSkiPose,type JetSkiWake,type WakeWater} from './jet-ski-wake';
 
 /**
  * The animals on the wave (wildlife.ts), drawn in the wave's own frame (a child of the mirrored wave world, so they swim
@@ -155,7 +156,7 @@ function orient(object:T.Object3D,forwardSign:number,normal:T.Vector3){
 }
 /** One encounter on screen. The view keeps its own clock of when it saw the warning and the end (the encounter's state
  * belongs to wildlife.ts and is only read here). */
-interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Group;shadow?:T.Mesh;drench?:T.Group;warnedAt:number;doneAt:number}
+interface Actor {encounter:Encounter;members:{model:Model;object:T.Object3D}[];ring?:T.Mesh;blow?:T.Group;shadow?:T.Mesh;drench?:T.Group;wake?:JetSkiWake;warnedAt:number;doneAt:number}
 /** A whale's (or orca's) blow: soft puffs of mist rising and spreading, one every `every` s, to `height` m. */
 const BLOW={puffs:8,every:2.6,seconds:1.8,height:6,width:3.2,opacity:.6} as const;
 function mistTexture(){
@@ -185,7 +186,7 @@ export function createWildlifeView(parent:T.Object3D){
  const p=new T.Vector3(),n=new T.Vector3();
  // The first kayak's place and face normal (wave frame) as last drawn: the kayak cam (main.ts) films from it.
  const kayakAt=new T.Vector3(),kayakNormal=new T.Vector3();let kayakShown=false,kayakShore=1;
- function clear(){for(const actor of actors){for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}for(const puffs of [actor.blow,actor.drench])if(puffs){group.remove(puffs);puffs.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];replayed='';}
+ function clear(){for(const actor of actors){actor.wake?.dispose();for(const m of actor.members)group.remove(m.object);for(const extra of [actor.ring,actor.shadow])if(extra){group.remove(extra);(extra.material as T.Material).dispose();}for(const puffs of [actor.blow,actor.drench])if(puffs){group.remove(puffs);puffs.children.forEach(c=>(c as T.Sprite).material.dispose());}}actors=[];replayed='';}
  function build(list:readonly Encounter[]){
   clear();
   bySpecies.clear();
@@ -199,6 +200,8 @@ export function createWildlifeView(parent:T.Object3D){
    if(encounter.species==='kayak'){actor.ring=new T.Mesh(ringGeo,ringMat.clone());actor.ring.visible=false;actor.ring.rotation.x=-Math.PI/2;group.add(actor.ring);
     actor.drench=new T.Group();for(let k=0;k<DRENCH.puffs;k++){const puff=new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,depthWrite:false,fog:false,opacity:0}));
      puff.userData.seed=[Math.random(),Math.random(),Math.random(),Math.random()];actor.drench.add(puff);}actor.drench.visible=false;group.add(actor.drench);}
+   // A jet ski under way throws its wake and spray (jet-ski-wake.ts).
+   if(encounter.species==='jetski')actor.wake=createJetSkiWake(group);
    return actor;
   });
  }
@@ -220,8 +223,20 @@ export function createWildlifeView(parent:T.Object3D){
    sprite.scale.setScalar(DRENCH.size[0]+(DRENCH.size[1]-DRENCH.size[0])*t);sprite.material.opacity=DRENCH.opacity*Math.sin(Math.min(1,t*1.4)*Math.PI*.5)*(1-t);
   });
  }
- /** Draws the encounters as they are now on the wave's surface (the live view's and a replay's alike). */
- function draw(surface:Surface){
+ // A jet ski hurdle's wake and spray (jet-ski-wake.ts), on the face it runs along, as fast as it runs (stopped once it's
+ // done with: aired, sprayed or run down).
+ const skiPose:JetSkiPose={at:new T.Vector3(),forward:new T.Vector3(),up:new T.Vector3(),speed:0};
+ let faceAt:Surface=()=>[0,0,0],faceX=0,faceU=0,faceWay=-1,faceMetres=1;
+ const faceWater:WakeWater=(behind,across,out)=>{const w=faceAt(faceX-faceWay*behind,Math.max(0,faceU+across/faceMetres));return out.set(w[0],w[1],w[2]);};
+ function skiWake(wake:JetSkiWake,e:Encounter,x:number,u:number,at:readonly [number,number,number],normal:T.Vector3,stopped:number|undefined,surface:Surface,clock:number){
+  const hi=surface(x,u+.01),lo=surface(x,u-.01);
+  faceAt=surface;faceX=x;faceU=u;faceWay=Math.sign(e.speed)||-1;faceMetres=Math.max(.5,Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/.02);
+  skiPose.at.set(at[0],at[1],at[2]);skiPose.forward.set(faceWay,0,0);skiPose.up.copy(normal);skiPose.speed=Math.abs(e.speed);skiPose.travelled=faceWay*x;skiPose.stopped=stopped;
+  wake.update(clock,skiPose,faceWater);
+ }
+ /** Draws the encounters as they are now on the wave's surface (the live view's and a replay's alike); `clock`: the
+  * wave's (the jet skis' spray flies on it, slowed with the ride). */
+ function draw(surface:Surface,clock:number){
   for(const heard of audibleBy.values())heard.length=0;
   kayakShown=false;
   for(const actor of actors){
@@ -282,6 +297,7 @@ export function createWildlifeView(parent:T.Object3D){
        if(i===0)drench(actor,since,q);
       }
       m.object.rotateY(e.species==='dinghy'?member.phase:yaw);m.object.rotateX(roll);m.object.rotateZ(e.species==='jetski'?.08+Math.sin(time*3)*.04:Math.sin(time*.9+member.phase)*.03);
+      if(actor.wake){if(m.object.visible)skiWake(actor.wake,e,x,u,q,n,actor.doneAt<0?undefined:since,surface,clock);else actor.wake.hide();}
       return;}
      case 'jellyfish':{
       const q=surface(x,u);faceNormal(surface,x,u,n);p.set(q[0],q[1]+Math.sin(time*1.4+member.phase)*.03,q[2]);m.object.position.copy(p);orient(m.object,1,n);m.object.rotateY(member.phase);
@@ -303,23 +319,25 @@ export function createWildlifeView(parent:T.Object3D){
   },
   /** Those of a species that can be heard now (dolphins, whales, orcas; the same array, refilled each frame). */
   audible(species:Species):readonly T.Object3D[]{return audibleBy.get(species)??none;},
-  /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now. */
-  update(list:readonly Encounter[],dt:number,surface:Surface){
+  /** Each frame: this wave's encounters (rebuilt when the list changes) on the wave's surface now; `clock`: the wave's
+   * (none: the view's own). */
+  update(list:readonly Encounter[],dt:number,surface:Surface,clock?:number){
    time+=Math.max(0,Math.min(.1,dt));swimClock.value=time;
    if(list!==shown){shown=list;wave++;build(list);}
-   draw(surface);
+   draw(surface,clock??time);
   },
   /** This frame's encounters as drawn, for the replay studio to draw again (wildlife-replay.ts; none: none on this wave). */
   frame():WildlifeFrame|undefined{return actors.length?{wave,time:Math.round(time*1e3)/1e3,list:actors.map(a=>encounterFrame(a.encounter,a.warnedAt,a.doneAt))}:undefined;},
   /** A replay's encounters (on a view of its own, never the live one): as recorded in frame `a`, eased toward the next,
-   * `b`, by `mix`, on the replayed wave's surface. None (a clip saved before they were recorded): hidden. */
-  replay(a:WildlifeFrame|undefined,b:WildlifeFrame|undefined,mix:number,surface:Surface){
+   * `b`, by `mix`, on the replayed wave's surface and `clock` (none: the view's). None (a clip saved before they were
+   * recorded): hidden. */
+  replay(a:WildlifeFrame|undefined,b:WildlifeFrame|undefined,mix:number,surface:Surface,clock?:number){
    group.visible=!!a;if(!a)return;
    const key=wildlifeFrameKey(a),next=b&&wildlifeFrameKey(b)===key?b:undefined,k=next?mix:0;
    if(key!==replayed){build(a.list.map(encounterFromFrame));replayed=key;}
    time=a.time+((next?.time??a.time)-a.time)*k;swimClock.value=time;
    actors.forEach((actor,i)=>{const f=a.list[i];applyEncounterFrame(actor.encounter,f,next?.list[i],k);actor.warnedAt=f.warnedAt??-1;actor.doneAt=f.doneAt??-1;});
-   draw(surface);
+   draw(surface,clock??time);
   },
   clear,
   dispose(){clear();ringGeo.dispose();shadowGeo.dispose();ringMat.dispose();shadowMat.dispose();mist.dispose();group.removeFromParent();},
