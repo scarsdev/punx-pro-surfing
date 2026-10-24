@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {farIslandBuildings,farIslandCanopy,farIslandClouds,farIslandGeometry,farIslandPlants,farIslandPresence,farIslandTownShader} from './far-island';
 import {reefLine} from './reef-topography';
 import {applyCoastLight,coastLightUniforms,createCoastShadowBaker,findSun,foliageFromBounds,type CoastLightUniforms,type FoliageLook} from './coast-light';
-import {createImpostors} from './coast-impostors';
+import {createImpostors,type FluteUniforms} from './coast-impostors';
 import {roadCorridor} from './coast-roads';
 import {DEFAULT_SHORE,SHORE_SAND_GLSL,buildShallows,buildShorebreak,buildSwashSheet,shoreUniforms,shoreXs,waterlineColumns,type ShoreLook} from './shore-water';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -114,13 +114,17 @@ export interface RealCoastLook {
  coastal?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
+ /** Erosion flutes over its mountains (tools/terrain/build_flutes.py, after napali): knife-edge ribs and V gullies
+  * down the steep walls, finer than the elevation data's cells, baked into a map that bends the terrain's
+  * normal and shades the gullies. */
+ flutes?:boolean;
  trees:{count:number;palms:number;height:[number,number];width:number;colors:number[];shrub?:boolean;pines?:number};
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
  teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,features:'teahupoo',haze:1/7000,sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   // (Forest floor under the palms: shaded olive grass and leaf litter, not open lawn.)
-  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x34421f,canopy:.55,
+  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x34421f,canopy:.55,flutes:true,
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
   // The hills behind are closed rainforest canopy, not open slopes.
@@ -593,7 +597,18 @@ export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):
 }
 
 type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>;rocks?():Promise<RockAssets>;
- /** A distant island's height grid (look.far), in the coast's frame. */far?(id:BreakId):Promise<RealCoastHeights>};
+ /** A distant island's height grid (look.far), in the coast's frame. */far?(id:BreakId):Promise<RealCoastHeights>;
+ /** The erosion-flute map (look.flutes) and its rectangle. */flutes?(id:BreakId):Promise<{meta:FluteMeta;texture:THREE.Texture}>};
+/** flutes.json (build_flutes.py): the map's rectangle in the coast's frame (m) and the ranges its bytes span. */
+interface FluteMeta {x0:number;x1:number;z0:number;z1:number;slope:number;height:number}
+/** How the flutes read: their slope x relief (seen from kilometres off, under a high sun, the true relief barely
+ * shows); the light lost deep in a gully (forest gullies are dark) and gained on a rib, at the map's full height;
+ * and the share of that shade kept through the haze in front (Teahupo'o's haze left far gullies a flat grey). */
+export const FLUTE_LOOK={relief:3,gully:.85,rib:.4,haze:.6};
+/** The flutes' shade over the hazed colour: a gully keeps its deep green (darkened grey-blue haze read as slate). */
+export const FLUTE_HAZE_GLSL='vec3 fluteThroughHaze(float s){return vec3(s)*mix(vec3(1.),vec3(.85,1.,.85),clamp(1.-s,0.,1.));}';
+/** ?flutes=0 leaves the flutes out (to compare). */
+const FLUTES_OFF=typeof location!=='undefined'&&new URLSearchParams(location.search).get('flutes')==='0';
 async function loadHeights(meta:RealCoastMeta,url:string,withBuilt=false):Promise<RealCoastHeights>{
  const bitmap=await createImageBitmap(await (await fetch(url)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
@@ -621,6 +636,13 @@ const browserLoader:Loader={
   return {stones:stones.map(m=>{const g=unit(m);g.scale(1/9,1/9,1/9);return g;}),boulder:unit(rock[0]),stoneMat:stones[0].material as THREE.Material,boulderMat:rock[0].material as THREE.Material};
  },
  async osm(id){return await (await fetch(`/assets/terrain/${id}/osm.json`)).json() as CoastOsm;},
+ async flutes(id){
+  const meta=await (await fetch(`/assets/terrain/${id}/flutes.json`)).json() as FluteMeta;
+  const texture=await new THREE.TextureLoader().loadAsync(`/assets/terrain/${id}/flutes.png`);
+  // (Data, row 0 at z0: no flip, no colour conversion. Mip-mapped, so flutes too fine to see average out to the plain slope.)
+  texture.colorSpace=THREE.NoColorSpace;texture.flipY=false;texture.anisotropy=8;texture.needsUpdate=true;
+  return {meta,texture};
+ },
  texture(name){const t=new THREE.TextureLoader().load(`/assets/terrain/textures/${name}.webp`);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;},
 };
 
@@ -634,14 +656,17 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  // The distant island's haze (look.far.hazeTint): the weather's, deeper and bluer.
  const farTint=new THREE.Color(),farHazeColor={value:haze.hazeColor.value.clone().multiply(farTint.setRGB(...(look?.far?.hazeTint??[1,1,1])))};
  // Real style in the browser: distant plants as impostors of the grown ones, and baked sun shadows.
- const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze):undefined;
+ const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
+ // Erosion flutes (look.flutes): the map's rectangle; x its slope range, y strength (0 until loaded), z gully shade, w rib light.
+ // Shared with the forest's impostors, which shade with the ground.
+ const flute:FluteUniforms={tFlute:{value:blankCover},fluteRect:{value:new THREE.Vector4(0,0,1,1)},fluteK:{value:new THREE.Vector4()}};
+ const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze,flute):undefined;
  // (And the distant island's own trees, under its lighter haze: far-island.ts farIslandPlants.)
  let farImpostors:ReturnType<typeof createImpostors>|undefined;
  const baker=haze.coastLight?createCoastShadowBaker():undefined;
  root.userData.coastLight=haze.coastLight;root.userData.impostors=impostors; // (for the dev tools)
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
  const linear=(t:THREE.Texture)=>{t.colorSpace=THREE.NoColorSpace;return t;};
- const blankCover=new THREE.DataTexture(new Uint8Array(4),1,1);blankCover.needsUpdate=true;textures.push(blankCover);
  const ground:THREE.MeshStandardMaterial|THREE.MeshToonMaterial=style==='toon'?new THREE.MeshToonMaterial({vertexColors:true}):new THREE.MeshStandardMaterial({roughness:.94,metalness:0});materials.push(ground);
  const splat={tSand:{value:tex(look.sand)},tRock:{value:tex(look.rock)},tVeg:{value:tex(look.veg)},tGround:{value:tex(look.ground)},
   sandTint:{value:new THREE.Color(look.sandTint)},rockTint:{value:new THREE.Color(look.rockTint)},vegTint:{value:new THREE.Color(look.vegTint)},groundTint:{value:new THREE.Color(look.groundTint)},
@@ -649,7 +674,8 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
   // Land-cover paint from OpenStreetMap (roads, beaches, lawns...); transparent until loaded.
   tCob:{value:look.cobbles&&style==='real'?tex(look.cobbles.tex):blankCover as THREE.Texture},tCobNH:{value:look.cobbles&&style==='real'?linear(tex(look.cobbles.tex+'_nh')):blankCover as THREE.Texture},
   cobble:{value:new THREE.Vector4(look.cobbles&&style==='real'?1:0,look.cobbles?.scale??1,look.cobbles?.top??0,0)},cobTint:{value:new THREE.Color(look.cobbles?.tint??0xffffff)},
-  tCover:{value:blankCover as THREE.Texture},tRockMask:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)}};
+  tCover:{value:blankCover as THREE.Texture},tRockMask:{value:blankCover as THREE.Texture},coverRect:{value:new THREE.Vector4(COVER.x0,COVER.z0,COVER.x1-COVER.x0,COVER.z1-COVER.z0)},
+  ...flute};
  const shoreLook:ShoreLook={...DEFAULT_SHORE,...look.shore},shore=shoreUniforms(shoreLook);
  if(ground instanceof THREE.MeshToonMaterial){
   // Toon terrain: flat painted colours by height and slope (vertex colours) under the cover paint.
@@ -661,11 +687,12 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
     diffuseColor.rgb=mix(diffuseColor.rgb,cover.rgb,cover.a);`).replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hazeColor,clamp(1.-exp(-rcDist*hazeDensity*exp(-max(0.,rcHeight)/900.)),0.,.9));\n#include <fog_fragment>');};
   ground.customProgramCacheKey=()=>`real-coast-toon-terrain-${id}`;
   arcadeToonPatch(ground);
- } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v8-${id}`,shader=>{
+ } else addHaze(ground as THREE.MeshStandardMaterial,haze,`real-coast-terrain-v9-${id}`,shader=>{
   Object.assign(shader.uniforms,splat,shore);
   shader.vertexShader='attribute float flatness,cavity;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrcP=position;rcN=normal;rcFlat=flatness;rcCav=cavity;rcVX=normalMatrix*vec3(1,0,0);rcVY=normalMatrix*vec3(0,1,0);rcVZ=normalMatrix*vec3(0,0,1);');
-  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tRockMask,tCob,tCobNH;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
-float rcCobW;vec2 rcCobUv;vec3 rcCobN;
+  shader.fragmentShader=`uniform sampler2D tSand,tRock,tVeg,tGround,tCover,tRockMask,tCob,tCobNH,tFlute;uniform vec3 sandTint,rockTint,vegTint,groundTint,cobTint;uniform vec4 look,coverRect,cobble,fluteRect,fluteK;varying vec3 rcP,rcN,rcVX,rcVY,rcVZ;varying float rcFlat,rcCav;
+float rcCobW,rcFlS=1.;vec2 rcCobUv;vec3 rcCobN,rcFl;
+${FLUTE_HAZE_GLSL}
 float rcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float rcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rcHash(i),rcHash(i+vec2(1,0)),f.x),mix(rcHash(i+vec2(0,1)),rcHash(i+vec2(1,1)),f.x),f.y);}
 // Two scales blended by a noise mask hide the scan's repeat.
@@ -678,6 +705,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
 `+shader.fragmentShader.replace('#include <map_fragment>',`
  if(rcP.y< -.6)discard; // the game's water and reef own everything under the sea
  float m1=rcNoise(rcP.xz*.0035),m2=rcNoise(rcP.xz*.031),slope=1.-rcFlat;
+ // Erosion flutes: their slope along x and z (bends the normal below) and their height (-1 gully .. 1 rib).
+ // (Fetched for every pixel, as the cobbles; the map's edge is flat, and clamps.)
+ rcFl=(texture2D(tFlute,(rcP.xz-fluteRect.xy)/fluteRect.zw).rgb*255.-128.)/127.*vec3(fluteK.x,fluteK.x,1.)*fluteK.y;
  // Sand: scan colour at two scales (grain + drift), normalised to the tint,
  // a darker glossy wet band at the waterline, wind ripples on the dry beach.
  vec3 sScan=texture2D(tSand,rcP.xz/2.4).rgb*.55+texture2D(tSand,rcP.xz/9.+.31).rgb*.45;
@@ -721,8 +751,13 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
    coverC=mix(coverC,cover.rgb*clamp(.25+.85*g*g,.2,2.),rockPaint);}
  albedo=mix(albedo,coverC,cover.a);
  diffuseColor.rgb*=albedo*clamp(1.+rcCav*.55*(1.-.9*sandW),.45,1.35); // ridge light, gully shade (sand is smooth: the beach profile's creases would show as dots)
+ rcFlS=max(1.+rcFl.z*(rcFl.z<0.?fluteK.z:fluteK.w),.12);diffuseColor.rgb*=rcFlS; // the flutes' gullies in shade, their ribs in the light
 `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.32,rcWet*.9),.1,rcGloss); // wet sand shines, freshly drained sand most\n roughnessFactor=mix(roughnessFactor,mix(.62,.18,max(rcGloss,rcWet-.55)),rcCobW);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+   // Erosion flutes: the ground's slope plus theirs. The normal of the height h + flutes, (-hx-fx, 1, -hz-fz), is
+   // n0/n0.y - (fx, 0, fz) for the ground's own normal n0: scaled by n0.y, into view space.
+   if(fluteK.y>0.){vec3 n0=normalize(rcN),nf=n0-n0.y*vec3(rcFl.x,0.,rcFl.y);
+    normal=normalize(rcVX*nf.x+rcVY*nf.y+rcVZ*nf.z);}
    // Rounded stones from the scan's normals (tangent frame: x, -z, up).
    if(rcCobW>0.){vec3 tn=rcCobN*2.-1.;tn.z=sqrt(max(1.-dot(tn.xy,tn.xy),0.));tn.xy*=1.6;
     vec3 vn=normalize(rcVX*tn.x-rcVZ*tn.y+rcVY*tn.z);normal=normalize(mix(normal,vn,rcCobW));}
@@ -734,7 +769,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
     float hgt=pow(abs(sin(ph))+1e-4,.6)*.012*sw;
     vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);
     vec3 grad=sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2),nb=abs(det)*normal-grad;
-    if(sw>0.&&dot(nb,nb)>1e-20)normal=normalize(nb);}`);
+    if(sw>0.&&dot(nb,nb)>1e-20)normal=normalize(nb);}`)
+  // The flutes' shade again through part of the haze (FLUTE_LOOK.haze): in front of a far wall the haze took it.
+  .replace('#include <fog_fragment>',`gl_FragColor.rgb*=mix(vec3(1.),fluteThroughHaze(rcFlS),clamp(rcHaze,0.,.94)*${FLUTE_LOOK.haze.toFixed(2)});\n#include <fog_fragment>`);
  });
 
  let disposedNotice=false,meta:RealCoastMeta|undefined;
@@ -743,6 +780,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let loaded:RealCoastHeights|undefined; // (its heights, sculpted, for the water's sea bed)
  // (The map is fetched alongside the heights: the real style keeps its planting off the roads it draws.)
  const osmLoad=look.features&&loader.osm?loader.osm(id):undefined;osmLoad?.catch(()=>{});
+ root.userData.flutes=splat.fluteK; // (for the dev tools: y 0 turns them off)
+ if(look.flutes&&style==='real'&&loader.flutes&&!FLUTES_OFF)loader.flutes(id).then(({meta:f,texture})=>{
+  if(disposed){texture.dispose();return;}
+  textures.push(texture);splat.tFlute.value=texture;splat.fluteRect.value.set(f.x0,f.z0,f.x1-f.x0,f.z1-f.z0);splat.fluteK.value.set(f.slope*FLUTE_LOOK.relief,1,FLUTE_LOOK.gully,FLUTE_LOOK.rib);onChange();
+ }).catch(error=>console.warn(`${id}: erosion flutes unavailable`,error));
  loader.heights(id).then(async data=>{
   if(disposed)return;meta=data.meta;place();
   loaded=data;

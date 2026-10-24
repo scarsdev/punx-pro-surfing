@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {bakeImpostor,HEMI_OCT_GLSL,type ImpostorBake} from './vendor/kelingking-veg/index.js';
 import {growPlant,grownLeafAtlas,grownSeed,type GrownSpecies} from './kelingking-plants';
 import type {FoliageLook} from './coast-light';
-import {addHaze,type HazeUniforms} from './real-coast';
+import {addHaze,FLUTE_HAZE_GLSL,FLUTE_LOOK,type HazeUniforms} from './real-coast';
 import {plantsSphere,strips} from './coast-tiles';
 
 /**
@@ -46,9 +46,11 @@ function impostorMaterial(u:Record<string,THREE.IUniform>,foliage:FoliageLook){
  m.userData.foliage={...foliage,impostor:true,shadeAttr:false};
  m.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,u);
-  shader.vertexShader=VERT_PARS+'varying vec3 impVX,impVY,impVZ;\n'+shader.vertexShader
+  shader.vertexShader=VERT_PARS+'uniform sampler2D tFlute;uniform vec4 fluteRect,fluteK;varying vec3 impVX,impVY,impVZ;varying float impFl;\n'+shader.vertexShader
    .replace('#include <beginnormal_vertex>',CARD+`
  impVX=normalMatrix*vec3(1.,0.,0.);impVY=normalMatrix*vec3(0.,1.,0.);impVZ=normalMatrix*vec3(0.,0.,1.);
+ // The ground's erosion flutes under the plant (real-coast.ts), over about its crown: canopy in a gully sits in shade.
+ impFl=fluteK.y>0.?(textureLod(tFlute,(iPosScale.xz-fluteRect.xy)/fluteRect.zw,2.).b*255.-128.)/127.*fluteK.y:0.;
  vec3 objectNormal=impFrameDir;
  #ifdef USE_TANGENT
  vec3 objectTangent=vec3(1.,0.,0.);
@@ -56,8 +58,9 @@ function impostorMaterial(u:Record<string,THREE.IUniform>,foliage:FoliageLook){
    // Nudged toward the viewer, so a slope does not cut through the card's foot.
    .replace('#include <begin_vertex>','vec3 transformed=impPos+impViewW*impRadius*impS*.45;');
   shader.fragmentShader=`uniform sampler2D impColor,impData;uniform float impRadius;uniform vec3 impSunLocal,impCrownC,impCrownR;
-varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint,impW;
-float impSelf=1.,impAO=1.;
+uniform vec4 fluteK;varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint,impW,impFl;
+float impSelf=1.,impAO=1.,impFlS=1.;
+${FLUTE_HAZE_GLSL}
 #define FOL_SELF impSelf
 #define FOL_AO impAO
 vec3 impRotY(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
@@ -79,6 +82,7 @@ vec3 impOct(vec2 e){e=e*2.-1.;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);if(n.y<0
  // Plants vary (Kelingking's tint), and from a way off a canopy is a greyer green: leaves edge on,
  // twigs and dead leaves the atlas does not have.
  ialb*=mix(vec3(.82,.96,.8),vec3(1.16,1.08,.86),clamp(impTint,-1.,1.)*.5+.5);
+ impFlS=max(1.+impFl*(impFl<0.?fluteK.z:fluteK.w),.12);ialb*=impFlS; // as the ground: gullies in shade, ribs in the light
  float ifar=smoothstep(60.,260.,length(vViewPosition));
  ialb=mix(ialb,vec3(dot(ialb,vec3(.3,.55,.15)))*vec3(.92,1.04,.84),.5*ifar);
  diffuseColor.rgb*=ialb;
@@ -92,9 +96,9 @@ vec3 impOct(vec2 e){e=e*2.-1.;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);if(n.y<0
   impSelf=exp(-folLook.x*t);
  }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
  { vec3 iN=impRotY(normalize(impOct(idt.rg)/vec3(impW,1.,impW)),impYaw);vec3 nv=normalize(impVX*iN.x+impVY*iN.y+impVZ*iN.z);
-   normal=dot(nv,vViewPosition)<0.?-nv:nv; }`).replace('#include <dithering_fragment>','#include <dithering_fragment>\n #ifdef IMP_DEBUG\n gl_FragColor=IMP_DEBUG>1?impDbg:vec4(1.,0.,0.,1.);\n #endif');
+   normal=dot(nv,vViewPosition)<0.?-nv:nv; }`).replace('#include <dithering_fragment>',`gl_FragColor.rgb*=mix(vec3(1.),fluteThroughHaze(impFlS),clamp(rcHaze,0.,.94)*${FLUTE_LOOK.haze.toFixed(2)}); // (as the ground: through part of the haze)\n#include <dithering_fragment>`+'\n #ifdef IMP_DEBUG\n gl_FragColor=IMP_DEBUG>1?impDbg:vec4(1.,0.,0.,1.);\n #endif');
  };
- m.customProgramCacheKey=()=>'coast-impostor-v2';
+ m.customProgramCacheKey=()=>'coast-impostor-v3';
  return m;
 }
 function impostorDepth(u:Record<string,THREE.IUniform>){
@@ -112,7 +116,10 @@ function impostorDepth(u:Record<string,THREE.IUniform>){
 
 interface Kind {key:string;geometry:THREE.BufferGeometry;foliage:FoliageLook;frame:number;u:Record<string,THREE.IUniform>;material:THREE.MeshStandardMaterial;bake?:ImpostorBake}
 
-export function createImpostors(haze:HazeUniforms){
+/** The ground's erosion-flute map (real-coast.ts look.flutes): shared uniforms, so the plants shade with it once it loads. */
+export interface FluteUniforms {tFlute:THREE.IUniform<THREE.Texture>;fluteRect:THREE.IUniform<THREE.Vector4>;fluteK:THREE.IUniform<THREE.Vector4>}
+
+export function createImpostors(haze:HazeUniforms,flutes:FluteUniforms={tFlute:{value:blank},fluteRect:{value:new THREE.Vector4(0,0,1,1)},fluteK:{value:new THREE.Vector4()}}){
  const kinds=new Map<string,Kind>(),pending:Kind[]=[],meshes:THREE.Mesh[]=[];
  const kind=(species:GrownSpecies,variant:number,frame=128)=>{
   const key=species+':'+variant;let k=kinds.get(key);if(k)return k;
@@ -120,7 +127,7 @@ export function createImpostors(haze:HazeUniforms){
   // so a plant passing between its 3D form and its card keeps its shape.
   const model=growPlant(species,grownSeed(species,variant),0);
   const u:Record<string,THREE.IUniform>={impColor:{value:blank},impData:{value:blank},impCenter:{value:new THREE.Vector3()},impRadius:{value:1},impGrid:{value:8},
-   impCamLocal:{value:new THREE.Vector3()},impSunLocal:{value:new THREE.Vector3(0,1,0)},impCrownC:{value:model.foliage.crownC},impCrownR:{value:model.foliage.crownR}};
+   impCamLocal:{value:new THREE.Vector3()},impSunLocal:{value:new THREE.Vector3(0,1,0)},impCrownC:{value:model.foliage.crownC},impCrownR:{value:model.foliage.crownR},...flutes};
   const material=impostorMaterial(u,model.foliage);addHaze(material,haze,'impostor-'+key);
   material.userData.coastDepth=impostorDepth(u);
   k={key,geometry:model.geometry,foliage:model.foliage,frame,u,material};kinds.set(key,k);pending.push(k);return k;

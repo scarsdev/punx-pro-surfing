@@ -1,0 +1,13 @@
+{
+ "id": "teahupoo",
+ "x0": -4000,
+ "x1": 6000,
+ "z0": 800,
+ "z1": 8800,
+ "cell": 4,
+ "nx": 2501,
+ "nz": 2001,
+ "slope": 5.300000190734863,
+ "height": 16.8,
+ "source": "napali (Leon Lin, MIT) eroFlutes over the coast heights, tools/terrain/build_flutes.py"
+}
