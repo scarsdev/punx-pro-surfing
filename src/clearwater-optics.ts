@@ -1,4 +1,5 @@
 import {seabedGLSL} from './seabed-glsl';
+import {RAIN_SURFACE_GLSL} from './rain-surface';
 /** Clearwater-derived optical detail. Copyright (c) 2026 Lumaris, MIT.
  * Adapted for Breakwater's folded wave and location-specific seabed.
  * See THIRD_PARTY_NOTICES/Clearwater.md. */
@@ -36,6 +37,10 @@ uniform float cwEnabled;
 uniform float cwFaceLines;
 /** 0-1+: trade-wind chop on the face and the sea (trade-winds.ts surfZoneChop: Beran's ever-present trades). */
 uniform float cwChop;
+/** 0-1: rain falling on the water (the weather's rain: rain-surface.ts); cwRainSpeck its impact stipple here. */
+uniform float cwRain;
+float cwRainSpeck=0.,cwRainRough=0.;
+${RAIN_SURFACE_GLSL}
 uniform sampler2D cwCaustics,cwFarCaustics;
 // The scene's own reflection (water-probe.ts), in the material's own environment map: its sky and clouds, the
 // coast and the distant islands. (No sampler of its own: the water shaders sit at the 16 texture units.)
@@ -321,6 +326,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  if(cwSeaRough>0.)F=mix(F,cwMeanFresnel(max(0.,dot(N,V)),sqrt(variance+.066)),cwSeaRough);
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
+ // Rain's impacts (rain-surface.ts): a crown is a thin sheet lit by the sky, a crater mirrors the water below it.
+ if(cwRainSpeck>0.)reflection=mix(reflection,skyIrr*.4/CW_PI,cwRainSpeck);
+ else if(cwRainSpeck<0.)reflection=mix(reflection,under,-cwRainSpeck);
  #ifdef ENVMAP_TYPE_CUBE_UV
  if(cwProbeOn>0.){
   // The scene mirrored (its clouds, hills, beach and islands), blurred by the slopes the pixel averages over.
@@ -336,12 +344,13 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
   reflection=mix(reflection,mirror.rgb,clamp(mirror.a,0.,1.)*(1.-smoothstep(5.,14.,distance(P,cwMirrorCenter)))*cwMirrorOn);
  }
  // A drawn sun/moon disc widens the glitter to its angular size (softer, not a mirrored disc).
- float glint=variance+1.6*skyDisc.x*skyDisc.x;
+ // (Not the rain's roughness: it spread the glints into white patches. Rain-stirred water shows no mirror flashes.)
+ float glint=max(variance-cwRainRough,0.)+1.6*skyDisc.x*skyDisc.x;
  #ifdef CW_SOFT_GLINT
  // (The lineup's far waves spread their glints into a sheen: lineup-waves.ts.)
  glint+=CW_SOFT_GLINT;
  #endif
- vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,glint); // moonlight glitter stays gold, not white
+ vec3 spec=sunPower*(skyDisc.z>.5?.7:1.)*cwHighlight(N,V,skySun,glint)*(1.-.5*cwRain); // moonlight glitter stays gold, not white
  return mix(under,reflection,F*seabedLift.y)+spec;
 }
 `;

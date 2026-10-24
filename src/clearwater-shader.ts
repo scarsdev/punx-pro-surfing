@@ -61,6 +61,14 @@ export function addClearwaterOptics(shader:{vertexShader:string;fragmentShader:s
       cwMicro.z+=face*.08;
      }
     }
+    if(cwRain>0.){
+     // Rain on the water (rain-surface.ts, after Open Water): rings and craters where a pixel resolves them, the
+     // stipple of impacts further off, roughness beyond. Little shows on whitewater.
+     float foot=max(length(cross(dFdx(waterWorld),dFdy(waterWorld))),1e-9),onWater=1.-.8*clamp(foam,0.,1.);
+     vec3 rain=cwRainSurface(cwCoord,waveTime,cwRain,sqrt(foot));
+     cwMicro.xy+=rain.xy*onWater;cwRainRough=rain.z*onWater;cwMicro.z+=cwRainRough;
+     cwRainSpeck=cwRainSpeckle(waveTime,cwRain,foot,gl_FragCoord.xy)*onWater;
+    }
     vec3 N=transformNormalByInverseViewMatrix(normal,viewMatrix);
     normal=normalize(mat3(viewMatrix)*cwNormal(N,waterWorld,cwCoord,cwMicro.xy));
    }else{

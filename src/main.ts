@@ -1281,7 +1281,7 @@ function renderSuperAirReplay(now:number){
  const liveTime=time;try{time=sample.time;updateWave(false);}finally{time=liveTime;}
  replayView.update(sample.progress,sample.slow,sample.hold,sample.intro);
  replayView.root.dataset.replayTime=String(sample.time);replayView.root.dataset.liveWorldTime=String(time);replayView.root.dataset.liveScore=String(surfScoring.total);
- lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));
+ lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));clearwaterUniforms.cwRain.value=weatherConditions.rain*devRainOnWater;
  updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);prepareOpenWater(sample.time,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
  const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=previousFog;}
  updateSoundtrack();actionAudio.update(document.hidden);
@@ -1807,7 +1807,7 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 let raceStretches:{start:number;end:number}[]=[],raceStretchesFor:unknown,raceStretchesVariant=-1;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0;
+let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0,devRainOnWater=1;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
@@ -1946,6 +1946,8 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** Rain on the water (rain-surface.ts): x its share (0 off, 1 as the weather); returns the rain the water has now. */
+ rainOnWater(x?:number){if(x!==undefined)devRainOnWater=Math.max(0,x);return clearwaterUniforms.cwRain.value;},
  /** Water model E's sea (web-ocean.ts): its wind sea and swell, per-cascade heights, slopes and folding, foam cover. */
  webOcean(set?:Record<string,number|number[]>){
   for(const [k,v] of Object.entries(set??{})){const u=(webOceanUniforms as Record<string,{value:unknown}>)[k];if(u&&typeof u.value==='number'&&typeof v==='number')u.value=v;else if(Array.isArray(v))(u?.value as {fromArray?:(a:number[])=>void})?.fromArray?.(v);}
@@ -4295,6 +4297,8 @@ function frame(now:number){
  lighting.weatherTime.value=time;
  if(sky.visible&&!islandFinish){const cloudStart=performance.now();weatherClouds.update(renderer);profiler.record('Cloud panorama submit',performance.now()-cloudStart);}
  weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);
+ // (And on the water: rings, craters and their stipple, rain-surface.ts. Not seen from under it.)
+ clearwaterUniforms.cwRain.value=cameraControl.value==='underwater'?0:weatherConditions.rain*devRainOnWater;
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;
  if(!scene.fog)scene.fog=weatherFog;
  concealed.forEach(o=>o.visible=false);if(islandFinish)scene.fog=null;
