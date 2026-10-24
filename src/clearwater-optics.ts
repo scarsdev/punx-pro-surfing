@@ -201,14 +201,12 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  }
  vec4 bed=cwBedAt(hit.xz);
  float depth=max(.1,P.y-bed.a),h,h2;
- vec3 fine=cwPebbles(hit.xz,1.,h),coarse=cwPebbles(hit.zx*vec2(-1.,1.)+5.3,1.7,h2);
  float broad=fbm(hit.xz*.21+40.);
- vec3 stone=mix(fine,coarse,smoothstep(.45,.62,broad));
- h=mix(h,h2,smoothstep(.45,.62,broad));
- float grain=noise(hit.xz*37.),dune=.5+.5*sin(dot(hit.xz,vec2(.93,.37))*16.+3.*noise(hit.xz*.8));
- vec3 sand=vec3(.36,.32,.23)*(.85+.12*grain+.10*dune);
  vec3 albedo;
  if(reefBottom.y>.5){
+  // (Only the pool's floor reads the pebbles' relief: every other bed sets its own.)
+  cwPebbles(hit.xz,1.,h);cwPebbles(hit.zx*vec2(-1.,1.)+5.3,1.7,h2);
+  h=mix(h,h2,smoothstep(.45,.62,broad));
   // The wave pool's floor: smooth troweled concrete poured in large panels (as real wave pools are), not
   // tiles: pale sandy concrete (the water above turns it lagoon turquoise) with soft mottling and trowel
   // grain, thin joints every 12 m by 9 m that fade out with distance before they can shimmer.

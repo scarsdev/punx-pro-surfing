@@ -298,15 +298,25 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
+  // (Not three's lighting, its shadows or its environment light: the water's own light (opaque_fragment below) replaces
+  // all of it, so working it out was only cost.)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',"// (three's lighting: the water draws its own light, opaque_fragment below)").replace('#include <lights_fragment_maps>','').replace('#include <lights_fragment_end>','').replace('#include <aomap_fragment>','');
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    if(tubeView>.5&&!gl_FrontFacing)discard;
    // The wave pool: no water beyond its walls (the farmland and deck are around it).
    if(reefBottom.y>.5&&wavePoolOutside((reefPoolInverse*vec4(waterWorld,1.)).xz)>0.)discard;
    celestialReflection=1.; // every sky lookup below is a reflection
    // Include height so foam has round cells on a vertical wall, not streaks.
-   vec2 flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
-   flow+=vec2(sin(flow.y*.6-waveTime*1.8),cos(flow.x*.7+waveTime*1.3))*.5;
-   float cells=fbm(flow);
+   // (Worked out only where something reads them. Water models C to E draw their own foam and cells (realSea), and only
+   // the original ripples (no Clearwater) read the flow; the ribbons, threads and lace below show only through the art
+   // styles' own foam (art), the original water's glints and a crumbling crest. Skipped otherwise: every result is the
+   // same, but these noises were a good share of the water's work for each pixel.)
+   vec2 flow=vec2(0.);float cells=.5;
+   if(realSea<.5||cwEnabled<.5){
+    flow=vec2(waterWorld.x,waterWorld.y+waterWorld.z*.35)*2.3+vec2(waveTime*.32,waveTime*1.4);
+    flow+=vec2(sin(flow.y*.6-waveTime*1.8),cos(flow.x*.7+waveTime*1.3))*.5;
+    cells=fbm(flow);
+   }
    // Break up only the feathered boundary; never punch dark holes in the
    // fully aerated landing edge beneath the airborne foam.
    float coverage=clamp(vFoam,0.,1.);
@@ -322,29 +332,37 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    // stays attached while the wave travels and mirrors with its geometry.
    float arcade=step(1.5,surfaceStyle);
    float art=clamp(surfaceStyle,0.,1.)*vFlow.z*smoothstep(0.,.08,vFlow.y)*(1.-smoothstep(.88,1.,vFlow.y));
-   vec2 sheet=vec2(vFlow.x*.65,vFlow.y*18.+waveTime*.85);
-   float warp=noise(sheet*vec2(.3,.22));
-   vec2 ribbons=sheet*vec2(3.8,.6)+vec2(warp*1.8,0.);
-   float strand=noise(ribbons);
-   float islands=noise(sheet*vec2(.42,.65)+vec2(9.,waveTime*.12));
-   float threads=smoothstep(.56,.78,strand)*smoothstep(.36,.65,islands);
-   // No invented foam on untouched water. Only break up existing aeration;
-   // retain solid whitewater coverage at the fully broken end.
-   float froth=smoothstep(.08,.85,coverage)*( .32+.68*threads );
-   froth=mix(froth,1.,smoothstep(.72,.98,coverage));
-   foam=mix(foam,froth,art);
+   float warp=0.,islands=0.,threads=0.;
+   if(art!=0.||cwEnabled<.5||reefCrumble>0.){
+    vec2 sheet=vec2(vFlow.x*.65,vFlow.y*18.+waveTime*.85);
+    warp=noise(sheet*vec2(.3,.22));
+    vec2 ribbons=sheet*vec2(3.8,.6)+vec2(warp*1.8,0.);
+    float strand=noise(ribbons);
+    islands=noise(sheet*vec2(.42,.65)+vec2(9.,waveTime*.12));
+    threads=smoothstep(.56,.78,strand)*smoothstep(.36,.65,islands);
+   }
+   if(art!=0.){
+    // No invented foam on untouched water. Only break up existing aeration;
+    // retain solid whitewater coverage at the fully broken end.
+    float froth=smoothstep(.08,.85,coverage)*( .32+.68*threads );
+    froth=mix(froth,1.,smoothstep(.72,.98,coverage));
+    foam=mix(foam,froth,art);
+   }
    // LV-inspired attached aeration: the cap is physically narrow although
    // it occupies a full parameter segment. Ragged fingers trail onto both
    // sides of the sheet, never across the untouched incoming shoulder.
    float lipActive=smoothstep(-9.,0.,lipState.x-vFlow.x+lineLead(vFlow.x))*lipState.y;
-   float edgeDistance=max(max(3./7.-vFlow.y,vFlow.y-4./7.),0.);
-   float edgeNoise=noise(vec2(vFlow.x*2.2,waveTime*.7));
-   float fringeWidth=mix(.008,.035,edgeNoise);
-   float fringe=(1.-smoothstep(.001,fringeWidth,edgeDistance));
-   float lace=smoothstep(.35,.69,noise(vec2(vFlow.x*5.2+warp,vFlow.y*95.-waveTime*1.3)));
-   float paleRim=1.-smoothstep(0.,.004,edgeDistance);
-   float attached=lipActive*max(paleRim*.68,fringe*lace*.92);
-   foam=max(foam,art*attached);
+   float attached=0.;
+   if(art!=0.){
+    float edgeDistance=max(max(3./7.-vFlow.y,vFlow.y-4./7.),0.);
+    float edgeNoise=noise(vec2(vFlow.x*2.2,waveTime*.7));
+    float fringeWidth=mix(.008,.035,edgeNoise);
+    float fringe=(1.-smoothstep(.001,fringeWidth,edgeDistance));
+    float lace=smoothstep(.35,.69,noise(vec2(vFlow.x*5.2+warp,vFlow.y*95.-waveTime*1.3)));
+    float paleRim=1.-smoothstep(0.,.004,edgeDistance);
+    attached=lipActive*max(paleRim*.68,fringe*lace*.92);
+    foam=max(foam,art*attached);
+   }
    if(realSea>.5){
     // Whitewater as broad sheets of bubbles (after Kelingking's swash foam): solid where it is
     // thick and fresh, torn into patches with ragged edges as it thins. The pattern rides on the
