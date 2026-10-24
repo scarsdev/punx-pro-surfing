@@ -1,5 +1,5 @@
 """Erosion flutes for a coast's mountains, baked into a detail map (after napali by Leon Lin, MIT:
-https://github.com/Leonxlnx/napali, eroFlutes in tools/v2_template_backup.html).
+https://github.com/Leonxlnx/napali, eroFlutes in tools/v2_template_backup.html; THIRD_PARTY_NOTICES/napali.md).
 
 The elevation data's cells (20 m at Teahupo'o, 60 m mesh cells inland) smooth away the fluting that
 makes tropical volcanic ridges read: knife-edge ribs and V gullies some 15-60 m apart running straight
