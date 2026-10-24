@@ -11,8 +11,10 @@ import {createJetSkiWake,type JetSkiPose} from './jet-ski-wake';
 export const CREW={
  drone:{file:'/assets/props/drone.glb',length:.9,forward:'+z' as Forward,
   /** Ahead down the line, up, and in front of the face toward the shore (m); how slowly it catches up (s). */ahead:7,height:11,shoreward:17,lag:1.2},
- // (Its nose is -x in the file: taken as +x, the ski ran stern first, its wake and spray thrown off the front.)
- ski:{file:'/assets/props/jet-ski-a.glb',length:3.3,forward:'-x' as Forward,draft:.25,
+ /** The safety ski, the bikini girls aboard (the user, Oct 24 2026: "do we still have a jetski driving around without
+  * anyone on it - add the bikini girl/s onto it"): jet-ski-girls.glb. Its nose is -x in the file (taken as +x, the ski
+  * ran stern first); its hull sits as the empty one's did, the girls making it taller. */
+ ski:{file:'/assets/props/jet-ski-girls.glb',length:3.3,forward:'-x' as Forward,draft:.15,
   /** Up the line behind him and out the back (m); its lag (s); in to this far off a rider who's down (m), that fast. */
   behind:24,seaward:16,lag:2.4,pickup:4,rescueLag:1.1},
 } as const;
