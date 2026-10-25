@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BufferGeometry,Group,Mesh,MeshBasicMaterial,Points,ShaderMaterial,Vector3} from 'three';
-import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,DROP_CHOICE_SECONDS,DROP_CHOICE_MAX_BANK} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,paddleNoseSwitchesShoulder,mirroredPaddleHeading,SHOULDER_SWITCH_SECONDS,DROP_CHOICE_SECONDS,DROP_CHOICE_MAX_BANK} from './a-frame-mirror';
 import {BREAK_IDS,createBreakProfile,isAFrameBreak} from './break-profile';
 import {aFramePeak,ridingDefaults,waveLifecycle,peelPosition,type WaveSettings} from './wave';
 import {A_FRAME_AXIS,bankAcross,reefLine} from './reef-topography';
@@ -69,6 +69,17 @@ test('holding the steering toward the other shoulder for 0.4 s picks it; anythin
  assert.equal(hold(1,3),0,'steering down the current shoulder never switches');
  assert.equal(hold(-.4,3),0,'light steering toward the peak does not switch');
  let h=0;for(let n=0;n<40;n++)h=stepShoulderChoice(h,-1,1/120).hold;assert.equal(stepShoulderChoice(h,0,1/120).hold,0,'letting go resets');
+});
+
+test('paddling, the nose turned toward the other shoulder picks it, pointing the same way once mirrored',()=>{
+ // (Paddling is steered freely, surf-takeoff.ts: the board's own heading chooses the shoulder, not a timed hold.)
+ for(const heading of [-.76,-Math.PI/2,-1.7,.3,Math.PI/2,2.6])assert.equal(paddleNoseSwitchesShoulder(heading),false,`heading ${heading}`);
+ for(const heading of [-2,-2.6,-3])assert.equal(paddleNoseSwitchesShoulder(heading),true,`heading ${heading}`);
+ for(let heading=-Math.PI+.01;heading<Math.PI;heading+=.05){
+  const m=mirroredPaddleHeading(heading);
+  assert.ok(Math.abs(Math.cos(m)+Math.cos(heading))<1e-9&&Math.abs(Math.sin(m)-Math.sin(heading))<1e-9,'same world direction with wave x flipped');
+  if(paddleNoseSwitchesShoulder(heading))assert.equal(paddleNoseSwitchesShoulder(m),false,'never switches straight back');
+ }
 });
 
 test('the shoulder choice stays open through the pop-up and drop, and closes at the first bottom turn',()=>{

@@ -83,6 +83,20 @@ export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=fa
  // Once standing in Teahupoo's throw, only the lip landing on the board ends it.
  return w.breaking>.96&&x-peelPosition(w.peelTime,s)<(standing&&tubeTakeoff(s)?-3:takeoffApexGap(s));
 }
+/** Paddling is steered freely (the user, Oct 25 2026: "freely choose direction to paddle when about to catch a
+ * wave"): left/right turns the board's nose all the way round at this rate (rad/s), each stroke drives the board
+ * where the nose points, and nothing pulls it back onto a preset line. */
+export const PADDLE_TURN_RATE=1.6;
+/** The nose a paddle-in starts with, ~45 deg toward the beach down the line: the line the old fixed paddle settled
+ * on, so an unsteered paddle still meets the face where and when it did. */
+export const PADDLE_START_HEADING=-.76;
+/** Share of the board's speed through the water (stepPaddleEntry's movementResponse) a full stroke drives along the nose. */
+export const PADDLE_STROKE_GLIDE=.66;
+/** The wave only picks up a board pointed toward the beach: at least this sine of the angle from along the wave.
+ * Along the face or out to sea it lifts under the board and passes. */
+export const PADDLE_CATCH_SHOREWARD=.2;
+export const paddleFacesBeach=(heading:number)=>-Math.sin(heading)>=PADDLE_CATCH_SHOREWARD;
+const wrapAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 export const TAKEOFF_PLANT_SECONDS=.85;
 export const TAKEOFF_DURATION=1.95;
 export const takeoffDrop=(time:number)=>smooth(.12,TAKEOFF_DURATION,time);
@@ -102,12 +116,12 @@ export interface PaddleEntry {
 }
 /** A wave that simply passed the paddler: a calm retry, no wipeout to play out. */
 export const calmTakeoffMiss=(e:PaddleEntry|undefined)=>!!e&&e.phase==='missed'&&!e.wipedOut;
-export const createPaddleEntry=():PaddleEntry=>({phase:'paddling',popBuffer:0,entryHeading:0,elapsed:0,plantedAge:0,strokeTime:0,popupTime:0,speed:.8,gap:60,quality:0,noticeUntil:0,message:'Hold Up to paddle · hold Cross / Shift to catch the peak',wasPop:false,blockAir:true,entryGap:0,startU:.259,faceSeen:false,surfaceLostTime:0,waveDistance:Infinity,arrived:false,shoreSpeed:0,alongSpeed:0,drain:0});
+export const createPaddleEntry=():PaddleEntry=>({phase:'paddling',popBuffer:0,entryHeading:0,elapsed:0,plantedAge:0,strokeTime:0,popupTime:0,speed:.8,gap:60,quality:0,noticeUntil:0,message:'Hold Up to paddle · steer left / right · hold Cross / Shift to catch the peak',wasPop:false,blockAir:true,entryGap:0,startU:.259,faceSeen:false,surfaceLostTime:0,waveDistance:Infinity,arrived:false,shoreSpeed:0,alongSpeed:0,drain:0});
 export function beginPaddleEntry(m:DynamicRide,zone?:SurfEntryZone,worldZ?:number){
  const entry=createPaddleEntry();
  if(zone){entry.zoneId=zone.id;entry.zoneProgress=zone.progress;entry.section=zone.section;entry.startU=zone.paddleU;}
  if(worldZ!==undefined){entry.worldZ=worldZ;entry.initialWorldZ=worldZ;}
- m.takeoff=entry;m.u=zone?.paddleU??.259;m.speed=.8;m.heading=m.course=-.28;
+ m.takeoff=entry;m.u=zone?.paddleU??.259;m.speed=.8;m.heading=m.course=PADDLE_START_HEADING;
  m.velocityAlong=.8*Math.cos(m.heading);m.velocityAcross=.8*Math.sin(m.heading);
 }
 /** Shared launch placement for Free Surf, heat entries and retries. The
@@ -180,7 +194,9 @@ export function takeoffWindow(s:WaveSettings){
  if(tubeTakeoff(s))return {early:takeoffApexGap(s)+8,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+3,minSpeed:1.25};
  return {early:deep?27:46,late:takeoffApexGap(s),sweet:takeoffApexGap(s)+5,minSpeed:1.25};
 }
-export interface PaddleEntryInput {effort:number;rail:number;pop:boolean;/** +1 moves shoreward; -1 moves back offshore. */depth?:number;crossShore?:number}
+export interface PaddleEntryInput {/** 0..1 stroke (Up): drives the board where its nose points. */effort:number;/** Turns the nose (PADDLE_TURN_RATE). */rail:number;pop:boolean;
+ /** S / Down backs the board off tail-first, at the old retreat's scale (.85 for a full press). */back?:number;
+ /** Legacy aliases of `back`: only a value below zero counts, as a retreat. */depth?:number;crossShore?:number}
 
 export interface PaddleLocalWaveState {
  localDistance:number;
@@ -259,37 +275,31 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
  e.elapsed+=dt;e.gap=m.x-lip;
  e.wasPop=input.pop;
  e.popBuffer=input.pop?TAKEOFF_BUFFER_SECONDS:Math.max(0,e.popBuffer-dt);
- if(!input.pop&&(input.crossShore??input.depth??0)<-.2)e.popBuffer=0;
+ const back=clamp(input.back??-Math.min(0,input.crossShore??input.depth??0),0,1);
+ if(!input.pop&&back>.2)e.popBuffer=0;
  const waveBefore=e.popBuffer>0?paddleLocalWaveState(m.x,e.worldZ,time,s):undefined;
  const rail=clamp(input.rail,-1,1);
- m.heading=clamp(m.heading+rail*.7*dt,-1.2,.4);m.course=m.heading;
  if(e.phase==='paddling'){
   const effort=clamp(input.effort,0,1);
-  // A plain paddle stroke advances toward the packet a little; an explicit
-  // cross-shore value (keyboard/gamepad) can retreat before the wave arrives.
-  // Keep the old depth field as a test/API alias for callers outside main.
-  const crossShore=clamp(input.crossShore??input.depth??effort*.42,-1,1);
+  // The nose is the player's (PADDLE_TURN_RATE): any direction, never steered back onto a line.
+  m.heading=m.course=wrapAngle(m.heading+rail*PADDLE_TURN_RATE*dt);
   // Stroke power responds quickly enough to be felt, while the board's actual
   // world movement remains a separate, inspectable velocity. S/Down can move
-  // the board back out and animate a stroke without building shoreward catch
-  // speed because only positive effort charges this scalar.
+  // the board back out and animate a stroke without building catch speed
+  // because only positive effort charges this scalar.
   // Speed's pips (rider-upgrades.ts) put more into each stroke and a little more top paddle speed.
   const power=paddlePower();e.speed=clamp(e.speed+(effort*5.2*power-.52*e.speed)*dt,.3,6.8*power);
-  e.strokeTime+=Math.max(effort,Math.abs(crossShore)*.35)*dt*(.65+e.speed*.13);
+  // (A one-armed stroke turns the board, so turning paddles too.)
+  e.strokeTime+=Math.max(effort,back*.35,Math.abs(rail)*.35)*dt*(.65+e.speed*.13);
   m.speed=e.speed;
   const movementResponse=1.7+.30*Math.min(6.8,e.speed);
-  e.shoreSpeed=crossShore*movementResponse;
-  e.alongSpeed=effort*e.speed*.38*Math.max(.25,Math.cos(m.heading));
-  // Keep the board nose aligned with the resultant paddle travel. This is a
-  // heading response, not an auto-steer: rail input still biases the line,
-  // while the travel vector prevents a stronger cross-shore stroke from
-  // rendering as a sideways strafe.
-  const travelHeading=Math.atan2(-e.shoreSpeed,Math.max(.15,e.alongSpeed));
-  m.heading=clamp(m.heading+(travelHeading-m.heading)*(1-Math.exp(-dt*4)),-1.2,.4);m.course=m.heading;
+  // Strokes drive the board along its nose, backing off runs it tail-first: never a sideways strafe.
+  const travel=(effort*PADDLE_STROKE_GLIDE-back)*movementResponse;
+  e.alongSpeed=travel*Math.cos(m.heading);e.shoreSpeed=-travel*Math.sin(m.heading);
   // No-input waiting is stationary in world space, except where a heavy reef
   // drains the water back out toward the rising face. Only a real stroke moves
-  // along the selected section; cross-shore steering moves the rider through
-  // the water before any face-relative u coordinate exists.
+  // the board, along the selected section or across it, before any
+  // face-relative u coordinate exists.
   m.x+=e.alongSpeed*dt;
   e.drain=reefDrain(m.x,e.worldZ,time,s);
   // A heavy wave's face draws the board back up it (HEAVY_TAKEOFF).
@@ -322,16 +332,18 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // Drawn up near the lip before the pop (the suck winning over the paddling):
   // over the falls with it. A board out-paddling the suck lets the wave pass;
   // a pop going this very tick wins.
-  const popping=e.popBuffer>0&&catchable&&e.speed>=w.minSpeed;
+  const facingBeach=paddleFacesBeach(m.heading);
+  const popping=e.popBuffer>0&&catchable&&e.speed>=w.minSpeed&&facingBeach;
   if(e.phase!=='missed'&&!popping&&heavy?.suck&&e.suck>0&&e.shoreSpeed-e.drain-e.suck<0&&localWave.wavePresent&&e.worldZ<localWave.faceMinZ+(localWave.faceMaxZ-localWave.faceMinZ)*OVER_THE_FALLS_SHARE){
    e.phase='missed';e.wipedOut=true;e.message=heavy.overFalls;m.reason=e.message;
   }
   if(e.phase!=='missed'){
    if(e.elapsed>=e.noticeUntil){
-    e.message=e.popBuffer>0&&!catchable?'Catch ready · keep paddling — the wave will lift you':shorewardTravel>=PADDLE_INSIDE_WARNING&&!e.faceSeen?'Too deep — press S / hold Down to paddle back out':breakingWater?'Wave is breaking · pop up now or retreat':catchable?heavy?heavyTakeoffCue(takeoffFaceShare(e.worldZ,localWave),heavy.band):'Catch the peak · press or hold Cross / Shift':!e.faceSeen?'Wave approaching · hold your line':e.speed<w.minSpeed?'Paddle harder · match the wave':localWave.passed?'Wave passed — paddle earlier and pop up before the lip':'Off the takeoff face · paddle to reposition';
+    e.message=e.popBuffer>0&&!catchable?'Catch ready · keep paddling — the wave will lift you':shorewardTravel>=PADDLE_INSIDE_WARNING&&!e.faceSeen?'Too deep — press S / hold Down to paddle back out':breakingWater?'Wave is breaking · pop up now or retreat':catchable?!facingBeach?'Turn toward the beach to catch it':heavy?heavyTakeoffCue(takeoffFaceShare(e.worldZ,localWave),heavy.band):'Catch the peak · press or hold Cross / Shift':!e.faceSeen?'Wave approaching · hold your line':e.speed<w.minSpeed?'Paddle harder · match the wave':localWave.passed?'Wave passed — paddle earlier and pop up before the lip':'Off the takeoff face · paddle to reposition';
    }
    if(e.popBuffer>0){
-    if(e.speed<w.minSpeed){e.message='Not enough paddle speed · keep paddling';e.noticeUntil=e.elapsed+1;}
+    if(!facingBeach){e.message='Turn toward the beach to catch it';e.noticeUntil=e.elapsed+1;}
+    else if(e.speed<w.minSpeed){e.message='Not enough paddle speed · keep paddling';e.noticeUntil=e.elapsed+1;}
     else if(!catchable){
      e.message=!e.faceSeen?'Catch ready · keep paddling — hold Cross / Shift':'Face has moved past · retry the wave';e.noticeUntil=e.elapsed+1;
     }else{
@@ -361,7 +373,8 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // Speed keeps building down the face (it used to fade with the rush and stall mid-face).
   const launchSpeed=target*(.92+.08*drop)+3.5*smooth(.25,1.2,e.popupTime);
   m.speed+=(launchSpeed-m.speed)*(1-Math.exp(-dt/.14));
-  const exitHeading=clamp(e.entryHeading*.45,-.55,.18);
+  // The drop starts where the paddle pointed (paddleFacesBeach) and noses down the face from there.
+  const exitHeading=e.entryHeading;
   // Nose down the face and kept there (photo: the lean straight down the face);
   // it no longer flattens back along the shoulder half way down.
   const noseDown=smooth(.35,.85,e.popupTime);

@@ -231,7 +231,7 @@ import {NORMAL_AIR_SLIPSTREAM_LAUNCH} from './surf-super-air-slipstream';
 import {RIDE_PACE,RIDE_SPEEDS,setRidePace,setRideSpeed} from './ride-pace';
 import {cameraShake} from './camera-shake';
 import {createSwellClock,nextSetWaveEta,swellTrain,swellTrainFrame,takeoffStuffed,type SwellTrainFrame,STUFFED_TAKEOFF_HOLD} from './ocean-swell-train';
-import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH_SECONDS,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
+import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,paddleNoseSwitchesShoulder,mirroredPaddleHeading,SHOULDER_DROP_SWITCH_SECONDS} from './a-frame-mirror';
 import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
@@ -1389,7 +1389,7 @@ for(const [id,key] of [['body-lean','lean'],['body-compression','compression'],[
  });
 }
 const takeoffHud=document.createElement('div');takeoffHud.id='takeoff-hud';takeoffHud.hidden=true;
- takeoffHud.innerHTML='<strong id="takeoff-cue"></strong><div id="takeoff-detail"></div><div class="tk-keys"><span><kbd>↑</kbd><kbd>W</kbd>Paddle</span><span><kbd>↓</kbd><kbd>S</kbd>Back off</span><span><kbd>A</kbd><kbd>D</kbd>Angle</span><span><kbd>Shift</kbd><kbd>✕</kbd>Catch</span><span><kbd>R</kbd><kbd>L2+R2</kbd>Next wave</span></div><div class="tk-touch"><button id="paddle-hold" aria-pressed="false">Paddle</button><button id="paddle-pop">Catch wave</button></div>';
+ takeoffHud.innerHTML='<strong id="takeoff-cue"></strong><div id="takeoff-detail"></div><div class="tk-keys"><span><kbd>↑</kbd><kbd>W</kbd>Paddle</span><span><kbd>↓</kbd><kbd>S</kbd>Back off</span><span><kbd>A</kbd><kbd>D</kbd>Steer</span><span><kbd>Shift</kbd><kbd>✕</kbd>Catch</span><span><kbd>R</kbd><kbd>L2+R2</kbd>Next wave</span></div><div class="tk-touch"><button id="paddle-hold" aria-pressed="false">Paddle</button><button id="paddle-pop">Catch wave</button></div>';
  document.body.append(takeoffHud);
  let paddlePointer=false,popupPointer=false;
  takeoffHud.querySelector<HTMLButtonElement>('#paddle-hold')!.onclick=()=>{paddlePointer=!paddlePointer;};
@@ -2176,24 +2176,23 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  if(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding'){
   const lead=nextWavePaddleLead>0&&!rideKeys.has('KeyS')&&!rideKeys.has('ArrowDown')&&!(padSteering&&padInput.stall>.05);nextWavePaddleLead=Math.max(0,nextWavePaddleLead-dt);
   const effort=lead||paddlePointer?1:padSteering?Math.max(0,-padInput.foreAft):Number(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'));
-  const crossShore=lead?.45:paddlePointer?undefined:padSteering?Math.max(0,-padInput.foreAft)*.45-Math.max(0,padInput.foreAft)*.85:Number(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))*.45-Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown'))*.85;
+  // Down backs the board off tail-first; left/right (rail) turns its nose freely (surf-takeoff.ts PADDLE_TURN_RATE).
+  const back=lead||paddlePointer?0:padSteering?Math.max(0,padInput.foreAft)*.85:Number(rideKeys.has('KeyS')||rideKeys.has('ArrowDown'))*.85;
   const requestedPop=popupPointer||(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'));
   const priority=competitionActive?enableHeatPriority(heat):undefined;
   const denied=priority&&m.takeoff.phase==='paddling'?priorityReason(priority,'player'):'';
   // With no priority he can still go: a drop-in, an interference (surf-heat.ts). Back from a wave or out of waves, not.
   const dropIn=denied===NO_PRIORITY;
   const beforeEntry=m.takeoff.phase;
-  // A-frame: holding the steering toward the other shoulder while paddling or
-  // popping up switches to it. In wave-local terms that is always negative rail.
+  // A-frame: paddling, the board's nose turned toward the other shoulder takes it (paddleNoseSwitchesShoulder), still
+  // pointing the same way once mirrored; popping up, holding the steering toward it (wave-local negative rail) does.
   if(s.profile&&isAFrameBreak(s.profile.id)&&shoulderChoiceOpen(m.takeoff.phase,0,0)){
-   const paddling=m.takeoff.phase==='paddling';
-   const choice=stepShoulderChoice(shoulderHold,handedRail(padSteering?padInput.rail:rail,handedness),dt,paddling?SHOULDER_SWITCH_SECONDS:SHOULDER_DROP_SWITCH_SECONDS);shoulderHold=choice.hold;
-   // Paddling: keep the same turn toward the new shoulder once mirrored (the pop-up sets its own heading).
-   if(choice.switch){if(paddling)m.heading=m.course=-m.heading;switchShoulder();}
+   if(m.takeoff.phase==='paddling'){shoulderHold=0;if(paddleNoseSwitchesShoulder(m.heading)){m.heading=m.course=mirroredPaddleHeading(m.heading);switchShoulder();}}
+   else{const choice=stepShoulderChoice(shoulderHold,handedRail(padSteering?padInput.rail:rail,handedness),dt,SHOULDER_DROP_SWITCH_SECONDS);shoulderHold=choice.hold;if(choice.switch)switchShoulder();}
   }else shoulderHold=0;
   // Dev (?autoPop=1): paddle hard and pop as soon as the wave allows, for headless takeoff review.
   const autoPop=import.meta.env.DEV&&routeQuery.get('autoPop')==='1';
-  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,crossShore:autoPop?.45:crossShore,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&(!denied||dropIn)});
+  stepPaddleEntry(m,dt,t,s,{effort:autoPop?1:effort,back:autoPop?0:back,rail:handedRail(padSteering?padInput.rail:rail,handedness),pop:autoPop?autoPopNow(m,t,s):requestedPop&&(!denied||dropIn)});
   if(beforeEntry==='paddling'&&m.takeoff.phase!=='paddling'&&m.takeoff.phase!=='missed'&&priority){
    if(!dropIn)claimPriority(priority,'player',competitionWaveId,HEAT_SECONDS+10);
    else if(interferePriority(priority,'player',competitionWaveId,HEAT_SECONDS+10)){

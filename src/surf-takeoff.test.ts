@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,paddleFacesBeach,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,PADDLE_START_HEADING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
@@ -79,7 +79,7 @@ test('no-input waiting holds world position while the wave closes, and an inward
  assert.equal(idle.m.x,x);assert.equal(idleEntry.worldZ,z);assert.ok(idleEntry.waveDistance<before);assert.match(idle.m.reason,/Wave passed/);
  const stroke=fixture(),strokeEntry=stroke.m.takeoff!;stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:0,rail:0,pop:false,crossShore:0});stroke.time+=1/120;const strokeX=stroke.m.x,strokeZ=strokeEntry.worldZ!;
  for(let i=0;i<1*120;i++){stepPaddleEntry(stroke.m,1/120,stroke.time,stroke.s,{effort:1,rail:0,pop:false,crossShore:1});stroke.time+=1/120;}
- assert.ok(stroke.m.x>strokeX);assert.ok(strokeEntry.worldZ!>strokeZ);assert.ok(stroke.m.heading<-.4,'board nose follows the inward travel vector');
+ assert.ok(stroke.m.x>strokeX);assert.ok(strokeEntry.worldZ!>strokeZ);assert.ok(stroke.m.heading<-.4,'an unsteered paddle-in points toward the beach');
 });
 /** The game's own paddle-in at the chosen peak (main.ts startRide). */
 function peakEntry(id:BreakId,seed=2){
@@ -159,6 +159,47 @@ test('Teahupoo: standing inside the throw survives, the lip landing on the board
  }
 });
 test('steering changes the entry angle; pause is a no-op; 30/60/120Hz agree',()=>{const f=fixture(),x=f.m.x;stepPaddleEntry(f.m,0,f.time,f.s,{effort:1,rail:1,pop:true});assert.equal(f.m.x,x);assert.equal(f.m.age,0);paddle(f,1,1,false,1);assert.ok(f.m.heading>0);const runs=[30,60,120].map(h=>catchWave('teahupoo',22,2,h));for(const r of runs){assert.equal(r.m.takeoff!.phase,'riding');assert.ok(Math.abs(r.m.x-runs[2].m.x)<1);assert.ok(Math.abs(r.m.u-runs[2].m.u)<.001);}});
+test('paddling is steered freely: the nose turns all the way round, holds when let go, and strokes go where it points',()=>{
+ // (The user, Oct 25 2026: "freely choose direction to paddle when about to catch a wave".)
+ const f=fixture('jbay');paddle(f,1.5,1);
+ assert.ok(Math.abs(f.m.heading-PADDLE_START_HEADING)<1e-9,'nothing steers an unsteered board onto a line');
+ let turned=0,last=f.m.heading;
+ for(let i=0;i<4*120;i++){stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:0,rail:1,pop:false});f.time+=1/120;turned+=Math.atan2(Math.sin(f.m.heading-last),Math.cos(f.m.heading-last));last=f.m.heading;}
+ assert.ok(turned>Math.PI,`held steering keeps turning past seaward and round (${turned.toFixed(2)} rad)`);
+ for(const heading of [-2.4,-Math.PI/2,-.3,.9,2.6]){
+  const g=fixture('jbay');paddle(g,.5,1);g.m.heading=g.m.course=heading;
+  const x=g.m.x,z=g.m.takeoff!.worldZ!;paddle(g,1,1);
+  assert.ok(Math.abs(g.m.heading-heading)<1e-9,'a let-go nose holds where it was turned');
+  const along=g.m.x-x,shore=g.m.takeoff!.worldZ!-z;
+  assert.ok(Math.hypot(along,shore)>1,'a stroke moves the board');
+  assert.ok(Math.abs(Math.atan2(-shore,along)-heading)<.02,`heading ${heading}: travel follows the nose, no sideways strafe`);
+ }
+});
+test('a board pointed along the face or out to sea cannot catch the wave; turned toward the beach it can',()=>{
+ const placed=(heading:number)=>{
+  const f=selectedFixture();f.time+=PADDLE_ENTRY_LEAD_TIME;f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+22;
+  const e=f.m.takeoff!;e.worldZ=sampleTravellingWave(f.m.x,.26,f.time,f.s)[2];e.initialWorldZ=e.worldZ-10;e.speed=5;f.m.heading=f.m.course=heading;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:true});f.time+=1/120;return f;
+ };
+ for(const heading of [0,.8,Math.PI/2,2.6,Math.PI]){
+  assert.equal(paddleFacesBeach(heading),false);const f=placed(heading);
+  assert.equal(f.m.takeoff!.phase,'paddling',`heading ${heading}`);assert.match(f.m.takeoff!.message,/Turn toward the beach/);
+ }
+ for(const heading of [-.4,-Math.PI/2,-2.6]){assert.equal(paddleFacesBeach(heading),true);assert.equal(placed(heading).m.takeoff!.phase,'popup',`heading ${heading}`);}
+});
+test('the drop starts on the heading the board was paddled on',()=>{
+ const runs=[-.45,-1.35].map(heading=>{
+  const f=fixture('jbay');f.time+=PADDLE_ENTRY_LEAD_TIME;f.m.x=peelPosition(waveLifecycle(f.time,f.s).peelTime,f.s)+takeoffWindow(f.s).sweet;
+  const e=f.m.takeoff!;e.speed=5;e.worldZ=sampleTravellingWave(f.m.x,.25,f.time,f.s)[2];e.initialWorldZ=e.worldZ;f.m.heading=f.m.course=heading;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:true});f.time+=1/120;
+  assert.equal(e.phase,'popup');assert.equal(e.entryHeading,heading);
+  const x=f.m.x;stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:false});f.time+=1/120;
+  assert.ok(Math.abs(f.m.heading-heading)<.02,`heading ${heading}: no snap onto a preset line at the pop`);
+  paddle(f,.3,1);return {f,along:f.m.x-x};
+ });
+ assert.ok(runs[0].along>runs[1].along+.5,'an angled paddle carries the pop further along the line than a straight-in one');
+ for(const {f} of runs){paddle(f,2,1);assert.equal(f.m.reason,'');assert.equal(f.m.takeoff!.phase,'riding');}
+});
 test('animation keeps paddling beyond old timer, commits only on popup input, then returns to riding',()=>{const c=createV4ClipController();c.reset();const input={dt:1/60,age:10,lean:0,compression:0,power:0,grab:0,u:.26,yawRate:0,stanceSign:1 as const};for(let i=0;i<300;i++)assert.equal(c.update({...input,paddle:{phase:'paddling',time:i/60}}).clipName,'Paddle');const popup=c.update({...input,paddle:{phase:'popup',time:.5}});assert.equal(popup.clipName,'PaddleToStand');assert.equal(popup.clipTime,2.9);assert.equal(c.update(input).clipName,'Trim');});
 test('Pipeline: a pop mid-face makes the drop; too early or too late is pitched part way down (heavy takeoff)',()=>{
  // Paddle in and pop when the board reaches `at` on the face (0 lip, 1 foot), or at the first chance.

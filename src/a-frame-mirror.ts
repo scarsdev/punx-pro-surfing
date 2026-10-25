@@ -58,8 +58,16 @@ export function createAFrameMirror(sources:readonly Object3D[]){
 }
 
 /** Seconds of steering toward the other shoulder before switching to it: a
- * deliberate hold while paddling, a quicker lean once up and dropping. */
+ * deliberate hold by default, a quicker lean once up and dropping (paddling,
+ * the board's nose decides instead: paddleNoseSwitchesShoulder). */
 export const SHOULDER_SWITCH_SECONDS=.4,SHOULDER_DROP_SWITCH_SECONDS=.25;
+/** Paddling, the board's own nose picks the shoulder: turned past straight in toward the other shoulder by this
+ * sine of the angle (and still toward the beach), the rider goes that way. The mirrored heading lands as far the
+ * other side of straight in, so a nose has to swing back across to switch again. */
+export const PADDLE_SHOULDER_SWITCH=.2;
+export const paddleNoseSwitchesShoulder=(heading:number)=>Math.cos(heading)<-PADDLE_SHOULDER_SWITCH&&Math.sin(heading)<0;
+/** The same world direction once the wave is mirrored onto the other shoulder (wave-local x flips). */
+export const mirroredPaddleHeading=(heading:number)=>Math.atan2(Math.sin(heading),-Math.cos(heading));
 /** The choice stays open through the pop-up and the drop, until the first
  * bottom turn: 1.6 s of riding, or earlier once the rail is really loaded down
  * the current shoulder. Leaning toward the other shoulder loads the rail too,

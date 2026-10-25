@@ -125,7 +125,8 @@ test('moving W paddle world-Z and popup keep the live board footprint clear',()=
   for(let i=0;i<10*60&&!motion.reason&&motion.takeoff?.phase!=='riding';i++){
    const dt=1/60,entry=motion.takeoff!,local=paddleLocalWaveState(motion.x,entry.worldZ!,time,settings);
    const pop=!attempted&&entry.speed>=takeoffWindow(settings).minSpeed&&local.catchable;if(pop)attempted=true;
-   stepPaddleEntry(motion,dt,time,settings,{effort:1,crossShore:.45,rail:0,pop});time+=dt;
+   // (The nose no longer swings itself across the range with speed: paddling is steered freely, so steer it there.)
+   stepPaddleEntry(motion,dt,time,settings,{effort:1,crossShore:.45,rail:i<60?-.3:i<150?.35:0,pop});time+=dt;
    lab.update(time,settings,6,.2,0,false,motion);
    minHeading=Math.min(minHeading,motion.heading);maxHeading=Math.max(maxHeading,motion.heading);
    if(entry.phase==='popup')popupSeen=true;
