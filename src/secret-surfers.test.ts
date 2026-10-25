@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHEAT_CODES,UNLOCKS_KEY,createCheatEntry,createPadCheatReader,isUnlocked,keyCheatInput,readSelectedRider,readUnlocks,unlockCheat} from './secret-surfers';
-import {SECRET_RIDER_KEY,SECRET_SURFERS,SURFER_IDS,isRiderId,isSurferId,riderProfile,saveSelectedRider} from './surf-roster';
+import {existsSync} from 'node:fs';
+import {CHEAT_CODES,DEV_UNLOCKED_SURFERS,UNLOCKS_KEY,createCheatEntry,createPadCheatReader,isUnlocked,keyCheatInput,readSelectedRider,readUnlocks,unlockCheat,unlockedSecretSurfers} from './secret-surfers';
+import {SECRET_RIDER_KEY,SECRET_SURFERS,SURFERS,SURFER_IDS,isRiderId,isSurferId,riderProfile,saveSelectedRider} from './surf-roster';
 import {readStatPoints,findPickup,STAT_POINTS_KEY} from './stat-points';
+import {lockedPlaces} from './player-select-input';
 
 const memory=()=>{const data=new Map<string,string>();return {data,getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>{data.set(k,v);},removeItem:(k:string)=>{data.delete(k);}};};
 const queen=CHEAT_CODES.find(c=>c.surfer==='fantasy-queen')!;
@@ -54,4 +56,31 @@ test('a secret surfer has her own stat points',()=>{
  assert.deepEqual(readStatPoints(storage,'fantasy-queen').found,['teahupoo:1']);
  assert.deepEqual(readStatPoints(storage,'kelly-slater').found,[]);
  assert.ok(JSON.parse(storage.getItem(STAT_POINTS_KEY)!)['fantasy-queen']);
+});
+
+test('every secret surfer has a code of their own, and none hides inside another',()=>{
+ for(const s of SECRET_SURFERS)assert.equal(CHEAT_CODES.filter(c=>c.surfer===s.id).length,1,s.id);
+ // (Entry fires on the last presses: a code ending another would fire first.)
+ for(const a of CHEAT_CODES)for(const b of CHEAT_CODES)if(a!==b)assert.notDeepEqual(b.code.slice(-a.code.length),a.code,`${a.id} ends ${b.id}`);
+ for(const c of CHEAT_CODES){const entry=createCheatEntry();assert.deepEqual(c.code.map(i=>entry.press(i)).filter(Boolean),[c]);}
+});
+
+test('every secret surfer has a place on Select Surfer, a portrait, a cut-out and a rigged model',()=>{
+ const places=lockedPlaces(SURFERS.length,SECRET_SURFERS.length);
+ assert.ok(places>=SECRET_SURFERS.length);assert.equal((SURFERS.length+places)%4,0,'whole rows of four');
+ const pub=(url:string)=>new URL('../public'+url,import.meta.url);
+ for(const s of SECRET_SURFERS)for(const url of [s.portrait,s.silhouette,s.nativeModel])assert.ok(url&&existsSync(pub(url)),`${s.id}: ${url}`);
+});
+
+test('the dev unlock opens the surfers still being made without saving them; without it only their codes do',()=>{
+ const storage=memory();
+ assert.ok(DEV_UNLOCKED_SURFERS.length);
+ assert.deepEqual(unlockedSecretSurfers(storage,false),[],'a production build: all locked');
+ assert.deepEqual(unlockedSecretSurfers(storage,true),[...DEV_UNLOCKED_SURFERS]);
+ assert.equal(storage.getItem(UNLOCKS_KEY),null,'nothing saved');
+ const id=DEV_UNLOCKED_SURFERS[0];
+ saveSelectedRider(id,storage);
+ assert.equal(readSelectedRider(storage,true),id);assert.equal(isSurferId(readSelectedRider(storage,false)),true,'locked again without it');
+ unlockCheat(CHEAT_CODES.find(c=>c.surfer===id)!,storage);
+ assert.equal(isUnlocked(id,storage,false),true,'its code unlocks it for good');
 });

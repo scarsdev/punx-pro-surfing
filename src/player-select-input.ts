@@ -1,5 +1,8 @@
 /** Four columns and `rows` rows (the roster's two, and the select screen's row of places still locked);
  * moving off an edge wraps within the grid. */
+/** The grid's places after the roster (four to a row): one for every secret surfer, then ? places to fill the row; at
+ * least a row of four. */
+export const lockedPlaces=(roster:number,secrets:number)=>Math.max(4,Math.ceil((roster+secrets)/4)*4-roster);
 export function moveSurferSelection(index:number,dx:number,dy:number,rows=2){
  const column=((index%4+dx)%4+4)%4,row=((Math.floor(index/4)+dy)%rows+rows)%rows;return row*4+column;
 }

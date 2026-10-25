@@ -11,7 +11,21 @@ export interface CheatCode {readonly id:string;readonly name:string;readonly cod
  /** The secret surfer it unlocks. */readonly surfer?:SecretSurferId}
 export const CHEAT_CODES:readonly CheatCode[]=[
  {id:'fantasy-queen',name:'SECRET SURFER · FANTASY QUEEN',code:['up','up','down','down','left','right','left','right','l1','r1'],surfer:'fantasy-queen'},
+ {id:'jackal-princess',name:'SECRET SURFER · JACKAL PRINCESS',code:['left','right','left','right','up','down','up','down','l1','r1'],surfer:'jackal-princess'},
+ {id:'crimson-knight',name:'SECRET SURFER · CRIMSON KNIGHT',code:['up','up','up','down','down','down','l1','l1','r1','r1'],surfer:'crimson-knight'},
+ {id:'cyber-monk',name:'SECRET SURFER · CYBER MONK',code:['l1','r1','l1','r1','up','right','down','left','up','up'],surfer:'cyber-monk'},
+ {id:'lizard-king',name:'SECRET SURFER · LIZARD KING',code:['down','down','left','left','right','right','up','up','r1','l1'],surfer:'lizard-king'},
+ {id:'varkor-bloomdaw',name:'SECRET SURFER · VARKOR BLOOMDAW',code:['r1','l1','r1','l1','down','up','down','up','left','right'],surfer:'varkor-bloomdaw'},
 ];
+/**
+ * DEV UNLOCK: the one switch for the secret surfers still being made (user, Oct 25 2026: "keep them unlocked for me to
+ * test during game development and we can lock them before release"). In a dev build (`npm run dev`) the surfers listed
+ * here are open to pick without their cheat codes; nothing is saved, so their codes still unlock them for good. A
+ * production build (`npm run build`, the friends site) never opens them: there they are locked until their code is
+ * keyed in. To lock them in dev as well, set DEV_UNLOCK to false (or take a surfer off the list).
+ */
+export const DEV_UNLOCK:boolean=import.meta.env?.DEV===true;
+export const DEV_UNLOCKED_SURFERS:readonly SecretSurferId[]=['jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw'];
 export const CHEAT_GLYPH:Readonly<Record<CheatInput,string>>={up:'↑',down:'↓',left:'←',right:'→',l1:'L1',r1:'R1'};
 const longest=Math.max(...CHEAT_CODES.map(c=>c.code.length));
 
@@ -57,7 +71,12 @@ export function readUnlocks(storage?:Pick<Storage,'getItem'>):Unlocks{
   return {secretSurfers:[...new Set(Array.isArray(raw?.secretSurfers)?raw.secretSurfers.filter(isSecretSurferId):[])]};
  }catch{return {secretSurfers:[]};}
 }
-export const isUnlocked=(id:SecretSurferId,storage?:Pick<Storage,'getItem'>)=>readUnlocks(storage).secretSurfers.includes(id);
+/** The secret surfers open to ride: those unlocked by their codes and, with `dev` (DEV_UNLOCK), the ones still being made. */
+export function unlockedSecretSurfers(storage?:Pick<Storage,'getItem'>,dev=DEV_UNLOCK):SecretSurferId[]{
+ const kept=readUnlocks(storage).secretSurfers;
+ return dev?[...new Set([...kept,...DEV_UNLOCKED_SURFERS])]:kept;
+}
+export const isUnlocked=(id:SecretSurferId,storage?:Pick<Storage,'getItem'>,dev=DEV_UNLOCK)=>unlockedSecretSurfers(storage,dev).includes(id);
 /** A cheat's unlock: true the first time. */
 export function unlockCheat(cheat:CheatCode,storage?:Pick<Storage,'getItem'|'setItem'>){
  if(!cheat.surfer)return false;
@@ -67,8 +86,8 @@ export function unlockCheat(cheat:CheatCode,storage?:Pick<Storage,'getItem'|'set
  return true;
 }
 /** Free Surf's rider: a secret surfer picked and unlocked, else the tour's pick. */
-export function readSelectedRider(storage?:Pick<Storage,'getItem'>):RiderId{
+export function readSelectedRider(storage?:Pick<Storage,'getItem'>,dev=DEV_UNLOCK):RiderId{
  const secret=readSecretRider(storage);
- return secret&&isUnlocked(secret,storage)?secret:readSelectedSurfer();
+ return secret&&isUnlocked(secret,storage,dev)?secret:readSelectedSurfer();
 }
 export const secretSurferProfile=(id:SecretSurferId)=>SECRET_SURFERS.find(s=>s.id===id)!;

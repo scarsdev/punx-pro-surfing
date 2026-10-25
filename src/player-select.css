@@ -46,8 +46,9 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .select-tagline{margin-top:4px;font:400 12px/1.6 var(--sm-ui);letter-spacing:.08em;color:var(--sm-cream-2)}
 
 /* The roster, right: portraits in hairline frames, the chosen one bright, the rest stepped back, then the
-   four places still locked. LOCK IN sits under it, beside the ratings. */
-.select-roster{position:absolute;right:6vw;top:17vh;width:min(820px,48vw,82vh);z-index:3}
+   places still locked (the secret surfers'). LOCK IN sits under it, beside the ratings. More rows of places: narrower,
+   so the grid keeps the height of three (--select-rows, player-select.ts). */
+.select-roster{position:absolute;right:6vw;top:17vh;width:min(820px,48vw,calc(82vh*3/var(--select-rows,3)));z-index:3}
 .select-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .player-select .select-tile{position:relative;min-width:0;aspect-ratio:1;overflow:hidden;isolation:isolate;opacity:.5;outline:1px solid var(--sm-rule);outline-offset:0;transition:opacity .35s,outline-color .35s,outline-offset .35s}
 .select-tile-art{position:absolute;top:0;left:0;right:0;aspect-ratio:var(--portrait-aspect,1);z-index:-1;background-repeat:no-repeat;filter:saturate(.35) brightness(.85);transition:filter .35s}

@@ -48,11 +48,12 @@ export function saveSelectedSurfer(id:SurferId){try{localStorage.setItem(SELECTE
 
 /**
  * Secret surfers (the user's v1 scope: "Secret surfers: unlockable"). Not on the tour: World Tour's field and every
- * heat stay the eight above (SURFER_IDS). Unlocked by a cheat code (secret-surfers.ts), then picked on the Select
- * Surfer screen's first "?" place and ridden in Free Surf (and its 2-minute runs). Ridden on her own rigged model
- * (`nativeModel`: Tripo's UE5 Mannequin rig, surf-native-retarget.ts), the game's body driving it unseen.
+ * heat stay the eight above (SURFER_IDS). Each is unlocked by a cheat code (secret-surfers.ts; in a dev build the ones
+ * still being made are open: DEV_UNLOCK there), then picked on the Select Surfer screen's "?" places, in this order, and
+ * ridden in Free Surf (and its 2-minute runs). Ridden on their own rigged models (`nativeModel`: Tripo's UE5 Mannequin
+ * or Mixamo rig, surf-native-retarget.ts), the game's body driving them unseen.
  */
-export const SECRET_SURFER_IDS=['fantasy-queen'] as const;
+export const SECRET_SURFER_IDS=['fantasy-queen','jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw'] as const;
 export type SecretSurferId=typeof SECRET_SURFER_IDS[number];
 /** Anyone who can ride: the tour's eight or a secret surfer. */
 export type RiderId=SurferId|SecretSurferId;
@@ -60,12 +61,26 @@ export interface RiderProfile extends Omit<SurferProfile,'id'> {id:RiderId;secre
  /** The katakana under her name. */kana?:string;
  /** Her own model in the select screen's preview (static), and rigged for riding (Tripo's humanoid rig). */model?:string;nativeModel?:string;
  /** Her portrait cut out (white on clear, framed as the portrait): the select screen's dark silhouette until she's unlocked. */silhouette?:string}
+/** A secret surfer made from one rigged model (no static figure): it stands on the select screen's turntable and rides,
+ * following the game's body (surf-native-retarget.ts); portrait and cut-out rendered from it, in place of its id. */
+const rigged=(id:SecretSurferId,first:string,last:string,accent:string,subtitle:string,kana:string,stats:SurferStats,stance:SurferStance):RiderProfile=>({
+ id,secret:true,first,last,name:`${first} ${last}`,country:'Secret surfer',flag:'',accent,subtitle,kana,stats,stance,
+ portrait:`/assets/versus/${id}.png`,silhouette:`/assets/versus/${id}-silhouette.png`,size:'cover',position:'50% 18%',aspect:1,facesRight:true,
+ nativeModel:`/assets/surfers/${id}.glb`,
+});
 export const SECRET_SURFERS:readonly RiderProfile[]=[{
  id:'fantasy-queen',secret:true,first:'Fantasy',last:'Queen',name:'Fantasy Queen',country:'Secret surfer',flag:'',accent:'#c9a7ff',
  subtitle:'Rules every wave she rides.',kana:'ファンタジー・クイーン',stats:[5,4,4,5,4,5,5,4,5,5],stance:'natural',
  portrait:'/assets/versus/fantasy-queen.png',silhouette:'/assets/versus/fantasy-queen-silhouette.png',size:'cover',position:'50% 18%',aspect:1,facesRight:true,
  model:'/assets/surfers/fantasy-queen.glb',nativeModel:'/assets/surfers/fantasy-queen-rigged.glb',
-}];
+},
+ // The user's five Tripo rigs (Oct 25 2026: four UE5 Mannequin, the Lizard King Mixamo).
+ rigged('jackal-princess','Jackal','Princess','#e9c46a','Guards the gates of the lineup.','ジャッカル・プリンセス',[4,4,5,3,4,5,3,5,5,4],'natural'),
+ rigged('crimson-knight','Crimson','Knight','#e0474c','Sworn never to pull back.','クリムゾン・ナイト',[3,5,3,5,4,2,5,3,5,5],'goofy'),
+ rigged('cyber-monk','Cyber','Monk','#ff9a4d','Inner peace. Titanium arms.','サイバー・モンク',[5,5,4,4,4,4,4,4,5,4],'natural'),
+ rigged('lizard-king','Lizard','King','#a3c96b','Cold-blooded in the barrel.','リザード・キング',[4,3,5,4,5,4,4,5,4,4],'goofy'),
+ rigged('varkor-bloomdaw','Varkor','Bloomdaw','#c7826b','Claws first. Questions later.','ヴァーコー・ブルームドー',[3,3,4,5,4,3,5,3,5,5],'natural'),
+];
 export const isSecretSurferId=(value:unknown):value is SecretSurferId=>typeof value==='string'&&(SECRET_SURFER_IDS as readonly string[]).includes(value);
 export const isRiderId=(value:unknown):value is RiderId=>isSurferId(value)||isSecretSurferId(value);
 /** A rider's profile: a secret surfer's, or the tour surfer's (the first for anything else). */

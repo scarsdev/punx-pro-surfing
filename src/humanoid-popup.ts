@@ -31,11 +31,11 @@ export function limbFrame(direction:T.Vector3,normal:T.Vector3){
  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
 }
 /** Analytic hinge with an explicit bend side. It never stretches bone lengths. */
-export function solveHinge(start:T.Vector3,target:T.Vector3,pole:T.Vector3,a:number,b:number){
+export function solveHinge(start:T.Vector3,target:T.Vector3,pole:T.Vector3,a:number,b:number,maxFlexion=150){
  const axis=target.clone().sub(start);const wanted=axis.length();
  if(wanted<1e-8)axis.copy(Y);else axis.multiplyScalar(1/wanted);
- // 150 degree maximum flexion; avoid straight-chain/pole singularities.
- const minimum=Math.sqrt(a*a+b*b+2*a*b*Math.cos(150*Math.PI/180));
+ // 150 degree maximum flexion (unless told otherwise); avoid straight-chain/pole singularities.
+ const minimum=Math.sqrt(a*a+b*b+2*a*b*Math.cos(maxFlexion*Math.PI/180));
  const length=T.MathUtils.clamp(wanted,minimum,a+b-.0001);
  const bend=pole.clone().addScaledVector(axis,-pole.dot(axis));
  if(bend.lengthSq()<1e-8){bend.copy(Math.abs(axis.z)<.9?Z:X);bend.addScaledVector(axis,-bend.dot(axis));}

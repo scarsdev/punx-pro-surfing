@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {attachNativeSurfer,isUnrealRig,nativeJoint} from './surf-native-retarget';
+import {attachNativeSurfer,isMixamoRig,isUnrealRig,nativeJoint} from './surf-native-retarget';
+import {SECRET_SURFERS} from './surf-roster';
 import {createHumanoidPopup} from './humanoid-popup';
 import {createV4Animation} from './surf-v4-animation';
 import {createV4FootContact} from './surf-v4-contact';
@@ -12,14 +13,15 @@ import {createV4AirGrab} from './surf-v4-air-grab';
 import {createV4RailGrab} from './surf-v4-grab';
 import {placeV4Stance} from './surf-v4-stance';
 
-// The secret surfer's own body: Tripo's UE5 Mannequin rig (Unreal joint names, with fingers), driven like the
-// ActorCore KS body (surf-native-retarget.test.ts) through the same clips, both stances and the grabs.
-test('fantasy queen: an Unreal rig is faced, sized and driven like the ActorCore body',async()=>{
+// Each secret surfer's own body: Tripo's UE5 Mannequin or Mixamo rig (joint names of their own, with fingers), driven
+// like the ActorCore KS body (surf-native-retarget.test.ts) through the same clips, both stances and the grabs.
+for(const surfer of SECRET_SURFERS)test(`${surfer.id}: its rig is faced, sized and driven like the ActorCore body`,async()=>{
  Object.assign(globalThis,{ProgressEvent:class{}});
  const base=new URL('../public/assets/',import.meta.url).pathname,loader=new GLTFLoader();
  async function load(file:string){let j:any;if(file.endsWith('.glb')){const b=readFileSync(file),len=b.readUInt32LE(12);j=JSON.parse(b.subarray(20,20+len).toString());j.buffers[0].uri='data:application/octet-stream;base64,'+b.subarray(28+len).toString('base64');}else{j=JSON.parse(readFileSync(file,'utf8'));j.buffers.forEach((b:any)=>b.uri='data:application/octet-stream;base64,'+readFileSync(file.slice(0,file.lastIndexOf('/')+1)+b.uri).toString('base64'));}delete j.images;delete j.textures;j.materials=(j.materials??[]).map(()=>({}));return loader.parseAsync(JSON.stringify(j),'');}
- const native=(await load(base+'surfers/fantasy-queen-rigged.glb')).scene;
- assert.equal(isUnrealRig(native),true);
+ assert(surfer.nativeModel,'A secret surfer rides on a rigged model of their own');
+ const native=(await load(base+surfer.nativeModel.replace('/assets/',''))).scene;
+ assert.equal(isUnrealRig(native)||isMixamoRig(native),true);
  for(const name of ['Hip','Head','L_Upperarm','R_Forearm','L_Hand','R_Thigh','L_Calf','R_Foot','L_ToeBase'])assert(nativeJoint(native,name) instanceof T.Bone,'Missing '+name);
  native.traverse(o=>{if(o instanceof T.SkinnedMesh){const w=o.geometry.getAttribute('skinWeight');for(let i=0;i<w.count;i++){let sum=0;for(let k=0;k<4;k++)sum+=w.getComponent(i,k);assert(Math.abs(sum-1)<.002,'Invalid skin weight sum at '+i);}}});
  const digest=()=>{const h=createHash('sha256');native.traverse(o=>{if(o instanceof T.SkinnedMesh){for(const attr of Object.values(o.geometry.attributes) as T.BufferAttribute[])h.update(Buffer.from(attr.array.buffer));h.update(JSON.stringify(o.skeleton.boneInverses.map(m=>m.toArray())));}});return h.digest('hex');};

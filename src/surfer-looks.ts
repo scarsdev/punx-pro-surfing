@@ -23,7 +23,12 @@ export const SURFER_LOOKS:Readonly<Record<SurferId,SurferLook>>=Object.fromEntri
  hair:i===0?undefined:HAIR[i],crop:i===6?.985:1,panel:PANELS[i],
 }])) as Record<SurferId,SurferLook>;
 /** Secret surfers' looks on the game's own body (until their own rigged model rides: surf-roster.ts). */
-export const SECRET_LOOKS:Readonly<Record<SecretSurferId,SurferLook>>={'fantasy-queen':{hair:0xe6dfcf,crop:1,panel:{style:'zigzag',width:.15,color:0xd9c6ff,color2:0xf4efe2}}};
+export const SECRET_LOOKS:Readonly<Record<SecretSurferId,SurferLook>>={'fantasy-queen':{hair:0xe6dfcf,crop:1,panel:{style:'zigzag',width:.15,color:0xd9c6ff,color2:0xf4efe2}},
+ 'jackal-princess':{hair:0x15110d,crop:1,panel:{style:'twin',width:.14,color:0xe9c46a,color2:0x1d3f8f}},
+ 'crimson-knight':{hair:0x161414,crop:1,panel:{style:'solid',width:.15,color:0xc8262c,color2:0}},
+ 'cyber-monk':{crop:1,panel:{style:'chevron',width:.13,color:0xff8a3d,color2:0}},
+ 'lizard-king':{crop:1,panel:{style:'diagonal',width:.14,color:0x8fb85a,color2:0}},
+ 'varkor-bloomdaw':{hair:0x3a2a1e,crop:.985,panel:{style:'check',width:.13,color:0x8e2a22,color2:0xd8c8b0}}};
 export const surferLook=(id:RiderId):SurferLook=>isSecretSurferId(id)?SECRET_LOOKS[id]:SURFER_LOOKS[id];
 /** No print: boardshorts with the panel shader before a surfer is known. */
 export const PLAIN_PANEL:BoardshortPanel={style:'solid',width:0,color:0,color2:0};

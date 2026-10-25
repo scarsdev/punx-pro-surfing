@@ -4,20 +4,28 @@ import {solveHinge} from './humanoid-popup';
 
 /** Tripo rigs a model to one of its skeleton presets. The bindings below are written in its ActorCore names (the
  * original KS body: Reallusion joints, terminal hands); a UE5 Mannequin rig (the secret surfers: Unreal joints, with
- * fingers) is read through this table. */
-const UNREAL_LIMBS:Readonly<Record<string,string>>={Clavicle:'clavicle',Upperarm:'upperarm',Forearm:'lowerarm',Hand:'hand',Thigh:'thigh',Calf:'calf',Foot:'foot',ToeBase:'ball'};
+ * fingers) and a Mixamo rig (Mixamo joints, with fingers) are read through these tables. The knuckles (L_Middle01…)
+ * are only in the rigs with fingers. */
+const UNREAL_LIMBS:Readonly<Record<string,string>>={Clavicle:'clavicle',Upperarm:'upperarm',Forearm:'lowerarm',Hand:'hand',Thigh:'thigh',Calf:'calf',Foot:'foot',ToeBase:'ball',Index01:'index_01',Middle01:'middle_01',Pinky01:'pinky_01'};
 export const UNREAL_JOINTS:Readonly<Record<string,string>>={Hip:'pelvis',Pelvis:'pelvis',Waist:'spine_01',Spine01:'spine_02',Spine02:'spine_03',NeckTwist01:'neck_01',NeckTwist02:'neck_01',Head:'head',
  ...Object.fromEntries([['L','l'],['R','r']].flatMap(([s,d])=>Object.entries(UNREAL_LIMBS).map(([j,u])=>[s+'_'+j,u+'_'+d])))};
+// (three.js drops the ':' from Mixamo's names: mixamorig:Hips is mixamorigHips.)
+const MIXAMO_LIMBS:Readonly<Record<string,string>>={Clavicle:'Shoulder',Upperarm:'Arm',Forearm:'ForeArm',Hand:'Hand',Thigh:'UpLeg',Calf:'Leg',Foot:'Foot',ToeBase:'ToeBase',Index01:'HandIndex1',Middle01:'HandMiddle1',Pinky01:'HandPinky1'};
+export const MIXAMO_JOINTS:Readonly<Record<string,string>>={Hip:'mixamorigHips',Pelvis:'mixamorigHips',Waist:'mixamorigSpine',Spine01:'mixamorigSpine1',Spine02:'mixamorigSpine2',NeckTwist01:'mixamorigNeck',NeckTwist02:'mixamorigNeck',Head:'mixamorigHead',
+ ...Object.fromEntries([['L','Left'],['R','Right']].flatMap(([s,d])=>Object.entries(MIXAMO_LIMBS).map(([j,m])=>[s+'_'+j,'mixamorig'+d+m])))};
 export const isUnrealRig=(native:T.Object3D)=>!native.getObjectByName('L_Upperarm')&&!!native.getObjectByName('upperarm_l');
+export const isMixamoRig=(native:T.Object3D)=>!native.getObjectByName('L_Upperarm')&&!!native.getObjectByName('mixamorigLeftArm');
+/** The name table of a rig with fingers (Unreal or Mixamo); none for ActorCore, whose names the bindings use. */
+const rigJoints=(native:T.Object3D)=>isUnrealRig(native)?UNREAL_JOINTS:isMixamoRig(native)?MIXAMO_JOINTS:undefined;
 /** A native joint by its ActorCore name, in whichever preset the model was rigged to. */
-export const nativeJoint=(native:T.Object3D,name:string)=>native.getObjectByName(name)??native.getObjectByName(UNREAL_JOINTS[name]??'');
+export const nativeJoint=(native:T.Object3D,name:string)=>native.getObjectByName(name)??native.getObjectByName(rigJoints(native)?.[name]??'');
 
 /** The calibrated game character is an invisible motion driver. The original
  * Tripo geometry, bind matrices, textures and weights are never modified. */
 export function attachNativeSurfer(driver:ReturnType<typeof createHumanoidPopup>,native:T.Group){
- const actor=driver.root,source=driver.model,sourceWasVisible=source.visible,unreal=isUnrealRig(native);
- const joint=(n:string)=>unreal?UNREAL_JOINTS[n]??n:n;
- // (An Unreal rig is sized and turned to the driver by its skeleton, below: its crown or hair can't set its height.)
+ const actor=driver.root,source=driver.model,sourceWasVisible=source.visible,table=rigJoints(native),unreal=!!table;
+ const joint=(n:string)=>table?.[n]??n;
+ // (An Unreal or Mixamo rig is sized and turned to the driver by its skeleton, below: its crown or hair can't set its height.)
  if(!unreal){const height=new T.Box3().setFromObject(native);native.scale.setScalar(1.78/(height.max.y-height.min.y));native.rotation.y=-Math.PI/2;}
  actor.add(native);
  const inv=new T.Matrix4();
@@ -47,9 +55,9 @@ export function attachNativeSurfer(driver:ReturnType<typeof createHumanoidPopup>
  // Each hand in its own bone's frame: the axis to the fingers and the dorsal normal. An Unreal rig has fingers, so
  // both are measured from its knuckles at rest, as the driver's are.
  const hands={L:{axis:new T.Vector3(0,1,0),normal:palmNormals.L},R:{axis:new T.Vector3(0,1,0),normal:palmNormals.R}};
- if(unreal)for(const [side,d] of [['L','l'],['R','r']] as const){
-  const hand=to(side+'_Hand'),knuckle=(n:string)=>{const b=native.getObjectByName(n+'_'+d);if(!b)throw Error('Missing native joint '+n+'_'+d);return point(b);};
-  const direction=knuckle('middle_01').sub(point(hand)),normal=new T.Vector3().crossVectors(direction,knuckle('index_01').sub(knuckle('pinky_01'))).normalize();if(normal.y<0)normal.negate();
+ if(unreal)for(const side of ['L','R'] as const){
+  const hand=to(side+'_Hand'),knuckle=(n:string)=>point(to(side+'_'+n));
+  const direction=knuckle('Middle01').sub(point(hand)),normal=new T.Vector3().crossVectors(direction,knuckle('Index01').sub(knuckle('Pinky01'))).normalize();if(normal.y<0)normal.negate();
   const local=orientation(hand).invert();hands[side]={axis:direction.normalize().applyQuaternion(local),normal:normal.applyQuaternion(local)};
  }
  const handFrame=(direction:T.Vector3,normal:T.Vector3)=>{const x=direction.clone().normalize(),z=new T.Vector3().crossVectors(x,normal).normalize(),y=new T.Vector3().crossVectors(z,x);return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));};
@@ -92,7 +100,8 @@ export function attachNativeSurfer(driver:ReturnType<typeof createHumanoidPopup>
  for(const r of saved){r.b.position.copy(r.p);r.b.quaternion.copy(r.q);}source.visible=false;update();
  let maxFootError=0,maxPalmError=0;let diagnostics:{side:string;target:number[];source:number[];native:number[];counts:number[];palmError?:number}[]=[];
  function footprint(points:T.Vector3[],matrix:T.Matrix4){const bounds=new T.Box3();for(const p of points)bounds.expandByPoint(p.clone().applyMatrix4(matrix));return new T.Vector3((bounds.min.x+bounds.max.x)/2,bounds.min.y,(bounds.min.z+bounds.max.z)/2);}
- function solve(chain:typeof legs[number],target:T.Vector3,pole:T.Vector3){const q=orientation(chain.end),result=solveHinge(point(chain.up),target,pole,chain.a,chain.b);aim(chain.up,chain.low,result.joint);aim(chain.low,chain.end,result.end);setQ(chain.end,q);return point(chain.end).distanceTo(target);}
+ // (Knees and elbows fold as deep as the game's body folds them: its nose grab takes the knee past 150 degrees.)
+ function solve(chain:typeof legs[number],target:T.Vector3,pole:T.Vector3){const q=orientation(chain.end),result=solveHinge(point(chain.up),target,pole,chain.a,chain.b,165);aim(chain.up,chain.low,result.joint);aim(chain.low,chain.end,result.end);setQ(chain.end,q);return point(chain.end).distanceTo(target);}
  return {native,update(){
   for(const r of nativeRest){r.b.position.copy(r.p);r.b.quaternion.copy(r.q);r.b.scale.copy(r.s);}update();
   for(const {target,donor,correction} of bindings)setQ(target,orientation(donor).multiply(correction));

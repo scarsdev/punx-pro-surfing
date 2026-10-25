@@ -5,7 +5,9 @@ import {applySurferAppearance} from './surfer-appearance';
 import {createSelectPose,setSelectIdleEnergy,SELECT_BOARD} from './player-select-pose';
 import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
-import {SURFERS,riderProfile,type RiderId} from './surf-roster';
+import {SECRET_SURFERS,SURFERS,riderProfile,type RiderId} from './surf-roster';
+import {createHumanoidPopup} from './humanoid-popup';
+import {attachNativeSurfer} from './surf-native-retarget';
 import {selectionStanceSign} from './surfer-stance';
 import {fitBoardshorts,printBoardshortPanel} from './select-boardshorts';
 import {createLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-looks';
@@ -71,7 +73,7 @@ export function createSelectPreview(host:HTMLElement){
   // Only a hint of the surfer's colour, in the rim light (the ring stays the menus' cream).
   rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);
   const look=surferLook(id);kit?.print.set(look.panel);
-  if(id==='kelly-slater'||profile.model){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
+  if(id==='kelly-slater'||profile.model||profile.nativeModel){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
   key.intensity=2.6;hemisphere.intensity=.55;rim.intensity=2.2;fill.intensity=.7;scene.environmentIntensity=.55;
   if(kit?.hairMesh)tintLookHair(kit.hairMesh,look,model.getObjectByName('Eyebrows') as T.Mesh|undefined);
  }
@@ -97,8 +99,11 @@ export function createSelectPreview(host:HTMLElement){
   return {...garment,hairMesh};
  }
  const assets=new Map<string,Promise<Asset>>(),loadedAssets=new Set<Asset>();let request=0;
+ /** Each rider's own idle rhythm: the roster's eight, then the secret surfers. */
+ const idleVariant=(rider:RiderId)=>[...SURFERS,...SECRET_SURFERS].findIndex(s=>s.id===rider);
  function loadPreview(){
-  const serial=++request,kelly=id==='kelly-slater',profile=riderProfile(id),stance=profile.stance,figure=profile.model,assetKey=figure?`figure-${figure}`:kelly?'kelly':`legacy-${stance}`;
+  const serial=++request,kelly=id==='kelly-slater',profile=riderProfile(id),stance=profile.stance,figure=profile.model,rigged=figure?undefined:profile.nativeModel;
+  const assetKey=figure?`figure-${figure}`:rigged?`rigged-${rigged}`:kelly?'kelly':`legacy-${stance}`;
   if(model)model.visible=false;host.dataset.preview='loading';
   if(figure&&!assets.has(assetKey))assets.set(assetKey,new GLTFLoader().loadAsync(figure).then(gltf=>{
    const model=gltf.scene;model.updateMatrixWorld(true);let bounds=new T.Box3().setFromObject(model);
@@ -108,6 +113,16 @@ export function createSelectPreview(host:HTMLElement){
    model.traverse(o=>{if(o instanceof T.Mesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
    const root=new T.Group();root.name=`Selection ${profile.name}`;root.add(model);
    const asset:Asset={root,model,pose:figurePose(model)};
+   if(disposed)release(root);else loadedAssets.add(asset);return asset;
+  }).catch(error=>{assets.delete(assetKey);throw error;}));
+  // A rider who is only a rigged model (a secret surfer, surf-roster.ts) on the board in the roster's stance: the game's
+  // body strikes it unseen and the model follows (surf-native-retarget.ts), as it does on the wave.
+  if(rigged&&!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),new GLTFLoader().loadAsync(rigged)]).then(([driverGltf,nativeGltf])=>{
+   const driver=createHumanoidPopup(driverGltf.scene),stand=createSelectPose(driver.model),model=nativeGltf.scene,body=attachNativeSurfer(driver,model);
+   model.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+   const root=new T.Group();root.name=`Selection ${profile.name}`;root.add(driver.root);
+   const board=createSurfBoard();board.root.position.set(SELECT_BOARD.x,SELECT_BOARD.y,0);root.add(board.root);
+   const asset:Asset={root,model,pose:{sample(time:number,index:number,lock:number){stand.sample(time,index,lock);body.update();}}};
    if(disposed)release(root);else loadedAssets.add(asset);return asset;
   }).catch(error=>{assets.delete(assetKey);throw error;}));
   if(!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync(kelly?'/assets/characters/kelly-slater/kelly-anatomy.glb':'/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),kelly?undefined:loadLookHair()]).then(([gltf,kitScene])=>{
@@ -145,8 +160,8 @@ export function createSelectPreview(host:HTMLElement){
    if(disposed||serial!==request)return;
    displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;turntable.add(displayRoot);wardrobe();silhouette(asset.root,shadowed);
    // Hang the shorts on this surfer's opening pose before the first frame.
-   displayRoot.scale.x=1;displayRoot.updateMatrixWorld(true);pose.sample(0,SURFERS.findIndex(s=>s.id===id),0);kit?.cloth.settle(1.2);
-   host.dataset.preview='ready';host.dataset.character=figure?'figure':kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
+   displayRoot.scale.x=1;displayRoot.updateMatrixWorld(true);pose.sample(0,idleVariant(id),0);kit?.cloth.settle(1.2);
+   host.dataset.preview='ready';host.dataset.character=figure?'figure':rigged?'rigged':kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
   }).catch(error=>{if(!disposed&&serial===request){host.dataset.preview='fallback';console.warn('Selection preview unavailable; retaining portrait.',error);}});
  }
  const ready=loadPreview();
@@ -169,7 +184,7 @@ export function createSelectPreview(host:HTMLElement){
   // surfer's right foot leads, the nose pointing the other way.
   if(displayRoot){
    displayRoot.scale.x=1;
-   pose?.sample(time,SURFERS.findIndex(s=>s.id===id),motion?lockAge/.55:0);
+   pose?.sample(time,idleVariant(id),motion?lockAge/.55:0);
    kit?.cloth.update(motion?dt:0);
    displayRoot.scale.x=riderProfile(id).model?1:selectionStanceSign(riderProfile(id).stance);
   }

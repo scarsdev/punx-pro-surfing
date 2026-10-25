@@ -2,9 +2,9 @@ import {motionReduced,saveMotion} from './motion-preference';
 import {createAssignedCues} from './audio-allocations';
 import {STAB_LOGO_URL} from './stab-logo';
 import {SECRET_SURFERS,SURFERS,SURFER_STATS,isSecretSurferId,surferProfile,type RiderId,type RiderProfile} from './surf-roster';
-import {readUnlocks} from './secret-surfers';
+import {unlockedSecretSurfers} from './secret-surfers';
 import {BREAK_NAMES,type BreakId} from './break-profile';
-import {createSelectPadInput,moveSurferSelection} from './player-select-input';
+import {createSelectPadInput,lockedPlaces,moveSurferSelection} from './player-select-input';
 import {STAT_KEYS,STAT_LABEL} from './rider-upgrades';
 import {readStatPoints} from './stat-points';
 import {createSelectMusic,PLAYER_SELECT_MUSIC_VARIANTS} from './player-select-music';
@@ -14,8 +14,8 @@ import './front-menus.css';
 import './player-select.css';
 
 /** Each surfer's name in katakana, under the Latin name (roster order). */
-/** Lineup places still to be unlocked, shown as ? tiles after the roster: a third row of the grid. */
-const LOCKED_SLOTS=4,GRID_ROWS=(SURFERS.length+LOCKED_SLOTS)/4;
+/** Lineup places still to be unlocked, shown as ? tiles after the roster: every secret surfer's, then the rest of the row. */
+const LOCKED_SLOTS=lockedPlaces(SURFERS.length,SECRET_SURFERS.length),GRID_ROWS=(SURFERS.length+LOCKED_SLOTS)/4;
 const NAME_KANA=['ジミー・スレイド','ランディ・バインズ','ラビー・メンディア','BJ・タミヤ','イートン・ユーリング','ヘイン・デンリー','モビー・バルティネス','バリー・ハイラント'];
 
 export function paintSurferPortrait(element:HTMLElement,surfer:RiderProfile){
@@ -32,7 +32,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  const root=document.createElement('dialog');root.className='player-select';root.setAttribute('aria-label','Select your surfer');
  // The menus' minimal type (front-menus.css) over whatever is behind: the paused menu loop, Free Surf's
  // satellite, or the paused game. The rigged athlete is the hero; the roster, ratings and LOCK IN are quiet.
- root.classList.add('sm');
+ root.classList.add('sm');root.style.setProperty('--select-rows',String(GRID_ROWS));
  root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><span class="sm-head-logo"><img src="${STAB_LOGO_URL}" alt="STAB World Tour"></span><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
   +`<div class="sm-brand select-brand"><span class="sm-logo">SELECT SURFER</span><span class="sm-kana">サーファーセレクト</span></div>`
   +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
@@ -62,7 +62,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   paintSurferPortrait(button.querySelector<HTMLElement>('.select-tile-art')!,surfer);
   button.onclick=()=>choose(i,true);button.onfocus=()=>{if(visible&&!locked)choose(i,false);};grid.append(button);return button;
  });
- // Four more places in the lineup, still to be unlocked: they can be highlighted (LOCKED SURFER), never locked in.
+ // More places in the lineup, still to be unlocked: they can be highlighted (LOCKED SURFER), never locked in.
  for(let i=0;i<LOCKED_SLOTS;i++){
   const n=SURFERS.length+i,button=document.createElement('button');button.type='button';button.className='select-tile is-locked';button.setAttribute('aria-label','Locked surfer');button.style.setProperty('--tile-index',String(n));
   button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
@@ -84,7 +84,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  const previewPick=():[RiderId,boolean]=>{const s=riderAt(index),shadow=shadowAt(index);return s?[s.id,false]:shadow?[shadow.id,true]:[SURFERS[0].id,false];};
  function paintSecretTiles(){
   let storage:Storage|undefined;try{storage=localStorage;}catch{}
-  unlockedIds=readUnlocks(storage).secretSurfers;
+  unlockedIds=unlockedSecretSurfers(storage);
   for(let k=0;k<LOCKED_SLOTS;k++){
    const n=SURFERS.length+k,button=buttons[n],surfer=secretAt(n),shadow=shadowAt(n),place=surfer?.id??(shadow?`shadow:${shadow.id}`:'');
    if(place===(button.dataset.place??''))continue;
