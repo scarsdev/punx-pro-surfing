@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime} from './break-profile';
 import {ridingDefaults,sampleTravellingWave} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
-import {startPaddleEntry,stepPaddleEntry} from './surf-takeoff';
+import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry,takeoffFaceShare} from './surf-takeoff';
 import {entryZone} from './surf-entry-zones';
 import {createSurfScoring} from './surf-scoring';
 import {TUBE_LINE_MIN} from './surf-barrel-line';
@@ -17,7 +17,8 @@ function paddleIn(height=6,seed=1,hz=120,flow=false){
  const score=createSurfScoring(()=>undefined,()=>flow);
  const tick=(stall=0,drive=0,rail=0)=>{
   const time=start+m.age;
-  if(m.takeoff?.phase!=='riding')stepPaddleEntry(m,dt,time,s,{effort:1,crossShore:.45,rail:0,pop:true});
+  // (Popped up the face for the drop; at the first chance it would be an early, pumping takeoff: surf-takeoff.test.ts.)
+  if(m.takeoff?.phase!=='riding'){const e=m.takeoff!,local=paddleLocalWaveState(m.x,e.worldZ!,time,s);stepPaddleEntry(m,dt,time,s,{effort:1,crossShore:.45,rail:0,pop:local.catchable&&takeoffFaceShare(e.worldZ!,local)<.5});}
   else{
    stepDynamicRide(m,rail,dt,time,s,0,flow?0:stall-drive,0,0,0,{held:false},{stall,drive,armDrag:0},false,undefined,flow?{turn:0,pumpAcceleration:0,tuck:0}:undefined);
    score.step(m,dt,1,{stalled:m.barrel.stall>.1});

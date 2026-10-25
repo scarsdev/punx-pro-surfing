@@ -37,7 +37,8 @@ export interface V4AnimationInput {
   yawRate: number;
   stanceSign: 1 | -1;
   entry?: boolean;
-  paddle?: {phase:"paddling"|"popup";time:number};
+  /** `pumps`: an early takeoff (surf-takeoff.ts EARLY_TAKEOFF_SHARE) pumping the board once up, its strokes so far. */
+  paddle?: {phase:"paddling"|"popup";time:number;pumps?:number};
   aerial?: V4AerialInput;
   /** move: a shaped lip move's key-pose clip at `time`, with its held pose
    * (the reo hung in the lip, the released tail) blended in by `slide`. */
@@ -195,7 +196,9 @@ export function createV4ClipController(durations: Readonly<Record<string, number
     }
     if(input.paddle&&input.aerial?.phase!=='wipeout'){
       entryDone=true;
-      const paddling=input.paddle.phase==='paddling';
+      const paddling=input.paddle.phase==='paddling',pumps=input.paddle.pumps??0;
+      // Up early: stands, then pumps the board for speed (one Pump cycle a stroke) instead of holding the drop pose.
+      if(!paddling&&pumps>0&&durations.Pump){select('Pump',(pumps%1)*duration('Pump'));time=(pumps%1)*duration('Pump');status='Early takeoff · pumping';blend(dt);return frame();}
       const clip=paddling?'Paddle':'PaddleToStand';
       const sample=paddling?input.paddle.time%duration('Paddle'):2.4+Math.min(.85,input.paddle.time);
       select(clip,sample);time=sample;status=paddling?'Paddling · player controlled':'Pop up · committed';blend(dt);return frame();

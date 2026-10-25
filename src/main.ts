@@ -46,7 +46,7 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss,takeoffWindow} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss,takeoffWindow,type PaddleEntry} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -2154,6 +2154,8 @@ function switchShoulder(){
  shoulderFade.style.transition='none';shoulderFade.style.opacity='.9';
  requestAnimationFrame(()=>requestAnimationFrame(()=>{shoulderFade.style.transition='opacity .35s ease-out';shoulderFade.style.opacity='0';}));
 }
+/** The paddle-in whose TOO EARLY presses have been called, and how many (stepSurf). */
+let tooEarlyEntry:PaddleEntry|undefined,tooEarlyCalls=0;
 /** The last chandelier to hit the rider, so one clump counts once. */
 let chandelierHitBy:SurfMotion|undefined,chandelierHitId=-1;
 /** The Goal Tape's ride log, once a simulation step (ride-log.ts): begun when the wave is first being ridden. */
@@ -2200,6 +2202,9 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
     rideCall.show('DROP-IN',n>=2?'INTERFERENCE · ONLY YOUR BEST WAVE COUNTS':'INTERFERENCE · YOUR 2ND WAVE IS HALVED','rule');
    }
   }
+  // Popped too early (surf-takeoff.ts TOO_EARLY_MESSAGE): called on screen and voiced, once a press.
+  if(m.takeoff!==tooEarlyEntry){tooEarlyEntry=m.takeoff;tooEarlyCalls=0;}
+  if(m.takeoff.tooEarly>tooEarlyCalls){tooEarlyCalls=m.takeoff.tooEarly;rideCall.show('TOO EARLY!','NOT YET · WAIT FOR THE WAVE TO LIFT YOU','rule');actionAudio.tooEarly();}
   if(beforeEntry==='popup'&&String(m.takeoff.phase)==='riding')ridingSince=m.age;
   if(flow&&beforeEntry==='popup'&&String(m.takeoff.phase)==='riding'){const scale=flowTakeoffScale(m.takeoff.quality,m.takeoff.entryGap);m.velocityAlong*=scale;m.velocityAcross*=scale;m.speed*=scale;}
   popupPointer=false;

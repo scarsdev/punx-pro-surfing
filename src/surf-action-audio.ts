@@ -221,6 +221,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   wildlifeCue(id:WildlifeSound,fallback?:WildlifeSound){if(!disposed)playAssigned('wildlife',id,fallback);},
   /** The kayakers yelling abuse (sfx:kayaker-abuse, its next variation): their own voice, over the hurdle cues. */
   kayakerAbuse(){if(!disposed)playAssigned('yell','sfx:kayaker-abuse');},
+  /** Popped up before the wave could lift him (sfx:too-early, its next variation: "Too early!", "Not yet!"), on the voices. */
+  tooEarly(){if(!disposed)playAssigned('yell','sfx:too-early');},
   runCue(id:'sfx:combo-letter'|'sfx:combo-complete'|'sfx:combo-lost'|'sfx:run-target'|'sfx:run-horn'|'sfx:stat-point'|'sfx:cheat'|'sfx:ig-boost'|'sfx:secret-tape'){if(!disposed)playAssigned('run',id);},
   flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},
   /** The commentator names a section forming ahead (section-callouts.ts): on its own voice, so it never

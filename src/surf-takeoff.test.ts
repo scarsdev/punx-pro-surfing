@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createBreakProfile,breakPeelTime,type BreakId} from './break-profile';
 import {ridingDefaults,peelPosition,waveLifecycle,sampleTravellingWave} from './wave';
 import {startV4Ride} from './surf-line-demo';
-import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,paddleFacesBeach,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,PADDLE_START_HEADING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
+import {calmTakeoffMiss,createPaddleEntry,heavyTakeoffCue,HEAVY_TAKEOFF,takeoffFaceShare,beginPaddleEntry,startPaddleEntry,entryPeelLead,takeoffSpotShift,stepPaddleEntry,takeoffWindow,paddleLocalWaveState,paddleFacesBeach,TOO_EARLY_MESSAGE,EARLY_TAKEOFF_PUMPS,TAKEOFF_CREST_U,TAKEOFF_PLANT_SECONDS,PADDLE_APPROACH_DISTANCE,PADDLE_ENTRY_LEAD_TIME,PADDLE_INSIDE_TRAVEL,PADDLE_INSIDE_WARNING,PADDLE_START_HEADING,takeoffApexGap,takeoffBehindLip} from './surf-takeoff';
 import {stepDynamicRide} from './surf-dynamics';
 import {createV4ClipController} from './surf-v4-animation';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
@@ -117,21 +117,49 @@ test('holding an early pop commits when the wave arrives; no repeated precision 
   assert.equal(f.m.reason,'',`${id} ${hz}Hz`);assert.equal(f.m.takeoff!.phase,'riding',`${id} ${hz}Hz`);
  }
 });
-test('an early tap stays buffered for two seconds and retreat cancels the catch intent',()=>{
- const f=fixture();stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:1,pop:true,rail:0,crossShore:0});f.time+=1/60;
- paddle(f,1,1,false);assert.ok(f.m.takeoff!.popBuffer>.9);
- stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:0,pop:false,rail:0,crossShore:-.85});assert.equal(f.m.takeoff!.popBuffer,0);
+test('a tap before the wave can lift the board is called too early and dropped; a hold waits; retreat cancels',()=>{
+ // (The user, Oct 26 2026: a warning "Too early! Not Yet!" instead of the early tap, once held over two seconds,
+ // standing the rider up later under the lip: "Caught inside".)
+ const f=fixture(),e=f.m.takeoff!;stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:1,pop:true,rail:0});f.time+=1/60;
+ assert.equal(e.tooEarly,1);assert.equal(e.popBuffer,0,'the tap is not held over');assert.equal(e.message,TOO_EARLY_MESSAGE);
+ paddle(f,1,1,false);assert.equal(e.phase,'paddling');assert.equal(e.popBuffer,0);
+ paddle(f,1,1,true);assert.equal(e.tooEarly,2,'a new press is called again, a hold only once');assert.ok(e.popBuffer>0,'a held press waits for the wave');
+ stepPaddleEntry(f.m,1/60,f.time,f.s,{effort:0,pop:false,rail:0,crossShore:-.85});assert.equal(e.popBuffer,0);
 });
 test('the surfer plants on the open face and drops continuously beside the apex',()=>{
+ // (Popped up the face: from in front of it or low on it, it is an early takeoff, below.)
  const f=fixture('hts');let caught=false,lastU=1,sawPeak=false,sawDrop=false;
  for(let i=0;i<15*120&&!f.m.reason&&f.m.takeoff!.phase!=='riding';i++){
-  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop:true});f.time+=1/120;
+  const local=paddleLocalWaveState(f.m.x,f.m.takeoff!.worldZ!,f.time,f.s),pop=local.catchable&&takeoffFaceShare(f.m.takeoff!.worldZ!,local)<.5;
+  stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,crossShore:.45,rail:0,pop});f.time+=1/120;
   const e=f.m.takeoff!;if(e.phase!=='popup')continue;caught=true;
   if(e.popupTime>=.7&&e.popupTime<=.85){assert.ok(f.m.u<.25&&f.m.u>.22,'feet plant below the crest while the drop is already moving');assert.ok(!takeoffBehindLip(f.m.x,f.time,f.s),'popup must remain shoulder-side of the moving curl');sawPeak=true;}
   if(e.popupTime>1){assert.ok(f.m.u<=lastU,'drop moves down the face');sawDrop=true;}
   lastU=f.m.u;
  }
  assert.ok(caught&&sawPeak&&sawDrop);assert.equal(f.m.takeoff!.phase,'riding');assert.ok(f.m.u<.22);assert.ok(f.m.speed>8);
+});
+test('popped early, the surfer stands where the board is and pumps for speed instead of dropping',()=>{
+ // (The user, Oct 26 2026: "stand up and realise theyre too early and they pump their board up and down a few times".)
+ for(const id of ['hts','jbay','snapper','cloudbreak'] as const){
+  const f=fixture(id),e=f.m.takeoff!;let startU=NaN,maxU=0,pumpSpeeds:number[]=[],lastPump=-1,minSpeed=Infinity;
+  for(let i=0;i<15*120&&!f.m.reason&&e.phase!=='riding';i++){
+   stepPaddleEntry(f.m,1/120,f.time,f.s,{effort:1,rail:0,pop:true});f.time+=1/120;
+   if(e.phase!=='popup')continue;
+   if(Number.isNaN(startU))startU=f.m.u;maxU=Math.max(maxU,f.m.u);
+   if(e.popupTime<TAKEOFF_PLANT_SECONDS)continue;
+   minSpeed=Math.min(minSpeed,f.m.speed);
+   const pump=Math.floor(e.pumps??0);if(pump!==lastPump){pumpSpeeds.push(f.m.speed);lastPump=pump;}
+  }
+  pumpSpeeds.push(f.m.speed);
+  assert.equal(f.m.reason,'',id);assert.equal(e.phase,'riding',id);assert.equal(e.early,true,`${id}: held from the start, the first chance is early`);
+  assert.equal(e.tooEarly,1,`${id}: the hold was called too early once`);
+  assert.ok(maxU<TAKEOFF_CREST_U-.03,`${id}: never put up at the crest to drop (max u ${maxU.toFixed(3)})`);
+  assert.ok(startU<.2,`${id}: stood up low, where the board was (u ${startU.toFixed(3)})`);
+  assert.ok((e.pumps??0)>=EARLY_TAKEOFF_PUMPS,`${id}: pumped ${e.pumps}`);
+  assert.ok(pumpSpeeds.every((v,k)=>k===0||v>pumpSpeeds[k-1]),`${id}: each pump adds speed ${pumpSpeeds.map(v=>v.toFixed(1))}`);
+  assert.ok(f.m.speed>minSpeed+2&&f.m.speed>6,`${id}: carries pumped speed into the ride (${f.m.speed.toFixed(1)})`);
+ }
 });
 test('all six breaks can be caught with player input and carry speed into the real ride',()=>{for(const id of ['teahupoo','desert-point','hts','snapper','cloudbreak','jbay'] as const){const f=catchWave(id,takeoffWindow(fixture(id).s).sweet);assert.equal(f.m.reason,'',id);assert.equal(f.m.takeoff!.phase,'riding',id);assert.ok(f.m.speed>6,id);assert.ok(f.m.u>.19&&f.m.u<.22);assert.ok(f.m.takeoff!.blockAir);}});
 test('an apex entry carries speed continuously into the normal solver',()=>{
