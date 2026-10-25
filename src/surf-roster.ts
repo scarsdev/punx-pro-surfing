@@ -53,7 +53,7 @@ export function saveSelectedSurfer(id:SurferId){try{localStorage.setItem(SELECTE
  * ridden in Free Surf (and its 2-minute runs). Ridden on their own rigged models (`nativeModel`: Tripo's UE5 Mannequin
  * or Mixamo rig, surf-native-retarget.ts), the game's body driving them unseen.
  */
-export const SECRET_SURFER_IDS=['fantasy-queen','jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw'] as const;
+export const SECRET_SURFER_IDS=['fantasy-queen','jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw','akane-shiro'] as const;
 export type SecretSurferId=typeof SECRET_SURFER_IDS[number];
 /** Anyone who can ride: the tour's eight or a secret surfer. */
 export type RiderId=SurferId|SecretSurferId;
@@ -80,6 +80,8 @@ export const SECRET_SURFERS:readonly RiderProfile[]=[{
  rigged('cyber-monk','Cyber','Monk','#ff9a4d','Inner peace. Titanium arms.','サイバー・モンク',[5,5,4,4,4,4,4,4,5,4],'natural'),
  rigged('lizard-king','Lizard','King','#a3c96b','Cold-blooded in the barrel.','リザード・キング',[4,3,5,4,5,4,4,5,4,4],'goofy'),
  rigged('varkor-bloomdaw','Varkor','Bloomdaw','#c7826b','Claws first. Questions later.','ヴァーコー・ブルームドー',[3,3,4,5,4,3,5,3,5,5],'natural'),
+ // (Oct 26 2026: the user's anime girl, UE5 Mannequin.)
+ rigged('akane-shiro','Akane','Shiro','#ff7a8a','Red hair, white water.','アカネ・シロ',[5,4,4,3,4,5,3,5,4,4],'goofy'),
 ];
 export const isSecretSurferId=(value:unknown):value is SecretSurferId=>typeof value==='string'&&(SECRET_SURFER_IDS as readonly string[]).includes(value);
 export const isRiderId=(value:unknown):value is RiderId=>isSurferId(value)||isSecretSurferId(value);

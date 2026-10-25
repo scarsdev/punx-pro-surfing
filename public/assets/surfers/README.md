@@ -11,10 +11,12 @@ The user's Tripo models for the secret surfers (`src/surf-roster.ts` `SECRET_SUR
 | `crimson-knight.glb` | Crimson Knight | 22.6k | UE5 Mannequin (metal/roughness map re-saved as JPEG) |
 | `cyber-monk.glb` | Cyber Monk | 24k (from 54k) | UE5 Mannequin |
 | `lizard-king.glb` | Lizard King | 24k (from 42k) | Mixamo (his sword is skinned to his hand) |
-| `varkor-bloomdaw.glb` | Varkor Bloomdaw | 19k | UE5 Mannequin, as exported (see below) |
+| `varkor-bloomdaw.glb` | Varkor Bloomdaw | 19k | UE5 Mannequin, re-rigged Oct 26, as exported (see below) |
+| `akane-shiro.glb` | Akane Shiro | 24k (from 49k) | UE5 Mannequin (Oct 26); skirt and hair unbound from her arms (below) |
 
-The five of Oct 25 2026 have no static figure: their rigged model stands on the Select Surfer turntable too, on the
-board in the roster's stance. Their portraits and cut-outs in `public/assets/versus/` are rendered from these models.
+The five of Oct 25 2026 and Akane Shiro (Oct 26) have no static figure: their rigged model stands on the Select
+Surfer turntable too, on the board in the roster's stance. Their portraits and cut-outs in `public/assets/versus/` are
+rendered from these models.
 
 ## Locked, except in development
 
@@ -37,6 +39,11 @@ Mixamo rig (`mixamorig:Hips`, `Spine`–`Spine2`, `LeftArm`, `LeftForeArm`, `Lef
 `LeftLeg`, `LeftFoot`, `LeftToeBase`…); such a rig is turned and sized to the driver from its own skeleton, and its
 palms set from its knuckles.
 
-Varkor Bloomdaw's auto-rig is off on his right leg: the right ankle joint sits away from the right foot's mesh, and the
-foot's skin went to the shin's twist bone (`calf_twist_01_r`), so that foot turns with his shin. Moving the weights onto
-the foot doesn't help (the foot is then out of the leg's reach); re-rigging him in Tripo is the fix.
+Varkor Bloomdaw's right foot: Tripo's auto-rig puts its skin on the shin's twist bone (`calf_twist_01_r`), and did again
+when he was re-rigged (Oct 26), so that foot turns with his shin. It still stands on the deck. Moving the weights onto
+the foot bone made it worse: the foot's toed-out mesh then set his sole off the deck or out of the leg's reach.
+
+Akane Shiro's auto-rig bound her skirt (where her hands rest in the bind pose) and her hair over her shoulders partly to
+her arms, so a raised arm lifted her skirt. `artifacts/tripo-originals/tools/unbind_arms.py` takes the arm weights off
+every piece of the mesh but the arms' own and makes them up from the nearest vertex of that piece; run it before
+slimming when a model's clothes or hair follow its arms.

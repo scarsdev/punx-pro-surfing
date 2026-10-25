@@ -100,8 +100,16 @@ export function attachNativeSurfer(driver:ReturnType<typeof createHumanoidPopup>
  for(const r of saved){r.b.position.copy(r.p);r.b.quaternion.copy(r.q);}source.visible=false;update();
  let maxFootError=0,maxPalmError=0;let diagnostics:{side:string;target:number[];source:number[];native:number[];counts:number[];palmError?:number}[]=[];
  function footprint(points:T.Vector3[],matrix:T.Matrix4){const bounds=new T.Box3();for(const p of points)bounds.expandByPoint(p.clone().applyMatrix4(matrix));return new T.Vector3((bounds.min.x+bounds.max.x)/2,bounds.min.y,(bounds.min.z+bounds.max.z)/2);}
- // (Knees and elbows fold as deep as the game's body folds them: its nose grab takes the knee past 150 degrees.)
- function solve(chain:typeof legs[number],target:T.Vector3,pole:T.Vector3){const q=orientation(chain.end),result=solveHinge(point(chain.up),target,pole,chain.a,chain.b,165);aim(chain.up,chain.low,result.joint);aim(chain.low,chain.end,result.end);setQ(chain.end,q);return point(chain.end).distanceTo(target);}
+ // (Knees and elbows fold as deep as the game's body folds them: its nose grab takes the knee past 150 degrees.) A limb
+ // straight and still short lengthens, up to STRETCH: a body whose ankle sits nearer its sole than the driver's (Akane
+ // Shiro's small feet) needs a longer leg than the driver's to stand on the same deck.
+ const STRETCH=.02;
+ function solve(chain:typeof legs[number],target:T.Vector3,pole:T.Vector3){
+  const q=orientation(chain.end),start=point(chain.up),k=1+Math.min(STRETCH,Math.max(0,start.distanceTo(target)-chain.a-chain.b))/(chain.a+chain.b);
+  const result=solveHinge(start,target,pole,chain.a*k,chain.b*k,165);aim(chain.up,chain.low,result.joint);aim(chain.low,chain.end,result.end);
+  if(k>1){move(chain.low,result.joint);move(chain.end,result.end);}
+  setQ(chain.end,q);return point(chain.end).distanceTo(target);
+ }
  return {native,update(){
   for(const r of nativeRest){r.b.position.copy(r.p);r.b.quaternion.copy(r.q);r.b.scale.copy(r.s);}update();
   for(const {target,donor,correction} of bindings)setQ(target,orientation(donor).multiply(correction));

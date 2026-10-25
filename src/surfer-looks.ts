@@ -28,7 +28,8 @@ export const SECRET_LOOKS:Readonly<Record<SecretSurferId,SurferLook>>={'fantasy-
  'crimson-knight':{hair:0x161414,crop:1,panel:{style:'solid',width:.15,color:0xc8262c,color2:0}},
  'cyber-monk':{crop:1,panel:{style:'chevron',width:.13,color:0xff8a3d,color2:0}},
  'lizard-king':{crop:1,panel:{style:'diagonal',width:.14,color:0x8fb85a,color2:0}},
- 'varkor-bloomdaw':{hair:0x3a2a1e,crop:.985,panel:{style:'check',width:.13,color:0x8e2a22,color2:0xd8c8b0}}};
+ 'varkor-bloomdaw':{hair:0x3a2a1e,crop:.985,panel:{style:'check',width:.13,color:0x8e2a22,color2:0xd8c8b0}},
+ 'akane-shiro':{hair:0xb02a22,crop:1,panel:{style:'dots',width:.12,color:0xff7a8a,color2:0}}};
 export const surferLook=(id:RiderId):SurferLook=>isSecretSurferId(id)?SECRET_LOOKS[id]:SURFER_LOOKS[id];
 /** No print: boardshorts with the panel shader before a surfer is known. */
 export const PLAIN_PANEL:BoardshortPanel={style:'solid',width:0,color:0,color2:0};

@@ -16,6 +16,7 @@ export const CHEAT_CODES:readonly CheatCode[]=[
  {id:'cyber-monk',name:'SECRET SURFER · CYBER MONK',code:['l1','r1','l1','r1','up','right','down','left','up','up'],surfer:'cyber-monk'},
  {id:'lizard-king',name:'SECRET SURFER · LIZARD KING',code:['down','down','left','left','right','right','up','up','r1','l1'],surfer:'lizard-king'},
  {id:'varkor-bloomdaw',name:'SECRET SURFER · VARKOR BLOOMDAW',code:['r1','l1','r1','l1','down','up','down','up','left','right'],surfer:'varkor-bloomdaw'},
+ {id:'akane-shiro',name:'SECRET SURFER · AKANE SHIRO',code:['up','down','up','down','left','left','right','right','r1','r1'],surfer:'akane-shiro'},
 ];
 /**
  * DEV UNLOCK: the one switch for the secret surfers still being made (user, Oct 25 2026: "keep them unlocked for me to
@@ -25,7 +26,7 @@ export const CHEAT_CODES:readonly CheatCode[]=[
  * keyed in. To lock them in dev as well, set DEV_UNLOCK to false (or take a surfer off the list).
  */
 export const DEV_UNLOCK:boolean=import.meta.env?.DEV===true;
-export const DEV_UNLOCKED_SURFERS:readonly SecretSurferId[]=['jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw'];
+export const DEV_UNLOCKED_SURFERS:readonly SecretSurferId[]=['jackal-princess','crimson-knight','cyber-monk','lizard-king','varkor-bloomdaw','akane-shiro'];
 export const CHEAT_GLYPH:Readonly<Record<CheatInput,string>>={up:'↑',down:'↓',left:'←',right:'→',l1:'L1',r1:'R1'};
 const longest=Math.max(...CHEAT_CODES.map(c=>c.code.length));
 
