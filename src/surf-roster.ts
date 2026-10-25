@@ -58,11 +58,12 @@ export type SecretSurferId=typeof SECRET_SURFER_IDS[number];
 export type RiderId=SurferId|SecretSurferId;
 export interface RiderProfile extends Omit<SurferProfile,'id'> {id:RiderId;secret?:true;
  /** The katakana under her name. */kana?:string;
- /** Her own model in the select screen's preview (static), and rigged for riding (Tripo's humanoid rig). */model?:string;nativeModel?:string}
+ /** Her own model in the select screen's preview (static), and rigged for riding (Tripo's humanoid rig). */model?:string;nativeModel?:string;
+ /** Her portrait cut out (white on clear, framed as the portrait): the select screen's dark silhouette until she's unlocked. */silhouette?:string}
 export const SECRET_SURFERS:readonly RiderProfile[]=[{
  id:'fantasy-queen',secret:true,first:'Fantasy',last:'Queen',name:'Fantasy Queen',country:'Secret surfer',flag:'',accent:'#c9a7ff',
  subtitle:'Rules every wave she rides.',kana:'ファンタジー・クイーン',stats:[5,4,4,5,4,5,5,4,5,5],stance:'natural',
- portrait:'/assets/versus/fantasy-queen.png',size:'cover',position:'50% 18%',aspect:1,facesRight:true,
+ portrait:'/assets/versus/fantasy-queen.png',silhouette:'/assets/versus/fantasy-queen-silhouette.png',size:'cover',position:'50% 18%',aspect:1,facesRight:true,
  model:'/assets/surfers/fantasy-queen.glb',nativeModel:'/assets/surfers/fantasy-queen-rigged.glb',
 }];
 export const isSecretSurferId=(value:unknown):value is SecretSurferId=>typeof value==='string'&&(SECRET_SURFER_IDS as readonly string[]).includes(value);

@@ -54,7 +54,12 @@ export function createSelectPreview(host:HTMLElement){
  const gradient=ctx.createRadialGradient(64,64,5,64,64,64);gradient.addColorStop(0,'#0008');gradient.addColorStop(1,'#0000');ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
  const shadow=new T.Mesh(new T.PlaneGeometry(2.3,.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.004;turntable.add(shadow);
  const weave=fabricNormal();
- let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:Asset['pose']|undefined,kit:Kit|undefined,id:RiderId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0,spin=0;
+ let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:Asset['pose']|undefined,kit:Kit|undefined,id:RiderId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0,spin=0,shadowed=false;
+ // A secret surfer still locked stands as a flat dark silhouette: her own materials kept aside until she's unlocked.
+ const shade=new T.MeshBasicMaterial({color:0x040a16}),lit=new Map<T.Mesh,T.Material|T.Material[]>();
+ function silhouette(object:T.Object3D,on:boolean){
+  object.traverse(o=>{if(!(o instanceof T.Mesh))return;if(on&&!lit.has(o)){lit.set(o,o.material);o.material=shade;}else if(!on&&lit.has(o)){o.material=lit.get(o)!;lit.delete(o);}});
+ }
  function release(object:T.Object3D){
   const gs=new Set<T.BufferGeometry>(),ms=new Set<T.Material>(),ts=new Set<T.Texture>(),ss=new Set<T.Skeleton>();
   object.traverse(o=>{if(o instanceof T.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const value of Object.values(m))if(value instanceof T.Texture&&value!==weave&&value!==environment)ts.add(value);}}if(o instanceof T.SkinnedMesh)ss.add(o.skeleton);});
@@ -138,7 +143,7 @@ export function createSelectPreview(host:HTMLElement){
   }).catch(error=>{assets.delete(assetKey);throw error;}));
   return assets.get(assetKey)!.then(asset=>{
    if(disposed||serial!==request)return;
-   displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;turntable.add(displayRoot);wardrobe();
+   displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;turntable.add(displayRoot);wardrobe();silhouette(asset.root,shadowed);
    // Hang the shorts on this surfer's opening pose before the first frame.
    displayRoot.scale.x=1;displayRoot.updateMatrixWorld(true);pose.sample(0,SURFERS.findIndex(s=>s.id===id),0);kit?.cloth.settle(1.2);
    host.dataset.preview='ready';host.dataset.character=figure?'figure':kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
@@ -170,7 +175,7 @@ export function createSelectPreview(host:HTMLElement){
   }
   renderer.render(scene,camera);
  }
- return {ready,select(next:RiderId){id=next;time=0;lockAge=0;void loadPreview();},render,
-  dispose(){disposed=true;for(const asset of loadedAssets){asset.root.removeFromParent();release(asset.root);}loadedAssets.clear();release(scene);weave.dispose();environment.dispose();renderer.dispose();canvas.remove();},
+ return {ready,/** `shadow`: as a dark silhouette (a secret surfer still locked). */select(next:RiderId,shadow=false){id=next;shadowed=shadow;time=0;lockAge=0;void loadPreview();},render,
+  dispose(){disposed=true;for(const asset of loadedAssets){asset.root.removeFromParent();silhouette(asset.root,false);release(asset.root);}loadedAssets.clear();release(scene);shade.dispose();weave.dispose();environment.dispose();renderer.dispose();canvas.remove();},
  };
 }

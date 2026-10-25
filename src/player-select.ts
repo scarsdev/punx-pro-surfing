@@ -22,6 +22,11 @@ export function paintSurferPortrait(element:HTMLElement,surfer:RiderProfile){
  element.style.backgroundImage=`url("${surfer.portrait}")`;element.style.backgroundSize=surfer.size;element.style.backgroundPosition=surfer.position;
  element.style.setProperty('--portrait-aspect',String(surfer.aspect));element.setAttribute('aria-label',`${surfer.name} arcade portrait`);
 }
+/** A secret surfer still locked: her portrait as a dark silhouette (her cut-out masks the tile's ink). */
+function paintSilhouette(element:HTMLElement,surfer:RiderProfile){
+ element.style.setProperty('--silhouette',`url("${surfer.silhouette}")`);element.style.setProperty('--silhouette-size',surfer.size);element.style.setProperty('--silhouette-position',surfer.position);
+ element.style.setProperty('--portrait-aspect',String(surfer.aspect));
+}
 /** Selection owns its own input while the surfing clock is suspended by the host. */
 export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm?:ReturnType<typeof createBarrelAudio>,freeSurfConfirmAlreadyActive=()=>false,triggerFreeSurfConfirm?:()=>void){
  const root=document.createElement('dialog');root.className='player-select';root.setAttribute('aria-label','Select your surfer');
@@ -47,7 +52,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  const padInput=createSelectPadInput();
  let preview:ReturnType<typeof import('./player-select-preview').createSelectPreview>|undefined,previewLoading=false;
  const previewHost=root.querySelector<HTMLElement>('.select-athlete')!;
- async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select((riderAt(index)??SURFERS[0]).id);await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select((riderAt(index)??SURFERS[0]).id);}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
+ async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select(...previewPick());await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select(...previewPick());}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
  let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:RiderId)=>void)|undefined,cancelled:(()=>void)|undefined,locking:(()=>void)|undefined,motionOn=true;
  let mode:'tour'|'freesurf'='tour',confirmCueActive=false,confirmCueStarts=0;
  const assets=new Set<string>();for(const s of SURFERS)if(!assets.has(s.portrait)){assets.add(s.portrait);const image=new Image();image.src=s.portrait;void image.decode().catch(()=>{root.dataset.artError='true';});}
@@ -63,24 +68,34 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   button.innerHTML=`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
   button.onclick=()=>choose(n,true);button.onfocus=()=>{if(visible&&!locked)choose(n,false);};grid.append(button);buttons.push(button);
  }
- // Secret surfers (secret-surfers.ts: unlocked by cheat codes) take those places, first first, once unlocked; they ride
- // Free Surf only (the tour's field is the roster), so at a tour heat they can be seen but not locked in.
- let unlocked:readonly RiderProfile[]=[];
- const secretAt=(i:number)=>i>=SURFERS.length?unlocked[i-SURFERS.length]:undefined;
+ // Secret surfers (secret-surfers.ts: unlocked by cheat codes) have those places, first first: a dark silhouette and how
+ // she's unlocked until she is (highlighted, never locked in), then herself. They ride Free Surf only (the tour's field
+ // is the roster), so at a tour heat they can be seen but not locked in.
+ const SECRETS=SECRET_SURFERS.slice(0,LOCKED_SLOTS);
+ let unlockedIds:readonly RiderId[]=[];
+ const secretPlace=(i:number)=>i>=SURFERS.length?SECRETS[i-SURFERS.length]:undefined;
+ const secretAt=(i:number)=>{const s=secretPlace(i);return s&&unlockedIds.includes(s.id)?s:undefined;};
+ /** A secret surfer's place while she's still locked (her silhouette). */
+ const shadowAt=(i:number)=>{const s=secretPlace(i);return s?.silhouette&&!unlockedIds.includes(s.id)?s:undefined;};
  const riderAt=(i:number):RiderProfile|undefined=>SURFERS[i]??secretAt(i);
  const lockedSlot=()=>!riderAt(index);
  const tourOnly=()=>mode==='tour'&&!!secretAt(index);
+ /** The preview at the highlighted place: its surfer, a locked secret surfer's silhouette, or (unseen) the first surfer. */
+ const previewPick=():[RiderId,boolean]=>{const s=riderAt(index),shadow=shadowAt(index);return s?[s.id,false]:shadow?[shadow.id,true]:[SURFERS[0].id,false];};
  function paintSecretTiles(){
   let storage:Storage|undefined;try{storage=localStorage;}catch{}
-  const ids=readUnlocks(storage).secretSurfers;unlocked=SECRET_SURFERS.filter(s=>ids.includes(s.id as never)).slice(0,LOCKED_SLOTS);
+  unlockedIds=readUnlocks(storage).secretSurfers;
   for(let k=0;k<LOCKED_SLOTS;k++){
-   const n=SURFERS.length+k,button=buttons[n],surfer=unlocked[k],shown=button.dataset.rider??'';
-   if((surfer?.id??'')===shown)continue;
-   button.dataset.rider=surfer?.id??'';button.classList.toggle('is-locked',!surfer);button.classList.toggle('is-secret',!!surfer);
-   button.setAttribute('aria-label',surfer?surfer.name:'Locked surfer');button.style.setProperty('--tile-accent',surfer?.accent??'');
-   button.innerHTML=surfer?`<span class="select-tile-art" aria-hidden="true"></span><span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-tile-name">${surfer.last.toUpperCase()}</span>`
-    :`<span class="select-number">${String(n+1).padStart(2,'0')}</span><span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
+   const n=SURFERS.length+k,button=buttons[n],surfer=secretAt(n),shadow=shadowAt(n),place=surfer?.id??(shadow?`shadow:${shadow.id}`:'');
+   if(place===(button.dataset.place??''))continue;
+   button.dataset.place=place;button.dataset.rider=surfer?.id??'';button.classList.toggle('is-locked',!surfer);button.classList.toggle('is-secret',!!surfer);button.classList.toggle('is-shadow',!!shadow);
+   button.setAttribute('aria-label',surfer?surfer.name:shadow?'Locked secret surfer':'Locked surfer');button.style.setProperty('--tile-accent',(surfer??shadow)?.accent??'');
+   const number=`<span class="select-number">${String(n+1).padStart(2,'0')}</span>`;
+   button.innerHTML=surfer?`<span class="select-tile-art" aria-hidden="true"></span>${number}<span class="select-tile-name">${surfer.last.toUpperCase()}</span>`
+    :shadow?`<span class="select-tile-art select-tile-shadow" aria-hidden="true"></span>${number}<span class="select-tile-name">SECRET SURFER</span>`
+    :`${number}<span class="select-locked-mark" aria-hidden="true">?</span><span class="select-tile-name">LOCKED SURFER</span>`;
    if(surfer){paintSurferPortrait(button.querySelector<HTMLElement>('.select-tile-art')!,surfer);const image=new Image();image.src=surfer.portrait;}
+   if(shadow)paintSilhouette(button.querySelector<HTMLElement>('.select-tile-art')!,shadow);
   }
  }
  function soundLabel(){sound.textContent=music.status.blocked&&!cue.muted?'ENABLE SOUND':cue.muted?'SOUND OFF':'SOUND ON';sound.setAttribute('aria-pressed',String(!cue.muted));}
@@ -110,10 +125,15 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  }
  function choose(next:number,withSound:boolean){
   if(locked)return;const changed=index!==next;index=next;
-  const slot=lockedSlot(),freeOnly=tourOnly(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
-  root.dataset.slot=slot?'locked':freeOnly?'free-surf-only':'open';confirm.disabled=slot||freeOnly;text('.select-status',slot?'STILL TO BE UNLOCKED':freeOnly?'FREE SURF ONLY':'READY TO DROP IN');
+  const slot=lockedSlot(),shadow=shadowAt(index),freeOnly=tourOnly(),text=(selector:string,value:string)=>{root.querySelector(selector)!.textContent=value;};
+  root.dataset.slot=slot?'locked':freeOnly?'free-surf-only':'open';root.dataset.shadow=String(!!shadow);confirm.disabled=slot||freeOnly;text('.select-status',slot?'STILL TO BE UNLOCKED':freeOnly?'FREE SURF ONLY':'READY TO DROP IN');
   buttons.forEach((button,i)=>{button.setAttribute('aria-pressed',String(i===index));button.tabIndex=i===index?0:-1;});
-  if(slot){
+  if(shadow){
+   // A secret surfer still locked: her dark silhouette on the turntable, no name or ratings, and how she's unlocked.
+   text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','SECRET SURFER');text('.select-kana-name','シークレット・サーファー');text('.select-tagline','Unlocked by a cheat code, on the pause menu.');
+   paintRatings();
+   if(changed)preview?.select(shadow.id,true);
+  }else if(slot){
    // A place still locked: no athlete, a ? in its place, and no ratings yet.
    text('.select-country-name','UNKNOWN');text('.select-first','');text('.select-last','LOCKED SURFER');text('.select-kana-name','ロックド・サーファー');text('.select-tagline','Still to be unlocked.');
    paintRatings();
@@ -175,7 +195,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
    * transition starts its wipe there: game-front-end.ts). */
   start(initial:RiderId,breakId:BreakId,onComplete:(id:RiderId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void){
    if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();
-   const secret=isSecretSurferId(initial)?unlocked.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
+   const secret=isSecretSurferId(initial)&&unlockedIds.includes(initial)?SECRETS.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
    root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'WORLD TOUR  ·';
    root.querySelector('.select-location')!.textContent=(venueLabel??BREAK_NAMES[breakId]).toUpperCase();root.querySelector('.select-status')!.textContent='READY TO DROP IN';confirm.disabled=false;root.querySelector('.select-confirm-label')!.textContent='LOCK IN';

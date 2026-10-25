@@ -63,6 +63,12 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .player-select .select-tile.is-locked:hover{opacity:.7}
 .player-select .select-tile.is-locked[aria-pressed=true]{opacity:1;outline:1px solid var(--sm-cream);outline-offset:5px}
 .select-tile.is-locked[aria-pressed=true] .select-locked-mark,.select-tile.is-locked[aria-pressed=true] .select-tile-name{color:var(--sm-cream)}
+/* A secret surfer still locked: her dark silhouette in place of the ?, faintly backlit in her colour; highlighted, she
+   stands on the turntable as a silhouette too (player-select-preview.ts) once her model is in. */
+.select-tile-shadow{background:#040a16;filter:none;-webkit-mask:var(--silhouette) var(--silhouette-position)/var(--silhouette-size) no-repeat;mask:var(--silhouette) var(--silhouette-position)/var(--silhouette-size) no-repeat}
+.player-select .select-tile.is-shadow{background:radial-gradient(ellipse 70% 62% at 50% 36%,color-mix(in srgb,var(--tile-accent) 38%,transparent),rgba(3,12,26,.55))}
+.player-select[data-shadow=true][data-preview=ready] .select-athlete{opacity:1}
+.player-select[data-shadow=true][data-preview=ready] .select-feature::after{opacity:0}
 /* Ratings, bottom right: ten attributes of five small squares, two rows of five, and the total. */
 .select-stats{position:absolute;right:6vw;bottom:9vh;width:min(400px,28vw);z-index:3}
 .select-rating-heading{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;border-top:1px solid var(--sm-rule);font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
