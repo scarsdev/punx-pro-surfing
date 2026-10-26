@@ -85,7 +85,7 @@ export function createSelectPreview(host:HTMLElement){
   return {sample(time:number,index:number,lock:number){
    const breath=Math.sin(time*1.6),lift=.05*Math.sin(Math.min(1,lock)*Math.PI);
    // A rigged body breathes and shifts through its joints; her static figure only rises and falls.
-   if(alive){alive(time,index,lock);model.position.y=base+lift;}
+   if(alive)model.position.y=base+lift-alive(time,index,lock);
    else{model.position.y=base+.006*breath+lift;model.scale.y=model.scale.x*(1+.004*breath);}
   }};
  }
@@ -94,11 +94,12 @@ export function createSelectPreview(host:HTMLElement){
  const axisX=new T.Vector3(1,0,0),axisY=new T.Vector3(0,1,0),axisZ=new T.Vector3(0,0,1),turnAxis=new T.Vector3();
  const turnQ=new T.Quaternion(),parentQ=new T.Quaternion(),parentInverse=new T.Quaternion(),modelQ=new T.Quaternion();
  /** A rigged body standing at ease, alive as the roster surfers are at select (user, Oct 26 2026: "standing there but
-  * slightly moving and breathing looking fluid like the surfers"), from its rest (arms let down): breathing in the chest
-  * and shoulders; the weight shifting slowly from foot to foot, the loaded hip rising, the free knee easing and the
-  * spine countering; the head drifting and looking about; the arms swaying a little off the shoulders, out of step.
-  * Each surfer at a pace of their own (`index`); settling still for the lock-in. None without a rig. (Turns about the
-  * model's own axes: +x its left, +z its front; a negative turn about x tips a hanging limb forward.) */
+  * slightly moving and breathing looking fluid like the surfers"; then "they're all barely moving, make them look alive"),
+  * from its rest (arms let down), on the roster's fighter rhythm: a bounce in the knees, feet planted; the weight rocking
+  * from foot to foot, the loaded hip up and the free knee bent; the spine countering and rolling the shoulders; the
+  * head looking about; arms swinging out of step, elbows flexing; breathing over it all. Each surfer at a pace of their
+  * own (`index`); settling still for the lock-in. None without a rig. (Turns about the model's own axes: +x its left,
+  * +z its front; a negative turn about x tips a hanging limb forward.) */
  function standingIdle(model:T.Group){
   const joint=(n:string)=>nativeJoint(model,n) as T.Bone|undefined;
   const pelvis=joint('Hip'),spine=[joint('Waist'),joint('Spine01'),joint('Spine02')],neck=joint('NeckTwist01'),head=joint('Head');
@@ -114,28 +115,39 @@ export function createSelectPreview(host:HTMLElement){
    bone.parent.getWorldQuaternion(parentQ);parentInverse.copy(parentQ).invert();
    bone.quaternion.premultiply(parentInverse.multiply(turnQ).multiply(parentQ));bone.updateMatrixWorld(true);
   }
+  // Leg lengths and the hips' half width, as the model now stands (scaled): knees bend without the feet leaving the floor.
+  const at=(b:T.Object3D)=>b.getWorldPosition(new T.Vector3());
+  const leg=at(sides[0].thigh!).distanceTo(at(sides[0].calf!))+at(sides[0].calf!).distanceTo(at(sides[0].foot!)),hips=at(sides[0].thigh!).distanceTo(at(sides[1].thigh!))/2;
+  /** The knee bend that shortens the leg (hip to ankle) by `c`. */
+  const bend=(c:number)=>Math.acos(Math.max(-1,Math.min(1,1-c/leg)));
+  /** Poses the rig for this moment; returns how far the body sinks into its knees (the figure is lowered as much). */
   return (time:number,index:number,lock:number)=>{
    bones.forEach((b,i)=>b.quaternion.copy(rest[i]));
    const still=1-.8*Math.sin(Math.min(1,lock)*Math.PI*.5),e=stir*still,v=index*1.37,tau=Math.PI*2;
-   const breath=selectIdle(time,index,stir).breath;
-   // Weight from foot to foot every ~7 s (left loaded >0), with a slower sway of the hips round it.
-   const shift=e*Math.sin(tau*time/(6.6+(index%3)*.7)+v),sway=e*Math.sin(tau*time/(9.4+(index%4)*.6)+v*.7);
-   turn(pelvis,axisZ,.035*shift);turn(pelvis,axisY,.05*sway);
-   // The spine counters the hips and opens with each breath.
-   turn(spine[0],axisZ,-.02*shift);turn(spine[1],axisZ,-.015*shift);turn(spine[2],axisY,-.035*sway);
-   turn(spine[1],axisX,-.025*breath);turn(spine[2],axisX,-.03*breath+.01*e*Math.sin(tau*time/5.3+v));
-   // The head drifts and looks about, level against the breath.
-   const look=e*(.16*Math.sin(tau*time/(8.7+(index%3)*.9)+v*1.9)+.05*Math.sin(tau*time/3.9+v)),nod=e*.045*Math.sin(tau*time/6.1+v*.4);
-   turn(neck,axisY,.4*look);turn(head,axisY,.6*look);turn(neck,axisX,.025*breath+.4*nod);turn(head,axisX,.6*nod);turn(head,axisZ,.02*shift);
+   // The roster's rhythm (player-select-pose.ts): a bounce in the knees about once a second, the weight rocking from
+   // foot to foot over two, the chest and arms trailing; breathing on top, even with MOTION OFF.
+   const idle=selectIdle(time,index,e),{dip,lagDip,shift,lagShift,roll,breath}=idle;
+   const sway=e*Math.sin(tau*time/(7.4+(index%4)*.6)+v*.7);
+   // Hips: the loaded one up, turning a little with the slow sway; sitting back into each bounce.
+   const hipRoll=.07*shift;
+   turn(pelvis,axisZ,hipRoll);turn(pelvis,axisY,.09*sway);turn(pelvis,axisX,.05*dip);
+   // Spine: counters the hips, leans into the bounce, rolls the shoulders through it and opens with each breath.
+   turn(spine[0],axisZ,-.04*lagShift);turn(spine[1],axisZ,-.03*lagShift);turn(spine[2],axisY,.08*roll-.05*sway);
+   turn(spine[0],axisX,-.03*dip);turn(spine[1],axisX,.04*lagDip-.04*breath);turn(spine[2],axisX,.03*lagDip-.05*breath);
+   // Head: looks about (now and then across, quick glances between), held level through the bounce.
+   const look=e*(.32*Math.sin(tau*time/(8.3+(index%3)*.9)+v*1.9)+.1*Math.sin(tau*time/2.9+v)),nod=e*.06*Math.sin(tau*time/5.1+v*.4);
+   turn(neck,axisY,.4*look);turn(head,axisY,.6*look);turn(neck,axisX,.03*breath-.05*lagDip+.4*nod);turn(head,axisX,-.03*lagDip+.6*nod);turn(head,axisZ,-.04*lagShift);
+   // Knees: both bend with the bounce; the free leg (not loaded) more, as far as its hip drops, so both feet stay down.
+   const base=leg*(1-Math.cos(.05+.22*dip)),lift=Math.sin(Math.abs(hipRoll))*hips,sink=base+lift;
    for(const s of sides){
-    // Legs: back upright under the rolled hips, the free knee (the leg not loaded) easing forward a little.
-    const knee=.07*Math.max(0,-s.out*shift);
-    turn(s.thigh,axisZ,-.035*shift);turn(s.thigh,axisX,-knee);turn(s.calf,axisX,2*knee);turn(s.foot,axisX,-knee);
-    // Shoulders heave with the breath; arms hang and sway, each out of step with the other.
-    turn(s.clavicle,axisZ,s.out*.06*breath);
-    const swing=e*Math.sin(tau*time/(4.8+(index%2)*.5)+v+(s.out>0?0:2.1));
-    turn(s.upper,axisX,.05*swing);turn(s.upper,axisZ,s.out*.02*breath);turn(s.fore,axisX,-.08-.04*swing);
+    const loaded=s.out*Math.sign(hipRoll)>0,knee=bend(loaded?base:base+2*lift);
+    turn(s.thigh,axisZ,-hipRoll);turn(s.thigh,axisX,-knee);turn(s.calf,axisX,2*knee);turn(s.foot,axisX,-knee);
+    // Shoulders heave with the breath and lift into the bounce; arms swing out of step, elbows flexing with the knees.
+    turn(s.clavicle,axisZ,s.out*(.09*breath+.05*lagDip));
+    const swing=e*Math.sin(idle.beat*.5+v+(s.out>0?0:Math.PI*.8));
+    turn(s.upper,axisX,.16*swing);turn(s.upper,axisZ,s.out*(.05+.06*lagDip+.03*breath));turn(s.fore,axisX,-.16-.14*lagDip-.06*swing);
    }
+   return sink;
   };
  }
  /** The roster body's head joint above its soles (1.78 m tall): a rigged secret surfer's head is set there, whatever
