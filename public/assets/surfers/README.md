@@ -12,11 +12,11 @@ The user's Tripo models for the secret surfers (`src/surf-roster.ts` `SECRET_SUR
 | `cyber-monk.glb` | Cyber Monk | 24k (from 54k) | UE5 Mannequin |
 | `lizard-king.glb` | Lizard King | 24k (from 42k) | Mixamo (his sword is skinned to his hand) |
 | `varkor-bloomdaw.glb` | Varkor Bloomdaw | 19k | UE5 Mannequin, re-rigged Oct 26, as exported (see below) |
-| `akane-shiro.glb` | Akane Shiro | 24k (from 49k) | UE5 Mannequin (Oct 26); skirt and hair unbound from her arms (below) |
+| `akane-shiro.glb` | Akane Shiro | 24k (from 49k) | UE5 Mannequin (Oct 26); legs parted, skirt and hair off her arms (below) |
 
-The five of Oct 25 2026 and Akane Shiro (Oct 26) have no static figure: their rigged model stands on the Select
-Surfer turntable too, on the board in the roster's stance. Their portraits and cut-outs in `public/assets/versus/` are
-rendered from these models.
+The five of Oct 25 2026 and Akane Shiro (Oct 26) have no static figure: their rigged model stands tall on the Select
+Surfer turntable, as the Fantasy Queen's figure does (arms let down from a T-pose, head at the roster's head height,
+no taller than her crown). Their portraits and cut-outs in `public/assets/versus/` are rendered from these models.
 
 ## Locked, except in development
 
@@ -43,7 +43,9 @@ Varkor Bloomdaw's right foot: Tripo's auto-rig puts its skin on the shin's twist
 when he was re-rigged (Oct 26), so that foot turns with his shin. It still stands on the deck. Moving the weights onto
 the foot bone made it worse: the foot's toed-out mesh then set his sole off the deck or out of the leg's reach.
 
-Akane Shiro's auto-rig bound her skirt (where her hands rest in the bind pose) and her hair over her shoulders partly to
-her arms, so a raised arm lifted her skirt. `artifacts/tripo-originals/tools/unbind_arms.py` takes the arm weights off
-every piece of the mesh but the arms' own and makes them up from the nearest vertex of that piece; run it before
-slimming when a model's clothes or hair follow its arms.
+Akane Shiro's model was made with her legs touching: Tripo fused them (faces from one leg to the other at her feet,
+knees and inner thighs) and bound each partly to the other leg, and bound her skirt (where her hands rest) and her hair
+over her shoulders partly to her arms. In a surf stance her legs webbed together and a raised arm lifted her skirt.
+`artifacts/tripo-originals/tools/unbind_bleed.py` cuts the faces joining the legs and takes the weights off what
+shouldn't follow (the arms off the dress and hair, each leg off the other); run it before slimming when a model's legs
+touch or its clothes or hair follow its arms.

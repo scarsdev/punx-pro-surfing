@@ -6,8 +6,7 @@ import {createSelectPose,setSelectIdleEnergy,SELECT_BOARD} from './player-select
 import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
 import {SECRET_SURFERS,SURFERS,riderProfile,type RiderId} from './surf-roster';
-import {createHumanoidPopup} from './humanoid-popup';
-import {attachNativeSurfer} from './surf-native-retarget';
+import {nativeJoint} from './surf-native-retarget';
 import {selectionStanceSign} from './surfer-stance';
 import {fitBoardshorts,printBoardshortPanel} from './select-boardshorts';
 import {createLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-looks';
@@ -79,11 +78,26 @@ export function createSelectPreview(host:HTMLElement){
  }
  type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hairMesh?:T.Mesh};
  type Asset={root:T.Group;model:T.Group;pose:{sample(time:number,index:number,lock:number):void};kit?:Kit};
- /** A secret surfer's own model (surf-roster.ts), unrigged until her rigged file comes: standing on the turntable,
-  * breathing, a little lift and a turn to you as she's locked in. */
+ /** A secret surfer's own model (surf-roster.ts), her static figure or her rigged body: standing tall on the turntable
+  * (user, Oct 26 2026: "just standing tall not squatting"), breathing, a little lift and a turn to you as she's locked in. */
  function figurePose(model:T.Group){
   const base=model.position.y;
   return {sample(time:number,_index:number,lock:number){const breath=Math.sin(time*1.6);model.position.y=base+.006*breath+.05*Math.sin(Math.min(1,lock)*Math.PI);model.scale.y=model.scale.x*(1+.004*breath);}};
+ }
+ /** The roster body's head joint above its soles (1.78 m tall): a rigged secret surfer's head is set there, whatever
+  * crown, ears or spikes stand above it. */
+ const HEAD_HEIGHT=1.57,ARMS_DOWN=1.2;
+ /** A rigged body's arms let down to its sides, ARMS_DOWN below level (Tripo's T-pose has them straight out); arms
+  * already down (an A-pose, a sword held on the shoulder) are left as they are. */
+ function lowerArms(model:T.Group){
+  model.updateMatrixWorld(true);
+  for(const side of ['L','R']){
+   const upper=nativeJoint(model,side+'_Upperarm'),lower=nativeJoint(model,side+'_Forearm');if(!upper?.parent||!lower)continue;
+   const arm=lower.getWorldPosition(new T.Vector3()).sub(upper.getWorldPosition(new T.Vector3())).normalize(),down=Math.asin(-arm.y);
+   if(down>.7)continue;
+   const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3().crossVectors(new T.Vector3(0,1,0),arm).normalize(),ARMS_DOWN-down);
+   upper.quaternion.copy(upper.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(turn).multiply(upper.getWorldQuaternion(new T.Quaternion())));upper.updateMatrixWorld(true);
+  }
  }
  /** Loose boardshorts in a woven fabric, cut to the body and bound to its skeleton. */
  function boardshorts(body:T.SkinnedMesh,under:T.SkinnedMesh[]=[]){
@@ -102,27 +116,20 @@ export function createSelectPreview(host:HTMLElement){
  /** Each rider's own idle rhythm: the roster's eight, then the secret surfers. */
  const idleVariant=(rider:RiderId)=>[...SURFERS,...SECRET_SURFERS].findIndex(s=>s.id===rider);
  function loadPreview(){
-  const serial=++request,kelly=id==='kelly-slater',profile=riderProfile(id),stance=profile.stance,figure=profile.model,rigged=figure?undefined:profile.nativeModel;
-  const assetKey=figure?`figure-${figure}`:rigged?`rigged-${rigged}`:kelly?'kelly':`legacy-${stance}`;
+  // (A secret surfer with no static figure stands as her rigged body.)
+  const serial=++request,kelly=id==='kelly-slater',profile=riderProfile(id),stance=profile.stance,figure=profile.model??profile.nativeModel;
+  const assetKey=figure?`figure-${figure}`:kelly?'kelly':`legacy-${stance}`;
   if(model)model.visible=false;host.dataset.preview='loading';
   if(figure&&!assets.has(assetKey))assets.set(assetKey,new GLTFLoader().loadAsync(figure).then(gltf=>{
-   const model=gltf.scene;model.updateMatrixWorld(true);let bounds=new T.Box3().setFromObject(model);
-   // Her crown included: a touch taller than the roster's 1.78 m.
-   model.scale.multiplyScalar(1.9/(bounds.max.y-bounds.min.y));model.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(model);
+   const model=gltf.scene;lowerArms(model);let bounds=new T.Box3().setFromObject(model,true);
+   // Her crown included: a touch taller than the roster's 1.78 m. A rigged body: its head where the roster's is, unless
+   // its ears or spikes would then stand taller than her crown (out of the frame).
+   const head=nativeJoint(model,'Head'),tallest=1.9/(bounds.max.y-bounds.min.y);
+   model.scale.multiplyScalar(head?Math.min(tallest,HEAD_HEIGHT/(head.getWorldPosition(new T.Vector3()).y-bounds.min.y)):tallest);model.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(model,true);
    const centre=bounds.getCenter(new T.Vector3());model.position.set(-centre.x,-bounds.min.y,-centre.z);
    model.traverse(o=>{if(o instanceof T.Mesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
    const root=new T.Group();root.name=`Selection ${profile.name}`;root.add(model);
    const asset:Asset={root,model,pose:figurePose(model)};
-   if(disposed)release(root);else loadedAssets.add(asset);return asset;
-  }).catch(error=>{assets.delete(assetKey);throw error;}));
-  // A rider who is only a rigged model (a secret surfer, surf-roster.ts) on the board in the roster's stance: the game's
-  // body strikes it unseen and the model follows (surf-native-retarget.ts), as it does on the wave.
-  if(rigged&&!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync('/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),new GLTFLoader().loadAsync(rigged)]).then(([driverGltf,nativeGltf])=>{
-   const driver=createHumanoidPopup(driverGltf.scene),stand=createSelectPose(driver.model),model=nativeGltf.scene,body=attachNativeSurfer(driver,model);
-   model.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
-   const root=new T.Group();root.name=`Selection ${profile.name}`;root.add(driver.root);
-   const board=createSurfBoard();board.root.position.set(SELECT_BOARD.x,SELECT_BOARD.y,0);root.add(board.root);
-   const asset:Asset={root,model,pose:{sample(time:number,index:number,lock:number){stand.sample(time,index,lock);body.update();}}};
    if(disposed)release(root);else loadedAssets.add(asset);return asset;
   }).catch(error=>{assets.delete(assetKey);throw error;}));
   if(!assets.has(assetKey))assets.set(assetKey,Promise.all([new GLTFLoader().loadAsync(kelly?'/assets/characters/kelly-slater/kelly-anatomy.glb':'/assets/surfer-prototype/Superhero_Male_FullBody.gltf'),kelly?undefined:loadLookHair()]).then(([gltf,kitScene])=>{
@@ -161,7 +168,7 @@ export function createSelectPreview(host:HTMLElement){
    displayRoot?.removeFromParent();displayRoot=asset.root;model=asset.model;pose=asset.pose;kit=asset.kit;model.visible=true;turntable.add(displayRoot);wardrobe();silhouette(asset.root,shadowed);
    // Hang the shorts on this surfer's opening pose before the first frame.
    displayRoot.scale.x=1;displayRoot.updateMatrixWorld(true);pose.sample(0,idleVariant(id),0);kit?.cloth.settle(1.2);
-   host.dataset.preview='ready';host.dataset.character=figure?'figure':rigged?'rigged':kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
+   host.dataset.preview='ready';host.dataset.character=profile.model?'figure':figure?'rigged':kelly?'kelly-anatomy':'legacy';host.dataset.stance=stance;host.dataset.stanceMirror=String(selectionStanceSign(stance));render(0,false,false);
   }).catch(error=>{if(!disposed&&serial===request){host.dataset.preview='fallback';console.warn('Selection preview unavailable; retaining portrait.',error);}});
  }
  const ready=loadPreview();
@@ -186,7 +193,7 @@ export function createSelectPreview(host:HTMLElement){
    displayRoot.scale.x=1;
    pose?.sample(time,idleVariant(id),motion?lockAge/.55:0);
    kit?.cloth.update(motion?dt:0);
-   displayRoot.scale.x=riderProfile(id).model?1:selectionStanceSign(riderProfile(id).stance);
+   displayRoot.scale.x=riderProfile(id).model??riderProfile(id).nativeModel?1:selectionStanceSign(riderProfile(id).stance);
   }
   renderer.render(scene,camera);
  }
