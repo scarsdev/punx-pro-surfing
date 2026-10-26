@@ -16,7 +16,7 @@ The user's Tripo models for the secret surfers (`src/surf-roster.ts` `SECRET_SUR
 
 The five of Oct 25 2026 and Akane Shiro (Oct 26) have no static figure: their rigged model stands tall on the Select
 Surfer turntable, as the Fantasy Queen's figure does (arms let down from a T-pose, head at the roster's head height,
-no taller than her crown). Their portraits and cut-outs in `public/assets/versus/` are rendered from these models.
+no taller than her crown), alive through their own joints: breathing, shifting their weight, looking about. Their portraits and cut-outs in `public/assets/versus/` are rendered from these models.
 
 ## Locked, except in development
 

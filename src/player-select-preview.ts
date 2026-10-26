@@ -2,7 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {applySurferAppearance} from './surfer-appearance';
-import {createSelectPose,setSelectIdleEnergy,SELECT_BOARD} from './player-select-pose';
+import {createSelectPose,selectIdle,setSelectIdleEnergy,SELECT_BOARD} from './player-select-pose';
 import {createKellySelectPose} from './kelly-select-pose';
 import {createSurfBoard} from './surf-board-visual';
 import {SECRET_SURFERS,SURFERS,riderProfile,type RiderId} from './surf-roster';
@@ -81,8 +81,62 @@ export function createSelectPreview(host:HTMLElement){
  /** A secret surfer's own model (surf-roster.ts), her static figure or her rigged body: standing tall on the turntable
   * (user, Oct 26 2026: "just standing tall not squatting"), breathing, a little lift and a turn to you as she's locked in. */
  function figurePose(model:T.Group){
-  const base=model.position.y;
-  return {sample(time:number,_index:number,lock:number){const breath=Math.sin(time*1.6);model.position.y=base+.006*breath+.05*Math.sin(Math.min(1,lock)*Math.PI);model.scale.y=model.scale.x*(1+.004*breath);}};
+  const base=model.position.y,alive=standingIdle(model);
+  return {sample(time:number,index:number,lock:number){
+   const breath=Math.sin(time*1.6),lift=.05*Math.sin(Math.min(1,lock)*Math.PI);
+   // A rigged body breathes and shifts through its joints; her static figure only rises and falls.
+   if(alive){alive(time,index,lock);model.position.y=base+lift;}
+   else{model.position.y=base+.006*breath+lift;model.scale.y=model.scale.x*(1+.004*breath);}
+  }};
+ }
+ /** How much a standing secret surfer stirs: eased to 0 by MOTION OFF (breathing on), as the roster's bounce is. */
+ let stir=1;
+ const axisX=new T.Vector3(1,0,0),axisY=new T.Vector3(0,1,0),axisZ=new T.Vector3(0,0,1),turnAxis=new T.Vector3();
+ const turnQ=new T.Quaternion(),parentQ=new T.Quaternion(),parentInverse=new T.Quaternion(),modelQ=new T.Quaternion();
+ /** A rigged body standing at ease, alive as the roster surfers are at select (user, Oct 26 2026: "standing there but
+  * slightly moving and breathing looking fluid like the surfers"), from its rest (arms let down): breathing in the chest
+  * and shoulders; the weight shifting slowly from foot to foot, the loaded hip rising, the free knee easing and the
+  * spine countering; the head drifting and looking about; the arms swaying a little off the shoulders, out of step.
+  * Each surfer at a pace of their own (`index`); settling still for the lock-in. None without a rig. (Turns about the
+  * model's own axes: +x its left, +z its front; a negative turn about x tips a hanging limb forward.) */
+ function standingIdle(model:T.Group){
+  const joint=(n:string)=>nativeJoint(model,n) as T.Bone|undefined;
+  const pelvis=joint('Hip'),spine=[joint('Waist'),joint('Spine01'),joint('Spine02')],neck=joint('NeckTwist01'),head=joint('Head');
+  const side=(s:'L'|'R')=>({clavicle:joint(s+'_Clavicle'),upper:joint(s+'_Upperarm'),fore:joint(s+'_Forearm'),thigh:joint(s+'_Thigh'),calf:joint(s+'_Calf'),foot:joint(s+'_Foot'),out:s==='L'?1:-1});
+  const sides=[side('L'),side('R')];
+  if(!pelvis||!head||spine.some(b=>!b)||sides.some(s=>!s.upper||!s.fore||!s.thigh||!s.calf||!s.foot))return undefined;
+  const bones:T.Bone[]=[];model.traverse(o=>{if(o instanceof T.Bone)bones.push(o);});
+  const rest=bones.map(b=>b.quaternion.clone());
+  /** Turn a bone about an axis of the model's own frame (x its left, y up, z its front). */
+  function turn(bone:T.Bone|undefined,axis:T.Vector3,angle:number){
+   if(!bone?.parent||!angle)return;
+   model.getWorldQuaternion(modelQ);turnQ.setFromAxisAngle(turnAxis.copy(axis).applyQuaternion(modelQ),angle);
+   bone.parent.getWorldQuaternion(parentQ);parentInverse.copy(parentQ).invert();
+   bone.quaternion.premultiply(parentInverse.multiply(turnQ).multiply(parentQ));bone.updateMatrixWorld(true);
+  }
+  return (time:number,index:number,lock:number)=>{
+   bones.forEach((b,i)=>b.quaternion.copy(rest[i]));
+   const still=1-.8*Math.sin(Math.min(1,lock)*Math.PI*.5),e=stir*still,v=index*1.37,tau=Math.PI*2;
+   const breath=selectIdle(time,index,stir).breath;
+   // Weight from foot to foot every ~7 s (left loaded >0), with a slower sway of the hips round it.
+   const shift=e*Math.sin(tau*time/(6.6+(index%3)*.7)+v),sway=e*Math.sin(tau*time/(9.4+(index%4)*.6)+v*.7);
+   turn(pelvis,axisZ,.035*shift);turn(pelvis,axisY,.05*sway);
+   // The spine counters the hips and opens with each breath.
+   turn(spine[0],axisZ,-.02*shift);turn(spine[1],axisZ,-.015*shift);turn(spine[2],axisY,-.035*sway);
+   turn(spine[1],axisX,-.025*breath);turn(spine[2],axisX,-.03*breath+.01*e*Math.sin(tau*time/5.3+v));
+   // The head drifts and looks about, level against the breath.
+   const look=e*(.16*Math.sin(tau*time/(8.7+(index%3)*.9)+v*1.9)+.05*Math.sin(tau*time/3.9+v)),nod=e*.045*Math.sin(tau*time/6.1+v*.4);
+   turn(neck,axisY,.4*look);turn(head,axisY,.6*look);turn(neck,axisX,.025*breath+.4*nod);turn(head,axisX,.6*nod);turn(head,axisZ,.02*shift);
+   for(const s of sides){
+    // Legs: back upright under the rolled hips, the free knee (the leg not loaded) easing forward a little.
+    const knee=.07*Math.max(0,-s.out*shift);
+    turn(s.thigh,axisZ,-.035*shift);turn(s.thigh,axisX,-knee);turn(s.calf,axisX,2*knee);turn(s.foot,axisX,-knee);
+    // Shoulders heave with the breath; arms hang and sway, each out of step with the other.
+    turn(s.clavicle,axisZ,s.out*.06*breath);
+    const swing=e*Math.sin(tau*time/(4.8+(index%2)*.5)+v+(s.out>0?0:2.1));
+    turn(s.upper,axisX,.05*swing);turn(s.upper,axisZ,s.out*.02*breath);turn(s.fore,axisX,-.08-.04*swing);
+   }
+  };
  }
  /** The roster body's head joint above its soles (1.78 m tall): a rigged secret surfer's head is set there, whatever
   * crown, ears or spikes stand above it. */
@@ -181,7 +235,7 @@ export function createSelectPreview(host:HTMLElement){
    const distance=camera.aspect<.65?6.1:5.3;camera.position.set(-distance*.42,1.2,distance*.91);camera.lookAt(0,.8,0);camera.updateProjectionMatrix();
   }
   // (Always breathing; MOTION OFF stills the bounce and the spin: player-select-pose.ts setSelectIdleEnergy.)
-  time+=Math.min(dt,.05);lockAge=locked?lockAge+Math.min(dt,.05):0;setSelectIdleEnergy(motion?1:0);
+  time+=Math.min(dt,.05);lockAge=locked?lockAge+Math.min(dt,.05):0;setSelectIdleEnergy(motion?1:0);stir+=((motion?1:0)-stir)*Math.min(1,dt*2);
   // One turn a minute; locked in, he swings back round to face you for the salute.
   if(locked){const front=Math.round(spin/(Math.PI*2))*Math.PI*2;spin+=(front-spin)*(1-Math.exp(-Math.min(dt,.05)/.12));}
   else if(motion)spin+=Math.min(dt,.05)*Math.PI*2/SELECT_SPIN_SECONDS;
