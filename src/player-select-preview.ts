@@ -10,6 +10,8 @@ import {nativeJoint} from './surf-native-retarget';
 import {selectionStanceSign} from './surfer-stance';
 import {fitBoardshorts,printBoardshortPanel} from './select-boardshorts';
 import {createLookHair,loadLookHair,surferLook,tintLookHair} from './surfer-looks';
+import {createSkateWear,type SkateWear} from './skate-wear';
+import type {SkateFit} from './skate-fits';
 
 /** Black boardshorts for everyone (Kelly keeps his own hair); each surfer's hair and side panel: surfer-looks.ts. */
 const SHORTS=0x141518;
@@ -55,7 +57,7 @@ export function createSelectPreview(host:HTMLElement){
  const gradient=ctx.createRadialGradient(64,64,5,64,64,64);gradient.addColorStop(0,'#0008');gradient.addColorStop(1,'#0000');ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
  const shadow=new T.Mesh(new T.PlaneGeometry(2.3,.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.004;turntable.add(shadow);
  const weave=fabricNormal();
- let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:Asset['pose']|undefined,kit:Kit|undefined,id:RiderId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0,spin=0,shadowed=false;
+ let disposed=false,model:T.Group|undefined,displayRoot:T.Group|undefined,pose:Asset['pose']|undefined,kit:Kit|undefined,fit:SkateFit|undefined,id:RiderId='kelly-slater',time=0,lockAge=0,lastWidth=0,lastHeight=0,spin=0,shadowed=false;
  // A secret surfer still locked stands as a flat dark silhouette: her own materials kept aside until she's unlocked.
  const shade=new T.MeshBasicMaterial({color:0x040a16}),lit=new Map<T.Mesh,T.Material|T.Material[]>();
  function silhouette(object:T.Object3D,on:boolean){
@@ -72,11 +74,13 @@ export function createSelectPreview(host:HTMLElement){
   // Only a hint of the surfer's colour, in the rim light (the ring stays the menus' cream).
   rim.color.set(0xffffff).lerp(new T.Color(profile.accent),.3);
   const look=surferLook(id);kit?.print.set(look.panel);
+  // The highlighted fit (skate-fits.ts): the boardshorts and the skin under it put away.
+  if(kit?.wear){const {skate,body,full}=kit.wear;skate.wear(fit);kit.cloth.mesh.visible=!skate.covers.legs;body.geometry.setIndex(skate.skin(full));}
   if(id==='kelly-slater'||profile.model||profile.nativeModel){key.intensity=2.1;hemisphere.intensity=.45;rim.intensity=1.6;fill.intensity=.55;scene.environmentIntensity=.45;return;}
   key.intensity=2.6;hemisphere.intensity=.55;rim.intensity=2.2;fill.intensity=.7;scene.environmentIntensity=.55;
   if(kit?.hairMesh)tintLookHair(kit.hairMesh,look,model.getObjectByName('Eyebrows') as T.Mesh|undefined);
  }
- type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hairMesh?:T.Mesh};
+ type Kit={shorts:T.MeshPhysicalMaterial;print:ReturnType<typeof printBoardshortPanel>;cloth:ReturnType<typeof fitBoardshorts>;hairMesh?:T.Mesh;wear?:{skate:SkateWear;body:T.SkinnedMesh;full:T.BufferAttribute}};
  type Asset={root:T.Group;model:T.Group;pose:{sample(time:number,index:number,lock:number):void};kit?:Kit};
  /** A secret surfer's own model (surf-roster.ts), her static figure or her rigged body: standing tall on the turntable
   * (user, Oct 26 2026: "just standing tall not squatting"), breathing, a little lift and a turn to you as she's locked in. */
@@ -204,8 +208,10 @@ export function createSelectPreview(host:HTMLElement){
    if(kelly){
     // His own graphite boardshorts were cut tight to the skin: loose ones in their place.
     // (The skin is cut away under them: they set where the new pair must cover.)
-    const own=model.getObjectByName('Surfer_Black_Boardshorts') as T.SkinnedMesh|undefined;
-    localKit=boardshorts(model.getObjectByName('SuperHero_Male') as T.SkinnedMesh,own?[own]:[]);
+    const own=model.getObjectByName('Surfer_Black_Boardshorts') as T.SkinnedMesh|undefined,body=model.getObjectByName('SuperHero_Male') as T.SkinnedMesh;
+    localKit=boardshorts(body,own?[own]:[]);
+    // His skate wear: cut from his skin and, where it's cut away, his own shorts (before they go).
+    if(body.geometry.index)localKit.wear={skate:createSkateWear(body,own?[own]:[]),body,full:body.geometry.index.clone()};
     if(own){own.removeFromParent();release(own);}
    }else{
     const raw=model.getObjectByName('SuperHero_Male') as T.SkinnedMesh|undefined,fullSkin=raw?.geometry.index?.clone();
@@ -219,6 +225,8 @@ export function createSelectPreview(host:HTMLElement){
      material.normalScale.set(1,1);material.roughness=.62;material.needsUpdate=true;
     }
     localKit=dress(model,appearance.body,kitScene!);
+    // The skate wear stays on the body, for the fits (wardrobe: skate-fits.ts).
+    localKit.wear={skate:appearance.wear,body:appearance.body,full:fullSkin};
    }
    model.traverse(o=>{if(o instanceof T.Mesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
    // Build and sample the pose under a neutral parent. The selection solvers
@@ -264,6 +272,8 @@ export function createSelectPreview(host:HTMLElement){
   renderer.render(scene,camera);
  }
  return {ready,/** `shadow`: as a dark silhouette (a secret surfer still locked). */select(next:RiderId,shadow=false){id=next;shadowed=shadow;time=0;lockAge=0;void loadPreview();},render,
+  /** Show a fit (skate-fits.ts) on the roster surfers; none: boardshorts. */
+  fit(next:SkateFit|undefined){fit=next;wardrobe();},
   dispose(){disposed=true;for(const asset of loadedAssets){asset.root.removeFromParent();silhouette(asset.root,false);release(asset.root);}loadedAssets.clear();release(scene);shade.dispose();weave.dispose();environment.dispose();renderer.dispose();canvas.remove();},
  };
 }

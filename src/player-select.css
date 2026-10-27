@@ -44,6 +44,16 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .select-last{font:400 clamp(26px,2.5vw,36px)/1 var(--sm-mark);letter-spacing:.18em}
 .select-kana-name{font:500 11px var(--sm-ui);letter-spacing:.5em;color:var(--sm-cream-2)}
 .select-tagline{margin-top:4px;font:400 12px/1.6 var(--sm-ui);letter-spacing:.08em;color:var(--sm-cream-2)}
+/* The fit (skate-fits.ts): its name between the steps, a line about it; one still locked dimmed, LOCKED beside it. */
+.select-fit{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.select-fit-line{display:flex;align-items:center;gap:10px}
+.select-fit-label{font:500 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2);margin-right:6px}
+.player-select .select-fit-step{cursor:pointer;font-size:15px;letter-spacing:0;padding:2px 5px}
+.select-fit-name{min-width:8.5em;text-align:center;font:400 15px/1 var(--sm-mark);letter-spacing:.2em}
+.select-fit-lock{display:none;font:500 9px var(--sm-ui);letter-spacing:.3em;color:var(--sm-cream-2)}
+.select-fit-blurb{max-width:34ch;font:400 11px/1.5 var(--sm-ui);letter-spacing:.06em;color:var(--sm-cream-2)}
+.player-select[data-fit-locked=true] .select-fit-name{opacity:.45}
+.player-select[data-fit-locked=true] .select-fit-lock{display:inline}
 
 /* The roster, right: portraits in hairline frames, the chosen one bright, the rest stepped back, then the
    places still locked (the secret surfers'). LOCK IN sits under it, beside the ratings. More rows of places: narrower,
@@ -110,6 +120,8 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
  .select-decision{position:absolute;top:calc(39vh + 12px);left:0}
  .select-last{font-size:24px}
  .select-kana-name,.select-tagline{display:none}
+ /* (No room for the fit between the name and the roster: L1 / R1 still step through them.) */
+ .select-fit{display:none}
  .select-roster{left:6vw;right:6vw;top:56vh;width:auto}
  .select-grid{gap:7px}
  .select-locked-mark{font-size:22px}

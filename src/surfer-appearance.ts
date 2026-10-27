@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createSurferTshirt,createSurferClothing} from './surfer-clothing';
+import {createSkateWear} from './skate-wear';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -125,6 +126,8 @@ export function applySurferAppearance(model:T.Group){
  body.parent!.add(shorts);shorts.bind(body.skeleton,body.bindMatrix);shorts.frustumCulled=false;
  shorts.userData={waist,hem,knee:joint('calf_l').y,crotchDrop:.08,style:'loose-seat black below-knee boardshorts'};
  const shirt=createSurferTshirt(body);
+ // The skate wear is cut from the whole skin too, before any of it is put away under the clothes (skate-wear.ts).
+ const wear=createSkateWear(body);
  // Hidden skin is unnecessary under the garment and would poke through on
  // deep compression. Keep skin around the knees: loose hems move with the
  // thighs and must not reveal a missing patch when the lower leg folds back.
@@ -132,5 +135,5 @@ export function applySurferAppearance(model:T.Group){
  for(let f=0;f<index.count;f+=3){const ids=[index.getX(f),index.getX(f+1),index.getX(f+2)];if(!ids.every(i=>pos.getY(i)>joint('calf_l').y+.015&&pos.getY(i)<waist-.008))visible.push(...ids);}
  geometry.setIndex(visible);
  const clothing=createSurferClothing(shorts,shirt,body);
- return {body,shorts,shirt,clothing};
+ return {body,shorts,shirt,clothing,wear};
 }

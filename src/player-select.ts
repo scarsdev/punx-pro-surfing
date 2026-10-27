@@ -10,6 +10,7 @@ import {readStatPoints} from './stat-points';
 import {createSelectMusic,PLAYER_SELECT_MUSIC_VARIANTS} from './player-select-music';
 import {createBarrelAudio} from './barrel-audio';
 import {ARCADE_AUDIO} from './arcade-audio';
+import {SKATE_FITS,fitsDevOpen,readSkateFit,saveSkateFit,unlockedSkateFits} from './skate-fits';
 import './front-menus.css';
 import './player-select.css';
 
@@ -36,11 +37,13 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  root.innerHTML=`<div class="select-stage"><header class="sm-top select-top"><span class="sm-head-logo"><img src="${STAB_LOGO_URL}" alt="STAB World Tour"></span><button type="button" class="sm-chip select-back">←  BACK</button><span class="sm-spacer"></span><span class="sm-chip select-mode"></span><span class="sm-chip select-location"></span><span class="sm-chip select-match"></span><span class="sm-spacer"></span><button type="button" class="sm-chip select-sound">SOUND ON</button><button type="button" class="sm-chip select-motion">MOTION ON</button></header>`
   +`<div class="sm-brand select-brand"><span class="sm-logo">SELECT SURFER</span><span class="sm-kana">サーファーセレクト</span></div>`
   +`<section class="select-feature" aria-label="Highlighted surfer"><div class="select-portrait" role="img"></div><div class="select-athlete" aria-label="Surfer ready stance"></div></section><div class="select-side"><div class="select-identity" aria-live="polite"><span class="select-country"><img class="select-flag" alt=""><span class="select-country-name"></span></span><span class="select-first"></span><strong class="select-last"></strong><span class="select-kana-name"></span><span class="select-tagline"></span></div>`
+  // The fit (skate-fits.ts): L1 / R1 (Q / E) step through them; one still locked is shown but not kept.
+  +`<div class="select-fit" aria-label="Fit"><span class="select-fit-line"><span class="select-fit-label">FIT</span><button type="button" class="sm-chip select-fit-step" data-step="-1" aria-label="Previous fit">‹</button><span class="select-fit-name" aria-live="polite"></span><button type="button" class="sm-chip select-fit-step" data-step="1" aria-label="Next fit">›</button><span class="select-fit-lock">LOCKED</span></span><span class="select-fit-blurb"></span></div>`
   +`<div class="select-decision"><button type="button" class="sm-item select-confirm"><span class="sm-row"><i class="sm-mark"></i><span class="sm-label select-confirm-label">LOCK IN</span><i class="sm-mark"></i></span><span class="select-status">READY TO DROP IN</span></button></div></div>`
   +`<section class="select-roster"><div class="select-grid" role="group" aria-label="Surfer roster"></div></section>`
   +`<section class="select-stats" aria-label="Ratings"><div class="select-rating-heading"><span>RATINGS</span><span class="select-overall" aria-live="polite"></span></div><div class="select-ratings" aria-label="Arcade surfer ratings out of five"></div></section>`
   // (The prompts sit bottom right: the athlete's board runs off the bottom left.)
-  +`<footer class="sm-foot select-footer"><span class="sm-spacer"></span><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span></footer></div>`;
+  +`<footer class="sm-foot select-footer"><span class="sm-spacer"></span><span class="sm-chip">L1 R1  FIT</span><span class="sm-chip">←↑↓→  SELECT</span><span class="sm-chip">×  LOCK IN</span><span class="sm-chip">○  BACK</span></footer></div>`;
  const musicMedia=document.createElement('audio');musicMedia.hidden=true;musicMedia.className='select-music';musicMedia.dataset.audioRole='player-select-theme';musicMedia.dataset.audioSource=ARCADE_AUDIO.playerSelectTheme;root.append(musicMedia);
  const music=createSelectMusic(musicMedia,PLAYER_SELECT_MUSIC_VARIANTS);
  document.body.append(root);
@@ -52,9 +55,20 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
  const padInput=createSelectPadInput();
  let preview:ReturnType<typeof import('./player-select-preview').createSelectPreview>|undefined,previewLoading=false;
  const previewHost=root.querySelector<HTMLElement>('.select-athlete')!;
- async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.select(...previewPick());await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select(...previewPick());}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
+ async function loadPreview(){if(preview||previewLoading)return;previewLoading=true;try{const module=await import('./player-select-preview');if(disposed)return;preview=module.createSelectPreview(previewHost);preview.fit(SKATE_FITS[fitIndex]);preview.select(...previewPick());await preview.ready;if(disposed)return;root.dataset.preview=previewHost.dataset.preview;preview.select(...previewPick());}catch(error){console.warn('Selection preview failed',error);root.dataset.preview='fallback';}finally{previewLoading=false;}}
  let index=0,visible=false,locked=false,disposed=false,frame=0,lockUntil=0,cueUntil=0,last=0,complete:((id:RiderId)=>void)|undefined,cancelled:(()=>void)|undefined,locking:(()=>void)|undefined,motionOn=true;
  let mode:'tour'|'freesurf'='tour',confirmCueActive=false,confirmCueStarts=0;
+ /** The fit highlighted (SKATE_FITS), and whether every fit is open (a dev build). */
+ let fitIndex=0;const fitsOpen=fitsDevOpen((()=>{try{return new URLSearchParams(location.search);}catch{return undefined;}})());
+ const storageOf=()=>{try{return localStorage;}catch{return undefined;}};
+ const fitLocked=()=>!unlockedSkateFits(storageOf(),fitsOpen).has(SKATE_FITS[fitIndex].id);
+ function paintFit(){
+  const fit=SKATE_FITS[fitIndex],locked=fitLocked();root.dataset.fitLocked=String(locked);
+  root.querySelector('.select-fit-name')!.textContent=fit.name;root.querySelector('.select-fit-blurb')!.textContent=locked?'Still to be unlocked.':fit.blurb;
+  preview?.fit(fit);
+ }
+ /** Step to the next fit (`step` ±1), wearing it from now on if it's open. */
+ function stepFit(step:number){if(locked)return;fitIndex=(fitIndex+step+SKATE_FITS.length)%SKATE_FITS.length;if(!fitLocked())saveSkateFit(storageOf(),SKATE_FITS[fitIndex].id,fitsOpen);paintFit();blip();}
  const assets=new Set<string>();for(const s of SURFERS)if(!assets.has(s.portrait)){assets.add(s.portrait);const image=new Image();image.src=s.portrait;void image.decode().catch(()=>{root.dataset.artError='true';});}
  const buttons=SURFERS.map((surfer,i)=>{
   const button=document.createElement('button');button.type='button';button.className='select-tile';button.setAttribute('aria-label',surfer.name);button.style.setProperty('--tile-index',String(i));button.style.setProperty('--tile-accent',surfer.accent);
@@ -152,7 +166,10 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   if(!visible)return;visible=false;locked=false;cancelAnimationFrame(frame);customSelectionCue.stop();cue.reset();music.stop();if(root.open)root.close();root.dataset.phase='closed';
   const done=complete,back=cancelled;complete=undefined;cancelled=undefined;if(commit)done?.(riderAt(index)!.id);else back?.();
  }
- function lock(){if(!visible||locked||lockedSlot()||tourOnly())return;locked=true;lockUntil=performance.now()+620;locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
+ function lock(){if(!visible||locked||lockedSlot()||tourOnly())return;
+  // A fit still locked was only being looked at: back into the one worn.
+  if(fitLocked()){fitIndex=Math.max(0,SKATE_FITS.indexOf(readSkateFit(storageOf(),fitsOpen)));paintFit();}
+  locked=true;lockUntil=performance.now()+620;locking?.();root.dataset.phase='locked';root.querySelector('.select-status')!.textContent='SURFER LOCKED';confirm.disabled=true;root.querySelector('.select-confirm-label')!.textContent='LOCKED';if(cue.muted||!customSelectionCue.play('ui:select-confirm','ui:default')){blip();playFreeSurfConfirm();}}
  function back(){if(!locked)close(false);}
  function tick(now:number){
   if(!visible||disposed)return;
@@ -166,6 +183,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
     let pad:Gamepad|undefined;try{pad=Array.from(navigator.getGamepads?.()??[]).find((p):p is Gamepad=>!!p&&p.connected&&p.mapping==='standard');}catch{}
     const intent=padInput.read(pad,now);
     if(intent.dx||intent.dy){choose(moveSurferSelection(index,intent.dx,intent.dy,GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
+    if(intent.fit)stepFit(intent.fit);
     if(intent.confirm)lock();else if(intent.back)back();
    }
   }
@@ -181,8 +199,10 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   event.preventDefault();event.stopImmediatePropagation();if(event.type==='keyup'||locked)return;
   const dir:Record<string,[number,number]>={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
   if(dir[event.code]){choose(moveSurferSelection(index,...dir[event.code],GRID_ROWS),true);buttons[index].focus({preventScroll:true});}
+  else if(!event.repeat&&['KeyQ','BracketLeft','KeyE','BracketRight'].includes(event.code))stepFit(['KeyQ','BracketLeft'].includes(event.code)?-1:1);
   else if(!event.repeat&&['Enter','Space'].includes(event.code))lock();else if(event.code==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
  }
+ for(const button of root.querySelectorAll<HTMLButtonElement>('.select-fit-step'))button.onclick=()=>stepFit(Number(button.dataset.step));
  confirm.onclick=lock;root.querySelector<HTMLButtonElement>('.select-back')!.onclick=back;
  root.addEventListener('cancel',event=>{event.preventDefault();event.stopImmediatePropagation();back();});
  motion.onclick=()=>{motionOn=!motionOn;motionLabel();saveMotion(motionOn);};
@@ -194,7 +214,7 @@ export function createPlayerSelect(gamepadEnabled=()=>true,sharedFreeSurfConfirm
   /** `onLocked` runs the moment the surfer is locked in, before the lock-in salute closes the screen (the broadcast
    * transition starts its wipe there: game-front-end.ts). */
   start(initial:RiderId,breakId:BreakId,onComplete:(id:RiderId)=>void,onCancel=()=>{},venueLabel?:string,nextMode:'tour'|'freesurf'='tour',onLocked?:()=>void){
-   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();
+   if(disposed)return;if(visible)close(false);if(!sharedFreeSurfConfirm){freeSurfConfirm.reset();confirmCueActive=false;}mode=nextMode;readPreferences();paintSecretTiles();fitIndex=Math.max(0,SKATE_FITS.indexOf(readSkateFit(storageOf(),fitsOpen)));paintFit();
    const secret=isSecretSurferId(initial)&&unlockedIds.includes(initial)?SECRETS.findIndex(s=>s.id===initial):-1;index=secret>=0?SURFERS.length+secret:SURFERS.indexOf(surferProfile(initial));visible=true;locked=false;complete=onComplete;cancelled=onCancel;locking=onLocked;padInput.reset();
    root.querySelector('.select-match')!.textContent=mode==='freesurf'?'·  NO CLOCK':'·  3 MINUTE HEAT';
    root.querySelector('.select-mode')!.textContent=mode==='freesurf'?'FREE SURF  ·':'WORLD TOUR  ·';

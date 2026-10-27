@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {applySurferAppearance} from './surfer-appearance';
+import {dressRiderInFit} from './skate-wear';
+import {fitsDevOpen,readSkateFit} from './skate-fits';
 import {boardDeck} from './surf-board';
 
 // Animation-lab proof only. No imports from the gameplay rider or wave system.
@@ -72,6 +74,11 @@ export function popupTargets(t:number){
  return {feet,hands,footRotations,pelvis,draw,pivot,release};
 }
 
+/** The fit the rider wears on the wave: the player's (skate-fits.ts). */
+function riderFit(){
+ let storage:Storage|undefined,query:URLSearchParams|undefined;try{storage=localStorage;query=new URLSearchParams(location.search);}catch{/* no browser: boardshorts */}
+ return readSkateFit(storage,fitsDevOpen(query));
+}
 type BoneRest={bone:T.Bone;q:T.Quaternion;p:T.Vector3;localQ:T.Quaternion;localP:T.Vector3};
 export function createHumanoidPopup(model:T.Group){
  const root=new T.Group();root.name='humanoid-popup-study';root.add(model);
@@ -242,7 +249,7 @@ export function createHumanoidPopup(model:T.Group){
  }
  const meshes:T.SkinnedMesh[]=[];model.traverse(o=>{if(o instanceof T.SkinnedMesh){meshes.push(o);o.frustumCulled=false;}});
  const stats={bones:rests.size,triangles:meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.getAttribute('position').count)/3,0),duration:clip.duration,tracks:clip.tracks.length,maxReachError:legacyMaxReachError};
- return {root,model,clip,stats,rests,paddleClip,takeoffClip,clothing:appearance?.clothing,
+ return {root,model,clip,stats,rests,paddleClip,takeoffClip,clothing:appearance&&dressRiderInFit(appearance,riderFit),
   sample(t:number){sampleAction(action,T.MathUtils.clamp(t,0,POPUP_DURATION));},
   samplePaddle(time:number){const t=Number.isFinite(time)?time:0;sampleAction(paddleAction,((t%PADDLE_DURATION)+PADDLE_DURATION)%PADDLE_DURATION);},
   sampleTakeoff(time:number){sampleAction(takeoffAction,T.MathUtils.clamp(Number.isFinite(time)?time:0,0,TAKEOFF_DURATION));},
