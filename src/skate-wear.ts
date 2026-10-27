@@ -20,11 +20,11 @@ const PART={torso:0,sleeve:1,leg:2,hat:3,hood:4,trim:5} as const;
 const PATTERN:Record<FabricPattern,number>={solid:0,heather:1,denim:2,camo:3,fur:4};
 
 /** Garment fit (m). Hoodie: the body plus `ease`, longer than the tee, falling straight from the chest (over the
- * waist, never out past it: a fixed barrel read as a beer gut) a little narrower by the hem (`hang`); sleeves loose to
- * the forearm. Trousers: relaxed straight legs, `radius` at the thigh and the hem unless the leg is bigger (`ease`
+ * waist, never out past it: a fixed barrel read as a beer gut) a little narrower by the hem (`hang`); sleeves a smooth
+ * tube `sleeveEase` over the arm (its muscles softened, never cast), at least `sleeve` round (shoulder, wrist). Trousers: relaxed straight legs, `radius` at the thigh and the hem unless the leg is bigger (`ease`
  * over it), stacked at the ankle, the seat dropped by `crotch`. */
 export const SKATE_CUT={
- hoodie:{ease:.025,drop:.06,hang:.94,sleeve:[.072,.052] as const,cuff:.05},
+ hoodie:{ease:.025,drop:.06,hang:.94,sleeve:[.072,.052] as const,sleeveEase:.014,cuff:.05},
  trousers:{radius:[.104,.08] as const,ease:.014,hip:[1.07,1.09] as const,stack:.18,drop:.03,crotch:.045},
  /** Over the scalp, for the hair under it. */
  hair:.022,
@@ -198,14 +198,33 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
   return {shoulder,axis,cuff:length-.03,out:Math.sign(shoulder.x)};});
  const armOf=(p:T.Vector3)=>Math.sign(p.x)===arms[0].out?arms[0]:arms[1];
  const along=(p:T.Vector3)=>{const a=armOf(p);return p.clone().sub(a.shoulder).dot(a.axis);};
+ // Each arm's girth along it, 2 cm at a time (the widest of it there, then smoothed over 10 cm): a sleeve is a tube
+ // over the arm, not a cast of every muscle (cast, the superhero arms came out lumpy and jagged). Measured past the
+ // armpit (nearer the shoulder the chest and back move with the arm too, and puffed the sleeve into a shoulder pad),
+ // and narrowing only gently down the arm, as cloth falls off a big deltoid rather than stepping in under it.
+ const girthOf=new Map(arms.map(a=>{
+  const g=body.geometry,pos=g.getAttribute('position'),si=g.getAttribute('skinIndex'),sw=g.getAttribute('skinWeight'),p=V();
+  const onArm=m.bones.map(bone=>ARM_BONES.test(bone.name)),bins=new Array<number>(Math.ceil(a.cuff/.02)+2).fill(0);
+  for(let i=0;i<pos.count;i++){
+   let w=0;for(let k=0;k<4;k++)if(onArm[si.getComponent(i,k)])w+=sw.getComponent(i,k);
+   p.fromBufferAttribute(pos,i);if(w<.5||Math.sign(p.x)!==a.out)continue;
+   const run=p.sub(a.shoulder).dot(a.axis),k=Math.round(run/.02);if(run<.08||run>a.cuff+.01||k>=bins.length)continue;
+   bins[k]=Math.max(bins[k],p.addScaledVector(a.axis,-run).length());
+  }
+  const first=bins.find(r=>r>0)??0,filled=bins.map((r,k)=>k*.02<.08?first:r||Math.max(bins[k-1]??0,bins[k+1]??0));
+  const soft=filled.map((_,k)=>{let n=0,sum=0;for(let j=k-2;j<=k+2;j++)if(filled[j]){sum+=filled[j];n++;}return n?sum/n:0;});
+  for(let k=1;k<soft.length;k++)soft[k]=Math.max(soft[k],soft[k-1]-.008);
+  return [a,(run:number)=>{const x=T.MathUtils.clamp(run/.02,0,soft.length-1),k=Math.floor(x);return lerp(soft[k],soft[Math.min(k+1,soft.length-1)],x-k);}] as const;
+ }));
  const hem=pelvis.y+.015,collar=neck.y+.006,cuff=(arms[0].cuff+arms[1].cuff)/2;
  // The neckline rises away from the neck over the tops of the shoulders (as the tee's does).
  const neckline=(p:T.Vector3)=>collar+.06*smooth(.05,.11,Math.abs(p.x));
  /** How far from the middle the cloth hangs, in a direction (x, z) round the body: the chest's oval, eased, its front
   * and back each their own depth. */
  const fall=(x:number,z:number,centerZ:number)=>1/Math.hypot(x/(chest.halfW+C.ease),z/(z>=0?chest.front+C.ease-centerZ:centerZ-chest.back+C.ease));
- // Where the front lies, for the drawstrings: the furthest forward of the cloth by height (1 cm rows).
- const fronts=new Map<number,number>();
+ // Where the front lies, for the drawstrings: the furthest forward of the cloth by height (1 cm rows), and the
+ // vertices down the middle of it (the strings move as the cloth under them does).
+ const fronts=new Map<number,number>(),middle:number[]=[];
  function emit(v:Vertex){
   const q=v.p.clone(),ax=Math.abs(q.x),a=armOf(v.p),d=v.p.clone().sub(a.shoulder),run=d.dot(a.axis);
   const armDir=d.addScaledVector(a.axis,-run),own=armDir.length();armDir.divideScalar(own||1);
@@ -222,21 +241,27 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
   const hang=lerp(C.hang,1,smooth(hem,chest.y,v.p.y))*fall(dx/r,dz/r,centerZ);
   const reach=lerp(r,Math.max(r,lerp(hang,r,band*.5)),(1-arm)*(1-smooth(chest.y-.02,chest.y+.05,v.p.y)))/r;
   q.x=dx*reach;q.z=centerZ+dz*reach;
-  // Sleeves: loose to the forearm, hanging a little below the arm, gathered into a ribbed cuff at the wrist.
-  const t=smooth(0,a.cuff,run),rib=smooth(a.cuff-C.cuff,a.cuff-.01,run);
-  const loose=Math.max(own+.013,lerp(C.sleeve[0],C.sleeve[1],t))+(armDir.y<0?.01:0)+.004*Math.sin(run*70+armDir.y*3)*(1-rib);
-  const sleeve=a.shoulder.clone().addScaledVector(a.axis,run).addScaledVector(armDir,lerp(loose,own+.008,rib));
+  // Sleeves: over the shoulder eased like the body (a full sleeve there squared it off like a pad), then a smooth
+  // tube over the arm (its shape kept a little), hanging a touch below it, gathered into a ribbed cuff at the wrist.
+  const t=smooth(0,a.cuff,run),rib=smooth(a.cuff-C.cuff,a.cuff-.01,run),girth=Math.min(lerp(own,Math.max(own,girthOf.get(a)!(run)),.7),own+.025);
+  const loose=lerp(own+C.sleeveEase,Math.max(girth+C.sleeveEase,lerp(C.sleeve[0],C.sleeve[1],t))+.01*smooth(0,1,-armDir.y)*(1-rib),smooth(0,.14,run));
+  const sleeve=a.shoulder.clone().addScaledVector(a.axis,run).addScaledVector(armDir,lerp(loose,girth+.008,rib));
   q.lerp(sleeve,arm);
   // Longer than the cut: the hem hangs over the hips.
   q.y-=C.drop*(1-smooth(hem,hem+.1,v.p.y))*(1-arm);
   const part=arm>.5?PART.sleeve:PART.torso;
-  if(part===PART.torso&&Math.abs(q.x)<.05&&q.z>centerZ){const row=Math.round(q.y*100);fronts.set(row,Math.max(fronts.get(row)??-Infinity,q.z));}
   push(b,q,v.w,part,part===PART.sleeve?run:Math.atan2(q.x,q.z-centerZ)*.2,part===PART.sleeve?Math.atan2(armDir.z,armDir.y):q.y);
+  if(part===PART.torso&&Math.abs(q.x)<.06&&q.z>centerZ){const row=Math.round(q.y*100);fronts.set(row,Math.max(fronts.get(row)??-Infinity,q.z));middle.push(b.positions.length/3-1);}
  }
  for(const poly of cutTriangles(body,under,poly=>clip(clip(clip(poly,p=>p.y-hem),p=>neckline(p)-p.y),p=>armOf(p).cuff-along(p))))
   for(let k=1;k<poly.length-1;k++)[poly[0],poly[k],poly[k+1]].forEach(emit);
  const front=(y:number)=>{for(let d=0;d<6;d++)for(const row of [Math.round(y*100)-d,Math.round(y*100)+d]){const z=fronts.get(row);if(z!==undefined)return z;}return chest.front+C.ease;};
- return {b,hem:hem-C.drop,collar,cuff,front,covers:(p:T.Vector3)=>p.y>hem+.012&&p.y<neckline(p)-.006&&along(p)<armOf(p).cuff-.015};
+ /** The weights of the cloth nearest a point down the middle of the front. */
+ const weightsAt=(p:T.Vector3)=>{
+  let best=0,far=Infinity;for(const i of middle){const d=(b.positions[i*3]-p.x)**2+(b.positions[i*3+1]-p.y)**2+(b.positions[i*3+2]-p.z)**2;if(d<far){far=d;best=i;}}
+  const w=new Map<number,number>();for(let k=0;k<4;k++){const n=b.weights[best*4+k];if(n>0)w.set(b.joints[best*4+k],(w.get(b.joints[best*4+k])??0)+n);}return w;
+ };
+ return {b,hem:hem-C.drop,collar,cuff,front,weightsAt,covers:(p:T.Vector3)=>p.y>hem+.012&&p.y<neckline(p)-.006&&along(p)<armOf(p).cuff-.015};
 }
 
 /** Baggy trousers to the ankle: relaxed straight legs (down each leg's own line) from a dropped seat, stacking over
@@ -319,7 +344,13 @@ function hood(m:Body,up:boolean,collar:number){
  }
  // Down: the roll, round the back and sides of the neck (open in front), on a soft fold over the hoodie's back.
  // (The torus's arc, centred on the back once it's laid flat: angle a lies along (cos a, 0, sin a).)
- const roll=new T.TorusGeometry(1,.3,10,40,Math.PI*1.25);roll.rotateZ(Math.PI*.875);roll.rotateX(Math.PI/2);
+ const arc=Math.PI*1.25,roll=new T.TorusGeometry(1,.3,10,40,arc),rp=roll.getAttribute('position');
+ // Its ends pinched shut (left open, the tube's dark inside showed either side of the neck).
+ for(let i=0;i<rp.count;i++){
+  const x=rp.getX(i),y=rp.getY(i);let u=Math.atan2(y,x);if(u<-.01)u+=Math.PI*2;
+  const pinch=smooth(0,.4,Math.min(u,arc-u)),cx=Math.cos(u),cy=Math.sin(u);rp.setXYZ(i,cx+(x-cx)*pinch,cy+(y-cy)*pinch,rp.getZ(i)*pinch);
+ }
+ roll.rotateZ(Math.PI*.875);roll.rotateX(Math.PI/2);
  roll.scale(.115,.09,.105).translate(0,collar-.012,neckJoint.z-.012);
  const fold=new T.SphereGeometry(1,24,12,Math.PI,Math.PI,0,Math.PI);fold.scale(.13,.11,.035).translate(0,collar-.11,torsoBack(m)+.005);
  const g=mergeGeometries([roll,fold]);
@@ -334,15 +365,16 @@ function mergeGeometries(list:T.BufferGeometry[]){
   if(g.index)for(const i of g.index.array)index.push(i+base);else for(let i=0;i<p.count;i++)index.push(i+base);base+=p.count;g.dispose();}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(index);return g;
 }
-/** Drawstrings from the collar (or the hood's chin), lying down the chest (`front`: the hoodie's front by height). */
-function drawstrings(m:Body,collar:number,up:boolean,front:(y:number)=>number){
- const chest=m.bone('spine_03'),parts:T.BufferGeometry[]=[];
+/** Drawstrings from the collar (or the hood's chin), lying down the chest on the hoodie (its front by height, and the
+ * cloth's own weights, so they move with it). */
+function drawstrings(collar:number,up:boolean,hoodie:{front:(y:number)=>number;weightsAt:(p:T.Vector3)=>Map<number,number>}){
+ const parts:T.BufferGeometry[]=[];
  for(const side of [-1,1]){
-  const on=(x:number,y:number)=>V(side*x,y,front(y)+.005);
-  const top=up?collar-.005:collar-.02,path=new T.CatmullRomCurve3([on(.032,top),on(.036,top-.09),on(.04,top-.2)]);
-  parts.push(new T.TubeGeometry(path,8,.0035,5,false));
+  const top=up?collar-.005:collar-.02,points=[];
+  for(let k=0;k<=8;k++){const y=top-k*.025;points.push(V(side*lerp(.032,.04,k/8),y,hoodie.front(y)+.0045));}
+  parts.push(new T.TubeGeometry(new T.CatmullRomCurve3(points),24,.0035,5,false));
  }
- return shaped(mergeGeometries(parts),PART.trim,()=>only(chest));
+ return shaped(mergeGeometries(parts),PART.trim,hoodie.weightsAt);
 }
 /** Wayfarer-style shades: a thick black frame across the brow, dark lenses, arms back to the ears. */
 function shades(m:Body){
@@ -413,8 +445,8 @@ export function createSkateWear(body:T.SkinnedMesh,under:readonly T.SkinnedMesh[
   cargos:skinned(cargos.b,body,fabrics.trousers.material,'Skate cargos'),
   hoodUp:piece(hood(m,true,hoodie.collar),fabrics.hood.material,'Skate hood up'),
   hoodDown:piece(hood(m,false,hoodie.collar),fabrics.hood.material,'Skate hood down'),
-  stringsUp:piece(drawstrings(m,hoodie.collar,true,hoodie.front),fabrics.strings.material,'Skate drawstrings up'),
-  stringsDown:piece(drawstrings(m,hoodie.collar,false,hoodie.front),fabrics.strings.material,'Skate drawstrings'),
+  stringsUp:piece(drawstrings(hoodie.collar,true,hoodie),fabrics.strings.material,'Skate drawstrings up'),
+  stringsDown:piece(drawstrings(hoodie.collar,false,hoodie),fabrics.strings.material,'Skate drawstrings'),
   beanie:(()=>{const g=dome(m,{room:SKATE_CUT.hair,front:.03,back:-.055,lift:.007});return piece(shaped(g,PART.hat,()=>hatBone,uvOf(g)),fabrics.hat.material,'Skate beanie');})(),
   ushanka:(()=>{
    const crown=dome(m,{room:SKATE_CUT.hair+.02,front:.04,back:-.03,band:2});
