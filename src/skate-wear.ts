@@ -19,10 +19,13 @@ type Vertex={p:T.Vector3;w:Map<number,number>};
 const PART={torso:0,sleeve:1,leg:2,hat:3,hood:4,trim:5} as const;
 const PATTERN:Record<FabricPattern,number>={solid:0,heather:1,denim:2,camo:3,fur:4};
 
-/** Garment fit (m). Hoodie: roomier and longer than the tee; trousers: baggy, stacked at the ankle. */
+/** Garment fit (m). Hoodie: the body plus `ease`, longer than the tee, falling straight from the chest (over the
+ * waist, never out past it: a fixed barrel read as a beer gut) a little narrower by the hem (`hang`); sleeves loose to
+ * the forearm. Trousers: relaxed straight legs, `radius` at the thigh and the hem unless the leg is bigger (`ease`
+ * over it), stacked at the ankle, the seat dropped by `crotch`. */
 export const SKATE_CUT={
- hoodie:{ease:.03,drop:.06,radiusX:.238,radiusZ:.165,sleeve:[.08,.056] as const,cuff:.05},
- trousers:{radius:[.122,.108] as const,stack:.18,drop:.03,crotch:.1},
+ hoodie:{ease:.025,drop:.06,hang:.94,sleeve:[.072,.052] as const,cuff:.05},
+ trousers:{radius:[.104,.08] as const,ease:.014,hip:[1.07,1.09] as const,stack:.18,drop:.03,crotch:.045},
  /** Over the scalp, for the hair under it. */
  hair:.022,
 } as const;
@@ -124,7 +127,7 @@ function shaped(geometry:T.BufferGeometry,part:number,weigh:(p:T.Vector3)=>Map<n
  return {b,index:geometry.index?Array.from(geometry.index.array):undefined};
 }
 
-/** The body at rest, measured once: joints, the skull and where the eyes are. */
+/** The body at rest, measured once: joints, the chest a top hangs from, the skull and where the eyes are. */
 function measure(body:T.SkinnedMesh){
  const bones=body.skeleton.bones;
  const bone=(name:string)=>{const i=bones.findIndex(b=>b.name===name);if(i<0)throw new Error(`Skate wear needs the ${name} bone`);return i;};
@@ -141,7 +144,15 @@ function measure(body:T.SkinnedMesh){
   if(q.y>top-.11&&q.y<top-.07&&Math.abs(q.x)<.04)brow=Math.max(brow,q.z);
  }
  const rz=(brow-back)/2,skull={x:0,y:top-rz,z:(brow+back)/2,rx:width,ry:rz,rz};
- return {bones,bone,joint,skull,brow,weightOf,
+ // The chest: across the pecs and shoulder blades, the arms left out, measured down from the shoulders (the spine's
+ // bones sit at different heights in different bodies).
+ const shoulders=(joint('upperarm_l').y+joint('upperarm_r').y)/2,chest={y:shoulders-.104,halfW:0,front:-Infinity,back:Infinity};
+ for(let i=0;i<pos.count;i++){
+  q.fromBufferAttribute(pos,i);if(q.y<shoulders-.164||q.y>shoulders-.044)continue;
+  let arm=0;for(let k=0;k<4;k++)if(ARM_BONES.test(bones[si.getComponent(i,k)].name))arm+=sw.getComponent(i,k);
+  if(arm>.3)continue;chest.halfW=Math.max(chest.halfW,Math.abs(q.x));chest.front=Math.max(chest.front,q.z);chest.back=Math.min(chest.back,q.z);
+ }
+ return {bones,bone,joint,skull,brow,weightOf,shoulders,chest,
   eyes:{y:skull.y-.011,z:brow-.013,x:width*.35}};
 }
 type Body=ReturnType<typeof measure>;
@@ -178,19 +189,23 @@ function clip(poly:Vertex[],side:(p:T.Vector3)=>number){
 const ARM_BONES=/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_/;
 const armWeight=(m:Body,v:Vertex)=>{let w=0;for(const [j,n] of v.w)if(ARM_BONES.test(m.bones[j].name))w+=n;return w;};
 
-/** A pullover hoodie: the tee's roomy oval body, longer (over the hips, a ribbed waistband), sleeves to the wrist
- * with ribbed cuffs, and a kangaroo pocket. The sleeves follow each arm's own line, out (a T pose) or down (Kelly's
+/** A pullover hoodie: the body eased, hanging from the chest, longer than the tee (over the hips, a ribbed
+ * waistband), sleeves to the wrist with ribbed cuffs, and a kangaroo pocket. The sleeves follow each arm's own line, out (a T pose) or down (Kelly's
  * A pose). */
 function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
- const C=SKATE_CUT.hoodie,pelvis=m.joint('pelvis'),neck=m.joint('neck_01'),b=builder();
+ const C=SKATE_CUT.hoodie,pelvis=m.joint('pelvis'),neck=m.joint('neck_01'),chest=m.chest,b=builder();
  const arms=(['l','r'] as const).map(s=>{const shoulder=m.joint('upperarm_'+s),hand=m.joint('hand_'+s),axis=hand.clone().sub(shoulder),length=axis.length();axis.normalize();
   return {shoulder,axis,cuff:length-.03,out:Math.sign(shoulder.x)};});
  const armOf=(p:T.Vector3)=>Math.sign(p.x)===arms[0].out?arms[0]:arms[1];
  const along=(p:T.Vector3)=>{const a=armOf(p);return p.clone().sub(a.shoulder).dot(a.axis);};
- const shoulderY=(arms[0].shoulder.y+arms[1].shoulder.y)/2;
  const hem=pelvis.y+.015,collar=neck.y+.006,cuff=(arms[0].cuff+arms[1].cuff)/2;
  // The neckline rises away from the neck over the tops of the shoulders (as the tee's does).
  const neckline=(p:T.Vector3)=>collar+.06*smooth(.05,.11,Math.abs(p.x));
+ /** How far from the middle the cloth hangs, in a direction (x, z) round the body: the chest's oval, eased, its front
+  * and back each their own depth. */
+ const fall=(x:number,z:number,centerZ:number)=>1/Math.hypot(x/(chest.halfW+C.ease),z/(z>=0?chest.front+C.ease-centerZ:centerZ-chest.back+C.ease));
+ // Where the front lies, for the drawstrings: the furthest forward of the cloth by height (1 cm rows).
+ const fronts=new Map<number,number>();
  function emit(v:Vertex){
   const q=v.p.clone(),ax=Math.abs(q.x),a=armOf(v.p),d=v.p.clone().sub(a.shoulder),run=d.dot(a.axis);
   const armDir=d.addScaledVector(a.axis,-run),own=armDir.length();armDir.divideScalar(own||1);
@@ -200,28 +215,32 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
   const torsoDir=V(q.x,0,q.z-centerZ).normalize();
   const dir=torsoDir.clone().lerp(armDir,arm).normalize();
   const collarPin=smooth(collar-.05,collar,q.y)*(1-smooth(.06,.13,ax));
-  const angle=Math.atan2((v.p.z-centerZ)/.12,v.p.x/.18),lower=1-smooth(hem+.12,shoulderY-.06,q.y);
-  const bodyBlend=(1-arm)*(1-smooth(shoulderY-.03,shoulderY+.045,q.y));
   q.addScaledVector(dir,C.ease*(1-arm)*(1-collarPin)+.012*collarPin);
-  q.x=lerp(q.x,Math.cos(angle)*(C.radiusX+lower*.016),bodyBlend);
-  q.z=lerp(q.z,centerZ+Math.sin(angle)*(C.radiusZ+lower*.012),bodyBlend);
+  // Below the chest the cloth falls straight from it, over the waist, a little narrower by the hem, where the ribbed
+  // band gathers it some way in to the hips.
+  const dx=q.x,dz=q.z-centerZ,r=Math.hypot(dx,dz)||1,band=1-smooth(hem,hem+.07,v.p.y);
+  const hang=lerp(C.hang,1,smooth(hem,chest.y,v.p.y))*fall(dx/r,dz/r,centerZ);
+  const reach=lerp(r,Math.max(r,lerp(hang,r,band*.5)),(1-arm)*(1-smooth(chest.y-.02,chest.y+.05,v.p.y)))/r;
+  q.x=dx*reach;q.z=centerZ+dz*reach;
   // Sleeves: loose to the forearm, hanging a little below the arm, gathered into a ribbed cuff at the wrist.
   const t=smooth(0,a.cuff,run),rib=smooth(a.cuff-C.cuff,a.cuff-.01,run);
-  const loose=Math.max(own+.016,lerp(C.sleeve[0],C.sleeve[1],t))+(armDir.y<0?.01:0)+.004*Math.sin(run*70+armDir.y*3)*(1-rib);
+  const loose=Math.max(own+.013,lerp(C.sleeve[0],C.sleeve[1],t))+(armDir.y<0?.01:0)+.004*Math.sin(run*70+armDir.y*3)*(1-rib);
   const sleeve=a.shoulder.clone().addScaledVector(a.axis,run).addScaledVector(armDir,lerp(loose,own+.008,rib));
   q.lerp(sleeve,arm);
   // Longer than the cut: the hem hangs over the hips.
   q.y-=C.drop*(1-smooth(hem,hem+.1,v.p.y))*(1-arm);
   const part=arm>.5?PART.sleeve:PART.torso;
+  if(part===PART.torso&&Math.abs(q.x)<.05&&q.z>centerZ){const row=Math.round(q.y*100);fronts.set(row,Math.max(fronts.get(row)??-Infinity,q.z));}
   push(b,q,v.w,part,part===PART.sleeve?run:Math.atan2(q.x,q.z-centerZ)*.2,part===PART.sleeve?Math.atan2(armDir.z,armDir.y):q.y);
  }
  for(const poly of cutTriangles(body,under,poly=>clip(clip(clip(poly,p=>p.y-hem),p=>neckline(p)-p.y),p=>armOf(p).cuff-along(p))))
   for(let k=1;k<poly.length-1;k++)[poly[0],poly[k],poly[k+1]].forEach(emit);
- return {b,hem:hem-C.drop,collar,cuff,covers:(p:T.Vector3)=>p.y>hem+.012&&p.y<neckline(p)-.006&&along(p)<armOf(p).cuff-.015};
+ const front=(y:number)=>{for(let d=0;d<6;d++)for(const row of [Math.round(y*100)-d,Math.round(y*100)+d]){const z=fronts.get(row);if(z!==undefined)return z;}return chest.front+C.ease;};
+ return {b,hem:hem-C.drop,collar,cuff,front,covers:(p:T.Vector3)=>p.y>hem+.012&&p.y<neckline(p)-.006&&along(p)<armOf(p).cuff-.015};
 }
 
-/** Baggy trousers to the ankle: straight wide legs (down each leg's own line) from a dropped seat, stacking over the
- * feet. */
+/** Baggy trousers to the ankle: relaxed straight legs (down each leg's own line) from a dropped seat, stacking over
+ * the feet. */
 function cutTrousers(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[],cargo:boolean){
  const C=SKATE_CUT.trousers,pelvis=m.joint('pelvis'),b=builder();
  const legs=(['l','r'] as const).map(s=>({thigh:m.joint('thigh_'+s),knee:m.joint('calf_'+s),ankle:m.joint('foot_'+s)}));
@@ -233,13 +252,15 @@ function cutTrousers(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[],ca
   const p=v.p.clone(),side=p.x>=0?1:-1,join=smooth(thigh.y-.16,thigh.y,p.y),line=legLine(side,p.y),cx=line.x,cz=line.z;
   const angle=Math.atan2(p.z-cz,p.x-cx),out=Math.atan2((p.z-cz),(p.x-cx)*side);
   const stack=1-smooth(hem,hem+C.stack,p.y);
-  let radius=lerp(C.radius[1],C.radius[0],smooth(hem,thigh.y,p.y))+.007*stack*Math.sin(p.y*90+angle*2);
+  let radius=Math.max(Math.hypot(p.x-cx,p.z-cz)+C.ease,lerp(C.radius[1],C.radius[0],smooth(hem,thigh.y,p.y)))+.007*stack*Math.sin(p.y*90+angle*2);
   // Cargo pockets stand out from the outer thigh.
   if(cargo)radius+=.012*smooth(.6,.3,Math.abs(out))*smooth(knee.y+.04,knee.y+.07,p.y)*(1-smooth(knee.y+.21,knee.y+.25,p.y));
-  const leg=V(cx+Math.cos(angle)*radius*.97,p.y,cz+Math.sin(angle)*radius),hip=V(p.x*1.13,p.y,hipZ+(p.z-hipZ)*1.16);
-  p.copy(leg.lerp(hip,join));
+  const leg=V(cx+Math.cos(angle)*radius*.97,p.y,cz+Math.sin(angle)*radius),hip=V(p.x*C.hip[0],p.y,hipZ+(p.z-hipZ)*C.hip[1]);
+  // Each leg keeps to its own side (crossed at the inseam, the two crumpled into specks of light).
+  p.copy(leg.lerp(hip,join));if(p.x*side<0)p.x=0;
   const crotch=(1-smooth(.045,.17,Math.abs(p.x)))*smooth(thigh.y-.3,thigh.y-.13,p.y)*(1-smooth(waist-.12,waist,p.y));
-  p.y-=C.crotch*crotch;p.z+=Math.sign(p.z-hipZ)*.02*crotch;
+  // (The seat hangs back; the front stays flat, never a pouch.)
+  p.y-=C.crotch*crotch;if(p.z<hipZ)p.z-=.02*crotch;
   p.y-=C.drop*(1-smooth(hem,hem+.08,v.p.y));
   // Loose at the knee: the leg bends at the joint, the cloth over a longer stretch.
   const w=new Map<number,number>(),soft=1-smooth(.02,.09,Math.abs(v.p.y-knee.y));
@@ -284,7 +305,7 @@ function hood(m:Body,up:boolean,collar:number){
    const t=r/rows,y=lerp(bottom,crown,Math.sin(t*Math.PI/2)),top=Math.cos(t*Math.PI/2)**.5;
    // Sewn into the collar round the neck, opening out round the skull, peaked a little forward at the crown.
    const neckward=smooth(bottom,s.y-.07,y),close=r===rows?0:Math.min(1,top*1.15);
-   const rx=lerp(.1,s.rx+.03,neckward)*close,rz=lerp(.1,s.rz+.035,neckward)*close;
+   const rx=lerp(.1,s.rx+.025,neckward)*close,rz=lerp(.1,s.rz+.03,neckward)*close;
    const cz=lerp(neckJoint.z-.01,s.z,smooth(bottom,s.y-.06,y))+.02*smooth(s.y,crown,y);
    // The face's opening: each row runs round the back from one edge of it to the other (from the chin to the brow,
    // widest at the eyes), so the edge is smooth however few the rows; above and below it the row closes in front.
@@ -305,19 +326,20 @@ function hood(m:Body,up:boolean,collar:number){
  const weigh=(p:T.Vector3)=>{const n=smooth(collar-.04,collar+.02,p.y)*.5;return blend([neck,n],[chest,1-n]);};
  return shaped(g,PART.hood,weigh);
 }
-/** The hoodie's back (its oval: cutHoodie), where the hood's fold and the backpack sit. */
-const torsoBack=(m:Body)=>(m.joint('pelvis').z+m.joint('neck_01').z)/2-SKATE_CUT.hoodie.radiusZ;
+/** The hoodie's back over the shoulder blades (cutHoodie), where the hood's fold and the backpack sit. */
+const torsoBack=(m:Body)=>m.chest.back-SKATE_CUT.hoodie.ease;
 function mergeGeometries(list:T.BufferGeometry[]){
  const positions:number[]=[],index:number[]=[];let base=0;
  for(const g of list){const p=g.getAttribute('position');for(let i=0;i<p.count;i++)positions.push(p.getX(i),p.getY(i),p.getZ(i));
   if(g.index)for(const i of g.index.array)index.push(i+base);else for(let i=0;i<p.count;i++)index.push(i+base);base+=p.count;g.dispose();}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(index);return g;
 }
-/** Drawstrings from the collar (or the hood's chin), down the chest. */
-function drawstrings(m:Body,collar:number,up:boolean){
+/** Drawstrings from the collar (or the hood's chin), lying down the chest (`front`: the hoodie's front by height). */
+function drawstrings(m:Body,collar:number,up:boolean,front:(y:number)=>number){
  const chest=m.bone('spine_03'),parts:T.BufferGeometry[]=[];
  for(const side of [-1,1]){
-  const top=V(side*.032,up?collar-.005:collar-.02,m.joint('spine_03').z+.135),path=new T.CatmullRomCurve3([top,top.clone().add(V(side*.004,-.09,.012)),top.clone().add(V(side*.008,-.2,.01))]);
+  const on=(x:number,y:number)=>V(side*x,y,front(y)+.005);
+  const top=up?collar-.005:collar-.02,path=new T.CatmullRomCurve3([on(.032,top),on(.036,top-.09),on(.04,top-.2)]);
   parts.push(new T.TubeGeometry(path,8,.0035,5,false));
  }
  return shaped(mergeGeometries(parts),PART.trim,()=>only(chest));
@@ -341,16 +363,16 @@ function shades(m:Body){
  const arms=mergeGeometries([-1,1].map(o=>new T.TubeGeometry(new T.CatmullRomCurve3([V(o*.075,y+.016,ends+.004),V(o*(m.skull.rx+.003),y+.016,ends-.06),V(o*(m.skull.rx+.007),y+.01,m.skull.z+.005)]),10,.0032,5,false)));
  return {frame:shaped(mergeGeometries([rims,arms]),PART.trim,()=>only(head)),lenses:shaped(lenses,PART.trim,()=>only(head))};
 }
-/** A rucksack on the upper back, straps over the shoulders and back under the arms. */
+/** A rucksack on the upper back, straps over the shoulders and back under the arms (placed down from the shoulders). */
 function backpack(m:Body){
- const chest=m.bone('spine_03'),mid=m.bone('spine_02'),spine=m.joint('spine_03'),back=torsoBack(m),front=back+2*SKATE_CUT.hoodie.radiusZ;
+ const chest=m.bone('spine_03'),mid=m.bone('spine_02'),spine=V(0,m.shoulders-.144,m.joint('spine_03').z),back=torsoBack(m),front=m.chest.front+SKATE_CUT.hoodie.ease;
  const sack=new RoundedBoxGeometry(.3,.4,.13,4,.05).translate(0,spine.y-.1,back-.06);
  const pocket=new RoundedBoxGeometry(.22,.16,.05,3,.022).translate(0,spine.y-.2,back-.13);
  const straps:T.BufferGeometry[]=[];
  for(const side of [-1,1]){
   // Off the top of the pack, over the shoulder, down the chest, under the arm and back to the pack's foot.
   const s=(x:number,y:number,z:number)=>V(side*x,y,z);
-  const path=new T.CatmullRomCurve3([s(.08,spine.y+.08,back-.01),s(.1,spine.y+.225,spine.z-.08),s(.108,spine.y+.16,front-.005),s(.12,spine.y-.03,front+.008),s(.23,spine.y-.19,spine.z-.03),s(.13,spine.y-.28,back-.01)]);
+  const path=new T.CatmullRomCurve3([s(.08,spine.y+.08,back-.01),s(.1,spine.y+.225,spine.z-.08),s(.108,spine.y+.16,front-.005),s(.12,spine.y-.03,front+.008),s(m.chest.halfW+SKATE_CUT.hoodie.ease*.6,spine.y-.19,spine.z-.03),s(.13,spine.y-.28,back-.01)]);
   straps.push(new T.TubeGeometry(path,24,.013,6,false));
  }
  const weigh=(p:T.Vector3)=>{const low=smooth(spine.y-.1,spine.y-.3,p.y);return blend([chest,1-low*.5],[mid,low*.5]);};
@@ -391,8 +413,8 @@ export function createSkateWear(body:T.SkinnedMesh,under:readonly T.SkinnedMesh[
   cargos:skinned(cargos.b,body,fabrics.trousers.material,'Skate cargos'),
   hoodUp:piece(hood(m,true,hoodie.collar),fabrics.hood.material,'Skate hood up'),
   hoodDown:piece(hood(m,false,hoodie.collar),fabrics.hood.material,'Skate hood down'),
-  stringsUp:piece(drawstrings(m,hoodie.collar,true),fabrics.strings.material,'Skate drawstrings up'),
-  stringsDown:piece(drawstrings(m,hoodie.collar,false),fabrics.strings.material,'Skate drawstrings'),
+  stringsUp:piece(drawstrings(m,hoodie.collar,true,hoodie.front),fabrics.strings.material,'Skate drawstrings up'),
+  stringsDown:piece(drawstrings(m,hoodie.collar,false,hoodie.front),fabrics.strings.material,'Skate drawstrings'),
   beanie:(()=>{const g=dome(m,{room:SKATE_CUT.hair,front:.03,back:-.055,lift:.007});return piece(shaped(g,PART.hat,()=>hatBone,uvOf(g)),fabrics.hat.material,'Skate beanie');})(),
   ushanka:(()=>{
    const crown=dome(m,{room:SKATE_CUT.hair+.02,front:.04,back:-.03,band:2});

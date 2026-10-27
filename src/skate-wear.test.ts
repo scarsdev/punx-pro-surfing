@@ -46,6 +46,22 @@ test('a fit shows its pieces only, and says what it covers',async()=>{
  assert.equal(wear.covers.hair,true,'hair goes under the hood');
  wear.wear(SKATE_FITS[0]);assert.deepEqual(shown(),[]);assert.equal(wear.fit,undefined);
 });
+test('the hoodie hangs from the chest (no wider or deeper at the waist), the trousers narrow to the hem',async()=>{
+ const {body,wear}=await fixture();
+ const joint=(name:string)=>body.worldToLocal(body.skeleton.bones.find(b=>b.name===name)!.getWorldPosition(new T.Vector3()));
+ const shoulders=(joint('upperarm_l').y+joint('upperarm_r').y)/2,waist=joint('spine_01').y;
+ const piece=(name:string)=>{const g=wear.pieces.find(p=>p.name===name)!.geometry;return {p:g.getAttribute('position'),part:g.getAttribute('wearInfo')};};
+ const span=(name:string,y:number,keep:(x:number,part:number)=>boolean)=>{
+  const {p,part}=piece(name);let lo=Infinity,hi=-Infinity,front=-Infinity,back=Infinity;
+  for(let i=0;i<p.count;i++){if(Math.abs(p.getY(i)-y)>.03||!keep(p.getX(i),part.getZ(i)))continue;lo=Math.min(lo,p.getX(i));hi=Math.max(hi,p.getX(i));front=Math.max(front,p.getZ(i));back=Math.min(back,p.getZ(i));}
+  return {width:hi-lo,depth:front-back};
+ };
+ const torso=(_:number,part:number)=>part===0,chest=span('Skate hoodie',shoulders-.104,torso),belly=span('Skate hoodie',waist,torso);
+ assert.ok(belly.width<=chest.width+.01,`waist ${belly.width.toFixed(3)} m wide, chest ${chest.width.toFixed(3)}`);
+ assert.ok(belly.depth<=chest.depth+.01,`waist ${belly.depth.toFixed(3)} m deep, chest ${chest.depth.toFixed(3)}`);
+ const left=(x:number)=>x>0,thigh=joint('thigh_l').y,ankle=joint('foot_l').y;
+ for(const name of ['Skate jeans','Skate cargos'])assert.ok(span(name,ankle+.1,left).width<span(name,(thigh+joint('calf_l').y)/2,left).width,name);
+});
 test('the skin under a fit is left out, never the head, hands or feet',async()=>{
  const {body,wear}=await fixture();
  const full=body.geometry.index!.clone(),bones=body.skeleton.bones,si=body.geometry.getAttribute('skinIndex'),sw=body.geometry.getAttribute('skinWeight');
