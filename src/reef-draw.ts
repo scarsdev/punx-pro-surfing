@@ -42,6 +42,12 @@ export const reefBackFullness=(profile:BreakProfile|undefined)=>profile?REEF_BAC
  * instead of ending within a couple of metres of the curl (user note). */
 export const REEF_LIP_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:50,'skeleton-bay':50};
 export const reefLipLead=(profile:BreakProfile|undefined)=>profile?REEF_LIP_LEAD[profile.id]??16:16;
+/** Where the throw itself (the lip reaching out and pitching) builds over a shorter lead than REEF_LIP_LEAD: the face
+ * still stands up steep down the long lead, but the lip only pitches near the curl, thick from the start (wave.ts
+ * HEAVY_LIP). Teahupoʻo (the user, Oct 29 2026, of its lip over 50 m: "It shouldnt throw from so far on the shoulder";
+ * their clips and the CFD of a plunging lip: it pitches out within a few metres of the curl). */
+export const REEF_THROW_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:16};
+export const reefThrowLead=(profile:BreakProfile|undefined)=>profile?REEF_THROW_LEAD[profile.id]??reefLipLead(profile):16;
 
 /** Trough depth below sea level at full draw, as a share of the local wave height. */
 export const REEF_DRAW_DEPTH=.42;

@@ -28,12 +28,16 @@ export interface ReefTowerSpot {
  /** Its front turned this far (radians) from straight out at the wave toward the peel coming up the line. */turn:number;
  /** The judges' camera above the water (m), on the tower's front edge. */eye:number;
  /** How far in front of the front face (m) the camera arm holds it. */out:number;
+ /** Its middle stands `along` the ride itself (walked in from further down the line, by the way the line slants),
+  * not just in from there. */aim?:boolean;
 }
 export const REEF_TOWERS:Readonly<Partial<Record<BreakId,ReefTowerSpot>>>={
  cloudbreak:{along:.8,clear:11,turn:.85,eye:11.3,out:4.6},
- // (Teahupoʻo's at the end of the ride, by the reef's corner at the pass, as on the map of the break: the waves break up
- // to it and no further, the pass beyond it. The user, Oct 28 2026: "waves dont break past the tower".)
- teahupoo:{along:.96,clear:10,turn:.85,eye:9.8,out:3.9},
+ // (Teahupoʻo's at the end of the ride, by the reef's corner at the pass, as on the map of the break: the end bowl
+ // closes out in front of it (break-profile.ts TEAHUPOO_END_BOWL) and nothing breaks past it, the pass beyond. The
+ // user, Oct 28 2026: "waves dont break past the tower"; Oct 29: "the tower is usually past near dry reef so you
+ // cannot surf past it or beside it".)
+ teahupoo:{along:1,clear:10,turn:.85,eye:9.8,out:3.9,aim:true},
 };
 
 /** The wave's breaking line at x along the ride: where its lip is as the curl passes (ride-geography.ts); past the end of
@@ -57,16 +61,21 @@ export interface ReefTowerPlacement {x:number;z:number;
  */
 export function reefTowerPlacement(s:WaveSettings,worldZ:(x:number,z:number)=>number):ReefTowerPlacement|undefined{
  const profile=s.profile,spot=profile&&REEF_TOWERS[profile.id];if(!profile||!spot)return undefined;
- const m={...s,secret:undefined},x0=breakPosition(profile,spot.along),line=breakingLineZ(s,x0);
+ const m={...s,secret:undefined},aim=breakPosition(profile,spot.along);
  // In along the line's inward normal (it slants shoreward down the line) until the face's foot, as the curl passes each
  // spot up and down the line of it, is `clear` m off.
- const slope=(breakingLineZ(s,x0+10)-breakingLineZ(s,x0-10))/20,n=Math.hypot(slope,1),foot:number[]=[];
- for(let x=x0-80;x<=x0+40;x+=4)foot.push(x,sampleTravellingWave(x,0,pocketArrivalTime(profile,x,m),m)[2]);
- const gap=(px:number,pz:number)=>{let d=Infinity;for(let i=0;i<foot.length;i+=2)d=Math.min(d,Math.hypot(px-foot[i],pz-foot[i+1]));return d;};
- // (Shoreward of the foot, not out on the face: the foot's z at px, from its nearest sample.)
- const inside=(px:number,pz:number)=>pz>foot[2*Math.max(0,Math.min(foot.length/2-1,Math.round((px-x0+80)/4)))+1];
- let x=x0,z=line;
- for(let d=0;d<=REEF_TOWER_REACH&&!(inside(x,z)&&gap(x,z)>=spot.clear);d+=1){x=x0-d*slope/n;z=line+d/n;}
+ const walk=(x0:number)=>{
+  const line=breakingLineZ(s,x0),slope=(breakingLineZ(s,x0+10)-breakingLineZ(s,x0-10))/20,n=Math.hypot(slope,1),foot:number[]=[];
+  for(let x=x0-80;x<=x0+40;x+=4)foot.push(x,sampleTravellingWave(x,0,pocketArrivalTime(profile,x,m),m)[2]);
+  const gap=(px:number,pz:number)=>{let d=Infinity;for(let i=0;i<foot.length;i+=2)d=Math.min(d,Math.hypot(px-foot[i],pz-foot[i+1]));return d;};
+  // (Shoreward of the foot, not out on the face: the foot's z at px, from its nearest sample.)
+  const inside=(px:number,pz:number)=>pz>foot[2*Math.max(0,Math.min(foot.length/2-1,Math.round((px-x0+80)/4)))+1];
+  let x=x0,z=line;
+  for(let d=0;d<=REEF_TOWER_REACH&&!(inside(x,z)&&gap(x,z)>=spot.clear);d+=1){x=x0-d*slope/n;z=line+d/n;}
+  return {x,z,slope,n};
+ };
+ let w=walk(aim);if(spot.aim)w=walk(aim+(aim-w.x));
+ const {x,z,slope,n}=w;
  // Out at the wave: the line's seaward normal, turned up the line.
  const fx=slope/n*Math.cos(spot.turn)-1/n*Math.sin(spot.turn),fz=-1/n*Math.cos(spot.turn)-slope/n*Math.sin(spot.turn);
  // (worldZ is linear across the reef at a given x: back to the reference coordinate the reef is sampled in.)

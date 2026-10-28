@@ -4193,7 +4193,8 @@ function frame(now:number){
     if(verdict==='made-it'){rideLog.ended('shorey');surfScoring.awardWaveBonus(SHOREY.bonus);superWedgeHud.show('shorey');actionAudio.waimeaShorey();shoreyMade=true;}
     else if(verdict==='swallowed'){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    }
-   let closeout=!shoreyMade&&settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
+   // (Teahupoʻo's final air, landed, has flown its end bowl: the ride finishes, the bowl shutting behind it.)
+   let closeout=!shoreyMade&&settings.profile&&!settings.secret&&isDynamic(surfMotion)&&!wedgeFlight&&!surfMotion.reason&&!surfMotion.aerial.finishAirLanded&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')
     ?closeoutFinish(settings.profile,peelPosition(waveLifecycle(time,settings).peelTime,settings),surfMotion.x,surfMotion.barrel.inside):'riding';
    if(closeout==='swallowed'&&isDynamic(surfMotion)){surfMotion.reason=CLOSEOUT_SWALLOWED_REASON;actionAudio.closeoutSwallowed();}
    else if(closeout==='over')rideLog.ended('closeout');

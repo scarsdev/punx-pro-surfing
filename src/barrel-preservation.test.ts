@@ -16,7 +16,8 @@ test('named-break turn and air sections retain the authored hollow, throw and li
    // Breaks with authored pacing (break-pacing.ts) may soften into open
    // walls, within SECTION_SOFTEN; their whitewater has no barrel at all.
    // A performance wave (Lowers) softens further, to its own floors, under the tube.
-   const section=sampleBreak(s.profile,q);if(section.whitewater)continue;
+   // (Nor a closeout, which shuts the wave down by design: Teahupoʻo's end bowl, past its air.)
+   const section=sampleBreak(s.profile,q);if(section.whitewater||section.closeout)continue;
    const perf=performanceWave(id),soft=hasBreakPacing(id)||!!perf;
    const floor={hollow:perf?perf.hollow:soft?Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow):s.hollow,throw:s.throw*(perf?perf.throw:soft?SECTION_SOFTEN.projection:1),thickness:s.thickness,
     steepness:s.steepness-(soft?SECTION_SOFTEN.steepness:0),incomingSteepness:s.incomingSteepness-(soft?SECTION_SOFTEN.steepness:0)};

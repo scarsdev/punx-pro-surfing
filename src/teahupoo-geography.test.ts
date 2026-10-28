@@ -61,6 +61,19 @@ test('the real sea bed: Teahupoʻo\'s rim and flat shallow, Havae pass deep besi
  assert.equal(sampleReefBed(reef,rm.x0-10,0),undefined,'off its grid');
 });
 
+test('off Teahupoʻo\'s rim the fore-reef falls away into deep water, as the photographs show it dark blue right off the white line',()=>{
+ const rm=JSON.parse(readFileSync('public/assets/terrain/teahupoo/reef.json','utf8')) as RealReefMeta;
+ const reef=decodeReef(rm,readPng('public/assets/terrain/teahupoo/reef.png'));
+ const r=geoToFrame(meta,...rim.rim)!,c=geoToFrame(meta,...rim.corner)!,L=Math.hypot(c[0]-r[0],c[1]-r[1]),u=[(c[0]-r[0])/L,(c[1]-r[1])/L];
+ // (Seaward: the side away from the lagoon.)
+ const n=[u[1],-u[0]],bed=(a:number,out:number)=>sampleReefBed(reef,r[0]+u[0]*a+n[0]*out,r[1]+u[1]*a+n[1]*out)![0];
+ for(const a of [L-20,L-110,L-220,L-400]){
+  assert.ok(bed(a,-20)>-3,`${a.toFixed(0)}: the reef flat behind the rim (${bed(a,-20).toFixed(1)} m)`);
+  assert.ok(bed(a,30)< -15,`${a.toFixed(0)}: 30 m out, the fore-reef (${bed(a,30).toFixed(1)} m)`);
+  assert.ok(bed(a,80)< -40,`${a.toFixed(0)}: 80 m out, the deep (${bed(a,80).toFixed(1)} m)`);
+ }
+});
+
 test('the real sea bed samples bilinearly in the coast\'s frame',()=>{
  const m:RealReefMeta={x0:0,x1:4,z0:0,z1:4,step:4,nx:2,nz:2,min:-10,max:0};
  // Heights -10, 0 along x; coral 0 then 1 along z.

@@ -1,6 +1,6 @@
 import type {BoardId} from './surf-quiver';
 import test from 'node:test';
-import {reefLipLead} from './reef-draw';
+import {reefThrowLead} from './reef-draw';
 import assert from 'node:assert/strict';
 import {Vector3,Mesh} from 'three';
 import {createHiddenPathVisual} from './hidden-path-visual';
@@ -77,7 +77,7 @@ for(const id of BREAK_IDS)test(`${id}: lip air in, exactly 30 seconds, return ai
  assert.equal(f.m.aerial.returnArc,undefined);
  const pocket=peelPosition(waveLifecycle(f.time+f.m.age,f.settings).peelTime,f.settings);
  // 18 m ahead of the pocket, or just clear of a long pitching lip (Teahupoʻo, Skeleton Bay: reef-draw.ts).
- const ahead=Math.max(18,reefLipLead(f.settings.profile)+2);
+ const ahead=Math.max(18,reefThrowLead(f.settings.profile)+2);
  assert.ok(Math.abs(f.m.x-pocket-ahead)<1,`return to useful main pocket: ${f.m.x-pocket}`);
  assert.equal(f.path.settings(f.settings),f.settings);assert.equal(JSON.stringify(f.settings),original);
  assert.equal(f.path.bonus,1);assert.ok(f.m.aerial.landingAngle<Math.PI/3);

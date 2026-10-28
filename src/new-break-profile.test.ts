@@ -13,8 +13,8 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.deepEqual(BREAK_IDS.slice(0,6),['cloudbreak','jbay',...ids]);
  assert.equal(createBreakProfile('hts').length,createBreakProfile('jbay').length/2);
  assert.equal(createBreakProfile('hts').length,312);
- assert.equal(createBreakProfile('teahupoo').length,createBreakProfile('cloudbreak').length*2/3);
- assert.equal(createBreakProfile('teahupoo').length,312);
+ // (Teahupoʻo's is its real ride, the takeoff ~220 m up the rim from the corner: short and intense.)
+ assert.equal(createBreakProfile('teahupoo').length,200);
  assert.equal(createBreakProfile('desert-point').length,702);
  assert.ok(createBreakProfile('desert-point').length>createBreakProfile('cloudbreak').length);
  for(const id of ids){
@@ -106,14 +106,14 @@ test('Teahupoo doubles the slab and ends in exactly one air-only ramp',()=>{
   // description and is enforced by surf-teahupoo-finish.test.ts.
   assert.match(sampleBreak(p,.95).label,/Final super air/);
   assert.ok(sampleBreak(p,.95).hollow<.3);
-  // Pacing: super-fast barrel to 50%, a slower turning wall, then a ~20% bigger
-  // super-fast barrel before the final air ramp.
+  // Pacing (the user, Oct 29 2026: "short, intense"): one super-fast barrel the whole way to the final air ramp,
+  // growing into the end bowl, ~20% bigger; no wall for turns.
   for(let q=0;q<.83;q+=.01){
    const section=sampleBreak(p,q),cue=breakCueAt(p,breakPosition(p,q));
-   if(q<.5||q>=.78)assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5,`barrel at ${q.toFixed(2)}`);
-   if(q>=.58&&q<=.7)assert.ok(section.hollow<.4&&section.pace<sampleBreak(p,.35).pace*.75,`turning wall at ${q.toFixed(2)}`);
+   assert.ok(section.hollow>=.95&&section.pitch>=.95&&section.projection>=1.5,`barrel at ${q.toFixed(2)}`);
    assert.notEqual(cue?.kind,'air');
   }
+  assert.ok(sampleBreak(p,.78).height>sampleBreak(p,.35).height*1.15,'the end bowl bigger');
   assert.ok(sampleBreak(p,.35).pace>1.3,'opening barrel is super fast');
   assert.ok(sampleBreak(p,.8).height>=sampleBreak(p,.35).height*1.18,'second barrel is about 20% bigger');
   assert.ok(sampleBreak(p,.8).pace>=sampleBreak(p,.35).pace,'and at least as fast');

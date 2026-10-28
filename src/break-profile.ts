@@ -32,10 +32,20 @@ export const BREAK_CONFIG:Record<BreakId,{hand:1|-1;length:number;minLength:numb
  snapper:{hand:-1,length:546,minLength:150,maxLength:910,start:0,intent:'Behind the rock: hold the opening tube, then express yourself on the sand point.'},
  hts:{hand:-1,length:312,minLength:100,maxLength:715,start:0,intent:'Read the double-up, thread the barrel and leave before the inside closeout.'},
  'desert-point':{hand:1,length:702,minLength:180,maxLength:1040,start:0,intent:'Link fast tubes and four or five turn windows; save speed for the Grower at 85%.'},
- teahupoo:{hand:1,length:312,minLength:160,maxLength:936,start:0,intent:'Late takeoff into a long heavy slab. Optional final super air: PERFECT catch and controlled landing. Survive the wave to ride the whitewater in.'},
+ // (Teahupoʻo's ride is its real one, short and intense: the takeoff ~220 m up the reef's rim from its corner at the
+ // pass (Sentinel-2, real-coast.ts reefRim), the end bowl shutting down on the shallow reef in front of the judges'
+ // tower just before it. The user, Oct 29 2026: "short, intense and has a close out end section that is inescapable".)
+ teahupoo:{hand:1,length:200,minLength:130,maxLength:600,start:0,intent:'Late takeoff into a short, heavy slab barrel. The end bowl closes out on the reef: be out of the tube, or launch the final super air (PERFECT catch, controlled landing), before it shuts.'},
 };
 /** Final 14% offers one optional air exit. Shared by shape, launch cue and finish rules. */
 export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
+/** Teahupoʻo's end bowl: on every wave it shuts down on the shallow reef in front of the judges' tower (reef-judging-
+ * towers.ts), the whole end section coming down at once, and stays shut to the reef's corner (`end`, break progress)
+ * and into the pass; nothing is ridden past it or beside the tower. Shut `after` m past the final air's apex, easing in
+ * over `ease` m (so the air's ramp keeps its shape), and by `latest` of the ride at most. */
+export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1} as const;
+/** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
+export const teahupooEndBowlStart=(length:number)=>Math.min(TEAHUPOO_END_BOWL.latest,TEAHUPOO_FINISH.apex+TEAHUPOO_END_BOWL.after/length);
 export const isBreakId=(id:unknown):id is BreakId=>typeof id==='string'&&(BREAK_IDS as readonly string[]).includes(id);
 export const hasBreakScenery=(id:BreakId|undefined)=>isBreakId(id);
 export const hasBreakFinale=(id:BreakId|undefined)=>isBreakId(id);
@@ -264,8 +274,9 @@ export function peelSurgeAt(p:BreakProfile,q:number){
  * they are swallowed; straightened out ahead of it, they ride it out clean.
  * Either way the next wave follows. */
 export const CLOSEOUTS={
- /** Breaks that roll them, per wave. A closeout only ever comes from this roll:
-  * nothing forces one onto a wave (user), not even a review override. */
+ /** Breaks that roll them, per wave. A rolled closeout only ever comes from this roll:
+  * nothing forces one onto a wave (user), not even a review override. (Authored ones, on every wave, are the
+  * shorebreak's dump onto the sand and Teahupoʻo's end bowl: closeoutSections.) */
  breaks:['skeleton-bay','beran'] as readonly BreakId[],
  /** Chance a wave ends in one (it cuts the ride short, so only occasionally). */
  chance:.35,
@@ -300,12 +311,17 @@ export function coverUpAt(p:BreakProfile,q:number){
  return smooth(c.start-edge,c.start+edge,q)*(1-smooth(c.end-edge,c.end+edge,q));
 }
 const closeoutCache=new WeakMap<BreakProfile,{variant:number;sections:{start:number;end:number}[]}>();
+const endBowls=new WeakMap<BreakProfile,readonly {start:number;end:number;ease:number}[]>();
 /** This wave's closeout, if it rolled one: its shut-down wall from start to
  * end (break progress); the wave stays closed beyond. None without a variant. */
 export function closeoutSections(p:BreakProfile):readonly {start:number;end:number;ease?:number}[]{
  // A shorebreak (break-pacing.ts) always ends dumping onto the sand: on every
  // wave, authored, not rolled.
  const pacing=BREAK_PACING[p.id],shore=pacing?.stretches.at(-1)?.shorebreak;
+ // Teahupoʻo's end bowl, as inescapable on every wave (authored, like the shorebreak).
+ if(p.id==='teahupoo'){let bowl=endBowls.get(p);
+  if(!bowl)endBowls.set(p,bowl=[{start:teahupooEndBowlStart(p.length),end:TEAHUPOO_END_BOWL.end,ease:TEAHUPOO_END_BOWL.ease}]);
+  return bowl;}
  // (Before the sand, where the ride runs onto it sooner than its own end.)
  if(shore){const start=breakRideEnd(p)-SHOREBREAK.dump/BREAK_CONFIG[p.id].length;return [{start,end:start+SHOREBREAK.ease/BREAK_CONFIG[p.id].length,ease:SHOREBREAK.ease}];}
  const variant=variants.get(p)??0;if(!variant||!CLOSEOUTS.breaks.includes(p.id))return [];
@@ -322,8 +338,8 @@ export function closeoutSections(p:BreakProfile):readonly {start:number;end:numb
  * start and stays shut to the end of the wave. */
 export function closeoutAt(p:BreakProfile,q:number){
  let w=0;
- // A shorebreak's ease is in the break's standard metres, as its pacing is.
- for(const c of closeoutSections(p)){const ease=c.ease!==undefined?c.ease/BREAK_CONFIG[p.id].length:CLOSEOUTS.ease/p.length;w=Math.max(w,smooth(c.start-ease,c.start,q));}
+ // A shorebreak's ease is in the break's standard metres, as its pacing is (Teahupoʻo's end bowl in the ride's own).
+ for(const c of closeoutSections(p)){const ease=c.ease!==undefined?c.ease/(p.id==='teahupoo'?p.length:BREAK_CONFIG[p.id].length):CLOSEOUTS.ease/p.length;w=Math.max(w,smooth(c.start-ease,c.start,q));}
  return w;
 }
 /** Wave-space x where this wave closes out (Infinity if it does not). */
@@ -392,21 +408,20 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
   s.label=q>=.85?'The Grower · rising barrel / shallow finish':turn>.4?'Turn window · commit and reconnect':tube.label;
   return s;
  }
- // Pacing (user brief): a super-fast slab barrel for the first half, a slower
- // wall for turns (50-75%), then it opens into a second, ~20% bigger super-fast
- // barrel for the last quarter, ending on the optional final-air ramp.
+ // Pacing: the late drop into one super-fast slab barrel, growing into the end bowl, bigger and heavier, then the
+ // optional final-air ramp before the bowl closes out (closeoutSections). No wall for turns: the real wave has
+ // none (the user, Oct 29 2026, from their clips: "short, intense and has a close out end section").
  const fast=shape(1.36,1.08,1,1,1.82,1,1,.96,'Super-fast slab barrel · hold the line');
- const turns=shape(.84,1.02,.62,.74,.66,.25,.32,.1,'Slower wall · set up your turns');
- const second=shape(1.42,1.3,1,1,1.98,1,1,.98,'Second barrel · bigger and faster');
+ const second=shape(1.42,1.3,1,1,1.98,1,1,.98,'End bowl · bigger and heavier');
  let s=blend(shape(1.03,1.03,.98,1,1.64,1,1,.85,'Late-drop face · entry mechanics study'),fast,smooth(.06,.2,q));
- s=blend(s,turns,smooth(.5,.56,q)*(1-smooth(.72,.78,q)));
- s=blend(s,second,smooth(.72,.78,q));
+ s=blend(s,second,smooth(.5,.7,q));
  s=blend(s,shape(.92,1.24,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(TEAHUPOO_FINISH.start-.03,TEAHUPOO_FINISH.start+.03,q));
- // Past the ride's end the reef turns in at its corner and the wave runs into Havae pass, 25-35 m deep: it backs off
- // there and breaks no further (the user, Oct 28 2026, from the map of the break: "waves dont break past the tower").
+ // Past the reef's corner, ~20 m beyond the ride's end (the end bowl shuts down on the reef up to it), the wave runs
+ // into Havae pass, 25-35 m deep: it backs off there and breaks no further (the user, Oct 28 2026, from the map of the
+ // break: "waves dont break past the tower").
  const pass=shape(.9,.3,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
- s=blend(s,pass,smooth(1,1.07,q));
- s.label=q<.18?'Late-drop face · entry mechanics study':q<.5?fast.label:q<.75?turns.label:q<TEAHUPOO_FINISH.start?second.label:q<=1?'Final super air · or ride it in':pass.label;
+ s=blend(s,pass,smooth(1.06,1.14,q));
+ s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · closing out on the reef':pass.label;
  return s;
 }
 /** Tunable gameplay approximations. Probabilities are first-pass tuning, not

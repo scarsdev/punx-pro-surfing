@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAhead,closeoutAt,closeoutFinish,closeoutSections,closeoutStartX,createBreakProfile,parseWaveMoods,sampleBreak,setBreakVariant,setWaveMoodOverride,type BreakId} from './break-profile';
+import {CLOSEOUTS,TEAHUPOO_FINISH,teahupooEndBowlStart,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAhead,closeoutAt,closeoutFinish,closeoutSections,closeoutStartX,createBreakProfile,parseWaveMoods,sampleBreak,setBreakVariant,setWaveMoodOverride,type BreakId} from './break-profile';
 import {barrelDimensions,localWaveSettings,peelPosition,ridingDefaults,waveColumn,waveLifecycle,waveLineSections} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {shoalExtent} from './line-sections';
@@ -19,7 +19,21 @@ test('Skeleton Bay occasionally ends a wave in a closeout, after a good ride; ot
  }
  assert.ok(closed>60&&closed<150,`occasional: ${closed} of 300 waves close out`);
  setBreakVariant(p,0);
- for(const id of ['teahupoo','pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
+ for(const id of ['pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
+});
+
+test('Teahupoʻo\'s end bowl closes out on every wave, just past the final air, in front of the tower (user: "a close out end section that is inescapable")',()=>{
+ for(const seed of [1,2,9])for(const length of [130,200,600]){const p=createBreakProfile('teahupoo',seed,length);
+  for(const v of [0,1,7,23]){setBreakVariant(p,v);
+   const c=closeoutSections(p);assert.equal(c.length,1,`${seed} ${length} #${v}: one end bowl`);
+   assert.ok(c[0].start>TEAHUPOO_FINISH.apex&&c[0].start<1,'after the final air\'s apex, before the ride\'s end');
+   assert.equal(closeoutAt(p,TEAHUPOO_FINISH.apex),0,'the air\'s ramp untouched');
+   assert.equal(closeoutAt(p,.5),0,'the barrel stays open');assert.equal(closeoutAt(p,1),1,'shut at the ride\'s end');
+   // Once the peel has run into it and past a rider, the wave is over: swallowed in the tube.
+   const x=breakPosition(p,teahupooEndBowlStart(length));
+   assert.equal(closeoutFinish(p,x+3,x+1,true),'swallowed');assert.equal(closeoutFinish(p,x+3,x+1,false),'over');
+   assert.equal(closeoutFinish(p,x-6,x-10,true),'riding','before it');
+  }setBreakVariant(p,0);}
 });
 
 test('Beran Island closes out only now and then, an anomaly (user: "only on 2-3% of all waves"), only down the reef past the trench',()=>{
@@ -78,11 +92,14 @@ test('nothing forces a closeout onto a wave: not the review sections override, n
  assert.deepEqual(parseWaveMoods('closeout:.4-.44'),[],'the override has no closeout kind');
  setWaveMoodOverride(parseWaveMoods('race:.2-.27,closeout:.4-.44'));
  try{
-  for(const id of ['teahupoo','skeleton-bay'] as BreakId[]){
+  for(const id of ['skeleton-bay'] as BreakId[]){
    const p=createBreakProfile(id,1);
    assert.equal(closeoutSections(p).length,0,`${id}: no wave, no closeout`);
    for(let q=0;q<=1;q+=.01)assert.equal(sampleBreak(p,q).closeout,undefined);
   }
+  // (Teahupoʻo's end bowl is authored on every wave, the override adds nothing to it.)
+  const t=createBreakProfile('teahupoo',1);assert.equal(closeoutSections(t).length,1);
+  for(let q=0;q<TEAHUPOO_FINISH.apex;q+=.01)assert.equal(sampleBreak(t,q).closeout,undefined);
  }finally{setWaveMoodOverride(undefined);}
 });
 

@@ -10,7 +10,7 @@ import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
@@ -208,6 +208,12 @@ export const bayWall=(s:WaveSettings)=>s.profile&&!s.secret?BAY_WALL[s.profile.i
  * The pieces that fall away from it are chandeliers.ts. */
 export const RAGGED_LIP:Readonly<Partial<Record<string,{teeth:number;crumble:number;lipThick:number}>>>={beran:{teeth:.07,crumble:1,lipThick:1.1}};
 export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profile.id]:undefined;
+/** Heavy lips without the tearing: thick (this many times the lip's thickness, as RAGGED_LIP's lipThick) from the
+ * moment they throw, the throw only near the curl (reef-draw.ts REEF_THROW_LEAD). Teahupoʻo (the user, Oct 29 2026:
+ * "Teahupoos lip isnt looking like the old thick scary lip we designed weeks ago"; it "shouldnt throw from so far on
+ * the shoulder"). */
+export const HEAVY_LIP:Readonly<Partial<Record<string,number>>>={teahupoo:3.4};
+export const heavyLip=(s:WaveSettings)=>s.profile&&!s.secret?HEAVY_LIP[s.profile.id]:undefined;
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
  const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);
@@ -315,8 +321,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
   const basePitch=localWavePitch(s,x);
   const reefDraw=giant?0:reefDrawStrength(s.profile),reefProfile=s.profile,reefBack=giant?0:reefBackFullness(s.profile);
-  // How far ahead of the peel the lip builds, as a multiple of the ordinary 16 m.
-  const lipLead=giant?1:reefLipLead(s.profile)/16;
+  // How far ahead of the peel the face stands up and the lip throws, as multiples of the ordinary 16 m.
+  const lipLead=giant?1:reefLipLead(s.profile)/16,throwLead=giant?1:reefThrowLead(s.profile)/16;
+  const heavy=giant?undefined:heavyLip(s);
   const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:performanceWave(s.profile?.id);
   s=localWaveSettings(s,x);
   const barrel=barrelDimensions(s);
@@ -325,7 +332,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // Stand up and project first; descend only after the lip has reached out.
   // One progress value for both motions produced a drooping inward hook.
   const pitch=Math.min(1,basePitch+cue*.12);
-  const curl=smooth(-16*foldSpan*lipLead,0,distance)*breaking*pitch;
+  const curl=smooth(-16*foldSpan*throwLead,0,distance)*breaking*pitch;
   const flight=lipFall(Math.max(0,Math.min(1,(distance+5.5*foldSpan)/(4+5.5*foldSpan)))*breaking)*pitch;
   // First lip contact begins a sustained hollow corridor. The foam ball closes
   // it several metres farther behind, not immediately across the entrance.
@@ -396,7 +403,8 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // The crest above the face (u > 2/7): a heavy lip (RAGGED_LIP lipThick) is thick from the moment it throws, ramping
   // in as it pitches; ahead of the throw the crest is the face's own. Only the lip and the back: the face below, where
   // riders ride, keeps its own shape.
-  const lipFloor=ragged?ragged.lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):0;
+  const lipThick=ragged?.lipThick??heavy;
+  const lipFloor=lipThick?lipThick*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(.15,.55,curl):0;
   let crest={curl,reach,tipY,th,tip,outerTip,outerCrown:[0,crownY+th] as P,arcDepth,arcEnd,arcRadius,arcRate};
   if(lipFloor>th+1e-9)crest={...crest,th:lipFloor,outerTip:[reach+lipFloor*.45*curl,tipY+lipFloor*(1-curl)],outerCrown:[0,crownY+lipFloor]};
   const ovalBarrel=giant||ovalWeight>0;
@@ -408,7 +416,8 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const rz=Math.min(barrel.projection*.7+h*.1,h*.72),ry=h*.5,centre=giant?trough[0]:crown[0];
   const end=Math.acos(Math.max(-.98,Math.min(1,(tipY-h*.5)/ry)));
   const edge:P=[centre+rz*Math.sin(end),h*.5+ry*Math.cos(end)];
-  const edgeOut:P=[edge[0]+th*Math.sin(end),edge[1]+th*Math.cos(end)];
+  // (Its outer lip as thick as the crest's own: a heavy lip's, HEAVY_LIP, the oval's too.)
+  const edgeOut:P=[edge[0]+crest.th*Math.sin(end),edge[1]+crest.th*Math.cos(end)];
   const turbulence=barrelTurbulence(distance,s)*breaking;
   const roller=whitewaterEnergy(distance-barrel.contact).roller*collapse;
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
@@ -496,14 +505,14 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
    else if(i===2){const a=end*t;oval=[centre+rz*Math.sin(a),h*.5+ry*Math.cos(a)];}
    else if(i===3){
     const length=Math.hypot(rz*Math.cos(end),ry*Math.sin(end));
-    const dz=rz*Math.cos(end)/length*th*.55,dy=-ry*Math.sin(end)/length*th*.55;
+    const dz=rz*Math.cos(end)/length*cr.th*.55,dy=-ry*Math.sin(end)/length*cr.th*.55;
     oval=bezier(edge,[edge[0]+dz,edge[1]+dy],[edgeOut[0]+dz,edgeOut[1]+dy],edgeOut,t);
    }
-   else if(i===4){const a=end*(1-t);oval=[centre+(rz+th)*Math.sin(a),h*.5+(ry+th)*Math.cos(a)];}
+   else if(i===4){const a=end*(1-t);oval=[centre+(rz+cr.th)*Math.sin(a),h*.5+(ry+cr.th)*Math.cos(a)];}
    // The outer shoulder must remain outside the oval inner wall at the
    // same height. A short crown handle crossed through the upper face and
    // exposed a sharply different reflection as a fake material join.
-   else if(i===5)oval=bezier([centre,h+th],[centre-Math.max(5,rz*1.5),h+th],[-12,0],[-15,0],t);
+   else if(i===5)oval=bezier([centre,h+cr.th],[centre-Math.max(5,rz*1.5),h+cr.th],[-12,0],[-15,0],t);
    else oval=p;
    p=[mix(p[0],oval[0],open),mix(p[1],oval[1],open)];
    if(giant){

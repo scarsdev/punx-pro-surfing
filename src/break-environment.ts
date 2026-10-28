@@ -251,7 +251,10 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     const m=(v-rim)*fit.across,ride=along>0?along*ss(m,5,25)*(1-ss(m,110,160)):0;
     const n=reefNoise(x*.13+3,z*.13),k=THREE.MathUtils.clamp((r[1]*(.85+.3*n)-.1)/.5,0,1),hg=base[q+3]/255*56-40,bed=hg+(THREE.MathUtils.clamp(land,-40,16)-hg)*(1-ride);
     out[q+3]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);
-    for(let c=0;c<3;c++)out[q+c]=Math.round(THREE.MathUtils.clamp(pale[c]*(.84+.16*n)+(coral[c]-pale[c])*k,0,1)*255);}}
+    // (Off the fore-reef the floor falls away into the dark: no coral or sand showing through 40 m of sea, where the
+    // map's floor ends.)
+    const dark=1-.85*ss(-bed,15,40);
+    for(let c=0;c<3;c++)out[q+c]=Math.round(THREE.MathUtils.clamp((pale[c]*(.84+.16*n)+(coral[c]-pale[c])*k)*dark,0,1)*255);}}
  }
  /** The seabed mesh on the real sea bed (patchRealReef's map: its heights and colours), or back on the game's own: under
   * the water it shows through, and laid on the game's own reef it showed that reef's pass and lagoon under the real one. */

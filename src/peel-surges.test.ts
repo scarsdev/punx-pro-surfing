@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PEEL_SURGES,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
+import {PEEL_SURGES,TEAHUPOO_FINISH,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,closeoutAt,createBreakProfile,peelSurgeAt,peelSurges,racingStretches,sampleBreak,setBreakVariant,waveMoodAt,type BreakId} from './break-profile';
 import {barrelDimensions,ridingDefaults,waveColumn,waveLifecycle,waveLineSections} from './wave';
 import {lineSectionShapeAt} from './line-sections';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
@@ -56,7 +56,8 @@ test('the lip races off and hangs back, at least two to one through a barrel, ne
    const closing=closeoutAt(p,breakProgress(p,x+20))>0||closeoutAt(p,breakProgress(p,last-20))>0;
    if(Number.isFinite(lastRate)&&!closing)assert.ok(Math.abs(rate-lastRate)<1.5,`${id} v${v}: the peel speed eases (${lastRate.toFixed(2)} → ${rate.toFixed(2)} m/s at ${t.toFixed(1)} s)`);
    if(x>breakPosition(p,.15)){fast=Math.max(fast,rate);slow=Math.min(slow,rate);}
-   last=x;lastRate=rate;if(x>breakPosition(p,.85))break;
+   // (Teahupoʻo's short ride is all barrel, to its final air.)
+   last=x;lastRate=rate;if(x>breakPosition(p,id==='teahupoo'?TEAHUPOO_FINISH.apex:.85))break;
   }
   assert.ok(fast/slow>2,`${id} v${v}: fastest ${fast.toFixed(1)} vs slowest ${slow.toFixed(1)} m/s`);
   assert.ok(racingStretches(p).length>0,'the fastest stretches glisten ahead');

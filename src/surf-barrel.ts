@@ -25,7 +25,7 @@ export const TUBE_MIN_TIME=1.2;
 export const SECTION_FLOAT={enter:.22,stay:.14,
  /** The line it holds the board to on top of the whitewater, and how quickly (s). */line:.235,hold:.15};
 export const LIP_CONTACT_PENETRATION=BARREL_LIP_TOLERANCE; // Ignore skin-level grazing / proxy noise (metres).
-type LipRider={x:number;u:number;reason:string;compression?:number};
+type LipRider={x:number;u:number;reason:string;compression?:number;aerial?:{finishAirLanded?:boolean}};
 function failLipContact(b:BarrelState,m:LipRider,body:{head:number;chest:number},dt:number){
  if(Math.min(body.head,body.chest)>=-LIP_CONTACT_PENETRATION)return false;
  b.clearance=Math.min(body.head,body.chest);b.headClearance=body.head;b.lipContactTime=dt;
@@ -37,6 +37,8 @@ function failLipContact(b:BarrelState,m:LipRider,body:{head:number;chest:number}
  * before launch/assistance too, so a button cannot rescue an existing overlap. */
 export function checkBarrelLipCollision(b:BarrelState,m:LipRider,dt:number,time:number,s:WaveSettings){
  if(dt<=0||m.reason||m.u<=1/7||m.u>=2/7)return false;
+ // (Teahupoʻo's final air, landed, flew over the end bowl as it shut: its lip comes down behind the rider.)
+ if(m.aerial?.finishAirLanded)return false;
  const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),d=breakDistance(m.x,wave.peelTime,s);
  if(wave.breaking<=.96||localWaveSettings(s,m.x).hollow<=.15||localWavePitch(s,m.x)<=.7||d<0||d>=shape.closure+shape.closureLength*.45)return false;
  // (Floating over a fast section's top, not under its lip, or riding out of a floater's landing: stepBarrel.)
@@ -131,7 +133,7 @@ export function barrelBrake(along:number,across:number,stall:number,drag:number,
 }
 /** Warnings/failure follow metre clearance and the drawn closure, not a fixed
  * high/low lane. Steering alone never causes a fictitious rail collision. */
-export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reason:string;compression?:number;speed?:number},dt:number,time:number,s:WaveSettings,grounded=true){
+export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reason:string;compression?:number;speed?:number;aerial?:{finishAirLanded?:boolean}},dt:number,time:number,s:WaveSettings,grounded=true){
  if(dt<=0||!Number.isFinite(dt)||m.reason)return;
  b.foamPush=Math.max(0,b.foamPush-dt);
  b.resultTime=Math.max(0,b.resultTime-dt);
@@ -159,7 +161,8 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  }
  // Proximity only warns; actual head/torso overlap ends the ride this step.
  // Keep the small geometric tolerance, but never grant a contact grace period.
- const contact=!floating&&formed&&grounded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
+ // (Teahupoʻo's final air, landed, flew over the end bowl as it shut: its lip comes down behind the rider.)
+ const contact=!floating&&formed&&grounded&&!m.aerial?.finishAirLanded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
  b.lipContactTime=contact?b.lipContactTime+dt:0;
  if(contact){
   failLipContact(b,m,body,dt);

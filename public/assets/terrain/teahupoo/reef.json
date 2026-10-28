@@ -6,7 +6,7 @@
  "step": 4,
  "nx": 1501,
  "nz": 701,
- "min": -42.00000000000001,
+ "min": -126.53356758292706,
  "max": 1.0,
  "source": "Sentinel-2 L2A (Copernicus Sentinel data, ESA), blue/green log-ratio depth",
  "scenes": [

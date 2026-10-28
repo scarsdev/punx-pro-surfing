@@ -28,6 +28,17 @@ export const LINEUP_WAVES:Partial<Record<BreakId,readonly number[]>>={snapper:[1
  * for theirs; without them the lineup was a flat sea with one wave in it) and the next one standing up behind. */
 export const LINEUP_DEFAULT:readonly number[]=[1,2,-1];
 export const lineupFor=(id:BreakId)=>LINEUP_WAVES[id]??LINEUP_DEFAULT;
+/** Breaks where the waves of the set behind the ridden one stay unbroken swell lines while they are drawn: they only
+ * break once they reach the reef's ledge, as the ridden one did, and by then the ridden wave is done and they are the
+ * next one ridden. Teahupoʻo's reef falls away into deep water right off its rim (the user, Oct 29 2026: "the background
+ * swell lines look like a pointbreak - all those 3 waves breaking in the background are breaking where its 200m deep
+ * water"). */
+export const LINEUP_UNBROKEN_BEHIND:readonly BreakId[]=['teahupoo'];
+/** The lifecycle the set's wave `n` places from the ridden one is drawn with: one behind it at those breaks unbroken. */
+export function lineupState(s:WaveSettings,n:number,t:number){
+ const state=waveLifecycle(t,s);
+ return n<0&&s.profile&&LINEUP_UNBROKEN_BEHIND.includes(s.profile.id)?{...state,breaking:0}:state;
+}
 /** Whether the set runs out past the end of the ride: down a point there is no more wave, and over a reef with no
  * beach mapped behind it anywhere along the ride (breakShoreZ: none) the whitewater has nowhere to land. Elsewhere
  * the waves ahead roll on as whitewater until they die on the sand (wave.ts waveLandfall), or, where the beach is
@@ -127,7 +138,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
    waves.forEach((w,k)=>{
     const n=list[k];if(n===undefined||!lineupWaveDrawn(n,o.ahead)){w.mesh.visible=false;whitewater.show(k,false);return;}
     // This wave's own clock: the set's lines are a spacing apart and travel at the wave's speed.
-    const travel=frame.crestZ+n*frame.spacing,t=(travel+48)/c,state=waveLifecycle(t,s);
+    const travel=frame.crestZ+n*frame.spacing,t=(travel+48)/c,state=lineupState(s,n,t);
     if(n<0&&state.build>0)quiet.push(travel,Math.min(40,frame.spacing*.32),smooth(0,.35,state.build)); // (clear of the next line)
     const pocket=peelPosition(state.peelTime,s);
     // Out the back it is still a swell line (the open sea's); past the end of a point it has run out.

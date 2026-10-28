@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_CONFIG,breakPosition,createBreakProfile} from './break-profile';
+import {BREAK_CONFIG,breakPosition,createBreakProfile,teahupooEndBowlStart} from './break-profile';
 import {ridingDefaults,sampleTravellingWave} from './wave';
 import {fitRideGeography,geographyShift,pocketArrivalTime} from './ride-geography';
 import {REEF_TOWERS,breakingLineZ,reefTowerPlacement} from './reef-judging-towers';
@@ -12,7 +12,9 @@ test('the reef judges’ towers stand on the end section just inside the wave, c
    const profile=createBreakProfile(id,seed,length,c.start),s={...ridingDefaults,profile,height},fit=fitRideGeography(s);
    const worldZ=(x:number,z:number)=>z*fit.across+geographyShift(fit,x),at=reefTowerPlacement(s,worldZ)!,label=`${id} ${length} #${seed} ${height} m`;
    // On the ride's last stretch, in from the lip's line by the set distance.
-   assert.ok(at.x>breakPosition(profile,.6)&&at.x<breakPosition(profile,1),`${label}: on the end section`);
+   assert.ok(at.x>breakPosition(profile,.6)&&at.x<breakPosition(profile,1)+(id==='teahupoo'?4:0),`${label}: on the end section`);
+   // (Teahupoʻo's in front of its end bowl, where the ride ends: nothing ridden past it or beside it.)
+   if(id==='teahupoo')assert.ok(at.x>breakPosition(profile,teahupooEndBowlStart(length))-15,`${label}: by the end bowl`);
    assert.ok(at.z>breakingLineZ(s,at.x),`${label}: in from the line`);
    // The wave's face, to its foot, as the curl passes each spot up and down the line, stops `clear` m short of it; and
    // it stands no further in than it needs (close: the ride runs past it).

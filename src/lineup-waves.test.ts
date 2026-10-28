@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {lineupFor,lineupWaveDrawn} from './lineup-waves';
+import {LINEUP_UNBROKEN_BEHIND,lineupFor,lineupState,lineupWaveDrawn} from './lineup-waves';
+import {createBreakProfile} from './break-profile';
+import {ridingDefaults,waveLifecycle} from './wave';
 import {BREAK_IDS} from './break-profile';
 
 test('every break draws the waves of the set ahead of the ridden one and the next behind it',()=>{
@@ -41,4 +43,13 @@ test('the beach cameras leave out the set\'s waves rolling in between them and t
  for(const n of [1,2,3])assert.equal(lineupWaveDrawn(n,false),false,`wave ${n} ahead, from the beach`);
  for(const n of [-1,-2])assert.equal(lineupWaveDrawn(n,false),true,`wave ${-n} behind, out the back, still drawn`);
  for(const n of [-1,1,3])assert.equal(lineupWaveDrawn(n,undefined),true,'every other view draws them all');
+});
+
+test('Teahupoʻo\'s set behind the ridden wave stays unbroken swell out over the deep water; the waves ahead have broken (user, Oct 29 2026)',()=>{
+ assert.deepEqual(LINEUP_UNBROKEN_BEHIND,['teahupoo']);
+ const s={...ridingDefaults,profile:createBreakProfile('teahupoo',1)},t=40;
+ assert.equal(lineupState(s,-1,t).breaking,0,'behind: unbroken');
+ assert.equal(lineupState(s,1,t).breaking,waveLifecycle(t,s).breaking,'ahead: as the wave itself');
+ const pipe={...ridingDefaults,profile:createBreakProfile('pipeline',1)};
+ assert.equal(lineupState(pipe,-1,t).breaking,waveLifecycle(t,pipe).breaking,'elsewhere as before');
 });
