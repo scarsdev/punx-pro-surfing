@@ -19,6 +19,6 @@
 @keyframes stat-toast{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
 :where(html.motion-reduced) #stat-toast.stat-toast-on{animation-name:stat-toast-fade}
 @keyframes stat-toast-fade{0%,85%{opacity:1}100%{opacity:0}}
-/* On the highlighted row (the pause menu's acid fill), the pips go to its ink. */
-.pause-stats nav>[data-pause-selected=true] .stat-pips i{outline-color:#17241f}
-.pause-stats nav>[data-pause-selected=true] .stat-pips i[data-on=true]{background:#17241f;box-shadow:none}
+/* On the focused row (the pause menu's blue plate, brush-menu.css), the pips go to its ink. */
+.pause-stats nav>[data-focus=true] .stat-pips i{outline-color:#071019}
+.pause-stats nav>[data-focus=true] .stat-pips i[data-on=true]{background:#071019;box-shadow:none}
