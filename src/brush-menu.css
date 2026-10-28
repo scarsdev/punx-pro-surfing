@@ -164,7 +164,8 @@
  .bm .bm-row{font-size:calc(var(--s)*27);grid-template-columns:minmax(0,1fr) calc(var(--s)*280)}
  .bm-val{font-size:calc(var(--s)*27)}
  .bm-visual{display:none}
- .bm-side{padding-bottom:calc(var(--s)*150)}
+ .bm-side{padding-bottom:calc(var(--s)*170)}
+ .bm-page:has(.bm-foot>.bm-foot-btn:nth-child(3):not([hidden])) .bm-side{padding-bottom:calc(var(--s)*240)}
  .bm-page[data-help-at] .bm-help{order:0;margin:0;font-size:calc(var(--s)*25);padding:calc(var(--s)*18) calc(var(--s)*22)}
  .bm-foot{right:calc(var(--s)*56);bottom:calc(var(--s)*22);flex-direction:column;align-items:flex-end;gap:calc(var(--s)*10)}
  .bm-foot-btn{height:calc(var(--s)*60);font-size:calc(var(--s)*26)}
