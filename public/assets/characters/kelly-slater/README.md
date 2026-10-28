@@ -14,3 +14,14 @@ Do not replace the gameplay model path directly: that causes visible deformation
 
 The editable Blender source and reproducible script are in the Breakwater workspace:
 `artifacts/kelly-pilot/kelly-anatomy.blend` and `build-anatomy.py`.
+
+## Surfer physique (Oct 2026)
+
+The upper-body revision (muscle dial at its maximum, deltoids and upper arms at
+full muscle and then pushed out another 18-22%, wrists 24% fuller, a strong
+V-taper) read as a superhero, not a surfer. The same build now uses athletic
+dials: muscle .80, weight .42, deltoid .50, upper arm .60, forearm .52, V-taper
+and shoulder spread .14, the hand sculpt cut to cap .04 / belly .06 and wrists
+to .16. The face, skin, rig, weights and pose behaviour are unchanged. Build
+script: `artifacts/kelly-pilot/surfer-physique/build.py` in the BreakwaterOPUS
+workspace (the original `build-anatomy.py` with only those dials changed).
