@@ -12,7 +12,7 @@ import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,s
 import {breakShoals,shoalExtent,shoalReachAt} from './line-sections';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createNewBreakScenery} from './new-break-scenery';
-import {reefBounds,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
+import {reefBounds,reefEdgeOffset,reefLine,reefNoise,reefShoreOffset,reefSlope,sampleReef,seabedKind,seabedSandColor} from './reef-topography';
 import {createReefUniforms} from './reef-optics';
 import {fitRideGeography,geographyShift,geographyReferenceZ,pocketArrivalTime,REFERENCE_GEOGRAPHY,type RideGeography} from './ride-geography';
 import {entryZone} from './surf-entry-zones';
@@ -52,6 +52,8 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  // The reef map as built from the game's reef (its own straight beach and land past the surf zone), and the
  // fit the real coast's sea bed was last written into it for.
  let reefBase:{bytes:Uint8Array;w:number;h:number;x0:number;x1:number;v0:number;v1:number;id:BreakId}|undefined,reefPatched='';
+ // The seabed mesh as built from the game's own reef, to lay it on a real sea bed (patchReefFromCoast) and back.
+ let seabed:{g:THREE.BufferGeometry;xs:number[];nv:number;v0:number;v1:number;positions:Float32Array;colors:Float32Array;real:boolean}|undefined;
  let counts={triangles:0,instances:0,drawCalls:0};
  let scenery:CoastScenery='3d',photo:ReturnType<typeof createPhotographicCoast>|undefined,photoDark=0,shallowsOn=false;
  let real:ReturnType<typeof createRealCoast>|undefined,haze=new THREE.Color(.62,.72,.8);
@@ -94,6 +96,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
    if(i<nx&&j<nv){const a=i*(nv+1)+j,b=a+nv+1;indices.push(a,a+1,b,b,a+1,b+1);}
   }
   const g=geo(new THREE.BufferGeometry());g.setAttribute('position',new THREE.BufferAttribute(positions,3));g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  seabed={g,xs,nv,v0,v1,positions:positions.slice(),colors:colors.slice(),real:false};
   const m=mat(0xffffff);m.vertexColors=true;
   m.onBeforeCompile=shader=>{
    shader.uniforms.reefTime=time;shader.uniforms.photoLandHidden=photoLandHidden;
@@ -219,14 +222,52 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   * Superbank) is the game's. */
  function patchReefFromCoast(){
   if(!texture||!reefBase||reefBase.id!==id)return;
-  const coast=!!real&&real.status==='ready'&&!!real.alignPeak;
-  const k=fitKey+'|'+(coast?real!.root.matrix.elements.map(v=>v.toFixed(3)).join(','):'');if(reefPatched===k)return;reefPatched=k;
+  const coast=!!real&&real.status==='ready'&&(!!real.alignPeak||real.reefBed);
+  const k=fitKey+'|'+(coast?real!.root.matrix.elements.map(v=>v.toFixed(3)).join(',')+(real!.reefBed?'|reef':''):'');if(reefPatched===k)return;reefPatched=k;
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase,out=texture.image.data as Uint8Array;out.set(base);
   if(coast)patchCoastBed(out);
   patchShoals(out);
   texture.needsUpdate=true;
+  laySeabed(coast&&real!.reefBed?out:undefined);
+ }
+ /** The real sea bed (look.reefRim, real-coast.ts: Teahupoʻo's reef, its pass and the reef across it, from Sentinel-2)
+  * as the seabed the water shows: everywhere but along the ride, where the game's own reef that the wave and the ride
+  * read (sampleReef: reef-draw.ts, ride-geography.ts) stays, from the rim the waves break on (where the face draws the
+  * water down off the reef in front of it) to past the whitewater's carry, up the reef from the takeoff to the ride's
+  * end, eased into the real bed over ~20-50 m; outside the rim, behind the wave, the real outer slope. The real
+  * bottom's colours throughout: dark coral, pale coral sand (the water's coral bed reads the map's brightness). Off the
+  * real reef's grid the game's own stays. */
+ function patchRealReef(out:Uint8Array){
+  const {bytes:base,w,h,x0,x1,v0,v1}=reefBase!,real_=real!,e=real_.root.matrix.clone().invert().elements,ss=THREE.MathUtils.smoothstep;
+  // (The sand mid-bright: the coral bed (clearwater-optics.ts) swells pale sand pockets on a pale map, white blobs over
+  // the lagoon's floor.)
+  const start=20,end=20+length,pale=[.27,.28,.24],coral=[.1,.105,.075];
+  for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),line=reefLine(id!,x),rim=reefEdgeOffset(id!,x,length),along=ss(x,start-300,start-220)*(1-ss(x,end+10,end+50));
+   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),z=v+line,fx=e[0]*x+e[8]*z+e[12],fz=e[2]*x+e[10]*z+e[14],r=real_.reefAt(fx,fz);if(!r)continue;
+    // (The sea at least a metre deep over the reef's flats (some read 0.3 m): the game never bares its reef. Land from
+    // the coast's own heights, its mapped waterline.)
+    const q=(j*w+i)*4,ground=real_.heightAt(fx,fz),land=ground!==undefined&&ground>0?ground:Math.min(r[0],-1);
+    // Metres shoreward of the game's own rim (in the world: the fit stretches the break across the reef).
+    const m=(v-rim)*fit.across,ride=along>0?along*ss(m,5,25)*(1-ss(m,110,160)):0;
+    const n=reefNoise(x*.13+3,z*.13),k=THREE.MathUtils.clamp((r[1]*(.85+.3*n)-.1)/.5,0,1),hg=base[q+3]/255*56-40,bed=hg+(THREE.MathUtils.clamp(land,-40,16)-hg)*(1-ride);
+    out[q+3]=Math.round(THREE.MathUtils.clamp((bed+40)/56,0,1)*255);
+    for(let c=0;c<3;c++)out[q+c]=Math.round(THREE.MathUtils.clamp(pale[c]*(.84+.16*n)+(coral[c]-pale[c])*k,0,1)*255);}}
+ }
+ /** The seabed mesh on the real sea bed (patchRealReef's map: its heights and colours), or back on the game's own: under
+  * the water it shows through, and laid on the game's own reef it showed that reef's pass and lagoon under the real one. */
+ function laySeabed(map?:Uint8Array){
+  const sb=seabed;if(!sb||!reefBase||(!map&&!sb.real))return;
+  const p=sb.g.attributes.position as THREE.BufferAttribute,c=sb.g.attributes.color as THREE.BufferAttribute;
+  if(!map){(p.array as Float32Array).set(sb.positions);(c.array as Float32Array).set(sb.colors);sb.real=false;}
+  else{const {w,h,x0,x1,v0,v1}=reefBase;sb.real=true;
+   const texel=(x:number,v:number,k:number)=>{const fi=THREE.MathUtils.clamp((x-x0)/(x1-x0)*(w-1),0,w-1.001),fj=THREE.MathUtils.clamp((v-v0)/(v1-v0)*(h-1),0,h-1.001),i=Math.floor(fi),j=Math.floor(fj),u=fi-i,t=fj-j,q=(j*w+i)*4+k;
+    return (map[q]*(1-u)+map[q+4]*u)*(1-t)+(map[q+w*4]*(1-u)+map[q+w*4+4]*u)*t;};
+   for(let i=0;i<sb.xs.length;i++)for(let j=0;j<=sb.nv;j++){const k=i*(sb.nv+1)+j,x=sb.xs[i],v=sb.v0+(sb.v1-sb.v0)*j/sb.nv;
+    p.setY(k,texel(x,v,3)/255*56-40);c.setXYZ(k,texel(x,v,0)/255,texel(x,v,1)/255,texel(x,v,2)/255);}}
+  p.needsUpdate=c.needsUpdate=true;sb.g.computeVertexNormals();sb.g.computeBoundingSphere();
  }
  function patchCoastBed(out:Uint8Array){
+  if(real!.reefBed){patchRealReef(out);return;}
   const {bytes:base,w,h,x0,x1,v0,v1}=reefBase!,real_=real!,e=real_.root.matrix.clone().invert().elements;
   // Snapper's Superbank (look.superbank): a shallow sandbank along the point, bank.depth m deep, from just
   // outside the line the waves break along in to the beach, the length of the ride; deep, blue water outside it.

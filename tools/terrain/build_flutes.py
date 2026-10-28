@@ -20,7 +20,8 @@ import numpy as np
 from PIL import Image
 
 # Defaults per coast: the rectangle (break frame, m) the map covers and its cell (m).
-REGIONS = {'teahupoo': (-4000, 6000, 800, 8800, 4)}
+# (Teahupo'o's frame refitted Oct 28 2026: the same mountains, x -4400..5800 z 900..8900 in it.)
+REGIONS = {'teahupoo': (-4400, 5800, 900, 8900, 4)}
 # napali's tuned values (URL knobs erA erS erB erO, ers0 ers1 erP erC, erhK erh0 erh1 erG, erc0 erc1 erkP erkN), but
 # for flutes seen from the sea 2-5 km off rather than a drone over the cliffs: the coarsest octave 96 m apart (napali
 # 56 m), 28 m deep (10 m), the finer octaves at half the depth each (napali .7: from far off the finest ruled the

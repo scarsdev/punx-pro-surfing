@@ -35,7 +35,8 @@ test('the real coasts ship with their terrain and open licences, and plant on la
  assert.match(readFileSync(new URL('../public/assets/terrain/textures/LICENSE.txt',import.meta.url),'utf8'),/CC0/);
  for(const id of Object.keys(REAL_COASTS) as (keyof typeof REAL_COASTS)[]){
   const m=JSON.parse(readFileSync(new URL(`../public/assets/terrain/${id}/meta.json`,import.meta.url),'utf8'));
-  assert.equal(m.source.includes('Terrain Tiles'),true);assert.equal(m.shore.length,2);
+  // (Open elevation data: the AWS terrain tiles, or Copernicus GLO-30 where they filled steep valleys into domes, Teahupoʻo.)
+  assert.match(m.source,/Terrain Tiles|Copernicus DEM GLO-30/);assert.equal(m.shore.length,2);
   for(const t of [REAL_COASTS[id]!.sand,REAL_COASTS[id]!.rock,REAL_COASTS[id]!.veg,REAL_COASTS[id]!.ground])assert.ok(readFileSync(new URL(`../public/assets/terrain/textures/${t}.webp`,import.meta.url)).length>10000);
  }
  const land=grid((x,z)=>z*4-20),look={...REAL_COASTS.jbay!,trees:{...REAL_COASTS.jbay!.trees,count:50},town:undefined};

@@ -402,7 +402,11 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  s=blend(s,turns,smooth(.5,.56,q)*(1-smooth(.72,.78,q)));
  s=blend(s,second,smooth(.72,.78,q));
  s=blend(s,shape(.92,1.24,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(TEAHUPOO_FINISH.start-.03,TEAHUPOO_FINISH.start+.03,q));
- s.label=q<.18?'Late-drop face · entry mechanics study':q<.5?fast.label:q<.75?turns.label:q<TEAHUPOO_FINISH.start?second.label:'Final super air · or ride it in';
+ // Past the ride's end the reef turns in at its corner and the wave runs into Havae pass, 25-35 m deep: it backs off
+ // there and breaks no further (the user, Oct 28 2026, from the map of the break: "waves dont break past the tower").
+ const pass=shape(.9,.3,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
+ s=blend(s,pass,smooth(1,1.07,q));
+ s.label=q<.18?'Late-drop face · entry mechanics study':q<.5?fast.label:q<.75?turns.label:q<TEAHUPOO_FINISH.start?second.label:q<=1?'Final super air · or ride it in':pass.label;
  return s;
 }
 /** Tunable gameplay approximations. Probabilities are first-pass tuning, not

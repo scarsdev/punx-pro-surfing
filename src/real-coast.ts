@@ -80,8 +80,17 @@ export interface RealCoastLook {
  haze?:number;
  /** Shore water (swash, shorebreak); defaults to DEFAULT_SHORE. */
  shore?:Partial<ShoreLook>;
+ /** Town and planting bands measured from the real waterline (realWaterlineZ), not the frame's straight shoreline:
+  * a coast curving far off that line (Teahupo'o's bay, point and river mouth). */
+ waterline?:boolean;
  /** Place by the real peak (realCoastAlignedPlacement): the land at its true distance from the takeoff. */
  alignPeak?:boolean;
+ /** Place by the real reef's rim (realCoastRimPlacement): the rim the waves break along (from `rim`, a point up it,
+  * to its `corner` at the pass, latitude and longitude) laid along the ride's reef line `out` m outside it (where the
+  * pocket runs: the game's rim, reef-topography.ts reefEdgeOffset), the corner `past` m down the line of the ride's
+  * end; the land, the pass and the reefs beyond at their true distances and bearings from it.
+  * With it the real sea bed (reef.png, tools/terrain/build_reef.py) is the seabed the water shows (break-environment.ts). */
+ reefRim?:{rim:[number,number];corner:[number,number];past:number;out:number};
  /** With alignPeak, the wave breaks this far outside the real peak (m): room off the point's rock at the
   * takeoff (Snapper). */
  takeoffOut?:number;
@@ -114,6 +123,9 @@ export interface RealCoastLook {
  coastal?:number;
  /** A sculpted dune bluff along a stretch of the coast (bluffSculpt). */
  bluff?:BluffLook;
+ /** The far canopy's look (coast-impostors.ts ForestLook): a tint over the forest's own colours, and how grey a canopy
+  * far off turns. */
+ forest?:import('./coast-impostors').ForestLook;
  /** Erosion flutes over its mountains (tools/terrain/build_flutes.py, after napali): knife-edge ribs and V gullies
   * down the steep walls, finer than the elevation data's cells, baked into a map that bends the terrain's
   * normal and shades the gullies. */
@@ -122,13 +134,19 @@ export interface RealCoastLook {
 }
 export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
  // Tahiti Iti: black volcanic sand, jungle to the ridgelines, basalt cliffs.
- teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,features:'teahupoo',haze:1/7000,sandTop:2.2,rockSlope:.62,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ // Placed by its reef's rim (Sentinel-2, Oct 2026): the rim the waves break along, from ~590 m up the reef to its
+ // corner at Havae pass, laid along the ride, the corner 20 m past its end; so the pass, the reef across it, the
+ // lagoon and the village at the road's end stand where they are. The bands follow the bay's real waterline.
+ teahupoo:{shore:{runup:.45,swashT:2,period:8,breaker:0},shallows:false,features:'teahupoo',haze:1/14000,sandTop:2.2,rockSlope:.9,sand:'coast_sand_01',rock:'dark_rock',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+  reefRim:{rim:[-17.869629,-149.248409],corner:[-17.866463,-149.252915],past:20,out:18},waterline:true,
   // (Forest floor under the palms: shaded olive grass and leaf litter, not open lawn.)
-  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2d5a22,groundTint:0x34421f,canopy:.55,flutes:true,
+  // (Its walls are green to their crests in the photographs, bare rock only on the sheerest; the far canopy a deep,
+  // saturated green, not grey: the user's photos, Oct 2026.)
+  sandTint:0x3d3934,rockTint:0x8a8a8a,vegTint:0x2c6420,groundTint:0x34421f,canopy:.55,flutes:true,forest:{tint:0xdcf5c4,farGrey:.2},
   // The coastal flat is solid coconut palm: no open ground shows between crowns.
   palmForest:{band:[-80,620],x:[-2400,4800],spacing:[10,16],height:[13,22],maxHeight:60},
   // The hills behind are closed rainforest canopy, not open slopes.
-  jungle:{band:[450,2200],x:[-2600,5200],spacing:15,radius:[7,11],colors:[0x1f3d1a,0x264a1f,0x2f5524,0x1b3517,0x345c26]},
+  jungle:{band:[150,3200],x:[-2600,5200],spacing:15,radius:[7,11],colors:[0x1f3d1a,0x264a1f,0x2f5524,0x1b3517,0x345c26]},
   town:{count:60,height:[3,5],width:[6,10],colors:[0xe8e0d0,0xd8c8a8,0x9ab0a0,0xc06040],band:[30,400],x:[-1200,2400]},
   crown:7,trees:{count:3000,palms:900,height:[6,13],width:6,colors:[0x2f5a2a,0x3d6b2f,0x284d26,0x4a7a34]}},
  // Jeffreys Bay: golden sand, low fynbos scrub over rolling hills.
@@ -250,6 +268,36 @@ export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Ma
  // (turn, radians: the swell turned from the build's shoreward; the coast turns the other way about the peak.)
  const phi=Math.atan2(Math.cos(f.th),-Math.sin(f.th))-Math.atan2(nz,nx)-turn;
  return new THREE.Matrix4().makeTranslation(peak.x,0,peak.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-real[0],0,-real[1]));
+}
+/**
+ * Placement by the real reef's rim (look.reefRim): the real rim, from a point up it to its corner, turned to run
+ * along the ride's reef line (the break frame's reefLine through the root's matrix: the ride fit's diagonal) `out` m
+ * outside it, its corner `past` m down the line of the ride's end. Rigid, so the reef, the pass, the land and the town keep their
+ * true shapes, distances and bearings from the wave however the fit stretches the break.
+ */
+export function realCoastRimPlacement(meta:RealCoastMeta,id:BreakId,rootMatrix:THREE.Matrix4,length:number,rim:NonNullable<RealCoastLook['reefRim']>){
+ const r0=geoToFrame(meta,...rim.rim),r1=geoToFrame(meta,...rim.corner);if(!r0||!r1)return undefined;
+ const x0=20,x1=20+length,a=new THREE.Vector3(x0,0,reefLine(id,x0)).applyMatrix4(rootMatrix),b=new THREE.Vector3(x1,0,reefLine(id,x1)).applyMatrix4(rootMatrix);
+ const u=b.clone().sub(a).setY(0).normalize(),n=new THREE.Vector3(-u.z,0,u.x);if(n.z<0)n.negate();
+ const target=b.addScaledVector(u,rim.past).addScaledVector(n,-rim.out);
+ const phi=Math.atan2(r1[1]-r0[1],r1[0]-r0[0])-Math.atan2(u.z,u.x);
+ return new THREE.Matrix4().makeTranslation(target.x,0,target.z).multiply(new THREE.Matrix4().makeRotationY(phi)).multiply(new THREE.Matrix4().makeTranslation(-r1[0],0,-r1[1]));
+}
+/** reef.json (build_reef.py): the reef's grid in the coast's frame and the range its heights span. */
+export interface RealReefMeta {x0:number;x1:number;z0:number;z1:number;step:number;nx:number;nz:number;min:number;max:number}
+/** The real sea bed (reef.png): heights (m) and the bottom's coral share (0 sand .. 1 coral) on the reef's grid. */
+export interface RealReef {meta:RealReefMeta;heights:Float32Array;coral:Float32Array}
+export function decodeReef(meta:RealReefMeta,rgba:Uint8ClampedArray):RealReef{
+ const n=meta.nx*meta.nz,heights=new Float32Array(n),coral=new Float32Array(n),range=meta.max-meta.min;
+ for(let i=0;i<n;i++){heights[i]=meta.min+(rgba[i*4]*256+rgba[i*4+1])/65535*range;coral[i]=rgba[i*4+2]/255;}
+ return {meta,heights,coral};
+}
+/** The real sea bed at a point of the coast's frame, bilinear: [height (m), coral share], or undefined off its grid. */
+export function sampleReefBed({meta,heights,coral}:RealReef,x:number,z:number):[number,number]|undefined{
+ const fx=(x-meta.x0)/meta.step,fz=(z-meta.z0)/meta.step;if(fx<0||fz<0||fx>meta.nx-1||fz>meta.nz-1)return undefined;
+ const i=Math.min(Math.floor(fx),meta.nx-2),j=Math.min(Math.floor(fz),meta.nz-2),u=fx-i,v=fz-j,a=j*meta.nx+i;
+ const mix=(f:Float32Array)=>f[a]*(1-u)*(1-v)+f[a+1]*u*(1-v)+f[a+meta.nx]*(1-u)*v+f[a+meta.nx+1]*u*v;
+ return [mix(heights),mix(coral)];
 }
 /**
  * Placement along the reef (look.alongReef): the coast's shoreline laid
@@ -490,11 +538,27 @@ export function mulberry(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;
 function patch(x:number,z:number){return .5+.25*Math.sin(x*.0021+Math.sin(z*.0017)*2)*Math.cos(z*.0019-x*.0007)+.25*Math.sin(x*.0063+z*.0051)*Math.sin(z*.0071-x*.0029);}
 
 export interface RealCoastBuilding {x:number;y:number;z:number;w:number;d:number;h:number;rot:number;color:number}
+/** The real waterline along x: the first ground above the sea from the grid's seaward edge, every 5 m, eased over
+ * ~50 m; the frame's straight shoreline where there is none. */
+export function realWaterlineZ(data:RealCoastHeights){
+ const {meta}=data,step=5,n=Math.ceil((meta.x1-meta.x0)/step)+1,raw=new Float32Array(n).fill(NaN),out=new Float32Array(n);
+ for(let i=0;i<n;i++){const x=meta.x0+i*step;for(let z=meta.z0;z<meta.z1;z+=2)if(sampleHeight(data,x,z)>=0){raw[i]=z;break;}}
+ for(let i=0;i<n;i++){let t=0,c=0;for(let k=-5;k<=5;k++){const v=raw[i+k];if(v===v&&v!==undefined){t+=v;c++;}}out[i]=c?t/c:NaN;}
+ return (x:number)=>{const f=(x-meta.x0)/step,i=THREE.MathUtils.clamp(Math.floor(f),0,n-2),t=THREE.MathUtils.clamp(f-i,0,1),a=out[i],b=out[i+1];
+  const v=a!==a?b:b!==b?a:a+(b-a)*t;return v===v?v:meta.shore[0]+meta.shore[1]*x;};
+}
+const waterlines=new WeakMap<RealCoastHeights,(x:number)=>number>();
+/** What a look's town and planting bands are measured from: the frame's straight shoreline, or the real waterline
+ * (look.waterline) where the coast curves away from it. */
+export function bandShore(data:RealCoastHeights,look:Pick<RealCoastLook,'waterline'>){
+ if(!look.waterline)return (x:number)=>data.meta.shore[0]+data.meta.shore[1]*x;
+ let f=waterlines.get(data);if(!f){f=realWaterlineZ(data);waterlines.set(data,f);}return f;
+}
 /** Houses and towers on the flat land just behind the beach. */
 export function buildRealTown(data:RealCoastHeights,look:RealCoastLook,seed=11):RealCoastBuilding[]{
  const t=look.town;if(!t)return [];
  const rng=mulberry(seed),{meta}=data,out:RealCoastBuilding[]=[];
- const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ const shore=bandShore(data,look);
  for(let tries=0;out.length<t.count&&tries<t.count*60;tries++){
   const x=THREE.MathUtils.lerp(t.x[0],t.x[1],rng()),z=shore(x)+THREE.MathUtils.lerp(t.band[0],t.band[1],Math.pow(rng(),1.5));
   const tower=out.length<(t.towers??0);
@@ -513,7 +577,7 @@ export function buildRealTown(data:RealCoastHeights,look:RealCoastLook,seed=11):
 export function plantPalmForest(data:RealCoastHeights,look:RealCoastLook,seed=5){
  const f=look.palmForest;if(!f)return [];
  const rng=mulberry(seed),{meta}=data,out:{x:number;y:number;z:number;h:number;rot:number;tint:number}[]=[];
- const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ const shore=bandShore(data,look);
  for(let v=f.band[0];v<f.band[1];){
   const near=THREE.MathUtils.clamp((v-f.band[0])/(f.band[1]-f.band[0]),0,1),step=THREE.MathUtils.lerp(f.spacing[0],f.spacing[1],near*near);
   for(let x=f.x[0];x<f.x[1];x+=step){
@@ -532,7 +596,7 @@ export function plantPalmForest(data:RealCoastHeights,look:RealCoastLook,seed=5)
 export function plantJungle(data:RealCoastHeights,look:RealCoastLook,seed=9){
  const j=look.jungle;if(!j)return [];
  const rng=mulberry(seed),{meta}=data,out:{x:number;y:number;z:number;r:number;rot:number;color:number}[]=[];
- const shore=(x:number)=>meta.shore[0]+meta.shore[1]*x;
+ const shore=bandShore(data,look);
  for(let v=j.band[0];v<j.band[1];v+=j.spacing)for(let x=j.x[0];x<j.x[1];x+=j.spacing){
   const px=x+(rng()-.5)*j.spacing,pz=shore(px)+v+(rng()-.5)*j.spacing,y=sampleHeight(data,px,pz);
   if(y<(look.palmForest?.maxHeight??look.sandTop+3)*.7)continue; // the palm flat below owns the lowland
@@ -598,7 +662,8 @@ export function plantRealCoast(data:RealCoastHeights,look:RealCoastLook,seed=7):
 
 type Loader={heights(id:BreakId):Promise<RealCoastHeights>;texture(name:string):THREE.Texture;osm?(id:BreakId):Promise<CoastOsm>;rocks?():Promise<RockAssets>;
  /** A distant island's height grid (look.far), in the coast's frame. */far?(id:BreakId):Promise<RealCoastHeights>;
- /** The erosion-flute map (look.flutes) and its rectangle. */flutes?(id:BreakId):Promise<{meta:FluteMeta;texture:THREE.Texture}>};
+ /** The erosion-flute map (look.flutes) and its rectangle. */flutes?(id:BreakId):Promise<{meta:FluteMeta;texture:THREE.Texture}>;
+ /** The real sea bed (look.reefRim): reef.png's heights and coral, in the coast's frame. */reef?(id:BreakId):Promise<RealReef>};
 /** flutes.json (build_flutes.py): the map's rectangle in the coast's frame (m) and the ranges its bytes span. */
 interface FluteMeta {x0:number;x1:number;z0:number;z1:number;slope:number;height:number}
 /** How the flutes read: their slope x relief (seen from kilometres off, under a high sun, the true relief barely
@@ -636,6 +701,13 @@ const browserLoader:Loader={
   return {stones:stones.map(m=>{const g=unit(m);g.scale(1/9,1/9,1/9);return g;}),boulder:unit(rock[0]),stoneMat:stones[0].material as THREE.Material,boulderMat:rock[0].material as THREE.Material};
  },
  async osm(id){return await (await fetch(`/assets/terrain/${id}/osm.json`)).json() as CoastOsm;},
+ async reef(id){
+  const meta=await (await fetch(`/assets/terrain/${id}/reef.json`)).json() as RealReefMeta;
+  const bitmap=await createImageBitmap(await (await fetch(`/assets/terrain/${id}/reef.png`)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+  const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
+  return decodeReef(meta,c.getImageData(0,0,canvas.width,canvas.height).data);
+ },
  async flutes(id){
   const meta=await (await fetch(`/assets/terrain/${id}/flutes.json`)).json() as FluteMeta;
   const texture=await new THREE.TextureLoader().loadAsync(`/assets/terrain/${id}/flutes.png`);
@@ -660,7 +732,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  // Erosion flutes (look.flutes): the map's rectangle; x its slope range, y strength (0 until loaded), z gully shade, w rib light.
  // Shared with the forest's impostors, which shade with the ground.
  const flute:FluteUniforms={tFlute:{value:blankCover},fluteRect:{value:new THREE.Vector4(0,0,1,1)},fluteK:{value:new THREE.Vector4()}};
- const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze,flute):undefined;
+ const impostors=style==='real'&&typeof document!=='undefined'?createImpostors(haze,flute,look.forest):undefined;
  // (And the distant island's own trees, under its lighter haze: far-island.ts farIslandPlants.)
  let farImpostors:ReturnType<typeof createImpostors>|undefined;
  const baker=haze.coastLight?createCoastShadowBaker():undefined;
@@ -780,6 +852,9 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let loaded:RealCoastHeights|undefined; // (its heights, sculpted, for the water's sea bed)
  // (The map is fetched alongside the heights: the real style keeps its planting off the roads it draws.)
  const osmLoad=look.features&&loader.osm?loader.osm(id):undefined;osmLoad?.catch(()=>{});
+ // The real sea bed (look.reefRim), for the seabed the water shows once the coast is in.
+ let reefBed:RealReef|undefined;
+ if(look.reefRim&&loader.reef)loader.reef(id).then(r=>{if(disposed)return;reefBed=r;if(status==='ready')onChange();}).catch(error=>console.warn(`${id}: real sea bed unavailable`,error));
  root.userData.flutes=splat.fluteK; // (for the dev tools: y 0 turns them off)
  if(look.flutes&&style==='real'&&loader.flutes&&!FLUTES_OFF)loader.flutes(id).then(({meta:f,texture})=>{
   if(disposed){texture.dispose();return;}
@@ -839,7 +914,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(haze.coastLight)mesh.onBeforeRender=(renderer,scene)=>lightFrame(renderer,scene);
   // Where the location's own layout is drawn (coast-features.ts: its buildings in the cover map, its
   // planting in the window behind the ride), the generic town and vegetation step aside.
-  const coastLine=realShore(data.meta),shoreZ=(x:number)=>coastLine[0]+coastLine[1]*x;
+  const coastLine=realShore(data.meta),shoreZ=look.waterline?bandShore(data,look):(x:number)=>coastLine[0]+coastLine[1]*x;
   // (From 300 m seaward of the game's shoreline: a real coast can reach out past it, D'Bah's river bank.)
   const featured=(x:number,z:number)=>!!look.features&&x>-1000&&x<1800&&z-shoreZ(x)>-300&&z-shoreZ(x)<650;
   const covered=(x:number,z:number)=>!!look.features&&x>COVER.x0&&x<COVER.x1&&z>COVER.z0&&z<COVER.z1;
@@ -989,7 +1064,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
   const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
   const reef=look?.alongReef,alongReef=!aligned&&reef?realCoastReefPlacement(meta,id,parentFit.matrix,reef.gap,reef.at,reef.end!==undefined?{gap:reef.end,over:parentFit.length??500}:undefined):undefined;
-  placement.copy(aligned??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));unplace.copy(placement).invert();
+  const rim=!aligned&&look?.reefRim&&parentFit.length!==undefined?realCoastRimPlacement(meta,id,parentFit.matrix,parentFit.length,look.reefRim):undefined;
+  placement.copy(aligned??rim??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));unplace.copy(placement).invert();
   root.matrix.copy(parentFit.matrix).invert().multiply(placement);root.matrixWorldNeedsUpdate=true;}
  return {root,get status(){return status;},
   /** The ride fit, the break root's matrix, and the ride's peak along the break (placement by the real peak). */
@@ -1001,6 +1077,10 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   update(t:number){shore.swTime.value=t;featureUpdate(t);},
   /** Placed by its real peak (look.alignPeak): the game's own shoreline means nothing here. */
   get alignPeak(){return !!look?.alignPeak;},
+  /** The real sea bed (look.reefRim) is in: the seabed the water shows comes from it (break-environment.ts). */
+  get reefBed(){return !!reefBed&&status==='ready';},
+  /** The real sea bed at a point of the coast's own frame: [height (m), coral share 0-1], where it has one. */
+  reefAt(x:number,z:number){return reefBed?sampleReefBed(reefBed,x,z):undefined;},
   /** The takeoff (the real peak, placed on the game's peak) in the root's parent space (x, z), once loaded. */
   get takeoff(){if(!meta||!look?.alignPeak)return undefined;const p=new THREE.Vector3(parentFit?.peakX??meta.xPeak,0,0);if(parentFit)p.applyMatrix4(parentFit.matrix);return [p.x,TAKEOFF_Z] as [number,number];},
   /** How much sand the wave draws up its face around the takeoff (look.sandyFace). */

@@ -17,7 +17,12 @@ from PIL import Image
 
 # Break: peak (lat, lon), hand (+1 left / -1 right, as BREAK_CONFIG), game shoreline fit (a, b) and the x of the peak.
 BREAKS={
- 'teahupoo':dict(lat=-17.8705,lon=-149.2560,hand=1,a=492.8,b=.494,x_peak=40,L=312),
+ # Teahupo'o: the peak on the reef's rim ~200 m up the line of its corner at Havae pass (Sentinel-2, Esri imagery),
+ # the left running 303 deg along the rim into the pass. Copernicus GLO-30 (dem 'glo30': the terrain tiles' SRTM
+ # filled the steep valleys into domes), the coast at its true distance behind the lagoon (~850 m) and the
+ # mountains' height kept to the water (relief); the reef, lagoon and pass from Sentinel-2 (reef.png, build_reef.py).
+ # (The first build snapped to a coast the old data drew along the reef's rim: land over the whole lagoon.)
+ 'teahupoo':dict(lat=-17.8678,lon=-149.2514,hand=1,a=492.8,b=.494,x_peak=40,L=312,shoreward=33,inland='real',relief=True,keep_peak=True,sink=False,dem='glo30',reef=True,water=True),
  'jbay':dict(lat=-34.0317,lon=24.9290,hand=-1,a=110.8,b=.571,x_peak=40,L=624),
  'pipeline':dict(lat=21.6650,lon=-158.0530,hand=1,a=106.8,b=.485,x_peak=40,L=286),
  # Lowers: the railway runs ~30 m behind the waterline; keep it on land.
@@ -52,7 +57,7 @@ BREAKS={
  'beran':dict(lat=7.47588,lon=168.68425,hand=-1,a=274.0,b=.483,x_peak=40,L=600,shoreward=186),
 }
 # Local grid: x from X0 to X1, z from Z0 to Z1 (metres, break frame), spacing.
-EXTENT=dict(beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
+EXTENT=dict(beran=(-5000,8000,-300,9000,16),cloudbreak=(-14000,9000,-9000,16000,24),temae=(-5000,8000,-300,10000,16),hts=(-5000,8000,-300,9000,16),macaronis=(-5000,8000,-300,9000,16),**{'g-land':(-5000,9000,-300,9000,16),'desert-point':(-5000,9000,-300,9000,16),'skeleton-bay':(-6000,9000,-300,9000,16)},nias=(-5000,8000,-300,9000,16),sunset=(-4000,6000,-300,6000,12),waimea=(-4000,6000,-1500,6000,12),duranbah=(-6000,9000,-300,9000,16),pipeline=(-4000,6000,-300,6000,12),lowers=(-4000,6000,-300,6000,12),teahupoo=(-6000,9000,-1400,14000,20),jbay=(-5000,9000,-300,9000,16),snapper=(-6000,9000,-300,9000,16))
 
 def mosaic(d,z):
  fs=glob.glob(f'{d}/{z}/*.png');xs=sorted({int(os.path.basename(f).split('_')[0]) for f in fs});ys=sorted({int(os.path.basename(f).split('_')[1][:-4]) for f in fs})
@@ -158,15 +163,26 @@ def coast_side(segs,E,N):
   t=np.clip(((E-ax)*dx+(N-ay)*dy)/L2,0,1);px,py=ax+t*dx,ay+t*dy;d=np.hypot(E-px,N-py)
   cr=dx*(N-ay)-dy*(E-ax);m=d<best;best=np.where(m,d,best);sign=np.where(m,np.where(cr>0,1,-1),sign)
  return best*sign
+def glo30(path):
+ # Copernicus DEM GLO-30 (1 arc-second; (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018
+ # provided under COPERNICUS by the European Union and ESA): a GeoTIFF tile in lat/lon, sampled bilinearly.
+ import rasterio
+ with rasterio.open(path) as r:A=r.read(1).astype(np.float32);T=~r.transform
+ def at(lat,lon):return bilinear(A,T.a*lon+T.b*lat+T.c-.5,T.d*lon+T.e*lat+T.f-.5)
+ return at
 def main(bid,dem_root,out,osm_path=None):
- B=BREAKS[bid];H,x0,y0,z=mosaic(f'{dem_root}/{bid}',13);H11,x011,y011,z11=mosaic(f'{dem_root}/{bid}',11)
- lat0,lon0=B['lat'],B['lon'];mlat=111320.;mlon=111320.*math.cos(math.radians(lat0))
+ B=BREAKS[bid];lat0,lon0=B['lat'],B['lon'];mlat=111320.;mlon=111320.*math.cos(math.radians(lat0))
  def geo(e,n):return lat0+n/mlat,lon0+e/mlon
- def height(e,n):
-  lat,lon=geo(e,n);px,py=to_px(lat,lon,z,x0,y0);h=bilinear(H,px,py)
-  qx,qy=to_px(lat,lon,z11,x011,y011);far=bilinear(H11,qx,qy)
-  inside=(px>2)&(px<H.shape[1]-3)&(py>2)&(py<H.shape[0]-3)
-  return np.where(inside,h,far)
+ if B.get('dem')=='glo30':
+  dem=glo30(glob.glob(f'{dem_root}/{bid}/*.tif')[0])
+  def height(e,n):return dem(*geo(e,n))
+ else:
+  H,x0,y0,z=mosaic(f'{dem_root}/{bid}',13);H11,x011,y011,z11=mosaic(f'{dem_root}/{bid}',11)
+  def height(e,n):
+   lat,lon=geo(e,n);px,py=to_px(lat,lon,z,x0,y0);h=bilinear(H,px,py)
+   qx,qy=to_px(lat,lon,z11,x011,y011);far=bilinear(H11,qx,qy)
+   inside=(px>2)&(px<H.shape[1]-3)&(py>2)&(py<H.shape[0]-3)
+   return np.where(inside,h,far)
  # The peak must be in the open ocean (some tiles hold the sea as flat 0 m, with
  # no bathymetry): snap a coordinate on the rocks or in a river to the nearest
  # sea cell at least two cells off the land, then re-centre there.
@@ -177,7 +193,7 @@ def main(bid,dem_root,out,osm_path=None):
   lat0,lon0=geo(de,dn);print(f'{bid}: peak moved {math.hypot(de,dn):.0f} m to sea at {lat0:.5f},{lon0:.5f}')
   E,N=np.meshgrid(np.arange(-4000,4001,20.),np.arange(-4000,4001,20.));h=height(E,N);ocean=sea_of(h)
  # Coastline near the break: land cells within 4 km.
- sea=ocean;land=~sea
+ sea=ocean;land=~sea;river=np.zeros(1,bool)
  segs=osm_coast(osm_path,lat0,lon0) if osm_path else []
  if segs:
   # The DEM's coastline can sit hundreds of metres off (reef flats read as land):
@@ -273,7 +289,7 @@ def main(bid,dem_root,out,osm_path=None):
   if B.get('water'):
    # The mapped estuary (the Tweed behind its mouth's closing line) is water, not the low land the
    # coastline makes it: low-lying mapped water is carved 2.2 m below the sea, its banks smoothed below.
-   wm=water_mask(osm_path,lat0,lon0,e,n)&(Hdem<3);sea=sea|wm;Hl=np.where(wm,np.minimum(Hl,-2.2),Hl)
+   wm=water_mask(osm_path,lat0,lon0,e,n)&(Hdem<3);river=wm&~sea;sea=sea|wm;Hl=np.where(wm,np.minimum(Hl,-2.2),Hl)
    print(f'{bid}: carved mapped water ({int(wm.sum())} cells)')
  d=np.zeros_like(Hl);m=~sea
  for i in range(30):m2=m|np.roll(m,1,0)|np.roll(m,-1,0)|np.roll(m,1,1)|np.roll(m,-1,1);d+=~m2;m=m2
@@ -297,6 +313,18 @@ def main(bid,dem_root,out,osm_path=None):
  # Final smoothing at the waterline, after the cut.
  # Only ever lowers: rounds off stair-stepped land, never lifts reef above the sea.
  Hs=blur(Hl,10);band=np.clip(1-(np.abs(Hl)-3)/6,0,1);Hl=np.minimum(Hl,Hl*(1-band)+Hs*band)
+ if B.get('reef') and os.path.exists(f'{out}/reef.json') and not os.environ.get('NOREEF'):
+  # The reef, its lagoon and the pass (Sentinel-2, build_reef.py) on the sea's cells inside its rectangle: eased
+  # in from the waterline over ~40 m, and into the open sea's over the rectangle's last 200 m.
+  R=json.load(open(f'{out}/reef.json'));rim=np.array(Image.open(f'{out}/reef.png').convert('RGB')).astype(np.float64)
+  rh=(rim[...,0]*256+rim[...,1])/65535*(R['max']-R['min'])+R['min']
+  fx=(Xg-R['x0'])/R['step'];fz=(Zg-R['z0'])/R['step'];inr=(fx>=0)&(fx<=R['nx']-1)&(fz>=0)&(fz<=R['nz']-1)
+  edge=np.clip(np.minimum.reduce([Xg-R['x0'],R['x1']-Xg,Zg-R['z0'],R['z1']-Zg])/200,0,1)*np.clip((d-.5)/2,0,1)
+  # (At least a metre of water: the game never bares its reef, and the coast's ground draws above -0.6 m (real-coast.ts);
+  # the reef's land cells, 1 m, that the mapped coastline puts in the sea, go under with it.)
+  bed=np.minimum(bilinear(rh,fx,fz),-1.)
+  at=sea&inr&~river # (not up the mapped rivers: their beds stay carved)
+  Hl=np.where(at,Hl*(1-edge)+bed*edge,Hl);print(f'{bid}: reef bathymetry on {int(at.sum())} cells')
  # A rebuild keeps the existing terrain as it was (its layout was fitted and approved on it; the script
  # has changed since several were built): only the new area beyond its edge comes from this build,
  # blended in over 200 m inside the old edge.
@@ -313,7 +341,7 @@ def main(bid,dem_root,out,osm_path=None):
  # 8-bit RGB (R high byte, G low byte): browsers decode 16-bit PNGs to 8 bits.
  Image.fromarray(np.stack([q>>8,q&255,np.zeros_like(q)],-1).astype(np.uint8)).save(f'{out}/height.png')
  json.dump({'id':bid,'x0':X0,'x1':X1,'z0':Z0,'z1':Z1,'step':step,'nx':len(xs),'nz':len(zs),'min':lo,'max':hi,
-  'source':'AWS Terrain Tiles (Mapzen terrarium), open data','peak':[lat0,lon0],'frame':{'lat0':lat0,'lon0':lon0,'c':[float(c[0]),float(c[1])],'s':[float(s[0]),float(s[1])],'wc':wc,'th':th,'xp':xp,'zp':zp},'shore':[B['a'],B['b']],'xPeak':B['x_peak'],'downLineBearing':math.degrees(math.atan2(c[0],c[1]))%360},open(f'{out}/meta.json','w'),indent=1)
+  'source':'Copernicus DEM GLO-30 (ESA; DLR, Airbus)' if B.get('dem')=='glo30' else 'AWS Terrain Tiles (Mapzen terrarium), open data','peak':[lat0,lon0],'frame':{'lat0':lat0,'lon0':lon0,'c':[float(c[0]),float(c[1])],'s':[float(s[0]),float(s[1])],'wc':wc,'th':th,'xp':xp,'zp':zp},'shore':[B['a'],B['b']],'xPeak':B['x_peak'],'downLineBearing':math.degrees(math.atan2(c[0],c[1]))%360},open(f'{out}/meta.json','w'),indent=1)
  prev=np.clip((Hl-0)/max(1,hi),0,1);img=np.stack([prev*255,np.where(Hl>0,80+prev*175,30),np.where(Hl>0,0,120)],-1).astype(np.uint8)
  Image.fromarray(img[::-1]).resize((600,int(600*len(zs)/len(xs)))).save(os.environ.get('PREVIEW',f'/tmp/{bid}-terrain-preview.png'))
  print(f'  grid {len(xs)}x{len(zs)} heights {lo:.0f}..{hi:.0f} m')

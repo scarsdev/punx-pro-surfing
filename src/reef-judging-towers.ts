@@ -31,7 +31,9 @@ export interface ReefTowerSpot {
 }
 export const REEF_TOWERS:Readonly<Partial<Record<BreakId,ReefTowerSpot>>>={
  cloudbreak:{along:.8,clear:11,turn:.85,eye:11.3,out:4.6},
- teahupoo:{along:.82,clear:10,turn:.85,eye:9.8,out:3.9},
+ // (Teahupoʻo's at the end of the ride, by the reef's corner at the pass, as on the map of the break: the waves break up
+ // to it and no further, the pass beyond it. The user, Oct 28 2026: "waves dont break past the tower".)
+ teahupoo:{along:.96,clear:10,turn:.85,eye:9.8,out:3.9},
 };
 
 /** The wave's breaking line at x along the ride: where its lip is as the curl passes (ride-geography.ts); past the end of

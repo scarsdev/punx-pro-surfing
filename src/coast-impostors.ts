@@ -58,7 +58,7 @@ function impostorMaterial(u:Record<string,THREE.IUniform>,foliage:FoliageLook){
    // Nudged toward the viewer, so a slope does not cut through the card's foot.
    .replace('#include <begin_vertex>','vec3 transformed=impPos+impViewW*impRadius*impS*.45;');
   shader.fragmentShader=`uniform sampler2D impColor,impData;uniform float impRadius;uniform vec3 impSunLocal,impCrownC,impCrownR;
-uniform vec4 fluteK;varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint,impW,impFl;
+uniform vec4 fluteK;uniform vec3 impTintC;uniform float impFarGrey;varying vec2 impUv;varying vec3 impCard,impFrameDir,impFoot,impVX,impVY,impVZ;varying float impYaw,impScale,impTint,impW,impFl;
 float impSelf=1.,impAO=1.,impFlS=1.;
 ${FLUTE_HAZE_GLSL}
 #define FOL_SELF impSelf
@@ -81,10 +81,10 @@ vec3 impOct(vec2 e){e=e*2.-1.;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);if(n.y<0
  vec3 ialb=ic.rgb*ic.rgb;
  // Plants vary (Kelingking's tint), and from a way off a canopy is a greyer green: leaves edge on,
  // twigs and dead leaves the atlas does not have.
- ialb*=mix(vec3(.82,.96,.8),vec3(1.16,1.08,.86),clamp(impTint,-1.,1.)*.5+.5);
+ ialb*=mix(vec3(.82,.96,.8),vec3(1.16,1.08,.86),clamp(impTint,-1.,1.)*.5+.5)*impTintC;
  impFlS=max(1.+impFl*(impFl<0.?fluteK.z:fluteK.w),.12);ialb*=impFlS; // as the ground: gullies in shade, ribs in the light
  float ifar=smoothstep(60.,260.,length(vViewPosition));
- ialb=mix(ialb,vec3(dot(ialb,vec3(.3,.55,.15)))*vec3(.92,1.04,.84),.5*ifar);
+ ialb=mix(ialb,vec3(dot(ialb,vec3(.3,.55,.15)))*vec3(.92,1.04,.84),impFarGrey*ifar);
  diffuseColor.rgb*=ialb;
  vec4 idt=textureLod(impData,impUv,imip);
  impAO=mix(.25,1.,idt.a);
@@ -119,7 +119,11 @@ interface Kind {key:string;geometry:THREE.BufferGeometry;foliage:FoliageLook;fra
 /** The ground's erosion-flute map (real-coast.ts look.flutes): shared uniforms, so the plants shade with it once it loads. */
 export interface FluteUniforms {tFlute:THREE.IUniform<THREE.Texture>;fluteRect:THREE.IUniform<THREE.Vector4>;fluteK:THREE.IUniform<THREE.Vector4>}
 
-export function createImpostors(haze:HazeUniforms,flutes:FluteUniforms={tFlute:{value:blank},fluteRect:{value:new THREE.Vector4(0,0,1,1)},fluteK:{value:new THREE.Vector4()}}){
+/** A location's canopy (real-coast.ts look.forest): a tint over the plants' own colours, and how far toward a grey green
+ * a canopy far off turns (default .5: leaves edge on, twigs and dead leaves the atlas lacks). */
+export interface ForestLook {tint?:number;farGrey?:number}
+export function createImpostors(haze:HazeUniforms,flutes:FluteUniforms={tFlute:{value:blank},fluteRect:{value:new THREE.Vector4(0,0,1,1)},fluteK:{value:new THREE.Vector4()}},forest:ForestLook={}){
+ const tintC=new THREE.Color(forest.tint??0xffffff),forestU={impTintC:{value:new THREE.Vector3(tintC.r,tintC.g,tintC.b)},impFarGrey:{value:forest.farGrey??.5}};
  const kinds=new Map<string,Kind>(),pending:Kind[]=[],meshes:THREE.Mesh[]=[];
  const kind=(species:GrownSpecies,variant:number,frame=128)=>{
   const key=species+':'+variant;let k=kinds.get(key);if(k)return k;
@@ -127,7 +131,7 @@ export function createImpostors(haze:HazeUniforms,flutes:FluteUniforms={tFlute:{
   // so a plant passing between its 3D form and its card keeps its shape.
   const model=growPlant(species,grownSeed(species,variant),0);
   const u:Record<string,THREE.IUniform>={impColor:{value:blank},impData:{value:blank},impCenter:{value:new THREE.Vector3()},impRadius:{value:1},impGrid:{value:8},
-   impCamLocal:{value:new THREE.Vector3()},impSunLocal:{value:new THREE.Vector3(0,1,0)},impCrownC:{value:model.foliage.crownC},impCrownR:{value:model.foliage.crownR},...flutes};
+   impCamLocal:{value:new THREE.Vector3()},impSunLocal:{value:new THREE.Vector3(0,1,0)},impCrownC:{value:model.foliage.crownC},impCrownR:{value:model.foliage.crownR},...flutes,...forestU};
   const material=impostorMaterial(u,model.foliage);addHaze(material,haze,'impostor-'+key);
   material.userData.coastDepth=impostorDepth(u);
   k={key,geometry:model.geometry,foliage:model.foliage,frame,u,material};kinds.set(key,k);pending.push(k);return k;

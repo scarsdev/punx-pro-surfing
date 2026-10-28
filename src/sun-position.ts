@@ -25,7 +25,7 @@ export const BREAK_COMPASS:Record<BreakId,BreakCompass>={
  snapper:{lat:-28.1618,downLine:[-.9563,.2924],shoreward:[-.2924,-.9563]},
  hts:{lat:-2.395,downLine:[.0596,.9982],shoreward:[-.9982,.0596]},
  'desert-point':{lat:-8.745,downLine:[.6439,.7651],shoreward:[.7651,-.6439]},
- teahupoo:{lat:-17.8705,downLine:[-.7484,.6632],shoreward:[.6632,.7484]},
+ teahupoo:{lat:-17.8678,downLine:[-.8387,.5446],shoreward:[.5446,.8387]},
  'skeleton-bay':{lat:-22.9375,downLine:[.7652,.6438],shoreward:[.6438,-.7652]},
  'g-land':{lat:-8.7301,downLine:[.8856,.4645],shoreward:[.4645,-.8856]},
  nias:{lat:.5681,downLine:[.529,.8486],shoreward:[-.8486,.529]},

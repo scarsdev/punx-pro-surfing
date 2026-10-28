@@ -49,7 +49,10 @@ export const teahupooPassCenter=(v:number,length:number)=>length+210+68*Math.sin
 export const teahupooPassWidth=(v:number)=>180-142*smooth(290,485,v);
 export const teahupooPassBank=(v:number,length:number)=>teahupooPassCenter(v,length)-teahupooPassWidth(v)*.5;
 export function reefEdgeOffset(id:BreakId,x:number,length:number){
- if(id==='teahupoo')return -16+7*Math.sin(x*.019)+95*smooth(length*.72,length+145,x);
+ // (Teahupoʻo's rim runs straight under the ride to its corner at the pass, as the real reef does (Sentinel-2,
+ // Oct 2026): it turns in past the ride's end, where the real corner is laid (real-coast.ts reefRim). It hooked
+ // in from 72% of the ride before, leaving the end section over deep water, a notch in the real rim.)
+ if(id==='teahupoo')return -16+7*Math.sin(x*.019)+95*smooth(length+30,length+175,x);
  if(id==='desert-point')return -46+13*Math.sin((x+50)*.008)+44*smooth(length*.62,length+50,x)+7*Math.sin(x*.029);
  return -45;
 }

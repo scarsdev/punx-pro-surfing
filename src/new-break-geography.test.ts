@@ -115,7 +115,9 @@ test('Teahupoo keeps an open pass between two platforms and a wet creek beside d
  assert.ok(sample(id,village.carparkX,village.carparkV).height>1,'parking stays dry');
  assert.ok(Math.abs(village.carparkX-teahupooCreekX(village.carparkV,length))>40,'parking does not obstruct the creek');
  assert.ok(reefBounds(id).v1>740,'refraction field includes inland creek');
- assert.ok(reefEdgeOffset(id,length+90,length)>reefEdgeOffset(id,20,length)+40,'outer edge turns into a corner');
+ // (The rim runs straight under the ride and turns into its corner at the pass past the ride's end, as the real reef does: Oct 2026.)
+ assert.ok(Math.abs(reefEdgeOffset(id,length,length)-reefEdgeOffset(id,20,length))<16,'the rim runs straight under the whole ride');
+ assert.ok(reefEdgeOffset(id,length+120,length)>reefEdgeOffset(id,20,length)+40,'outer edge turns into a corner past the ride');
 });
 
 test('Desert Point has a varying-width connected shallow shelf instead of a barrier lagoon',()=>{

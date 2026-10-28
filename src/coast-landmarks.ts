@@ -12,7 +12,7 @@ import {gableRoof} from './coast-buildings';
  * from it under a brown roof, with a smaller wing at the far end. Seen from the lineup it stands
  * over the point, behind the takeoff.
  */
-export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall'|'waimea-rock';
+export type LandmarkKind='waimea-church'|'point-danger-light'|'bypass-jetty'|'sea-wall'|'waimea-rock'|'teahupoo-footbridge';
 /** Placement facts a landmark's builder may need: its length (a line landmark) and its foot's ground height. */
 export interface LandmarkPlace {length:number;foot:number}
 type MaterialFor=(opts:THREE.MeshStandardMaterialParameters,key:string)=>THREE.Material;
@@ -185,11 +185,42 @@ export function waimeaRock(material:MaterialFor,geometries:THREE.BufferGeometry[
  return group;
 }
 
+/** Teahupo'o's footbridge at the end of the road (OSM way 1282955126): a single 45 m span of green-painted steel
+ * truss across the river's mouth beside the road-end car park, where the walk on along the coast begins. A deck
+ * ~3 m over the water between two Warren trusses ~2.6 m high (top chord, diagonals, end posts raked in), braced
+ * across their tops; concrete abutments on both banks. */
+export function teahupooFootbridge(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace){
+ const group=new THREE.Group();group.name="Landmark: Teahupo'o footbridge (road's end)";
+ const L=o?.length??45,deck=3.1-(o?.foot??1.2),W=2.4,H=2.6,steel:THREE.BufferGeometry[]=[],concrete:THREE.BufferGeometry[]=[],boards:THREE.BufferGeometry[]=[];
+ // A steel member from a to b (in the truss's plane, x and y), t thick.
+ const bar=(ax:number,ay:number,bx:number,by:number,z:number,t=.16)=>{const len=Math.hypot(bx-ax,by-ay);
+  return new THREE.BoxGeometry(len,t,t).rotateZ(Math.atan2(by-ay,bx-ax)).translate((ax+bx)/2,(ay+by)/2,z);};
+ boards.push(box(L+1,.22,W,L/2,deck-.22,0));
+ const panels=Math.max(6,Math.round(L/3.75)),p=L/panels,top=deck+H;
+ for(const z of [-W/2-.08,W/2+.08]){
+  steel.push(bar(0,deck,L,deck,z,.24),bar(p,top,L-p,top,z,.22),bar(0,deck,p,top,z,.2),bar(L-p,top,L,deck,z,.2));
+  // Warren diagonals down and up between the chords, a vertical at every panel point of the top chord.
+  for(let i=1;i<panels-1;i++){const x0=i*p,x1=(i+1)*p;steel.push(i%2?bar(x0,top,x1,deck,z,.14):bar(x0,deck,x1,top,z,.14),bar(x0,deck,x0,top,z,.12));}
+  steel.push(bar((panels-1)*p,deck,(panels-1)*p,top,z,.12));
+  // The handrail inside each truss.
+  steel.push(bar(0,deck+1.05,L,deck+1.05,z*.96,.06));
+ }
+ // Braced across the top chords (portal at each end), and cross-beams under the deck.
+ for(let i=1;i<panels;i++){const x=i*p;steel.push(box(.14,.14,W+.3,x,top-.07,0),box(.2,.28,W+.4,x,deck-.5,0));}
+ // Abutments on both banks, down into the river bed.
+ for(const x of [-1.4,L+1.4])concrete.push(box(2.8,deck+2,W+1.4,x,-2.2,0));
+ const parts:[THREE.BufferGeometry[],THREE.MeshStandardMaterialParameters,string][]=[
+  [steel,{color:0x3f7650,roughness:.55,metalness:.35},'landmark-footbridge-steel'],[boards,{color:0x8a8478,roughness:.9},'landmark-footbridge-deck'],
+  [concrete,{color:0xa9a59b,roughness:.92},'landmark-footbridge-abutments']];
+ for(const [list,opts,key] of parts){const g=merged(list);geometries.push(g);const m=new THREE.Mesh(g,material(opts,key));m.name=group.name+' · '+key.slice(20);m.castShadow=true;group.add(m);}
+ return group;
+}
+
 /** The footprint a landmark stands on (its own frame: the foot at the origin, the hall along +x),
  * where the mapped buildings it replaces are left out. */
-export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-rock':{x:[-2,46],z:[-10,6]},'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]}};
+export const LANDMARK_FOOTPRINT:Record<LandmarkKind,{x:[number,number];z:[number,number]}>={'waimea-rock':{x:[-2,46],z:[-10,6]},'waimea-church':{x:[-6,52],z:[-10,10]},'point-danger-light':{x:[-9,9],z:[-9,9]},'bypass-jetty':{x:[-18,460],z:[-6,6]},'sea-wall':{x:[-1,70],z:[-1.2,1.2]},'teahupoo-footbridge':{x:[-4,49],z:[-2.5,2.5]}};
 /** How far round a landmark's foot nothing is planted (m): it stands clear (the sea wall's knoll keeps its pandanus). */
-export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-rock':10,'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0};
+export const LANDMARK_CLEAR:Record<LandmarkKind,number>={'waimea-rock':10,'waimea-church':34,'point-danger-light':34,'bypass-jetty':34,'sea-wall':0,'teahupoo-footbridge':6};
 /** Height of a landmark's top above its foot (m). */
-export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-rock':9.5,'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5};
-export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-rock':waimeaRock,'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall};
+export const LANDMARK_TOP:Record<LandmarkKind,number>={'waimea-rock':9.5,'waimea-church':30,'point-danger-light':23,'bypass-jetty':11,'sea-wall':1.5,'teahupoo-footbridge':5.7};
+export const LANDMARKS:Record<LandmarkKind,(material:MaterialFor,geometries:THREE.BufferGeometry[],o?:LandmarkPlace)=>THREE.Group>={'waimea-rock':waimeaRock,'waimea-church':waimeaChurch,'point-danger-light':pointDangerLight,'bypass-jetty':bypassJetty,'sea-wall':seaWall,'teahupoo-footbridge':teahupooFootbridge};

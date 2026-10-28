@@ -215,6 +215,10 @@ const lowers:CoastFeatureProfile={
  * breadfruit and tamanu, hibiscus and hala on the shore, basalt boulders. */
 const teahupoo:CoastFeatureProfile={
  seed:1817,spacing:6.5,
+ // Placed by the real waterline: the bay at the road's end, its point and the river mouth curve far off the
+ // frame's straight shoreline. The footbridge over the river mouth by the road-end car park (OSM way 1282955126).
+ waterline:true,
+ landmarks:[{kind:'teahupoo-footbridge',lat:-17.857344,lon:-149.250772,to:[-17.857655,-149.250499],bearing:0}],
  palette:{
   real:{paint:{grass:[0x3f5a2c,.55],park:[0x3e5a2c,.6],residential:[0x3c5229,.45],farm:[0x4f6a34,.5],scrub:[0x34502a,.45],wood:[0x2a4422,.35],sand:[0x3d3934,.9],beach:[0x3d3934,.9],paved:[0x77746c,.85],road:[0x4a4946,.92],water:[0x2f5f6c,.8],wetland:[0x354c2c,.6]},
    // Fare: white, cream, pastel blue, green, pink and ochre plaster or painted planks.

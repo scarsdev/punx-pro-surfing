@@ -1,0 +1,17 @@
+{
+ "x0": -2600,
+ "x1": 3400,
+ "z0": -1000,
+ "z1": 1800,
+ "step": 4,
+ "nx": 1501,
+ "nz": 701,
+ "min": -42.00000000000001,
+ "max": 1.0,
+ "source": "Sentinel-2 L2A (Copernicus Sentinel data, ESA), blue/green log-ratio depth",
+ "scenes": [
+  "S2B_5KRA_20250720_0_L2A",
+  "S2C_5KRA_20250814_0_L2A",
+  "S2B_5KRA_20250531_0_L2A"
+ ]
+}
