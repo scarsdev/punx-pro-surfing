@@ -478,8 +478,9 @@ let freeSurfStarted=false;
 const heatBug=createHeatBug();
 const heatHud=createSurfHeatHud(),heatVersus=createHeatVersus(),playerSelect=createPlayerSelect(),heatVersusGate=createHeatVersusGate();
 if(careerBoard){const labels=showdown?['RIPPER','FINAL'] as const:['GOAL','TAPE'] as const;heatHud.setEvent({labels});heatBug.setEvent({labels});}
-// The black STAB logo in the top left corner while surfing a location (Free Surf or the tour).
-if(minimalGameMode)mountPlayCornerLogo();
+// The black STAB logo in the top left corner while surfing a location (Free Surf or the tour), the location's name
+// cut out of a black tag under it.
+if(minimalGameMode)mountPlayCornerLogo(isWavePool?'Wave Pool':settings.profile?BREAK_NAMES[settings.profile.id].split(' · ')[0]:'');
 function saveHeat(){if(isFreeSurf)return;try{sessionStorage.setItem(heatStorageKey,JSON.stringify(heat));}catch{/* A blocked session store does not interrupt the heat. */}
  if(heat.finished){const result=saveFinishedCareerHeat(tourStorage,heat,careerEventId,careerMatchId,routeCircuit);if(result==='event-complete')recordTapeEvent();const status=document.getElementById('career-save-status');if(status)status.textContent=['unavailable','damaged','ignored'].includes(result)?'Career result could not be saved. Keep this heat open and check browser storage.':'';}
 }

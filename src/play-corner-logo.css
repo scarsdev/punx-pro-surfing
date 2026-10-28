@@ -4,3 +4,30 @@
 .play-corner-logo{position:fixed;left:26px;top:22px;z-index:34;height:20px;width:auto;pointer-events:none;opacity:.9}
 body:has(#heat-clock:not([hidden])) .play-corner-logo,body:has(#previous-wave:not([hidden])) .play-corner-logo,body.ride-finale .play-corner-logo{display:none}
 @media(max-width:700px){.play-corner-logo{left:16px;top:16px;height:16px}}
+
+/* The location under it (play-corner-logo.ts): a black plate with the name cut out of it, Days Gone's tag. On every
+   screen at the location; when the logo steps aside the tag takes its place, and it goes with the cutscenes (the
+   finish, a super air's replay). */
+.play-location-tag{--tag-size:17;position:fixed;left:26px;top:50px;z-index:34;display:block;pointer-events:none;overflow:visible;
+ animation:play-location-in .45s .5s cubic-bezier(.2,.9,.3,1) both}
+.play-location-tag .plate{fill:#000;fill-opacity:.88}
+.play-location-tag text{font:600 17px/1 "Avenir Next Condensed","Barlow Semi Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
+ letter-spacing:.09em;dominant-baseline:central}
+.play-location-tag .probe{visibility:hidden}
+body:has(#heat-clock:not([hidden])) .play-location-tag,body:has(#previous-wave:not([hidden])) .play-location-tag{top:22px}
+body.ride-finale .play-location-tag,body.super-air-replaying .play-location-tag{display:none}
+@keyframes play-location-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+:where(html.motion-reduced) .play-location-tag{animation:none}
+/* The follower gain floats up under the tag; when the tag has the logo's place (a board is up, and with it the goal
+   banners below), beside it, clear of the banners. --location-tag-width is the tag's, set as it's sized. */
+body:has(.play-location-tag) #social-gain{top:92px}
+body:has(.play-location-tag):has(#heat-clock:not([hidden])) #social-gain,body:has(.play-location-tag):has(#previous-wave:not([hidden])) #social-gain{
+ top:22px;left:calc(26px + var(--location-tag-width,0px) + 16px)}
+@media(max-width:700px){
+ .play-location-tag{--tag-size:13;left:16px;top:40px}
+ .play-location-tag text{font-size:13px}
+ body:has(#heat-clock:not([hidden])) .play-location-tag,body:has(#previous-wave:not([hidden])) .play-location-tag{top:16px}
+ body:has(.play-location-tag) #social-gain{top:70px}
+ body:has(.play-location-tag):has(#heat-clock:not([hidden])) #social-gain,body:has(.play-location-tag):has(#previous-wave:not([hidden])) #social-gain{
+  top:16px;left:calc(16px + var(--location-tag-width,0px) + 12px)}
+}
