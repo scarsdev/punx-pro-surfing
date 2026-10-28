@@ -58,6 +58,7 @@ import {createRideLog,rideSectionAt,rideZones,type RideStep,type RideSummary} fr
 import {readLadder,writeLadder,recordLadderRide,recordLadderHeat,recordLadderEvent,eddieDay,tapeFor,venueTier,tierProgress,winTierGate,localsBest,localWaves,bestTwo,LOCALS,TIERS,type LadderVenue} from './career-ladder';
 import {createHeatPriority} from './surf-heat-priority';
 import {createCareerTapeHud} from './career-tape-hud';
+import {nextObjective} from './objectives';
 import {createPlayerSelect} from './player-select';
 import {GROM_SCALE,readSelectedSurfer,saveSelectedSurfer,saveSelectedRider,isSurferId,surferProfile,riderProfile,SELECTED_SURFER_KEY,SECRET_RIDER_KEY,type RiderId} from './surf-roster';
 import {readSelectedRider,unlockCheat,type CheatCode} from './secret-surfers';
@@ -372,7 +373,7 @@ const tourStorage=careerStorage;
 let ladder=ladderVenue?readLadder(careerStorage,careerSurfer):undefined;
 const careerTape=ladderVenue?createCareerTapeHud():undefined,goalCue=createAssignedCues();
 const ladderVenueName=ladderVenue==='wave-pool'?'WAVE POOL':ladderVenue?BREAK_NAMES[ladderVenue].split(' · ')[0].toUpperCase():'';
-function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue,ladderTier),ladder.goals);}
+function paintTape(){if(careerTape&&ladder&&ladderVenue)careerTape.render(ladderVenueName,tapeFor(ladderVenue,ladderTier),ladder.goals,!!ladderHeatTier);}
 paintTape();
 // The RIPPER FINAL (career-ladder.ts, a 'showdown' gate, ?showdown=ripper): its waves at the venue, scored as a heat
 // (best two), to beat the best local's total. A wave counts once it's being ridden (a skipped one is spent); the total
@@ -1959,8 +1960,12 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   const e=encounters.find(k=>k.species==='kayak');if(!e)return 'no kayakers on this wave';if(kind==='spray'||!e.done){e.done=e.rewarded=true;e.how=kind;}startKayakCut(kind);return kind;},
  /** The action mixer's loops and voices now (the props in the water: prop-audio.ts). */
  sounds(){const st=actionAudio.status;return {looping:[...st.looping],playing:[...st.playing],error:st.error};},
- /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log. */
- tape(){return {venue:ladderVenue??null,goals:ladder?.goals??null,logging:rideLog.active,last:lastRideSummary??null};},
+ /** The World Tour career's Goal Tape here (career-ladder.ts): the venue, its goals' state and the last wave's ride log.
+  * 'complete' makes the next objective (objectives.ts) as a wave would, banner and save included, to see the HUD. */
+ tape(action?:'complete'){
+  if(action==='complete'&&ladder&&ladderVenue){const g=nextObjective(tapeFor(ladderVenue,ladderTier),ladder.goals,!!ladderHeatTier);if(g)tapeResult({ladder:{...ladder,goals:{...ladder.goals,[g.id]:{value:g.target,done:true}}},completed:[g]});}
+  return {venue:ladderVenue??null,goals:ladder?.goals??null,logging:rideLog.active,last:lastRideSummary??null};
+ },
  /** The flow meter (surf-flowmeter.ts): its zone and what it opens. 'fire' fills it, 'spend' spends a super air,
   * 'wipeout' takes that demerit, 'reset' starts it COLD. */
  flow(action?:'fire'|'spend'|'wipeout'|'reset'){
