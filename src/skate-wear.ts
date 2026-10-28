@@ -20,11 +20,12 @@ const PART={torso:0,sleeve:1,leg:2,hat:3,hood:4,trim:5} as const;
 const PATTERN:Record<FabricPattern,number>={solid:0,heather:1,denim:2,camo:3,fur:4};
 
 /** Garment fit (m). Hoodie: the body plus `ease`, longer than the tee, falling straight from the chest (over the
- * waist, never out past it: a fixed barrel read as a beer gut) a little narrower by the hem (`hang`); sleeves a smooth
- * tube `sleeveEase` over the arm (its muscles softened, never cast), at least `sleeve` round (shoulder, wrist). Trousers: relaxed straight legs, `radius` at the thigh and the hem unless the leg is bigger (`ease`
+ * waist, never out past it: a fixed barrel read as a beer gut) a little narrower by the hem (`hang`); sleeves the arm's
+ * own full shape `sleeveEase` over it, wrist to shoulder, its muscles' ridges relaxed `relax` rounds, `cuffEase` at the
+ * ribbed cuff. Trousers: relaxed straight legs, `radius` at the thigh and the hem unless the leg is bigger (`ease`
  * over it), stacked at the ankle, the seat dropped by `crotch`. */
 export const SKATE_CUT={
- hoodie:{ease:.025,drop:.06,hang:.94,sleeve:[.072,.052] as const,sleeveEase:.014,cuff:.05},
+ hoodie:{ease:.025,drop:.06,hang:.94,sleeveEase:.016,cuffEase:.007,relax:12,cuff:.05},
  trousers:{radius:[.104,.08] as const,ease:.014,hip:[1.07,1.09] as const,stack:.18,drop:.03,crotch:.045},
  /** Over the scalp, for the hair under it. */
  hair:.022,
@@ -189,6 +190,34 @@ function clip(poly:Vertex[],side:(p:T.Vector3)=>number){
 const ARM_BONES=/^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_/;
 const armWeight=(m:Body,v:Vertex)=>{let w=0;for(const [j,n] of v.w)if(ARM_BONES.test(m.bones[j].name))w+=n;return w;};
 
+/** Skin pushed out evenly, `ease` along its normals (softened first, so the cloth doesn't fan out of the grooves
+ * between muscles), then relaxed over the surface where `weight` says, `rounds` times: Taubin smoothing, which keeps
+ * the volume, so the muscles stay full and only their ridges and creases soften, as under cloth. Corners are matched
+ * by position (clipped corners and the mesh's seams too). */
+function relaxedOffset(tris:readonly Vertex[][],weight:(v:Vertex)=>number,ease:(v:Vertex)=>number,rounds:number){
+ const key=(p:T.Vector3)=>`${Math.round(p.x*1e5)},${Math.round(p.y*1e5)},${Math.round(p.z*1e5)}`;
+ const ids=new Map<string,number>(),verts:Vertex[]=[];
+ const id=(v:Vertex)=>{const k=key(v.p);let i=ids.get(k);if(i===undefined){i=verts.length;ids.set(k,i);verts.push(v);}return i;};
+ const faces=tris.map(t=>t.map(id)),normals=verts.map(()=>V()),near=verts.map(()=>new Set<number>()),edges=new Map<string,number>(),e1=V(),e2=V();
+ for(const [a,b,c] of faces){
+  if(a===b||b===c||c===a)continue;
+  const area=e1.subVectors(verts[b].p,verts[a].p).cross(e2.subVectors(verts[c].p,verts[a].p));
+  for(const i of [a,b,c])normals[i].add(area);
+  near[a].add(b).add(c);near[b].add(a).add(c);near[c].add(a).add(b);
+  for(const [x,y] of [[a,b],[b,c],[c,a]]){const k=x<y?`${x},${y}`:`${y},${x}`;edges.set(k,(edges.get(k)??0)+1);}
+ }
+ // The cut edges (a cuff, the hem) stay put; only the inside relaxes.
+ const edge=new Set<number>();for(const [k,n] of edges)if(n===1)for(const i of k.split(','))edge.add(+i);
+ let soft=normals.map(n=>n.clone().normalize());
+ for(let r=0;r<3;r++)soft=soft.map((n,i)=>{const s=n.clone();for(const j of near[i])s.add(soft[j]);return s.normalize();});
+ const amount=verts.map((v,i)=>edge.has(i)?0:weight(v));
+ let s=verts.map((v,i)=>v.p.clone().addScaledVector(soft[i],ease(v)));
+ for(let r=0;r<rounds;r++)for(const f of [.5,-.53]){
+  const last=s;s=last.map((p,i)=>{if(!amount[i]||!near[i].size)return p;const mean=V();for(const j of near[i])mean.add(last[j]);mean.divideScalar(near[i].size);return p.clone().lerp(mean,f*amount[i]);});
+ }
+ return (v:Vertex)=>s[ids.get(key(v.p))!];
+}
+
 /** A pullover hoodie: the body eased, hanging from the chest, longer than the tee (over the hips, a ribbed
  * waistband), sleeves to the wrist with ribbed cuffs, and a kangaroo pocket. The sleeves follow each arm's own line, out (a T pose) or down (Kelly's
  * A pose). */
@@ -198,27 +227,18 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
   return {shoulder,axis,cuff:length-.03,out:Math.sign(shoulder.x)};});
  const armOf=(p:T.Vector3)=>Math.sign(p.x)===arms[0].out?arms[0]:arms[1];
  const along=(p:T.Vector3)=>{const a=armOf(p);return p.clone().sub(a.shoulder).dot(a.axis);};
- // Each arm's girth along it, 2 cm at a time (the widest of it there, then smoothed over 10 cm): a sleeve is a tube
- // over the arm, not a cast of every muscle (cast, the superhero arms came out lumpy and jagged). Measured past the
- // armpit (nearer the shoulder the chest and back move with the arm too, and puffed the sleeve into a shoulder pad),
- // and narrowing only gently down the arm, as cloth falls off a big deltoid rather than stepping in under it.
- const girthOf=new Map(arms.map(a=>{
-  const g=body.geometry,pos=g.getAttribute('position'),si=g.getAttribute('skinIndex'),sw=g.getAttribute('skinWeight'),p=V();
-  const onArm=m.bones.map(bone=>ARM_BONES.test(bone.name)),bins=new Array<number>(Math.ceil(a.cuff/.02)+2).fill(0);
-  for(let i=0;i<pos.count;i++){
-   let w=0;for(let k=0;k<4;k++)if(onArm[si.getComponent(i,k)])w+=sw.getComponent(i,k);
-   p.fromBufferAttribute(pos,i);if(w<.5||Math.sign(p.x)!==a.out)continue;
-   const run=p.sub(a.shoulder).dot(a.axis),k=Math.round(run/.02);if(run<.08||run>a.cuff+.01||k>=bins.length)continue;
-   bins[k]=Math.max(bins[k],p.addScaledVector(a.axis,-run).length());
-  }
-  const first=bins.find(r=>r>0)??0,filled=bins.map((r,k)=>k*.02<.08?first:r||Math.max(bins[k-1]??0,bins[k+1]??0));
-  const soft=filled.map((_,k)=>{let n=0,sum=0;for(let j=k-2;j<=k+2;j++)if(filled[j]){sum+=filled[j];n++;}return n?sum/n:0;});
-  for(let k=1;k<soft.length;k++)soft[k]=Math.max(soft[k],soft[k-1]-.008);
-  return [a,(run:number)=>{const x=T.MathUtils.clamp(run/.02,0,soft.length-1),k=Math.floor(x);return lerp(soft[k],soft[Math.min(k+1,soft.length-1)],x-k);}] as const;
- }));
  const hem=pelvis.y+.015,collar=neck.y+.006,cuff=(arms[0].cuff+arms[1].cuff)/2;
  // The neckline rises away from the neck over the tops of the shoulders (as the tee's does).
  const neckline=(p:T.Vector3)=>collar+.06*smooth(.05,.11,Math.abs(p.x));
+ const polys=cutTriangles(body,under,poly=>clip(clip(clip(poly,p=>p.y-hem),p=>neckline(p)-p.y),p=>armOf(p).cuff-along(p)));
+ // How much of the sleeve a point is: past the shoulder along the arm's line, and moved by the arm's bones (not the
+ // ribs under a lowered arm).
+ const armShare=(v:Vertex)=>smooth(-.045,.065,along(v.p))*smooth(.05,.3,armWeight(m,v));
+ const ribOf=(v:Vertex)=>{const a=armOf(v.p);return smooth(a.cuff-C.cuff,a.cuff-.01,along(v.p));};
+ // Sleeves: the arm itself, full, wrist to shoulder, the cloth `sleeveEase` over it all round (a round tube over the
+ // arm's line left a big deltoid over a thin arm), its muscles' ridges and creases relaxed away (cast exactly, the
+ // superhero arms came out lumpy and jagged), gathered into a ribbed cuff at the wrist.
+ const sleeveOf=relaxedOffset(polys.flatMap(poly=>poly.slice(2).map((_,k)=>[poly[0],poly[k+1],poly[k+2]])),armShare,v=>lerp(C.sleeveEase,C.cuffEase,ribOf(v)),C.relax);
  /** How far from the middle the cloth hangs, in a direction (x, z) round the body: the chest's oval, eased, its front
   * and back each their own depth. */
  const fall=(x:number,z:number,centerZ:number)=>1/Math.hypot(x/(chest.halfW+C.ease),z/(z>=0?chest.front+C.ease-centerZ:centerZ-chest.back+C.ease));
@@ -227,9 +247,7 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
  const fronts=new Map<number,number>(),middle:number[]=[];
  function emit(v:Vertex){
   const q=v.p.clone(),ax=Math.abs(q.x),a=armOf(v.p),d=v.p.clone().sub(a.shoulder),run=d.dot(a.axis);
-  const armDir=d.addScaledVector(a.axis,-run),own=armDir.length();armDir.divideScalar(own||1);
-  // On the arm: past the shoulder along its line, and moved by the arm's bones (not the ribs under a lowered arm).
-  const arm=smooth(-.045,.065,run)*smooth(.05,.3,armWeight(m,v));
+  const armDir=d.addScaledVector(a.axis,-run).normalize(),arm=armShare(v);
   const centerZ=lerp(pelvis.z,neck.z,smooth(hem,collar,q.y));
   const torsoDir=V(q.x,0,q.z-centerZ).normalize();
   const dir=torsoDir.clone().lerp(armDir,arm).normalize();
@@ -241,20 +259,14 @@ function cutHoodie(body:T.SkinnedMesh,m:Body,under:readonly T.SkinnedMesh[]){
   const hang=lerp(C.hang,1,smooth(hem,chest.y,v.p.y))*fall(dx/r,dz/r,centerZ);
   const reach=lerp(r,Math.max(r,lerp(hang,r,band*.5)),(1-arm)*(1-smooth(chest.y-.02,chest.y+.05,v.p.y)))/r;
   q.x=dx*reach;q.z=centerZ+dz*reach;
-  // Sleeves: over the shoulder eased like the body (a full sleeve there squared it off like a pad), then a smooth
-  // tube over the arm (its shape kept a little), hanging a touch below it, gathered into a ribbed cuff at the wrist.
-  const t=smooth(0,a.cuff,run),rib=smooth(a.cuff-C.cuff,a.cuff-.01,run),girth=Math.min(lerp(own,Math.max(own,girthOf.get(a)!(run)),.7),own+.025);
-  const loose=lerp(own+C.sleeveEase,Math.max(girth+C.sleeveEase,lerp(C.sleeve[0],C.sleeve[1],t))+.01*smooth(0,1,-armDir.y)*(1-rib),smooth(0,.14,run));
-  const sleeve=a.shoulder.clone().addScaledVector(a.axis,run).addScaledVector(armDir,lerp(loose,girth+.008,rib));
-  q.lerp(sleeve,arm);
+  q.lerp(sleeveOf(v),arm);
   // Longer than the cut: the hem hangs over the hips.
   q.y-=C.drop*(1-smooth(hem,hem+.1,v.p.y))*(1-arm);
   const part=arm>.5?PART.sleeve:PART.torso;
   push(b,q,v.w,part,part===PART.sleeve?run:Math.atan2(q.x,q.z-centerZ)*.2,part===PART.sleeve?Math.atan2(armDir.z,armDir.y):q.y);
   if(part===PART.torso&&Math.abs(q.x)<.06&&q.z>centerZ){const row=Math.round(q.y*100);fronts.set(row,Math.max(fronts.get(row)??-Infinity,q.z));middle.push(b.positions.length/3-1);}
  }
- for(const poly of cutTriangles(body,under,poly=>clip(clip(clip(poly,p=>p.y-hem),p=>neckline(p)-p.y),p=>armOf(p).cuff-along(p))))
-  for(let k=1;k<poly.length-1;k++)[poly[0],poly[k],poly[k+1]].forEach(emit);
+ for(const poly of polys)for(let k=1;k<poly.length-1;k++)[poly[0],poly[k],poly[k+1]].forEach(emit);
  const front=(y:number)=>{for(let d=0;d<6;d++)for(const row of [Math.round(y*100)-d,Math.round(y*100)+d]){const z=fronts.get(row);if(z!==undefined)return z;}return chest.front+C.ease;};
  /** The weights of the cloth nearest a point down the middle of the front. */
  const weightsAt=(p:T.Vector3)=>{
