@@ -110,6 +110,7 @@ import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
 import {readWildlifeFrame} from './wildlife-replay';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
+import {breakingLineZ,createReefTowers} from './reef-judging-towers';
 import {createPropAudio,type PropAudioView} from './prop-audio';
 import {createRideCall} from './ride-call';
 import {addInterference} from './surf-heat';
@@ -181,7 +182,7 @@ import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
-import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
+import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -2084,10 +2085,12 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  show(id:number,visible:boolean){const o=scene.getObjectById(id);if(!o)return false;o.userData.devMask??=o.layers.mask;o.layers.mask=visible?o.userData.devMask:0;return true;}, // by layer: the game resets .visible each frame
  /** The water round rocks in the surf (rock-surge.ts), each with the rock's wave-local box. */
  rockSurge(){return rockSurges.map((r,i)=>({...r.stats,bounds:breakEnvironment.solids[i]?.bounds}));},
- /** The fly-around camera while it is up: where it is and the way it looks (yaw, pitch; rad); `to` moves it there. */
- fly(to?:{position?:[number,number,number];yaw?:number;pitch?:number}){const pose=flyAround.pose;if(!flyAround.active)return null;
+ /** The fly-around camera while it is up: where it is and the way it looks (yaw, pitch; rad); `to` moves it there (holding the game and flying, if not already). */
+ fly(to?:{position?:[number,number,number];yaw?:number;pitch?:number}){const pose=flyAround.pose;if(!flyAround.active){if(!to)return null;if(!paused)togglePause();clearRideKeys();orbit.enabled=false;flyAround.enter();}
   if(to){if(to.position)pose.position.fromArray(to.position);if(to.yaw!==undefined)pose.yaw=to.yaw;if(to.pitch!==undefined)pose.pitch=to.pitch;pose.velocity.set(0,0,0);}
   return {position:pose.position.toArray(),yaw:pose.yaw,pitch:pose.pitch};},
+ /** The reef judges' tower out now (reef-judging-towers.ts): its foot and the judges' camera in the world, the breaking line at x, the live lip at the peel against it. */
+ reefTower(x?:number){const t=reefTowers.group.children.find(c=>c.visible);if(!t||!reefTowers.group.visible)return null;const e=reefTowers.eye;return {at:t.getWorldPosition(new THREE.Vector3()).toArray(),yaw:t.rotation.y*handedness,eye:e?[e.x*handedness,e.y,e.z]:null,line:x!==undefined&&settings.profile?breakingLineZ(settings,x):undefined,peel:(()=>{if(!settings.profile)return undefined;const px=peelPosition(waveLifecycle(time,settings).peelTime,settings);return {x:px,lip:sampleTravellingWave(px,3/7,time,settings)[2],line:breakingLineZ(settings,px),time};})()};},
  /** Where the wave meets land (sand or a rock) at x along the ride (break-profile.ts breakShoreZ). */
  shoreline(x:number){return settings.profile?breakShoreZ(settings.profile,x):null;},
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
@@ -2788,7 +2791,7 @@ const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void 
 /** The replay studio's encounters (wildlife-replay.ts): drawn from a clip's frames, in place of the live wave's. */
 const replayWildlife=createWildlifeView(waveWorld);replayWildlife.group.visible=false;
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
-const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld);
+const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld),reefTowers=createReefTowers(waveWorld);
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.
 const propAudio=createPropAudio(actionAudio),propAudioView:PropAudioView={dt:0,active:false,listener:camera.position,jetskis:[],kayaks:[],dinghies:[],boats:[],dolphins:[],whales:[],orcas:[]};
 let encounters:Encounter[]=[],encountersRolled=false,forcedSpecies:Species|undefined;
@@ -3418,7 +3421,9 @@ function updateSurfCamera(dt:number,snap=false){
    snap:!!ridden&&tailFlairActive(ridden.tailFlair)&&isSnapMove(ridden.tailFlair.mode),lipMove:!!ridden&&tailFlairActive(ridden.tailFlair)&&!isSnapMove(ridden.tailFlair.mode),
    bigTurn:!!ridden&&!ridden.reason&&ridden.power>.35&&ridden.aerial.phase==='grounded',section:sectionCue.weight>.5,
    wipeout:surferLab.wipeout.active||!!surfMotion?.reason,finished:waveCloseout.active||rideFinish.active,
-   beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar},paused?0:dt);
+   beachFar:!!broadcastBeach&&broadcastBeach.id===(settings.profile?.id??'')&&broadcastBeach.distance>BROADCAST.beachFar,
+   // (A reef tower's shot while the rider is near enough for it: not the takeoff, a kilometre up the reef at Cloudbreak.)
+   tower:!!reefTowers.eye&&Math.hypot(reefTowers.eye.x*handedness-previousRider.x,reefTowers.eye.z-previousRider.z)<BROADCAST.beachFar},paused?0:dt);
  }
  liveCameraView=broadcasting?broadcastDirector.shot:cameraControl.value;
  // The jetski view films from the channel (like real Teahupoo footage), so it
@@ -3551,7 +3556,9 @@ function updateSurfCamera(dt:number,snap=false){
   const beach=film&&filmCoast&&profile?(filmerCam?beachFilmer:beachFilm).update(p.x,[p.x,p.y,p.z],filmCoast,x=>breakEnvironment.worldZ(x,reefLine(profile.id,x)),film.ahead):undefined;
   // Elsewhere (Snapper), on the sand at the water's edge in from the shoreline estimate, in front of the beachfront
   // buildings rather than back among them (shoreline-spot.ts); the estimate itself where no real ground is known.
-  const beachView=preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'||preset==='beach-zoom';
+  // At Cloudbreak and Teahupoʻo the judges' tower stands out on the reef (reef-judging-towers.ts): its shot films from its deck.
+  const towerEye=preset==='judges-tower'?reefTowers.eye:undefined;
+  const beachView=preset==='beach-follow'||preset==='beach-filmer'||preset==='judges-tower'&&!towerEye||preset==='beach-zoom';
   let sand:{x:number;z:number;y:number}|undefined;
   if(!beach&&beachView){
    const spot=shorelineSpot(z=>breakEnvironment.groundSeenAt(shoreX,z),shoreZ,p.z);
@@ -3587,6 +3594,7 @@ function updateSurfCamera(dt:number,snap=false){
    if(filmerStand)sand={x:filmerStand.x+sx,y:filmerStand.y,z:filmerStand.z+sz};
   }
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
+  if(towerEye)gameCameraShore.set(towerEye.x,towerEye.y-JUDGES_TOWER.up,towerEye.z);
   if(beachView)broadcastBeach={id:profile?.id??'',distance:Math.hypot(gameCameraShore.x-p.x,gameCameraShore.z-p.z)};
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
@@ -3609,7 +3617,7 @@ function updateSurfCamera(dt:number,snap=false){
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
   cineView=filmedView(preset);
-  gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
@@ -4286,7 +4294,7 @@ function frame(now:number){
  flowWipedOut=flowWipe;
  updateTimedRun(dt);
  {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface,time);
-  channelBoats.sync(settings.profile);channelBoats.update(time);
+  channelBoats.sync(settings.profile);channelBoats.update(time);reefTowers.sync(rideFinish.active?undefined:settings,breakEnvironment.worldZ,handedness,breakEnvironment.root.visible);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
   crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
   propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igBoostView.update(igBoost?[igBoost]:undefined,!!igBoost,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}

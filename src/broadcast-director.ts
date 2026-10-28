@@ -20,6 +20,8 @@ export interface BroadcastMoment {
  wipeout:boolean;/** The wave is over (the closeout carry, the finish). */finished:boolean;
  /** The beach cameras stand far off (Teahupoʻo: the beach a kilometre in behind the lagoon), as a real broadcast
   * there films from the channel boats: the beach shots give way to the water's (BROADCAST.water). */beachFar?:boolean;
+ /** A judges' tower stands out on the reef (Cloudbreak, Teahupoʻo: reef-judging-towers.ts): the judges' tower shot
+  * films from it, near the wave, and stays however far off the beach is. */tower?:boolean;
 }
 export const BROADCAST={
  /** A shot holds at least this long (s) before a routine cut; a big moment (takeoff, air, tube, wipeout) may cut in
@@ -58,8 +60,8 @@ export function createBroadcastDirector(){
  const insideTube=()=>reason==='tube'&&tubeTime>=BROADCAST.tubeWater;
  const tubeShot=():'water'|'behind'=>insideTube()?'behind':'water';
  let shot:BroadcastShot='beach-filmer',held=0,reason='opening',opening=0,cruise=0,launches=0,snaps=0,openingLeft=0,cruiseLeft=0;
- let apex=0,flying=false,falling=false,launchCut=false,after=0,afterReason='',lastSection=-Infinity,clock=0,tubeTime=0,far=false;
- function cut(next:BroadcastShot,why:string){next=far?BROADCAST.water[next]??next:next;if(next!==shot){shot=next;held=0;}reason=why;}
+ let apex=0,flying=false,falling=false,launchCut=false,after=0,afterReason='',lastSection=-Infinity,clock=0,tubeTime=0,far=false,tower=false;
+ function cut(next:BroadcastShot,why:string){next=far&&!(tower&&next==='judges-tower')?BROADCAST.water[next]??next:next;if(next!==shot){shot=next;held=0;}reason=why;}
  return {
   reset(){shot='beach-filmer';held=0;reason='opening';opening=cruise=launches=snaps=0;openingLeft=cruiseLeft=0;apex=0;flying=falling=launchCut=false;after=0;afterReason='';lastSection=-Infinity;clock=0;tubeTime=0;},
   get shot(){return shot;},get reason(){return reason;},get label(){return tubeShot()==='behind'?'Barrel cam':LABELS[shot];},
@@ -69,7 +71,7 @@ export function createBroadcastDirector(){
    const step=Number.isFinite(dt)&&dt>0?Math.min(dt,.1):0;held+=step;clock+=step;after=Math.max(0,after-step);
    const B=BROADCAST,canJump=held>=B.jump,canCut=held>=B.hold;
    // A beach camera found to be far off gives way to the water at once.
-   far=!!m.beachFar;if(far&&B.water[shot]&&canJump)cut(shot,reason);
+   far=!!m.beachFar;tower=!!m.tower;if(far&&B.water[shot]&&!(tower&&shot==='judges-tower')&&canJump)cut(shot,reason);
    // Airs: a launch angle, a new one each air; past the top, the jetski for the landing on the steep face.
    // (Each cut waits for the shot before it to have held `jump`: an air lasts long enough to take it a beat late.)
    if(m.airborne&&!m.wipeout){
