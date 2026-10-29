@@ -9,7 +9,7 @@ import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority,interferePriority,NO_PRIORITY} from './surf-heat-priority';
-import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,bayWall,faceGlass,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
@@ -20,7 +20,7 @@ import type {CommunityForecast} from './surf-community-types';
 import {createTubeDisciplineHud} from './surf-tube-hud';
 import {deformLipSurface,refineLipSampleX,LIP_DEFORMATION_LIFETIME,type LipDeformationImpact} from './surf-lip-deformation';
 import {readTubeProgress,saveTubeProgress,recordTubeExit,barrelSkillLevel} from './surf-tube-progress';
-import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge} from './wave-surface-distance';
+import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,waveSurfaceSeamEdge,type SurfaceCrestFrame} from './wave-surface-distance';
 import {lowerSeaUnderReefDraw} from './reef-sea';
 import {createSuperAirTape,readSuperAirReplays,saveSuperAirReplays,superAirFailureReason} from './super-air-replay';
 import {createReplayPose} from './super-air-replay-pose';
@@ -917,6 +917,11 @@ for(let i=0;i<=nx;i++)for(let j=0;j<=nu;j++){const k=(i*(nu+1)+j)*3;surfaceFlow[
 geometry.setAttribute('surfaceFlow',new THREE.BufferAttribute(surfaceFlow,3));
 const surfaceDistance=new Float32Array((nx+1)*(nu+1));
 geometry.setAttribute('surfaceDistance',new THREE.BufferAttribute(surfaceDistance,1).setUsage(THREE.DynamicDrawUsage));
+// Where the crest bends round, the surface pattern follows it (wave-surface-distance.ts): its run along the turned
+// crest, and each column's frame for it.
+const surfaceAlong=new Float32Array((nx+1)*(nu+1));
+geometry.setAttribute('surfaceAlong',new THREE.BufferAttribute(surfaceAlong,1).setUsage(THREE.DynamicDrawUsage));
+const crestFrame:SurfaceCrestFrame={refZ:0,hand:1,bend:new Float32Array(nx+1),stretch:new Float32Array(nx+1).fill(1),sin:new Float32Array(nx+1),arc:new Float32Array(nx+1)};
 const indices:number[]=[];
 for(let i=0;i<nx;i++)for(let j=0;j<nu;j++){const a=i*(nu+1)+j,b=a+nu+1;indices.push(a,b,a+1,b,b+1,a+1);}
 geometry.setIndex(indices);
@@ -3692,6 +3697,7 @@ function buildWaveColumn(i:number){
  const {stride,pocket,time,hiddenFocus,hiddenVisibility,xStart,xEnd,lipImpact:mainLipImpact}=sheet,frameState=sheet.frame!;
  const baseX=crestSampleX(i,nx,pocket),x=mainLipImpact?refineLipSampleX(baseX,mainLipImpact):baseX;
  const waveColumn=travellingWaveColumn(x,time,settings,frameState),foamColumn=travellingFoamColumn(x,time,settings,frameState);
+ crestFrame.bend[i]=waveColumn.bend;crestFrame.stretch[i]=waveColumn.stretch;crestFrame.sin[i]=waveColumn.crestSin;crestFrame.arc[i]=waveColumn.crestArc;
  // (Up the point, behind the takeoff, the wave and its foam give way to the sea: upThePoint.)
  const point=upThePoint(settings.secret?undefined:settings.profile?.id,x),seamAlong=waveSurfaceSeamAlong(x,xStart,xEnd);
  for(let j=0;j<=nu;j+=stride){
@@ -3721,8 +3727,8 @@ function chooseSeeThrough(){
 /** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */
 function catchUpWaveSheet(){
  if(!waveViews||!waveColumns.catchUp(camera,waveViews,buildWaveColumn,sheet.stride))return;
- updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,sheet.stride);
- const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceFlow.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=true;
+ crestFrame.refZ=sheet.frame!.z;crestFrame.hand=handedness;updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,sheet.stride,crestFrame,surfaceAlong);
+ const a=geometry.attributes;a.surfaceDistance.needsUpdate=a.surfaceAlong.needsUpdate=a.surfaceFlow.needsUpdate=a.foamWeight.needsUpdate=a.position.needsUpdate=true;
  computeVertexNormalsFast(geometry);
 }
 function updateWave(updateRider=true,cullOffscreen=false){
@@ -3844,7 +3850,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
+  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;clearwaterUniforms.cwFaceCalm.value=faceGlass(settings);waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
   // The beach cameras don't draw the set's waves rolling in between them and the rider (lineup-waves.ts `ahead`).
   const beachView=liveCameraView==='beach-follow'||liveCameraView==='beach-filmer'||liveCameraView==='judges-tower'||liveCameraView==='beach-zoom';
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld,ahead:!beachView});
@@ -3867,8 +3873,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  // Keep the larger hidden set and its landing zone inside the protected surf area.
  seaEdge=offshoreEdge; // next frame's swell train starts seaward of this
  openOceanUniforms.ooBoundary.value=offshoreEdge-(hiddenVisual.root.visible?Math.abs(hiddenPath.branch?.secret?.offset??0)+150:0);nagiOceanUniforms.noBoundary.value=webOceanUniforms.eoBoundary.value=openOceanUniforms.ooBoundary.value;
- updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride);
- geometry.attributes.surfaceDistance.needsUpdate=true;
+ crestFrame.refZ=sheet.frame.z;crestFrame.hand=handedness;updateWaveSurfaceDistance(positions,surfaceDistance,nx,nu,stride,crestFrame,surfaceAlong);
+ geometry.attributes.surfaceDistance.needsUpdate=geometry.attributes.surfaceAlong.needsUpdate=true;
  geometry.attributes.surfaceFlow.needsUpdate=true;
  geometry.attributes.foamWeight.needsUpdate=true;
  profiler.record('Wave shape',performance.now()-shapeStart);

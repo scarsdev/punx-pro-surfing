@@ -5,7 +5,7 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CREST_BEND,crestBendOffset,crestBendSlope} from './crest-bend';
+import {CREST_BEND,crestBendArcExcess,crestBendFor,crestBendOffset,crestBendSlope} from './crest-bend';
 import {CLOSEOUTS,TEAHUPOO_PASS,teahupooPass,teahupooRunOut,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
@@ -243,8 +243,8 @@ export function shoulderFill(f:{from:number;to:number;most:number},distance:numb
  const t=Math.max(0,Math.min(1,(-distance-f.from)/(f.to-f.from)));return (1-(1-t)**4*(1+4*t))*f.most;
 }
 // (CREST_BEND, crestBendOffset, crestBendSlope: crest-bend.ts.)
-export {CREST_BEND,crestBendOffset,crestBendSlope} from './crest-bend';
-export const crestBend=(s:WaveSettings)=>s.profile&&!s.secret&&!s.fork?CREST_BEND[s.profile.id]:undefined;
+export {CREST_BEND,crestBendFor,crestBendOffset,crestBendSlope} from './crest-bend';
+export const crestBend=(s:WaveSettings)=>s.profile&&!s.secret&&!s.fork?crestBendFor(s.profile.id,s.profile.length):undefined;
 /** How far the wave's cross-sections are stretched across z at column x, where its crest bends round (1/cos of the
  * turn, CREST_BEND; 1 elsewhere): wave-local metres across the crest × this = metres in z. */
 export function crestStretchAt(x:number,s:WaveSettings){
@@ -256,6 +256,13 @@ export function lipTooth(x:number,time:number){
  const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);
  const t=smooth(-.15,.75,v);return t*Math.sqrt(t);
 }
+/** Breaks whose barrel face is near glassy: this much of the water's fine ripple detail calms on the face, roof and
+ * lip (clearwater-shader.ts cwFaceCalm). Teahupoʻo (the user, Oct 29 2026, in its bending barrel: "instead of it being a
+ * smooth normal wave face that gradually bends around before your eyes, there are rigid ridges in the wave face (highly
+ * unnatural if not impossible in nature) and those need to be blended out of existence"): laid up the steep wall, the
+ * ripples lined up in ribs running up it. */
+export const FACE_GLASS:Readonly<Partial<Record<string,number>>>={teahupoo:.8};
+export const faceGlass=(s:WaveSettings)=>s.profile&&!s.secret?FACE_GLASS[s.profile.id]??0:0;
 /** Lines down the face (clearwater-shader.ts cwFaceLines): a bay's wall, and the wind-blasted reefs. */
 export const faceLines=(s:WaveSettings)=>!!bayWall(s)||!!raggedLip(s);
 /** Broad, slow shoulder undulations; no short repeating ribs on the tube.
@@ -820,12 +827,15 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
  const curve=crestBend(s),along=curve?x-breakPosition(s.profile!,1):0,bend=curve?crestBendOffset(curve,along)*state.breaking:0;
  // (Each cross-section stretched by 1/cos of the crest's turn, so across the crest it keeps its own shape.)
  const stretch=curve?1+(crestStretchAt(x,s)-1)*state.breaking:1;
+ // (And its frame for the water's surface pattern, wave-surface-distance.ts: the sine of the crest's turn there, and how
+ // much further the crest has run along its bend than along x.)
+ const turn=curve?crestBendSlope(curve,along)*state.breaking:0,crestSin=turn/Math.hypot(1,turn),crestArc=curve?crestBendArcExcess(curve,along)*state.breaking:0;
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
   column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+bend+column.drawTrough*zScale*stretch,zScale*stretch,column.drawSlope)/yScale);
  }
- return {x,time,s,state,column,alive,bend,stretch};
+ return {x,time,s,state,column,alive,bend,stretch,crestSin,crestArc};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
 export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{

@@ -1,3 +1,4 @@
+import {crestBendFor,crestBendSlope} from './crest-bend';
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
@@ -35,7 +36,7 @@ export const BREAK_CONFIG:Record<BreakId,{hand:1|-1;length:number;minLength:numb
  // (Teahupoʻo's ride is its real one, short and intense: the takeoff ~220 m up the reef's rim from its corner at the
  // pass (Sentinel-2, real-coast.ts reefRim), the end bowl shutting down on the shallow reef in front of the judges'
  // tower just before it. The user, Oct 29 2026: "short, intense and has a close out end section that is inescapable".)
- teahupoo:{hand:1,length:200,minLength:130,maxLength:600,start:0,intent:'Late takeoff into a short, heavy slab barrel. The end bowl shuts on the reef: launch the final super air over it (PERFECT catch, controlled landing), or come out of the tube driving hard to make it round, and ride the wrap on past the tower.'},
+ teahupoo:{hand:1,length:300,minLength:130,maxLength:600,start:0,intent:'Late takeoff into a heavy slab barrel that bends round through the West Bowl, super hollow. The end bowl shuts on the reef: launch the final super air over it (PERFECT catch, controlled landing), or come out of the tube driving hard to make it round, and ride the wrap on past the tower.'},
 };
 /** Final 14% offers one optional air exit. Shared by shape, launch cue and finish rules. */
 export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
@@ -44,12 +45,11 @@ export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
  * cruising or deep in it; one driving hard ahead of it makes it round (the user, Oct 29 2026: "the surfer should be able
  * to make it through that last super bendy last 10% of the wave if hes skilled enough"), and rides on past the tower
  * into the wrap (TEAHUPOO_PASS.rideOut). Shut `after` m past the final air's apex, easing in over `ease` m (so the air's
- * ramp keeps its shape), and by `latest` of the ride at most. It races shut at `pace` times the wave's own (CLOSEOUTS'
- * is 4): it shuts in the bend (crest-bend.ts), where the board's speed runs along the turned face, so its line along
- * the reef goes slower and at 4x the bowl caught everyone. (The curl itself keeps the wave's pace through the bend, so
- * the bowl has shut past where the final super air lands, as with no bend: slowed with the board, the air came down
- * on its lip.) */
-export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:2.2} as const;
+ * ramp keeps its shape), and by `latest` of the ride at most. It races shut at `pace` times the wave's own, its curl
+ * running round the West Bowl's bend (crest-bend.ts) at its own speed as the board does (sampleBreak). Up to the bowl
+ * the curl keeps the wave's clock through the bend, so the bowl has shut past where the final super air lands, as
+ * with no bend (slowed round the bend there too, it crawled through the air's ramp and the air came down on its lip). */
+export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:3.4} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
 /** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
@@ -453,7 +453,10 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  // optional final-air ramp before the bowl closes out (closeoutSections). No wall for turns: the real wave has
  // none (the user, Oct 29 2026, from their clips: "short, intense and has a close out end section").
  const fast=shape(1.36,1.08,1,1,1.82,1,1,.96,'Super-fast slab barrel · hold the line');
- const second=shape(1.42,1.3,1,1,1.98,1,1,.98,'End bowl · bigger and heavier');
+ // The West Bowl: the barrel bending round through the last of the ride (crest-bend.ts), bigger, heavier and super
+ // hollow, a wider throw (the user, Oct 29 2026: "Gamers will love it if we can give them some super bendy super hollow
+ // extracurricula activities on the west bowl at teahupoo").
+ const second=shape(1.42,1.3,1,1,2.2,1,1,1,'West Bowl · super hollow, bending round');
  let s=blend(shape(1.03,1.03,.98,1,1.64,1,1,.85,'Late-drop face · entry mechanics study'),fast,smooth(.06,.2,q));
  s=blend(s,second,smooth(.5,.7,q));
  s=blend(s,shape(.92,1.24,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(TEAHUPOO_FINISH.start-.03,TEAHUPOO_FINISH.start+.03,q));
@@ -536,7 +539,10 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  const close=closeoutAt(p,q);
  if(close>0){
   // (Teahupoʻo's end bowl has its height in its own curve, TEAHUPOO_END_HEIGHT.)
-  s.closeout=close;s.pace*=1+((p.id==='teahupoo'?TEAHUPOO_END_BOWL.pace:CLOSEOUTS.pace)-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
+  s.closeout=close;s.pace*=1+((p.id==='teahupoo'?TEAHUPOO_END_BOWL.pace:CLOSEOUTS.pace)-1)*close;
+  // (Where the crest bends round, the bowl's curl runs round the bend at its own speed: the board's is along the turned
+  // face, so along x the bowl gained on everyone. Not before it shuts: the final air flies over it on the wave's clock.)
+  const bend=crestBendFor(p.id,p.length);if(bend)s.pace/=1+(Math.hypot(1,crestBendSlope(bend,(q-1)*p.length))-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
   if(close>.5)s.label=p.id==='teahupoo'?'End bowl · it shuts on the reef: drive hard to make it round':'Closeout · the wave shuts down here — straighten out, it is over';
  }

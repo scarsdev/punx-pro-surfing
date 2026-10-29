@@ -5,7 +5,7 @@ import type {ClearwaterUniforms} from './clearwater-detail';
 import {barrelOpticsBounds} from './barrel-optics';
 import {localWaveSettings,barrelDimensions,travellingWaveColumn,sampleTravellingWaveAt,travellingFoamColumn,travellingFoamAt,peelPosition,waveLifecycle,oceanSwell,smooth,type WaveSettings} from './wave';
 import {crestSampleX} from './wave-detail';
-import {updateWaveSurfaceDistance,waveSurfaceSeamAlong} from './wave-surface-distance';
+import {updateWaveSurfaceDistance,waveSurfaceSeamAlong,type SurfaceCrestFrame} from './wave-surface-distance';
 import {computeVertexNormalsFast} from './fast-normals';
 import {breakPosition,breakShoreZ,upThePoint,type BreakId} from './break-profile';
 import {breakArchetype} from './surf-session-conditions';
@@ -109,18 +109,21 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
  for(let i=0;i<NX;i++)for(let j=0;j<NU;j++){const a=i*(NU+1)+j,b=a+NU+1;index.push(a,b,a+1,b,b+1,a+1);}
  const indexAttribute=new THREE.Uint16BufferAttribute(index,1);
  const waves=Array.from({length:MAX},(_,k)=>{
-  const g=new THREE.BufferGeometry(),n=(NX+1)*(NU+1),p=new Float32Array(n*3),foam=new Float32Array(n),flow=new Float32Array(n*3),distance=new Float32Array(n);
+  const g=new THREE.BufferGeometry(),n=(NX+1)*(NU+1),p=new Float32Array(n*3),foam=new Float32Array(n),flow=new Float32Array(n*3),distance=new Float32Array(n),along=new Float32Array(n);
+  // (Where its crest bends round, its surface pattern follows it: wave-surface-distance.ts.)
+  const frame:SurfaceCrestFrame={refZ:0,hand:1,bend:new Float32Array(NX+1),stretch:new Float32Array(NX+1).fill(1),sin:new Float32Array(NX+1),arc:new Float32Array(NX+1)};
   for(let i=0;i<=NX;i++)for(let j=0;j<=NU;j++)flow[(i*(NU+1)+j)*3+1]=U0+(U1-U0)*j/NU;
   g.setAttribute('position',new THREE.BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('foamWeight',new THREE.BufferAttribute(foam,1).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceFlow',new THREE.BufferAttribute(flow,3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('surfaceDistance',new THREE.BufferAttribute(distance,1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('surfaceAlong',new THREE.BufferAttribute(along,1).setUsage(THREE.DynamicDrawUsage));
   g.setIndex(indexAttribute);
   const water=createWater(lighting,experiment,undefined,nagi);
   // (Its sun glints spread wide: seen from behind against the sun they stood in flecks and streaks down its back.)
   water.material.defines={...water.material.defines,CW_SOFT_GLINT:'.15'};
   const mesh=new THREE.Mesh(g,water.material);mesh.name=`Lineup wave ${k+1}`;mesh.frustumCulled=false;mesh.renderOrder=WATER_RENDER_ORDER;mesh.visible=false;root.add(mesh);
-  return {g,p,foam,flow,distance,water,mesh};
+  return {g,p,foam,flow,distance,along,frame,water,mesh};
  });
  const frustum=new THREE.Frustum(),viewProjection=new THREE.Matrix4(),box=new THREE.Box3(),eye=new THREE.Vector3();
  /** The open sea's swell lines where a wave of the set stands up (centre z, half-width, weight): the line
@@ -157,6 +160,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
     const landed=smooth(.96,1,state.breaking);
     for(let i=0;i<=NX;i++){
      const x=crestSampleX(i,NX,pocket),column=travellingWaveColumn(x,t,s,state),foamColumn=travellingFoamColumn(x,t,s,state);
+     w.frame.bend[i]=column.bend;w.frame.stretch[i]=column.stretch;w.frame.sin[i]=column.crestSin;w.frame.arc[i]=column.crestArc;
      // (Up the point, behind the takeoff, it gives way to the sea: upThePoint.)
      const along=waveSurfaceSeamAlong(x,xStart,xEnd)*upThePoint(id,x)*inside(x);
      for(let j=0;j<=NU;j++){
@@ -178,8 +182,9 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
      }
      anchors[a+3]=landed*fade*along;anchors[a+row+3]=localWaveSettings(s,x).height*fade;anchors[a+2*row+3]=barrelDimensions(s,x).depth;
     }
-    updateWaveSurfaceDistance(w.p,w.distance,NX,NU);
-    for(const name of ['position','foamWeight','surfaceFlow','surfaceDistance'])w.g.attributes[name].needsUpdate=true;
+    // (Mirrored as the world draws it: the pattern's x is the drawn x.)
+    w.frame.refZ=state.z;w.frame.hand=Math.sign(o.world.matrixWorld.elements[0])||1;updateWaveSurfaceDistance(w.p,w.distance,NX,NU,1,w.frame,w.along);
+    for(const name of ['position','foamWeight','surfaceFlow','surfaceDistance','surfaceAlong'])w.g.attributes[name].needsUpdate=true;
     computeVertexNormalsFast(w.g);
     const water=w.water,m=water.material as THREE.MeshPhysicalMaterial;
     water.clock.value=t;water.lipState.value.set(pocket,smooth(.96,1,state.breaking));

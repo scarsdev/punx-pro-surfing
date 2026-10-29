@@ -14,7 +14,7 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.equal(createBreakProfile('hts').length,createBreakProfile('jbay').length/2);
  assert.equal(createBreakProfile('hts').length,312);
  // (Teahupoʻo's is its real ride, the takeoff ~220 m up the rim from the corner: short and intense.)
- assert.equal(createBreakProfile('teahupoo').length,200);
+ assert.equal(createBreakProfile('teahupoo').length,300);
  assert.equal(createBreakProfile('desert-point').length,702);
  assert.ok(createBreakProfile('desert-point').length>createBreakProfile('cloudbreak').length);
  for(const id of ids){

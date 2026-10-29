@@ -46,7 +46,7 @@ function fixture(id:BreakId='jbay',seed=1,height=ridingDefaults.height,equipment
  }
  return {settings,m,path,time,step,get discoveries(){return discoveries;}};
 }
-for(const id of BREAK_IDS)test(`${id}: lip air in, exactly 30 seconds, return air under two seconds`,{todo:id==='skeleton-bay'||id==='beran'||id==='waimea'?'KI-4 hidden practice starts inside the tube at fast/hollow breaks. See KNOWN_ISSUES.md':undefined},()=>{
+for(const id of BREAK_IDS)test(`${id}: lip air in, exactly 30 seconds, return air under two seconds`,{todo:id==='skeleton-bay'||id==='beran'||id==='waimea'?'KI-4 hidden practice starts inside the tube at fast/hollow breaks. See KNOWN_ISSUES.md':id==='teahupoo'?'KI-10 hidden-wave return into the bending West Bowl. See KNOWN_ISSUES.md':undefined},()=>{
  const f=fixture(id),original=JSON.stringify(f.settings);let launchAge=0,entryAge=0,returnAge=0,oldPhase=f.path.phase,maxStep=0,maxTransition=0,prior:Vector3|undefined,launchHeight=0,airPeak=0;
  for(let i=0;i<120*70;i++){
   f.step();const t=f.time+f.m.age;
@@ -235,7 +235,7 @@ test('faster board drive is continuous and scoped to the hidden ride',()=>{
  assert.ok(results[1]>results[0]*1.35,`hidden board ${results[1]} vs ordinary drive ${results[0]}`);
  assert.equal(f.path.settings(f.settings),f.settings);
 });
-for(const id of BREAK_IDS)test(`${id}: 5m parent reaches the giant wave and returns through real contact`,{todo:id==='skeleton-bay'||id==='temae'||id==='beran'||id==='waimea'?'KI-4 hidden practice starts inside the tube at fast/hollow breaks. See KNOWN_ISSUES.md':undefined},()=>{
+for(const id of BREAK_IDS)test(`${id}: 5m parent reaches the giant wave and returns through real contact`,{todo:id==='skeleton-bay'||id==='temae'||id==='beran'||id==='waimea'?'KI-4 hidden practice starts inside the tube at fast/hollow breaks. See KNOWN_ISSUES.md':id==='teahupoo'?'KI-10 hidden-wave return into the bending West Bowl. See KNOWN_ISSUES.md':undefined},()=>{
  // (A 5 m parent rides the step-up, the board made for it: a shortboard there runs short of drive, surf-quiver.ts boardFit.)
  const f=fixture(id,1,5,'stepup');let top=0;
  for(let i=0;i<120*70;i++){

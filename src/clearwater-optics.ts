@@ -35,6 +35,8 @@ export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
 /** 0-1: lines down the wave's face (wave.ts faceLines: a big wall's, Waimea's; Beran's wind-blasted reef). */
 uniform float cwFaceLines;
+/** 0-1: how far the fine ripple detail calms on the wave's face, roof and lip (wave.ts FACE_GLASS). */
+uniform float cwFaceCalm;
 /** 0-1+: trade-wind chop on the face and the sea (trade-winds.ts surfZoneChop: Beran's ever-present trades). */
 uniform float cwChop;
 /** 0-1: rain falling on the water (the weather's rain: rain-surface.ts); cwRainSpeck its impact stipple here. */

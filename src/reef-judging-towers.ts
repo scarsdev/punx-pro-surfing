@@ -30,16 +30,18 @@ export interface ReefTowerSpot {
  /** How far in front of the front face (m) the camera arm holds it. */out:number;
  /** Its middle stands `along` the ride itself (walked in from further down the line, by the way the line slants),
   * not just in from there. */aim?:boolean;
- /** Metres up the line from `along` it stands. */back?:number;
+ /** Metres up the line from `along` it stands (at most 30% of the ride, so a short one keeps it on its last stretch). */back?:number;
 }
+/** Metres up the line from its `along` a tower stands (ReefTowerSpot.back). */
+export const towerBack=(spot:ReefTowerSpot,length:number)=>Math.min(spot.back??0,.3*length);
 export const REEF_TOWERS:Readonly<Partial<Record<BreakId,ReefTowerSpot>>>={
  cloudbreak:{along:.8,clear:11,turn:.85,eye:11.3,out:4.6},
  // (Teahupoʻo's by the end of the ride, near the reef's corner at the pass, as on the map of the break: the end bowl
- // closes out past it (break-profile.ts TEAHUPOO_END_BOWL). It stands `back` m up the line, where the bowl starts
- // bending round (crest-bend.ts), ~35 m in from the wave: at the ride's end the wave bending round toward it pushed it
- // out 55 m. The rider rides past it into the bend, and on past the bowl if they make it (the user, Oct 29 2026: "let the
+ // closes out past it (break-profile.ts TEAHUPOO_END_BOWL). It stands `back` m up the line, where the West Bowl's bend
+ // gets going (crest-bend.ts), ~40 m in from the wave: further down, the wave bending round toward it pushed it out. The
+ // rider rides past it into the bending barrel, and on past the bowl if they make it (the user, Oct 29 2026: "let the
  // surfer keep going past the tower as it looks so cool"; "shift it all back 40m up the point").)
- teahupoo:{along:1,clear:10,turn:.85,eye:9.8,out:3.9,aim:true,back:40},
+ teahupoo:{along:1,clear:10,turn:.85,eye:9.8,out:3.9,aim:true,back:110},
 };
 
 /** The wave's breaking line at x along the ride: where its lip is as the curl passes (ride-geography.ts); past the end of
@@ -63,7 +65,7 @@ export interface ReefTowerPlacement {x:number;z:number;
  */
 export function reefTowerPlacement(s:WaveSettings,worldZ:(x:number,z:number)=>number):ReefTowerPlacement|undefined{
  const profile=s.profile,spot=profile&&REEF_TOWERS[profile.id];if(!profile||!spot)return undefined;
- const m={...s,secret:undefined},aim=breakPosition(profile,spot.along)-(spot.back??0);
+ const m={...s,secret:undefined},aim=breakPosition(profile,spot.along)-towerBack(spot,profile.length);
  // In along the line's inward normal (it slants shoreward down the line) until the face's foot, as the curl passes each
  // spot up and down the line of it, is `clear` m off.
  const walk=(x0:number)=>{

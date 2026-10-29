@@ -85,6 +85,15 @@ the curl on the default wave, minLead 2 -> 2.7 s).
   drives into the foam); let the speed come back faster after the arc; or carve faster and shallower
   than the clip.
 
+## KI-10 Hidden-wave transfers into Teahupoʻo's bending West Bowl
+`surf-hidden-path.test.ts`: "teahupoo: lip air in…" and "teahupoo: 5m parent…" since Teahupoʻo's crest bends round
+through its last 200 m (crest-bend.ts, 29 Oct 2026). Both pass with the bend switched off. (The hidden wave is
+switched off in the game, `HIDDEN_WAVE.enabled=false`; these tests exercise its practice path only.)
+- **Cause:** the secret wave never bends, and its transfer and return airs are solved against a straight parent;
+  the return lands into the parent where it has turned and its cross-sections stand stretched along z.
+- **Fix when the hidden wave returns:** solve the return arc against the bent parent (its crest frame,
+  travellingWaveColumn bend/stretch), or keep the practice up the point of the bend.
+
 ## Other gameplay observations from the test repair (not failing)
 - **Stick-back brakes hard:** since 27 Sep, pulling the stick diagonally back while turning
   applies the tail brake at once. This is easy to do by accident on an analog stick.
