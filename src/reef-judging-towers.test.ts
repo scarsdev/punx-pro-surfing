@@ -13,8 +13,9 @@ test('the reef judges’ towers stand on the end section just inside the wave, c
    const worldZ=(x:number,z:number)=>z*fit.across+geographyShift(fit,x),at=reefTowerPlacement(s,worldZ)!,label=`${id} ${length} #${seed} ${height} m`;
    // On the ride's last stretch, in from the lip's line by the set distance.
    assert.ok(at.x>breakPosition(profile,.6)&&at.x<breakPosition(profile,1)+(id==='teahupoo'?4:0),`${label}: on the end section`);
-   // (Teahupoʻo's in front of its end bowl, where the ride ends: nothing ridden past it or beside it.)
-   if(id==='teahupoo')assert.ok(at.x>breakPosition(profile,teahupooEndBowlStart(length))-15,`${label}: by the end bowl`);
+   // (Teahupoʻo's 40 m up from the ride's end, where its bowl starts bending round (crest-bend.ts), before the bowl shuts:
+   // the rider rides past it into the bend.)
+   if(id==='teahupoo')assert.ok(Math.abs(at.x-(breakPosition(profile,1)-REEF_TOWERS.teahupoo!.back!))<10&&at.x<breakPosition(profile,teahupooEndBowlStart(length)),`${label}: where the bowl starts bending`);
    assert.ok(at.z>breakingLineZ(s,at.x),`${label}: in from the line`);
    // The wave's face, to its foot, as the curl passes each spot up and down the line, stops `clear` m short of it; and
    // it stands no further in than it needs (close: the ride runs past it).

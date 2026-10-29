@@ -1,3 +1,4 @@
+import {CREST_BEND,crestBendSlope} from './crest-bend';
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
@@ -45,7 +46,7 @@ export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
  * to make it through that last super bendy last 10% of the wave if hes skilled enough"), and rides on past the tower
  * into the wrap (TEAHUPOO_PASS.rideOut). Shut `after` m past the final air's apex, easing in over `ease` m (so the air's
  * ramp keeps its shape), and by `latest` of the ride at most. */
-export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1} as const;
+export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:5.5} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
 /** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
@@ -57,12 +58,17 @@ export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:4
  * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool"). */
 export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?TEAHUPOO_PASS.rideOut:1;
 /** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
- * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` of
- * the ride, then falls away into the pass to `far` from `fall[0]` to `fall[1]`. The final air's ramp, the bowl closing
- * out (CLOSEOUTS.height) and the pass each set their own height before, a dip, a step up and a drop in turn. */
-export const TEAHUPOO_END_HEIGHT={second:1.3,bowl:1.456,far:.7,rise:[.84,1] as const,fall:[1.02,1.6] as const} as const;
-export function teahupooEndHeight(q:number){
- const e=TEAHUPOO_END_HEIGHT;return (e.second+(e.bowl-e.second)*smooth(e.rise[0],e.rise[1],q))*(1-(1-e.far/e.bowl)*smooth(e.fall[0],e.fall[1],q));
+ * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` m
+ * short of the ride's end, then falls away into the pass to `far` from `fall[0]` to `fall[1]` of the ride. The final air's
+ * ramp, the bowl closing out (CLOSEOUTS.height) and the pass each set their own height before, a dip, a step up and a
+ * drop in turn. The bowl builds 40 m up the point from where it shuts, as its bend does (wave.ts CREST_BEND: the user,
+ * "the bowl section bending is the fun part of the wave ... shift it all back 40m up the point so that the user gets to
+ * enjoy the bending teahupoo barrel"). */
+export const TEAHUPOO_END_HEIGHT={second:1.3,bowl:1.456,far:.7,rise:[72,40] as const,fall:[1.02,1.6] as const} as const;
+/** Its height at q on a ride `length` m long, from the sections' own (`base`) up the line of the second barrel. */
+export function teahupooEndHeight(q:number,length:number,base:number=TEAHUPOO_END_HEIGHT.second){
+ const e=TEAHUPOO_END_HEIGHT;
+ return (base+(e.bowl-e.second)*smooth(1-e.rise[0]/length,1-e.rise[1]/length,q))*(1-(1-e.far/e.bowl)*smooth(e.fall[0],e.fall[1],q));
 }
 /** 0-1: how far column x lies in Teahupoʻo's pass (TEAHUPOO_PASS). */
 export const teahupooPass=(p:BreakProfile,x:number)=>p.id==='teahupoo'?smooth(TEAHUPOO_PASS.from,TEAHUPOO_PASS.to,breakProgress(p,x)):0;
@@ -446,8 +452,9 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  // (the user, Oct 29 2026: "it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder").
  const pass=shape(.9,.95,.28,.36,.22,0,.04,0,'The wrap · ride it round past the tower into the channel');
  s=blend(s,pass,smooth(1.06,1.3,q));
- // (Its height down the end is one curve: TEAHUPOO_END_HEIGHT.)
- if(q>.7)s.height=teahupooEndHeight(q);
+ // (Its height down the end is one curve: TEAHUPOO_END_HEIGHT. Past the second barrel the final air's ramp and the pass
+ // don't set it.)
+ s.height=teahupooEndHeight(q,p.length,q>.7?TEAHUPOO_END_HEIGHT.second:s.height);
  s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · it shuts on the reef: drive hard to make it round':pass.label;
  return s;
 }
@@ -517,10 +524,13 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  const close=closeoutAt(p,q);
  if(close>0){
   // (Teahupoʻo's end bowl has its height in its own curve, TEAHUPOO_END_HEIGHT.)
-  s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
+  s.closeout=close;s.pace*=1+((p.id==='teahupoo'?TEAHUPOO_END_BOWL.pace:CLOSEOUTS.pace)-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
   if(close>.5)s.label=p.id==='teahupoo'?'End bowl · it shuts on the reef: drive hard to make it round':'Closeout · the wave shuts down here — straighten out, it is over';
  }
+ // A crest bending round (crest-bend.ts) runs its curl round the bend at its own speed: along the line it gains on it
+ // less, as a rider riding the bend does (the board's speed is along the turned face), or the bowl caught everyone.
+ const bend=CREST_BEND[p.id];if(bend)s.pace/=Math.hypot(1,crestBendSlope(bend,(q-1)*p.length));
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)
  if(p.id!=='teahupoo')s.height*=1-.72*smooth(1,1.1,q);
