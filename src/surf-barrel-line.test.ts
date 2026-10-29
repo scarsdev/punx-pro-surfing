@@ -33,18 +33,22 @@ function committed(policy:'neutral'|'drive'|'pump'|'stall'|'precision',hz=120){
  const start=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x+(policy==='precision'?14:12),s.speed),m=startDynamicRide(start,s);
  Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:4,velocityAcross:0});
  if(policy==='precision')m.barrel.skillLevel=1;
+ let lowestU=m.u;
  for(let n=0;n<20*hz&&!m.reason&&!m.barrel.completed;n++){
   const age=n/hz,tuck=(policy==='pump'||policy==='precision')&&age%1<.45;
   const stall=policy==='stall'?1:policy==='precision'&&age<2?.3:0;
   const drive=policy==='neutral'||policy==='stall'?0:policy==='precision'&&age<2?.45:1;
   stepDynamicRide(m,0,1/hz,start+age,s,tuck?1:0,0,0,0,0,{held:tuck},{stall,drive,armDrag:0});
+  lowestU=Math.min(lowestU,m.u);
  }
- return m;
+ // (The lowest it slid: a passive board that has lost the tube can outrun the curl into Teahupoʻo's open pass by the
+ // end of the 20 s and ride back up its face there.)
+ return Object.assign(m,{lowestU});
 }
 test('neutral loses cover and held stall wipes out while active drive and pumps make the same section',()=>{
  const passive=committed('neutral');
  assert.equal(passive.barrel.completed,0);assert.equal(passive.barrel.score,0);assert.equal(passive.barrel.lastExit,null);
- assert.equal(passive.barrel.inside,false);assert.ok(passive.u<=1/7,'unpowered board loses planing and slides below the cover');
+ assert.equal(passive.barrel.inside,false);assert.ok(passive.lowestU<=1/7,'unpowered board loses planing and slides below the cover');
  const stalled=committed('stall');assert.match(stalled.reason,/lip|foamball/);assert.equal(stalled.barrel.completed,0);assert.equal(stalled.barrel.score,0);assert.equal(stalled.barrel.lastExit,null);
  const drive=committed('drive'),pump=committed('pump');
  for(const m of [drive,pump]){assert.equal(m.reason,'');assert.equal(m.barrel.completed,1);assert.ok(m.barrel.lastExit);assert.ok(m.u>.18&&m.u<.20);}

@@ -49,7 +49,15 @@ export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1} as const;
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
  * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
  * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away). */
-export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6} as const;
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40} as const;
+/** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
+ * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` of
+ * the ride, then falls away into the pass to `far` from `fall[0]` to `fall[1]`. The final air's ramp, the bowl closing
+ * out (CLOSEOUTS.height) and the pass each set their own height before, a dip, a step up and a drop in turn. */
+export const TEAHUPOO_END_HEIGHT={second:1.3,bowl:1.456,far:.7,rise:[.84,1] as const,fall:[1.02,1.6] as const} as const;
+export function teahupooEndHeight(q:number){
+ const e=TEAHUPOO_END_HEIGHT;return (e.second+(e.bowl-e.second)*smooth(e.rise[0],e.rise[1],q))*(1-(1-e.far/e.bowl)*smooth(e.fall[0],e.fall[1],q));
+}
 /** 0-1: how far column x lies in Teahupoʻo's pass (TEAHUPOO_PASS). */
 export const teahupooPass=(p:BreakProfile,x:number)=>p.id==='teahupoo'?smooth(TEAHUPOO_PASS.from,TEAHUPOO_PASS.to,breakProgress(p,x)):0;
 export const teahupooEndBowlStart=(length:number)=>Math.min(TEAHUPOO_END_BOWL.latest,TEAHUPOO_FINISH.apex+TEAHUPOO_END_BOWL.after/length);
@@ -348,7 +356,7 @@ export function closeoutAt(p:BreakProfile,q:number){
  // A shorebreak's ease is in the break's standard metres, as its pacing is (Teahupoʻo's end bowl in the ride's own).
  // (Teahupoʻo's opens again past its end, at the reef's corner: the pass beyond is deep.)
  for(const c of closeoutSections(p)){const tahiti=p.id==='teahupoo',ease=c.ease!==undefined?c.ease/(tahiti?p.length:BREAK_CONFIG[p.id].length):CLOSEOUTS.ease/p.length;
-  w=Math.max(w,smooth(c.start-ease,c.start,q)*(tahiti?1-smooth(c.end,c.end+ease,q):1));}
+  w=Math.max(w,smooth(c.start-ease,c.start,q)*(tahiti?1-smooth(c.end,c.end+TEAHUPOO_PASS.reopen/p.length,q):1));}
  return w;
 }
 /** Wave-space x where this wave closes out (Infinity if it does not). */
@@ -431,8 +439,9 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  // (wave.ts CREST_BEND), only softening slowly as it spreads, until the curl has gone by (TEAHUPOO_PASS): at 30% it shrank to a ripple within 20 m of the bowl
  // (the user, Oct 29 2026: "it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder").
  const pass=shape(.9,.95,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
- s=blend(s,pass,smooth(1.06,1.22,q));
- s=blend(s,{...pass,height:.7},smooth(1.22,TEAHUPOO_PASS.max,q));
+ s=blend(s,pass,smooth(1.06,1.3,q));
+ // (Its height down the end is one curve: TEAHUPOO_END_HEIGHT.)
+ if(q>.7)s.height=teahupooEndHeight(q);
  s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · closing out on the reef':pass.label;
  return s;
 }
@@ -501,7 +510,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  // soft bounds and outside peelChange (it shapes its own thick, dumping lip).
  const close=closeoutAt(p,q);
  if(close>0){
-  s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;s.height*=mix(1,CLOSEOUTS.height,close);
+  // (Teahupoʻo's end bowl has its height in its own curve, TEAHUPOO_END_HEIGHT.)
+  s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
   if(close>.5)s.label='Closeout · the wave shuts down here — straighten out, it is over';
  }

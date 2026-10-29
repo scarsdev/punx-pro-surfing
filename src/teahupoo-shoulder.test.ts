@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_ORIGIN,breakPosition,createBreakProfile} from './break-profile';
+import {BREAK_ORIGIN,breakPosition,closeoutAt,createBreakProfile,sampleBreak} from './break-profile';
 import {CREST_BEND,crestBendOffset,ridingDefaults,peelPosition,sampleTravellingWave,travellingWaveColumn,waveLifecycle} from './wave';
 import {lineupState} from './lineup-waves';
 
@@ -48,6 +48,16 @@ test('Teahupoʻo\'s shoulder keeps its size down the line and into the pass, fil
  // Once the curl has run into the deep pass, the water behind it backs off: the pass never breaks big.
  t=when(end+60);const behind=travellingWaveColumn(end+30,t,s).column.h,ahead=travellingWaveColumn(end+70,t,s).column.h;
  assert.ok(behind<.6*ahead,`backed off behind the curl (${behind.toFixed(2)} m behind, ${ahead.toFixed(2)} m ahead)`);
+});
+
+test('Teahupoʻo\'s crest runs down its end in one smooth curve: up into the bowl, away into the pass (user: "make it one smooth curve not three consecutive bends")',()=>{
+ // The final air's ramp, the bowl closing out and the pass each set their own height: a dip, a step up, then a drop.
+ const h=[...Array(181)].map((_,i)=>sampleBreak(s.profile,.7+i*.005).height);
+ let turns=0,way=0;for(let i=1;i<h.length;i++){const d=Math.sign(Math.round((h[i]-h[i-1])*1e4));if(d&&way&&d!==way)turns++;if(d)way=d;}
+ assert.equal(turns,1,`one crest, rising then falling (${turns} turns)`);
+ // The bowl opens again into the pass over tens of metres, not 8.
+ const end=1.1,metres=(q:number)=>q*s.profile.length;let open=end;while(closeoutAt(s.profile,open)>.02)open+=.001;
+ assert.ok(metres(open-end)>30,`reopens over ${metres(open-end).toFixed(0)} m`);
 });
 
 test('Teahupoʻo\'s crest wraps in toward land past the end of the reef, into the channel (user: "it bends around"; "not toward land"?)',()=>{
