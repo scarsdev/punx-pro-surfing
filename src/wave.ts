@@ -5,7 +5,7 @@
 import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
-import {CLOSEOUTS,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,TEAHUPOO_PASS,teahupooPass,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -222,12 +222,16 @@ export const heavyLip=(s:WaveSettings)=>s.profile&&!s.secret?HEAVY_LIP[s.profile
  * The crest's back runs on in one curve from the barrel's hood down the shoulder, as in the user's stills. */
 export const HEAVY_HOOD={reach:45,full:6,pitch:[0,.7] as const} as const;
 /** Breaks whose shoulder is a full, rounded swell close to the curl (the user, Oct 29 2026, at Teahupoʻo, with drone
- * stills: "the wall doesnt really extend like a point even 50m out its fuller"). From `from` m ahead of the curl the
- * face's handles move to a swell's (low and out in front, rounding over at the top: SHOULDER_FACE), quickest at first,
- * `most` of the way by `to` m; the trough runs out to SHOULDER_FACE.run wave heights in front of the crest (at most
- * `maxRun` m) from `run[0]` to `run[1]` m ahead, so a rider stalling in the pocket still has the lip land in front. */
-export const FULL_SHOULDER:Readonly<Partial<Record<string,{from:number;to:number;most:number;run:readonly [number,number];maxRun:number}>>>={
- teahupoo:{from:8,to:60,most:.95,run:[10,40],maxRun:22}};
+ * stills: "the wall doesnt really extend like a point even 50m out its fuller"; "the only grinding hollow round barrel
+ * section and steepness is within that 20-30m of the lip region"). From `from` m ahead of the curl the face's handles
+ * move to a swell's (low and out in front, rounding over at the top: SHOULDER_FACE), `most` of the way by `to` m; the
+ * trough runs out to SHOULDER_FACE.run wave heights in front of the crest (at most `maxRun` m) from `run[0]` to `run[1]`
+ * m ahead, so a rider stalling in the pocket still has the lip land in front. `hold`: the shoulder keeps its height down
+ * the line, easing only to `floor` of it from `from` to `to` m ahead of the curl (the user: "too harsh a wave
+ * wall/shoulder reduction it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder"; the hold
+ * they chose for every break on 5198, SHOULDER_FULL.hold, Oct 21). It used to fall to 30% by 130 m. */
+export const FULL_SHOULDER:Readonly<Partial<Record<string,{from:number;to:number;most:number;run:readonly [number,number];maxRun:number;hold:{floor:number;from:number;to:number}}>>>={
+ teahupoo:{from:8,to:40,most:.95,run:[10,30],maxRun:22,hold:{floor:.5,from:20,to:130}}};
 /** A full face's handles: the trough's run in wave heights, the lower handle (share of the run, share of the height)
  * and the upper one (share of the run, at the crest's height). */
 export const SHOULDER_FACE={run:2.2,lower:[.62,.04] as const,upper:.28} as const;
@@ -375,7 +379,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const collapse=smooth(barrel.closure,barrel.closure+barrel.closureLength,distance)*smooth(.96,1,breaking);
   // No two-ended mound: the broken side continues at full height. Only the
   // unbroken shoulder eases into a lower, still continuous offshore swell.
-  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):.3+.7*smooth(-130,-20,distance),breaking);
+  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):fuller?fuller.hold.floor+(1-fuller.hold.floor)*smooth(-fuller.hold.to,-fuller.hold.from,distance):.3+.7*smooth(-130,-20,distance),breaking);
   // Breaking folds the lip down; it must not erase the height of the bore
   // behind it. Retain the crown throughout closure, with only gentle taper.
   // Heavy reefs drain the water in front of the rising face: the trough sinks
@@ -389,7 +393,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   // the vertical fascia above.)
   const hood=heavy?heavy*s.thickness*endFade*Math.sqrt(s.height/4.2)*(1+REEF_DRAW_LIP*draw)*smooth(-HEAVY_HOOD.reach,-HEAVY_HOOD.full,distance)*breaking:0;
   const hoodLip=hood*smooth(HEAVY_HOOD.pitch[0],HEAVY_HOOD.pitch[1],curl),rise=Math.max(0,hood-Math.max(th,hoodLip));
-  const swellH=s.height*(1+cue*.1)*endFade*(1-0.025*collapse),h=swellH+rise;
+  // (Teahupoʻo's pass backs off behind the curl: TEAHUPOO_PASS.)
+  const passBack=reefProfile&&!giant?teahupooPass(reefProfile,x)*smooth(0,TEAHUPOO_PASS.fade,distance)*breaking:0;
+  const swellH=s.height*(1+cue*.1)*endFade*(1-0.025*collapse)*(1-(1-TEAHUPOO_PASS.floor)*passBack),h=swellH+rise;
   // (The drain is the swell's: the hood is the lip's water, the drained water it already holds.)
   const drawDepth=REEF_DRAW_DEPTH*swellH*draw,drawFloor=.08*swellH*collapse,foreReach=REEF_FOREWATER_REACH*smooth(0,.05,draw);
   const drawSlope=reefDraw>0?reefDrawSlope(reefProfile,x):0;

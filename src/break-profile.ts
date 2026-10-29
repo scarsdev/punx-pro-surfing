@@ -45,6 +45,13 @@ export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
  * over `ease` m (so the air's ramp keeps its shape), and by `latest` of the ride at most. */
 export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
+/** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
+ * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
+ * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
+ * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away). */
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6} as const;
+/** 0-1: how far column x lies in Teahupoʻo's pass (TEAHUPOO_PASS). */
+export const teahupooPass=(p:BreakProfile,x:number)=>p.id==='teahupoo'?smooth(TEAHUPOO_PASS.from,TEAHUPOO_PASS.to,breakProgress(p,x)):0;
 export const teahupooEndBowlStart=(length:number)=>Math.min(TEAHUPOO_END_BOWL.latest,TEAHUPOO_FINISH.apex+TEAHUPOO_END_BOWL.after/length);
 export const isBreakId=(id:unknown):id is BreakId=>typeof id==='string'&&(BREAK_IDS as readonly string[]).includes(id);
 export const hasBreakScenery=(id:BreakId|undefined)=>isBreakId(id);
@@ -339,7 +346,9 @@ export function closeoutSections(p:BreakProfile):readonly {start:number;end:numb
 export function closeoutAt(p:BreakProfile,q:number){
  let w=0;
  // A shorebreak's ease is in the break's standard metres, as its pacing is (Teahupoʻo's end bowl in the ride's own).
- for(const c of closeoutSections(p)){const ease=c.ease!==undefined?c.ease/(p.id==='teahupoo'?p.length:BREAK_CONFIG[p.id].length):CLOSEOUTS.ease/p.length;w=Math.max(w,smooth(c.start-ease,c.start,q));}
+ // (Teahupoʻo's opens again past its end, at the reef's corner: the pass beyond is deep.)
+ for(const c of closeoutSections(p)){const tahiti=p.id==='teahupoo',ease=c.ease!==undefined?c.ease/(tahiti?p.length:BREAK_CONFIG[p.id].length):CLOSEOUTS.ease/p.length;
+  w=Math.max(w,smooth(c.start-ease,c.start,q)*(tahiti?1-smooth(c.end,c.end+ease,q):1));}
  return w;
 }
 /** Wave-space x where this wave closes out (Infinity if it does not). */
@@ -418,16 +427,19 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  s=blend(s,shape(.92,1.24,.72,.88,.82,.2,.48,.08,'Final launch · optional super air'),smooth(TEAHUPOO_FINISH.start-.03,TEAHUPOO_FINISH.start+.03,q));
  // Past the reef's corner, ~20 m beyond the ride's end (the end bowl shuts down on the reef up to it), the wave runs
  // into Havae pass, 25-35 m deep: it backs off there and breaks no further (the user, Oct 28 2026, from the map of the
- // break: "waves dont break past the tower").
- const pass=shape(.9,.3,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
- s=blend(s,pass,smooth(1.06,1.14,q));
+ // break: "waves dont break past the tower"). It keeps most of its size as a full swell wrapping into the channel
+ // (wave.ts CREST_BEND), only softening slowly as it spreads, until the curl has gone by (TEAHUPOO_PASS): at 30% it shrank to a ripple within 20 m of the bowl
+ // (the user, Oct 29 2026: "it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder").
+ const pass=shape(.9,.95,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
+ s=blend(s,pass,smooth(1.06,1.22,q));
+ s=blend(s,{...pass,height:.7},smooth(1.22,TEAHUPOO_PASS.max,q));
  s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · closing out on the reef':pass.label;
  return s;
 }
 /** Tunable gameplay approximations. Probabilities are first-pass tuning, not
  * claims of measured occurrence. Section order/ranges come from the user. */
 export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
- const r=breakRecipe(p),q=clamp(progress,-.5,1.1);
+ const r=breakRecipe(p),q=clamp(progress,-.5,p.id==='teahupoo'?TEAHUPOO_PASS.max:1.1);
  let s:BreakSection;
  const pacing=breakPacingLayout(p);
  if(pacing)s=samplePacing(p.id,BREAK_CONFIG[p.id].length,pacing,q);
@@ -494,8 +506,8 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   if(close>.5)s.label='Closeout · the wave shuts down here — straighten out, it is over';
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
- // collision plane or a fabricated reef collision in this first pass.
- s.height*=1-.72*smooth(1,1.1,q);
+ // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)
+ if(p.id!=='teahupoo')s.height*=1-.72*smooth(1,1.1,q);
  return s;
 }
 

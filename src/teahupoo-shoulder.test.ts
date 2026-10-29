@@ -36,6 +36,20 @@ test('Teahupoʻo\'s shoulder fills out close to the curl (user: "the wall doesnt
  }
 });
 
+test('Teahupoʻo\'s shoulder keeps its size down the line and into the pass, filling out instead (user: "it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder")',()=>{
+ const top=(x:number,t:number)=>Math.max(...[...Array(401)].map((_,j)=>sampleTravellingWave(x,j/400,t,s)[1]));
+ const when=(peel:number)=>{let t=0;while(peelPosition(waveLifecycle(t,s).peelTime,s)<peel)t+=.05;return t;};
+ // Mid-ride: 100 m ahead it held only 60% of the swell's height (falling to 30% by 130 m).
+ let t=when(120);assert.ok(top(220,t)>.75*s.height,`mid-ride, 100 m ahead (${top(220,t).toFixed(2)} m)`);
+ // At the end bowl: past the reef's corner it shrank to ~1 m within 20 m.
+ const end=breakPosition(s.profile,1);t=when(end-35);
+ assert.ok(top(end+25,t)>.6*s.height&&top(end+65,t)>.45*s.height,`into the pass (${top(end+25,t).toFixed(2)}, ${top(end+65,t).toFixed(2)} m)`);
+ for(let x=end-20;x<end+110;x+=5)assert.ok(top(x,t)-top(x+5,t)<.9,`no cliff at ${x} m (${top(x,t).toFixed(2)} → ${top(x+5,t).toFixed(2)})`);
+ // Once the curl has run into the deep pass, the water behind it backs off: the pass never breaks big.
+ t=when(end+60);const behind=travellingWaveColumn(end+30,t,s).column.h,ahead=travellingWaveColumn(end+70,t,s).column.h;
+ assert.ok(behind<.6*ahead,`backed off behind the curl (${behind.toFixed(2)} m behind, ${ahead.toFixed(2)} m ahead)`);
+});
+
 test('Teahupoʻo\'s crest wraps in toward land past the end of the reef, into the channel (user: "it bends around"; "not toward land"?)',()=>{
  const b=CREST_BEND.teahupoo!,end=breakPosition(s.profile,1);
  for(const travel of [110,160]){const t=travel/c,bend=(x:number)=>travellingWaveColumn(x,t,s).bend;
