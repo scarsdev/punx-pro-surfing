@@ -221,6 +221,11 @@ export function createSurfActionAudio(seed=0xc4ee12){
   wildlifeCue(id:WildlifeSound,fallback?:WildlifeSound){if(!disposed)playAssigned('wildlife',id,fallback);},
   /** The kayakers yelling abuse (sfx:kayaker-abuse, its next variation): their own voice, over the hurdle cues. */
   kayakerAbuse(){if(!disposed)playAssigned('yell','sfx:kayaker-abuse');},
+  /** Ridden in to the beach, the fins dig into the sand and stop the board (beach-faceplant.ts): his shocked yelp
+   * (sfx:faceplant-shock, its next variation), on the voices; then his face-plant in the sand (sfx:faceplant), apart
+   * from them so the yelp plays on through it. */
+  faceplantShock(){if(!disposed)playAssigned('yell','sfx:faceplant-shock');},
+  faceplant(){if(!disposed)playAssigned('wildlife','sfx:faceplant');},
   runCue(id:'sfx:combo-letter'|'sfx:combo-complete'|'sfx:combo-lost'|'sfx:run-target'|'sfx:run-horn'|'sfx:stat-point'|'sfx:cheat'|'sfx:ig-boost'|'sfx:secret-tape'){if(!disposed)playAssigned('run',id);},
   flowFull(){if(!disposed)playAssigned('flowFull','sfx:flowmeter-full');},
   /** The commentator names a section forming ahead (section-callouts.ts): on its own voice, so it never

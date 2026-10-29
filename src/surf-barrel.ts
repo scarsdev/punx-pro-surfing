@@ -1,10 +1,12 @@
 import {BARREL_LIP_TOLERANCE,FOAMBALL_WIPEOUT_PRESSURE,barrelDepthPressure,barrelRiskRate} from './barrel-risk';
 import {barrelDimensions,breakDistance,breakFrontAt,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
-import {CLOSEOUTS,closeoutAhead} from './break-profile';
+import {CLOSEOUTS,closeoutAhead,TEAHUPOO_SPIT,teahupooSpat} from './break-profile';
 import {barrelBodyClearance} from './surf-water-contact';
 const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
 export interface BarrelControl {stall:number;drive?:number;armDrag:number;handContact?:number;curtainDrag?:number;curtainContact?:number;pump?:number}
-export interface BarrelExit {id:number;time:number;points:number;depth:number;stallTime:number;pumpCycles:number;exitQuality:number;riskSeconds?:number;riskPoints?:number}
+export interface BarrelExit {id:number;time:number;points:number;depth:number;stallTime:number;pumpCycles:number;exitQuality:number;riskSeconds?:number;riskPoints?:number;
+ /** Spat out of Teahupoʻo's end bowl as it shut (break-profile.ts TEAHUPOO_SPIT). */
+ spat?:boolean}
 export interface BarrelState {
  stall:number;stallHold:number;drive:number;drag:number;dragRequest:number;curtainRequest:number;clearance:number;headClearance:number;inside:boolean;time:number;danger:number;score:number;completed:number;
  distance:number;cue:string;result:string;resultTime:number;release:number;
@@ -152,7 +154,10 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  // A fast section is never a tube to make: it throws all at once and comes down on whoever is under it.
  const floating=b.floating,front=s.profile&&!s.secret?breakFrontAt(m.x,wave.peelTime,s):undefined;
  const fastSection=front?.front!=='curl'&&front?.section?.kind==='section';
- const covered=!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
+ // Teahupoʻo's end bowl shutting (break-profile.ts TEAHUPOO_SPIT): no tube left to be covered by; one still inside is
+ // spat out of its end.
+ const spat=!!s.profile&&!s.secret&&teahupooSpat(s.profile,peelPosition(wave.peelTime,s));
+ const covered=!spat&&!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
   b.depth=b.maxDepth=b.stallTime=b.pumpQuality=b.pumpCycles=b.pumpBoost=b.pumpPeak=b.pumpLoad=0;b.pumpLoaded=false;b.exitWindow=0;b.encounterId++;
@@ -214,14 +219,17 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   else if(b.drag>.2)b.cue='Fingers in water — feather the drag before the foam closes';
   else if(Math.max(b.dragRequest,b.curtainRequest)>.2)b.cue='Reaching for water — move closer to the wall';
   else b.cue='Compress to tuck · release to pump · Down to stall';
-  if(!grounded||!formed||m.u<=1/7||m.u>=2/7){
+  // (Teahupoʻo's end bowl shutting lets him out clean, wherever on the face it finds him: spat out.)
+  const letOut=grounded&&spat;
+  if(!letOut&&(!grounded||!formed||m.u<=1/7||m.u>=2/7)){
    b.result='Left barrel cover';b.resultTime=2;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.foamPush=0;
-  }else if(d<-.8&&grounded){
+  }else if((d<-.8||letOut)&&grounded){
+   if(letOut)b.exitWindow=Math.max(b.exitWindow,TEAHUPOO_SPIT.exit);
    if(b.time>=TUBE_MIN_TIME&&b.exitWindow>=.35){
     const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints);
     b.score+=points;b.completed++;b.bestTime=Math.max(b.bestTime,b.time);b.totalTime+=b.time;
-    b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints};
-    b.result=`Clean barrel! ${b.time.toFixed(1)} s · +${points}`;
+    b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints,...letOut?{spat:true}:{}};
+    b.result=`${letOut?'Spat out!':'Clean barrel!'} ${b.time.toFixed(1)} s · +${points}`;
    }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
    b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
    b.foamPush=0;

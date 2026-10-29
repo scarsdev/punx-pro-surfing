@@ -20,6 +20,8 @@ import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BOD
 const reoNose=new T.Vector3();
 /** A fan thrown at someone arcs up before it comes down on them. */
 const SPRAY_AIM_LIFT=new T.Vector3(0,.65,0);
+/** A face-plant pitches him head down about the board's side axis (finishFaceplant). */
+const FACEPLANT_AXIS=new T.Vector3(0,0,1);
 import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
 import {floaterClip,floaterFan,floaterFrame} from './surf-floater';
 import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
@@ -100,6 +102,7 @@ import {airTrickBoardRotation,airTrickVisualAngle} from './surf-air-trick-transf
 import {AIR_TRICKS,type AirTrickState} from './surf-air-tricks';
 import {createV4CarveContact} from './surf-v4-carve-contact';
 import {placeV4Stance} from './surf-v4-stance';
+import type {FaceplantPose} from './beach-faceplant';
 import {surferStanceSign,stanceRideInput,type SurferStance} from './surfer-stance';
 import {applySurferLighting} from './surfer-lighting';
 import {printBoardshortPanel} from './select-boardshorts';
@@ -252,6 +255,37 @@ export function createSurferLab(nativeModelUrl?:string){
  const actionKeys=['load','drive','follow','look','side'] as const;
  let viewer:T.Vector3|undefined;
  let reefBreak=false,lateDropGap=0,tubeShade=1,lastShadeTime=0;
+ /** Face first into the sand (finishFaceplant): each arm thrown out ahead to break the fall, `weight` of the way: the
+  * upper arm out ahead, a little down and out, then the forearm on along the sand. In the body's own unmirrored frame
+  * (before the stance mirror). */
+ function braceArms(weight:number){
+  if(!human)return;
+  const body=human.root;body.updateMatrixWorld(true);
+  // Turns `bone` so the line from it to `tip` points along `want` (body frame), `weight` of the way.
+  const aim=(bone:T.Object3D,tip:T.Object3D,want:T.Vector3)=>{
+   const from=body.worldToLocal(bone.getWorldPosition(new T.Vector3())),dir=body.worldToLocal(tip.getWorldPosition(new T.Vector3())).sub(from).normalize();
+   // The parent's turn relative to the body, so a swing in the body's frame becomes the bone's own.
+   const parent=new T.Quaternion();for(let o:T.Object3D|null=bone.parent;o&&o!==body;o=o.parent)parent.premultiply(o.quaternion);
+   const swing=new T.Quaternion().slerp(new T.Quaternion().setFromUnitVectors(dir,want.clone().normalize()),weight);
+   bone.quaternion.premultiply(parent.clone().invert().multiply(swing).multiply(parent));
+   bone.updateMatrixWorld(true);
+  };
+  for(const side of ['l','r']){
+   const upper=human.model.getObjectByName('upperarm_'+side),lower=human.model.getObjectByName('lowerarm_'+side),hand=human.model.getObjectByName('hand_'+side);
+   if(!upper?.parent||!hand)continue;
+   const out=Math.sign(body.worldToLocal(upper.getWorldPosition(new T.Vector3())).z||(side==='l'?1:-1));
+   if(lower?.parent){aim(upper,lower,new T.Vector3(1,-.55,out*.35));aim(lower,hand,new T.Vector3(1,-.2,out*.12));}
+   else aim(upper,hand,new T.Vector3(1,-.4,out*.3));
+  }
+ }
+ /** After the ride (finishPose, finishFaceplant): the board at `at` turned to `heading`, the ride's effects off. */
+ function finishScene(at:T.Vector3,heading:number){
+  secondaryPose?.clear();
+  clothMotion=undefined;clothAir=0;clothSpeed=0;
+  root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+  lipPiercePose?.clear();lipPierceEffect.clear();
+  wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;airSmoke.reset();superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
+ }
  let balanceRoll=0,pigdogWeight=0,spinPoseWeight=0,lastBoardFwd:T.Vector3|undefined,shoulderLeadSign=1;
  const gravityUp:[number,number,number]=[0,1,0],lastGravity=[NaN,NaN,NaN];
  const lastBody=bodyKeys.map(()=>NaN);
@@ -569,13 +603,22 @@ export function createSurferLab(nativeModelUrl?:string){
   get characterStatus(){return nativeModelUrl?nativeLoad:'legacy';},
   get characterMetrics(){return nativeBody?.metrics;},
   finishPose(at:T.Vector3,heading:number,standing:number,onFoot=false){
-   secondaryPose?.clear();
-   clothMotion=undefined;clothAir=0;clothSpeed=0;
-   root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+   finishScene(at,heading);
    if(onFoot){boardVisual.root.position.set(.95,1.04,.2);boardVisual.root.rotation.set(0,Math.PI/2,1.35,'YXZ');}
-   lipPiercePose?.clear();lipPierceEffect.clear();
-   wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;airSmoke.reset();superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
+  },
+  /** Thrown face first into the sand off a board its fins stopped dead (beach-faceplant.ts): the board where it
+   * stopped, the body `f.forward` m on over its nose and `drop` m down to the sand, in the pop-up clip run backwards.
+   * Without the authored body he stands, as before. */
+  finishFaceplant(at:T.Vector3,heading:number,f:FaceplantPose,drop:number){
+   if(!human||!v4){this.finishPose(at,heading,1);return;}
+   finishScene(at,heading);
+   const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;
+   v4.sample('PaddleToStand',f.clip,sign);placeV4Stance(human.root,human.model,'PaddleToStand',f.clip);
+   human.root.position.x+=f.forward;human.root.position.y+=drop*f.down+f.lift-f.sink;
+   human.root.quaternion.setFromAxisAngle(FACEPLANT_AXIS,-f.pitch);
+   if(f.brace>0)braceArms(f.brace);
+   human.root.scale.z=sign;
   },
   set enhancedLighting(value:boolean){enhancedLighting=value;applySurferLighting(root,value);},
   resetAnimation(withEntry=false){carveSpray.reset();sprayCurtain.reset();sprayFace.clear();sprayFaceHold=0;sprayWall.reset();sprayCloud.reset();turnPhase.reset();sprayAge=NaN;tailStallPose?.clear();lipPierceEffect.clear();takeoffPose?.clear();bottomTurnPose?.clear();superAirBody?.clear();superAirSlipstream.reset();superAirFlames.reset();airSmoke.reset();secondaryPose?.clear();human?.clothing?.reset();pigdogWeight=0;turnGaze?.clear();gazeAge=0;armDragPose?.clear();carveContact?.clear();windupPose?.restore();airTrickPose?.clear();lipPiercePose?.clear();boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();airGrab?.restore();railGrab?.restore();backsideTurn?.clear();backsideAge=0;carveContactAge=0;dragAge=-1;dragContact=curtainContact=0;wipeout.clear();wipeoutSplash.mesh.visible=false;wipeoutAge=0;if(human){human.root.position.set(0,-.017,0);human.root.quaternion.identity();}airGrab?.clear();railGrab?.clear();drivePose?.clear();entry=withEntry;lastAge=0;v4?.reset(entry);},

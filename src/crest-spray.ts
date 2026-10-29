@@ -269,6 +269,8 @@ export function giantImpactParticle(index:number,time:number,s:WaveSettings,birt
  return {x,y,z,size:size*scale,alpha,drift:windDrift(age,.45),inside,layer};
 }
 
+/** A spit called for (createBarrelSpit's `burst`): the rider spat out of Teahupoʻo's end bowl (surf-barrel.ts). */
+export const SPIT_BURST={duration:1.4,strength:1.4} as const;
 export function createBarrelSpit(){
  // Reuse the same soft mist shader; this is a separate small pooled draw.
  const template=createCrestSpray();template.mesh.geometry.dispose();
@@ -281,9 +283,11 @@ export function createBarrelSpit(){
  const clouds=createBarrelImpactClouds(mesh.material.uniforms.tint);mesh.add(clouds.mesh);
  const births:({cycle:number;origin:ReturnType<typeof giantImpactBirth>}|undefined)[]=new Array(impactCount);
  let birthSettings='';
- function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
-  const event=barrelSpitEvent(time),state=waveLifecycle(time,s),b=barrelDimensions(s,peelPosition(state.peelTime,s));
-  mesh.visible=state.breaking>.99&&localWavePitch(s,peelPosition(state.peelTime,s))>.7;
+ /** `burst`: the time a spit was called for (SPIT_BURST), out of the tube whatever its own rhythm. */
+ function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false,burst=-Infinity){
+  const called=time>=burst&&time<burst+SPIT_BURST.duration;
+  const event=called?{age:time-burst,duration:SPIT_BURST.duration,strength:SPIT_BURST.strength}:barrelSpitEvent(time),state=waveLifecycle(time,s),b=barrelDimensions(s,peelPosition(state.peelTime,s));
+  mesh.visible=called||state.breaking>.99&&localWavePitch(s,peelPosition(state.peelTime,s))>.7;
   mesh.material.uniforms.pixelScale.value=pixels;
   mesh.material.uniforms.v5.value=enhanced?1:0;
   mesh.material.uniforms.billow.value=s.secret?1:0;
@@ -314,6 +318,8 @@ export function createBarrelSpit(){
    return;
   }
   const pocket=peelPosition(state.peelTime,s),progress=event.age/event.duration;
+  // (Where the crest bends round, wave.ts CREST_BEND, the tube's mouth is on its bent line, not out to sea.)
+  const here=travellingWaveColumn(pocket,time,s,state),bendSlope=travellingWaveColumn(pocket+1,time,s,state).bend-here.bend;
   for(let i=0;i<regularCount;i++){
    const q=(i*.61803398875)%1,r=(i*.41421356237)%1,angle=i*2.39996;
    const travel=progress*(b.depth+10);
@@ -321,7 +327,7 @@ export function createBarrelSpit(){
    const radius=s.height*(.08+.55*progress)*Math.sqrt(q);
    positions[i*3]=pocket-b.contact-b.depth*.65+travel-r*s.height*(1.3+2*progress);
    positions[i*3+1]=s.height*.36+Math.sin(angle)*radius;
-   positions[i*3+2]=state.z+b.projection*.6+Math.cos(angle)*radius;
+   positions[i*3+2]=state.z+here.bend+bendSlope*(positions[i*3]-pocket)+b.projection*.6*here.stretch+Math.cos(angle)*radius;
    const drift=windDrift(event.age);
    positions[i*3]+=wind[0]*drift;
    positions[i*3+2]+=wind[1]*drift;
