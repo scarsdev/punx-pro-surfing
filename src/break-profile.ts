@@ -35,21 +35,27 @@ export const BREAK_CONFIG:Record<BreakId,{hand:1|-1;length:number;minLength:numb
  // (Teahupoʻo's ride is its real one, short and intense: the takeoff ~220 m up the reef's rim from its corner at the
  // pass (Sentinel-2, real-coast.ts reefRim), the end bowl shutting down on the shallow reef in front of the judges'
  // tower just before it. The user, Oct 29 2026: "short, intense and has a close out end section that is inescapable".)
- teahupoo:{hand:1,length:200,minLength:130,maxLength:600,start:0,intent:'Late takeoff into a short, heavy slab barrel. The end bowl closes out on the reef: be out of the tube, or launch the final super air (PERFECT catch, controlled landing), before it shuts.'},
+ teahupoo:{hand:1,length:200,minLength:130,maxLength:600,start:0,intent:'Late takeoff into a short, heavy slab barrel. The end bowl shuts on the reef: launch the final super air over it (PERFECT catch, controlled landing), or come out of the tube driving hard to make it round, and ride the wrap on past the tower.'},
 };
 /** Final 14% offers one optional air exit. Shared by shape, launch cue and finish rules. */
 export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
 /** Teahupoʻo's end bowl: on every wave it shuts down on the shallow reef in front of the judges' tower (reef-judging-
- * towers.ts), the whole end section coming down at once, and stays shut to the reef's corner (`end`, break progress)
- * and into the pass; nothing is ridden past it or beside the tower. Shut `after` m past the final air's apex, easing in
- * over `ease` m (so the air's ramp keeps its shape), and by `latest` of the ride at most. */
+ * towers.ts), the whole end section racing shut to the reef's corner (`end`, break progress). It catches a rider
+ * cruising or deep in it; one driving hard ahead of it makes it round (the user, Oct 29 2026: "the surfer should be able
+ * to make it through that last super bendy last 10% of the wave if hes skilled enough"), and rides on past the tower
+ * into the wrap (TEAHUPOO_PASS.rideOut). Shut `after` m past the final air's apex, easing in over `ease` m (so the air's
+ * ramp keeps its shape), and by `latest` of the ride at most. */
 export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
 /** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
  * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
- * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away). */
-export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40} as const;
+ * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away); a rider who
+ * has made the end bowl rides it to `rideOut` (breakFinishProgress). */
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,rideOut:1.5} as const;
+/** Where a ride finishes (break progress) if nothing has ended it first: the ride's end, and at Teahupoʻo out round the
+ * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool"). */
+export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?TEAHUPOO_PASS.rideOut:1;
 /** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
  * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` of
  * the ride, then falls away into the pass to `far` from `fall[0]` to `fall[1]`. The final air's ramp, the bowl closing
@@ -438,11 +444,11 @@ function sampleNewBreak(p:BreakProfile,q:number):BreakSection{
  // break: "waves dont break past the tower"). It keeps most of its size as a full swell wrapping into the channel
  // (wave.ts CREST_BEND), only softening slowly as it spreads, until the curl has gone by (TEAHUPOO_PASS): at 30% it shrank to a ripple within 20 m of the bowl
  // (the user, Oct 29 2026: "it doesnt need to reduce to tiny it just needs to fillout on the outer shoulder").
- const pass=shape(.9,.95,.28,.36,.22,0,.04,0,'Havae pass · the wave backs off in the deep channel');
+ const pass=shape(.9,.95,.28,.36,.22,0,.04,0,'The wrap · ride it round past the tower into the channel');
  s=blend(s,pass,smooth(1.06,1.3,q));
  // (Its height down the end is one curve: TEAHUPOO_END_HEIGHT.)
  if(q>.7)s.height=teahupooEndHeight(q);
- s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · closing out on the reef':pass.label;
+ s.label=q<.18?'Late-drop face · entry mechanics study':q<.6?fast.label:q<TEAHUPOO_FINISH.start?second.label:q<teahupooEndBowlStart(p.length)?'Final super air · before the bowl shuts':q<=1.06?'End bowl · it shuts on the reef: drive hard to make it round':pass.label;
  return s;
 }
 /** Tunable gameplay approximations. Probabilities are first-pass tuning, not
@@ -513,7 +519,7 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   // (Teahupoʻo's end bowl has its height in its own curve, TEAHUPOO_END_HEIGHT.)
   s.closeout=close;s.pace*=1+(CLOSEOUTS.pace-1)*close;if(p.id!=='teahupoo')s.height*=mix(1,CLOSEOUTS.height,close);
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
-  if(close>.5)s.label='Closeout · the wave shuts down here — straighten out, it is over';
+  if(close>.5)s.label=p.id==='teahupoo'?'End bowl · it shuts on the reef: drive hard to make it round':'Closeout · the wave shuts down here — straighten out, it is over';
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)

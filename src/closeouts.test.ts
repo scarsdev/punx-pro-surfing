@@ -22,7 +22,7 @@ test('Skeleton Bay occasionally ends a wave in a closeout, after a good ride; ot
  for(const id of ['pipeline','jbay','snapper'] as BreakId[]){const q=createBreakProfile(id,3);for(let v=1;v<=40;v++){setBreakVariant(q,v);assert.equal(closeoutSections(q).length,0,id);}setBreakVariant(q,0);}
 });
 
-test('Teahupoʻo\'s end bowl closes out on every wave, just past the final air, in front of the tower (user: "a close out end section that is inescapable")',()=>{
+test('Teahupoʻo\'s end bowl closes out on every wave, just past the final air, in front of the tower (user: "a close out end section"; made round only driving hard ahead of it: teahupoo-shoulder.test.ts)',()=>{
  for(const seed of [1,2,9])for(const length of [130,200,600]){const p=createBreakProfile('teahupoo',seed,length);
   for(const v of [0,1,7,23]){setBreakVariant(p,v);
    const c=closeoutSections(p);assert.equal(c.length,1,`${seed} ${length} #${v}: one end bowl`);

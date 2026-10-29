@@ -223,7 +223,7 @@ import {freeSurfBoardFromQuery} from './free-surf-board';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ,breakFinishProgress} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -1693,7 +1693,7 @@ function updateBoostFeedback(dt:number){
  const automatic=(air?.trick.catchMode??airCatchMode)==='auto';
  aerialHud.dataset.catchMode=automatic?'auto':'manual';
  finishAirCue.querySelector('strong')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'LAND THE FINAL AIR':'PERFECT OR WIPEOUT'):'FINAL AIR OPPORTUNITY';
- finishAirCue.querySelector('span')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'Tap a trick · auto catch · land on the face':'One super air · release your trick on PERFECT'):'Take the ramp, or ride the whitewater in';
+ finishAirCue.querySelector('span')!.textContent=air?.phase==='launch'||air?.phase==='flight'?(automatic?'Tap a trick · auto catch · land on the face':'One super air · release your trick on PERFECT'):'Take the ramp, or drive hard round the bowl';
  const lastChance=showCue&&airTrickLastChance(air.trick);
  document.getElementById('aerial-last-chance')!.hidden=!lastChance;
  aerialHud.dataset.lastChance=String(lastChance);
@@ -4202,7 +4202,7 @@ function frame(now:number){
    // rather than letting them ride the whitewater in across it.
    if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,1),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
+   const waveEnded=shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakFinishProgress(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase);
    if(waveEnded)beginWaveCloseout();
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){

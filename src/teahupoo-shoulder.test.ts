@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_ORIGIN,breakPosition,closeoutAt,createBreakProfile,sampleBreak} from './break-profile';
+import {BREAK_ORIGIN,BREAK_IDS,breakFinishProgress,breakPeelTime,breakPosition,closeoutAt,closeoutFinish,closeoutStartX,createBreakProfile,sampleBreak} from './break-profile';
+import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {CREST_BEND,crestBendOffset,ridingDefaults,peelPosition,sampleTravellingWave,travellingWaveColumn,waveLifecycle} from './wave';
 import {lineupState} from './lineup-waves';
 
@@ -78,4 +79,26 @@ test('Teahupoʻo\'s crest wraps in toward land past the end of the reef, into th
  // Set by the reef: the set's waves out the back wrap there too.
  const t=110/c,state=lineupState(s,-1,t-12);
  assert.equal(travellingWaveColumn(end+40,t-12,s,state).bend,travellingWaveColumn(end+40,t,s).bend,'the set wave behind');
+});
+
+test('a skilled rider makes Teahupoʻo\'s end bowl and rides on round the wrap past the tower; one cruising is closed out (user: "the surfer should be able to make it through that last super bendy last 10% of the wave if hes skilled enough. let the surfer keep going past the tower")',()=>{
+ for(const id of BREAK_IDS)assert.equal(breakFinishProgress(createBreakProfile(id,1)),id==='teahupoo'?1.5:1,`${id}: where its ride finishes`);
+ const hz=60;
+ for(const seed of [1,2]){
+  const ride=(drive:number)=>{
+   const w={...ridingDefaults,profile:createBreakProfile('teahupoo',seed,undefined,0)},x=breakPosition(w.profile,.55);
+   const start=40/(w.waveSpeed/3.6)+29/w.speed+breakPeelTime(w.profile,x+12,w.speed),m=startDynamicRide(start,w);
+   Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:4,velocityAcross:0});
+   let verdict='riding';
+   for(let n=0;n<30*hz&&!m.reason&&m.x<breakPosition(w.profile,breakFinishProgress(w.profile));n++){
+    stepDynamicRide(m,0,1/hz,start+n/hz,w,0,0,0,0,0,undefined,{stall:0,drive,armDrag:0});
+    verdict=closeoutFinish(w.profile,peelPosition(waveLifecycle(start+n/hz,w).peelTime,w),m.x,m.barrel.inside);if(verdict!=='riding')break;
+   }
+   return {m,verdict,end:breakPosition(w.profile,1),bowl:closeoutStartX(w.profile)};
+  };
+  const cruising=ride(0),driving=ride(1);
+  assert.equal(cruising.verdict,'over',`${seed}: cruising, the bowl catches them`);assert.ok(cruising.m.x<cruising.end+45,`${seed}: by the reef's corner (${(cruising.m.x-cruising.end).toFixed(0)} m past the end)`);
+  assert.equal(driving.verdict,'riding',`${seed}: driving hard, they make it round`);assert.equal(driving.m.reason,'');
+  assert.ok(driving.m.x>driving.end+80,`${seed}: and ride on round the wrap past the tower (${(driving.m.x-driving.end).toFixed(0)} m past the end)`);
+ }
 });
