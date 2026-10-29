@@ -32,7 +32,7 @@ test('Teahupoʻo\'s end bowl spits the rider in its tube out clean as it shuts, 
  }
 });
 
-test('Teahupoʻo\'s dry reef stands out of the water inside its end bowl, clear of the tube\'s line (user: "let him hit dry reef like we added in pipeline"; "the tower is usually past near dry reef")',()=>{
+test('Teahupoʻo\'s reef flat comes up to 3-6 inches under the sea inside its end bowl, clear of the tube\'s line (user: "let him hit dry reef like we added in pipeline"; "even if we make it just 3-6inches deep water")',()=>{
  assert.equal(teahupooDryReef(wave(1,'pipeline')),undefined,'Teahupoʻo\'s only');
  const c=TEAHUPOO_DRY_REEF;
  for(const seed of [1,2,9]){const s=wave(seed),r=teahupooDryReef(s)!,end=breakPosition(s.profile,1);
@@ -42,7 +42,9 @@ test('Teahupoʻo\'s dry reef stands out of the water inside its end bowl, clear 
   const square=(x:number)=>Math.hypot(1,dryReefLine(r,x+.5)-dryReefLine(r,x-.5)),at=(x:number,a:number)=>dryReefHeight(r,x,dryReefLine(r,x)+a*square(x));
   for(let x=end-c.back+c.edge;x<=end+c.on-c.edge;x+=5){
    assert.equal(at(x,0),undefined,`${seed}: nothing under the tube's line at ${(x-end).toFixed(0)} m`);
-   const top=at(x,c.seaward+c.depth/2)!;assert.ok(top>0&&top<.5,`${seed}: out of the sea in from it (${top.toFixed(2)} m at ${(x-end).toFixed(0)} m)`);
+   // (Anywhere on its flat: the fins dig in, CLOSEOUT_SHORE_DEPTH, and he is never on bare reef.)
+   for(const a of [c.seaward+c.edge,c.seaward+c.depth/2,c.seaward+c.depth-c.edge]){const top=at(x,a)!;
+    assert.ok(top>=-6*.0254&&top<=-3*.0254&&top>-CLOSEOUT_SHORE_DEPTH,`${seed}: 3-6 in under the sea in from it (${(-top/.0254).toFixed(1)} in, ${(x-end).toFixed(0)} m along, ${a} m in)`);}
    assert.ok((at(x,c.seaward-c.edge*(1+c.ragged)-1)??-Infinity)<-CLOSEOUT_SHORE_DEPTH,`${seed}: under water by the line`);
   }
  }
@@ -50,7 +52,7 @@ test('Teahupoʻo\'s dry reef stands out of the water inside its end bowl, clear 
  const s=wave(1),first=teahupooDryReef(s);setBreakVariant(s.profile,7);try{assert.notEqual(teahupooDryReef(s),first);}finally{setBreakVariant(s.profile,0);}
 });
 
-test('spat out of the bowl he carves in off its line onto the dry reef and his fins catch it within two seconds, clear of the bowl\'s water',()=>{
+test('spat out of the bowl he carves in off its line onto the reef flat and his fins catch it within two seconds, clear of the bowl\'s water',()=>{
  for(const seed of [1,9,4,17])for(const lag of [2,8]){
   const s=wave(seed),r=teahupooDryReef(s)!,bowl=closeoutStartX(s.profile),t=curlAt(s,bowl-TEAHUPOO_SPIT.lead),x=bowl-TEAHUPOO_SPIT.lead-lag;
   const p=sampleTravellingWave(x,.19,t,s),slope=(sampleTravellingWave(x+1,.19,t,s)[2]-sampleTravellingWave(x-1,.19,t,s)[2])/2;

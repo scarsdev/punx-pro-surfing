@@ -191,7 +191,7 @@ import {startSurf,stepSurf as stepBaseline,createSurfClock,SURF_STEP,startCarvin
 import {startDynamicRide,stepDynamicRide,isDynamic,dynamicDemoInput} from './surf-dynamics';
 import {aerialSurface,isAirborne,tryAerialLaunch,type AerialState} from './surf-aerial';
 import {FACEPLANT,faceplantPose,faceplantReach,SHORE_RUN,shoreRunHeading} from './beach-faceplant';
-import {createDryReefView,dryReefHeight,dryReefLine,REEF_RUN,reefRunHeading,teahupooDryReef,type DryReef} from './teahupoo-dry-reef';
+import {dryReefHeight,dryReefLine,REEF_RUN,reefRunHeading,TEAHUPOO_DRY_REEF,teahupooDryReef,type DryReef} from './teahupoo-dry-reef';
 import {superAirAirtimeScale} from './surf-super-air';
 import {superWedgePad,superWedgeLanding,SUPER_WEDGE} from './super-wedge';
 import {createSuperWedgeHud} from './super-wedge-hud';
@@ -1181,10 +1181,13 @@ const surferLab=createSurferLab();waveWorld.add(surferLab.root);surferLab.enable
 // In the GROM tier (its sessions and the GROM COMP) the player is a grom: drawn at grom size.
 if(ladderTier==='grom'||isTourMode&&routeCircuit==='grom')surferLab.bodyScale=GROM_SCALE;
 // Wipeouts thrown up the beach land on the real coast's sand (surf-wipeout.ts).
-// Teahupoʻo's dry reef inside its end bowl (teahupoo-dry-reef.ts): drawn, and ground for the fins and a wipeout.
-const dryReefView=createDryReefView();waveWorld.add(dryReefView.mesh);let dryReef:DryReef|undefined;
-/** The ground at a wave-local point: the shown coast's, or the dry reef standing above it. */
-function rideGround(x:number,z:number){const g=breakEnvironment.groundAt(x,z),r=dryReef?dryReefHeight(dryReef,x,z):undefined;return r===undefined?g:Math.max(g??-Infinity,r);}
+// Teahupoʻo's reef flat inside its end bowl, a few inches under the sea (teahupoo-dry-reef.ts): ground for the fins and a
+// wipeout. (The water draws the reef there as it is: no mesh of its own.)
+let dryReef:DryReef|undefined;
+/** The reef flat's top at a wave-local point: on the reef, not out over the pass (the seabed the water draws there). */
+function reefFlatAt(x:number,z:number){const top=dryReef?dryReefHeight(dryReef,x,z):undefined;return top!==undefined&&(breakEnvironment.seabedAt(x,z)??0)>=TEAHUPOO_DRY_REEF.pass?top:undefined;}
+/** The ground at a wave-local point: the shown coast's, or the reef flat above it. */
+function rideGround(x:number,z:number){const g=breakEnvironment.groundAt(x,z),r=reefFlatAt(x,z);return r===undefined?g:Math.max(g??-Infinity,r);}
 surferLab.wipeout.setGround(rideGround);
 // One surge field per rock the coast stands in the surf, rebuilt when the coast's rocks change.
 let rockSurges:ReturnType<typeof createRockSurge>[]=[],rockSolids:unknown;
@@ -2104,7 +2107,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   surfStartTime=t-m.age;time=t;Object.assign(m,{x:peel(t)+1.5,u:.189,heading:0,course:0,speed:12,velocityAlong:12,velocityAcross:0,reason:''});m.barrel.inside=false;
   if(waveCloseout.active)resetWaveCloseout();surferLab.resetAnimation();return true;},
  /** Teahupoʻo's dry reef (dev): the wave's line it is laid along at x (teahupoo-dry-reef.ts). */
- dryReef(x:number){return dryReef?{line:dryReefLine(dryReef,x),height:(z:number)=>dryReefHeight(dryReef!,x,z)??null}:null;},
+ dryReef(x:number){return dryReef?{line:dryReefLine(dryReef,x),height:(z:number)=>reefFlatAt(x,z)??null}:null;},
  /** The ride-in after the wave (dev): where the board is, the ground and water under it, the run in and the fins' stop. */
  closeout(){if(!waveCloseout.active)return null;const at=closeoutPosition,g=rideGround(at.x,at.z);
   const subjects=surferLab.focusSubjects.map(g=>({name:g.name,visible:g.visible,world:g.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(1))}));
@@ -2600,12 +2603,19 @@ function beginWaveCloseout(wipedOut=false){
  closeoutGlide=splash?{dir:new THREE.Vector3(splash[0],0,splash[2]).normalize().add(new THREE.Vector3(0,0,-SUPER_WEDGE.glideOut)).normalize(),speed:Math.min(10,Math.hypot(splash[0],splash[2]))}:undefined;
  closeoutSurfaceOffset.copy(closeoutStart).sub(new THREE.Vector3().fromArray(sampleTravellingWave(closeoutStart.x,closeoutU,time,settings)));
  shoreRun=!closeoutGlide&&closeoutStart.z>breakShoreZ(settings.profile,closeoutStart.x)-SHORE_RUN.reach?{age:0}:undefined;
- // Teahupoʻo's wave over in its end bowl (spat out of the tube, or caught): on in onto the dry reef inside it.
- if(!shoreRun&&!closeoutGlide&&dryReef&&closeoutStart.x>=dryReef.x0&&closeoutStart.x<=dryReef.x1)shoreRun={age:0,reef:true};
+ // Teahupoʻo's wave over in its end bowl (spat out of the tube, or caught): on in onto the reef flat inside it, if it lies
+ // on his way in (not out past the bowl's end, over the pass).
+ if(!shoreRun&&!closeoutGlide&&dryReef&&closeoutStart.x>=dryReef.x0&&closeoutStart.x<=dryReef.x1&&reefOnRunIn(dryReef))shoreRun={age:0,reef:true};
  if(shoreRun)closeoutSpeed=Math.max(shoreRun.reef?REEF_RUN.speed:SHORE_RUN.speed,surfMotion.speed);
  clearRideKeys();surferLab.resetAnimation();waveCloseout.start();
  // Hold any finishing commentary through runout and the cut, then resume on the next wave.
  praiseAudio.update(true,true);
+}
+/** Whether the reef flat lies on the run in onto it from where the wave is over for him (2.5 s of it). */
+function reefOnRunIn(r:DryReef){
+ let x=closeoutStart.x,z=closeoutStart.z;
+ for(let age=0;age<2.5;age+=.1){const h=reefRunHeading(r,closeoutStart.x,closeoutHeading,age);x+=Math.cos(h)*REEF_RUN.speed*.1;z-=Math.sin(h)*REEF_RUN.speed*.1;if(reefFlatAt(x,z)!==undefined)return true;}
+ return false;
 }
 function advanceWaveCloseout(dt:number){
  waveCloseout.step(dt);
@@ -3360,7 +3370,7 @@ function updateSurfer(){
    // flat out to sea): the wave dies on the beach (wave.ts waveLandfall), the rider stays in the shallows (the
    // player at Lowers, Oct 2026, was carried on up the cobbles).
    // (Riding in under his own steam, whatever ground his fins meet stops him: he never rides up onto the land. On
-   // Teahupoʻo's dry reef, where it stands out of the water under him or all but: the wave's water over it, if there.)
+   // Teahupoʻo's reef flat, inches under him: riding on the sea over it, not up the bowl's water, if it is there.)
    const nearBeach=!!settings.profile&&closeoutPosition.z>breakShoreZ(settings.profile,closeoutPosition.x)-40;
    let finsIn=!!shoreRun&&(!shoreRun.reef||closeoutPosition.y<=REEF_RUN.water)&&(rideGround(closeoutPosition.x,closeoutPosition.z)??-Infinity)>(shoreRun.reef?closeoutPosition.y:0)-CLOSEOUT_SHORE_DEPTH;
    for(let i=0;!shoreRun&&nearBeach&&i<80&&(breakEnvironment.groundAt(closeoutPosition.x,closeoutPosition.z)??-Infinity)>-CLOSEOUT_SHORE_DEPTH;i++){closeoutPosition.z-=.5;finsIn=true;}
@@ -3476,7 +3486,7 @@ function updateSurfCamera(dt:number,snap=false){
   closeoutDelta.copy(closeoutFocus).sub(closeoutStart);closeoutDelta.x*=handedness;
   camera.position.copy(closeoutCamera).add(closeoutDelta);
   orbit.target.copy(closeoutTarget).add(closeoutDelta);
-  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Dry reef · ride in':'Whitewater · ride in';return;
+  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Shallow reef · ride in':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
  if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
@@ -4238,8 +4248,8 @@ function frame(now:number){
   syncRockSurges();for(const r of rockSurges)r.update(advance,time,settings,camera);
   // Board contact, its balance frame and the skeleton consume the same state.
   // Water and rider now consume the same render-frame time; no 30 Hz stepping.
-  // (Teahupoʻo's dry reef, laid inside this wave's end bowl: teahupoo-dry-reef.ts.)
-  dryReef=teahupooDryReef(settings);dryReefView.update(dryReef);
+  // (Teahupoʻo's reef flat, laid inside this wave's end bowl: teahupoo-dry-reef.ts.)
+  dryReef=teahupooDryReef(settings);
   updateSurfer();
   if(!superAirReplay.waiting&&!rideFinish.active&&!waveCloseout.active&&surfMotion&&!carvingTest){
    const failed=!!surfMotion.reason&&(!animateFailure||surferLab.wipeout.finished);

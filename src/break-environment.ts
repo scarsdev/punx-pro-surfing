@@ -467,6 +467,12 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   /** The shown real coast's ground height (m) at a wave-local point (read through an A-frame's mirror), where it
    * has one: the beach for a wipeout thrown up onto the sand to land on, the water's edge a closeout carries to. */
   groundAt(x:number,z:number){return parallax.x!==0||parallax.y!==0?undefined:groundSeen(x,z);},
+  /** The seabed's height the water draws at a wave-local point (the reef map's: undefined off it). */
+  seabedAt(x:number,z:number){
+   if(!texture||!reefBase||reefBase.id!==id)return undefined;
+   const {w,h,x0,x1,v0,v1}=reefBase,v=(z-geographyShift(fit,x))/fit.across-reefLine(id,x),i=Math.round((x-x0)/(x1-x0)*(w-1)),j=Math.round((v-v0)/(v1-v0)*(h-1));
+   return i<0||j<0||i>=w||j>=h?undefined:(texture.image.data as Uint8Array)[(j*w+i)*4+3]/255*56-40;
+  },
   /** The same ground as it is shown, where the coast parallax has slid it along (Duranbah, coast-parallax.ts): for the
    * beach cameras, which stand on the beach the player sees (shoreline-spot.ts). */
   groundSeenAt(x:number,z:number){return groundSeen(x,z);},
