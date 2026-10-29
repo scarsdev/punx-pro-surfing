@@ -244,15 +244,21 @@ export function shoulderFill(f:{from:number;to:number;most:number},distance:numb
 /** Breaks whose crest bends around at the end of the reef (the user, Oct 29 2026, with drone stills of Teahupoʻo: "it
  * bends around"; then "are you sure the shoulders bending out to sea and not toward land"): past the reef's corner the
  * swell runs on into the deep pass faster than over the reef, so the shoulder wraps in toward land, into the channel.
- * From `from` m short of the ride's end it starts to turn shoreward, to `angle` (radians) off the reef's line by `ramp` m
- * further on. Fixed by the reef, so every wave of the set wraps alike. */
-export const CREST_BEND:Readonly<Partial<Record<string,{from:number;ramp:number;angle:number}>>>={teahupoo:{from:-20,ramp:60,angle:.62}};
+ * From `from` m short of the ride's end it starts to turn shoreward, turning harder and harder (the user: "the outer
+ * shoulder needs to be more and more bending toward beach"), to `angle` (radians) off the reef's line by `ramp` m further
+ * on. Fixed by the reef, so every wave of the set wraps alike. Its cross-sections stretch as it turns (crestBendSlope),
+ * so across the crest the face keeps its full shape rather than being sheared thin. */
+export const CREST_BEND:Readonly<Partial<Record<string,{from:number;ramp:number;angle:number}>>>={teahupoo:{from:-20,ramp:80,angle:1.13}};
 export const crestBend=(s:WaveSettings)=>s.profile&&!s.secret&&!s.fork?CREST_BEND[s.profile.id]:undefined;
 /** Metres toward land the crest stands `along` m past the ride's end (CREST_BEND): its angle eases in, so the crest
  * curves rather than kinks. */
 export function crestBendOffset(b:{from:number;ramp:number;angle:number},along:number){
  const a=Math.max(0,along-b.from),q=Math.min(1,a/b.ramp);
  return Math.tan(b.angle)*(b.ramp*(q*q*q-q*q*q*q/2)+Math.max(0,a-b.ramp));
+}
+/** The bending crest's slope (metres toward land per metre along) `along` m past the ride's end: crestBendOffset's. */
+export function crestBendSlope(b:{from:number;ramp:number;angle:number},along:number){
+ const q=Math.max(0,Math.min(1,(along-b.from)/b.ramp));return Math.tan(b.angle)*q*q*(3-2*q);
 }
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
@@ -816,13 +822,15 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
  const column=waveColumn(x,state.peelTime,s,state.breaking,state.reef);
  const alive=1-(1-LANDFALL.floor)*waveLandfall(x,time,s,state);
  // (Past the reef's end a bending crest (CREST_BEND) wraps in toward land, metres in z.)
- const curve=crestBend(s),bend=curve?crestBendOffset(curve,x-breakPosition(s.profile!,1)):0;
+ const curve=crestBend(s),along=curve?x-breakPosition(s.profile!,1):0,bend=curve?crestBendOffset(curve,along):0;
+ // (Each cross-section stretched by 1/cos of the crest's turn, so across the crest it keeps its own shape.)
+ const stretch=curve?Math.hypot(1,crestBendSlope(curve,along)):1;
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
-  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+bend+column.drawTrough*zScale,zScale,column.drawSlope)/yScale);
+  column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+bend+column.drawTrough*zScale*stretch,zScale*stretch,column.drawSlope)/yScale);
  }
- return {x,time,s,state,column,alive,bend};
+ return {x,time,s,state,column,alive,bend,stretch};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
 export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
@@ -830,7 +838,7 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const p=sampleWaveAt(c.column,u,drawOut);
  if(drawOut)drawOut.draw*=mix(.24,1,state.build);
  const localRipple=oceanSwell(x,p[2],state.peelTime)*.5;
- const z=state.z+c.bend+p[2]*mix(1.65,1,state.build)+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
+ const z=state.z+c.bend+p[2]*mix(1.65,1,state.build)*c.stretch+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
  return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];

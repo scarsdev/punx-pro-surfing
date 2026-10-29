@@ -55,8 +55,12 @@ test('Teahupoʻo\'s crest wraps in toward land past the end of the reef, into th
  for(const travel of [110,160]){const t=travel/c,bend=(x:number)=>travellingWaveColumn(x,t,s).bend;
   for(const x of [BREAK_ORIGIN,end*.5,end+b.from])assert.ok(bend(x)===0,`${travel}: straight along the reef (${x} m)`);
   // The reef's corner (real-coast.ts reefRim: 20 m past the ride's end).
-  assert.ok(bend(end+20)>5&&bend(end+20)<15,`${travel}: at the corner the crest stands ${bend(end+20).toFixed(1)} m in toward land`);
-  assert.ok(bend(end+60)>bend(end+20)+10,'wrapping on into the pass');
+  assert.ok(bend(end+20)>10&&bend(end+20)<25,`${travel}: at the corner the crest stands ${bend(end+20).toFixed(1)} m in toward land`);
+  // Turning harder and harder (user: "more and more bending toward beach"): ~45° at the corner, over 60° beyond.
+  const angle=(x:number)=>Math.atan((bend(x+1)-bend(x-1))/2)*180/Math.PI;
+  assert.ok(angle(end+20)>35&&angle(end+20)<55&&angle(end+60)>60,`turning ${angle(end).toFixed(0)}°, ${angle(end+20).toFixed(0)}°, ${angle(end+60).toFixed(0)}°`);
+  // Across the crest the face keeps its shape: each cross-section stretched by 1/cos of the turn.
+  const col=travellingWaveColumn(end+60,t,s);assert.ok(Math.abs(col.stretch-1/Math.cos(angle(end+60)*Math.PI/180))<.05,`stretched ${col.stretch.toFixed(2)}x`);
   // A curve, not a kink: its angle changes by under 2° a metre.
   for(let x=end-40;x<end+120;x++){const turn=Math.atan(bend(x+2)-bend(x+1))-Math.atan(bend(x+1)-bend(x));assert.ok(Math.abs(turn)<Math.PI/90,`${travel}: turns ${(turn*180/Math.PI).toFixed(1)}° at ${x} m`);}
  }

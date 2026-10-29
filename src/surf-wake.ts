@@ -9,6 +9,9 @@ import {createSurfSprayMaterial,sizeSurfSpray} from './surf-spray-material';
 import {createRailSprayCurls} from './surf-rail-curls';
 const CAPACITY=128,DROPS=144,JETS=576;
 const WAKE_INTENSITY=.5;
+/** How far the foam trail is drawn toward the camera along each sight line (m, plus a share of the distance): enough to
+ * clear the wave's flat triangles on a curved face without showing through the rider or the lip in front of it. */
+export const WAKE_DEPTH_BIAS={metres:.2,perMetre:.0012} as const;
 /** Seconds until a wake trail has faded to nothing. */
 export const WAKE_LIFE=3;
 export let LEGACY_SPRAY=false;
@@ -23,7 +26,7 @@ const clamp=T.MathUtils.clamp,seed=(n:number)=>{const x=Math.sin(n*127.1+19.7)*4
 /** Foam follows the moving face; spray leaves it with gravity and wind.
  * Analytic simulation-age evaluation keeps pause/replay deterministic. */
 /** Ribbon rows per path station: the trail is drawn through a smooth curve between stations. */
-export const WAKE_RIBBON_ROWS=3;
+export const WAKE_RIBBON_ROWS=6;
 const RIB=WAKE_RIBBON_ROWS,ROWS=(CAPACITY-1)*RIB+1;
 /** Gaussian smoothing of a per-station value along one continuous strip [s0, s1); the window narrows
  * to nothing at the strip's ends, so the root by the board stays as tight as it is. */
@@ -37,9 +40,12 @@ export function createSurfWake(){
  // Per station: the trail's centre, its side and normal, width, offset to the turn's outside, strength, age.
  const st={cx:new Float32Array(CAPACITY),cy:new Float32Array(CAPACITY),cz:new Float32Array(CAPACITY),sx:new Float32Array(CAPACITY),sy:new Float32Array(CAPACITY),sz:new Float32Array(CAPACITY),
   w:new Float32Array(CAPACITY),o:new Float32Array(CAPACITY),a:new Float32Array(CAPACITY),age:new Float32Array(CAPACITY)};
- const sm={cx:new Float32Array(CAPACITY),cy:new Float32Array(CAPACITY),cz:new Float32Array(CAPACITY),w:new Float32Array(CAPACITY),o:new Float32Array(CAPACITY),a:new Float32Array(CAPACITY)};
+ const sm={cx:new Float32Array(CAPACITY),cy:new Float32Array(CAPACITY),cz:new Float32Array(CAPACITY),sx:new Float32Array(CAPACITY),sy:new Float32Array(CAPACITY),sz:new Float32Array(CAPACITY),w:new Float32Array(CAPACITY),o:new Float32Array(CAPACITY),a:new Float32Array(CAPACITY)};
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0},effectLight},
- vertexShader:'attribute float strength;varying vec2 vUv;varying float vStrength;void main(){vUv=uv;vStrength=strength;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ // Drawn a little toward the camera along its line of sight (WAKE_DEPTH_BIAS: unchanged on screen): it lies a few
+ // centimetres off the analytic face, but the rendered wave is flat triangles, whose chords on a curved barrel cut through
+ // it and clipped it triangle by triangle into stair-steps (the user's "pixellated wake", Oct 2026).
+ vertexShader:'attribute float strength;varying vec2 vUv;varying float vStrength;void main(){vUv=uv;vStrength=strength;vec4 mv=modelViewMatrix*vec4(position,1.);float d=length(mv.xyz);mv.xyz*=max(.5,1.-('+WAKE_DEPTH_BIAS.metres.toFixed(3)+'+'+WAKE_DEPTH_BIAS.perMetre.toFixed(4)+'*d)/max(d,.001));gl_Position=projectionMatrix*mv;}',
  fragmentShader:`uniform vec3 effectLight;uniform float wakeTime;varying vec2 vUv;varying float vStrength;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -141,7 +147,8 @@ export function createSurfWake(){
    // away from the rail. Distance, rather than time alone, keeps faster rides
    // throwing a larger wake without making the near-board root oversized.
    const growth=.20+.80*T.MathUtils.smoothstep(distance,.25,8.5);
-   const width=(.14+rail*.24+carve*.30+Math.min(distance,12)*.035)*1.55*growth*(.94+.06*seed(h.age*31));
+   // (No per-station jitter: it wobbled the edges into teeth; the user wants a clean, vector-smooth arc, Oct 2026.)
+   const width=(.14+rail*.24+carve*.30+Math.min(distance,12)*.035)*1.55*growth;
    const turnSide=sprayExitSide(h.bank);
    // (The ribbon leans to the turn's outside by how far the board is banked, continuously: a hard sign
    // flipped station to station in trim and drew the trail as a zigzag.)
@@ -259,13 +266,15 @@ export function createSurfWake(){
   for(let s0=0;s0<path.length;){
    let s1=s0+1;while(s1<path.length&&path[s1].age-path[s1-1].age<=.2)s1++;
    smoothAlong(st.cx,s0,s1,2,sm.cx);smoothAlong(st.cy,s0,s1,2,sm.cy);smoothAlong(st.cz,s0,s1,2,sm.cz);
-   smoothAlong(st.w,s0,s1,4,sm.w);smoothAlong(st.o,s0,s1,4,sm.o);smoothAlong(st.a,s0,s1,2,sm.a);
+   smoothAlong(st.w,s0,s1,6,sm.w);smoothAlong(st.o,s0,s1,6,sm.o);smoothAlong(st.a,s0,s1,2,sm.a);
+   // (Its sides smoothed and curved too: linear between stations, they kinked the edges at every one, a sawtooth.)
+   smoothAlong(st.sx,s0,s1,3,sm.sx);smoothAlong(st.sy,s0,s1,3,sm.sy);smoothAlong(st.sz,s0,s1,3,sm.sz);
    const first=row;
    for(let k=s0;k<s1;k++)for(let r=0;r<(k<s1-1?RIB:1);r++){
     const t=r/RIB,t2=t*t,t3=t2*t,c=(arr:Float32Array)=>{const p0=P(arr,k-1,s0,s1),p1=P(arr,k,s0,s1),p2=P(arr,k+1,s0,s1),p3=P(arr,k+2,s0,s1);
      return .5*(2*p1+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);},l=(arr:Float32Array)=>P(arr,k,s0,s1)+(P(arr,k+1,s0,s1)-P(arr,k,s0,s1))*t;
-    side.set(l(st.sx),l(st.sy),l(st.sz)).normalize();
-    const w=l(sm.w),o=l(sm.o);velocity.set(c(sm.cx),c(sm.cy),c(sm.cz));
+    side.set(c(sm.sx),c(sm.sy),c(sm.sz)).normalize();
+    const w=c(sm.w),o=c(sm.o);velocity.set(c(sm.cx),c(sm.cy),c(sm.cz));
     a.copy(velocity).addScaledVector(side,o-w);b.copy(velocity).addScaledVector(side,o+w);
     a.toArray(positions,row*6);b.toArray(positions,row*6+3);const ag=l(st.age);coords.set([0,ag,1,ag],row*4);alphas[row*2]=alphas[row*2+1]=Math.max(0,l(sm.a));
     if(row>first){const q=(row-1)*2;for(const v of [q,q+1,q+2,q+1,q+3,q+2])index.setX(indexCount++,v);}
