@@ -1,4 +1,3 @@
-import {CREST_BEND,crestBendSlope} from './crest-bend';
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
@@ -45,8 +44,12 @@ export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
  * cruising or deep in it; one driving hard ahead of it makes it round (the user, Oct 29 2026: "the surfer should be able
  * to make it through that last super bendy last 10% of the wave if hes skilled enough"), and rides on past the tower
  * into the wrap (TEAHUPOO_PASS.rideOut). Shut `after` m past the final air's apex, easing in over `ease` m (so the air's
- * ramp keeps its shape), and by `latest` of the ride at most. */
-export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:5.5} as const;
+ * ramp keeps its shape), and by `latest` of the ride at most. It races shut at `pace` times the wave's own (CLOSEOUTS'
+ * is 4): it shuts in the bend (crest-bend.ts), where the board's speed runs along the turned face, so its line along
+ * the reef goes slower and at 4x the bowl caught everyone. (The curl itself keeps the wave's pace through the bend, so
+ * the bowl has shut past where the final super air lands, as with no bend: slowed with the board, the air came down
+ * on its lip.) */
+export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:2} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
 /** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
@@ -528,9 +531,6 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
   s.wall=mix(s.wall,1,close);s.steepness=mix(s.steepness,1,close);s.pitch=mix(s.pitch,1,close);
   if(close>.5)s.label=p.id==='teahupoo'?'End bowl · it shuts on the reef: drive hard to make it round':'Closeout · the wave shuts down here — straighten out, it is over';
  }
- // A crest bending round (crest-bend.ts) runs its curl round the bend at its own speed: along the line it gains on it
- // less, as a rider riding the bend does (the board's speed is along the turned face), or the bowl caught everyone.
- const bend=CREST_BEND[p.id];if(bend)s.pace/=Math.hypot(1,crestBendSlope(bend,(q-1)*p.length));
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)
  if(p.id!=='teahupoo')s.height*=1-.72*smooth(1,1.1,q);

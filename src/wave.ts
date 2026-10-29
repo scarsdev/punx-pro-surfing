@@ -242,9 +242,15 @@ export const fullShoulder=(s:WaveSettings)=>s.profile&&!s.secret?FULL_SHOULDER[s
 export function shoulderFill(f:{from:number;to:number;most:number},distance:number){
  const t=Math.max(0,Math.min(1,(-distance-f.from)/(f.to-f.from)));return (1-(1-t)**4*(1+4*t))*f.most;
 }
-// (CREST_BEND, crestBendOffset, crestBendSlope: crest-bend.ts, shared with the peel's pace in break-profile.ts.)
+// (CREST_BEND, crestBendOffset, crestBendSlope: crest-bend.ts.)
 export {CREST_BEND,crestBendOffset,crestBendSlope} from './crest-bend';
 export const crestBend=(s:WaveSettings)=>s.profile&&!s.secret&&!s.fork?CREST_BEND[s.profile.id]:undefined;
+/** How far the wave's cross-sections are stretched across z at column x, where its crest bends round (1/cos of the
+ * turn, CREST_BEND; 1 elsewhere): wave-local metres across the crest × this = metres in z. */
+export function crestStretchAt(x:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);const curve=crestBend(s);
+ return curve?Math.hypot(1,crestBendSlope(curve,x-breakPosition(s.profile!,1))):1;
+}
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
  const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);
@@ -807,9 +813,11 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
  const column=waveColumn(x,state.peelTime,s,state.breaking,state.reef);
  const alive=1-(1-LANDFALL.floor)*waveLandfall(x,time,s,state);
  // (Past the reef's end a bending crest (CREST_BEND) wraps in toward land, metres in z.)
- const curve=crestBend(s),along=curve?x-breakPosition(s.profile!,1):0,bend=curve?crestBendOffset(curve,along):0;
+ // (Only as it breaks on the reef: the set's lines out the back come in straight, or their bent ends swung in across the
+ // ridden wave.)
+ const curve=crestBend(s),along=curve?x-breakPosition(s.profile!,1):0,bend=curve?crestBendOffset(curve,along)*state.breaking:0;
  // (Each cross-section stretched by 1/cos of the crest's turn, so across the crest it keeps its own shape.)
- const stretch=curve?Math.hypot(1,crestBendSlope(curve,along)):1;
+ const stretch=curve?1+(crestStretchAt(x,s)-1)*state.breaking:1;
  // The drained basin may nearly dry the reef but never cuts through it.
  if(column.drawDepth>0&&s.profile){
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);

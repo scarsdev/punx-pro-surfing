@@ -10,7 +10,7 @@ import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
 import {checkBarrelLipCollision} from './surf-barrel';
-import {sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {crestStretchAt,sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
 import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
@@ -32,7 +32,10 @@ export interface AerialState {
  phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
  charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;
  position:Vec;velocity:Vec;orientation:Quat;launchOrientation:Quat;
- impact:number;height:number;lipU:number|null;lipOffsetZ:number;landings:number;lastResult:string;failure:string;
+ impact:number;height:number;lipU:number|null;
+ /** The air's offset from its lip line across the crest, in the wave's own metres: in z it is this × the crest's
+  * stretch where the board is (wave.ts crestStretchAt; 1 but where the crest bends round). */
+ lipOffsetZ:number;landings:number;lastResult:string;failure:string;
  /** Scoring telemetry only: manual/coasting spin excludes automatic catch yaw. */
  scoringSpin:number;landingAngle:number;reverseLanding?:boolean;tailFirst?:boolean;/** An air reverse landed (airReverseLanding): which side he rode it on. */airReverse?:'Frontside'|'Backside';catchOrientation?:Quat;
  nextSuperAir:number;superAirReady:boolean;superAir:SuperAirReward|null;spentSuperWedges:string[];trick:AirTrickState;trickPivotOffset?:Vec;
@@ -207,7 +210,7 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const projection=angle(yawAt(m.heading+.001)-yawAt(m.heading-.001))/.002;
  a.yawRate=clamp((Number.isFinite(m.yawRate)?m.yawRate:0)*projection,-4.3,4.3);
  a.position=c.position.clone().addScaledVector(c.normal,clearance).toArray() as Vec;a.velocity=velocity.toArray() as Vec;
- a.lipOffsetZ=a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2];
+ a.lipOffsetZ=(a.position[2]-sampleTravellingWave(a.position[0],a.lipU,time,s)[2])/crestStretchAt(a.position[0],s);
  a.orientation=rotation.toArray() as Quat;a.launchOrientation=[...a.orientation];a.lastResult=a.superAir?(a.trick.catchMode==='auto'?`Super air · land to bank ×${a.superAir.multiplier}`:`Super air · ×${a.superAir.multiplier} pending clean ride-out`):heldLaunch?'Basic air · 50% height · time X release for full pop':'Lip launch';
  // The Super Wedge: fired across the bay from this lip, over the Rock, to splash down beyond it.
  const flight=wedgeArmed?superWedgeFlight(a.position,s):undefined;
@@ -268,7 +271,9 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // Keep the board over its launch line as the crest peels/travels. Spin changes
  // orientation only; it must never steer the trajectory out toward the beach.
  if(a.phase!=='wipeout'&&a.lipU!==null){
-  next.z=sampleTravellingWave(next.x,a.lipU,time+dt,s)[2]+a.lipOffsetZ;
+  // (Across the crest in the wave's own metres: where it bends round, a fixed offset in z would close on the lip as
+  // its cross-sections stretch, and a super air flown through the bend came down on it.)
+  next.z=sampleTravellingWave(next.x,a.lipU,time+dt,s)[2]+a.lipOffsetZ*crestStretchAt(next.x,s);
   velocity.z=(next.z-old.z)/dt;
  }
  a.flightTime+=dt;a.time+=dt;m.age+=dt;m.distance+=Math.hypot(velocity.x,velocity.z-s.waveSpeed/3.6)*dt;
