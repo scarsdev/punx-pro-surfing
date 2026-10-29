@@ -66,15 +66,16 @@ test('Teahupoʻo\'s crest bends round toward land through the end bowl and on in
  for(const travel of [110,160]){const t=travel/c,bend=(x:number)=>travellingWaveColumn(x,t,s).bend;
   for(const x of [BREAK_ORIGIN,end*.5,end+b.from])assert.ok(bend(x)===0,`${travel}: straight along the reef (${x} m)`);
   // The barrel bends through the last of the ride (user: "shift it all back 40m up the point so that the user gets to enjoy
-  // the bending teahupoo barrel"), turning harder and harder ("more and more bending toward beach"): ~18° 40 m short of the
-  // ride's end, where the judges' tower stands, ~45° 20 m on, ~60° by the end, 65° beyond.
+  // the bending teahupoo barrel"), turning harder and harder ("more and more bending toward beach") but smoothly ("bend
+  // quite hard and unsmooth towards the end"): ~20° 40 m short of the ride's end, where the judges' tower stands, ~35° 20 m
+  // on, ~50° by the end, 65° beyond.
   const angle=(x:number)=>Math.atan((bend(x+1)-bend(x-1))/2)*180/Math.PI;
-  assert.ok(angle(end-40)>10&&angle(end-40)<25&&angle(end-20)>35&&angle(end-20)<55&&angle(end)>55&&angle(end+40)>63,`turning ${angle(end-40).toFixed(0)}°, ${angle(end-20).toFixed(0)}°, ${angle(end).toFixed(0)}°, ${angle(end+40).toFixed(0)}°`);
+  assert.ok(angle(end-40)>15&&angle(end-40)<28&&angle(end-20)>30&&angle(end-20)<45&&angle(end)>45&&angle(end)<58&&angle(end+40)>63,`turning ${angle(end-40).toFixed(0)}°, ${angle(end-20).toFixed(0)}°, ${angle(end).toFixed(0)}°, ${angle(end+40).toFixed(0)}°`);
   assert.ok(bend(end)>30&&bend(end)<60&&bend(end+40)>bend(end)+40,`${travel}: by the ride's end the crest stands ${bend(end).toFixed(1)} m in toward land, and wraps on`);
   // Across the crest the face keeps its shape: each cross-section stretched by 1/cos of the turn.
   const col=travellingWaveColumn(end+60,t,s);assert.ok(Math.abs(col.stretch-1/Math.cos(angle(end+60)*Math.PI/180))<.05,`stretched ${col.stretch.toFixed(2)}x`);
-  // A curve, not a kink: its angle changes by under 2° a metre.
-  for(let x=end-70;x<end+120;x++){const turn=Math.atan(bend(x+2)-bend(x+1))-Math.atan(bend(x+1)-bend(x));assert.ok(Math.abs(turn)<Math.PI/90,`${travel}: turns ${(turn*180/Math.PI).toFixed(1)}° at ${x} m`);}
+  // A smooth curve: its angle changes by under 1° a metre.
+  for(let x=end-110;x<end+120;x++){const turn=Math.atan(bend(x+2)-bend(x+1))-Math.atan(bend(x+1)-bend(x));assert.ok(Math.abs(turn)<Math.PI/180,`${travel}: turns ${(turn*180/Math.PI).toFixed(1)}° at ${x} m`);}
  }
  assert.ok(Math.abs(crestBendOffset(b,b.from+b.ramp+10)-crestBendOffset(b,b.from+b.ramp)-10*Math.tan(b.angle))<1e-9,'past the ramp, a straight line at its angle');
  // Set by the reef, as each wave breaks on it: the set's lines out the back come in straight (their bent ends swung in
@@ -84,17 +85,19 @@ test('Teahupoʻo\'s crest bends round toward land through the end bowl and on in
 });
 
 test('a skilled rider makes Teahupoʻo\'s end bowl and rides on round the wrap past the tower; one cruising is closed out (user: "the surfer should be able to make it through that last super bendy last 10% of the wave if hes skilled enough. let the surfer keep going past the tower")',()=>{
- for(const id of BREAK_IDS)assert.equal(breakFinishProgress(createBreakProfile(id,1)),id==='teahupoo'?1.5:1,`${id}: where its ride finishes`);
+ // (Teahupoʻo's 150 m past its end, round the wrap, where the wave has run out under the rider: user, "lets the wave extend
+ // another 50m past the tower its fun".)
+ for(const id of BREAK_IDS){const p=createBreakProfile(id,1);assert.ok(Math.abs(breakPosition(p,breakFinishProgress(p))-breakPosition(p,1)-(id==='teahupoo'?150:0))<1e-9,`${id}: where its ride finishes`);}
  const hz=60;
  // (A close race: the bowl racing shut in the bend catches one cruising on these waves; on some others a cruiser squeaks
- // round by 2-3 m. One driving makes it on every one tried, by 1-6 m.)
+ // round by 2-4 m. One driving makes it on every one tried, by 2.5-7 m.)
  for(const seed of [1,9]){
   const ride=(drive:number)=>{
    const w={...ridingDefaults,profile:createBreakProfile('teahupoo',seed,undefined,0)},x=breakPosition(w.profile,.55);
    const start=40/(w.waveSpeed/3.6)+29/w.speed+breakPeelTime(w.profile,x+12,w.speed),m=startDynamicRide(start,w);
    Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:4,velocityAcross:0});
    let verdict='riding';
-   for(let n=0;n<30*hz&&!m.reason&&m.x<breakPosition(w.profile,breakFinishProgress(w.profile));n++){
+   for(let n=0;n<45*hz&&!m.reason&&m.x<breakPosition(w.profile,breakFinishProgress(w.profile));n++){
     stepDynamicRide(m,0,1/hz,start+n/hz,w,0,0,0,0,0,undefined,{stall:0,drive,armDrag:0});
     verdict=closeoutFinish(w.profile,peelPosition(waveLifecycle(start+n/hz,w).peelTime,w),m.x,m.barrel.inside);if(verdict!=='riding')break;
    }
@@ -103,6 +106,6 @@ test('a skilled rider makes Teahupoʻo\'s end bowl and rides on round the wrap p
   const cruising=ride(0),driving=ride(1);
   assert.equal(cruising.verdict,'over',`${seed}: cruising, the bowl catches them`);assert.ok(cruising.m.x<cruising.end+45,`${seed}: by the reef's corner (${(cruising.m.x-cruising.end).toFixed(0)} m past the end)`);
   assert.equal(driving.verdict,'riding',`${seed}: driving hard, they make it round`);assert.equal(driving.m.reason,'');
-  assert.ok(driving.m.x>driving.end+80,`${seed}: and ride on round the wrap past the tower (${(driving.m.x-driving.end).toFixed(0)} m past the end)`);
+  assert.ok(driving.m.x>=driving.end+150,`${seed}: and ride on round the wrap past the tower to its finish (${(driving.m.x-driving.end).toFixed(0)} m past the end)`);
  }
 });

@@ -49,17 +49,26 @@ export const TEAHUPOO_FINISH={start:.86,apex:.93,radius:10} as const;
  * the reef goes slower and at 4x the bowl caught everyone. (The curl itself keeps the wave's pace through the bend, so
  * the bowl has shut past where the final super air lands, as with no bend: slowed with the board, the air came down
  * on its lip.) */
-export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:2} as const;
+export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:2.2} as const;
 /** Where Teahupoʻo's end bowl is shut (break progress) on a ride this long (m). */
 /** Teahupoʻo past the reef's corner: Havae pass, 25-35 m deep, is too deep to break in. The swell runs on into it
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
  * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
  * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away); a rider who
  * has made the end bowl rides it to `rideOut` (breakFinishProgress). */
-export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,rideOut:1.5} as const;
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,runOut:[110,175] as const,runOutFloor:.04,rideOut:150} as const;
+/** Teahupoʻo's wrap runs out into the channel: from `runOut[0]` to `runOut[1]` m past the ride's end it fades to
+ * `runOutFloor` of its size, and a ride that has made the bowl finishes `rideOut` m past the end, the wave about gone
+ * under it (breakFinishProgress). It ran on hundreds of metres, and the ride stopped at a mark with a full wave still
+ * wrapping on ahead (the user, Oct 29 2026: "the waves over when it looks like theres still another 50m to go"; "lets
+ * the wave extend another 50m past the tower its fun": the ride ran to 100 m past the end). */
+export const teahupooRunOut=(p:BreakProfile,x:number)=>{
+ if(p.id!=='teahupoo')return 1;const end=breakPosition(p,1),r=TEAHUPOO_PASS.runOut;
+ return 1-(1-TEAHUPOO_PASS.runOutFloor)*smooth(end+r[0],end+r[1],x);
+};
 /** Where a ride finishes (break progress) if nothing has ended it first: the ride's end, and at Teahupoʻo out round the
  * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool"). */
-export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?TEAHUPOO_PASS.rideOut:1;
+export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?1+TEAHUPOO_PASS.rideOut/p.length:1;
 /** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
  * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` m
  * short of the ride's end, then falls away into the pass to `far` from `fall[0]` to `fall[1]` of the ride. The final air's

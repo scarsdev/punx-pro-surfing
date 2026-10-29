@@ -6,7 +6,7 @@ import {SHOREBREAK,hasBreakPacing} from './break-pacing';
 import {performanceWave} from './initial-breaks';
 import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
 import {CREST_BEND,crestBendOffset,crestBendSlope} from './crest-bend';
-import {CLOSEOUTS,TEAHUPOO_PASS,teahupooPass,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
+import {CLOSEOUTS,TEAHUPOO_PASS,teahupooPass,teahupooRunOut,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
@@ -376,7 +376,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const collapse=smooth(barrel.closure,barrel.closure+barrel.closureLength,distance)*smooth(.96,1,breaking);
   // No two-ended mound: the broken side continues at full height. Only the
   // unbroken shoulder eases into a lower, still continuous offshore swell.
-  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):fuller?fuller.hold.floor+(1-fuller.hold.floor)*smooth(-fuller.hold.to,-fuller.hold.from,distance):.3+.7*smooth(-130,-20,distance),breaking);
+  const endFade=mix(1,giant?giantShoulderScale(distance):bay?1-(1-bay.floor)*smooth(-20,-bay.reach,distance):fuller?fuller.hold.floor+(1-fuller.hold.floor)*smooth(-fuller.hold.to,-fuller.hold.from,distance):.3+.7*smooth(-130,-20,distance),breaking)
+   // (Teahupoʻo's wrap running out into the channel: TEAHUPOO_PASS.runOut.)
+   *(reefProfile&&!giant?teahupooRunOut(reefProfile,x):1);
   // Breaking folds the lip down; it must not erase the height of the bore
   // behind it. Retain the crown throughout closure, with only gentle taper.
   // Heavy reefs drain the water in front of the rising face: the trough sinks
