@@ -183,7 +183,7 @@ import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
-import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
+import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,keepsShotThroughTube,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
 import {createSoftParticles} from './soft-particles';
@@ -1928,7 +1928,7 @@ function updateNature(dt:number,realDt:number){
  natureCentre.copy(surferLab.position);natureCentre.x*=handedness;natureCentre.y+=radius*.85;
  natureAxis.set(handedness,0,0);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
  const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
- barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!filmsFromWater(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
+ barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!keepsShotThroughTube(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
 // False travel distance (coast-parallax.ts): at Duranbah the coast recedes with
 // the ride, so the beach and Point Danger's hill draw closer by only part of the
@@ -3513,8 +3513,9 @@ function updateSurfCamera(dt:number,snap=false){
  }
  liveCameraView=broadcasting?broadcastDirector.shot:cameraControl.value;
  // The jetski view films from the channel (like real Teahupoo footage), so it
- // keeps its own lens through the tube; every other view hands it to the barrel camera.
- if(inBarrel&&surferLab.enabled&&(broadcasting?broadcastDirector.insideTube:!filmsFromWater(cameraControl.value))&&!isPovCamera(cameraControl.value)&&!devFreeCam){
+ // keeps its own lens through the tube, as the judges' tower does from its deck; every other view hands it to the
+ // barrel camera (keepsShotThroughTube).
+ if(inBarrel&&surferLab.enabled&&(broadcasting?broadcastDirector.insideTube:!keepsShotThroughTube(cameraControl.value))&&!isPovCamera(cameraControl.value)&&!devFreeCam){
   // The drone into the barrel films face-on from down the tube; every other view from behind the rider.
   const facing=!broadcasting&&cameraControl.value==='barrel-drone'?'ahead':'behind';
   // Own the lens immediately for every selected view, including manual orbit.

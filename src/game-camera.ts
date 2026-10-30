@@ -11,7 +11,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'kelly-follow',label:'Kelly follow · eyes the lip'},
  {value:'beach-follow',label:'From the beach'},
  {value:'beach-filmer',label:'Beach filmer · zoom lens'},
- {value:'judges-tower',label:"Judges' tower · up on the beach"},
+ {value:'judges-tower',label:"Judges' tower · on the reef tower (Teahupoʻo, Cloudbreak), else up on the beach"},
  {value:'beach-zoom',label:'Beach zoom · tight long lens'},
  {value:'barrel-drone',label:'Drone into the barrel · face-on'},
  {value:'paddle-out',label:'Paddling out'},
@@ -114,6 +114,10 @@ export function filmedNear(position:Vector3,direction:Vector3,fov:number,seaLeve
 }
 /** The jetskis film the tube from outside it, from the water (like real Teahupoo footage). */
 export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
+/** Views that keep their own shot through the tube, filming it from outside: the jetskis from the water, and the
+ * judges' tower from up on its deck (the user, Oct 30 2026: "can we make it so that judges tower doesnt switch to barrel
+ * view"). Every other view hands the tube to the barrel camera (main.ts). */
+export const keepsShotThroughTube=(value:unknown)=>filmsFromWater(value)||value==='judges-tower';
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
 export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value)||value===BROADCAST_CAMERA;
 export interface GameCameraInput extends SurfCameraInput {

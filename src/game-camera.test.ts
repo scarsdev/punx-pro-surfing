@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,PerspectiveCamera,Vector3} from 'three';
-import {FILMED_NEAR,GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,filmedNear,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
+import {FILMED_NEAR,GameCameraRig,GAME_CAMERA_OPTIONS,GAME_CAMERA_PRESETS,SET_JETSKI,filmedNear,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,keepsShotThroughTube,handheldSway,isGameCameraPreset,isPlayerCameraView,shoreDroneClimb,type GameCameraInput} from './game-camera';
 import {POV_CAMERA} from './pov-camera';
 
 function input(h=1,aspect=16/9):GameCameraInput{
@@ -317,4 +317,9 @@ test('filmed views draw from further out, so the far coast resolves, but never c
  }
  // A wide, low shot keeps a short near plane.
  assert.ok(at(1.8,new Vector3(0,1,-40),48).near<3);
+});
+test("the judges' tower keeps its shot through the tube, as the jetskis do; the other views hand it to the barrel camera",()=>{
+ for(const v of ['judges-tower','jetski','shoulder-jetski','set-jetski'])assert.ok(keepsShotThroughTube(v),v);
+ for(const v of ['beach-filmer','beach-follow','follow-medium','line-follow','barrel-drone'])assert.ok(!keepsShotThroughTube(v),v);
+ assert.ok(!filmsFromWater('judges-tower'),'it films from the reef tower, not the water');
 });
