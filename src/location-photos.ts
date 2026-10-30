@@ -1,7 +1,8 @@
 /** A still of each break (and the wave pool) for the pause menu's Change Location page:
  * public/assets/location-photos/<id>.jpg, 16:9. The player's own, taken in Fly Around (P / Square on the dev
  * server: grabLocationPhoto, saveLocationPhoto), or the game's renders from the shoulder jetski camera
- * (tools/location-photos/shoot.mjs, 1280x720). A break without one shows an empty frame. */
+ * (tools/location-photos/shoot.mjs, 1280x720). The set shipped is the user's own, all 19 (Oct 30 2026). A break
+ * without one shows an empty frame. */
 const saved=new Map<string,number>();
 /** The photo's address; one saved this session is fetched afresh. */
 export const locationPhoto=(id:string)=>`/assets/location-photos/${id}.jpg${saved.has(id)?`?v=${saved.get(id)}`:''}`;
