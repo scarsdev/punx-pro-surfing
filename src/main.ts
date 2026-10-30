@@ -777,6 +777,17 @@ for(const view of GAME_CAMERA_PRESETS){const option=document.createElement('opti
 {const option=document.createElement('option');option.value=BROADCAST_CAMERA;option.textContent='Broadcast · TV director';cameraControl.append(option);}
 // The broadcast camera's director (broadcast-director.ts), and the view live this frame (its shot, or the chosen view).
 const broadcastDirector=createBroadcastDirector();let liveCameraView='surf';
+/** Prototype (dev, ?towerExit=climb|cut|mix): the judges' tower shot once the rider is past the tower (the user, Oct 30 2026:
+ * the whitewater hides the rider coming out of the barrel). climb: metres up the light mast, the lead down the line from
+ * `leadFrom` m before the tower over `leadOver` m, and the framing that much wider; cut: `cutPast` m past it, to the end
+ * bowl `endBowl` m down the line, the lens kept `ahead` m down the line of him at least (pulling away as he comes, so he
+ * never passes it) and backed off up to `out` m in front of the wave as he nears (the lip and its explosion never land
+ * on it; the closeout's ride in carries on from it), `up` m higher than the jetski's eye (a boat's deck, over the foam);
+ * its long lens frames the barrel mouth round him `half` m high (or `halfHeights` wave heights), and once he's out of the
+ * tube (made it, or spat out) punches in to `tight` m (`tightHeights`) over `punch` s, and on in to `runIn` m through the
+ * ride in to the face-plant; mix: the climb, then the cut. */
+const TOWER_EXIT={climb:7,lead:10,leadFrom:10,leadOver:25,open:.5,cutPast:8,endBowl:50,ahead:28,out:9,up:2,half:6,halfHeights:1.2,tight:4,tightHeights:.75,punch:.8,runIn:2.6};
+const towerExit=import.meta.env.DEV?routeQuery.get('towerExit'):null;let endBowlX:number|undefined,towerExitLive=false,towerExitOut=0;
 // How far the beach cameras stand from the rider at this break, measured while one is live (broadcast-director.ts beachFar).
 let broadcastBeach:{id:string;distance:number}|undefined;
 for(const [value,label] of [[POV_CAMERA,POV_LABEL],[POV_WIDE_CAMERA,POV_WIDE_LABEL]]){const option=document.createElement('option');option.value=value;option.textContent=label;cameraControl.append(option);}
@@ -3487,7 +3498,10 @@ function updateSurfCamera(dt:number,snap=false){
   closeoutDelta.copy(closeoutFocus).sub(closeoutStart);closeoutDelta.x*=handedness;
   camera.position.copy(closeoutCamera).add(closeoutDelta);
   orbit.target.copy(closeoutTarget).add(closeoutDelta);
-  camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Shallow reef · ride in':'Whitewater · ride in';return;
+  camera.lookAt(orbit.target);
+  // (Prototype, ?towerExit: the end bowl's long lens zooms on in to him through the ride in, to the face-plant.)
+  if(towerExitLive){const want=2*Math.atan(TOWER_EXIT.runIn/Math.max(1,camera.position.distanceTo(orbit.target)))*180/Math.PI;camera.fov+=(want-camera.fov)*(1-Math.exp(-dt/.6));camera.updateProjectionMatrix();}
+  cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Shallow reef · ride in':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
  if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
@@ -3682,6 +3696,12 @@ function updateSurfCamera(dt:number,snap=false){
   }
   if(beach)gameCameraShore.set(...beach);else gameCameraShore.set(sand?.x??shoreX,sand?.y??5,sand?.z??shoreZ);
   if(towerEye)gameCameraShore.set(towerEye.x,towerEye.y-JUDGES_TOWER.up,towerEye.z);
+  // (Prototype, ?towerExit=climb|cut: the tower shot once the rider is past the tower. climb: the lens up the light mast
+  // and leading down the line to the exit; cut: to the end bowl, the jetski's lens held down the line in front of the
+  // wave filming back up the barrel.)
+  const pastTower=towerEye?p.x-towerEye.x:-Infinity;let towerLead=0,towerOpen=1;
+  const towerClimb=towerExit==='climb'||towerExit==='mix',towerCut=towerExit==='cut'||towerExit==='mix';
+  if(towerEye&&towerClimb){gameCameraShore.y+=TOWER_EXIT.climb;const k=THREE.MathUtils.clamp((pastTower+TOWER_EXIT.leadFrom)/TOWER_EXIT.leadOver,0,1);towerLead=k*TOWER_EXIT.lead;towerOpen=1+k*TOWER_EXIT.open;}
   if(beachView)broadcastBeach={id:profile?.id??'',distance:Math.hypot(gameCameraShore.x-p.x,gameCameraShore.z-p.z)};
   gameCameraShoulder.fromArray(sampleTravellingWave(p.x+Math.max(14,input.height*3),.08,time,rideWave));
   // The shoulder jetski rides further up, on the wave's own unbroken shoulder ahead.
@@ -3703,8 +3723,17 @@ function updateSurfCamera(dt:number,snap=false){
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
+  let shotPreset:typeof preset=preset,exitHalf:number|undefined;towerExitLive=false;
+  if(towerEye&&towerCut&&pastTower>TOWER_EXIT.cutPast){
+   endBowlX??=p.x+TOWER_EXIT.endBowl;const x=Math.max(endBowlX,p.x+TOWER_EXIT.ahead);
+   gameCameraShoulder.fromArray(sampleTravellingWave(x,.08,time,rideWave));
+   gameCameraShoulder.z+=TOWER_EXIT.out*(1-smooth(TOWER_EXIT.ahead,TOWER_EXIT.endBowl,x-p.x));gameCameraShoulder.y=Math.max(gameCameraShoulder.y,0)+TOWER_EXIT.up;
+   towerExitOut=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside?0:towerExitOut+dt;
+   const wide=Math.max(TOWER_EXIT.half,input.height*TOWER_EXIT.halfHeights),tight=Math.max(TOWER_EXIT.tight,input.height*TOWER_EXIT.tightHeights);
+   shotPreset='jetski';exitHalf=wide+(tight-wide)*smooth(0,TOWER_EXIT.punch,towerExitOut);towerExitLive=true;}
+  else if(!(towerEye&&pastTower>TOWER_EXIT.cutPast)){endBowlX=undefined;towerExitOut=0;}
   cineView=filmedView(preset);
-  gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(shotPreset,Object.assign(input,{towerLead,towerOpen,exitHalf,ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;

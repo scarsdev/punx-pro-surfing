@@ -127,6 +127,11 @@ export interface GameCameraInput extends SurfCameraInput {
  lensFloor?:number;
  /** 0-1: the rider is loading a bottom turn toward the lip (lens eyes the lip). */
  lipFocus?:number;
+ /** The judges' tower lens aims this many metres ahead of the rider down the line, framed this much wider (prototype). */
+ towerLead?:number;towerOpen?:number;
+ /** The jetski is the end bowl's lens past the judges' tower, framing the barrel mouth round the rider this many metres
+  * high and wide at least (prototype). */
+ exitHalf?:number;
  /** A landmark the jetski frames behind the barrel (Waimea's church), before mirroring. */
  landmark?:Vector3;
  /** The far coast the beach filmer keeps in the top of its frame (Temae: Papeete), before mirroring. */
@@ -252,7 +257,7 @@ export class GameCameraRig {
   const shoulderJetski=preset==='shoulder-jetski',setJetski=preset==='set-jetski';
   // (Down the line, a low drone out in front of the wave, zooms out to an air rather than climbing after it.)
   const zoomLens=tripod||preset==='jetski'||shoulderJetski||setJetski||preset==='shore-drone'||preset==='line-follow'&&airborne;
-  const lead=follow&&!airborne?.8:0;
+  const lead=follow&&!airborne?.8:tower?input.towerLead??0:0;
   this.desiredTarget.set((rider.x+lead)*h,rider.y+.85,rider.z);
   this.anchor.set(rider.x*h,rider.y,rider.z);
   let lens=48,recut=false;
@@ -297,7 +302,7 @@ export class GameCameraRig {
    const distance=this.desiredPosition.distanceTo(this.desiredTarget),aspect=Math.max(.45,input.aspect);
    const halfFrame=zoomIn?Math.max(BEACH_ZOOM.half,height*BEACH_ZOOM.halfHeights,1.7/aspect)
     :filmer?Math.max(BEACH_FILMER.half,height*BEACH_FILMER.halfHeights,3.4/aspect)
-    :tower?Math.max(JUDGES_TOWER.half,height*JUDGES_TOWER.halfHeights,8/aspect):Math.max(6,height*1.7,5/aspect);
+    :tower?Math.max(JUDGES_TOWER.half,height*JUDGES_TOWER.halfHeights,8/aspect)*(input.towerOpen??1):Math.max(6,height*1.7,5/aspect);
    lens=clamp(2*Math.atan(halfFrame/distance)*180/Math.PI,input.lensFloor??.2,65);
    if(filmer){
     // The zoom: a new spot opens wide and zooms in on the rider, then creeps in tighter while they ride.
@@ -412,7 +417,8 @@ export class GameCameraRig {
    // Look back from ahead of the surfer, through the open barrel mouth.
    this.desiredPosition.set(input.shoulder.x*h,input.shoulder.y+1.7+Math.sin(input.time*1.8)*.08,input.shoulder.z);
    this.anchor.copy(input.shoulder);this.anchor.x*=h;
-   if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
+   if(input.exitHalf)lens=clamp(2*Math.atan(Math.max(input.exitHalf,3/Math.max(.45,input.aspect))/this.desiredPosition.distanceTo(this.desiredTarget))*180/Math.PI,.2,48);
+   else if(input.landmark)lens=this.frameLandmark(input.landmark,h,input.aspect,lens,Math.sign(input.shoulder.x*h-this.desiredTarget.x)||1);
   }else if(preset==='barrel-drone'){
    // The drone into the barrel on the open face: low over the water down the line ahead of the rider, filming back at
    // them (in a tube the barrel camera flies it face-on inside: barrel-camera.ts BARREL_DRONE).
