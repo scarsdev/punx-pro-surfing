@@ -6,7 +6,8 @@ import {readPvmVideos,type PvmChannel} from './pvm-video-library';
 import {GRAPHICS_LABELS,GRAPHICS_QUALITIES,type GraphicsQuality} from './graphics-quality';
 import {BROADCAST_CAMERA} from './game-camera';
 import {createCheatEntry,createPadCheatReader,keyCheatInput,type CheatCode} from './secret-surfers';
-import {createBrushMenu,createBrushPad,padVisual,type BmRow,type BmTab} from './brush-menu';
+import {createBrushMenu,createBrushPad,padVisual,type BmRow,type BmTab,type BmVisual} from './brush-menu';
+import {locationPhoto} from './location-photos';
 import './pause-menu.css';
 /** Change location (free surf): the places to go (name and region), where the session is now, and going there. */
 export interface PauseLocationControl {current:()=>string;options:readonly {id:string;name:string;region:string}[];go:(id:string)=>void}
@@ -103,11 +104,29 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   help:()=>o.id===changeLocation.current()?`You’re surfing ${o.name}. Choose it to go back to the waves.`:`Surf ${o.name}, ${o.region}. The new break loads with your surfer and settings.`,
   run:()=>{if(o.id===changeLocation.current()){leave();return;}placesNote=`Heading to ${o.name}…`;menu.refresh();changeLocation.go(o.id);}}) satisfies BmRow):[];
  let placesNote='';
+ // The highlighted break's photo on the right (the user, Oct 30 2026: "add photo of each location rhs of page when user
+ // highlights each location"); the break you're at before any is highlighted. Two layers cross-fade between breaks.
+ const placePhoto:BmVisual=host=>{
+  const frame=document.createElement('figure');frame.className='pause-location-photo';
+  const layers=[0,1].map(()=>frame.appendChild(Object.assign(document.createElement('img'),{alt:'',decoding:'async'})));
+  host.append(frame);
+  // Warm the cache so moving down the list never waits on a download.
+  for(const o of changeLocation?.options??[])new Image().src=locationPhoto(o.id);
+  let shown='',top=0;
+  return {update(row){
+   const id=row?.id?.startsWith('pause-location-')?row.id.slice('pause-location-'.length):changeLocation?.current()??'';
+   if(!id||id===shown)return;shown=id;
+   const next=layers[1-top],src=locationPhoto(id);
+   next.onload=()=>{if(shown!==id)return;next.classList.add('on');layers[top].classList.remove('on');top=1-top;frame.dataset.missing='false';};
+   next.onerror=()=>{if(shown===id)frame.dataset.missing='true';};
+   next.src=src;
+  }};
+ };
  const menu=createBrushMenu(root,{
   pages:[
    {id:'menu',title:'Paused',subtitle:'Off The Clock',tabs,back:'Resume'},
    {id:'watch',title:'Relax & Watch',subtitle:'The Surf Archive',tabs:[{id:'watch',label:'Watch',rows:watchRows,visual:host=>{host.append(cinema);return {update(){}};}}],className:'pause-watch-page'},
-   {id:'places',title:'Location',subtitle:'Where To Next?',tabs:[{id:'places',label:'Places',rows:placeRows,intro:()=>placesNote||'The new break loads with your surfer and settings.'}],className:'pause-locations'},
+   {id:'places',title:'Location',subtitle:'Where To Next?',tabs:[{id:'places',label:'Places',rows:placeRows,visual:placePhoto,intro:()=>placesNote||'The new break loads with your surfer and settings.'}],className:'pause-locations'},
    {id:'stats',title:'Stats',tabs:[{id:'stats',label:'Ratings',rows:[],nav:'Ratings',helpAt:'top'}],className:'pause-stats'},
   ],
   back:page=>back(page),
