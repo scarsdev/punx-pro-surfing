@@ -115,10 +115,12 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   let shown='',top=0;
   return {update(row){
    const id=row?.id?.startsWith('pause-location-')?row.id.slice('pause-location-'.length):changeLocation?.current()??'';
-   if(!id||id===shown)return;shown=id;
-   const next=layers[1-top],src=locationPhoto(id);
-   next.onload=()=>{if(shown!==id)return;next.classList.add('on');layers[top].classList.remove('on');top=1-top;frame.dataset.missing='false';};
-   next.onerror=()=>{if(shown===id)frame.dataset.missing='true';};
+   // (By address: a photo just taken in Fly Around comes back with a new one.)
+   const src=id?locationPhoto(id):'';
+   if(!src||src===shown)return;shown=src;
+   const next=layers[1-top];
+   next.onload=()=>{if(shown!==src)return;next.classList.add('on');layers[top].classList.remove('on');top=1-top;frame.dataset.missing='false';};
+   next.onerror=()=>{if(shown===src)frame.dataset.missing='true';};
    next.src=src;
   }};
  };

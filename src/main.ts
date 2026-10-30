@@ -31,6 +31,7 @@ import {createAirLens} from './air-lens';
 import {CLOSEOUT_SWALLOWED_REASON,SAND_SLAM_REASON,SAND_SLAM_ZONE} from './surf-wipeout';
 import {createRockSurge} from './rock-surge';
 import {createFlyAround} from './fly-around';
+import {grabLocationPhoto,saveLocationPhoto} from './location-photos';
 import {REAL_COASTS} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
@@ -4074,7 +4075,9 @@ const sfxMixer=createSfxMixer();
 const sfxMixerButton=document.createElement('button');sfxMixerButton.id='sfx-mixer-open';sfxMixerButton.className='sfx-mixer-launch';sfxMixerButton.textContent='SFX mixer · individual volumes';sfxMixerButton.onclick=()=>{clearRideKeys();void sfxMixer.open();};rideControls.append(sfxMixerButton);
 if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButton.remove();});
 // Fly around from the pause menu: a free camera over the break and the coast, the game held still.
-const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();}});
+// (Dev server: P / Square in Fly Around saves the view as this break's Change Location photo, taken at the frame's end.)
+let locationShot=false;
+const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();},photo:import.meta.env.DEV?()=>{locationShot=true;}:undefined});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
 pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
@@ -4498,6 +4501,9 @@ function frame(now:number){
   if(surfMotion.reason&&lastFailHighlight!==tubeRunId){lastFailHighlight=tubeRunId;studio?.highlight({kind:'wipeout',id:`${tubeRunId}:fail`,label:surfMotion.reason,eligible:!tubePractice});}
   const combo=surfScoring.combo.best;if(combo&&combo.points>=2500&&combo.points>lastComboHighlight){lastComboHighlight=combo.points;studio?.highlight({kind:'combo',id:`${tubeRunId}:combo:${combo.points}`,label:`${combo.points.toLocaleString()} point combo`,eligible:eligibleSession()});}
  }
+ if(locationShot){locationShot=false;const id=isWavePool?'wave-pool':settings.profile?.id;
+  if(id){const name=id==='wave-pool'?'WAVE POOL':BREAK_NAMES[id].split(' · ')[0].toUpperCase();
+   void saveLocationPhoto(id,grabLocationPhoto(renderer.domElement)).then(()=>flyAround.notice(`SAVED · ${name} PHOTO`),(e:Error)=>flyAround.notice(`NOT SAVED · ${e.message}`.toUpperCase()));}}
  profiler.record('Color submit',performance.now()-renderStart);renderPasses.frameEnd(now);
  if(!paused&&!document.hidden&&graphics.frame(now,performance.now()-now))applyGraphics();
  setText(statusElement,`${paused?'Paused':'Running'} · ${time.toFixed(1)} s · shoreward ${waveLifecycle(time,settings).z.toFixed(1)} m`);
