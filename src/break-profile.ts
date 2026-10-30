@@ -76,8 +76,19 @@ export const TEAHUPOO_SPIT={exit:.6,lead:2} as const;
 /** Teahupoʻo's end bowl is shutting at the curl, peelX (TEAHUPOO_SPIT). */
 export const teahupooSpat=(p:BreakProfile,peelX:number)=>p.id==='teahupoo'&&peelX>=closeoutStartX(p)-TEAHUPOO_SPIT.lead;
 /** Where a ride finishes (break progress) if nothing has ended it first: the ride's end, and at Teahupoʻo out round the
- * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool"). */
+ * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool").
+ * Never with him in the tube: the wave ends that (WAVE_END, ride-finish.ts eligibleForFinish). */
 export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?1+TEAHUPOO_PASS.rideOut/p.length:1;
+/** Every break but Teahupoʻo past the ride's end (break progress 1 to `to`): the wave runs out of reef and backs off, as
+ * Teahupoʻo's does into its pass, shrinking and its lip no longer throwing (`backedOff`: the pass's shape). A rider in its
+ * tube rides on under his own control till it can no longer hold him and lets him out clean (surf-barrel.ts), and only
+ * then is his ride over. It used to end at the ride's end with him still in a full tube, carried out of it stood up
+ * (the user, Oct 31 2026: "i dont like anytime a surfer is inside a huge barrel and the games forces the user to stand
+ * stiff like a robot and exit a still barrelling wave ... Lets make it end when the wave ends which feels more
+ * natural"). */
+export const WAVE_END={to:1.1,backedOff:{wall:.28,steepness:.36,projection:.22,hollow:0,pitch:.04,box:0},label:'Backing off · the wave runs out of reef'} as const;
+/** Whether column x lies past the ride's end, where the wave is backing off (WAVE_END; Teahupoʻo has its end bowl). */
+export const waveBackingOff=(p:BreakProfile,x:number)=>p.id!=='teahupoo'&&breakProgress(p,x)>=1;
 /** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
  * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` m
  * short of the ride's end, then falls away into the pass to `far` from `fall[0]` to `fall[1]` of the ride. The final air's
@@ -557,7 +568,12 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  }
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)
- if(p.id!=='teahupoo')s.height*=1-.72*smooth(1,1.1,q);
+ // It backs off as it shrinks, its lip no longer throwing (WAVE_END).
+ if(p.id!=='teahupoo'){
+  const off=smooth(1,WAVE_END.to,q);s.height*=1-.72*off;
+  for(const k of ['wall','steepness','projection','hollow','pitch','box'] as const)s[k]=mix(s[k],WAVE_END.backedOff[k],off);
+  if(off>.5)s.label=WAVE_END.label;
+ }
  return s;
 }
 
