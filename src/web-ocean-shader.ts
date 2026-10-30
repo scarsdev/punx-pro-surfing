@@ -74,8 +74,8 @@ float eoLambdaSmith(vec3 w,vec3 cov){
 }
 vec3 eoSky(vec3 d,float rough){
  vec3 c=cwSkyRadiance(d);
- #ifdef ENVMAP_TYPE_CUBE_UV
- if(cwProbeOn>0.)c=mix(c,min(textureCubeUV(envMap,envMapRotation*d,rough).rgb,vec3(5.)),cwProbeOn);
+ #ifdef ENVMAP_TYPE_PMREM
+ if(cwProbeOn>0.)c=mix(c,min(textureLod(envMap,envMapRotation*d,roughnessToMip(rough)).rgb,vec3(5.)),cwProbeOn);
  #endif
  return c;
 }

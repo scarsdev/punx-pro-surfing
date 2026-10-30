@@ -331,11 +331,11 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  // Rain's impacts (rain-surface.ts): a crown is a thin sheet lit by the sky, a crater mirrors the water below it.
  if(cwRainSpeck>0.)reflection=mix(reflection,skyIrr*.4/CW_PI,cwRainSpeck);
  else if(cwRainSpeck<0.)reflection=mix(reflection,under,-cwRainSpeck);
- #ifdef ENVMAP_TYPE_CUBE_UV
+ #ifdef ENVMAP_TYPE_PMREM
  if(cwProbeOn>0.){
   // The scene mirrored (its clouds, hills, beach and islands), blurred by the slopes the pixel averages over.
   // (Its sun disc held down: the glitter below is the sun's reflection.)
-  vec3 probe=min(textureCubeUV(envMap,envMapRotation*reflectedRay,clamp(.05+.45*sqrt(variance),0.,1.)).rgb,vec3(5.));
+  vec3 probe=min(textureLod(envMap,envMapRotation*reflectedRay,roughnessToMip(clamp(.05+.45*sqrt(variance),0.,1.))).rgb,vec3(5.));
   reflection=mix(reflection,probe*1.25,cwProbeOn);
  }
  #endif

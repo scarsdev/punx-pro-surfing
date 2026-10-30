@@ -1,4 +1,3 @@
-/// <reference path="./three-r186.d.ts" />
 import * as T from 'three';
 import {SunLight} from 'three/addons/lights/SunLight.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
