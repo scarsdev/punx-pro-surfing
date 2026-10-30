@@ -5,12 +5,14 @@ import {ridingDefaults} from './wave';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {startPaddleEntry,stepPaddleEntry,entryPeelLead,takeoffSpotShift} from './surf-takeoff';
 import {entryZone} from './surf-entry-zones';
+import {BLOWOUT} from './surf-blowout';
 
 /** Real paddle → pop-up → ride at a heavy tube break, then a riding policy. */
-function ride(id:'teahupoo'|'desert-point',seed:number,policy:'neutral'|'race'|'tube'){
+function ride(id:'teahupoo'|'desert-point',seed:number,policy:'neutral'|'race'|'tube',blowouts=true){
  const s={...ridingDefaults,height:4,profile:createBreakProfile(id,seed,undefined,0)};
  const peak=entryZone(s.profile,'peak'),zone={...peak,x:peak.x+takeoffSpotShift(s)},origin=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,zone.x-entryPeelLead(s),s.speed);
  const m=startDynamicRide(origin,s),start=startPaddleEntry(m,origin,s,zone),dt=1/120;
+ if(!blowouts)m.blowout.cooldown=Infinity;
  while(m.age<12&&m.takeoff?.phase!=='riding'&&!m.reason)stepPaddleEntry(m,dt,start+m.age,s,{effort:1,crossShore:.45,rail:0,pop:true});
  assert.equal(m.takeoff?.phase,'riding');
  const t0=m.age;let covered=-1,minU=1,maxU=0,coverHeading=NaN,coverU=NaN;
@@ -24,7 +26,8 @@ function ride(id:'teahupoo'|'desert-point',seed:number,policy:'neutral'|'race'|'
 }
 test('heavy tube breaks: hands off after the drop, the lip covers you on a parallel line and the foamball takes you',()=>{
  for(const id of ['teahupoo','desert-point'] as const)for(const seed of [1,3,7]){
-  const r=ride(id,seed,'neutral');
+  // (No random blowout: one spits a hands-off rider out onto the shoulder instead, tested below.)
+  const r=ride(id,seed,'neutral',false);
   // Teahupoo is taken off inside the throw: the tube closes over the rider moments after they stand.
   assert.ok(r.covered>0&&r.covered<(id==='teahupoo'?4:10),`${id} ${seed}: covered ${r.covered}s after standing`);
   if(id==='teahupoo'){
@@ -41,21 +44,27 @@ test('heavy tube breaks: drive once covered makes the barrel; racing from the dr
   const race=ride('teahupoo',seed,'race');assert.equal(race.m.reason,'');assert.ok(race.covered<0,'racing the shoulder outruns the tube');
  }
 });
-test('a blowout shoves a covered rider up the face toward the lip',()=>{
- const r=ride('teahupoo',1,'neutral');void r;
+test('a blowout spits a covered rider forward out of the tube, level on their line: only a hard stall holds them deep',()=>{
  const s={...ridingDefaults,height:4,profile:createBreakProfile('teahupoo',1,undefined,0)};
- const run=(blow:boolean)=>{
+ const run=(policy:'calm'|'coast'|'half'|'hard')=>{
   const peak=entryZone(s.profile,'peak'),zone={...peak,x:peak.x+takeoffSpotShift(s)};
   const origin=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,zone.x-entryPeelLead(s),s.speed);
   const m=startDynamicRide(origin,s),start=startPaddleEntry(m,origin,s,zone),dt=1/120;
+  const step=(stall:number,drive:number)=>stepDynamicRide(m,0,dt,start+m.age,s,0,stall-drive,0,0,0,{held:false},{stall,drive,armDrag:0});
   while(m.age<12&&m.takeoff?.phase!=='riding')stepPaddleEntry(m,dt,start+m.age,s,{effort:1,crossShore:.45,rail:0,pop:true});
-  while(!m.barrel.inside&&!m.reason)stepDynamicRide(m,0,dt,start+m.age,s,0,0,0,0,0,{held:false},{stall:0,drive:0,armDrag:0});
-  m.blowout.cooldown=99;if(blow)Object.assign(m.blowout,{active:true,age:0,strength:1,cooldown:0});
-  const u0=m.u;let top=u0,forward=0;const x0=m.x;
-  for(let i=0;i<120*1.2&&!m.reason;i++){stepDynamicRide(m,0,dt,start+m.age,s,0,0,0,0,0,{held:false},{stall:0,drive:0,armDrag:0});top=Math.max(top,m.u);}
-  forward=m.x-x0;return {rise:top-u0,forward};
+  while(!m.barrel.inside&&!m.reason)step(0,0);
+  // Staying half deep for the score, feathering the stall and drive.
+  m.blowout.cooldown=99;
+  for(let i=0;i<120*1.5&&!m.reason;i++){const e=.5-m.barrel.depth;step(Math.max(0,Math.min(1,e*4)),Math.max(0,Math.min(1,-e*4)));}
+  if(policy!=='calm')Object.assign(m.blowout,{active:true,age:0,strength:1,cooldown:0});
+  const u0=m.u,d0=m.barrel.distance,stall=policy==='hard'?1:policy==='half'?.5:0;let top=u0,shallowest=d0,out=false;
+  for(let i=0;i<120*BLOWOUT.duration&&!m.reason;i++){step(stall,0);top=Math.max(top,m.u);shallowest=Math.min(shallowest,m.barrel.distance);out||=!m.barrel.inside;}
+  return {rise:top-u0,lost:d0-shallowest,out,reason:m.reason};
  };
- const calm=run(false),blast=run(true);
- assert.ok(blast.rise>calm.rise+.005,`pushed up toward the lip: ${blast.rise.toFixed(3)} vs ${calm.rise.toFixed(3)}`);
- assert.ok(blast.forward>calm.forward+1,'and spat forward');
+ const calm=run('calm'),coast=run('coast'),half=run('half'),hard=run('hard');
+ for(const r of [coast,half,hard])assert.ok(r.rise<.01,`level on the line, not up into the roof: rose ${r.rise.toFixed(3)}`);
+ assert.ok(!calm.out,'without a blowout the coasting rider stays in');
+ assert.ok(coast.out&&coast.reason==='',`no stall (below WARM): spat out onto the shoulder, still riding ('${coast.reason}')`);
+ assert.ok(half.lost>3,`a half stall loses ground: ${half.lost.toFixed(1)} m`);
+ assert.ok(!hard.out&&hard.reason===''&&hard.lost<1,`a hard stall holds them deep: lost ${hard.lost.toFixed(1)} m`);
 });

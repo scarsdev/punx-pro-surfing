@@ -48,8 +48,8 @@ export function stepBarrelLine(m:DynamicRide,dt:number,time:number,s:WaveSetting
   // immediately, before the old 24 m proximity gate lets it slide onto the flats.
   &&(distance> -24||fresh)&&distance<barrelDimensions(s,m.x).closure+(m.barrel.inside?barrelDimensions(s,m.x).closureLength*.45:0);
  const input=tubeSteer?1:1-smooth(.08,.35,Math.abs(rail));
- // A blowout's blast owns the rider until it fades; the line recaptures after.
- if(!eligible||input<=0||m.blowout?.active&&m.blowout.age>=0){line.strength=0;line.u=null;return;}
+ // (A blowout's blast spits the rider forward level on their line: a stall still holds it.)
+ if(!eligible||input<=0){line.strength=0;line.u=null;return;}
  // Skeleton's round tube needs a low trim on the curved floor. Capturing
  // the pop-up's .205 line held the rider almost halfway up its vertical wall.
  // This is a force target: the board descends continuously and rail input

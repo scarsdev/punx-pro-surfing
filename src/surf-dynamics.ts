@@ -11,7 +11,7 @@ import {floaterEligible} from './surf-floater';
 import {REO_RAIL,reoLipU} from './surf-backside-reo';
 import {snapReleaseU} from './surf-frontside-snap';
 import {createBarrelLine,stepBarrelLine,stepBarrelTrim,hasBarrelLine} from './surf-barrel-line';
-import {createBlowout,stepBlowout,blowoutEnvelope,BLOWOUT,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
+import {createBlowout,stepBlowout,blowoutEnvelope,blowoutPush,BLOWOUT_BREAKS,type Blowout} from './surf-blowout';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
 import {smooth,sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
@@ -310,13 +310,13 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.velocityAcross+=9.81*c.across.y*Math.max((barrelControl?.stall??0)>.01?1:m.barrel.stall,m.barrel.drive,m.barrel.drag)*(1-Math.min(1,Math.abs(rail)))*dt;
  stepBarrelLine(m,dt,time,s,rail,power,aerial?.held??false,alongBefore,acrossBefore,c.along.x,c.across.x,tx,faceScale,
   (barrelControl?.stall??0)>.01||m.barrel.stall>.01||m.barrel.drag>.01,m.barrel.drive>.01||hasBarrelLine(s)&&(barrelControl?.drive??0)>.01);
- // Blowout: the compressed tube blasts spray out, shoving the rider up toward
- // the lip and spitting them forward; the line hold lets go while it blows.
+ // Blowout: the compressed tube blasts spray out and spits the rider forward
+ // out of it; only a hard tail stall (the brake below) holds them deep.
  if(grounded){
   stepBlowout(m.blowout,dt,m.barrel.inside,m.barrel.time,!s.secret&&BLOWOUT_BREAKS.has(s.profile?.id??'')?1:0);
   const blast=blowoutEnvelope(m.blowout);
-  // The blast holds the board on the wall against gravity, then shoves it up.
-  if(blast>0){m.velocityAcross+=(9.81*c.across.y+BLOWOUT.across)*blast*dt;m.velocityAlong+=BLOWOUT.along*blast*dt;}
+  // The blast holds the board level on its line against gravity, not up into the roof.
+  if(blast>0){m.velocityAcross+=9.81*c.across.y*blast*dt;m.velocityAlong+=blowoutPush(blast,m.velocityAlong,local.speed,m.barrel.distance,m.barrel.stall)*dt;}
  }
  if(grounded&&m.barrel.inside){
   m.velocityAlong+=(barrelExitAcceleration(m.velocityAlong,m.barrel.drive,local.speed)*(1+m.barrel.skillLevel*.12)
