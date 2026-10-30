@@ -11,7 +11,7 @@ import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
@@ -758,7 +758,7 @@ export function waveLifecycle(time:number,s:WaveSettings){
  // the existing landing position and travel speed, beginning the fold earlier.
  const breaking=smooth(-22,-5,travel);
  // The ledge drains as the swell runs onto it (see reef-draw.ts).
- const reef=reefDrawEnvelope(travel,timing,reefDrawSustained(s.profile));
+ const reef=reefDrawEnvelope(travel,timing,reefDrawSustained(s.profile),reefDrawLead(s.profile));
  // Start peeling at the same build-zone position; its lateral rate remains
  // independent of the shoreward travel velocity.
  const peelTime=s.secret?time-s.secret.epoch:time-40/metresPerSecond-29/s.speed;

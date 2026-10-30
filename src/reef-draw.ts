@@ -81,13 +81,20 @@ export const REEF_DRAW_ONSET={from:-36,to:-16},REEF_DRAW_RELEASE={from:2,to:22};
  * face reaches the lineup ~10 m of travel earlier, while the set is still
  * standing up. The envelope and the hesitation shift with it. */
 export function reefDrawTiming(profile:BreakProfile|undefined){return profile?.id==='teahupoo'?0:-10;}
+/** Draws that set in sooner than the set's hesitation (packet travel, metres). Teahupoʻo's takeoff went 10 m
+ * diagonally up the reef (takeoffSpotShift, the user Oct 30), where the face meets the paddler ~12 m of travel sooner:
+ * the reef is drawn out by then, while the set still hesitates on the ledge and the draw lets go where it always did. */
+const REEF_DRAW_LEAD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:-12};
+export const reefDrawLead=(profile:BreakProfile|undefined)=>profile?REEF_DRAW_LEAD[profile.id]??0:0;
+/** The packet's travel as the set appears (waveLifecycle at time 0): an early draw still starts from a level sea. */
+const PACKET_START=-48;
 /** Breaks whose drained trough stays for the whole ride instead of releasing
  * after the takeoff (user call: Skeleton Bay and Nias look right drawn all
  * the way down the line). */
 export const REEF_DRAW_SUSTAINED:ReadonlySet<BreakId>=new Set<BreakId>(['skeleton-bay','nias']);
 export const reefDrawSustained=(profile:BreakProfile|undefined)=>!!profile&&REEF_DRAW_SUSTAINED.has(profile.id);
-export function reefDrawEnvelope(travel:number,timing=0,sustained=false){
- const onset=smooth(REEF_DRAW_ONSET.from+timing,REEF_DRAW_ONSET.to+timing,travel);
+export function reefDrawEnvelope(travel:number,timing=0,sustained=false,lead=0){
+ const onset=smooth(Math.max(PACKET_START,REEF_DRAW_ONSET.from+timing+lead),REEF_DRAW_ONSET.to+timing+lead,travel);
  return sustained?onset:onset*(1-smooth(REEF_DRAW_RELEASE.from+timing,REEF_DRAW_RELEASE.to+timing,travel));
 }
 /** Seaward drain under a fully drawn trough, m/s at the heaviest reef. */

@@ -12,11 +12,6 @@ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
  * world-space metres on the +Z shoreward axis, independent of the profile's
  * along-break peel. */
 export const PADDLE_APPROACH_DISTANCE=26;
-/** A break's paddler waits this many metres further out to sea than that: Teahupoʻo's 5 (the user, Oct 30 2026: "let
- * the surfer take off 5m further out than the current drop location hes a little too far in"). The wave reaches them
- * sooner, before it has stood up as far on the ledge. */
-export const LINEUP_SEAWARD:Readonly<Partial<Record<BreakId,number>>>={teahupoo:5};
-export const lineupSeaward=(s:WaveSettings)=>!s.secret&&s.profile?LINEUP_SEAWARD[s.profile.id]??0:0;
 /** The moving face is already travelling along the selected section when the
  * jetski lets go. Keep a short, readable offshore setup before the Atlas
  * takeoff coordinate; the along-break run-up is reserved separately. */
@@ -68,9 +63,11 @@ const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
  * entry starts. Teahupoo's peel is 4 m past it, so the face arrives with the
  * lip already throwing over the paddler. */
 /** Teahupoo's takeoff sits up the reef at the peak, where the wave first heaves:
- * the paddler pops just as it starts to break and the lip pitches over them
- * (10 m: further and the swell has not broken yet when they stand). */
-export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-10:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
+ * the paddler pops as it starts to break and the lip pitches over them. 16.5 m (10 m until the user, Oct 30 2026:
+ * "it shoulve been 10m diagonal along the rref"): the entry clock follows the peel (main.ts), so each metre up the
+ * line also starts the paddler ~1.2 m further out to sea, and 6.5 m more is 10 m along the reef's diagonal. The lip
+ * still covers them ~3 s after they stand; the wave there has only just begun to break as they pop. */
+export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-16.5:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
 /** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start
  * with its backdoor ledge (line-sections.ts) moved up with it. */
 export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4};
@@ -123,7 +120,7 @@ export function startPaddleEntry(m:DynamicRide,entryClock:number,s:WaveSettings,
  m.x=(zone?.x??m.x)-PADDLE_ENTRY_RUNUP;
  // The lineup is a place on the reef: measure it from the packet's
  // constant-speed travel, not from a heavy reef's faster-arriving swell.
- beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE-lineupSeaward(s));
+ beginPaddleEntry(m,zone,waveLifecycle(time,s).travel+PADDLE_APPROACH_DISTANCE);
  return time;
 }
 /** Seaward drain (m/s, >=0) at a waiting board. Under a heavy reef's draw-down
@@ -257,7 +254,7 @@ function sampleCrestZ(x:number,time:number,s:WaveSettings){
 export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettings,input:PaddleEntryInput){
  const e=m.takeoff;if(!e||e.phase==='riding'||e.phase==='missed'||dt<=0)return;
  const state=waveLifecycle(time,s),nextState=waveLifecycle(time+dt,s);
- if(e.worldZ===undefined){e.worldZ=state.travel+PADDLE_APPROACH_DISTANCE-lineupSeaward(s);e.initialWorldZ=e.worldZ;}
+ if(e.worldZ===undefined){e.worldZ=state.travel+PADDLE_APPROACH_DISTANCE;e.initialWorldZ=e.worldZ;}
  const w=takeoffWindow(s),lip=peelPosition(state.peelTime,s);
  const lipNext=peelPosition(nextState.peelTime,s);
  const peelSpeed=Math.max(1,(lipNext-lip)/dt);
