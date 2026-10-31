@@ -90,6 +90,7 @@ import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
 import {UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
+import {createHoldDownCamera} from './holddown-camera';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
@@ -788,6 +789,8 @@ const lighting=createLightingUniforms();setSkyLighting(lighting,'midday');
 const clearwaterUniforms=createClearwaterUniforms();
 // Ripple rings where something hits the water (impact-rings.ts): landings, wipeouts, breaches, the kayakers' drenching.
 const impactRings=createImpactRings(clearwaterUniforms),impactAt=new THREE.Vector3();
+// The wipeout's hold-down, filmed from under the water (holddown-camera.ts).
+const holdDown=createHoldDownCamera();
 let ringAirPhase='grounded',ringWiped=false;const ringBreaches=new WeakMap<object,number>();
 /** A ring where a wildlife member (the whale, the kayakers) is now. */
 function ringAtMember(species:Species,kind:ImpactKind,strength=1){const o=wildlifeView.members(species)[0];if(o)impactRings.add(o.getWorldPosition(impactAt),kind,time,strength);}
@@ -2056,6 +2059,13 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   if(typeof where==='number'){camera.getWorldDirection(impactAt);impactAt.y=0;impactAt.normalize().multiplyScalar(where).add(camera.position);impactAt.y=0;}
   else impactAt.fromArray(where);
   impactRings.add(impactAt,kind,time);impactRings.update(time);return impactRings.live;},
+ /** Wipes the rider out now (to see the wipeout and its hold-down shot, holddown-camera.ts); with `onlyRiding`, not
+  * before he's up and riding with his animation loaded (it says what it's waiting for until then). */
+ wipeout(reason='Wiped out (dev)',onlyRiding=false){
+  if(!surfMotion)return null;
+  const phase=isDynamic(surfMotion)?surfMotion.takeoff?.phase??'riding':'riding';
+  if(onlyRiding&&(phase!=='riding'||!surferLab.animationReady))return {waiting:phase,animation:surferLab.animationReady};
+  surfMotion.reason=reason;return reason;},
  /** Under the water now (underwater.ts): on, and the surface's height above the camera. */
  underwater(){return {on:underwaterUniforms.uwOn.value>.5,level:+underwaterUniforms.uwLevel.value.toFixed(2),camera:camera.position.toArray().map(n=>+n.toFixed(2))};},
  /** The live rings: [x, y, z, seconds since] and [size, height] of each. */
@@ -3407,6 +3417,15 @@ function updateSurfCamera(dt:number,snap=false){
   camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
+ // The wipeout's hold-down, filmed from under the water (holddown-camera.ts); POV's own lens goes under with him.
+ if(!devFreeCam&&surferLab.enabled&&!isPovCamera(cameraControl.value)){
+  const w=surferLab.wipeout,s=rideWaveSettings();
+  if(holdDown.update({active:w.active&&!w.finished,impactAge:w.impactAge,onSand:w.onSand,rider:surferLab.position,
+   surface:(x,z)=>aerialSurface(x,z,time,s)?.position.y??0,seabed:(x,z)=>breakEnvironment.seabedAt(x,z)},dt)){
+   surferLab.root.localToWorld(camera.position.copy(holdDown.position));surferLab.root.localToWorld(orbit.target.copy(holdDown.target));
+   camera.lookAt(orbit.target);cameraReadout.textContent='Wipeout · held under';return;
+  }
+ }else holdDown.reset();
  if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
  if(kayakCutCamera){kayakCutCamera=false;setCamera(cameraControl.value);snap=true;}
  const wedgeAir=surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded'?surfMotion.aerial:undefined;
@@ -4310,11 +4329,11 @@ function frame(now:number){
  lighting.weatherTime.value=time;
  if(sky.visible&&!islandFinish){const cloudStart=performance.now();weatherClouds.update(renderer);profiler.record('Cloud panorama submit',performance.now()-cloudStart);}
  weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);
- // Under the water (underwater.ts): looked for only where game cameras never go (the reef views, orbit, Fly Around),
- // close to sea level or below. Its own extinction then stands in for the view's fog.
- {const gameView=!flyAround.active&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
+ // Under the water (underwater.ts): looked for only where game cameras never go (the reef views, orbit, Fly Around)
+ // or while a wipeout holds him under (the hold-down shot, POV's lens), close to sea level or below. Its own extinction then stands in for the view's fog.
+ {const gameView=!flyAround.active&&!(surferLab.wipeout.active&&surferLab.wipeout.impact)&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
   const at=!gameView&&camera.position.y<UNDERWATER.checkBelow?waterAbove(camera.position,[wave,ocean]):undefined;
-  updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night));}
+  updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);}
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;
  if(!scene.fog)scene.fog=weatherFog;
  if(underwaterUniforms.uwOn.value>.5&&clearwaterUniforms.cwEnabled.value>.5)scene.fog=null;
