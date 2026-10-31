@@ -1080,6 +1080,9 @@ softParticles.clip([wave,aFrameMirror.copyOf(wave)!],aFrameMirror.clipMaterial);
 const finishScene=createRideFinishScene();waveWorld.add(finishScene.root);
 const finishHud=createRideFinishHud(()=>{if((isTourMode||careerEventId)&&heat.finished){location.href=careerDrawUrl();return;}if(isFreeSurf){startFreeSurfRide();return;}startCompetitionRide();},()=>({nextLabel:isTourMode?'Return to tour hub ↗':careerEventId?'Return to event draw ↗':undefined,draw:careerDrawUrl(),season:`/results/?surferId=${heat.entrants[0].surferId}&circuit=${routeCircuit}`}),{worldTour:()=>isTourMode||!!careerEventId});
 let environment:THREE.WebGLRenderTarget|undefined;
+// One baker for every lighting change: a new generator each time compiled its blur shader again, a 3-27 ms
+// hitch on the main thread (the Cloudbreak finish swaps the lighting mid-ride). It keeps a 256 px source cube.
+let skyBaker:THREE.PMREMGenerator|undefined;
 function applyLighting(name:LightingPreset){
  lightingName=name;
  // At a break the sun (or moon) stands where it really is for the time of day (sun-position.ts): Snapper's sun sets
@@ -1115,8 +1118,8 @@ function applyLighting(name:LightingPreset){
  const skyScene=new THREE.Scene();const bakeSky=sky.clone();bakeSky.position.set(0,0,0);skyScene.add(bakeSky);
  // (Without E's sun disc: the key light is the sun.)
  const disc=webSkyUniforms.eoSunDisk.value;webSkyUniforms.eoSunDisk.value=0;webSkyBaked=webSky.active;
- const generator=new THREE.PMREMGenerator(renderer);const next=generator.fromScene(skyScene,.02);webSkyUniforms.eoSunDisk.value=disc;
- scene.environment=next.texture;environment?.dispose();environment=next;generator.dispose();
+ skyBaker??=new THREE.PMREMGenerator(renderer);const next=skyBaker.fromScene(skyScene,.02);webSkyUniforms.eoSunDisk.value=disc;
+ scene.environment=next.texture;environment?.dispose();environment=next;
 }
 const lightingControl=document.createElement('label');
 lightingControl.innerHTML='Lighting<select id="lighting"><option value="morning">Morning</option><option value="midday" selected>Midday</option><option value="golden">Golden Hour</option><option value="afternoon">Afternoon Glow</option><option value="moonlight">Moonlight</option></select>';
@@ -4384,7 +4387,7 @@ if((document as Document&{prerendering?:boolean}).prerendering){
  const pump=()=>{if(!(document as Document&{prerendering?:boolean}).prerendering||stage.ready)return;cancelAnimationFrame(raf);frame(performance.now());setTimeout(pump,120);};
  setTimeout(pump,120);
 }
-if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();});
+if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();skyBaker?.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>barrelHeartbeat.dispose());
 if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();judgingHud.dispose();flowHud.dispose();landingImpact.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>comboHud.dispose());
