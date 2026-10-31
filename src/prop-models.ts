@@ -34,7 +34,8 @@ function bendMaterial(source:T.Material,length:number,vertical:boolean){
  return m;
 }
 
-const loader=new GLTFLoader(),cache=new Map<string,Promise<PropModel|undefined>>();
+// (Low priority, three r187: props keep their stand-ins until loaded, so the rider and the break load first.)
+const loader=new GLTFLoader().setPriority('low'),cache=new Map<string,Promise<PropModel|undefined>>();
 /** A model, loaded once per file and spec; undefined if it can't be (the caller keeps its stand-in). */
 export function loadPropModel(url:string,spec:PropSpec):Promise<PropModel|undefined>{
  const key=`${url}|${spec.length}|${spec.forward??'+z'}|${spec.yaw??0}|${spec.bend??'none'}`;

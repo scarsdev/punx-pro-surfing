@@ -25,7 +25,7 @@ export function parseCaptureClips(data:unknown):T.AnimationClip[]{
  return clips.map(c=>T.AnimationClip.parse(c as Parameters<typeof T.AnimationClip.parse>[0]));
 }
 export async function loadCaptureClips(url=captureClipsUrl()){
- const response=await fetch(url);if(!response.ok)throw new Error(`Capture clips ${response.status} at ${url}`);
+ const response=await fetch(url,{priority:'high'});if(!response.ok)throw new Error(`Capture clips ${response.status} at ${url}`);
  return parseCaptureClips(await response.json());
 }
 /** Captured clips replace authored clips with the same name; others are kept. */

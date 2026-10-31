@@ -13,7 +13,7 @@ export function createLicensedFinishCrowd(guests:Guest[],options:{movement?:'cer
  const people:{actor:T.Group;guest:Guest;size:number;bones:Map<string,{bone:T.Bone;q:T.Quaternion;world:T.Quaternion;point:T.Vector3}>;yaw:T.Quaternion}[]=[];
  const extraGeos:T.BufferGeometry[]=[],extraMaps:T.Texture[]=[];const details=new Map<Guest,{phone?:T.Mesh;hair?:T.Mesh;tattoos:T.Mesh[]}>();
  const owned:T.Material[]=[],skeletons:T.Skeleton[]=[];let disposed=false,ready=false;
- sources??=Promise.all([new GLTFLoader().loadAsync('/assets/tavarua-cc/crowd-male.glb'),new GLTFLoader().loadAsync('/assets/tavarua-cc/crowd-female.glb')]);
+ sources??=Promise.all([new GLTFLoader().setPriority('low').loadAsync('/assets/tavarua-cc/crowd-male.glb'),new GLTFLoader().setPriority('low').loadAsync('/assets/tavarua-cc/crowd-female.glb')]);
  const loaded=sources.then(models=>{
   if(disposed)return false;
   for(const guest of guests){
