@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {createSurferTshirt,createSurferClothing} from './surfer-clothing';
 import {roughDiffuse} from './rough-diffuse';
+import {fabric} from './surfer-fabric';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -113,7 +114,7 @@ export function applySurferAppearance(model:T.Group){
   }
   const ranked=[...garmentWeights].filter(([,w])=>w>1e-8).sort((a,b)=>b[1]-a[1]).slice(0,4),sum=ranked.reduce((s,[,w])=>s+w,0);
   while(ranked.length<4)ranked.push([0,0]);si.push(...ranked.map(([j])=>j));sw.push(...ranked.map(([,w])=>w/sum));
-  const c=new T.Color(belt>.5?0x101114:p.y<hem+.016?0x222428:0x191b1e);cc.push(c.r,c.g,c.b);
+  const c=new T.Color(belt>.5?0x1e1f24:p.y<hem+.016?0x383b41:0x2b2e32);cc.push(c.r,c.g,c.b);
  }
  for(let f=0;f<index.count;f+=3){
   const poly=cut(cut([vertex(index.getX(f)),vertex(index.getX(f+1)),vertex(index.getX(f+2))],hem,true),waist,false);
@@ -121,7 +122,7 @@ export function applySurferAppearance(model:T.Group){
  }
  const raw=new T.BufferGeometry();raw.setAttribute('position',new T.Float32BufferAttribute(pp,3));raw.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));raw.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));raw.setAttribute('panel',new T.Float32BufferAttribute(pn,2));raw.setAttribute('color',new T.Float32BufferAttribute(cc,3));
  const cloth=mergeVertices(raw,1e-5);raw.dispose();cloth.computeVertexNormals();cloth.computeBoundingSphere();
- const shorts=new T.SkinnedMesh(cloth,roughDiffuse(new T.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:1,side:T.DoubleSide}),'cloth'));
+ const shorts=new T.SkinnedMesh(cloth,roughDiffuse(fabric(new T.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide})),'cloth'));
  shorts.name='Surfer_Black_Boardshorts';shorts.position.copy(body.position);shorts.quaternion.copy(body.quaternion);shorts.scale.copy(body.scale);
  body.parent!.add(shorts);shorts.bind(body.skeleton,body.bindMatrix);shorts.frustumCulled=false;
  shorts.userData={waist,hem,knee:joint('calf_l').y,crotchDrop:.08,style:'loose-seat black below-knee boardshorts'};

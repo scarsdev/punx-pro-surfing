@@ -86,10 +86,11 @@ test('boardshorts share the skeleton, have normalized weights, a below-knee hem 
   assert.ok(Math.abs(knee-minY-.055)<1e-6,'Actual geometry hem must be 5.5cm below knee in mesh coordinates');
   const material=shorts.material;assert.ok(material instanceof T.MeshStandardMaterial);
   assert.ok(material.roughness>=.9&&material.metalness===0);assert.equal(material.map,null);assert.equal(material.emissive.getHex(),0);
+  assert.ok(material instanceof T.MeshPhysicalMaterial&&material.specularIntensity<.5&&material.sheen>0&&material.clearcoat===0,'Cloth, not plastic: little specular, a sheen');
   const colors=shorts.geometry.getAttribute('color');
   for(let i=0;i<positions.count;i++){
    const c=material.color.clone();if(material.vertexColors){assert.ok(colors);c.multiply(new T.Color().fromBufferAttribute(colors,i));}
-   assert.ok([c.r,c.g,c.b].every(n=>Number.isFinite(n)&&n>=0&&n<=.035),'Fabric must remain near-black');
+   assert.ok([c.r,c.g,c.b].every(n=>Number.isFinite(n)&&n>=.01&&n<=.06),'Fabric must remain near-black, a dye\'s black and not a void (surfer-fabric.ts)');
    assert.ok(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b)<.015,'Fabric must remain neutral, without colored graphics');
   }
   const bodyGeometry=body.geometry,clothGeometry=shorts.geometry,clothMaterial=shorts.material;
@@ -182,7 +183,7 @@ test('wet shirt obeys gravity under a rotated rider, and flutter amplitude follo
  const model=await fixture();
  try{
   const result=applySurferAppearance(model)!;const {shirt,clothing}=result;clothing.outfit='tee';
-  assert.ok(shirt.material instanceof T.MeshPhysicalMaterial);assert.ok(shirt.material.roughness>=.6&&shirt.material.clearcoat>0&&shirt.material.clearcoat<.1);
+  assert.ok(shirt.material instanceof T.MeshPhysicalMaterial);assert.ok(shirt.material.roughness>=.9&&shirt.material.clearcoat===0&&shirt.material.specularIntensity<.5&&shirt.material.sheen>0);
   model.rotation.z=Math.PI/2;model.updateWorldMatrix(true,true);shirt.skeleton.update();
   const freedom=shirt.geometry.getAttribute('clothFreedom'),weights=shirt.geometry.getAttribute('skinWeight');
   const i=Array.from({length:freedom.count},(_,i)=>i).find(i=>freedom.getX(i)>.8&&weights.getX(i)>.999)!;assert.ok(i!==undefined);
