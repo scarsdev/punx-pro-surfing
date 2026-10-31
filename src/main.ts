@@ -92,6 +92,7 @@ import {createFlowControls,FLOW_GUIDE} from './surf-flow-ui';
 import {createSurfScoring,shouldPlayHighSpinCue,highSpinRotation,type TrickScore} from './surf-scoring';
 import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
+import {createImpactRings,type ImpactKind} from './impact-rings';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
@@ -802,6 +803,11 @@ navigation.querySelector('select')!.addEventListener('change',e=>{
 document.querySelector('footer div')!.textContent='Drag to orbit · right-drag to pan · scroll to zoom';
 const lighting=createLightingUniforms();setSkyLighting(lighting,'midday');
 const clearwaterUniforms=createClearwaterUniforms();
+// Ripple rings where something hits the water (impact-rings.ts): landings, wipeouts, breaches, the kayakers' drenching.
+const impactRings=createImpactRings(clearwaterUniforms),impactAt=new THREE.Vector3();
+let ringAirPhase='grounded',ringWiped=false;const ringBreaches=new WeakMap<object,number>();
+/** A ring where a wildlife member (the whale, the kayakers) is now. */
+function ringAtMember(species:Species,kind:ImpactKind,strength=1){const o=wildlifeView.members(species)[0];if(o)impactRings.add(o.getWorldPosition(impactAt),kind,time,strength);}
 const openOceanUniforms=createOpenOceanUniforms(),openOcean=createOpenOcean(renderer,openOceanUniforms),openOceanWind=new THREE.Vector2();
 openOcean.setChoice(distantOceanFromQuery(new URLSearchParams(location.search)));
 openOcean.setTuning(oceanTuningFromQuery(new URLSearchParams(location.search)));
@@ -2085,6 +2091,14 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Cost per frame, timed honestly (gpu-bench.ts): drawn `frames` times back to back with the loop held, then a fence.
   * 'draw' (the GPU's cost): the main view and its post only, nothing simulated. 'frame': the whole frame with the clock
   * held (the CPU's wave sheet included, ~35 ms headless). Toggle a feature between two runs to price it. */
+ /** A ripple ring (impact-rings.ts) to look at: on the sea `where` m in front of the camera, or at a world point;
+  * returns how many are live. */
+ ring(kind:ImpactKind='breach',where:number|[number,number,number]=12){
+  if(typeof where==='number'){camera.getWorldDirection(impactAt);impactAt.y=0;impactAt.normalize().multiplyScalar(where).add(camera.position);impactAt.y=0;}
+  else impactAt.fromArray(where);
+  impactRings.add(impactAt,kind,time);impactRings.update(time);return impactRings.live;},
+ /** The live rings: [x, y, z, seconds since] and [size, height] of each. */
+ rings(){return clearwaterUniforms.cwImpacts.value.map((v,i)=>[...v.toArray().map(n=>+n.toFixed(2)),...clearwaterUniforms.cwImpactLook.value[i].toArray().map(n=>+n.toFixed(3))]).filter(r=>r[5]>0);},
  async bench(frames=300,what:'draw'|'frame'='draw'){
   const at=last,draw=what==='frame'?()=>{frame(at);cancelAnimationFrame(raf);}
    :()=>clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
@@ -2942,6 +2956,7 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
    rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');
    if(e.species==='kayak')actionAudio.wildlifeCue('sfx:kayak-air','sfx:hurdle');else actionAudio.wildlifeCue(isObstacle(e.species)?'sfx:hurdle':'sfx:wildlife-bonus');
   }else if(type==='spray'){
+   ringAtMember('kayak','spray');
    const w=WILDLIFE.kayak.spray,points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));
    rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:kayak-spray');
@@ -2954,6 +2969,12 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
    else showFlow(flowmeter.hazard('STUNG'));
   }
  }
+ // A breaching whale or orca rings the water as it bursts out, and again as it falls back in (impact-rings.ts).
+ for(const e of encounters)if((e.species==='whale'||e.species==='orca')&&e.breach>=0){
+  const rung=ringBreaches.get(e)??0,back=WILDLIFE[e.species].peak+.8;
+  if(rung<1){ringBreaches.set(e,1);ringAtMember(e.species,'breach',e.species==='whale'?1:.6);}
+  else if(rung<2&&e.breach>=back){ringBreaches.set(e,2);ringAtMember(e.species,'breach',e.species==='whale'?1:.6);}
+ }
  // Going up to air the kayakers: the kayak cam (in the air by them, at or above their lip).
  const ahead=encounters.find(e=>e.species==='kayak'&&e.warned&&!e.done);
  if(ahead&&!kayakCut&&riding&&!r.grounded&&ahead.x-m.x>-1&&ahead.x-m.x<9&&m.u>ahead.u-.12)startKayakCut('air');
@@ -2961,7 +2982,7 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  const kayak=kayakYellIn<Infinity?encounters.find(e=>e.species==='kayak'&&!e.done):undefined;
  if(kayak&&Math.abs(kayak.x-m.x)<KAYAK_YELL.within&&(kayakYellIn-=dt)<=0){actionAudio.kayakerAbuse();kayakYellIn=KAYAK_YELL.every[0]+Math.random()*(KAYAK_YELL.every[1]-KAYAK_YELL.every[0]);}
 }
-function stopRide(){settleAsyncWave();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -4397,6 +4418,11 @@ function frame(now:number){
  scoreHud.update(surfScoring,dt,!!surfMotion&&surferLab.enabled&&!waveCloseout.departing,paused||document.hidden,surferLab.wipeout.active,carvingTest||superAirDemo||hiddenReplay);
  recentWavesHud.update({visible:(minimalGameMode||competitionActive)&&!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,heat:competitionActive?heat:undefined,holdNewest:previousWaveHud.holding});
  judgingHud.update(surfScoring,dt,{visible:!!surfMotion&&surferLab.enabled&&!waveCloseout.departing&&!rideFinish.active&&!heatVersus.active&&!playerSelect.active,practice:tubePractice||carvingTest||superAirDemo||hiddenReplay||!isFreeSurf&&!competitionActive,heat:competitionActive&&!isFreeSurf,used:heat.entrants[0].waves.length,limit:heat.priority?.limit??10,best:scoringRecords.best});
+ {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,phase=m?m.aerial.phase:'grounded',wiped=surferLab.wipeout.active&&surferLab.wipeout.impact;
+  // Rings where the rider comes down on the water (harder the faster he falls) and where he wipes out.
+  if(m&&phase==='landing'&&(ringAirPhase==='flight'||ringAirPhase==='launch'))impactRings.add(surferLab.root.localToWorld(impactAt.copy(surferLab.position)),'landing',time,.3+Math.max(0,-m.aerial.velocity[1])/10);
+  if(wiped&&!ringWiped)impactRings.add(surferLab.root.localToWorld(impactAt.copy(surferLab.position)),'wipeout',time);
+  ringAirPhase=phase;ringWiped=wiped;impactRings.update(time);}
  landingImpact.update(surfScoring.last,impactDt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing&&!surferLab.wipeout.active&&!document.body.classList.contains('pause-lounge-open'));
  scoreHud.positionArc({...arcAnchor,boardAngle},dt,paused||document.hidden);
  const flowWipe=!!surferLab.wipeout.active&&!!surferLab.wipeout.impact;
