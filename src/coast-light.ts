@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
 
 /**
  * Light for the real coasts, after Kelingking (MIT, Samnang Aing: src/veg/foliage-glsl.js and
@@ -33,6 +34,8 @@ export function coastLightUniforms(){
   coastSkyIrr:{value:new THREE.Color(.55,.68,.85)},
   /** (dev) 1 turns off: x the crown's shade, y the sky occlusion, z the cast shadows, w the light balance */
   coastDebug:{value:new THREE.Vector4()},
+  /** The clouds' shadows (cloud-shadow.ts): shared objects, one bake for every coast. */
+  ...CLOUD_SHADOW_UNIFORMS,
  };
 }
 export type CoastLightUniforms=ReturnType<typeof coastLightUniforms>;
@@ -88,7 +91,7 @@ const VERT=`
  }
  #endif
 `;
-const FRAG_PARS=`
+const FRAG_PARS=`${cloudShadowGLSL}
 uniform sampler2D coastShadow0,coastShadow1;uniform vec4 coastShadowInfo;uniform vec2 coastShadowTexel;
 uniform vec3 coastGround,coastSkyIrr;uniform float coastAmbient;uniform vec4 coastDebug;
 varying vec3 vCoastS0,vCoastS1,vCoastW;
@@ -153,7 +156,8 @@ const LIGHTS_BEGIN=()=>{
  const out=src.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );'+DIRECT)
   .replace('getSunLightInfo( sunLight, directLight );','getSunLightInfo( sunLight, directLight );'+DIRECT)
   .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );',HEMI);
- return `float coastSunVis=coastSun()*coastSunExtra;
+ // The clouds' shadow here; the key light already carries the one at the rider (cloud-shadow.ts), so that is undone.
+ return `float coastSunVis=coastSun()*coastSunExtra*cloudShadowAt(vCoastW)/max(cloudShadowKey,.05);
  #ifdef COAST_FOLIAGE
  coastSunVis*=mix(FOL_SELF,1.,coastDebug.x);
  #endif

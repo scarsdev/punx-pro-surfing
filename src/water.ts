@@ -9,6 +9,7 @@ import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
 import {UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
 import {weatherSkyGLSL} from './weather-sky';
+import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
 import type {ClearwaterUniforms} from './clearwater-detail';
 import {addNagiOcean,type NagiPrograms} from './nagi-ocean-shader';
 import type {NagiOceanUniforms} from './nagi-ocean';
@@ -56,6 +57,10 @@ const noCloudPanorama=()=>{if(!clearCloudPanorama){clearCloudPanorama=new THREE.
 export function createLightingUniforms(){return {
  weatherSky:{value:new THREE.Vector4()},weatherWind:{value:new THREE.Vector2()},weatherTime:{value:0},weatherSun:{value:1},
  weatherCloudA:{value:noCloudPanorama() as THREE.Texture},weatherCloudB:{value:noCloudPanorama() as THREE.Texture},weatherCloudMix:{value:0},
+ /** Lightning's flash on the sky (lightning.ts; zero but while the main view draws). */
+ lightningFlash:{value:new THREE.Vector4()},lightningDir:{value:new THREE.Vector3(0,.3,-1)},
+ /** The clouds' shadows (cloud-shadow.ts): the same objects everywhere, so one bake reaches every material. */
+ ...CLOUD_SHADOW_UNIFORMS,
  skySun:{value:new THREE.Vector3()},skyDusk:{value:new THREE.Vector4()},skyDisc:{value:new THREE.Vector4()},skyDiscColor:{value:new THREE.Vector3()},skyTop:{value:new THREE.Vector3()},skyHorizon:{value:new THREE.Vector3()},skyCloud:{value:new THREE.Vector3()},skyWarmth:{value:0},sunPath:{value:new THREE.Vector4()},seabedLift:{value:new THREE.Vector2(0,1)},foamTint:{value:new THREE.Color(0xffffff)},
  /** 1 with the realistic coast: photographic sea colour and whitewater (water.ts). */
  realSea:{value:0},
@@ -305,7 +310,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.waterLight=effectLight;
   shader.uniforms.uwOn=underwaterUniforms.uwOn;shader.uniforms.uwColor=underwaterUniforms.uwColor;
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('transmittedLight = getTransmissionSample( refractionCoords, roughness, ior );',SEE_THROUGH_DEPTH_CHECK).replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -313,6 +318,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   // all of it, so working it out was only cost.)
   shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',"// (three's lighting: the water draws its own light, opaque_fragment below)").replace('#include <lights_fragment_maps>','').replace('#include <lights_fragment_end>','').replace('#include <aomap_fragment>','');
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   // The direct sun through the clouds here (cloud-shadow.ts): every sunlit term below takes weatherSun*cloudSun.
+   float cloudSun=cloudShadowWater(waterWorld);
    if(tubeView>.5&&!gl_FrontFacing)discard;
    // The wave pool: no water beyond its walls (the farmland and deck are around it).
    if(reefBottom.y>.5&&wavePoolOutside((reefPoolInverse*vec4(waterWorld,1.)).xz)>0.)discard;
@@ -588,7 +595,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    vec3 arcadeWater=mix(arcadeBody,arcadeReflection,fresnel*.65);
    float glint=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),96.);
    float streaming=smoothstep(.60,.84,fineFlow)*smoothstep(.42,.7,islands);
-   arcadeWater+=vec3(.03,.06,.068)*streaming*face+skyCloud*glint*.55*weatherSun;
+   arcadeWater+=vec3(.03,.06,.068)*streaming*face+skyCloud*glint*.55*(weatherSun*cloudSun);
    float thinCrest=smoothstep(.27,.34,vFlow.y)*(1.-smoothstep(.64,.73,vFlow.y));
    arcadeWater+=vec3(.025,.14,.13)*thinCrest*lipActive*(1.-fresnel);
    opticalWater=mix(opticalWater,arcadeWater,arcade);
@@ -601,7 +608,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     opticalWater=mix(deep,naturalReflection,fresnel*.85);
     opticalWater+=vec3(.025,.12,.09)*thinCrest*lipActive*(1.-fresnel);
     float sunGlitter=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),130.);
-   opticalWater+=skyCloud*sunGlitter*mix(.7,.21,coastFace)*weatherSun;
+   opticalWater+=skyCloud*sunGlitter*mix(.7,.21,coastFace)*(weatherSun*cloudSun);
    }
    ${reefOpticsFragment}
    // J-Bay and Snapper's open-water reflections were reading silver under a
@@ -633,7 +640,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     vec3 rsT=exp(-vec3(.304,.0645,.0485)*rsDepth*3.);
     // Sand under water reads grey-cyan, not yellow (Kelingking's sand albedo #8f9894); reef from the map.
     vec3 rsBedAlb=mix(vec3(.27,.31,.30),mix(vec3(.27,.31,.30),rsBedT.rgb,smoothstep(.35,.15,dot(rsBedT.rgb,vec3(.33)))),rsIn);
-    vec3 rsE=(skyCloud*2.7*max(skySun.y,0.)*weatherSun+skyAmbient(.5)*1.3)/3.14159;
+    vec3 rsE=(skyCloud*2.7*max(skySun.y,0.)*(weatherSun*cloudSun)+skyAmbient(.5)*1.3)/3.14159;
     vec3 rsBodyC=(rsBedAlb*rsT+vec3(.004,.021,.053)*(1.-rsT))*rsE;
     // The wave's face: the deep navy at its foot, turning teal-turquoise up the face as the wall
     // thins toward the lip and light comes through it (most with the sun behind it).
@@ -644,7 +651,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     vec3 rsBody=mix(rsBodyC,rsFace,smoothstep(0.,.25,rsUp));
     vec3 rsR=reflect(-toEye,worldNormal);rsR.y=abs(rsR.y);
     vec3 rsSea=mix(rsBody,skyRadiance(rsR),fresnel);
-    rsSea+=skyCloud*pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),180.)*.5*weatherSun;
+    rsSea+=skyCloud*pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),180.)*.5*(weatherSun*cloudSun);
     // Where the bed still shows (the shallows), keep the bed the base model draws; deep water goes navy.
     float rsSee=dot(rsT,vec3(.15,.55,.3))*(1.-smoothstep(.0,.25,rsUp));
     opticalWater=mix(rsSea,opticalWater,rsSee*.85);
@@ -662,12 +669,12 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     vec3 sandBody=mix(vec3(.060,.047,.020),vec3(.115,.093,.040),sandCloud)*sedimentLight;
     // The backlit lip carries a subdued olive/ochre glow over the dark tube.
     float backlight=.3+.7*max(dot(-toEye,skySun),0.);
-    sandBody+=vec3(.090,.084,.028)*thinSheet*backlight*weatherSun*waterLight;
+    sandBody+=vec3(.090,.084,.028)*thinSheet*backlight*(weatherSun*cloudSun)*waterLight;
     vec3 sandReflection=skyRadiance(reflect(-toEye,worldNormal));
     sandReflection=mix(sandReflection,skyAmbient(.48),.35);
     vec3 sedimentWater=mix(sandBody,sandReflection,fresnel*.86);
     float sandGlint=pow(max(dot(reflect(-skySun,worldNormal),toEye),0.),130.);
-    sedimentWater+=skyCloud*sandGlint*.28*weatherSun;
+    sedimentWater+=skyCloud*sandGlint*.28*(weatherSun*cloudSun);
     opticalWater=mix(opticalWater,sedimentWater,reefSediment);
    }
    // Snapper's Superbank by the rocks: a patch of sandy, disturbed water fixed in place at the takeoff, from
@@ -682,7 +689,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float zone=smoothstep(-26.,-16.,sandP.x+5.*zoneN)*(1.-smoothstep(3.,10.,sandP.x-4.*zoneN))
      *smoothstep(-26.,-14.,sandP.y+6.*zoneN)*(1.-smoothstep(reefSand.z*.55,reefSand.z,sandP.y-10.*zoneN))*reefSand.w;
     if(zone>.001){
-     vec3 sandLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*weatherSun)*waterLight;
+     vec3 sandLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*(weatherSun*cloudSun))*waterLight;
      // (The face runs from the trough at .143 to the crown at .286 of the wave's section.)
      float onWave=step(.5,vFlow.z),sandLow=onWave*smoothstep(.095,.14,vFlow.y)*(1.-smoothstep(.19,.24,vFlow.y));
      float faceAmt=sandLow*zone;
@@ -696,7 +703,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
       // Foam mixed through it: ragged patches of aerated water, soft-edged and mottled, off-white.
       vec2 sandFq=vec2(sandP.x*.7,vFlow.y*42.)+vec2(waveTime*.25,-waveTime*.6)+sandSwirl*1.2;
       float sandPatch=smoothstep(.5,.74,fbm(sandFq))*(.55+.45*noise(vec2(sandP.x*3.1,vFlow.y*160.)-waveTime*.9));
-      opticalWater=mix(opticalWater,vec3(.74,.75,.7)*(.62+.38*max(dot(worldNormal,skySun),0.)*weatherSun)*waterLight,sandPatch*faceAmt*.8);
+      opticalWater=mix(opticalWater,vec3(.74,.75,.7)*(.62+.38*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun))*waterLight,sandPatch*faceAmt*.8);
      }
      // The water around the rocks (in front of the wave and behind it, and the open sea plane): drifting clouds.
      float sandFlat=onWave>.5?(1.-smoothstep(.08,.12,vFlow.y))+smoothstep(.45,.6,vFlow.y):1.;
@@ -715,7 +722,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float shoreX=waterWorld.x*reefShape.z,shoreN=fbm(vec2(shoreX*.04,waterWorld.z*.05)+vec2(1.3,waveTime*.02));
     float shoreZone=smoothstep(shoreSand.x-shoreSand.y,shoreSand.x,shoreX+10.*shoreN)*shoreSand.z;
     if(shoreZone>.001){
-     vec3 shoreLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*weatherSun)*waterLight;
+     vec3 shoreLit=(.6+.4*max(dot(worldNormal,skySun),0.))*(.6+.4*(weatherSun*cloudSun))*waterLight;
      // (Near the curl, where it is standing up and draining: the long shoulder ahead stays clear.)
      float onWaveS=step(.5,vFlow.z),nearCurl=1.-smoothstep(30.,75.,abs(vFlow.x-lipState.x));
      float shoreFace=onWaveS*smoothstep(.09,.13,vFlow.y)*(1.-smoothstep(.24,.29,vFlow.y))*nearCurl;
@@ -729,7 +736,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
       opticalWater=mix(opticalWater,shoreSandy,shoreLoad*.88);
       vec2 shoreFq=vec2(shoreX*.7,vFlow.y*44.)+vec2(waveTime*.3,-waveTime*.7)+shoreSwirl*1.3;
       float shoreFoam=smoothstep(.56,.8,fbm(shoreFq))*(.55+.45*noise(vec2(shoreX*2.7,vFlow.y*150.)-waveTime*1.1));
-      opticalWater=mix(opticalWater,vec3(.76,.74,.68)*(.62+.38*max(dot(worldNormal,skySun),0.)*weatherSun)*waterLight,shoreFoam*shoreFace*shoreZone*.55);
+      opticalWater=mix(opticalWater,vec3(.76,.74,.68)*(.62+.38*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun))*waterLight,shoreFoam*shoreFace*shoreZone*.55);
      }
      // Behind the curl, in the churned whitewater water: drifting sand clouds between the foam.
      float shoreChurn=smoothstep(.12,.5,vFoam)*shoreZone;
@@ -754,7 +761,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     // up the wave face toward the camera, whichever way the face is tilted.
     vec2 viewXZ=normalize(-toEye.xz+vec2(1e-5,0.)),sunXZ=normalize(skySun.xz+vec2(1e-5,0.));
     float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
-    opticalWater+=sunPath.rgb*sunPath.w*weatherSun*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
+    opticalWater+=sunPath.rgb*sunPath.w*(weatherSun*cloudSun)*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
    }
    {
     // Racing section incoming: its still-unbroken lip glistens, a fast
@@ -770,7 +777,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      float lipBand=smoothstep(.34,.42,vFlow.y)*(1.-smoothstep(.62,.74,vFlow.y));
      float streak=noise(vec2(vFlow.x*1.7-waveTime*16.,vFlow.y*46.))*noise(vec2(vFlow.x*4.3-waveTime*23.,vFlow.y*90.+7.));
      float spark=smoothstep(.3,.55,streak);
-     opticalWater+=vec3(1.,.96,.86)*glisten*unbroken*lipBand*(.1+spark*2.2)*(.35+.65*weatherSun);
+     opticalWater+=vec3(1.,.96,.86)*glisten*unbroken*lipBand*(.1+spark*2.2)*(.35+.65*(weatherSun*cloudSun));
     }
    }
    if(superWedgeFx.x>0.){
@@ -794,13 +801,13 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
      vec3 col=mix(vec3(.03,.08,.38),gold*(.8+1.1*sweep),arrow);
      col+=vec3(.35,.85,1.)*(1.-smoothstep(.15,.6,edge))*1.4;
      col=mix(col,vec3(1.6),hitAge>=0.?exp(-hitAge*4.):0.);
-     opticalWater=mix(opticalWater,col*(.75+.25*weatherSun),panel*.9);
+     opticalWater=mix(opticalWater,col*(.75+.25*(weatherSun*cloudSun)),panel*.9);
     }
    }
    float foamLight=.55+.20*max(dot(worldNormal,skySun),0.)+.25*cells;
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    // Realistic: bubbles scatter the whole sky and sun, a soft white; thin foam lets the water through.
-   if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*weatherSun+.16*cells)*mix(vec3(1.),foamTint,.12);
+   if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun)+.16*cells)*mix(vec3(1.),foamTint,.12);
    // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge.
    if(uwOn>.5&&toEye.y<0.)opticalWater=cwUnderside(worldNormal,toEye);
    outgoingLight=mix(opticalWater,whitewater,foam);
