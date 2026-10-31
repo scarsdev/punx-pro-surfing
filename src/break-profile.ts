@@ -56,8 +56,10 @@ export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:3.4} as
  * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
  * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away); a rider who
  * has made the end bowl rides it to `rideOut` (breakFinishProgress); one carried on through it in its tube is let go
- * once its lip throws under `letGo` of its throw at the ride's end (teahupooPassLetsGo). */
-export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,runOut:[110,175] as const,runOutFloor:.04,rideOut:150,letGo:.5} as const;
+ * once its lip throws under `letGo` of its throw at the ride's end (teahupooPassLetsGo). Its curl slows into it to `slow`
+ * of its pace, letting him out ahead of it to pull off over its back (pull-off.ts; the user, Oct 31 2026: "make the
+ * barrel slow right down and give the user a pull off option"). */
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,runOut:[110,175] as const,runOutFloor:.04,rideOut:150,letGo:.5,slow:.4} as const;
 /** Teahupoʻo's wrap runs out into the channel: from `runOut[0]` to `runOut[1]` m past the ride's end it fades to
  * `runOutFloor` of its size, and a ride that has made the bowl finishes `rideOut` m past the end, the wave about gone
  * under it (breakFinishProgress). It ran on hundreds of metres, and the ride stopped at a mark with a full wave still
@@ -580,6 +582,9 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  // Finish naturally: fade beyond the user's ride, without an invisible
  // collision plane or a fabricated reef collision in this first pass. (Teahupoʻo's runs on into its pass.)
  // It backs off as it shrinks, its lip no longer throwing (WAVE_END).
+ // Teahupoʻo's barrel slows right down into its pass, its tube letting the rider out ahead of it to pull off over its
+ // back (TEAHUPOO_PASS `slow`, pull-off.ts).
+ if(p.id==='teahupoo')s.pace*=1-(1-TEAHUPOO_PASS.slow)*smooth(TEAHUPOO_PASS.from,TEAHUPOO_PASS.to,q);
  if(p.id!=='teahupoo'){
   const off=smooth(1,WAVE_END.to,q);s.height*=1-.72*off;
   for(const k of ['wall','steepness','projection','hollow','pitch','box'] as const)s[k]=mix(s[k],WAVE_END.backedOff[k],off);

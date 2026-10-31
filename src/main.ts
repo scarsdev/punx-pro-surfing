@@ -140,6 +140,9 @@ import {createBreakEnvironment} from './break-environment';
 import {reefLine,coastalShoreOffset} from './reef-topography';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createRideFinish,finishSummary,eligibleForFinish} from './ride-finish';
+import {createPullOffTaps,pullOffCrest,pullOffOffered,pullOffStyle,samplePullOff,PULL_OFF,type PullOffStart} from './pull-off';
+import {createPullOffHud} from './pull-off-hud';
+import {pullOutOfTube} from './surf-barrel';
 import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease,CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
 import {createPreviousWaveHud} from './wave-closeout-view';
 import {createRecentWavesHud} from './recent-waves-hud';
@@ -379,6 +382,10 @@ let finStop:{at:THREE.Vector3;y:number;rest:number;sand:number;slope:number;head
 /** Ended within reach of the sand: he rides on in at his own pace (beach-faceplant.ts SHORE_RUN), from this closeout age.
  * `reef`: Teahupoʻo's wave over in its end bowl, on in onto the dry reef inside it (teahupoo-dry-reef.ts). */
 let shoreRun:{age:number;reef?:boolean}|undefined;
+/** Pulling off over the back as the wave ends (pull-off.ts): its ✕ taps and prompt, his pace down the line, a pull-out
+ * of the tube to begin the frame after it's banked (once the scoring has it), and the pull-off under way. */
+const pullOffTaps=createPullOffTaps(),pullOffHud=createPullOffHud();
+let pullOffPace=0,pullOffLast:{x:number;t:number}|undefined,pullOffNext=false,pullOff:PullOffStart|undefined;
 /** What the ride-in camera follows: the board, or his body as he's thrown on over its nose (finStop). */
 const closeoutFocus=new THREE.Vector3();
 const recentWavesHud=createRecentWavesHud();
@@ -2151,6 +2158,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   const end=breakPosition(p,1),peel=(t:number)=>peelPosition(waveLifecycle(t,settings).peelTime,settings);let t=0;while(peel(t)<end+past&&t<600)t+=.02;
   surfStartTime=t-m.age;time=t;Object.assign(m,{x:peel(t)+1.5,u:.189,heading:0,course:0,speed:12,velocityAlong:12,velocityAcross:0,reason:''});m.barrel.inside=false;
   if(waveCloseout.active)resetWaveCloseout();surferLab.resetAnimation();return true;},
+ /** Pull off over the back now (dev; pull-off.ts), as ✕ ✕ ✕ would where it's offered: true if it began. */
+ pullOff(){if(surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside)pullOutOfTube(surfMotion.barrel);beginWaveCloseout(false,true);return !!pullOff;},
  /** Teahupoʻo's dry reef (dev): the wave's line it is laid along at x (teahupoo-dry-reef.ts). */
  dryReef(x:number){return dryReef?{line:dryReefLine(dryReef,x),height:(z:number)=>reefFlatAt(x,z)??null}:null;},
  /** The ride-in after the wave (dev): where the board is, the ground and water under it, the run in and the fins' stop. */
@@ -2629,8 +2638,9 @@ function resetWaveCloseout(){
  wipeTicket++;wipeHoldPending=false;eraserWipe.clear();
  waveCloseout.reset();finStop=undefined;shoreRun=undefined;impactWhitewater.mesh.position.set(0,0,0);previousWaveHud.reset();nextWavePaddleLead=0;inspectCloseoutAt=0;inspectNextEntry=false;
 }
-function beginWaveCloseout(wipedOut=false){
+function beginWaveCloseout(wipedOut=false,pullingOff=false){
  if(!surfMotion||waveCloseout.active||!settings.profile||!wipedOut&&(surfMotion.reason||isDynamic(surfMotion)&&surfMotion.aerial.phase==='wipeout'))return;
+ pullOff=undefined;pullOffNext=false;pullOffTaps.reset();pullOffHud.show(false,0);
  surfScoring.endSection(wipedOut);collectFlow();surfScoring.finishRide();scoringRecords.record([],surfScoring.total,eligibleSession()&&isFreeSurf);
  const result=competitionActive?submitCompetitionWave():finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged);
  if(!competitionActive)recordFinishedWave(result);
@@ -2652,6 +2662,8 @@ function beginWaveCloseout(wipedOut=false){
  // on his way in (not out past the bowl's end, over the pass).
  if(!shoreRun&&!closeoutGlide&&dryReef&&closeoutStart.x>=dryReef.x0&&closeoutStart.x<=dryReef.x1&&reefOnRunIn(dryReef))shoreRun={age:0,reef:true};
  if(shoreRun)closeoutSpeed=Math.max(shoreRun.reef?REEF_RUN.speed:SHORE_RUN.speed,surfMotion.speed);
+ // Pulling off over the back (pull-off.ts): no straightening in toward the beach, nor on in onto the reef or the sand.
+ if(pullingOff){shoreRun=undefined;closeoutGlide=undefined;pullOff={x:closeoutStart.x,u:closeoutU,crest:pullOffCrest(closeoutStart.x,closeoutU,time,settings),speed:closeoutSpeed,heading:closeoutHeading,style:pullOffStyle(isDynamic(surfMotion)&&!!surfMotion.backside)};}
  clearRideKeys();surferLab.resetAnimation();waveCloseout.start();
  // Hold any finishing commentary through runout and the cut, then resume on the next wave.
  praiseAudio.update(true,true);
@@ -3402,6 +3414,19 @@ function updateSurfer(){
 
  if(waveCloseout.carrying){
   const age=waveCloseout.age;
+  if(pullOff){
+   // Pulling off (pull-off.ts): frontside round straight up the face, off its top, the board let go; backside out over
+   // the shoulder into the channel. Then out.
+   const p=samplePullOff(pullOff,age,time,settings);
+   closeoutPosition.fromArray(p.position).addScaledVector(closeoutSurfaceOffset,1-ease(age/.6));
+   if(p.board)surferLab.finishClaim(closeoutPosition,p.heading,p.claim,p.board);
+   else surferLab.finishPose(closeoutPosition,p.heading,'standing' in p?p.standing:0,false,p.pitch);
+   closeoutFocus.copy(closeoutPosition);
+   // Down out the back on the water (or out of time): the page wipe (the fade with the game's MOTION off).
+   if(p.down||age>=(pullOff.style==='channel'?PULL_OFF.channel.out:PULL_OFF.out)){const wipe=!motionReduced();if(waveCloseout.endRunout(wipe?'wipe':'fade')&&wipe){wipeTicket++;wipeHoldPending=true;}}
+   takeoffHud.hidden=true;barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;
+   return;
+  }
   // Follow the leading edge of the actual travelling wave; its existing broken
   // face and particle emitter remain intact behind the board.
   const targetHeading=-Math.PI/2+.12;
@@ -4354,8 +4379,18 @@ function frame(now:number){
    // rather than letting them ride the whitewater in across it.
    if(closeout==='over'&&isDynamic(surfMotion)&&!surfMotion.reason&&surfMotion.x>=landX-SAND_SLAM_ZONE){surfMotion.reason=SAND_SLAM_REASON;actionAudio.sandSlam();closeout='riding';}
    // (A closeout air lands first.)
-   const waveEnded=shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakFinishProgress(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase,isDynamic(surfMotion)&&surfMotion.barrel.inside);
-   if(waveEnded)beginWaveCloseout();
+   // Pulling off over the back as the wave ends (pull-off.ts): ✕ (Shift) three times fast where it's offered. Out of
+   // the tube he pulls off now; in it, he pulls out of it (banked), and pulls off the frame after, once it's scored.
+   let pulledOff=pullOffNext;pullOffNext=false;
+   if(isDynamic(surfMotion)&&!settings.secret&&!wedgeFlight&&!failed&&!pulledOff&&surfMotion.aerial.phase==='grounded'&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding')&&!hiddenPath.cinematic){
+    if(pullOffLast&&time>pullOffLast.t)pullOffPace+=((surfMotion.x-pullOffLast.x)/(time-pullOffLast.t)-pullOffPace)*Math.min(1,(time-pullOffLast.t)/.4);
+    pullOffLast={x:surfMotion.x,t:time};
+    const offered=pullOffOffered(settings.profile,surfMotion.x,pullOffPace);
+    if(pullOffTaps.step(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'),time,offered)){if(pullOutOfTube(surfMotion.barrel))pullOffNext=true;else pulledOff=true;}
+    pullOffHud.show(offered&&!pulledOff&&!pullOffNext,pullOffTaps.count(time));
+   }else if(!pulledOff){pullOffLast=undefined;pullOffTaps.reset();pullOffHud.show(false,0);}
+   const waveEnded=pulledOff||shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakFinishProgress(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase,isDynamic(surfMotion)&&surfMotion.barrel.inside);
+   if(waveEnded)beginWaveCloseout(false,pulledOff);
    else if(failed&&!calmEntryMiss&&!superAirDemo&&!hiddenReplay&&settings.profile)beginWaveCloseout(true);
    else if(competitionActive){
     const action=competitionRideAction(heat,{waveEnded,failed,settled,hasFailure:!!surfMotion.reason,takeoffPhase:heatTakeoffPhase,missedEntry:calmEntryMiss});

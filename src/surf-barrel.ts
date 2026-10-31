@@ -140,6 +140,25 @@ export function barrelBrake(along:number,across:number,stall:number,drag:number,
 }
 /** Warnings/failure follow metre clearance and the drawn closure, not a fixed
  * high/low lane. Steering alone never causes a fictitious rail collision. */
+/** Out of the tube: banked as a clean exit if he'd been in it long enough and it let him out well enough (labelled
+ * `label`), and the barrel's over. */
+function bankTubeExit(b:BarrelState,label:string,spat=false){
+ if(b.time>=TUBE_MIN_TIME&&b.exitWindow>=.35){
+  const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints);
+  b.score+=points;b.completed++;b.bestTime=Math.max(b.bestTime,b.time);b.totalTime+=b.time;
+  b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints,...spat?{spat:true}:{}};
+  b.result=`${label} ${b.time.toFixed(1)} s · +${points}`;
+ }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
+ b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
+ b.foamPush=0;
+}
+/** Pulled out of the tube over its back as the wave ends (pull-off.ts): out of it on purpose, its exit judged at least
+ * TEAHUPOO_SPIT `exit` as the wave lets him go there, banked as a clean one if he'd been in it long enough. */
+export function pullOutOfTube(b:BarrelState){
+ if(!b.inside)return false;
+ b.exitWindow=Math.max(b.exitWindow,TEAHUPOO_SPIT.exit);bankTubeExit(b,'Pulled out!');
+ return true;
+}
 export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reason:string;compression?:number;speed?:number;aerial?:{finishAirLanded?:boolean}},dt:number,time:number,s:WaveSettings,grounded=true){
  if(dt<=0||!Number.isFinite(dt)||m.reason)return;
  b.foamPush=Math.max(0,b.foamPush-dt);
@@ -239,14 +258,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
    b.result='Left barrel cover';b.resultTime=2;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.foamPush=0;
   }else if((d<-.8||letOut)&&grounded){
    if(letOut)b.exitWindow=Math.max(b.exitWindow,TEAHUPOO_SPIT.exit);
-   if(b.time>=TUBE_MIN_TIME&&b.exitWindow>=.35){
-    const points=barrelDisciplinePoints(b.time,b.maxDepth,b.stallTime,b.pumpCycles,b.exitWindow,b.riskPoints);
-    b.score+=points;b.completed++;b.bestTime=Math.max(b.bestTime,b.time);b.totalTime+=b.time;
-    b.lastExit={id:b.encounterId,time:b.time,points,depth:b.maxDepth,stallTime:b.stallTime,pumpCycles:b.pumpCycles,exitQuality:b.exitWindow,riskSeconds:b.riskSeconds,riskPoints:b.riskPoints,...spatOut?{spat:true}:{}};
-    b.result=`${spatOut?'Spat out!':'Clean barrel!'} ${b.time.toFixed(1)} s · +${points}`;
-   }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
-   b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
-   b.foamPush=0;
+   bankTubeExit(b,spatOut?'Spat out!':'Clean barrel!',spatOut);
   }else if(b.foamDanger>=FOAMBALL_WIPEOUT_PRESSURE&&!spitting){
    m.reason='Caught by the foamball — release stall/drag earlier.';
    b.result=m.reason;b.resultTime=4;b.inside=false;b.foamPush=0;
