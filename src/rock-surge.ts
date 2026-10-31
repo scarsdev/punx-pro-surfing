@@ -268,7 +268,7 @@ float rsN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(rsH(
   update(dt:number,time:number,s:WaveSettings,camera?:THREE.Camera){
    if(camera){
     root.updateWorldMatrix(true,false);sphere.center.copy(centre).applyMatrix4(root.matrixWorld);sphere.radius=reach;
-    viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(viewProjection);
+    viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(viewProjection,camera.coordinateSystem,camera.reversedDepth);
     const seen=frustum.intersectsSphere(sphere)&&sphere.center.distanceTo(camera.getWorldPosition(eye))<900;
     root.visible=seen;if(!seen){quiet+=dt;if(quiet>4){field.reset();run.fill(0);quiet=0;}return;}quiet=0;
    }

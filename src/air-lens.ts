@@ -1,14 +1,15 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
+import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 import {AIR_LENS,airLensTarget,advanceAirLens} from './air-lens-optics';
 
 /** Event-driven, depth-aware thin-lens aperture gather. Camera framing is untouched. Also held at a steady
  * strength by a long-lens camera (Temae's beach cam: render's `steady`), focused on the rider: the far
  * background goes soft as through a real long lens, and the scene is drawn antialiased (4x MSAA). */
 export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,subjects:T.Object3D[]){
- const color=nameRenderTarget(new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),samples:4}),'Air lens');
- const mask=nameRenderTarget(new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)}),'Air lens');
+ const color=nameRenderTarget(new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,DEPTH_TEXTURE_TYPE),samples:4}),'Air lens');
+ const mask=nameRenderTarget(new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1,DEPTH_TEXTURE_TYPE)}),'Air lens');
  const white=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false,side:T.DoubleSide});
  const size=new T.Vector2(),viewFocus=new T.Vector3(),clear=new T.Color();
  const uniforms={tColor:{value:color.texture},tDepth:{value:color.depthTexture},tMask:{value:mask.texture},tHeroDepth:{value:mask.depthTexture},resolution:{value:size},near:{value:camera.near},far:{value:camera.far},focus:{value:10},strength:{value:0},haze:{value:0},hazeCentre:{value:new T.Vector2(.5,.5)},hazeTime:{value:0}};
@@ -19,7 +20,7 @@ export function createAirLens(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Pe
    uniform sampler2D tColor,tDepth,tMask,tHeroDepth;
    uniform vec2 resolution;
    uniform float near,far,focus,strength,haze,hazeTime;uniform vec2 hazeCentre;
-   float distanceAt(float d){return near*far/(far-d*(far-near));}
+   ${depthDistanceGLSL('distanceAt')}
    float heroAt(vec2 uv){
     float visible=step(distanceAt(texture2D(tHeroDepth,uv).r),distanceAt(texture2D(tDepth,uv).r)+.12);
     return texture2D(tMask,uv).r*visible;

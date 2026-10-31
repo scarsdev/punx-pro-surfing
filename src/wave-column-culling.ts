@@ -18,7 +18,7 @@ export function createWaveColumnCulling(columns:number,options=WAVE_COLUMN_CULLI
   for(const o of objects){
    if(!o||!worldVisible(o)||views>=frusta.length)continue;
    m.copy(camera.projectionMatrix);m.elements[0]/=widen;m.elements[5]/=widen;
-   frusta[views++].setFromProjectionMatrix(m.multiply(camera.matrixWorldInverse).multiply(o.matrixWorld));
+   frusta[views++].setFromProjectionMatrix(m.multiply(camera.matrixWorldInverse).multiply(o.matrixWorld),camera.coordinateSystem,camera.reversedDepth);
   }
  }
  function inView(i:number){

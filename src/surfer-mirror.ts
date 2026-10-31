@@ -17,11 +17,24 @@ export const SURFER_MIRROR={
  /** Fades out between these distances (m) from the surfer, where the face curves off the plane. */
  near:5,far:14,
 };
+const corner=new THREE.Vector4();
+/** Make `clip` (view space, the kept side positive) the near plane of projection elements `p` (Lengyel's oblique
+ * near plane, as three.js Reflector), for three's usual -1..1 depth or its reversed depth (near 1, far 0). */
+export function obliqueNearPlane(p:number[],clip:THREE.Vector4,reversed:boolean){
+ if(reversed){
+  // The new depth row is (0,0,-1,0) - clip, scaled so the far plane still runs through the far corner opposite it.
+  corner.set((Math.sign(clip.x)+p[8])/p[0],(Math.sign(clip.y)+p[9])/p[5],-1,p[10]/p[14]);
+  clip.multiplyScalar(1/clip.dot(corner));p[2]=-clip.x;p[6]=-clip.y;p[10]=-1-clip.z;p[14]=-clip.w;
+ }else{
+  corner.set((Math.sign(clip.x)+p[8])/p[0],(Math.sign(clip.y)+p[9])/p[5],-1,(1+p[10])/p[14]);
+  clip.multiplyScalar(2/clip.dot(corner));p[2]=clip.x;p[6]=clip.y;p[10]=clip.z+1;p[14]=clip.w;
+ }
+}
 export function createSurferMirror(renderer:THREE.WebGLRenderer){
  const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType}),'Surfer mirror');
  const virtual=new THREE.PerspectiveCamera(),matrix=new THREE.Matrix4(),center=new THREE.Vector3();
  const size=new THREE.Vector2(),view=new THREE.Vector3(),look=new THREE.Vector3(),aim=new THREE.Vector3(),eye=new THREE.Vector3();
- const rotation=new THREE.Matrix4(),plane=new THREE.Plane(),clip=new THREE.Vector4(),q=new THREE.Vector4(),clear=new THREE.Color();
+ const rotation=new THREE.Matrix4(),plane=new THREE.Plane(),clip=new THREE.Vector4(),clear=new THREE.Color();
  virtual.layers.set(SURFER_MIRROR.layer);
  let active=false;
  return {
@@ -44,14 +57,14 @@ export function createSurferMirror(renderer:THREE.WebGLRenderer){
    look.set(0,0,-1).applyMatrix4(rotation).add(eye);
    aim.subVectors(point,look).reflect(normal).negate().add(point);
    virtual.position.copy(view);virtual.up.set(0,1,0).applyMatrix4(rotation).reflect(normal);virtual.lookAt(aim);
+   // (Marked reversed with the camera: three would otherwise rebuild the projection, oblique plane and all, on its first draw.)
+   (virtual as unknown as {_reversedDepth:boolean})._reversedDepth=camera.reversedDepth;
    virtual.near=camera.near;virtual.far=camera.far;virtual.updateMatrixWorld();virtual.projectionMatrix.copy(camera.projectionMatrix);
    matrix.set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1).multiply(virtual.projectionMatrix).multiply(virtual.matrixWorldInverse);
    // Clip what's under the water's plane (the oblique near plane).
    plane.setFromNormalAndCoplanarPoint(normal,point).applyMatrix4(virtual.matrixWorldInverse);
    clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
-   const p=virtual.projectionMatrix.elements;
-   q.set((Math.sign(clip.x)+p[8])/p[0],(Math.sign(clip.y)+p[9])/p[5],-1,(1+p[10])/p[14]);
-   clip.multiplyScalar(2/clip.dot(q));p[2]=clip.x;p[6]=clip.y;p[10]=clip.z+1;p[14]=clip.w;
+   obliqueNearPlane(virtual.projectionMatrix.elements,clip,camera.reversedDepth);
    const previous=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),background=scene.background,fog=scene.fog,shadow=renderer.shadowMap.autoUpdate;
    renderer.getClearColor(clear);
    try{

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
+import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
 import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 
@@ -12,7 +13,7 @@ export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number)
 }
 const depthGLSL=`
  uniform sampler2D tDepth;uniform float near,far;
- float viewDepth(float d){return near*far/(far-d*(far-near));}
+${depthDistanceGLSL('viewDepth')}
  float glareVisibility(float surfaceDepth,float lightDepth){
   float tolerance=max(.08,surfaceDepth*.003);
   return 1.-smoothstep(tolerance,2.*tolerance,lightDepth-surfaceDepth);
@@ -124,7 +125,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    renderer.getDrawingBufferSize(size);
    if(!targets){
     const small=()=>nameRenderTarget(new T.WebGLRenderTarget(Math.ceil(size.x/4),Math.ceil(size.y/4),{type:T.HalfFloatType,depthBuffer:false}),'Glare');
-    targets={scene:nameRenderTarget(new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),'Main scene'),bright:small(),blur:small()};
+    targets={scene:nameRenderTarget(new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,DEPTH_TEXTURE_TYPE)}),'Main scene'),bright:small(),blur:small()};
     uniforms.tScene.value=targets.scene.texture;uniforms.tBright.value=targets.bright.texture;uniforms.tBlur.value=targets.blur.texture;
    }else if(targets.scene.width!==size.x||targets.scene.height!==size.y){targets.scene.setSize(size.x,size.y);targets.bright.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));targets.blur.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));}
    uniforms.texel.value.set(1/size.x,1/size.y);uniforms.cineAspect.value=size.x/Math.max(1,size.y);uniforms.cinePixel.value=renderer.getPixelRatio();uniforms.blurTexel.value.set(1/targets.bright.width,1/targets.bright.height);
