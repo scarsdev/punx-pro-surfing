@@ -180,6 +180,9 @@ import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
+import {CAS_SHARPEN,casAmount} from './cas-sharpen';
+import {createLightning,lightningRate} from './lightning';
+import {CLOUD_SHADOW,createCloudShadow} from './cloud-shadow';
 import {setRoughDiffuse} from './rough-diffuse';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
@@ -738,6 +741,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true,reversedDepthBuffer:true}
 // The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
 const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
+if(routeQuery.get('sharpen')==='0')CAS_SHARPEN.enabled=false; // (the upscale sharpening off, to compare: cas-sharpen.ts)
 renderer.setPixelRatio(graphics.pixelRatio());renderer.transmissionResolutionScale=graphics.tier.transmission;
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -815,11 +819,19 @@ const webSkyUniforms=createWebOceanSkyUniforms(),webSky=createWebOceanSky(render
 const sky=createSky(lighting,clearwaterUniforms,webSkyUniforms);scene.add(sky);
 let lightingName:LightingPreset='midday',webSkyBaked=false;
 const weatherClouds=createWeatherClouds(lighting); // volumetric cloud panorama, one strip per frame
+// The clouds' shadows on the coast, the water and the rider, from the same cloud field (cloud-shadow.ts).
+const cloudShadow=createCloudShadow(lighting,weatherClouds.noise);
+/** The key light's strength for the time of day and weather; the cloud shadow at the rider scales it each frame. */
+let keyLight=2.4;
+const cloudShadowFocus=new THREE.Vector3();
 const weatherRain=createWeatherRain();scene.add(weatherRain.mesh);
 const weatherFog=new THREE.FogExp2(0x8da4b2,0);
 const sun=new THREE.Vector3(-.6,.65,.4).normalize();
 scene.environmentIntensity=1;
 const fill=new THREE.HemisphereLight(0xc1eaff,0x29777a,1.2);scene.add(fill);
+// Lightning in a storm sky (lightning.ts): bolts out to sea, the deck and the scene flash, thunder at the speed of sound.
+const lightning=createLightning({uniforms:lighting,fill,scene});scene.add(lightning.mesh);
+lightning.onThunder=(gain,rate)=>actionAudio.thunder(gain,rate);
 const light=new THREE.DirectionalLight(0xfff1d4,2.4);light.position.copy(sun).multiplyScalar(100);scene.add(light);
 const shadowSun=new SunLight(0xfff1d4,2.4);shadowSun.position.copy(light.position);
 shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
@@ -1124,8 +1136,8 @@ function applyLighting(name:LightingPreset){
  lighting.weatherSun.value=conditions.sun;
  lighting.weatherWind.value.set(...weatherWind(weatherSelection));
  for(const option of Array.from(windControl.querySelector('select')!.options)){if(option.value!=='calm')option.text=option.text.replace(/^\d+ kn/,`${weatherConditions.knots||WEATHER_PRESETS[weatherSelection.preset].knots} kn`);}
- light.position.copy(lighting.skySun.value).multiplyScalar(100);light.color.setHex(p.key);light.intensity=p.intensity*conditions.sun;
- shadowSun.position.copy(light.position);shadowSun.color.copy(light.color);shadowSun.intensity=light.intensity;
+ light.position.copy(lighting.skySun.value).multiplyScalar(100);light.color.setHex(p.key);keyLight=p.intensity*conditions.sun;light.intensity=keyLight*cloudShadow.key;
+ shadowSun.position.copy(light.position);shadowSun.color.copy(light.color);shadowSun.intensity=light.intensity;cloudShadow.invalidate();
  // Cloud cover removes the direct key, but still illuminates the rider from a broad sky.
  fill.intensity=(enhancedLighting?.75:1.2)*conditions.diffuseFill*(1-.55*p.night);scene.environmentIntensity=(enhancedLighting?.8:1)*conditions.fill*(1-.6*p.night);
  fill.color.setHex(p.fill).lerp(new THREE.Color(0xd7dce0),conditions.dark);
@@ -1981,6 +1993,12 @@ function stepPlacement(realDt:number){
 }
 if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwaterDev={
  timeScale(x:number){devTimeScale=Math.max(.01,Math.min(1,x));},
+ /** The upscale sharpening (cas-sharpen.ts): on/off; returns whether it's on and the amount this frame gets. */
+ /** Lightning (lightning.ts): a strike now where the camera looks; returns the flash and bolts showing. */
+ lightning(strike=true){if(strike)lightning.strike(camera,700,ocean.position.y);return {flash:lightning.flash,bolts:lightning.bolts,segments:(lightning.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount,visible:lightning.mesh.visible};},
+ /** Cloud shadows (cloud-shadow.ts): their strength (0 off); returns it and the key light's share at the rider. */
+ cloudShadows(strength?:number){if(strength!==undefined){CLOUD_SHADOW.strength=Math.max(0,Math.min(1,strength));cloudShadow.invalidate();}return {strength:CLOUD_SHADOW.strength,key:cloudShadow.key};},
+ sharpen(on?:boolean){if(on!==undefined)CAS_SHARPEN.enabled=on;return {enabled:CAS_SHARPEN.enabled,amount:casAmount(devicePixelRatio/renderer.getPixelRatio())};},
  /** Rain on the water (rain-surface.ts): x its share (0 off, 1 as the weather); returns the rain the water has now. */
  rainOnWater(x?:number){if(x!==undefined)devRainOnWater=Math.max(0,x);return clearwaterUniforms.cwRain.value;},
  /** Water model E's sea (web-ocean.ts): its wind sea and swell, per-cascade heights, slopes and folding, foam cover. */
@@ -4409,9 +4427,13 @@ function frame(now:number){
  const concealed=islandFinish?[sky,wave,ocean,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,hiddenVisual.root,shadowSun,light]:rideFinish.active&&finishScene.waterDiagnostics?.state==='ready'?[ocean,wave,foam,impactWhitewater.mesh,mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,hiddenVisual.root]:[];
  lighting.weatherTime.value=time;
  if(sky.visible&&!islandFinish){const cloudStart=performance.now();weatherClouds.update(renderer);profiler.record('Cloud panorama submit',performance.now()-cloudStart);}
+ cloudShadowFocus.copy(surferLab.position).multiply(waveWorld.scale); // (the wave's world is mirrored for a left)
+ cloudShadow.update(renderer,camera.position,cloudShadowFocus,paused?0:dt);light.intensity=shadowSun.intensity=keyLight*cloudShadow.key;
  weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);
  // (And on the water: rings, craters and their stipple, rain-surface.ts. Not seen from under it.)
  clearwaterUniforms.cwRain.value=cameraControl.value==='underwater'?0:weatherConditions.rain*devRainOnWater;
+ // (Strikes under a storm deck, whose base is ~700 m: weather-clouds.ts.)
+ lightning.update(paused?0:gameDt,camera,cameraControl.value==='underwater'||islandFinish?0:lightningRate(weatherConditions.clouds,weatherConditions.rain),700,ocean.position.y,weatherFog.density,renderer.domElement.height);
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;
  if(!scene.fog)scene.fog=weatherFog;
  concealed.forEach(o=>o.visible=false);if(islandFinish)scene.fog=null;
@@ -4462,9 +4484,9 @@ function frame(now:number){
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
   // The grain sits on the background only, from behind the rider (cine-lens.ts): his distance along this view.
   cineLens.focus=Math.max(1,-cineFocusPoint.copy(previousRider).applyMatrix4(camera.matrixWorldInverse).z);
-  clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
+  lightning.lit(()=>clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
-   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt));
+   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt)));
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   // The wipeout's last frame, held as the eraser wipe's still while the next wave goes in under it.
   if(wipeHoldPending){wipeHoldPending=false;if(waveCloseout.wipe&&waveCloseout.phase==='out'){eraserWipe.hold(renderer.domElement);waveCloseout.wipeCovered();}}

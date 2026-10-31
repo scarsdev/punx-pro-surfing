@@ -3,7 +3,8 @@
 // (screen-refraction.ts; HIGH since the owner compared the two). HIGH draws at up to 1.5x density with every effect.
 // MEDIUM and LOW render fewer pixels (the browser scales the canvas up); LOW also drops the soft foam edges and freezes
 // the water's reflections.
-// AUTO keeps MEDIUM's passes and moves the pixel ratio between LOW's and HIGH's to hold 60 fps.
+// AUTO keeps MEDIUM's passes and moves the pixel ratio between LOW's and HIGH's to hold 60 fps; at LOW's ratio and still
+// slow it takes LOW's passes too.
 
 export type GraphicsQuality='auto'|'high'|'medium'|'low';
 export const GRAPHICS_QUALITIES:readonly GraphicsQuality[]=['auto','high','medium','low'];
@@ -48,37 +49,53 @@ export function saveGraphicsQuality(storage:Store,quality:GraphicsQuality){
 export const AUTO_RESOLUTION={
  /** The frame time AUTO holds (60 fps). */budget:1000/60,
  /** How often it judges, over the frames since (ms). */interval:1500,
+ /** The fewest frames it judges on, so one slow frame (a shader compile) can't pass for the pace. */minFrames:4,
+ /** A longer gap between frames is a pause or a hidden tab, not a frame (ms). Slow frames down to 1 fps still count:
+  * a weak machine at 3 fps is exactly what AUTO is for. */gap:1000,
  /** Each change of pixel ratio, as a share. */step:.12,
  /** Too slow: the median frame interval over the budget by this much. */slow:1.12,
+ /** Far behind (under 15 fps): the median frame over the budget by this much goes straight to the lowest ratio and
+  * LOW's passes in one move. Stepping down 12% a judgement would take ~11 s of a frozen game to get there. */panic:4,
  /** Room to spare: the median time spent in a frame under this share of the budget, while keeping pace. */spare:.6,
- /** After lowering the ratio didn't speed frames up (the CPU sets the pace), how long it leaves it (ms). */hold:20000,
+ /** After lowering didn't speed frames up (the CPU sets the pace), how long it leaves it (ms). */hold:20000,
 };
 
-/** AUTO's pixel ratio between `min` and `max`. Feed it every active frame: when the frame started (rAF time) and
- * how long the frame's work took. Frame intervals say when it's too slow; on a 60 Hz screen they can't show room to
- * spare, so the time spent in the frame (which includes waiting on the GPU) says when to go back up. */
+/** AUTO's pixel ratio between `min` and `max`, and below that LOW's passes. Feed it every active frame: when the frame
+ * started (rAF time) and how long the frame's work took. Frame intervals say when it's too slow; on a 60 Hz screen they
+ * can't show room to spare, so the time spent in the frame (which includes waiting on the GPU) says when to go back up.
+ * Still too slow at the lowest ratio, it drops to LOW's passes (no soft foam edges, frozen reflections); with room to
+ * spare it brings them back before it raises the ratio. */
 export function createAutoResolution(min:number,maxRatio:()=>number,start=1,o=AUTO_RESOLUTION){
- let ratio=Math.min(maxRatio(),Math.max(min,start)),from=NaN,prev=NaN,settleUntil=0,holdUntil=0,lowered:{pace:number;work:number}|undefined;
+ let ratio=Math.min(maxRatio(),Math.max(min,start)),lowPasses=false,from=NaN,prev=NaN,settleUntil=0,holdUntil=0,lowered:{pace:number;work:number;ratio:number;lowPasses:boolean}|undefined;
  const intervals:number[]=[],busy:number[]=[];
  const median=(a:number[])=>{const v=[...a].sort((x,y)=>x-y);return v[v.length>>1];};
  return {
   get ratio(){return ratio;},
-  /** Returns true when the ratio changed. */
+  /** True when AUTO has dropped to LOW's passes. */
+  get lowPasses(){return lowPasses;},
+  /** Returns true when the ratio or the passes changed. */
   frame(now:number,busyMs:number){
    const dt=now-prev;prev=now;
-   if(now<settleUntil||!(dt>0&&dt<250)){if(Number.isNaN(from)||now<settleUntil)from=now;return false;} // (a resize hitch, a pause, a hidden tab)
+   if(now<settleUntil||!(dt>0&&dt<o.gap)){if(Number.isNaN(from)||now<settleUntil)from=now;return false;} // (a resize hitch, a pause, a hidden tab)
    intervals.push(dt);busy.push(busyMs);
-   if(now-from<o.interval||intervals.length<10)return false;
+   if(now-from<o.interval||intervals.length<o.minFrames)return false;
    const pace=median(intervals),work=median(busy),max=Math.max(min,maxRatio());intervals.length=busy.length=0;from=now;
-   let next=Math.min(ratio,max);
+   let next=Math.min(ratio,max),nextLow=lowPasses;
    // Lowering didn't help (neither the pace nor the time in the frame improved: the CPU sets it): undo, and hold.
    // (The time in a frame counts: on a 60 Hz screen 30 ms of GPU work and 24 ms both show as 33 ms frames.)
-   if(lowered&&pace>lowered.pace*.97&&work>lowered.work*.92){next=Math.min(max,ratio/(1-o.step));holdUntil=now+o.hold;}
-   else if(pace>o.budget*o.slow&&ratio>min&&now>=holdUntil)next=Math.max(min,ratio*(1-o.step));
-   else if(work<o.budget*o.spare&&pace<o.budget*1.05&&ratio<max)next=Math.min(max,ratio/(1-o.step));
-   lowered=next<ratio?{pace,work}:undefined;
-   if(Math.abs(next-ratio)<1e-6)return false;
-   ratio=next;settleUntil=now+500;return true;
+   if(lowered&&pace>lowered.pace*.97&&work>lowered.work*.92){next=Math.min(max,lowered.ratio);nextLow=lowered.lowPasses;holdUntil=now+o.hold;}
+   else if(pace>o.budget*o.slow&&(ratio>min||!lowPasses)&&now>=holdUntil){
+    if(pace>o.budget*o.panic){next=min;nextLow=true;}
+    else if(ratio>min)next=Math.max(min,ratio*(1-o.step));
+    else nextLow=true;
+   }
+   else if(work<o.budget*o.spare&&pace<o.budget*1.05){
+    if(lowPasses)nextLow=false;
+    else if(ratio<max)next=Math.min(max,ratio/(1-o.step));
+   }
+   lowered=next<ratio||nextLow&&!lowPasses?{pace,work,ratio,lowPasses}:undefined;
+   if(Math.abs(next-ratio)<1e-6&&nextLow===lowPasses)return false;
+   ratio=next;lowPasses=nextLow;settleUntil=now+500;return true;
   },
  };
 }
@@ -92,7 +109,7 @@ export function createGraphicsQuality(initial:GraphicsQuality,screenRatio:()=>nu
  function update(){
   if(quality!=='auto')Object.assign(tier,GRAPHICS_TIERS[quality]);
   // (Near the top of its range AUTO draws the lip's see-through at full resolution, as HIGH does.)
-  else Object.assign(tier,medium,{pixelRatio:auto.ratio,transmission:auto.ratio>=high.pixelRatio*.9?high.transmission:medium.transmission});
+  else Object.assign(tier,auto.lowPasses?low:medium,{pixelRatio:auto.ratio,transmission:auto.ratio>=high.pixelRatio*.9?high.transmission:medium.transmission});
  }
  update();
  return {

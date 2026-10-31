@@ -20,6 +20,10 @@ uniform float weatherTime,weatherSun;
 // previous and current full refresh while the next one is being marched.
 uniform sampler2D weatherCloudA,weatherCloudB;
 uniform float weatherCloudMix;
+// Lightning (lightning.ts): rgb the flash on the deck, a how much it gathers round the bolt (0 everywhere, 1 a strike);
+// the direction to the bolt.
+uniform vec4 lightningFlash;
+uniform vec3 lightningDir;
 ${weatherPanoramaGLSL}
 vec4 weatherClouds(vec3 d){vec2 uv=wxPanoUV(d);return mix(texture(weatherCloudA,uv),texture(weatherCloudB,uv),weatherCloudMix);}
 vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
@@ -30,6 +34,12 @@ vec3 weatherSkyRadiance(vec3 d,vec3 clearSky){
  vec3 sky=mix(clearSky,mix(horizon,horizon*.62,pow(max(d.y,0.),.45)),dark*.66);
  vec4 cloud=mix(vec4(0.,0.,0.,1.),weatherClouds(d),smoothstep(-.03,.005,d.y));
  sky=sky*cloud.a+cloud.rgb; // clouds occlude the sky and the sun/moon disc
- return mix(horizon,sky,smoothstep(-.10,.06,d.y));
+ vec3 c=mix(horizon,sky,smoothstep(-.10,.06,d.y));
+ // A flash lights the deck from inside, brightest round the bolt; cloud far more than clear sky, the haze a little.
+ if(lightningFlash.w>0.){
+  float toward=max(dot(normalize(vec3(d.x,max(d.y,.02),d.z)),lightningDir),0.);
+  c+=lightningFlash.rgb*(1.-.8*cloud.a)*mix(1.,.12+2.4*pow(toward,5.),lightningFlash.w);
+ }
+ return c;
 }
 `;

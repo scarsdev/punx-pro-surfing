@@ -59,28 +59,22 @@ export function cloudNoiseData(size=64){
  return data;
 }
 
-export const cloudPanoramaGLSL=`
-precision highp float;
-precision highp sampler3D;
-uniform sampler3D cloudNoise;
-uniform vec2 cloudSize,cloudOffset; // panorama size; this pass's first pixel
-// Temporal accumulation: each refresh re-jitters and keeps part of the last one.
-uniform sampler2D cloudHistory;
-uniform float cloudKeep,cloudSeed;
-uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
-uniform vec4 skyDisc;
-uniform vec4 weatherSky;
-uniform vec2 weatherWind;
-uniform float weatherTime,weatherSun;
-${weatherPanoramaGLSL}
-const float R=6360000.;
+/** The cloud field itself, shared by the panorama's march and the cloud shadows (cloud-shadow.ts) so the shadows
+ * fall from the clouds in the sky. The including shader declares cloudNoise, weatherSky, weatherWind, weatherTime. */
+export const cloudFieldGLSL=`
 float cov,base,thick,stratus,sigma;
 vec2 drift;
 float sat(float x){return clamp(x,0.,1.);}
-// Numerically stable curved-earth shell distance and sample height.
-float shellT(float dy,float h){float c=2.*R*h+h*h;return c/(R*dy+sqrt(R*R*dy*dy+c));}
-float heightAt(float t,float dy){float q=t*t+2.*t*R*dy;return q/(sqrt(q+R*R)+R);}
-float hg(float g,float c){return (1.-g*g)/pow(1.+g*g-2.*g*c,1.5);} // x4pi: isotropic = 1
+// The deck for a cover and darkness (weatherSky.y, .z): its coverage, base, depth, how stratiform, extinction, drift.
+void cloudLayer(float coverIn,float dark){
+ stratus=smoothstep(.62,.95,coverIn);
+ // A tropical bluebird day still has small fair-weather cumulus.
+ cov=mix(.26,1.,coverIn);
+ base=mix(1250.,700.,stratus);
+ thick=mix(mix(650.,2300.,smoothstep(0.,.5,coverIn)),mix(1100.,3000.,smoothstep(.4,.9,dark)),stratus);
+ sigma=mix(.045,.05,stratus);
+ drift=(weatherWind*.6+vec2(2.5,1.2))*weatherSky.w*weatherTime;
+}
 // level 0: broad shape only (a superset of the cloud, for empty-space skipping
 // and shadow rays); 1: Worley billows; 2: fine erosion.
 float density(vec3 p,float h,int level){
@@ -113,17 +107,33 @@ float density(vec3 p,float h,int level){
  }
  return c;
 }
+`;
+
+export const cloudPanoramaGLSL=`
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D cloudNoise;
+uniform vec2 cloudSize,cloudOffset; // panorama size; this pass's first pixel
+// Temporal accumulation: each refresh re-jitters and keeps part of the last one.
+uniform sampler2D cloudHistory;
+uniform float cloudKeep,cloudSeed;
+uniform vec3 skySun,skyTop,skyHorizon,skyCloud;
+uniform vec4 skyDisc;
+uniform vec4 weatherSky;
+uniform vec2 weatherWind;
+uniform float weatherTime,weatherSun;
+${weatherPanoramaGLSL}
+const float R=6360000.;
+${cloudFieldGLSL}
+// Numerically stable curved-earth shell distance and sample height.
+float shellT(float dy,float h){float c=2.*R*h+h*h;return c/(R*dy+sqrt(R*R*dy*dy+c));}
+float heightAt(float t,float dy){float q=t*t+2.*t*R*dy;return q/(sqrt(q+R*R)+R);}
+float hg(float g,float c){return (1.-g*g)/pow(1.+g*g-2.*g*c,1.5);} // x4pi: isotropic = 1
 void main(){
  vec2 uv=(gl_FragCoord.xy+cloudOffset)/cloudSize;vec3 d=wxPanoDir(uv);
  float dy=max(d.y,0.);
  float coverIn=weatherSky.y,dark=weatherSky.z;
- stratus=smoothstep(.62,.95,coverIn);
- // A tropical bluebird day still has small fair-weather cumulus.
- cov=mix(.26,1.,coverIn);
- base=mix(1250.,700.,stratus);
- thick=mix(mix(650.,2300.,smoothstep(0.,.5,coverIn)),mix(1100.,3000.,smoothstep(.4,.9,dark)),stratus);
- sigma=mix(.045,.05,stratus);
- drift=(weatherWind*.6+vec2(2.5,1.2))*weatherSky.w*weatherTime;
+ cloudLayer(coverIn,dark);
  float moon=step(.5,skyDisc.z);
  vec3 sunDir=skySun;
  float mu=dot(d,sunDir);
@@ -197,7 +207,8 @@ void main(){
 `;
 
 type LightingUniforms=ReturnType<typeof createLightingUniforms>;
-export interface WeatherClouds{update(renderer:THREE.WebGLRenderer,full?:boolean):void;dispose():void;readonly width:number;readonly height:number;readonly strips:number}
+export interface WeatherClouds{update(renderer:THREE.WebGLRenderer,full?:boolean):void;dispose():void;readonly width:number;readonly height:number;readonly strips:number;
+ /** The cloud field's noise volume (the cloud shadows bake from it too: cloud-shadow.ts). */readonly noise:THREE.Data3DTexture}
 
 /** Owns the cloud panorama targets and keeps lighting.weatherCloudA/B/Mix current.
  * Strips are marched into a small target and copied into place: rendering
@@ -223,7 +234,7 @@ export function createWeatherClouds(lighting:LightingUniforms,{width=4096,height
   renderer.autoClear=autoClear;renderer.setRenderTarget(saved);
  };
  const publish=()=>{lighting.weatherCloudA.value=prev.texture;lighting.weatherCloudB.value=cur.texture;lighting.weatherCloudMix.value=strip/strips;};
- return {width,height,strips,
+ return {width,height,strips,noise,
   update(renderer,full=false){
    if(lighting.weatherSky.value.x<.5)return;
    const u=material.uniforms;
