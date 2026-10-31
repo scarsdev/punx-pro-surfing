@@ -175,6 +175,7 @@ import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
 import {setRoughDiffuse} from './rough-diffuse';
+import {benchFrames} from './gpu-bench';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
 import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
@@ -2039,6 +2040,16 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** The camera's world position and where it looks (dev). */
  /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument). */
  seeThrough(mode?:'screen'|'three',backFaces?:boolean){seeThroughOverride=mode??null;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
+ /** Cost per frame, timed honestly (gpu-bench.ts): drawn `frames` times back to back with the loop held, then a fence.
+  * 'draw' (the GPU's cost): the main view and its post only, nothing simulated. 'frame': the whole frame with the clock
+  * held (the CPU's wave sheet included, ~35 ms headless). Toggle a feature between two runs to price it. */
+ async bench(frames=300,what:'draw'|'frame'='draw'){
+  const at=last,draw=what==='frame'?()=>{frame(at);cancelAnimationFrame(raf);}
+   :()=>clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
+  cancelAnimationFrame(raf);
+  try{return {what,...await benchFrames(renderer.getContext() as WebGL2RenderingContext,draw,frames)};}
+  finally{frameClock.reset();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
+ },
  graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio(),seeThrough:seeMode,copies:seeThroughCopy.copies};},
  /** Review: the section warning's turn (section-cue.ts): how far (0-1), toward what, at wave x. */
  sectionCue(){return {weight:+sectionCue.weight.toFixed(3),kind:sectionCue.kind,x:+sectionCue.x.toFixed(1)};},
