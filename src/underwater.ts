@@ -9,7 +9,8 @@ import * as THREE from 'three';
  *    composite, UNDERWATER_GLSL);
  *  - where the lens straddles the surface the frame splits at the waterline, with a meniscus line.
  * Where the camera is: a ray straight up from it counts the water's surfaces it crosses (odd: in the water). Inside
- * the barrel it crosses the lip and the back of the wave, even: air. */
+ * the barrel it crosses the lip and the back of the wave, even: air. The wave's sheet lies over the sea's plane where
+ * it is drawn, so the first surface (in precedence) the ray meets decides alone. */
 export const UNDERWATER={
  /** Extinction (1/m) per channel: red goes first. */
  extinction:[.11,.045,.032] as [number,number,number],
@@ -19,6 +20,12 @@ export const UNDERWATER={
  steps:10,reach:30,
  /** Only looked for with the camera this close to sea level or below (m). */
  checkBelow:3,
+ /** Churned water (a wipeout's hold-down, under the whitewater): extinction this many times over, and its light this
+  * far toward the pale blue-white of the bubbles. */
+ churn:{extinction:2,white:.12,colour:0xcfe6ee},
+ /** The water's own light by where a ray looks: this much of it looking straight down, this much straight up (a body
+  * between the lens and the surface shows dark against it). */
+ down:.22,up:2,
 };
 
 /** Shared by the water's materials and the glare composite. */
@@ -30,25 +37,34 @@ export const underwaterUniforms={
 };
 
 const ray=new THREE.Raycaster(),up=new THREE.Vector3(0,1,0),hits:THREE.Intersection[]=[];
-/** The water above `at`: whether `at` is in it (an odd count of crossings up through `surfaces`) and the nearest
- * surface's height there (where the waterline splits the lens). */
+/** The water above `at`: whether `at` is in it (an odd count of crossings up through a surface) and the nearest
+ * crossing's height (where the waterline splits the lens). `surfaces` in precedence (the wave's sheet before the sea
+ * under it): the first the ray crosses at all decides. */
 export function waterAbove(at:THREE.Vector3,surfaces:THREE.Mesh[]):{under:boolean;level:number}{
- hits.length=0;ray.set(at,up);ray.near=0;ray.far=500;
- for(const s of surfaces){if(!s.visible)continue;s.geometry.computeBoundingSphere();s.raycast(ray,hits);}
- hits.sort((a,b)=>a.distance-b.distance);
- // (A ray through a shared edge hits both triangles: count a crossing once.)
- let n=0,last=-1;for(const h of hits){if(h.distance-last>1e-3)n++;last=h.distance;}
- return {under:n%2===1,level:hits.length?hits[0].point.y:-Infinity};
+ ray.set(at,up);ray.near=0;ray.far=500;
+ for(const s of surfaces){
+  if(!s.visible)continue;
+  hits.length=0;s.geometry.computeBoundingSphere();s.raycast(ray,hits);
+  if(!hits.length)continue;
+  hits.sort((a,b)=>a.distance-b.distance);
+  // (A ray through a shared edge hits both triangles: count a crossing once.)
+  let n=0,last=-1;for(const h of hits){if(h.distance-last>1e-3)n++;last=h.distance;}
+  return {under:n%2===1,level:hits[0].point.y};
+ }
+ return {under:false,level:-Infinity};
 }
 
 const refracted=new THREE.Vector3();
 /** This frame's underwater state: `at` from waterAbove (undefined: not looked for, so not under). */
+const churned=new THREE.Color();
+/** `churn` 0-1: the water thick with bubbles (a wipeout's hold-down, holddown-camera.ts). */
 export function updateUnderwater(camera:THREE.PerspectiveCamera,at:{under:boolean;level:number}|undefined,time:number,
- sun:THREE.Vector3,colour:THREE.ColorRepresentation,daylight:number){
+ sun:THREE.Vector3,colour:THREE.ColorRepresentation,daylight:number,churn=0){
  const u=underwaterUniforms,on=!!at?.under;
  u.uwOn.value=on?1:0;if(!on)return false;
  u.uwLevel.value=at!.level;u.uwNear.value=camera.near;u.uwTime.value=time;
- u.uwColor.value.set(colour);u.uwSunColor.value.setScalar(daylight);
+ u.uwColor.value.set(colour).lerp(churned.set(UNDERWATER.churn.colour),UNDERWATER.churn.white*churn);u.uwSunColor.value.setScalar(daylight);
+ u.uwSigma.value.set(...UNDERWATER.extinction).multiplyScalar(1+(UNDERWATER.churn.extinction-1)*churn);
  // The sun's light comes down steeper under the surface: refracted, and pointed back up toward it.
  refracted.copy(sun).negate();const cosI=Math.max(.05,sun.y),eta=1/1.333,k=1-eta*eta*(1-cosI*cosI);
  refracted.multiplyScalar(eta).addScaledVector(up,eta*cosI-Math.sqrt(Math.max(0,k)));
@@ -102,7 +118,9 @@ vec3 underwaterVolume(vec3 c,vec2 uv,float receiver){
  }
  shaft*=reach/${UNDERWATER.steps.toFixed(1)};
  float g=${UNDERWATER.phase.toFixed(2)},mu=dot(dir,uwSun),hg=(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)/12.566;
- vec3 water=c*T+uwColor*(1.-T)+uwSunColor*${UNDERWATER.shafts.toFixed(2)}*hg*shaft*uwSigma.g*8.;
+ // (The water's light comes from above: bright looking up toward the surface, deep blue looking down.)
+ vec3 inScatter=uwColor*mix(${UNDERWATER.down.toFixed(2)},${UNDERWATER.up.toFixed(2)},smoothstep(-.45,.75,dir.y));
+ vec3 water=c*T+inScatter*(1.-T)+uwSunColor*${UNDERWATER.shafts.toFixed(2)}*hg*shaft*uwSigma.g*8.;
  float meniscus=1.-smoothstep(0.,.004,abs(start));
  return mix(c,water,wet)+meniscus*.25*(uwSunColor+uwColor);
 }
