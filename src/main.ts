@@ -2064,7 +2064,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   try{return {what,...await benchFrames(renderer.getContext() as WebGL2RenderingContext,draw,frames)};}
   finally{frameClock.reset();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
  },
- graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio(),seeThrough:seeMode,copies:seeThroughCopy.copies};},
+ graphics(quality?:GraphicsQuality){if(quality)setGraphics(quality);return {quality:graphics.quality,...graphics.tier,applied:renderer.getPixelRatio(),seeThrough:seeMode,copies:seeThroughCopy.copies,depthChecked:seeThroughCopy.depthChecked};},
  /** Review: the section warning's turn (section-cue.ts): how far (0-1), toward what, at wave x. */
  sectionCue(){return {weight:+sectionCue.weight.toFixed(3),kind:sectionCue.kind,x:+sectionCue.x.toFixed(1)};},
  camera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return {position:camera.position.toArray(),direction:d.toArray(),fov:camera.fov,rigFov:gameCamera.fov};},
