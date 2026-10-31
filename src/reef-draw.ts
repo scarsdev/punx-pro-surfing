@@ -57,15 +57,32 @@ export const REEF_DRAW_DEPTH=.42;
  * slope's outer edge runs at the reef's angle, not along the swell (user
  * note): narrow up the reef where the wave is already over it, wider down the
  * line where the reef edge lies further in. REEF_DRAW_SLOPE is its reach at
- * the lineup; it eases between MIN and MAX. */
+ * the lineup; it eases between MIN and MAX. (Or one long, even taper: REEF_DRAW_TAPER.) */
 export const REEF_DRAW_BASIN=5;
 export const REEF_DRAW_SLOPE=17,REEF_DRAW_SLOPE_MIN=9,REEF_DRAW_SLOPE_MAX=30;
+/** Breaks whose drained water tapers back up to the open sea toward the beach in one long, even gradient: level for
+ * `basin` m in front of the trough, then rising to sea level `reach` m out at least (cross-section units; further where
+ * its reef's own slope is longer, down the line). As drawn only (wave.ts): its reef's own slope still judges the water
+ * over the reef and pulls the paddler in, its takeoff tuned to it (drawn so, Teahupoʻo's tube no longer covered the
+ * hands-off takeoff, surf-teahupoo-takeoff-tube.test.ts). Teahupoʻo's rose
+ * from 2.7 m down to sea level within ~10 m of its 5 m basin at the takeoff, a block of lowered water walled in by a
+ * steep rise in front of the paddler (the user, Oct 31 2026: "its a little extreme can we smooth out the draw down ...
+ * so its less severe and steep"; "there should be no block of lower water level ... it should be a tapered gradient
+ * 60-80m from the trough of the wave out towards the beach"; then, drawing the curve over a side-on plot of it, level a
+ * few metres from the trough and climbing evenly to the sea, "old shape was great it was just too condensed it needed
+ * stretching"; out to ~40 m, "i cant see the effect make it 25m"; then "try 20m its barely visible even at 25"; then
+ * "lets try 15m im not loving 20": back at sea level 15 m out from the trough). */
+export const REEF_DRAW_TAPER:Readonly<Partial<Record<BreakId,{basin:number;reach:number}>>>={teahupoo:{basin:3,reach:19}};
+/** The level basin in front of the trough (m): a taper's own (REEF_DRAW_TAPER). */
+export const reefDrawBasin=(profile:BreakProfile|undefined)=>(profile?REEF_DRAW_TAPER[profile.id]?.basin:undefined)??REEF_DRAW_BASIN;
 /** The lineup along the crest (peak drop-off less the paddle run-up). */
 const LINEUP_X=BREAK_ORIGIN-32;
-export function reefDrawSlope(profile:BreakProfile|undefined,x:number){
+/** (`drawn`: as the water's drawn, a taper's, REEF_DRAW_TAPER; without it, its reef's own.) */
+export function reefDrawSlope(profile:BreakProfile|undefined,x:number,drawn=true){
  if(!profile)return REEF_DRAW_SLOPE;
+ const taper=drawn?REEF_DRAW_TAPER[profile.id]:undefined;
  const raw=REEF_DRAW_SLOPE+reefSlope(profile.id)*(x-LINEUP_X);
- return REEF_DRAW_SLOPE_MIN+(REEF_DRAW_SLOPE_MAX-REEF_DRAW_SLOPE_MIN)*smooth(REEF_DRAW_SLOPE_MIN-6,REEF_DRAW_SLOPE_MAX+6,raw);
+ return Math.max(taper?.reach??0,REEF_DRAW_SLOPE_MIN+(REEF_DRAW_SLOPE_MAX-REEF_DRAW_SLOPE_MIN)*smooth(REEF_DRAW_SLOPE_MIN-6,REEF_DRAW_SLOPE_MAX+6,raw));
 }
 /** Extra flat forewater (cross-section metres) the wave sheet carries while a
  * reef draws, so the drained slope sits well inside the sheet and the coarse
@@ -130,9 +147,10 @@ export function reefDrawFormation(envelope:number,collapse:number){
 
 /** Forewater share of the draw (u < 1/7) at `ahead` metres in front of the
  * trough, for a slope reaching `slope` metres (reefDrawSlope): level sea
- * beyond it, one smooth slope down, then a level basin. */
-export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE){
- return 1-smooth(REEF_DRAW_BASIN,Math.max(REEF_DRAW_BASIN+1,slope),ahead);
+ * beyond it, one smooth slope down, then a level basin `basin` m wide
+ * (reefDrawBasin). */
+export function reefForewaterDraw(ahead:number,slope=REEF_DRAW_SLOPE,basin=REEF_DRAW_BASIN){
+ return 1-smooth(basin,Math.max(basin+1,slope),ahead);
 }
 
 /** Water always left over the reef at the deepest draw (m): the reef draws

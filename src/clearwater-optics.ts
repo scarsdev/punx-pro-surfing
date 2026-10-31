@@ -1,5 +1,6 @@
 import {seabedGLSL} from './seabed-glsl';
 import {RAIN_SURFACE_GLSL} from './rain-surface';
+import {IMPACT_RINGS_GLSL} from './impact-rings';
 /** Clearwater-derived optical detail. Copyright (c) 2026 Lumaris, MIT.
  * Adapted for Breakwater's folded wave and location-specific seabed.
  * See THIRD_PARTY_NOTICES/Clearwater.md. */
@@ -43,6 +44,7 @@ uniform float cwChop;
 uniform float cwRain;
 float cwRainSpeck=0.,cwRainRough=0.;
 ${RAIN_SURFACE_GLSL}
+${IMPACT_RINGS_GLSL}
 uniform sampler2D cwCaustics,cwFarCaustics;
 // The scene's own reflection (water-probe.ts), in the material's own environment map: its sky and clouds, the
 // coast and the distant islands. (No sampler of its own: the water shaders sit at the 16 texture units.)

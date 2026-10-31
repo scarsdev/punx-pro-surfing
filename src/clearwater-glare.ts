@@ -2,6 +2,7 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
 import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
+import {UNDERWATER_GLSL,underwaterUniforms} from './underwater';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
 import {CAS_GLSL,casAmount} from './cas-sharpen';
 import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
@@ -32,6 +33,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   // Water model E's picture (web-ocean's composite): on, exposure, bloom strength, the bloom chain's top level.
   eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBalance:{value:new T.Vector3(...webOceanBalance([1,1,1]))},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+ Object.assign(uniforms,underwaterUniforms); // (the composite's underwater volume, underwater.ts)
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
   varying vec2 vUv;uniform sampler2D tScene;uniform vec2 texel;${depthGLSL}
   void main(){vec3 sum=vec3(0.);float depthSum=0.,energy=0.;
@@ -59,7 +61,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    gl_FragColor=vec4(sum/weight,energy>.00001?depthSum/energy:far);
   }`});
  const composite=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,fragmentShader:`
-  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CAS_GLSL}${CINE_LENS_GLSL}${webOceanPictureGLSL}
+  varying vec2 vUv;uniform sampler2D tScene,tBlur;uniform vec2 texel,blurTexel;uniform float glareOn;uniform vec3 gradeTint;${depthGLSL}${CAS_GLSL}${CINE_LENS_GLSL}${webOceanPictureGLSL}${UNDERWATER_GLSL}
   void main(){
    vec3 c=texture2D(tScene,vUv).rgb,glow=vec3(0.);float weight=0.;
    float receiver=viewDepth(texture2D(tDepth,vUv).r);
@@ -67,6 +69,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    c=casSharpen(tScene,vUv,texel,c);
    // The filmed views' background, softened a little (cine-lens.ts).
    c=cineSoftAt(c,vUv,receiver,tScene,tDepth,texel);
+   // Under the water (underwater.ts): its light dying along the ray, the sun's shafts, the waterline at the lens.
+   c=underwaterVolume(c,vUv,receiver);
    // Second separable axis is gathered continuously, unlike the previous
    // sparse aperture taps that made a constellation of white blobs.
    for(int i=-6;i<=6;i++){

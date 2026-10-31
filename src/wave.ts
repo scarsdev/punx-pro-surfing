@@ -11,7 +11,7 @@ import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
 import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
-import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
+import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
@@ -404,7 +404,9 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const swellH=s.height*(1+cue*.1)*endFade*(1-0.025*collapse)*(1-(1-TEAHUPOO_PASS.floor)*passBack),h=swellH+rise;
   // (The drain is the swell's: the hood is the lip's water, the drained water it already holds.)
   const drawDepth=REEF_DRAW_DEPTH*swellH*draw,drawFloor=.08*swellH*collapse,foreReach=REEF_FOREWATER_REACH*smooth(0,.05,draw);
-  const drawSlope=reefDraw>0?reefDrawSlope(reefProfile,x):0;
+  // (The slope as drawn: a break drawn out longer, its taper (REEF_DRAW_TAPER), shows it so. Its reef's own, drawSlope,
+  // still judges the water over the reef and pulls in the paddler, its takeoff tuned to it.)
+  const drawSlope=reefDraw>0?reefDrawSlope(reefProfile,x,false):0,drawnSlope=reefDraw>0?reefDrawSlope(reefProfile,x):0,drawBasin=reefDrawBasin(reefProfile);
   // Compress the incoming face horizontally for a steeper wall, without
   // moving its crest or changing height. Fade out as barrel controls take over.
   // A broad incoming face must narrow gradually, before the lip folds. Using
@@ -480,7 +482,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const drift=giant?giantShoulderDrift(x,distance,time,giantSeed):undefined;
   // A torn lip (RAGGED_LIP): fingers hang from its edge through the throw, gone by the time it lands.
   const tear=ragged?ragged.teeth*h*lipTooth(x,time)*curl*curl*(1-smooth(barrel.contact-1.5,barrel.contact+.5,distance)):0;
-  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,full,faceLow,faceLowY,faceUp,hood,rise,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,tear,
+  return {x,time,s,breaking,conditions,distance,giant,crumble,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,full,faceLow,faceLowY,faceUp,hood,rise,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawnSlope,drawBasin,tear,
    // drawShare: how hard the reef is sucking here (0-1), before any seabed cap on depth.
    drawShare:draw,
    // Where u=1/7 lands after the oval and bore blends: the drained basin is measured from here.
@@ -496,7 +498,7 @@ export type WaveColumn=ReturnType<typeof waveColumn>;
  * (cross-section metres for sampleWaveAt, world metres for the travelling wave). */
 export interface ReefDrawSample {draw:number}
 export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
-  const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawSlope,drawTrough,backStart,backFull,backReach,backPlateau}=c;
+  const {x,time,breaking,crumble,conditions,distance,giant,giantSeed,ovalWeight,fineVariance,lumps,varianceSeed,barrel,curl,collapse,endFade,h,softness,faceBlend,incomingScale,wall,upperWall,bow,reach,tipY,th,crownY,trough,crown,tip,outerTip,outerCrown,arcDepth,arcEnd,arcRadius,arcRate,ovalBarrel,open,rz,ry,centre,end,edge,edgeOut,turbulence,roller,drift,drawDepth,drawFloor,foreReach,drawnSlope,drawBasin,drawTrough,backStart,backFull,backReach,backPlateau}=c;
   let s=c.s;
   // (The crest above the face: its own lip, a heavy shoulder's, where it leans over ahead of the throw.)
   const cr=c.crest;
@@ -642,7 +644,7 @@ export function sampleWaveAt(c:WaveColumn,u:number,drawOut?:ReefDrawSample):[num
   let draw=0;
   // The face stretches evenly from the lowered trough to the fixed crown (an
   // affine stretch in height), so it stays one clean wall with no crease.
-  if(drawDepth>0){draw=drawDepth*(i===0?reefForewaterDraw(p[0]-drawTrough,drawSlope):Math.max(0,Math.min(1,(h-p[1])/Math.max(.5,h-drawFloor)))*(1-smooth(5/7,.775,u)));p[1]-=draw;}
+  if(drawDepth>0){draw=drawDepth*(i===0?reefForewaterDraw(p[0]-drawTrough,drawnSlope,drawBasin):Math.max(0,Math.min(1,(h-p[1])/Math.max(.5,h-drawFloor)))*(1-smooth(5/7,.775,u)));p[1]-=draw;}
   if(drawOut)drawOut.draw=draw;
   const wallBand=smooth(.08,.14,u)*(1-smooth(.78,.90,u));
   const fine=mix(1,fineVariance,wallBand);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {nameRenderTarget} from './render-pass-stats';
+import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 
 // The water's see-through, drawn from the frame itself. three's transmission (MeshPhysicalMaterial.transmission) draws
 // every solid object a second time each frame into its own target, for the water to refract; at Temae that was most
@@ -11,18 +12,34 @@ import {nameRenderTarget} from './render-pass-stats';
 // As three's pass does, the water's back faces go into what the front refracts: after the first copy the sheets'
 // back faces are drawn (refracting that copy), then the frame is copied again. Seen through the lip, the rider and
 // the barrel behind are refracted through both of the curtain's surfaces, as before.
+// The copy's alpha holds each pixel's distance (m, along the view) when it was copied, so the water can tell a ray
+// that came out on something standing in front of it (the rider before the face) from one that found what lies
+// behind (water.ts; after Ultra-Water's depth-validated refraction, THIRD_PARTY_NOTICES/ultra-water.md). A pass writes
+// the distance into the alpha alone, from the frame's depth texture; while the air lens draws multisampled, its depth
+// is resolved by a blit into a copy of its own first. The water takes no sampler for it (its shaders sit at 16).
 
 /** Render order of the water sheets: after every other solid object (three sorts its opaque list by it). */
 export const WATER_RENDER_ORDER=1e6;
 /** The copy the water samples, shared by every water material's shader. */
 export const sceneColor={cwSceneColor:{value:null as THREE.Texture|null},cwSceneColorSize:{value:new THREE.Vector2(1,1)}};
+/** The distance written where the frame's depth can't be read: far beyond anything, so the water's check passes. */
+export const SEE_THROUGH_FAR=6e4;
 
 export function createScreenRefraction(renderer:THREE.WebGLRenderer,camera:THREE.Camera){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false,stencilBuffer:false,
   generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter}),'See-through copy');
  sceneColor.cwSceneColor.value=target.texture;
- let active=false,copies=0,backFaces=true;
+ let active=false,copies=0,backFaces=true,depthChecked=0,wantResolve=false;
+ // The distances into the copy's alpha (colour masked to alpha only), from a depth texture read as it stands.
+ const distanceUniforms={tDepth:{value:null as THREE.Texture|null},near:{value:.1},far:{value:2000},on:{value:0}};
+ const distance=new THREE.ShaderMaterial({uniforms:distanceUniforms,depthTest:false,depthWrite:false,
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:`uniform sampler2D tDepth;uniform float near,far,on;varying vec2 vUv;${depthDistanceGLSL('distanceAt')}
+void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r):${SEE_THROUGH_FAR.toFixed(1)});}`});
+ const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),distance);quad.frustumCulled=false;
+ /** Multisampled frames' depth, resolved (made once the air lens first needs it, sized with the copy). */
+ let resolved:THREE.WebGLRenderTarget|undefined;
  const sheetRoots:THREE.Object3D[]=[],sheets:THREE.Mesh[]=[];
  const visibleTo=(o:THREE.Object3D,view:THREE.Camera)=>{if(!o.layers.test(view.layers))return false;for(let p:THREE.Object3D|null=o;p;p=p.parent)if(!p.visible)return false;return true;};
  const isSheet=(o:THREE.Object3D):o is THREE.Mesh=>(o as THREE.Mesh).isMesh&&!!((o as THREE.Mesh).material as THREE.Material)?.userData?.screenSeeThrough;
@@ -53,11 +70,26 @@ export function createScreenRefraction(renderer:THREE.WebGLRenderer,camera:THREE
   const to=(renderer.properties.get(target) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer;
   const texture=(renderer.properties.get(target.texture) as {__webglTexture?:WebGLTexture}).__webglTexture;
   if(!from||!to||!texture)return;
+  // Which depth to read: the frame's own texture, or (multisampled) its blit into `resolved`; none for other formats.
+  const multisampled=source.samples>0,readable=!!source.depthTexture&&source.depthTexture.type===DEPTH_TEXTURE_TYPE&&!source.stencilBuffer;
+  if(readable&&multisampled&&!resolved)wantResolve=true;
+  const resolvedFb=resolved&&(renderer.properties.get(resolved) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer;
+  const depth=!readable?null:!multisampled?source.depthTexture:resolvedFb&&resolved!.width===target.width&&resolved!.height===target.height?resolved!.depthTexture:null;
   const copy=()=>{
    const scissor=renderer.getScissorTest();if(scissor)renderer.setScissorTest(false);
    state.bindFramebuffer(gl.READ_FRAMEBUFFER,from);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
    gl.blitFramebuffer(0,0,target.width,target.height,0,0,target.width,target.height,gl.COLOR_BUFFER_BIT,gl.NEAREST);
-   state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
+   if(depth&&multisampled){state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolvedFb!);gl.blitFramebuffer(0,0,target.width,target.height,0,0,target.width,target.height,gl.DEPTH_BUFFER_BIT,gl.NEAREST);}
+   // Distances into the copy's alpha: the depth texture is read while only the copy is bound (no feedback loop).
+   state.bindFramebuffer(gl.READ_FRAMEBUFFER,to);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
+   distanceUniforms.tDepth.value=depth;distanceUniforms.on.value=depth?1:0;
+   const cam=view as THREE.PerspectiveCamera;distanceUniforms.near.value=cam.near??.1;distanceUniforms.far.value=cam.far??2000;
+   const mask=gl.getParameter(gl.COLOR_WRITEMASK) as boolean[];
+   gl.colorMask(false,false,false,true);state.buffers.color.setLocked(true);
+   renderer.renderBufferDirect(view,null as never,quad.geometry,distance,quad,null as never);
+   state.buffers.color.setLocked(false);gl.colorMask(mask[0],mask[1],mask[2],mask[3]);
+   if(depth)depthChecked++;
+   state.bindFramebuffer(gl.READ_FRAMEBUFFER,from);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
    state.bindTexture(gl.TEXTURE_2D,texture);gl.generateMipmap(gl.TEXTURE_2D);state.unbindTexture();
    if(scissor)renderer.setScissorTest(true);
    copies++;
@@ -74,16 +106,18 @@ export function createScreenRefraction(renderer:THREE.WebGLRenderer,camera:THREE
   addSheets(...roots:THREE.Object3D[]){sheetRoots.push(...roots);},
   /** Draw the sheets' back faces into the copy (as three's pass did): off saves a water layer's shading. */
   get backFaces(){return backFaces;},set backFaces(on:boolean){backFaces=on;},
-  /** Copies made so far (diagnostics and tests). */
-  get copies(){return copies;},
+  /** Copies made so far (diagnostics and tests), and how many carried the frame's distances. */
+  get copies(){return copies;},get depthChecked(){return depthChecked;},
   /** Before the frame's renders: whether the water reads the copy this frame, and the copy sized to the frame. */
   prepare(on:boolean){
    active=on;if(!on)return;
    renderer.getDrawingBufferSize(size);
    if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
    renderer.initRenderTarget(target); // (outside any render: setting it up binds framebuffers)
+   if(wantResolve&&!resolved){resolved=nameRenderTarget(new THREE.WebGLRenderTarget(size.x,size.y,{depthTexture:new THREE.DepthTexture(size.x,size.y,DEPTH_TEXTURE_TYPE),stencilBuffer:false}),'See-through depth (air lens)');}
+   if(resolved){if(resolved.width!==size.x||resolved.height!==size.y)resolved.setSize(size.x,size.y);renderer.initRenderTarget(resolved);}
    sceneColor.cwSceneColorSize.value.set(size.x,size.y);
   },
-  dispose(){target.dispose();trigger.geometry.dispose();(trigger.material as THREE.Material).dispose();trigger.removeFromParent();},
+  dispose(){resolved?.depthTexture?.dispose();resolved?.dispose();distance.dispose();quad.geometry.dispose();target.dispose();trigger.geometry.dispose();(trigger.material as THREE.Material).dispose();trigger.removeFromParent();},
  };
 }

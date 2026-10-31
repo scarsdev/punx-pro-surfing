@@ -7,6 +7,7 @@ import {barrelOpticsBounds,barrelOpticsGLSL} from './barrel-optics';
 import {defaults} from './wave';
 import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
+import {UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
 import {weatherSkyGLSL} from './weather-sky';
 import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
 import type {ClearwaterUniforms} from './clearwater-detail';
@@ -234,6 +235,15 @@ uniform sampler2D cwSceneColor;uniform vec2 cwSceneColorSize;
 #define CW_SEE_SIZE transmissionSamplerSize
 #endif
 `;
+// Depth-checked (screen-refraction.ts: the copy's alpha is what it shows' distance along the view, m). A refracted ray
+// that came out on something standing nearer than this water (the rider before the face, a board) isn't what the
+// water shows through: it fades to what is behind this very pixel instead. Alpha back to 1 for three's sums.
+const SEE_THROUGH_DEPTH_CHECK=`transmittedLight = getTransmissionSample( refractionCoords, roughness, ior );
+		#ifdef CW_SCREEN_TRANSMISSION
+		float cwFront = smoothstep( .1, .5, vViewPosition.z - transmittedLight.a );
+		if ( cwFront > 0.0 ) transmittedLight = mix( transmittedLight, getTransmissionSample( gl_FragCoord.xy / CW_SEE_SIZE, roughness, ior ), cwFront );
+		transmittedLight.a = 1.0;
+		#endif`;
 export type SeeThroughMode='three'|'screen';
 /** Sets how much the water shows through (0-1) and how it's drawn: 'three', three.js's transmission pass, or
  * 'screen', refraction from the frame drawn so far (screen-refraction.ts; its meshes need WATER_RENDER_ORDER). */
@@ -298,11 +308,12 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   // (The sand the breaks stir up, Snapper's khaki, Skeleton Bay's mud, Waimea's gold, takes the time of day's light: at
   // sunset and by night it no longer kept its midday colour.)
   shader.uniforms.waterLight=effectLight;
+  shader.uniforms.uwOn=underwaterUniforms.uwOn;shader.uniforms.uwColor=underwaterUniforms.uwColor;
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
+  shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('transmittedLight = getTransmissionSample( refractionCoords, roughness, ior );',SEE_THROUGH_DEPTH_CHECK).replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    // The direct sun through the clouds here (cloud-shadow.ts): every sunlit term below takes weatherSun*cloudSun.
    float cloudSun=cloudShadowWater(waterWorld);
@@ -779,6 +790,8 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    // Realistic: bubbles scatter the whole sky and sun, a soft white; thin foam lets the water through.
    if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun)+.16*cells)*mix(vec3(1.),foamTint,.12);
+   // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge.
+   if(uwOn>.5&&toEye.y<0.)opticalWater=cwUnderside(worldNormal,toEye);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);

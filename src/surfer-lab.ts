@@ -279,10 +279,12 @@ export function createSurferLab(nativeModelUrl?:string){
   }
  }
  /** After the ride (finishPose, finishFaceplant): the board at `at` turned to `heading`, the ride's effects off. */
- function finishScene(at:T.Vector3,heading:number){
+ const finishPitch=new T.Quaternion(),FINISH_PITCH_AXIS=new T.Vector3(0,0,1);
+ // (`pitch`: the board's nose up, rad: pulling off up the face, pull-off.ts.)
+ function finishScene(at:T.Vector3,heading:number,pitch=0){
   secondaryPose?.clear();
   clothMotion=undefined;clothAir=0;clothSpeed=0;
-  root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
+  root.visible=true;position.copy(at);boardGroup.position.copy(at);boardGroup.position.y+=.055;boardGroup.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),heading);if(pitch)boardGroup.quaternion.multiply(finishPitch.setFromAxisAngle(FINISH_PITCH_AXIS,pitch));boardVisual.root.position.set(0,0,0);boardVisual.root.quaternion.identity();
   lipPiercePose?.clear();lipPierceEffect.clear();
   wake.mesh.visible=false;aerialSplash.mesh.visible=false;wipeoutSplash.mesh.visible=false;superAirFlames.mesh.visible=false;airSmoke.reset();superAirSlipstream.reset();superAirBody?.clear();debug.visible=false;trail.visible=false;
  }
@@ -603,10 +605,21 @@ export function createSurferLab(nativeModelUrl?:string){
   set nativeAppearance(value:boolean){nativeAppearance=value;if(nativeBody&&human){const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;try{nativeBody.native.visible=value;human.model.visible=!value;if(value)nativeBody.update();}finally{human.root.scale.z=sign;}}},
   get characterStatus(){return nativeModelUrl?nativeLoad:'legacy';},
   get characterMetrics(){return nativeBody?.metrics;},
-  finishPose(at:T.Vector3,heading:number,standing:number,onFoot=false){
-   finishScene(at,heading);
+  finishPose(at:T.Vector3,heading:number,standing:number,onFoot=false,pitch=0){
+   finishScene(at,heading,pitch);
    if(onFoot){boardVisual.root.position.set(.95,1.04,.2);boardVisual.root.rotation.set(0,Math.PI/2,1.35,'YXZ');}
    if(human){const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;human.root.position.set(0,-.017,0);human.root.quaternion.identity();humanRide?.update(stanceRideInput({lean:0,compression:.25*(1-standing)+.035,rearLoad:.5,finishStand:standing},sign));if(!onFoot)footContact?.update('Trim');human.root.scale.z=sign;}
+  },
+  /** Pulled off over the back and launched off the top (pull-off.ts), the board let go: he flies upright, his arms up
+   * (the Fist Pump exit's clip at `claim` 0-1, where it's loaded; standing tall without it), the board kicked away
+   * below him, `board` m off in his frame (along its nose, up, across) and tumbling (`flip` rad end over end, `roll`
+   * about its nose). */
+  finishClaim(at:T.Vector3,heading:number,claim:number,board:{offset:readonly [number,number,number];flip:number;roll:number}){
+   const clip='AirTrick_fist-pump';
+   if(!human||!v4||!capturedClips.has(clip))this.finishPose(at,heading,1);
+   else{finishScene(at,heading);const sign=surferStanceSign(stance,handedness);human.root.visible=true;rider.root.visible=false;human.root.scale.z=1;
+    v4.sample(clip,claim,sign);placeV4Stance(human.root,human.model,clip,claim);human.root.scale.z=sign;}
+   boardVisual.root.position.set(board.offset[0],board.offset[1],board.offset[2]);boardVisual.root.rotation.set(board.roll,0,board.flip,'XYZ');
   },
   /** Thrown face first into the sand off a board its fins stopped dead (beach-faceplant.ts): the board where it
    * stopped, the body `f.forward` m on over its nose and `drop` m down to the sand, in the pop-up clip run backwards.
