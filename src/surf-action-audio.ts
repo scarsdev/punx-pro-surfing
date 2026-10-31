@@ -219,6 +219,8 @@ export function createSurfActionAudio(seed=0xc4ee12){
   /** Wildlife and hazards on the wave (wildlife.ts), and a drop-in in a heat. */
   /** A wildlife or hurdle cue: its own slot, else `fallback`'s (the kayakers aired: the hurdle cue). */
   wildlifeCue(id:WildlifeSound,fallback?:WildlifeSound){if(!disposed)playAssigned('wildlife',id,fallback);},
+  /** A strike's thunder arriving (sfx:thunder, lightning.ts): quieter and deeper the further off it struck. */
+  thunder(gain:number,rate:number){if(!disposed)playAssigned('wildlife','sfx:thunder',undefined,false,{gain,rate});},
   /** The kayakers yelling abuse (sfx:kayaker-abuse, its next variation): their own voice, over the hurdle cues. */
   kayakerAbuse(){if(!disposed)playAssigned('yell','sfx:kayaker-abuse');},
   /** Ridden in to the beach, the fins dig into the sand and stop the board (beach-faceplant.ts): his shocked yelp

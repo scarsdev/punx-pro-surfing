@@ -271,7 +271,9 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  float ao=mix(.62,1.,smoothstep(.01,.22,h));
  vec3 sunT=refract(-skySun,vec3(0.,1.,0.),1./1.3335);
  float sunCos=max(.12,-sunT.y),Ts=1.-cwFresnel(max(.0,skySun.y));
- vec3 sunPower=skyCloud*6.*weatherSun*smoothstep(.0,.12,skySun.y);
+ // (Under a cloud's shadow the sun is gone from all of it: cloud-shadow.ts.)
+ float cloudSunP=cloudShadowWater(P);
+ vec3 sunPower=skyCloud*6.*weatherSun*cloudSunP*smoothstep(.0,.12,skySun.y);
  vec3 skyIrr=skyAmbient(.35)*2.5;
  // Absorption and scattering are separate: clear reef shallows transmit the
  // bottom, deep water builds its own colour over the actual refracted path.
@@ -307,7 +309,7 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  vec3 Esky=skyIrr*exp(-(absorption+.4*scatter)*depth*1.25)*ao;
  vec3 floorLight=albedo/CW_PI*(Esun+Esky);
  // Low sun (sunset): a warm fill so the reef still reads through the water.
- floorLight+=albedo/CW_PI*skyCloud*seabedLift.x*weatherSun*exp(-extinction*depth*.8)*(.55+.45*caus)*ao;
+ floorLight+=albedo/CW_PI*skyCloud*seabedLift.x*weatherSun*cloudSunP*exp(-extinction*depth*.8)*(.55+.45*caus)*ao;
  vec3 Tv=exp(-extinction*travel);
  float cosScatter=dot(-ray,sunT),g=.8;
  float phase=(1.-g*g)/(4.*CW_PI*pow(max(.01,1.+g*g-2.*g*cosScatter),1.5));

@@ -24,9 +24,9 @@ test('the choice is remembered; ?quality= overrides it for one visit; the defaul
 });
 
 /** Runs AUTO for `seconds` of frames whose interval and busy time follow from its ratio. */
-function run(auto:ReturnType<typeof createAutoResolution>,seconds:number,cost:(ratio:number)=>{interval:number;busy:number},t0=0){
+function run(auto:ReturnType<typeof createAutoResolution>,seconds:number,cost:(ratio:number,lowPasses:boolean)=>{interval:number;busy:number},t0=0){
  let t=t0;const end=t0+seconds*1000;
- while(t<end){const {interval,busy}=cost(auto.ratio);t+=interval;auto.frame(t,busy);}
+ while(t<end){const {interval,busy}=cost(auto.ratio,auto.lowPasses);t+=interval;auto.frame(t,busy);}
  return t;
 }
 const vsync=(ms:number)=>Math.ceil(ms/(1000/60)-1e-9)*(1000/60); // a 60 Hz screen
@@ -49,6 +49,40 @@ test('when the CPU sets the pace, AUTO undoes a lowering that did not help inste
  const auto=createAutoResolution(.75,()=>1.5,1.5);
  run(auto,15,()=>({interval:28,busy:27})); // 28 ms whatever the ratio
  assert.ok(auto.ratio>=1.5*(1-AUTO_RESOLUTION.step)-1e-9,`ratio ${auto.ratio}`);
+});
+
+test('a weak machine at a few fps is judged too, and far behind goes straight to the floor and LOW\'s passes',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,1.5);
+ // 300 ms frames at ratio 1.5 (about 3 fps), GPU-bound: before, frames over 250 ms were skipped and AUTO never moved.
+ const gpu=(r:number,low:boolean)=>(low?.8:1)*(4+130*r*r);
+ run(auto,3,(r,low)=>({interval:vsync(gpu(r,low)),busy:gpu(r,low)*.9}));
+ assert.equal(auto.ratio,.75,'one move to the lowest ratio, not ~11 s of 12% steps');
+ assert.equal(auto.lowPasses,true);
+});
+
+test('still slow at the lowest ratio, AUTO takes LOW\'s passes; with room to spare it brings them back first',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,.75);
+ run(auto,6,(_,low)=>({interval:vsync(low?15:22),busy:low?15:22}));
+ assert.equal(auto.lowPasses,true,'22 ms with MEDIUM\'s passes, 15 ms with LOW\'s');
+ assert.equal(auto.ratio,.75);
+ const quick=createAutoResolution(.75,()=>1.5,.75);let t=run(quick,6,(_,low)=>({interval:vsync(low?15:22),busy:low?15:22}));
+ t=run(quick,4,()=>({interval:vsync(6),busy:6}),t);
+ assert.equal(quick.lowPasses,false,'passes first');
+ run(quick,30,()=>({interval:vsync(6),busy:6}),t);
+ assert.equal(quick.ratio,1.5,'then the pixel ratio');
+});
+
+test('a far-behind drop that did not help (the CPU sets the pace) is undone, passes and all',()=>{
+ const auto=createAutoResolution(.75,()=>1.5,1.5);
+ run(auto,8,()=>({interval:80,busy:78})); // 80 ms whatever AUTO does
+ assert.equal(auto.ratio,1.5);assert.equal(auto.lowPasses,false);
+});
+
+test('under AUTO the tier follows: LOW\'s passes when it drops them, MEDIUM\'s otherwise',()=>{
+ const g=createGraphicsQuality('auto',()=>2);
+ assert.equal(g.tier.softParticles,true);
+ let t=0;for(let i=0;i<40;i++){t+=300;if(g.frame(t,290))break;}
+ assert.equal(g.tier.softParticles,false);assert.equal(g.tier.liveReflections,false);assert.equal(g.pixelRatio(),GRAPHICS_TIERS.low.pixelRatio);
 });
 
 test('AUTO stays within what the screen shows, and skips pauses and hidden-tab gaps',()=>{
