@@ -63,6 +63,14 @@ export function addClearwaterOptics(shader:{vertexShader:string;fragmentShader:s
     }
     vec3 N=transformNormalByInverseViewMatrix(normal,viewMatrix);
     normal=normalize(mat3(viewMatrix)*cwNormal(N,waterWorld,cwCoord,cwMicro.xy));
+    if(cwImpactCount>.5){
+     // Ripple rings where something hit the water (impact-rings.ts, after Ultra-Water): no finer than the pixel
+     // resolves, and little on whitewater.
+     float cwImpactPix=sqrt(max(length(cross(dFdx(waterWorld),dFdy(waterWorld))),1e-9));
+     vec3 Nw=transformNormalByInverseViewMatrix(normal,viewMatrix);
+     Nw=normalize(Nw-cwImpactSlope(waterWorld,Nw,1.57/cwImpactPix)*(1.-.8*clamp(foam,0.,1.)));
+     normal=normalize(mat3(viewMatrix)*Nw);
+    }
    }else{
 ${start}`).replace(end,end+'\n   }');
  // B has its own transmitted-light solution. The authored palette is retained

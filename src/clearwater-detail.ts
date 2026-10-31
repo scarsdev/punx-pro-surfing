@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {impactRingUniforms} from './impact-rings';
 import {nameRenderTarget} from './render-pass-stats';
 import {createReefUniforms,reefOpticsDeclarations} from './reef-optics';
 import {CLEARWATER_SIZE as N,CLEARWATER_PATCH,clearwaterSpectrum,type WaterModel} from './clearwater-spectrum';
@@ -7,7 +8,7 @@ import {CLEARWATER_SIZE as N,CLEARWATER_PATCH,clearwaterSpectrum,type WaterModel
  * Spectral equations adapted from Clearwater (c) 2026 Lumaris, MIT. */
 export function createClearwaterUniforms(){
  const neutral=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1);neutral.needsUpdate=true;
- return {cwEnabled:{value:0},cwProbeOn:{value:0},cwMirror:{value:null as T.Texture|null},cwMirrorOn:{value:0},cwMirrorMatrix:{value:new T.Matrix4()},cwMirrorCenter:{value:new T.Vector3()},cwSurface:{value:neutral as T.Texture},cwCaustics:{value:neutral as T.Texture},cwFarCaustics:{value:neutral as T.Texture},cwSunDirection:{value:new T.Vector3(0,1,0)},cwBedMap:{value:neutral as T.Texture},cwSandMap:{value:neutral as T.Texture},cwRockMap:{value:neutral as T.Texture},cwGain:{value:1},cwRegion:{value:new T.Vector3(0,0,24)},cwFaceLines:{value:0},cwChop:{value:0}};
+ return {...impactRingUniforms(),cwEnabled:{value:0},cwProbeOn:{value:0},cwMirror:{value:null as T.Texture|null},cwMirrorOn:{value:0},cwMirrorMatrix:{value:new T.Matrix4()},cwMirrorCenter:{value:new T.Vector3()},cwSurface:{value:neutral as T.Texture},cwCaustics:{value:neutral as T.Texture},cwFarCaustics:{value:neutral as T.Texture},cwSunDirection:{value:new T.Vector3(0,1,0)},cwBedMap:{value:neutral as T.Texture},cwSandMap:{value:neutral as T.Texture},cwRockMap:{value:neutral as T.Texture},cwGain:{value:1},cwRegion:{value:new T.Vector3(0,0,24)},cwFaceLines:{value:0},cwChop:{value:0}};
 }
 export type ClearwaterUniforms=ReturnType<typeof createClearwaterUniforms>;
 export function createClearwaterDetail(renderer:T.WebGLRenderer,u:ClearwaterUniforms,reef:ReturnType<typeof createReefUniforms>,sun:{value:T.Vector3},wind:{value:T.Vector2}){

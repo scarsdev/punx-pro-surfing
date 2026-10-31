@@ -1,4 +1,5 @@
 import {seabedGLSL} from './seabed-glsl';
+import {IMPACT_RINGS_GLSL} from './impact-rings';
 /** Clearwater-derived optical detail. Copyright (c) 2026 Lumaris, MIT.
  * Adapted for Breakwater's folded wave and location-specific seabed.
  * See THIRD_PARTY_NOTICES/Clearwater.md. */
@@ -32,6 +33,7 @@ vec3 cwDetail(vec2 p,float distanceToEye){
 `;
 export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
+${IMPACT_RINGS_GLSL}
 /** 0-1: lines down the wave's face (wave.ts faceLines: a big wall's, Waimea's; Beran's wind-blasted reef). */
 uniform float cwFaceLines;
 /** 0-1+: trade-wind chop on the face and the sea (trade-winds.ts surfZoneChop: Beran's ever-present trades). */
