@@ -21,11 +21,11 @@ export const WATER_PROBE={
  * and a sampler of its own pushed them over (the wave stopped drawing). */
 export function createWaterProbe(renderer:THREE.WebGLRenderer,scene:THREE.Scene){
  const target=nameRenderTarget(new THREE.WebGLCubeRenderTarget(WATER_PROBE.size,{type:THREE.HalfFloatType}),'Water probe');
- const pmrem=new THREE.PMREMGenerator(renderer);let prefiltered:THREE.WebGLRenderTarget|null=null,version=0;
+ const pmrem=new THREE.PMREMGenerator(renderer);let prefiltered:THREE.WebGLCubeRenderTarget|null=null,version=0;
  const camera=new THREE.CubeCamera(WATER_PROBE.near,WATER_PROBE.far,target);
  const at=new THREE.Vector3(1e9,0,0);let last=-Infinity,ready=false,cost=0,face=-1;
  return {
-  /** The prefiltered capture (three's CUBE_UV environment), once one is made; `version` counts them. */
+  /** The prefiltered capture (three's PMREM cube environment), once one is made; `version` counts them. */
   get environment(){return prefiltered?.texture??null;},
   get version(){return version;},
   /** A whole capture has been made. */

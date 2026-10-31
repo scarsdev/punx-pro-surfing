@@ -125,7 +125,6 @@ import {createSurfActionAudioControls} from './surf-action-audio-controls';
 import {createBeachAmbienceControls} from './beach-ambience-controls';
 import {wallDragInputs} from './surf-arm-drag';
 /// <reference types="vite/client" />
-/// <reference path="./three-r186.d.ts" />
 import * as THREE from 'three';
 import {readCoastScenery,saveCoastScenery,type CoastScenery} from './photographic-coast-profile';
 import {createBreakEnvironment} from './break-environment';

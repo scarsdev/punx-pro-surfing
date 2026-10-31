@@ -319,11 +319,11 @@ vec3 cwWater(vec3 P,vec3 N,vec3 V,float variance){
  if(cwSeaRough>0.)F=mix(F,cwMeanFresnel(max(0.,dot(N,V)),sqrt(variance+.066)),cwSeaRough);
  vec3 reflectedRay=reflect(-V,N);reflectedRay.y=abs(reflectedRay.y);
  vec3 reflection=cwSkyRadiance(reflectedRay)*1.25;
- #ifdef ENVMAP_TYPE_CUBE_UV
+ #ifdef ENVMAP_TYPE_PMREM
  if(cwProbeOn>0.){
   // The scene mirrored (its clouds, hills, beach and islands), blurred by the slopes the pixel averages over.
   // (Its sun disc held down: the glitter below is the sun's reflection.)
-  vec3 probe=min(textureCubeUV(envMap,envMapRotation*reflectedRay,clamp(.05+.45*sqrt(variance),0.,1.)).rgb,vec3(5.));
+  vec3 probe=min(textureLod(envMap,envMapRotation*reflectedRay,roughnessToMip(clamp(.05+.45*sqrt(variance),0.,1.))).rgb,vec3(5.));
   reflection=mix(reflection,probe*1.25,cwProbeOn);
  }
  #endif
