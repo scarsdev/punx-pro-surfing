@@ -1,5 +1,6 @@
 import {snapperMapToWorld,SNAPPER_GROYNE,SNAPPER_FEATURES} from './snapper-map';
 import * as THREE from 'three';
+import {roughDiffuse} from './rough-diffuse';
 import type {BreakId} from './break-profile';
 import {reefLine,reefNoise,sampleReef,coastalShoreOffset,snapperLayout,teahupooVillage,teahupooCreekX} from './reef-topography';
 const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
@@ -12,6 +13,8 @@ export function createCoastalLandmarks(id:BreakId,length:number){
  const geo=<T extends THREE.BufferGeometry>(g:T)=>{geometries.add(g);return g;};
  const mat=(color:number)=>{const m=new THREE.MeshStandardMaterial({color,roughness:.87});materials.add(m);return m;};
  const box=geo(new THREE.BoxGeometry(1,1,1)),neutral=mat(0xffffff);
+ // The groyne's stone, its crest and the contour path (not the cars and boats): EON rough diffuse on HIGH.
+ const stone=roughDiffuse(new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:.87}),'rock');materials.add(stone);
  const ground=(x:number,v:number)=>V(x,sampleReef(id,x,reefLine(id,x)+v,length).height,reefLine(id,x)+v);
  function batch(name:string,g:THREE.BufferGeometry,m:THREE.Material,items:Instance[],parent:THREE.Group=root){
   if(!items.length)return;const mesh=new THREE.InstancedMesh(g,m,items.length),o=new THREE.Object3D();mesh.name=name;
@@ -62,10 +65,10 @@ export function createCoastalLandmarks(id:BreakId,length:number){
    }
    if(i<30)path.push({p:V(x,1.75,z),s:V(1.5,.18,step+1),rot:yaw,color:0x9a8f77});
   }
-  batch('Interlocking armour stone and wider groyne toe',g,neutral,stones,groyne);batch('Big Groyne narrow crest',box,neutral,path,groyne);
+  batch('Interlocking armour stone and wider groyne toe',g,stone,stones,groyne);batch('Big Groyne narrow crest',box,stone,path,groyne);
   const greenmount=new THREE.Group();greenmount.name='Greenmount rounded grassy headland between Rainbow and Coolangatta bays';root.add(greenmount);
   // Low coastal walk traces the shoulder instead of a seawall through the bay.
-  const walk:Instance[]=[];for(let i=0;i<35;i++){const x=layout.greenmount-16+i*32/34,v=coastalShoreOffset(id,x,length)+7,p=ground(x,v);walk.push({p:p.add(V(0,.07,0)),s:V(3,.14,2.2),color:0xb3ab8b});}batch('Greenmount contour path',box,neutral,walk,greenmount);
+  const walk:Instance[]=[];for(let i=0;i<35;i++){const x=layout.greenmount-16+i*32/34,v=coastalShoreOffset(id,x,length)+7,p=ground(x,v);walk.push({p:p.add(V(0,.07,0)),s:V(3,.14,2.2),color:0xb3ab8b});}batch('Greenmount contour path',box,stone,walk,greenmount);
  }
  if(id==='teahupoo'){
   const village=teahupooVillage(length),x= village.carparkX,v=village.carparkV;

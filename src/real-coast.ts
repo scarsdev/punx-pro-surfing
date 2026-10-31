@@ -12,6 +12,7 @@ import {tileInstances} from './coast-tiles';
 import {arcadeToonPatch,arcadeToon} from './arcade-toon';
 import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
 import {FEATURE_PROFILES} from './coast-profiles';
+import {roughDiffuse} from './rough-diffuse';
 
 /**
  * Real coastline scenery: the land behind a break rebuilt from open elevation
@@ -739,7 +740,7 @@ export function createRealCoast(id:BreakId,onChange:()=>void,loader:Loader=brows
  root.userData.coastLight=haze.coastLight;root.userData.impostors=impostors; // (for the dev tools)
  const tex=(name:string)=>{const t=loader.texture(name);textures.push(t);return t;};
  const linear=(t:THREE.Texture)=>{t.colorSpace=THREE.NoColorSpace;return t;};
- const ground:THREE.MeshStandardMaterial|THREE.MeshToonMaterial=style==='toon'?new THREE.MeshToonMaterial({vertexColors:true}):new THREE.MeshStandardMaterial({roughness:.94,metalness:0});materials.push(ground);
+ const ground:THREE.MeshStandardMaterial|THREE.MeshToonMaterial=style==='toon'?new THREE.MeshToonMaterial({vertexColors:true}):roughDiffuse(new THREE.MeshPhysicalMaterial({roughness:.94,metalness:0}),'ground');materials.push(ground);
  const splat={tSand:{value:tex(look.sand)},tRock:{value:tex(look.rock)},tVeg:{value:tex(look.veg)},tGround:{value:tex(look.ground)},
   sandTint:{value:new THREE.Color(look.sandTint)},rockTint:{value:new THREE.Color(look.rockTint)},vegTint:{value:new THREE.Color(look.vegTint)},groundTint:{value:new THREE.Color(look.groundTint)},
   look:{value:new THREE.Vector4(look.sandTop,look.rockSlope,look.canopy,look.crown)},

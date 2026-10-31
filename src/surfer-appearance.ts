@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createSurferTshirt,createSurferClothing} from './surfer-clothing';
+import {roughDiffuse} from './rough-diffuse';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -120,7 +121,7 @@ export function applySurferAppearance(model:T.Group){
  }
  const raw=new T.BufferGeometry();raw.setAttribute('position',new T.Float32BufferAttribute(pp,3));raw.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));raw.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));raw.setAttribute('panel',new T.Float32BufferAttribute(pn,2));raw.setAttribute('color',new T.Float32BufferAttribute(cc,3));
  const cloth=mergeVertices(raw,1e-5);raw.dispose();cloth.computeVertexNormals();cloth.computeBoundingSphere();
- const shorts=new T.SkinnedMesh(cloth,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,side:T.DoubleSide}));
+ const shorts=new T.SkinnedMesh(cloth,roughDiffuse(new T.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:1,side:T.DoubleSide}),'cloth'));
  shorts.name='Surfer_Black_Boardshorts';shorts.position.copy(body.position);shorts.quaternion.copy(body.quaternion);shorts.scale.copy(body.scale);
  body.parent!.add(shorts);shorts.bind(body.skeleton,body.bindMatrix);shorts.frustumCulled=false;
  shorts.userData={waist,hem,knee:joint('calf_l').y,crotchDrop:.08,style:'loose-seat black below-knee boardshorts'};

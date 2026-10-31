@@ -22,11 +22,13 @@ export type GraphicsTier={
  softParticles:boolean;
  /** Live reflections: the water probe's captures and the rider's mirror image. Off, the last capture stays. */
  liveReflections:boolean;
+ /** EON rough diffuse on sand, rock and cloth (rough-diffuse.ts): more work per light on the coast's pixels. */
+ roughDiffuse:boolean;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true},
- medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true},
- low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false},
+ high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true},
+ medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false},
+ low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false},
 };
 export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
 
