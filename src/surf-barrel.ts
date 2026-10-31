@@ -1,6 +1,6 @@
 import {BARREL_LIP_TOLERANCE,FOAMBALL_WIPEOUT_PRESSURE,barrelDepthPressure,barrelRiskRate} from './barrel-risk';
 import {barrelDimensions,breakDistance,breakFrontAt,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
-import {CLOSEOUTS,closeoutAhead,TEAHUPOO_SPIT,teahupooSpat,waveBackingOff} from './break-profile';
+import {CLOSEOUTS,closeoutAhead,TEAHUPOO_SPIT,teahupooSpat,waveBackingOff,teahupooPassLetsGo} from './break-profile';
 import {barrelBodyClearance} from './surf-water-contact';
 const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
 export interface BarrelControl {stall:number;drive?:number;armDrag:number;handContact?:number;curtainDrag?:number;curtainContact?:number;pump?:number}
@@ -43,7 +43,10 @@ export function checkBarrelLipCollision(b:BarrelState,m:LipRider,dt:number,time:
  if(m.aerial?.finishAirLanded)return false;
  // (Past the ride's end the wave is backing off: no tube, and the one he was in lets him out, never down on him: stepBarrel.)
  if(s.profile&&!s.secret&&waveBackingOff(s.profile,m.x))return false;
- const wave=waveLifecycle(time,s),shape=barrelDimensions(s,m.x),d=breakDistance(m.x,wave.peelTime,s);
+ const wave=waveLifecycle(time,s);
+ // (In Teahupoʻo's end bowl its spit holds the lip off the rider in its tube: stepBarrel.)
+ if(b.inside&&s.profile&&!s.secret&&teahupooSpat(s.profile,peelPosition(wave.peelTime,s)))return false;
+ const shape=barrelDimensions(s,m.x),d=breakDistance(m.x,wave.peelTime,s);
  if(wave.breaking<=.96||localWaveSettings(s,m.x).hollow<=.15||localWavePitch(s,m.x)<=.7||d<0||d>=shape.closure+shape.closureLength*.45)return false;
  // (Floating over a fast section's top, not under its lip, or riding out of a floater's landing: stepBarrel.)
  if((b.floatGrace??0)>0||sectionFloat(b,m,wave.peelTime,s,true))return false;
@@ -156,14 +159,15 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  // A fast section is never a tube to make: it throws all at once and comes down on whoever is under it.
  const floating=b.floating,front=s.profile&&!s.secret?breakFrontAt(m.x,wave.peelTime,s):undefined;
  const fastSection=front?.front!=='curl'&&front?.section?.kind==='section';
- // Teahupoʻo's end bowl shutting (break-profile.ts TEAHUPOO_SPIT): no tube left to be covered by; one still inside is
- // spat out of its end.
- const spat=!!s.profile&&!s.secret&&teahupooSpat(s.profile,peelPosition(wave.peelTime,s));
+ // Teahupoʻo's end bowl shutting (break-profile.ts TEAHUPOO_SPIT): no new tube to get into; the one he's in carries him
+ // on through it under its spit (`spitting`: no lip or foamball down on him, nor let go of as it bends), to the pass,
+ // where it spits him out as the wave backs off (`backingOff`).
+ const spat=!!s.profile&&!s.secret&&teahupooSpat(s.profile,peelPosition(wave.peelTime,s)),spitting=spat&&b.inside;
  // Past the ride's end the wave backs off (break-profile.ts WAVE_END): no new tube to get into, and when the one he's in
- // can no longer hold him (no longer formed, or its lip down to him), it lets him out clean, never down on him. The
- // wave ends his ride, not a mark.
+ // can no longer hold him (no longer formed, its lip down to him, or at Teahupoʻo throwing no more: teahupooPassLetsGo),
+ // it lets him out clean, never down on him. The wave ends his ride, not a mark.
  const backingOff=!!s.profile&&!s.secret&&waveBackingOff(s.profile,m.x);
- const runningOut=b.inside&&grounded&&backingOff&&(!formed||b.clearance<0);
+ const runningOut=b.inside&&grounded&&backingOff&&(!formed||b.clearance<0||teahupooPassLetsGo(s.profile!,m.x));
  const covered=!spat&&!backingOff&&!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
@@ -176,7 +180,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  // (Teahupoʻo's final air, landed, flew over the end bowl as it shut: its lip comes down behind the rider.)
  const contact=!floating&&formed&&grounded&&!m.aerial?.finishAirLanded&&d>=0&&(covered||b.inside)&&m.u>1/7&&m.u<2/7&&b.clearance<-LIP_CONTACT_PENETRATION;
  b.lipContactTime=contact?b.lipContactTime+dt:0;
- if(contact&&!runningOut){
+ if(contact&&!runningOut&&!spitting){
   failLipContact(b,m,body,dt);
   return;
  }
@@ -209,9 +213,10 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   b.exitWindow=d<3?alignment*clamp((.95-b.foamDanger)/.55)*clamp((m.speed??local.speed*1.2)/Math.max(4,local.speed)):0;
   // A controlled stall counts only under meaningful cover and pressure.
   if(b.stall>.08&&b.stall<.5&&b.depth>.25&&b.depth<.9&&b.foamDanger<.75&&alignment>.5)b.stallTime+=dt;
-  if(b.foamPush>0)b.cue='Foamball burst! Drive through the opening';
+  if(spitting&&!backingOff)b.cue='The bowl spits round you — ride it on through to the pass';
+  else if(b.foamPush>0)b.cue='Foamball burst! Drive through the opening';
   // A closeout about to reach the peel ends the wave: it outranks every other tube cue.
-  else if(closing<CLOSEOUTS.warn)b.cue='Closeout ahead — the wave is ending, get out of the tube now';
+  else if(closing<CLOSEOUTS.warn)b.cue=s.profile?.id==='teahupoo'?'The end bowl shuts ahead — drive out round it, or ride the tube on through':'Closeout ahead — the wave is ending, get out of the tube now';
   else if(backingOff)b.cue='The wave is backing off — ride it out, it lets you go';
   else if(b.foamDanger>.45||d>shape.closure-2)b.cue=b.skillLevel>=2?'Foam closing — compress, release, then drive':'Foam closing — release stall and pump toward the exit';
   // The section ahead (peel surges, racing / slow sections): the lip about to
@@ -227,10 +232,10 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   else if(b.drag>.2)b.cue='Fingers in water — feather the drag before the foam closes';
   else if(Math.max(b.dragRequest,b.curtainRequest)>.2)b.cue='Reaching for water — move closer to the wall';
   else b.cue='Compress to tuck · release to pump · Down to stall';
-  // (Teahupoʻo's end bowl shutting lets him out clean, wherever on the face it finds him: spat out. So does any wave
-  // backing off past its end, as its tube runs out.)
-  const spatOut=grounded&&spat,letOut=spatOut||runningOut;
-  if(!letOut&&(!grounded||!formed||m.u<=1/7||m.u>=2/7)){
+  // (Any wave backing off past its end lets him out clean, as its tube runs out: at Teahupoʻo, in the pass past its end
+  // bowl, spat out.)
+  const letOut=runningOut,spatOut=letOut&&s.profile?.id==='teahupoo';
+  if(!letOut&&(!grounded||!formed&&!spitting||m.u<=1/7||m.u>=2/7)){
    b.result='Left barrel cover';b.resultTime=2;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.foamPush=0;
   }else if((d<-.8||letOut)&&grounded){
    if(letOut)b.exitWindow=Math.max(b.exitWindow,TEAHUPOO_SPIT.exit);
@@ -242,7 +247,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
    }else b.result=b.time<TUBE_MIN_TIME?'Quick cover — hold the tube longer for a score':'Missed exit — straighten and carry more speed';
    b.resultTime=4;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;
    b.foamPush=0;
-  }else if(b.foamDanger>=FOAMBALL_WIPEOUT_PRESSURE){
+  }else if(b.foamDanger>=FOAMBALL_WIPEOUT_PRESSURE&&!spitting){
    m.reason='Caught by the foamball — release stall/drag earlier.';
    b.result=m.reason;b.resultTime=4;b.inside=false;b.foamPush=0;
   }

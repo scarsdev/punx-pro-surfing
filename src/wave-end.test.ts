@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BREAK_IDS,breakPosition,closeoutFinish,createBreakProfile,sampleBreak,WAVE_END,waveBackingOff} from './break-profile';
+import {BREAK_IDS,breakPosition,closeoutFinish,createBreakProfile,sampleBreak,TEAHUPOO_PASS,WAVE_END,waveBackingOff} from './break-profile';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {barrelDimensions,peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {eligibleForFinish} from './ride-finish';
@@ -14,7 +14,9 @@ test('past the ride\'s end every wave but Teahupoʻo backs off, its lip no longe
   assert.notEqual(at.label,WAVE_END.label,`${id}: the ride itself is as it was`);
   assert.ok(!waveBackingOff(p,breakPosition(p,.999))&&waveBackingOff(p,breakPosition(p,1)),`${id}: from the ride's end`);
  }
- assert.ok(!waveBackingOff(createBreakProfile('teahupoo',1,undefined,0),1e4),'Teahupoʻo has its end bowl and pass');
+ // (Teahupoʻo's past its end bowl, in the pass: its tube carries on through the bowl.)
+ const t=createBreakProfile('teahupoo',1,undefined,0);
+ assert.ok(!waveBackingOff(t,breakPosition(t,TEAHUPOO_PASS.from-.001))&&waveBackingOff(t,breakPosition(t,TEAHUPOO_PASS.from)),'Teahupoʻo from its pass');
 });
 
 test('a rider in the tube at the ride\'s end rides on till the wave backs off and lets him out clean, his barrel banked (user: "Lets make it end when the wave ends which feels more natural")',()=>{

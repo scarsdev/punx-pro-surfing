@@ -55,8 +55,9 @@ export const TEAHUPOO_END_BOWL={after:12,ease:8,latest:.995,end:1.1,pace:3.4} as
  * full, wrapping toward land (wave.ts CREST_BEND), but once the curl has gone by, the broken water there backs off to
  * `floor` of the swell's height over `fade` m (as small as the end of the ride used to leave it), from `from` to `to`
  * of the ride. The ride's sections reach `max` of it (the other breaks stop at 1.1, where they fade away); a rider who
- * has made the end bowl rides it to `rideOut` (breakFinishProgress). */
-export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,runOut:[110,175] as const,runOutFloor:.04,rideOut:150} as const;
+ * has made the end bowl rides it to `rideOut` (breakFinishProgress); one carried on through it in its tube is let go
+ * once its lip throws under `letGo` of its throw at the ride's end (teahupooPassLetsGo). */
+export const TEAHUPOO_PASS={from:1.08,to:1.14,floor:.35,fade:25,max:1.6,reopen:40,runOut:[110,175] as const,runOutFloor:.04,rideOut:150,letGo:.5} as const;
 /** Teahupoʻo's wrap runs out into the channel: from `runOut[0]` to `runOut[1]` m past the ride's end it fades to
  * `runOutFloor` of its size, and a ride that has made the bowl finishes `rideOut` m past the end, the wave about gone
  * under it (breakFinishProgress). It ran on hundreds of metres, and the ride stopped at a mark with a full wave still
@@ -66,14 +67,17 @@ export const teahupooRunOut=(p:BreakProfile,x:number)=>{
  if(p.id!=='teahupoo')return 1;const end=breakPosition(p,1),r=TEAHUPOO_PASS.runOut;
  return 1-(1-TEAHUPOO_PASS.runOutFloor)*smooth(end+r[0],end+r[1],x);
 };
-/** Teahupoʻo's end bowl lets the rider in its tube out of its end as it shuts (the user, Oct 30 2026: "at the end the
- * surfer is still in the barrel and it narrows which is fine but let the poor man exit so he feels special"). It used to
- * swallow him (closeoutFinish): now, as it starts shutting at the curl, he is spat out clean, his exit judged at least
- * `exit` (surf-barrel.ts), and the wave is over for him, on in onto the dry reef inside the bowl (teahupoo-dry-reef.ts).
- * It lets him out with the curl `lead` m short of the bowl, so he is out of the tube (his barrel banked) before the wave
- * is over for him (main.ts closeoutFinish, whichever runs first in a frame). */
+/** Teahupoʻo's end bowl lets the rider in its tube out of its end (the user, Oct 30 2026: "at the end the surfer is still
+ * in the barrel and it narrows which is fine but let the poor man exit so he feels special"). Once it shuts at the curl
+ * (`lead` m short of the bowl) there is no new tube to get into, but the one he's in carries him on through it, under his
+ * own control, never swallowing him (closeoutFinish): he drives out ahead of it and rides round the wrap, or rides it on
+ * to the pass, where the wave backs off (waveBackingOff) and the tube, once it can no longer hold him, spits him out
+ * clean, his exit judged at least `exit` (surf-barrel.ts). Then the wave is over for him, on in onto the dry reef
+ * (teahupoo-dry-reef.ts). It used to spit him out as the bowl started shutting, wherever it found him, deep in a tube
+ * still barrelling on, and end his wave there and then (the user, Oct 31 2026: "i was deep in the barrel and the then
+ * the game just ended my wave and pushed surfer out into the flats"). */
 export const TEAHUPOO_SPIT={exit:.6,lead:2} as const;
-/** Teahupoʻo's end bowl is shutting at the curl, peelX (TEAHUPOO_SPIT). */
+/** Teahupoʻo's end bowl is shutting at the curl, peelX: no new tube (TEAHUPOO_SPIT). */
 export const teahupooSpat=(p:BreakProfile,peelX:number)=>p.id==='teahupoo'&&peelX>=closeoutStartX(p)-TEAHUPOO_SPIT.lead;
 /** Where a ride finishes (break progress) if nothing has ended it first: the ride's end, and at Teahupoʻo out round the
  * wrap past the tower, `rideOut` (the user, Oct 29 2026: "let the surfer keep going past the tower as it looks so cool").
@@ -87,8 +91,14 @@ export const breakFinishProgress=(p:BreakProfile)=>p.id==='teahupoo'?1+TEAHUPOO_
  * stiff like a robot and exit a still barrelling wave ... Lets make it end when the wave ends which feels more
  * natural"). */
 export const WAVE_END={to:1.1,backedOff:{wall:.28,steepness:.36,projection:.22,hollow:0,pitch:.04,box:0},label:'Backing off · the wave runs out of reef'} as const;
-/** Whether column x lies past the ride's end, where the wave is backing off (WAVE_END; Teahupoʻo has its end bowl). */
-export const waveBackingOff=(p:BreakProfile,x:number)=>p.id!=='teahupoo'&&breakProgress(p,x)>=1;
+/** Whether column x lies past the ride's end, where the wave is backing off (WAVE_END): at Teahupoʻo past its end bowl,
+ * in the pass (TEAHUPOO_PASS, TEAHUPOO_SPIT). */
+export const waveBackingOff=(p:BreakProfile,x:number)=>breakProgress(p,x)>=(p.id==='teahupoo'?TEAHUPOO_PASS.from:1);
+/** Whether Teahupoʻo's tube, carried on through its end bowl into the pass (TEAHUPOO_SPIT), can hold him no longer: the
+ * wave keeps its size there, its lip not coming down to him but throwing less and less as it breaks no further, and
+ * under `letGo` (TEAHUPOO_PASS) of its throw at the ride's end it lets him go. (Every other break's shrinks onto him as
+ * it backs off: WAVE_END.) */
+export const teahupooPassLetsGo=(p:BreakProfile,x:number)=>p.id==='teahupoo'&&waveBackingOff(p,x)&&sampleBreak(p,breakProgress(p,x)).hollow<TEAHUPOO_PASS.letGo*sampleBreak(p,1).hollow;
 /** Teahupoʻo's crest down its end, one smooth curve (the user, Oct 29 2026: "make it one smooth curve not three
  * consecutive bends"): the end bowl's `bowl` height rises into it from the second barrel's from `rise[0]` to `rise[1]` m
  * short of the ride's end, then falls away into the pass to `far` from `fall[0]` to `fall[1]` of the ride. The final air's
@@ -407,11 +417,12 @@ export function closeoutAt(p:BreakProfile,q:number){
 export function closeoutStartX(p:BreakProfile){const c=closeoutSections(p)[0];return c?breakPosition(p,c.start):Infinity;}
 /** Whether the closeout has reached the rider, and how their wave ends: once
  * the peel has run into the closeout and past the rider, the wave is over;
- * a rider still in the tube is swallowed, one out of it rides it out. */
+ * a rider still in the tube is swallowed (at Teahupoʻo the tube carries him on
+ * through its end bowl: TEAHUPOO_SPIT), one out of it rides it out. */
 export function closeoutFinish(p:BreakProfile|undefined,peelX:number,riderX:number,inTube:boolean):'riding'|'over'|'swallowed'{
  const x=p?closeoutStartX(p):Infinity;
  if(!(peelX>=x)||peelX<riderX)return 'riding';
- return inTube?'swallowed':'over';
+ return inTube?p?.id==='teahupoo'?'riding':'swallowed':'over';
 }
 /** Metres from x down the line to the next closeout section starting ahead (Infinity if none). */
 export function closeoutAhead(p:BreakProfile,x:number){

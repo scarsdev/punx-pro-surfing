@@ -29,9 +29,10 @@ test('Teahupoʻo\'s end bowl closes out on every wave, just past the final air, 
    assert.ok(c[0].start>TEAHUPOO_FINISH.apex&&c[0].start<1,'after the final air\'s apex, before the ride\'s end');
    assert.equal(closeoutAt(p,TEAHUPOO_FINISH.apex),0,'the air\'s ramp untouched');
    assert.equal(closeoutAt(p,.5),0,'the barrel stays open');assert.equal(closeoutAt(p,1),1,'shut at the ride\'s end');
-   // Once the peel has run into it and past a rider, the wave is over: swallowed in the tube.
+   // Once the peel has run into it and past a rider, the wave is over, but not with him in the tube: it carries him on
+   // through (break-profile.ts TEAHUPOO_SPIT, teahupoo-dry-reef.test.ts).
    const x=breakPosition(p,teahupooEndBowlStart(length));
-   assert.equal(closeoutFinish(p,x+3,x+1,true),'swallowed');assert.equal(closeoutFinish(p,x+3,x+1,false),'over');
+   assert.equal(closeoutFinish(p,x+3,x+1,true),'riding');assert.equal(closeoutFinish(p,x+3,x+1,false),'over');
    assert.equal(closeoutFinish(p,x-6,x-10,true),'riding','before it');
   }setBreakVariant(p,0);}
 });

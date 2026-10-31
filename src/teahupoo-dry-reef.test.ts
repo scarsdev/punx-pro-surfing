@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {breakPosition,closeoutFinish,closeoutStartX,createBreakProfile,setBreakVariant,TEAHUPOO_SPIT} from './break-profile';
+import {breakPosition,closeoutFinish,closeoutStartX,createBreakProfile,setBreakVariant,TEAHUPOO_PASS,TEAHUPOO_SPIT} from './break-profile';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {aerialSurface} from './surf-aerial';
 import {barrelDimensions,peelPosition,ridingDefaults,sampleTravellingWave,waveLifecycle} from './wave';
@@ -10,25 +10,27 @@ import {CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
 const wave=(seed:number,id:'teahupoo'|'pipeline'='teahupoo')=>({...ridingDefaults,profile:createBreakProfile(id,seed,undefined,0)});
 const curlAt=(s:ReturnType<typeof wave>,x:number)=>{let t=0;while(peelPosition(waveLifecycle(t,s).peelTime,s)<x)t+=.02;return t;};
 
-test('Teahupoʻo\'s end bowl spits the rider in its tube out clean as it shuts, not swallowing him (user: "at the end the surfer is still in the barrel and it narrows which is fine but let the poor man exit so he feels special")',()=>{
- for(const seed of [1,9]){
-  const s=wave(seed),end=breakPosition(s.profile,1),x=end-45,start=curlAt(s,x+3),m=startDynamicRide(start,s);
+test('Teahupoʻo\'s end bowl carries the rider in its tube on through it under its spit, under his own control, and spits him out clean in the pass where the wave backs off, and only then is his wave over (user: "let the poor man exit so he feels special"; "i was deep in the barrel and the then the game just ended my wave and pushed surfer out into the flats")',()=>{
+ for(const seed of [1,9])for(const depth of [.15,.45,.6]){
+  const s=wave(seed),end=breakPosition(s.profile,1),bowl=closeoutStartX(s.profile),x=end-45,start=curlAt(s,x+3),m=startDynamicRide(start,s);
   Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:13,velocityAcross:0,speed:13});
-  // In the tube, holding his depth in it (stall when out near its mouth, drive when deep), till the wave is over for him.
-  let stall=1,drive=0,verdict='riding',inside=false;const seen:number[]=[];
-  for(let n=0;m.age<20&&!m.reason;n++){
+  // In the tube, holding `depth` of its closure (stall when near its mouth, drive when deep), till the wave is over for him.
+  let stall=1,drive=0,verdict='riding',inside=false,bowled=false;const seen:number[]=[];
+  for(let n=0;m.age<45&&!m.reason;n++){
    stepDynamicRide(m,0,1/60,start+m.age,s,0,stall-drive,0,0,0,undefined,{stall,drive,armDrag:0},false,undefined,undefined);
    inside||=m.barrel.inside;seen.push(m.barrel.distance);
-   if(inside&&n%3===0){const d=seen[Math.max(0,seen.length-16)],target=barrelDimensions(s,m.x).closure*.45;
+   const peel=peelPosition(waveLifecycle(start+m.age,s).peelTime,s);bowled||=m.barrel.inside&&peel>=bowl+20;
+   if(inside&&n%3===0){const d=seen[Math.max(0,seen.length-16)],target=barrelDimensions(s,m.x).closure*depth;
     if(d>target+2.5){stall=0;drive=1;}else if(d<target-2.5){stall=.6;drive=0;}else if(Math.abs(d-target)<1){stall=0;drive=0;}}
-   verdict=closeoutFinish(s.profile,peelPosition(waveLifecycle(start+m.age,s).peelTime,s),m.x,m.barrel.inside);if(verdict!=='riding')break;
+   verdict=closeoutFinish(s.profile,peel,m.x,m.barrel.inside);if(verdict!=='riding')break;
   }
-  assert.ok(inside,`${seed}: in the tube`);
-  assert.equal(m.reason,'',`${seed}: not wiped out`);assert.equal(verdict,'over',`${seed}: the wave is over for him, not swallowed`);
-  assert.ok(m.barrel.lastExit?.spat&&m.barrel.completed>0&&/^Spat out!/.test(m.barrel.result),`${seed}: his barrel banked, spat out (${m.barrel.result})`);
-  assert.ok(m.barrel.lastExit!.exitQuality>=TEAHUPOO_SPIT.exit,'a clean exit');
-  // (Let out with the curl just short of where the bowl shuts: before the wave's over for him, whichever runs first.)
-  const peel=peelPosition(waveLifecycle(start+m.age,s).peelTime,s);assert.ok(peel>=closeoutStartX(s.profile)&&peel<closeoutStartX(s.profile)+6,`${seed}: as the bowl shuts (${(peel-end).toFixed(1)} m)`);
+  const tag=`${seed}/${depth}`;
+  assert.ok(inside,`${tag}: in the tube`);assert.equal(m.reason,'',`${tag}: not wiped out`);
+  assert.ok(bowled,`${tag}: still in the tube with the bowl shut 20 m on`);
+  assert.equal(verdict,'over',`${tag}: the wave over for him once he's out`);
+  assert.ok(m.x>=breakPosition(s.profile,TEAHUPOO_PASS.from)-2,`${tag}: let out in the pass (${(m.x-end).toFixed(1)} m past the end)`);
+  assert.ok(m.barrel.lastExit?.spat&&m.barrel.completed>0&&/^Spat out!/.test(m.barrel.result),`${tag}: his barrel banked, spat out (${m.barrel.result})`);
+  assert.ok(m.barrel.lastExit!.exitQuality>=TEAHUPOO_SPIT.exit,`${tag}: a clean exit`);
  }
 });
 
