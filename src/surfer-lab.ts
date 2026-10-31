@@ -537,7 +537,8 @@ export function createSurferLab(nativeModelUrl?:string){
    tintLookHair(lookHair,dressed,brows);
   }).catch(error=>console.warn('Surfer hair unavailable',error));
  }
- function applyKit(){if(kitColor===undefined||!human?.clothing)return;for(const mesh of [human.clothing.shirt,human.clothing.shorts]){for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}}
+ // The kit dyes his tee; the boardies stay their own black (tinted too, black on navy left them no colour of their own).
+ function applyKit(){if(kitColor===undefined||!human?.clothing)return;const mesh=human.clothing.shirt;for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if('color' in material)(material as T.MeshStandardMaterial).color.setHex(kitColor);}
  return {root,position,bodyPreview,animateBody,
   get boardForward(){return new T.Vector3(1,0,0).applyQuaternion(boardGroup.quaternion);},
   /** The surfer and his board drawn smaller or larger about where the board sits on the water (1 = as built): a grom

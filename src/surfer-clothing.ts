@@ -2,6 +2,7 @@ import * as T from 'three';
 import {createClothMotion} from './surfer-cloth-motion';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {roughDiffuse} from './rough-diffuse';
+import {fabric} from './surfer-fabric';
 
 export type SurferOutfit='boardshorts'|'tee';
 /** Pop-up is deliberately separate from the subsequent wave takeoff/drop. */
@@ -76,7 +77,7 @@ export function createSurferTshirt(body:T.SkinnedMesh){
  const raw=new T.BufferGeometry();
  raw.setAttribute('position',new T.Float32BufferAttribute(positions,3));raw.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));raw.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));raw.setAttribute('color',new T.Float32BufferAttribute(colors,3));raw.setAttribute('clothSleeve',new T.Float32BufferAttribute(sleeves,1));raw.setAttribute('clothFreedom',new T.Float32BufferAttribute(freedom,1));raw.setAttribute('clothDirection',new T.Float32BufferAttribute(directions,3));
  const cloth=mergeVertices(raw,1e-5);raw.dispose();cloth.computeVertexNormals();cloth.computeBoundingSphere();
- const shirt=new T.SkinnedMesh(cloth,roughDiffuse(new T.MeshPhysicalMaterial({vertexColors:true,roughness:.68,metalness:0,clearcoat:.06,clearcoatRoughness:.55,side:T.DoubleSide}),'cloth'));
+ const shirt=new T.SkinnedMesh(cloth,roughDiffuse(fabric(new T.MeshPhysicalMaterial({vertexColors:true,side:T.DoubleSide})),'cloth'));
  shirt.name='Surfer_Wind_Tshirt';shirt.position.copy(body.position);shirt.quaternion.copy(body.quaternion);shirt.scale.copy(body.scale);body.parent!.add(shirt);shirt.bind(body.skeleton,body.bindMatrix);shirt.frustumCulled=false;shirt.visible=false;
  shirt.userData={hem,collar,cuff};return shirt;
 }

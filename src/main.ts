@@ -333,8 +333,9 @@ let asyncWaveNumber=0,forecastSnapshot:CommunityForecast|undefined;
 const expansionNotice=document.createElement('div');expansionNotice.className='session-toast';expansionNotice.setAttribute('role','status');document.body.append(expansionNotice);
 const lineupNotice=document.createElement('div');lineupNotice.className='session-lineup';document.body.append(lineupNotice);
 function sessionNotice(message:string){expansionNotice.textContent=message;noticeUntil=performance.now()+4200;}
-/** The surfer's kit (surfer-lab.ts setKit: his shirt and shorts, and the board's finish): the colours he has always worn. */
-const SURFER_KIT={color:0x182d36,board:0xf6efdc} as const;
+/** The surfer's kit (surfer-lab.ts setKit: his tee's navy, and the board's finish): the colours he has always worn
+ * (the navy as cloth: a dye that leaves the fibres some colour, surfer-fabric.ts; it was 0x182d36). */
+const SURFER_KIT={color:0x344a59,board:0xf6efdc} as const;
 function eligibleSession(){return !!surfMotion&&!tubePractice&&!carvingTest&&!superAirDemo&&!hiddenReplay&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding');}
 function settleAsyncWave(score=0,tube=0){
  if(!communityOutbox.attempt)return;try{communityOutbox.settleAttempt(score,tube);void flushCommunity();}catch(e){sessionNotice(String(e));}
