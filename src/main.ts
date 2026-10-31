@@ -93,6 +93,7 @@ import {createSurfScoring,shouldPlayHighSpinCue,highSpinRotation,type TrickScore
 import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
+import {UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
 import {createComboLetters,placeComboLetters,type LetterRider} from './combo-letters';
@@ -2097,6 +2098,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   if(typeof where==='number'){camera.getWorldDirection(impactAt);impactAt.y=0;impactAt.normalize().multiplyScalar(where).add(camera.position);impactAt.y=0;}
   else impactAt.fromArray(where);
   impactRings.add(impactAt,kind,time);impactRings.update(time);return impactRings.live;},
+ /** Under the water now (underwater.ts): on, and the surface's height above the camera. */
+ underwater(){return {on:underwaterUniforms.uwOn.value>.5,level:+underwaterUniforms.uwLevel.value.toFixed(2),camera:camera.position.toArray().map(n=>+n.toFixed(2))};},
  /** The live rings: [x, y, z, seconds since] and [size, height] of each. */
  rings(){return clearwaterUniforms.cwImpacts.value.map((v,i)=>[...v.toArray().map(n=>+n.toFixed(2)),...clearwaterUniforms.cwImpactLook.value[i].toArray().map(n=>+n.toFixed(3))]).filter(r=>r[5]>0);},
  async bench(frames=300,what:'draw'|'frame'='draw'){
@@ -4449,8 +4452,14 @@ function frame(now:number){
  weatherRain.update(time,camera,weatherConditions.rain,weatherWind(weatherSelection),cameraControl.value==='underwater'||islandFinish);
  // (And on the water: rings, craters and their stipple, rain-surface.ts. Not seen from under it.)
  clearwaterUniforms.cwRain.value=cameraControl.value==='underwater'?0:weatherConditions.rain*devRainOnWater;
+ // Under the water (underwater.ts): looked for only where game cameras never go (the reef views, orbit, Fly Around),
+ // close to sea level or below. Its own extinction then stands in for the view's fog.
+ {const gameView=!flyAround.active&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
+  const at=!gameView&&camera.position.y<UNDERWATER.checkBelow?waterAbove(camera.position,[wave,ocean]):undefined;
+  updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night));}
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;
  if(!scene.fog)scene.fog=weatherFog;
+ if(underwaterUniforms.uwOn.value>.5&&clearwaterUniforms.cwEnabled.value>.5)scene.fog=null;
  concealed.forEach(o=>o.visible=false);if(islandFinish)scene.fog=null;
  const transferStart=performance.now();surferLab.updateAppearance();profiler.record('Character transfer',performance.now()-transferStart);
  // POV: the lens sits inside the head; hide it and the body against the eyes for this
