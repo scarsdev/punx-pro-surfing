@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {nameRenderTarget} from './render-pass-stats';
+import {DEPTH_TEXTURE_TYPE,depthDistance,depthDistanceGLSL} from './depth-distance';
 
-// Perspective depth, in camera-space metres. Keep CPU tests and GLSL equivalent.
-export function linearDepth(depth:number,near:number,far:number){return near*far/(far-depth*(far-near));}
+// Perspective depth, in camera-space metres (either way round: depth-distance.ts). Keep CPU tests and GLSL equivalent.
+export const linearDepth=depthDistance;
 export function contactFade(gap:number,distance:number){const t=Math.max(0,Math.min(1,gap/distance));return t*t*(3-2*t);}
 const declarations=`uniform sampler2D softDepth;
 uniform vec2 softResolution;uniform float softNear,softFar,softDistance,softEnabled;
-float softLinear(float d){return softNear*softFar/(softFar-d*(softFar-softNear));}
+${depthDistanceGLSL('softLinear','softNear','softFar')}
 float softContact(){
  if(softEnabled<.5)return 1.;
  float d=texture2D(softDepth,gl_FragCoord.xy/softResolution).x;
@@ -16,7 +17,7 @@ float softContact(){
 const CLIP_LAYER=31;
 export function createSoftParticles(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,excluded:THREE.Object3D[]){
  excluded=[...excluded];
- const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType),stencilBuffer:false}),'Soft-particle depth');
+ const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1,DEPTH_TEXTURE_TYPE),stencilBuffer:false}),'Soft-particle depth');
  const depthMaterial=new THREE.MeshDepthMaterial({side:THREE.DoubleSide});
  depthMaterial.colorWrite=false;
  const uniforms={softDepth:{value:target.depthTexture},softResolution:{value:new THREE.Vector2()},softNear:{value:camera.near},softFar:{value:camera.far},softDistance:{value:.3},softEnabled:{value:1}};

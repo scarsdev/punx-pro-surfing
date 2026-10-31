@@ -9,6 +9,11 @@ test('profiler bounds its history and rejects invalid samples',()=>{
 });
 test('perspective depth and contact fade respect near, far and occlusion',()=>{
  assert.equal(linearDepth(0,.1,2000),.1);assert.ok(Math.abs(linearDepth(1,.1,2000)-2000)<1e-7);
+ // Reversed (near 1, far 0) and matching three's reversed projection: a point 1 km out comes back to the centimetre.
+ assert.equal(linearDepth(1,.1,2000,true),.1);assert.ok(Math.abs(linearDepth(0,.1,2000,true)-2000)<1e-7);
+ const reversed=new T.Matrix4().makePerspective(-.1,.1,.1,-.1,.1,2000,T.WebGLCoordinateSystem,true);
+ const d=Math.fround(new T.Vector3(0,0,-1000).applyMatrix4(reversed).z);
+ assert.ok(Math.abs(linearDepth(d,.1,2000,true)-1000)<1e-2,`1 km in a float reversed depth reads ${linearDepth(d,.1,2000,true)} m`);
  assert.equal(contactFade(-1,.3),0);assert.equal(contactFade(0,.3),0);assert.equal(contactFade(.15,.3),.5);assert.equal(contactFade(1,.3),1);
 });
 test('nothing that reads the soft-particle depth is drawn into it',()=>{

@@ -136,7 +136,7 @@ export function createLineupWaves(lighting:ReturnType<typeof createLightingUnifo
    if(!list||!frame||!s.profile){for(const w of waves)w.mesh.visible=false;return;}
    const c=s.waveSpeed/3.6,end=breakPosition(s.profile,1),id=s.profile.id,anchors=whitewater.anchors,runsOut=lineupRunsOut(s);frameNo++;
    whitewater.update(o.time,o.pixelScale);
-   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse));
+   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(o.camera.projectionMatrix,o.camera.matrixWorldInverse),o.camera.coordinateSystem,o.camera.reversedDepth);
    o.world.worldToLocal(o.camera.getWorldPosition(eye));
    waves.forEach((w,k)=>{
     const n=list[k];if(n===undefined||!lineupWaveDrawn(n,o.ahead)){w.mesh.visible=false;whitewater.show(k,false);return;}

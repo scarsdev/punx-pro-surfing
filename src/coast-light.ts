@@ -104,12 +104,21 @@ float coastSunExtra=1.; // a material's own shading of the sun (a house's eaves)
 // A 3x3 box of depth tests evaluated at the sub-texel position (bilinear weights on 4x4 taps):
 // soft, dappled edges instead of the texel squares a plain kernel shows at grazing angles.
 float coastShadowTap(sampler2D m,vec3 c,float t,float bias){
+#ifdef USE_REVERSED_DEPTH_BUFFER
+ // (Reversed depth, depth-distance.ts: nearer the sun is larger, and past the bake's far plane is 0.)
+ if(c.x<=0.||c.y<=0.||c.x>=1.||c.y>=1.||c.z<=0.)return -1.;
+#else
  if(c.x<=0.||c.y<=0.||c.x>=1.||c.y>=1.||c.z>=1.)return -1.;
+#endif
  vec2 uv=c.xy/t-.5,f=fract(uv),base=(floor(uv)+.5)*t;
  float s=0.;
  for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
   float wx=i==-1?1.-f.x:i==2?f.x:1.,wy=j==-1?1.-f.y:j==2?f.y:1.;
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  s+=step(texture2D(m,base+vec2(i,j)*t).r,c.z+bias)*wx*wy;
+#else
   s+=step(c.z-bias,texture2D(m,base+vec2(i,j)*t).r)*wx*wy;
+#endif
  }
  return s/9.;
 }
@@ -197,6 +206,8 @@ export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:20
   return plain;
  };
  const bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
+ // (Reversed depth is 0..1 already, EXT_clip_control: only x and y move to texture space.)
+ const reversedBias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,1,0,0,0,0,1);
  return {
   bake(renderer:THREE.WebGLRenderer,root:THREE.Object3D,u:CoastLightUniforms,sun:THREE.Vector3,center:THREE.Vector3){
    const swaps:[THREE.Mesh,THREE.Material|THREE.Material[]][]=[],hidden:THREE.Object3D[]=[];
@@ -218,7 +229,7 @@ export function createCoastShadowBaker(cascades=[{size:3072,extent:700},{size:20
     cam.lookAt(center);cam.updateMatrixWorld();cam.updateProjectionMatrix();
     renderer.setRenderTarget(t);renderer.setClearColor(0xffffff,1);renderer.clear(true,true,false);
     renderer.render(root,cam);
-    (k?u.coastShadowM1:u.coastShadowM0).value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    (k?u.coastShadowM1:u.coastShadowM0).value.copy(cam.reversedDepth?reversedBias:bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
    });
    for(const [m,mat] of swaps)m.material=mat;for(const o of hidden)o.visible=true;for(const o of shown)o.visible=false;
    renderer.setRenderTarget(prev.target);renderer.setClearColor(prev.clear,prev.alpha);renderer.autoClear=prev.auto;renderer.shadowMap.autoUpdate=prev.shadow;

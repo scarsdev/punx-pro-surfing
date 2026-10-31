@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {resetRendererState} from './depth-distance';
 
 /** Water model E's sky: web-ocean's (c) 2026 Maksymilian Dendura, MIT
  * (THIRD_PARTY_NOTICES/web-ocean.md). A physically based atmosphere after
@@ -375,7 +376,7 @@ export function createWebOceanSky(renderer:T.WebGLRenderer,u:WebOceanSkyUniforms
     const saved=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();renderer.getViewport(viewport);
     try{gpu??=allocate(gl);gpu.build(sun.y);u.eoTransLUT.value=gpu.transTexture;u.eoSkyLUT.value=gpu.viewTexture;sunKey=key;}
     catch(reason){release();error=String(reason instanceof Error?reason.message:reason);console.warn('E sky unavailable:',reason);return;}
-    finally{renderer.resetState();renderer.setRenderTarget(saved,face,mip);renderer.setViewport(viewport);}
+    finally{resetRendererState(renderer);renderer.setRenderTarget(saved,face,mip);renderer.setViewport(viewport);}
    }
    const p=new T.Vector3();camera.getWorldPosition(p);
    const t=webOceanTransmittance(sun.y),vis=webOceanSunVisibility(sun,clouds,veil,time%100000,p.x,p.z)*(1-.6*dark);

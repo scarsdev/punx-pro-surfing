@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {nameRenderTarget} from './render-pass-stats';
+import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 import type {AirTrickId,AirTrickState} from './surf-air-tricks';
 
 /** Motion blur on the rider and board through tricks: a fast flip reads as a
@@ -65,7 +66,7 @@ export function trickBlurCut(from:T.Vector3,to:T.Vector3,fromForward:T.Vector3,t
 }
 
 const quadVertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const depthGLSL='uniform float near,far;float viewZ(float d){return near*far/(far-d*(far-near));}';
+const depthGLSL='uniform float near,far;'+depthDistanceGLSL('viewZ');
 /** Where each rider pixel is now against where it was last frame, as a blur radius (px). */
 const velocityVertex=`
  #include <common>
@@ -237,7 +238,7 @@ export function createTrickMotionBlur(renderer:T.WebGLRenderer,camera:T.Perspect
   renderer.getDrawingBufferSize(size);
   const k=trickBlurTile(size.y),tw=Math.ceil(size.x/k),th=Math.ceil(size.y/k);
   if(!targets){
-   targets={scene:new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)}),
+   targets={scene:new T.WebGLRenderTarget(size.x,size.y,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(size.x,size.y,DEPTH_TEXTURE_TYPE)}),
     velocity:new T.WebGLRenderTarget(size.x,size.y,{...halfFloat,depthBuffer:true}),rows:new T.WebGLRenderTarget(tw,size.y,halfFloat),
     tiles:new T.WebGLRenderTarget(tw,th,halfFloat),neighbours:new T.WebGLRenderTarget(tw,th,halfFloat)};
    nameRenderTarget(targets.scene,'Main scene');for(const t of [targets.velocity,targets.rows,targets.tiles,targets.neighbours])nameRenderTarget(t,'Trick blur');

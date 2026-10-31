@@ -731,7 +731,9 @@ windControl.querySelector('select')!.value=windPreset;
 windControl.querySelector('select')!.addEventListener('change',e=>{
  setWeather({...weatherSelection,wind:(e.target as HTMLSelectElement).value as WindPreset});
 });
-const renderer=new THREE.WebGLRenderer({antialias:true});
+// Reversed depth (three r187, EXT_clip_control; the usual depth without it): with the float scene depth
+// (depth-distance.ts) the far coast and the water's edge keep their depth to centimetres at a kilometre.
+const renderer=new THREE.WebGLRenderer({antialias:true,reversedDepthBuffer:true});
 // The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
 const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
@@ -4371,7 +4373,7 @@ function frame(now:number){
  const arcAnchor={x:arcViewport.left+(arcHudProjection.x+1)*arcViewport.width*.5,
   y:arcViewport.top+(1-arcHudProjection.y)*arcViewport.height*.5,
   visible:!!surfMotion&&!rideFinish.active&&!waveCloseout.carrying&&Number.isFinite(arcHudProjection.x)&&Number.isFinite(arcHudProjection.y)
-   &&arcHudProjection.z>=-1&&arcHudProjection.z<=1&&Math.abs(arcHudProjection.x)<=1&&Math.abs(arcHudProjection.y)<=1,
+   &&arcHudProjection.z>=(camera.reversedDepth?0:-1)&&arcHudProjection.z<=1&&Math.abs(arcHudProjection.x)<=1&&Math.abs(arcHudProjection.y)<=1,
   viewportWidth:innerWidth,viewportHeight:innerHeight};
  let boardAngle=0;
  if(balanceVisible){

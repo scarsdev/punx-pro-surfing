@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {resetRendererState} from './depth-distance';
 import {WEB_OCEAN_CASCADES as C,WEB_OCEAN_DEFAULTS,WEB_OCEAN_LOOP,WEB_OCEAN_PATCHES,WEB_OCEAN_SIZE as N,webOceanBands,webOceanSeaForWind} from './web-ocean-spectrum';
 
 /** Water model E's open ocean: web-ocean (c) 2026 Maksymilian Dendura, MIT
@@ -387,10 +388,10 @@ export function createWebOcean(renderer:T.WebGLRenderer,u:WebOceanUniforms){
     u.eoCascades.value=gpu.cascadeTexture;u.eoFoam.value=gpu.foamTexture;u.eoFoamReady.value=1;
     u.eoTime.value=time%3600;u.eoEnabled.value=1;lastTime=time;frames++;
    }catch(reason){release();error=String(reason instanceof Error?reason.message:reason);console.warn('E ocean unavailable:',reason);}
-   finally{renderer.resetState();renderer.setRenderTarget(saved,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);}
+   finally{resetRendererState(renderer);renderer.setRenderTarget(saved,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);}
   },
   /** Read-back statistics of the sea now (dev review; stalls the GPU). */
-  stats(){if(!gpu)return null;try{return {sea:webOceanSeaForWind(Number(seaKey.split(',')[0]),Number(seaKey.split(',')[1]),Number(seaKey.split(',')[2])),...gpu.stats()};}finally{renderer.resetState();}},
+  stats(){if(!gpu)return null;try{return {sea:webOceanSeaForWind(Number(seaKey.split(',')[0]),Number(seaKey.split(',')[1]),Number(seaKey.split(',')[2])),...gpu.stats()};}finally{resetRendererState(renderer);}},
   get diagnostics(){return {active,state:error?'fallback':!active?'off':gpu?'ready':'pending',error,frames,passes:gpu?passes:0,
    /** GPU memory (MiB): the 32-bit spectrum and FFT fields, the cascade array and the two foam arrays, with mips. */
    textureMiB:gpu?Math.round((5*N*N*C*16+(N*N*C*3*8+2*WEB_OCEAN_FOAM_RES**2*3*8)*4/3)/1048576*10)/10:0};},
