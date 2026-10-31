@@ -174,6 +174,7 @@ import {FrameProfiler} from './frame-profiler';
 import {createRenderPassStats} from './render-pass-stats';
 import {createWaveColumnCulling} from './wave-column-culling';
 import {createGraphicsQuality,readGraphicsQuality,saveGraphicsQuality,type GraphicsQuality} from './graphics-quality';
+import {setRoughDiffuse} from './rough-diffuse';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
 import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
@@ -1050,6 +1051,7 @@ function applyGraphics(){
  if(renderer.getPixelRatio()!==graphics.pixelRatio())renderer.setPixelRatio(graphics.pixelRatio());
  renderer.transmissionResolutionScale=graphics.tier.transmission;
  if(softParticles.enabled!==graphics.tier.softParticles){softParticles.enabled=graphics.tier.softParticles;(document.getElementById('soft-particles') as HTMLInputElement).checked=softParticles.enabled;}
+ setRoughDiffuse(graphics.tier.roughDiffuse);
 }
 applyGraphics();
 const setGraphics=(quality:GraphicsQuality)=>{graphics.quality=quality;saveGraphicsQuality(graphicsStorage,quality);applyGraphics();};
