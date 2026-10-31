@@ -126,7 +126,9 @@ export function createNagiOcean(renderer:T.WebGLRenderer,u:NagiOceanUniforms){
    });
    const layers=own(new T.WebGLArrayRenderTarget(N,N,NAGI_LAYER_SWELL+1,{type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,generateMipmaps:false,depthBuffer:false,stencilBuffer:false,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())}));
    const foam=[0,1].map(()=>own(new T.WebGLRenderTarget(FOAM_SIZE,FOAM_SIZE,{type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,stencilBuffer:false})));
-   const scene=new T.Scene(),camera=new T.Camera(),quad=new T.Mesh(own(new T.PlaneGeometry(2,2)));
+   // (Under reversed depth three calls updateProjectionMatrix() on a camera the first time it draws with it, r187; a bare
+   // Camera has none and threw, which left D without its ocean. Its identity projection needs no update.)
+   const scene=new T.Scene(),camera=Object.assign(new T.Camera(),{updateProjectionMatrix(){}}),quad=new T.Mesh(own(new T.PlaneGeometry(2,2)));
    quad.frustumCulled=false;scene.add(quad);
    const material=(fragmentShader:string,uniforms:Record<string,T.IUniform>)=>own(new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QUAD_VERTEX,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
    const evolve=material(EVOLVE_FRAGMENT,{uInitial:{value:null},uFrequency:{value:null},uTime:{value:0},uSize:{value:N},uLogSize:{value:LOG}});
