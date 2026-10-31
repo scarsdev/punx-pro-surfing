@@ -675,8 +675,8 @@ export const FLUTE_LOOK={relief:3,gully:.85,rib:.4,haze:.6};
 export const FLUTE_HAZE_GLSL='vec3 fluteThroughHaze(float s){return vec3(s)*mix(vec3(1.),vec3(.85,1.,.85),clamp(1.-s,0.,1.));}';
 /** ?flutes=0 leaves the flutes out (to compare). */
 const FLUTES_OFF=typeof location!=='undefined'&&new URLSearchParams(location.search).get('flutes')==='0';
-async function loadHeights(meta:RealCoastMeta,url:string,withBuilt=false):Promise<RealCoastHeights>{
- const bitmap=await createImageBitmap(await (await fetch(url)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+async function loadHeights(meta:RealCoastMeta,url:string,withBuilt=false,priority:RequestPriority='auto'):Promise<RealCoastHeights>{
+ const bitmap=await createImageBitmap(await (await fetch(url,{priority})).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
  const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
  const rgba=c.getImageData(0,0,canvas.width,canvas.height).data,data=decodeHeights(meta,rgba);
@@ -686,15 +686,16 @@ async function loadHeights(meta:RealCoastMeta,url:string,withBuilt=false):Promis
 }
 const browserLoader:Loader={
  async heights(id){
-  const meta=await (await fetch(`/assets/terrain/${id}/meta.json`)).json() as RealCoastMeta;
-  return loadHeights(meta,`/assets/terrain/${id}/height.png`);
+  // (The near terrain and the reef ahead of everything else the break loads: fetch priority.)
+  const meta=await (await fetch(`/assets/terrain/${id}/meta.json`,{priority:'high'})).json() as RealCoastMeta;
+  return loadHeights(meta,`/assets/terrain/${id}/height.png`,false,'high');
  },
  async far(id){
   const meta=await (await fetch(`/assets/terrain/${id}/far.json`)).json() as RealCoastMeta;
   return loadHeights(meta,`/assets/terrain/${id}/far.png`,true);
  },
  async rocks(){
-  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');const l=new GLTFLoader();
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');const l=new GLTFLoader().setPriority('low');
   const load=async(n:string)=>{const g=await l.loadAsync(`/assets/terrain/rocks/${n}.glb`);const meshes:THREE.Mesh[]=[];g.scene.traverse(o=>{if(o instanceof THREE.Mesh)meshes.push(o);});return meshes;};
   // Normalise each stone to unit size, resting on y=0.
   const unit=(m:THREE.Mesh)=>{const g=m.geometry.clone();g.computeBoundingBox();const b=g.boundingBox!,s=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);g.scale(s,s,s);return g;};
@@ -703,8 +704,8 @@ const browserLoader:Loader={
  },
  async osm(id){return await (await fetch(`/assets/terrain/${id}/osm.json`)).json() as CoastOsm;},
  async reef(id){
-  const meta=await (await fetch(`/assets/terrain/${id}/reef.json`)).json() as RealReefMeta;
-  const bitmap=await createImageBitmap(await (await fetch(`/assets/terrain/${id}/reef.png`)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+  const meta=await (await fetch(`/assets/terrain/${id}/reef.json`,{priority:'high'})).json() as RealReefMeta;
+  const bitmap=await createImageBitmap(await (await fetch(`/assets/terrain/${id}/reef.png`,{priority:'high'})).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
   const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
   const c=canvas.getContext('2d',{willReadFrequently:true})!;c.drawImage(bitmap,0,0);bitmap.close();
   return decodeReef(meta,c.getImageData(0,0,canvas.width,canvas.height).data);

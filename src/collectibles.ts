@@ -27,7 +27,7 @@ let pieces:Promise<Map<string,THREE.Object3D>|undefined>|undefined;
 /** The models, loaded once, by name (letter-C …, stat-coin, vhs-tape, ig-phone); undefined if they can't be (the caller
  * keeps its stand-in). */
 export function loadCollectibles(){
- return pieces??=new GLTFLoader().loadAsync(COLLECTIBLES_URL).then(gltf=>{
+ return pieces??=new GLTFLoader().setPriority('low').loadAsync(COLLECTIBLES_URL).then(gltf=>{
   const byName=new Map<string,THREE.Object3D>(),studio=studioEnvironment();
   for(const child of [...gltf.scene.children]){
    child.traverse(o=>{

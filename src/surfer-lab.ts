@@ -468,7 +468,8 @@ export function createSurferLab(nativeModelUrl?:string){
  }
  function loadV4(){
   if(v4Load!=='idle'||disposed)return;v4Load='loading';
-  const loader=new GLTFLoader();
+  // (High priority, three r187: the rider's packs go ahead of the scenery's files.)
+  const loader=new GLTFLoader().setPriority('high');
   const captured=captureMotion?loadCaptureClips().catch(error=>{console.warn('Captured surfer motion unavailable; using authored clips',error);return [];}):Promise.resolve([]);
   // Key-pose clips for moves the authored packs lack (the backside reo).
   const moves=loadCaptureClips(MOVE_CLIPS_URL).catch(error=>{console.warn('Move clips unavailable',error);return [];});
@@ -488,7 +489,7 @@ export function createSurferLab(nativeModelUrl?:string){
   if(!nativeModelUrl||!human||nativeLoad!=='idle'||disposed)return;
   nativeLoad='loading';
   const ticket=++nativeTicket,url=nativeModelUrl,stale=()=>disposed||ticket!==nativeTicket;
-  loadSurferAsset(()=>new GLTFLoader().loadAsync(url),stale).then(gltf=>{
+  loadSurferAsset(()=>new GLTFLoader().setPriority('high').loadAsync(url),stale).then(gltf=>{
    if(stale()){disposeNativeSurfer(gltf.scene);return;}
    const sign=surferStanceSign(stance,handedness);human!.root.scale.z=1;
    try{nativeBody=attachNativeSurfer(human!,gltf.scene);nativeBody.update();applySurferLighting(gltf.scene,enhancedLighting);nativeLoad='ready';human!.root.scale.z=sign;}

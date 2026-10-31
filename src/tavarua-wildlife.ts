@@ -60,7 +60,7 @@ export function createTavaruaWildlife(options:{monkeysOnly?:boolean;monkeyPositi
   ellipsoid(monkey,[.02,.25,.29],[.15,.15,.14],0x957840);
   const tail=tube(monkey,[[0,.25,-.1],[.22,.15,-.39],[.44,.10,-.45],[.52,.3,-.40],[.41,.43,-.32]],.039,fur);monkeys.push({root:monkey,head,arm,tail});
  }
- monkeySource??=new GLTFLoader().loadAsync('/assets/tavarua-cc/monkey.glb');
+ monkeySource??=new GLTFLoader().setPriority('low').loadAsync('/assets/tavarua-cc/monkey.glb');
  monkeySource.then(source=>{
   if(disposed)return;
   monkeys.forEach(({root:m},i)=>{

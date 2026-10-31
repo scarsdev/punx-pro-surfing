@@ -35,7 +35,7 @@ type HairSource={geometry:T.BufferGeometry;material:T.MeshStandardMaterial;posit
 let hair:Promise<HairSource>|undefined;
 /** The crowd's hair, loaded once; the rest of that model (bodies, faces, their textures) is let go. */
 export function loadLookHair(){
- return hair??=new GLTFLoader().loadAsync(LOOK_HAIR_URL).then(gltf=>{
+ return hair??=new GLTFLoader().setPriority('high').loadAsync(LOOK_HAIR_URL).then(gltf=>{
   const mesh=gltf.scene.getObjectByName('BeachHair') as T.Mesh|undefined;
   if(!mesh)throw new Error('The beach crowd has no BeachHair');
   const kept={geometry:mesh.geometry,material:mesh.material as T.MeshStandardMaterial,position:mesh.position.clone(),quaternion:mesh.quaternion.clone()};
