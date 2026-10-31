@@ -251,6 +251,12 @@ export function crestStretchAt(x:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const curve=crestBend(s);
  return curve?Math.hypot(1,crestBendSlope(curve,x-breakPosition(s.profile!,1))):1;
 }
+/** The bending crest's turn at x as the wave draws it at `time` (CREST_BEND, as it breaks): metres toward land per metre
+ * along; 0 but where it bends round. */
+export function crestTurnAt(x:number,time:number,s:WaveSettings){
+ s=resolveSessionWaveSettings(s);const curve=crestBend(s);
+ return curve?crestBendSlope(curve,x-breakPosition(s.profile!,1))*waveLifecycle(time,s).breaking:0;
+}
 /** 0-1: the torn lip's finger at x, fingers 1-3 m wide, reshaping slowly as the lip throws. */
 export function lipTooth(x:number,time:number){
  const v=.45*Math.sin(x*1.13+time*.7)+.35*Math.sin(x*2.71-time*1.1+1.7)+.2*Math.sin(x*.47+time*.3+4.1);

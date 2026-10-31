@@ -238,7 +238,7 @@ import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
 import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ,breakFinishProgress} from './break-profile';
 import {breakOpportunities} from './break-cues';
-import {localWaveSettings,type WaveShapeSettings} from './wave';
+import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
@@ -1962,8 +1962,10 @@ function updateNature(dt:number,realDt:number){
  // Mist only where the lens is in the tube's air pocket (the jetski films from the channel).
  const radius=Math.max(2,rideWave.height*.6);
  natureCentre.copy(surferLab.position);natureCentre.x*=handedness;natureCentre.y+=radius*.85;
- natureAxis.set(handedness,0,0);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
- const lensInTube=Math.hypot(camera.position.y-natureCentre.y,camera.position.z-natureCentre.z)<radius*1.25;
+ // (Along the tube, round its bend where the crest bends round: wave.ts crestTurnAt.)
+ const turn=crestTurnAt(surferLab.position.x,time,rideWave),bent=Math.hypot(1,turn);
+ natureAxis.set(handedness/bent,0,turn/bent);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
+ const lensInTube=Math.hypot(camera.position.y-natureCentre.y,(camera.position.z-natureCentre.z)*natureAxis.x-(camera.position.x-natureCentre.x)*natureAxis.z)<radius*1.25;
  barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!keepsShotThroughTube(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
 // False travel distance (coast-parallax.ts): at Duranbah the coast recedes with
@@ -3625,7 +3627,7 @@ function updateSurfCamera(dt:number,snap=false){
   // Keep the player's selection intact for the clean exit or wipeout.
   const panel=document.querySelector('aside')!.getBoundingClientRect();
   const {width,height}=labPanel.hidden?{width:innerWidth,height:innerHeight}:surfCameraViewport(innerWidth,innerHeight,panel);
-  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0,facing});
+  barrelCamera.update({rider:surferLab.position,handedness,aspect:width/height,forward:surferLab.boardForward,depth:surfMotion&&isDynamic(surfMotion)?surfMotion.barrel.depthPressure:0,facing,turn:crestTurnAt(surferLab.position.x,time,rideWaveSettings())});
   barrelCamera.clearWave(positions,nx,nu,surfaceStyle.value>=2?2:1,surferLab.position,handedness);
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-width)/2,(innerHeight-height)/2,innerWidth,innerHeight);
   camera.position.copy(barrelCamera.position);orbit.target.copy(barrelCamera.target);
