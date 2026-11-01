@@ -70,7 +70,8 @@ for(const speed of [1,.9])for(const hz of [30,120])for(const id of ['cloudbreak'
   assert.equal(first.air.phase,'landing');assert.equal(second.air.phase,'landing',second.air.failure);
   assert.ok(Math.abs(second.air.flightTime/first.air.flightTime-1.3)<.02,'moving-wave touchdown stays within 2% of the 30% arc extension');
   assert.ok(second.peak>first.peak*1.2);assert.ok(Math.abs(second.air.launchVy-first.air.launchVy)<1e-9,'sustain lift instead of increasing touchdown speed');
-  // (Teahupoʻo's comes down at 4.97 s on its heavy crest, HEAVY_LIP: its landing, not a timeout, ends it, as checked above.)
+  // (Teahupoʻo's comes down right about 5 s on its heavy crest, HEAVY_LIP: its landing, not a timeout, ends it, as checked
+  // above.)
   assert.equal(second.air.landings,1);if(id!=='teahupoo')assert.ok(second.air.flightTime>5,'old five-second timeout cannot cut off the reward');
   }finally{setRideSpeed(1);}
  });

@@ -213,10 +213,11 @@ export const raggedLip=(s:WaveSettings)=>s.profile&&!s.secret?RAGGED_LIP[s.profi
  * moment they throw, the throw only near the curl (reef-draw.ts REEF_THROW_LEAD). Teahupoʻo (the user, Oct 29 2026:
  * "Teahupoos lip isnt looking like the old thick scary lip we designed weeks ago"; it "shouldnt throw from so far on
  * the shoulder"; then Nov 1 2026, with six photos of Teahupoʻo's barrels: "now we need to thicken the teahupoo lip as
- * its quite thin unlike real teahupoo": 3.4 → 4.8, a lip ~40% of the tube's height as in the photos, from 30%). Its
- * water is the crest's (HEAVY_HOOD), so the crest stands that much fuller ahead of the throw too, up to ~.5 m 5-25 m
+ * its quite thin unlike real teahupoo": 3.4 → 4.8, a lip ~40% of the tube's height as in the photos, from 30%; then
+ * "think its too thivk now can we make it half way between": 4.1, ~35%). Its water is the crest's (HEAVY_HOOD), so the
+ * crest stands that much fuller ahead of the throw too, up to ~.25 m 5-25 m
  * ahead of the curl; the tube inside is as it was. */
-export const HEAVY_LIP:Readonly<Partial<Record<string,number>>>={teahupoo:4.8};
+export const HEAVY_LIP:Readonly<Partial<Record<string,number>>>={teahupoo:4.1};
 export const heavyLip=(s:WaveSettings)=>s.profile&&!s.secret?HEAVY_LIP[s.profile.id]:undefined;
 /** A heavy lip's hood (HEAVY_LIP): the user, Oct 29 2026, of the lip starting dead at its full thickness, a 1.3 m step
  * in the crest within 4 m: "this has to be blended so it passes as reasonably real from thick lip to wave shoulder".
