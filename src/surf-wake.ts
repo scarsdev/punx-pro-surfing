@@ -24,10 +24,11 @@ export const WAKE_LIFE=2.2;
  * through a cutback: "the trajectory is misaligned"). */
 export const WAKE_ROOT=.025;
 /** The trail's first `reach` s leave the tail straight back along the board, easing onto his track behind: in the tube the
- * board is posed pointing up the wall of his line (~16°), so laid along his track the trail ran off the tail at an angle
- * and, seen from behind, came from under the board (the user, Nov 1 2026: "barrel wake needs more work"). Only while the
- * board points within `most` (rad) of his track: a cutback's pivot (the turns the user passed) keeps the track. */
-export const WAKE_ALIGN={reach:.45,most:.6} as const;
+ * board is posed pointing off his line (16° at Teahupoʻo, ~75° down the face at Cloudbreak), so laid along his track the
+ * trail ran off the tail at an angle (the user, Nov 1 2026: "barrel wake needs more work", then "the wake angle isnt
+ * correct"). Out on the face only while the board points within `most` (rad) of his track (a cutback's pivot, the turns
+ * the user passed, keeps the track); in the tube at any angle, over `tubeReach` s. */
+export const WAKE_ALIGN={reach:.45,most:.6,tubeReach:.8} as const;
 /** In the tube the trail is churned water (the user's GoPro clip from deep in a Teahupoʻo tube, Nov 1 2026: a wide band of
  * lace and holes boiling off the tail, not a clean stripe; then "barrel wake needs more work"): `wider` by that share,
  * its lace lasting `churn` s (.7 out on the face), its white cut softened by `soft`; eased in and out over `ease` s. */
@@ -310,15 +311,17 @@ export function createSurfWake(){
   if(board?.grounded&&path.length>1){
    const n=path.length-1;fwd.set(1,0,0).applyQuaternion(board.quaternion);
    track.set(st.cx[n]-st.cx[n-1],st.cy[n]-st.cy[n-1],st.cz[n]-st.cz[n-1]);
-   const share=track.lengthSq()>1e-8?1-T.MathUtils.smoothstep(fwd.angleTo(track),WAKE_ALIGN.most*.7,WAKE_ALIGN.most):0;
+   const share=Math.max(tubeLook,track.lengthSq()>1e-8?1-T.MathUtils.smoothstep(fwd.angleTo(track),WAKE_ALIGN.most*.7,WAKE_ALIGN.most):0);
+   const reach=WAKE_ALIGN.reach+(WAKE_ALIGN.tubeReach-WAKE_ALIGN.reach)*tubeLook;
    if(share>0){
     const head=contacts[n].normal,across=onAxis.crossVectors(fwd,head).normalize(),tx=st.cx[n],ty=st.cy[n],tz=st.cz[n];
     const ax=across.x,ay=across.y,az=across.z;
     for(let k=n-1;k>=0;k--){
-     const age=m.age-path[k].age;if(age>WAKE_ALIGN.reach||path[k+1].age-path[k].age>.2)break; // (not across a flight)
-     const w=share*(1-T.MathUtils.smoothstep(age,WAKE_ALIGN.reach*.3,WAKE_ALIGN.reach));
-     // (Its point on the board's line behind the tail, as far back as it is.)
-     const back=Math.max(0,(tx-st.cx[k])*fwd.x+(ty-st.cy[k])*fwd.y+(tz-st.cz[k])*fwd.z);
+     const age=m.age-path[k].age;if(age>reach||path[k+1].age-path[k].age>.2)break; // (not across a flight)
+     const w=share*(1-T.MathUtils.smoothstep(age,reach*.3,reach));
+     // (Its point on the board's line behind the tail, as far back as it is: measured along that line, a board pointing far
+     // off his track squeezed the trail into a stub at the tail.)
+     const back=Math.hypot(tx-st.cx[k],ty-st.cy[k],tz-st.cz[k]);
      st.cx[k]+=(tx-fwd.x*back-st.cx[k])*w;st.cy[k]+=(ty-fwd.y*back-st.cy[k])*w;st.cz[k]+=(tz-fwd.z*back-st.cz[k])*w;
      const flip=st.sx[k]*ax+st.sy[k]*ay+st.sz[k]*az<0?-1:1;
      st.sx[k]+=(ax*flip-st.sx[k])*w;st.sy[k]+=(ay*flip-st.sy[k])*w;st.sz[k]+=(az*flip-st.sz[k])*w;
