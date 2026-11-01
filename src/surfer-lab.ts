@@ -959,7 +959,7 @@ export function createSurferLab(nativeModelUrl?:string){
     turnGaze.update(dt,reoMove?.mode==='cutback'&&!reoMove.backside?0:reoMove||floaterMove?1:Math.max(commitment,climbing),lip,eligible);
    }
    const history=motion?.path??[];
-   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
+   wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,tube:dynamic?.barrel.inside?1:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
    {// Continuous turn spray off the tail rail (surf-carve-spray.ts).
     const sprayDt=Number.isFinite(sprayAge)&&motion?Math.max(0,motion.age-sprayAge):0;sprayAge=motion?.age??NaN;
     // A cutback's spray lands on the face: sample it through the turn and while what landed fades.

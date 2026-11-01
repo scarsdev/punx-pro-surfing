@@ -23,6 +23,15 @@ export const WAKE_LIFE=2.2;
  * off the tail where it was as that point was laid down (only the head off the tail, the trail bent across to meet it
  * through a cutback: "the trajectory is misaligned"). */
 export const WAKE_ROOT=.025;
+/** The trail's first `reach` s leave the tail straight back along the board, easing onto his track behind: in the tube the
+ * board is posed pointing up the wall of his line (~16°), so laid along his track the trail ran off the tail at an angle
+ * and, seen from behind, came from under the board (the user, Nov 1 2026: "barrel wake needs more work"). Only while the
+ * board points within `most` (rad) of his track: a cutback's pivot (the turns the user passed) keeps the track. */
+export const WAKE_ALIGN={reach:.45,most:.6} as const;
+/** In the tube the trail is churned water (the user's GoPro clip from deep in a Teahupoʻo tube, Nov 1 2026: a wide band of
+ * lace and holes boiling off the tail, not a clean stripe; then "barrel wake needs more work"): `wider` by that share,
+ * its lace lasting `churn` s (.7 out on the face), its white cut softened by `soft`; eased in and out over `ease` s. */
+export const WAKE_TUBE={wider:.5,churn:1.6,soft:.35,ease:.35} as const;
 export let LEGACY_SPRAY=false;
 /** Tests of the old analytic droplets can switch them back on. */
 export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
@@ -30,7 +39,7 @@ export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
 // The displaced water exits toward +Z: opposite the loading force. This is
 // board-relative, so toe/heel and left/right break reflections need no flip.
 const sprayExitSide=(bank:number)=>Math.abs(bank)>.035?Math.sign(bank):0;
-export type WakeBoard={position:T.Vector3;quaternion:T.Quaternion;grounded:boolean;lipSlide?:number;/** 0-1 tail blast: a much bigger fan thrown off the tail. */blast?:number;surface?:(p:T.Vector3,hint:number)=>{position:T.Vector3;normal:T.Vector3}|undefined};
+export type WakeBoard={position:T.Vector3;quaternion:T.Quaternion;grounded:boolean;lipSlide?:number;/** 0-1 tail blast: a much bigger fan thrown off the tail. */blast?:number;/** 1 while he's in the tube (WAKE_TUBE). */tube?:number;surface?:(p:T.Vector3,hint:number)=>{position:T.Vector3;normal:T.Vector3}|undefined};
 const clamp=T.MathUtils.clamp,seed=(n:number)=>{const x=Math.sin(n*127.1+19.7)*43758.5453;return x-Math.floor(x);};
 /** Foam follows the moving face; spray leaves it with gravity and wind.
  * Analytic simulation-age evaluation keeps pause/replay deterministic. */
@@ -50,12 +59,12 @@ export function createSurfWake(){
  const st={cx:new Float32Array(CAPACITY),cy:new Float32Array(CAPACITY),cz:new Float32Array(CAPACITY),sx:new Float32Array(CAPACITY),sy:new Float32Array(CAPACITY),sz:new Float32Array(CAPACITY),
   w:new Float32Array(CAPACITY),o:new Float32Array(CAPACITY),a:new Float32Array(CAPACITY),age:new Float32Array(CAPACITY)};
  const sm={cx:new Float32Array(CAPACITY),cy:new Float32Array(CAPACITY),cz:new Float32Array(CAPACITY),sx:new Float32Array(CAPACITY),sy:new Float32Array(CAPACITY),sz:new Float32Array(CAPACITY),w:new Float32Array(CAPACITY),o:new Float32Array(CAPACITY),a:new Float32Array(CAPACITY)};
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0},effectLight},
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{wakeTime:{value:0},wakeTube:{value:0},effectLight},
  // Drawn a little toward the camera along its line of sight (WAKE_DEPTH_BIAS: unchanged on screen): it lies a few
  // centimetres off the analytic face, but the rendered wave is flat triangles, whose chords on a curved barrel cut through
  // it and clipped it triangle by triangle into stair-steps (the user's "pixellated wake", Oct 2026).
  vertexShader:'attribute float strength;varying vec2 vUv;varying float vStrength;void main(){vUv=uv;vStrength=strength;vec4 mv=modelViewMatrix*vec4(position,1.);float d=length(mv.xyz);mv.xyz*=max(.5,1.-('+WAKE_DEPTH_BIAS.metres.toFixed(3)+'+'+WAKE_DEPTH_BIAS.perMetre.toFixed(4)+'*d)/max(d,.001));gl_Position=projectionMatrix*mv;}',
- fragmentShader:`uniform vec3 effectLight;uniform float wakeTime;varying vec2 vUv;varying float vStrength;
+ fragmentShader:`uniform vec3 effectLight;uniform float wakeTime,wakeTube;varying vec2 vUv;varying float vStrength;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  float foamCells(vec2 p){vec2 cell=floor(p),f=fract(p);float first=8.,second=8.;
@@ -73,9 +82,10 @@ export function createSurfWake(){
  float s1=noise(vec2(x*6.,along)+vec2(0.,-wakeTime*.05));
  float s2=noise(vec2(x*17.,along*1.6)+vec2(3.,wakeTime*.04));
  float streak=smoothstep(.3,.72,s1*.55+s2*.45);
- float open=smoothstep(0.,1.6,age),fresh=1.-smoothstep(.05,.7,age);
+ // (In the tube, WAKE_TUBE: churned to lace for longer, its cut softer.)
+ float open=smoothstep(0.,1.6,age),fresh=1.-smoothstep(.05,mix(.7,${WAKE_TUBE.churn.toFixed(2)},wakeTube),age);
  // The cut: bright by the board, broadening and settling to milk within a second or so.
- float core=exp(-pow(cs/mix(.24,.46,open),2.))*(.15+.85*exp(-age/.8));
+ float core=exp(-pow(cs/mix(.24,.46,open),2.))*(.15+.85*exp(-age/.8))*(1.-${WAKE_TUBE.soft.toFixed(2)}*wakeTube);
  // The rail lines fanning out of it, a V at the board only (held longer, they ran round a turn as two parallel lines).
  float arms=exp(-pow((cs-mix(.12,.5,smoothstep(0.,.8,age)))/.09,2.))*exp(-age/.5);
  // The milky sheet, see-through, its aerated water varying only broadly (finer streaks across it ran round a turn
@@ -84,7 +94,7 @@ export function createSurfWake(){
  float sheet=(1.-smoothstep(.2,1.,cs))*(.10+.22*milk);
  // Fresh churn at the board: bubbly lace with dark holes (fine cells, gone within the first second).
  float lace=foamCells(vec2(x*4.5,vUv.y*26.)+vec2(0.,wakeTime*.6));
- float churn=mix(1.,.55+.75*lace,fresh*.85);
+ float churn=mix(1.,.55+.75*lace,fresh*mix(.85,1.,wakeTube));
  float foam=clamp((core*(.85+.2*streak)+arms*.5+sheet*(1.-open*.55))*churn,0.,1.);
  float outer=1.-smoothstep(.6,1.,cs);
  float alpha=clamp(foam*outer*vStrength*1.2,0.,.92);if(alpha<.01)discard;
@@ -141,12 +151,16 @@ export function createSurfWake(){
  const count=CAPACITY*DROPS+JETS,sprayGeometry=new T.BufferGeometry(),sprayPositions=new Float32Array(count*3),sprayAlpha=new Float32Array(count),radii=new Float32Array(count),mist=new Float32Array(count),velocities=new Float32Array(count*3);
  for(const [name,array,itemSize] of [['position',sprayPositions,3],['strength',sprayAlpha,1],['radius',radii,1],['mist',mist,1],['velocity',velocities,3]] as const)sprayGeometry.setAttribute(name,new T.BufferAttribute(array,itemSize).setUsage(T.DynamicDrawUsage));
  sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(0,.8),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
- const tangent=new T.Vector3(),side=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),velocity=new T.Vector3(),ejection=new T.Vector3();
+ const fwd=new T.Vector3(),track=new T.Vector3(),onAxis=new T.Vector3(),tangent=new T.Vector3(),side=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),velocity=new T.Vector3(),ejection=new T.Vector3();
  let visibleDrops=0;
+ // In the tube (WAKE_TUBE), eased in and out on the ride's own clock.
+ let tubeLook=0,lookAge=NaN;
  // Where the board's tail was as each station was laid down, in that station's frame along and across his path (WAKE_ROOT).
  const tailAt=new WeakMap<object,{along:number;across:number}>();
  return {mesh,sprayMaterial,get metrics(){return {stations:geometry.drawRange.count?geometry.drawRange.count/6+1:0,visibleDrops,capacity:count,drawCalls:4};},update(m:SurfMotion|undefined,time:number,s:WaveSettings,wind:WindVector=CALM,board?:WakeBoard){
-  mesh.visible=!!m;if(!m)return;material.uniforms.wakeTime.value=m.age;plumeMaterial.uniforms.wakeTime.value=m.age;visibleDrops=0;alphas.fill(0);plumeAlpha.fill(0);sprayAlpha.fill(0);
+  mesh.visible=!!m;if(!m)return;material.uniforms.wakeTime.value=m.age;
+  const step=Number.isFinite(lookAge)?Math.max(0,Math.min(.1,m.age-lookAge)):0;lookAge=m.age;
+  tubeLook+=((board?.tube??0)-tubeLook)*Math.min(1,step/WAKE_TUBE.ease);material.uniforms.wakeTube.value=tubeLook;plumeMaterial.uniforms.wakeTime.value=m.age;visibleDrops=0;alphas.fill(0);plumeAlpha.fill(0);sprayAlpha.fill(0);
   // (Its head where the board is now, on the water: WAKE_ROOT.)
   const recorded=m.path.slice(-CAPACITY),newest=recorded[recorded.length-1],live=!!board?.grounded&&!!newest&&m.age-newest.age>1e-3;
   const path=live?[...recorded.slice(1-CAPACITY),{...newest,x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed}]:recorded;
@@ -172,7 +186,7 @@ export function createSurfWake(){
    // user's reference clips, Nov 2026.)
    const growth=.55+.45*T.MathUtils.smoothstep(distance,.25,8.5),throwGrowth=.20+.80*T.MathUtils.smoothstep(distance,.25,8.5);
    // (No per-station jitter: it wobbled the edges into teeth; the user wants a clean, vector-smooth arc, Oct 2026.)
-   const width=(.2+rail*.24+carve*.30+Math.min(distance,14)*.07)*1.25*growth;
+   const width=(.2+rail*.24+carve*.30+Math.min(distance,14)*.07)*1.25*growth*(1+WAKE_TUBE.wider*tubeLook);
    const turnSide=sprayExitSide(h.bank);
    // (The ribbon leans to the turn's outside by how far the board is banked, continuously: a hard sign
    // flipped station to station in trim and drew the trail as a zigzag.)
@@ -291,6 +305,26 @@ export function createSurfWake(){
     sprayAlpha[index]=speed*T.MathUtils.smoothstep(t,0,.012)*Math.pow(Math.max(0,1-t/life),fine?.72:.58)*(fine?.34+load*.15:.64)*WAKE_INTENSITY;if(sprayAlpha[index]>.001)visibleDrops++;
    }
    jetCount=JETS;
+  }
+  // Off the tail straight back along the board for its first stretch (WAKE_ALIGN), then onto his track.
+  if(board?.grounded&&path.length>1){
+   const n=path.length-1;fwd.set(1,0,0).applyQuaternion(board.quaternion);
+   track.set(st.cx[n]-st.cx[n-1],st.cy[n]-st.cy[n-1],st.cz[n]-st.cz[n-1]);
+   const share=track.lengthSq()>1e-8?1-T.MathUtils.smoothstep(fwd.angleTo(track),WAKE_ALIGN.most*.7,WAKE_ALIGN.most):0;
+   if(share>0){
+    const head=contacts[n].normal,across=onAxis.crossVectors(fwd,head).normalize(),tx=st.cx[n],ty=st.cy[n],tz=st.cz[n];
+    const ax=across.x,ay=across.y,az=across.z;
+    for(let k=n-1;k>=0;k--){
+     const age=m.age-path[k].age;if(age>WAKE_ALIGN.reach||path[k+1].age-path[k].age>.2)break; // (not across a flight)
+     const w=share*(1-T.MathUtils.smoothstep(age,WAKE_ALIGN.reach*.3,WAKE_ALIGN.reach));
+     // (Its point on the board's line behind the tail, as far back as it is.)
+     const back=Math.max(0,(tx-st.cx[k])*fwd.x+(ty-st.cy[k])*fwd.y+(tz-st.cz[k])*fwd.z);
+     st.cx[k]+=(tx-fwd.x*back-st.cx[k])*w;st.cy[k]+=(ty-fwd.y*back-st.cy[k])*w;st.cz[k]+=(tz-fwd.z*back-st.cz[k])*w;
+     const flip=st.sx[k]*ax+st.sy[k]*ay+st.sz[k]*az<0?-1:1;
+     st.sx[k]+=(ax*flip-st.sx[k])*w;st.sy[k]+=(ay*flip-st.sy[k])*w;st.sz[k]+=(az*flip-st.sz[k])*w;
+    }
+    const flip=st.sx[n]*ax+st.sy[n]*ay+st.sz[n]*az<0?-1:1;st.sx[n]=ax*flip;st.sy[n]=ay*flip;st.sz[n]=az*flip;
+   }
   }
   // The foam ribbon, one continuous strip per stretch of water contact (a new landing begins a
   // separate strip; never span the airborne interval): the centre line, width, lean and strength
