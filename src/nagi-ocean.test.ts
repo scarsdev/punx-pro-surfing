@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {NAGI_DOMAINS,NAGI_PARAMETERS,NAGI_SIZE,nagiDispersion,nagiParametersForWind,nagiSignificantHeight,nagiSpectra,nagiSpectralDensity,nagiWhitecapGain} from './nagi-ocean-spectrum';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
-import {createNagiPrograms} from './nagi-ocean-shader';
+import {createNagiPrograms,NAGI_SWELL_LINE} from './nagi-ocean-shader';
 import {isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery} from './clearwater-spectrum';
 import {createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOceanUniforms} from './open-ocean';
@@ -79,13 +79,13 @@ test('D simulates only while chosen, snapshots at 30 Hz, reuses paused frames an
  o.prepare(5,wind,camera);assert.equal(m.state.draws,0);assert.equal(o.diagnostics.targets,0);assert.equal(u.noEnabled.value,0);
  o.setActive(true);o.prepare(5,wind,camera);
  // Two snapshots (3 cascades × evolve + 8 FFT stages) and four blends (three normal layers and the swell's
- // displacement); the foam history starts at its average.
- assert.equal(m.state.draws,2*3*9+4);assert.equal(u.noEnabled.value,1);assert.ok(m.restored());
+ // displacement); the foam history starts at its average, copied into its layer for the wave sheets.
+ assert.equal(m.state.draws,2*3*9+4+1);assert.equal(u.noEnabled.value,1);assert.ok(m.restored());
  assert.ok((u.noCascades.value as T.DataArrayTexture).isRenderTargetTexture,'the water reads the simulated layers');assert.equal(u.noFoamReady.value,1);
  assert.ok(Math.abs(u.noWind.value.y-1)<.01,'the light offshore wind leaves the shoreward background sea');
  const paused=m.state.draws;o.prepare(5,wind,camera);assert.equal(m.state.draws,paused);
- o.prepare(5+1/60,wind,camera);assert.equal(m.state.draws,paused+4+1,'between snapshots: blends and one foam step');
- o.prepare(5+1/60+.03,wind,camera);assert.equal(m.state.draws,paused+5+27+4+1);
+ o.prepare(5+1/60,wind,camera);assert.equal(m.state.draws,paused+4+2,'between snapshots: blends and one foam step, and its copy');
+ o.prepare(5+1/60+.03,wind,camera);assert.equal(m.state.draws,paused+6+27+4+2);
  o.prepare(6,wind,camera,false);assert.equal(u.noEnabled.value,0);
  m.lost=true;const before=m.state.draws;o.prepare(6,wind,camera);assert.equal(m.state.draws,before);m.lost=false;
  o.setActive(false);assert.equal(o.diagnostics.targets,0);assert.equal(m.state.disposed,11);assert.equal(u.noEnabled.value,0);assert.ok(!(u.noCascades.value as T.DataArrayTexture).isRenderTargetTexture);
@@ -119,7 +119,7 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  // the sea 12 without the trial). At 16, a shadow map stopped the water compiling (Skeleton Bay showed bare sand).
  // Samplers the code reads (directly or passed to a helper), not counting their declarations.
  const sampled=(source:string)=>{const body=source.replace(/uniform (highp )?sampler2D(Array)? [^;]*;/g,'');return new Set(['noCascades','noFoam','ooLong','ooMid','ooShort'].filter(n=>new RegExp(`\\b${n}\\b`).test(body)));};
- assert.deepEqual([...sampled(a.fragmentShader)],['noCascades'],'a wave sheet adds one texture unit');
+ assert.deepEqual([...sampled(a.fragmentShader)],['noCascades'],'a wave sheet adds one texture unit (its whitecap history is a layer of the cascades)');
  assert.deepEqual([...sampled(b.fragmentShader)].sort(),['noCascades','noFoam'],'the sea adds two, and drops the trial while D runs');
  for(const s of [a,b]){
   assert.ok(!s.fragmentShader.includes('const float PI='),'avoid Three shader macro collisions');
@@ -131,5 +131,29 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  programs.set(true);assert.equal(ocean.material.version,versions[1]+1);
  ocean.material.dispose();programs.set(false);assert.equal(ocean.material.version,versions[1]+1,'disposed materials leave the set');
  for(const w of [plain,wave,ocean]){w.material.dispose();w.reef.reefMap.value.dispose();}
+ cw.cwSurface.value.dispose();oo.ooLong.value.dispose();no.noFoam.value.dispose();no.noCascades.value.dispose();
+});
+test('a wave sheet\'s swell is the open sea\'s water: its chop and the same whitecaps, up to where the wave stands up (user, Nov 1 2026: "make the swell lines coming to shore have the same water effect as the rest of the ocean")',()=>{
+ const light=createLightingUniforms(),cw=createClearwaterUniforms(),oo=createOpenOceanUniforms(),no=createNagiOceanUniforms(),programs=createNagiPrograms(),nagi={uniforms:no,programs};
+ const wave=createWater(light,cw,undefined,nagi),ocean=createWater(light,cw,oo,nagi);programs.set(true);
+ const compile=(w:ReturnType<typeof createWater>)=>{const s={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};w.material.onBeforeCompile(s as never,{} as T.WebGLRenderer);return s.fragmentShader;};
+ const sheet=compile(wave),sea=compile(ocean);
+ // The sheet's water takes the sea's chop and caps where its surface is gentler than NAGI_SWELL_LINE's slopes.
+ const cos=(deg:number)=>Math.cos(deg*Math.PI/180).toFixed(4);
+ assert.ok(sheet.includes(`smoothstep(${cos(NAGI_SWELL_LINE.none)},${cos(NAGI_SWELL_LINE.full)},N.y)`),'eased in by the surface slope');
+ assert.ok(NAGI_SWELL_LINE.full<NAGI_SWELL_LINE.none&&NAGI_SWELL_LINE.none<35,'a standing face keeps its own ripples');
+ // Its whitecaps are the sea's: the same history (read from the cascades' layer, at its full resolution) and the same
+ // sharpening for a trade sea, so they carry on across the seam.
+ assert.ok(sheet.includes('noFoamLayer(foamUV)')&&sea.includes('texture2D(noFoam,foamUV)'));
+ for(const s of [sheet,sea])assert.ok(s.includes('noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);'));
+ // Only the open sea's distinct caps on a sheet, not their faint veil in the surf zone, where a sheet fills the
+ // near view at the takeoff and their lace made it the dearest thing in the frame (about +7 ms). Their lace is the
+ // sea's, fine lace and streaks too: with the coarse lace alone a cap close by was a flat white cut-out.
+ assert.ok(sheet.includes('*smoothstep(0.,.15,noOpen)')&&!sea.includes('*smoothstep(0.,.15,noOpen)'));
+ for(const s of [sheet,sea])assert.ok(s.includes('noLace(uv*5.3')&&s.includes('float streaks'));
+ // The layer: one texel per 2x2 block of the history, a channel each, read back in that order.
+ assert.equal((no.noCascades.value as T.DataArrayTexture).image.depth,5,'the neutral layers include the history\'s');
+ assert.ok(/texelFetch\(noCascades,ivec3\(i>>1,4\),0\)/.test(sheet)&&sheet.includes('s.y==0?(s.x==0?t.r:t.g):(s.x==0?t.b:t.a)'));
+ for(const w of [wave,ocean]){w.material.dispose();w.reef.reefMap.value.dispose();}
  cw.cwSurface.value.dispose();oo.ooLong.value.dispose();no.noFoam.value.dispose();no.noCascades.value.dispose();
 });
