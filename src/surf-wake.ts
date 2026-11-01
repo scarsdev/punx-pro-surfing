@@ -8,12 +8,14 @@ import {CALM,windDrift,type WindVector} from './wind';
 import {createSurfSprayMaterial,sizeSurfSpray} from './surf-spray-material';
 import {createRailSprayCurls} from './surf-rail-curls';
 const CAPACITY=128,DROPS=144,JETS=576;
-const WAKE_INTENSITY=.5;
+/** How strong the foam trail is drawn (0-1 of its strength): .5 drew the faint arcade line; the user's reference clips of
+ * Teahupoʻo (Nov 1 2026: "both are insane examples of how the surfers wake should look") carry a bold white trail. */
+const WAKE_INTENSITY=.9;
 /** How far the foam trail is drawn toward the camera along each sight line (m, plus a share of the distance): enough to
  * clear the wave's flat triangles on a curved face without showing through the rider or the lip in front of it. */
 export const WAKE_DEPTH_BIAS={metres:.2,perMetre:.0012} as const;
 /** Seconds until a wake trail has faded to nothing. */
-export const WAKE_LIFE=3;
+export const WAKE_LIFE=4;
 export let LEGACY_SPRAY=false;
 /** Tests of the old analytic droplets can switch them back on. */
 export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
@@ -55,26 +57,32 @@ export function createSurfWake(){
  if(v<first){second=first;first=v;}else second=min(second,v);}
  return 1.-smoothstep(.025,.11,second-first);}
  void main(){float x=vUv.x*2.-1.,cs=abs(x),age=max(0.,wakeTime-vUv.y);
- // One continuous aerated trail: foam streaks stretched ALONG the path (very low
- // frequency in path time), two soft shoulders and a translucent core. No cell,
- // bubble or grain patterns, which read as separate patches along the trail.
+ // As in the user's reference clips (Teahupoʻo, Nov 2026): a bright white cut at the tail, as wide as the tail, its
+ // water churned to lace for the first moments behind the board, two rail lines fanning out of it into a V, and a
+ // milky sheet spreading either side and on behind, soft-edged, that lingers as the white fades. Its streaks run
+ // ALONG the path (very low frequency in path time) so the trail stays one continuous wake, never patches; the lace
+ // is only where it is fresh, at the board.
  float along=vUv.y*2.2;
  float s1=noise(vec2(x*6.,along)+vec2(0.,-wakeTime*.05));
  float s2=noise(vec2(x*17.,along*1.6)+vec2(3.,wakeTime*.04));
  float streak=smoothstep(.3,.72,s1*.55+s2*.45);
- float core=1.-smoothstep(.25,.9,cs);
- float open=smoothstep(0.,2.8,age);
- // One bright carved line down the middle with a soft foam wash either side
- // (as the arcade classics draw a carve): parallel shoulder/streak lines read
- // as a striped rainbow wherever a turn bends the trail into an arch.
- float line=exp(-pow(cs/.13,2.));
- float wash=(1.-smoothstep(.15,.85,cs))*(.12+.14*streak)*(1.-open*.7);
- // Softer than before: a full-strength white line read as a boat wake.
- float foam=clamp(line*(.55+.2*streak)*(1.-open*.5)+wash,0.,1.);
- float outer=1.-smoothstep(.84,1.,cs);
- float alpha=clamp((foam+core*.08)*outer*vStrength*1.9,0.,.92);if(alpha<.01)discard;
+ float open=smoothstep(0.,2.8,age),fresh=1.-smoothstep(.05,.7,age);
+ // The cut: bright by the board, broadening and settling to milk within a second or so.
+ float core=exp(-pow(cs/mix(.24,.46,open),2.))*(.22+.78*exp(-age/1.1));
+ // The rail lines fanning out of it, a V at the board only (held longer, they ran round a turn as two parallel lines).
+ float arms=exp(-pow((cs-mix(.12,.5,smoothstep(0.,.8,age)))/.09,2.))*exp(-age/.5);
+ // The milky sheet, see-through, its aerated water varying only broadly (finer streaks across it ran round a turn
+ // as stripes).
+ float milk=noise(vec2(x*2.5,along*.9)+vec2(7.,-wakeTime*.03));
+ float sheet=(1.-smoothstep(.2,1.,cs))*(.10+.22*milk);
+ // Fresh churn at the board: bubbly lace with dark holes (fine cells, gone within the first second).
+ float lace=foamCells(vec2(x*4.5,vUv.y*26.)+vec2(0.,wakeTime*.6));
+ float churn=mix(1.,.55+.75*lace,fresh*.85);
+ float foam=clamp((core*(.85+.2*streak)+arms*.5+sheet*(1.-open*.3))*churn,0.,1.);
+ float outer=1.-smoothstep(.6,1.,cs);
+ float alpha=clamp(foam*outer*vStrength*1.2,0.,.92);if(alpha<.01)discard;
  vec3 sea=mix(vec3(.05,.33,.45),vec3(.10,.46,.58),s1);
- vec3 color=mix(sea,vec3(.93,.97,1.),clamp(foam*1.15,0.,1.))*effectLight;
+ vec3 color=mix(sea,vec3(.94,.97,1.),clamp(foam*1.6,0.,1.))*effectLight;
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -146,9 +154,11 @@ export function createSurfWake(){
    // The newest wash hugs the board, then broadens as projected water travels
    // away from the rail. Distance, rather than time alone, keeps faster rides
    // throwing a larger wake without making the near-board root oversized.
-   const growth=.20+.80*T.MathUtils.smoothstep(distance,.25,8.5);
+   // (As wide as the tail at the board, then spreading: a milky trail a couple of metres across 10 m back, as in the
+   // user's reference clips, Nov 2026.)
+   const growth=.55+.45*T.MathUtils.smoothstep(distance,.25,8.5),throwGrowth=.20+.80*T.MathUtils.smoothstep(distance,.25,8.5);
    // (No per-station jitter: it wobbled the edges into teeth; the user wants a clean, vector-smooth arc, Oct 2026.)
-   const width=(.14+rail*.24+carve*.30+Math.min(distance,12)*.035)*1.55*growth;
+   const width=(.2+rail*.24+carve*.30+Math.min(distance,14)*.07)*1.25*growth;
    const turnSide=sprayExitSide(h.bank);
    // (The ribbon leans to the turn's outside by how far the board is banked, continuously: a hard sign
    // flipped station to station in trim and drew the trail as a zigzag.)
@@ -176,12 +186,12 @@ export function createSurfWake(){
    const trail=[.22,.25,.29,.34,.39,.44,.49,.54,.58,.63,.66,.58],bandAlpha=[.94,.98,1,1,.99,.97,.94,.89,.82,.76,.61,.42];
    for(let band=0;band<PLUME_BANDS;band++){
     const vertex=i*PLUME_BANDS+band;
-    const crossShift=outside+turnSide*lateral[band]*2.08*growth*burst*power;
+    const crossShift=outside+turnSide*lateral[band]*2.08*throwGrowth*burst*power;
     a.copy(c.position).addScaledVector(tangent,BOARD.tail+.16-trail[band]*.18).addScaledVector(c.normal,.025).addScaledVector(side,crossShift);
     // Lateral distance lies along the sloping face, but thrown water rises
     // into the air; cancel the face's vertical component before adding lift.
     const fall=4.905*Math.max(0,age-.40)**2*(band/(PLUME_BANDS-1));
-    a.y+=Math.max(.015,lift[band]*2.02*growth*burst*power-fall)-side.y*crossShift;
+    a.y+=Math.max(.015,lift[band]*2.02*throwGrowth*burst*power-fall)-side.y*crossShift;
     a.toArray(plumePos,vertex*3);
     // The shared foam shader feathers at u=0 and u=1. Keep this narrower
     // plume profile inside its soft region so the rail root and crest render.

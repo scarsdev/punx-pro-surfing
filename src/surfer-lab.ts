@@ -20,6 +20,11 @@ import {backsideReoFrameWeight,backsideReoRail,lipMoveFrame,lipTopWeight,REO_BOD
 const reoNose=new T.Vector3();
 /** A fan thrown at someone arcs up before it comes down on them. */
 const SPRAY_AIM_LIFT=new T.Vector3(0,.65,0);
+/** Covered in the tube, the rear of the board churns the wall's water up and flings it back off the tail (`load`, thrown
+ * at up to `speed` m/s): the user's reference clip from deep in a Teahupoʻo tube (Nov 1 2026, "teahupoo wake idea": a
+ * lacy, churning band of foam and drops flying back off the board toward the lens). It was .42 at 3.5 m/s, a rail-hugging
+ * froth hardly seen from behind; still low over the wall, never a tower of spray. */
+export const TUBE_CHURN={load:.7,speed:6} as const;
 /** A face-plant pitches him head down about the board's side axis (finishFaceplant). */
 const FACEPLANT_AXIS=new T.Vector3(0,0,1);
 import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
@@ -980,11 +985,11 @@ export function createSurferLab(nativeModelUrl?:string){
      const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
      const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      // Covered: the rear half of the board churns foam all round as it fights to hold its line.
-     const tubeChurn=dynamic?.barrel.inside&&!fan?.42:0;
+     const tubeChurn=dynamic?.barrel.inside&&!fan?TUBE_CHURN.load:0;
      // The cutback throws a bottom turn's spray, its fan as big as a full Square bottom turn's at the drive while its rail is set (cutbackSprayLoad).
      const turnLoad=tf?.mode==='cutback'?cutbackSprayLoad(tf):Math.max((Math.abs(bank)<.1&&!blastW&&!fan?load*.35:load)*burst,fan*1.8),churnOnly=tubeChurn>turnLoad;
-     // Churn hugs the rail: low and slow, never a tower of spray.
-     const emit:CarveSprayEmit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,3.5):Math.max(motion.speed,fan*8),load:churnOnly?.42:turnLoad,fan};
+     // Churn stays low over the wall (TUBE_CHURN), never a tower of spray.
+     const emit:CarveSprayEmit={point,tangent,normal:c.normal,side:churnOnly&&Math.abs(bank)<.2?0:sideOf,speed:churnOnly?Math.min(motion.speed,TUBE_CHURN.speed):Math.max(motion.speed,fan*8),load:churnOnly?TUBE_CHURN.load:turnLoad,fan};
      // Throwing it at someone (the kayakers on the lip, main.ts): the lip fan bent toward them, over the top and down.
      if(sprayTarget&&fan>0){kayakAim.copy(sprayTarget);root.worldToLocal(kayakAim).sub(point);kayakAim.y=Math.max(0,kayakAim.y);if(kayakAim.lengthSq()>1e-6)emit.fanAim=kayakAim.normalize().multiplyScalar(.75).add(SPRAY_AIM_LIFT).normalize();}
      // The reo fan is droplets and mist off the tail; only a thin sheet joins them.
