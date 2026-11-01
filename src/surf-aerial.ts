@@ -16,6 +16,7 @@ import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
 import {bufferAirTrick,createAirTrick,stepAirTrick,airTrickReady,airMoveLabel,airTrickLandingAlignment,type AirMove,type AirTrickState,type AirTrickInput,type AirCatchMode,airReverseLanding,airReverseLandingAngle,AIR_REVERSE} from './surf-air-tricks';
 import {airTrickRotation,airTrickPivotOffset,airTrickExitYaw} from './surf-air-trick-transform';
+import {airTrickPace} from './air-trick-pace';
 import {superWedgeArmed,superWedgeFlight,sampleSuperWedgeFlight,SUPER_WEDGE,type SuperWedgeFlight} from './super-wedge';
 
 type Vec=[number,number,number];type Quat=[number,number,number,number];
@@ -327,7 +328,8 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
   ?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
   // Only the direction prepared before takeoff earns the extra manual spin.
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin:clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
+  // (A novice spins slower: air-trick-pace.ts.)
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin/airTrickPace():clamp(angle(settleYaw-a.yaw)*7,-5.5,5.5);
   const response=steering?1:aligning;
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*response/.11));
  }else a.yawRate*=Math.exp(-dt/.85); // Release coasts; it does not reverse the spin at the apex.
@@ -373,7 +375,7 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
  // Open the hands and restore both feet before the catch, even if Circle stays held.
  const allowGrab=a.trick.catchMode==='auto'?!a.trick.queuedTrick&&(a.trick.phase==='idle'||a.trick.phase==='caught'):!a.trick.id||!!a.superAir&&a.trick.phase==='caught';
  stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(velocity.y>=0||a.height>2.2),dt);
- if(a.grab.id&&a.grab.heldTime>=.1&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
+ if(a.grab.id&&a.grab.performed.includes(a.grab.id)&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
  if(surface&&velocity.y<0&&a.flightTime>.25){
   const prior=aerialLipSurface(old.x,old.z,time,s,a.lipU);
   const before=prior?old.y-prior.position.y-.04*prior.normal.y:Infinity,after=next.y-surface.position.y-.04*surface.normal.y;
@@ -467,7 +469,7 @@ function stepSuperWedgeFlight(m:DynamicRide,steer:number,dt:number,s:WaveSetting
  const steering=Math.abs(steer)>.12,travelYaw=Math.atan2(-v[2],v[0]);
  const aligning=airTrickReady(a.trick)&&!steering?MathUtils.smoothstep(1.4-a.remainingTime,0,.65):0;
  if(steering||aligning>0){
-  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin:clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
+  const targetRate=steering?preparedAirSpinRate(a.windup,steer)*riderHandling(s.equipment,s.height).spin/airTrickPace():clamp(angle(travelYaw-a.yaw)*7,-5.5,5.5);
   a.yawRate+=(targetRate-a.yawRate)*(1-Math.exp(-dt*(steering?1:aligning)/.11));
  }else a.yawRate*=Math.exp(-dt/.85);
  a.yaw+=a.yawRate*dt;a.spin=a.yaw-a.launchYaw;
@@ -488,7 +490,7 @@ function stepSuperWedgeFlight(m:DynamicRide,steer:number,dt:number,s:WaveSetting
  a.progress=Math.max(a.progress,clamp(v[1]>0?.5*(1-clamp(v[1]/Math.max(.01,a.launchVy),0,1)):.5+.5*preparing,0,1));
  const allowGrab=a.trick.catchMode==='auto'?!a.trick.queuedTrick&&(a.trick.phase==='idle'||a.trick.phase==='caught'):!a.trick.id||a.trick.phase==='caught';
  stepAerialGrab(a.grab,allowGrab?requestedGrab:null,allowGrab&&a.flightTime>.22&&(v[1]>=0||a.height>2.2),dt);
- if(a.grab.id&&a.grab.heldTime>=.1&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
+ if(a.grab.id&&a.grab.performed.includes(a.grab.id)&&!a.moves.some(move=>move.kind==='grab'&&move.id===a.grab.id))a.moves.push({kind:'grab',id:a.grab.id});
  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
  if(a.flightTime<w.duration)return true;
  // Splashdown past the Rock. The flat sea takes any board that isn't mid-trick and lands deck up.

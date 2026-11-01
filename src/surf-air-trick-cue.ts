@@ -1,13 +1,14 @@
 import {isExtensionAir} from './surf-air-tricks';
-import {AIR_TRICKS,SAFE_AIR_SPECIALS,MAX_AIR_SPECIALS,AIR_TRICK_CATCH_TIME,MERMAID_TRICK_SPEED,airTrickLastChance,airTrickTargetTurns,airTrickTimingValue,airTrickTimingWindow,airTrickTimingGrade,type AirTrickState} from './surf-air-tricks';
+import {AIR_TRICKS,SAFE_AIR_SPECIALS,MAX_AIR_SPECIALS,AIR_TRICK_CATCH_TIME,MERMAID_TRICK_SPEED,airTrickLastChance,airTrickRate,airTrickTargetTurns,airTrickTimingValue,airTrickTimingWindow,airTrickTimingGrade,type AirTrickState} from './surf-air-tricks';
+import {airTrickPace} from './air-trick-pace';
 
 const cycleValue=(t:AirTrickState)=>airTrickTimingValue(t,true)-(isExtensionAir(t.id)||t.retryReset?0:(airTrickTargetTurns(t)-1)*360);
 const meterWindow=(t:AirTrickState)=>airTrickTimingWindow(t.retryReset?'backflip':t.id);
 export function airTrickTimeNeeded(t:AirTrickState){
  if(!t.id||t.phase!=='executing')return 0;
  const w=airTrickTimingWindow(t.id),remaining=Math.max(0,w.cleanMin-cycleValue(t));
- const rate=isExtensionAir(t.id)?1:AIR_TRICKS[t.id].rate*180/Math.PI;
- return remaining/(rate*(t.mermaidGrace?MERMAID_TRICK_SPEED:1))+AIR_TRICK_CATCH_TIME;
+ const rate=isExtensionAir(t.id)?1:airTrickRate(t.id)*180/Math.PI;
+ return remaining/(rate*(t.mermaidGrace?MERMAID_TRICK_SPEED:1))+AIR_TRICK_CATCH_TIME*airTrickPace();
 }
 
 /** Feedback observes the exact catch predicate; it cannot complete a trick. */
