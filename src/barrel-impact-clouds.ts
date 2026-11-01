@@ -24,6 +24,11 @@ export function barrelImpactCloud(index:number,time:number,s:WaveSettings){
   age,seed:r*57,drift:windDrift(age,.35),rebound,core};
 }
 
+/** The spray thrown round the tube by the lip's strike (barrel-interior-surge.ts), drawn as fine mist (the user, Nov 1
+ * 2026, with the spit filling the tube in their Teahupoʻo clip: "can we swap the round puff balls or cauliflowers to a
+ * fine mist like the reference here"): each lobe's card `grow`s that much larger and is drawn at `alpha` of its
+ * strength, soft-edged, so they overlap into one haze rather than reading as separate white clumps. */
+export const INTERIOR_MIST={grow:1.6,alpha:.3} as const;
 /** Camera-facing sheets with advected multi-scale density, not round sprites.
  * Geometry is pooled and depth-tested. It never participates in contact. */
 export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
@@ -34,9 +39,8 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
  geometry.setAttribute('cloudCentre',new THREE.InstancedBufferAttribute(centres,3).setUsage(THREE.DynamicDrawUsage));
  geometry.setAttribute('cloudSize',new THREE.InstancedBufferAttribute(sizes,3).setUsage(THREE.DynamicDrawUsage));
  geometry.setAttribute('cloudState',new THREE.InstancedBufferAttribute(states,4).setUsage(THREE.DynamicDrawUsage));
- const splash=new THREE.Texture(),splashAtlas=new THREE.Texture();let disposed=false;
  const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,
-  uniforms:{tint,splash:{value:splash},splashReady:{value:0},splashAtlas:{value:splashAtlas},atlasReady:{value:0},eyeRange:{value:new THREE.Vector2(3,10)}},
+  uniforms:{tint,eyeRange:{value:new THREE.Vector2(3,10)}},
   vertexShader:`attribute vec3 cloudCentre,cloudSize;attribute vec4 cloudState;
    uniform vec2 eyeRange;varying vec2 cloudUV;varying vec4 state;varying float eyeFade;
    void main(){cloudUV=position.xy;state=cloudState;
@@ -44,7 +48,7 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
     float c=cos(cloudSize.z),s=sin(cloudSize.z);vec2 p=mat2(c,-s,s,c)*(position.xy*cloudSize.xy*.5);
     centre.xy+=p;gl_Position=projectionMatrix*centre;
    }`,
-  fragmentShader:`uniform vec3 tint;uniform sampler2D splash,splashAtlas;uniform float splashReady,atlasReady;varying vec2 cloudUV;varying vec4 state;varying float eyeFade;
+  fragmentShader:`uniform vec3 tint;varying vec2 cloudUV;varying vec4 state;varying float eyeFade;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
@@ -59,61 +63,35 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
     float boundary=1.-smoothstep(.67,.99,max(abs(p.x),abs(p.y)));
     return smoothstep(.12,.58,body+(n-.52)*2.1)*(.14+.86*n)*boundary;
    }
-   void main(){float d=density(cloudUV),alpha=state.z*d*eyeFade;
+   void main(){
+    if(state.w>1.5){
+     // Fine mist (INTERIOR_MIST), not authored silhouettes: a soft-edged card of aerosol with only broad variation and a
+     // fine droplet grain, so the cards overlap into one haze down the tube (and cheap, as they fill the tube).
+     float r=length(cloudUV),soft=exp(-r*r*3.)*(1.-smoothstep(.8,1.,r));
+     float broad=.6+.4*fbm(cloudUV*1.3+vec2(state.y,-state.x*.35));
+     float grain=noise(cloudUV*70.+vec2(state.y*5.,-state.x*9.));
+     float haze=state.z*soft*broad*(.8+.4*grain)*eyeFade;if(haze<.002)discard;
+     gl_FragColor=vec4(vec3(.84,.92,.94)*(.92+.12*grain)*mix(vec3(1.),tint,.12),haze);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+     return;
+    }
+    float d=density(cloudUV),alpha=state.z*d*eyeFade;
     // Dense wet cores, with fine torn spray in the perimeter. The light and
     // self-shadow vary over the same advected density as the silhouette.
     vec2 detailUV=cloudUV*46.+vec2(state.y,-state.x*3.2);
     detailUV+=vec2(fbm(detailUV*.16),fbm(detailUV*.19+17.))*4.;
     float fine=noise(detailUV)+.4*noise(detailUV*2.7);
     float wet=smoothstep(.2,.67,d);
-    alpha=mix(alpha,state.z*(1.-exp(-d*3.5))*eyeFade,step(1.5,state.w));
     alpha*=mix(.4,1.,smoothstep(.2,.85,fine));
     float shadow=clamp(density(cloudUV+vec2(.16,.22))-d+.38,0.,1.);
     vec3 shade=mix(vec3(.31,.55,.59),vec3(.88,.96,.96),clamp(.88-shadow+cloudUV.y*.1,.2,1.));
     shade=mix(shade,shade*1.18,min(1.,state.w));
-    if(state.w>1.5){
-     float light=clamp(.50+cloudUV.y*.13+(fine-.6)*.42-shadow*.3+wet*.2,.22,.98);
-     shade=mix(vec3(.18,.42,.48),vec3(1.05,1.10,1.09),light);
-     if(splashReady>.5){
-      vec2 uv=cloudUV*.5+.5;
-      uv.x=mix(uv.x,1.-uv.x,step(.5,fract(state.y*.173)));
-      // Small flow deformation keeps the fine sheet moving within each
-      // expanding, rotating ballistic lobe. Transparent margins stay empty.
-      vec2 warp=vec2(fbm(uv*7.+state.x*.35),fbm(uv*9.-state.x*.4+19.))-.5;
-      uv+=warp*.045*sin(uv.y*3.14159);
-      vec4 tex=texture2D(splash,uv);
-      // Distinct authored silhouettes, selected once per lobe at birth.
-      // Normalised bounds isolate the four independently shaped atlas tiles.
-      float variant=floor(state.w-2.);
-      if(atlasReady>.5&&variant>.5){
-       vec4 rect=vec4(0.,.49,.563,.38);
-       if(variant>1.5)rect=vec4(.57,.46,.40,.54);
-       if(variant>2.5)rect=vec4(0.,.015,.5,.478);
-       if(variant>3.5)rect=vec4(.50,.015,.495,.447);
-       tex=texture2D(splashAtlas,rect.xy+clamp(uv,0.,1.)*rect.zw);
-       tex.a*=smoothstep(0.,.025,uv.x)*smoothstep(0.,.025,uv.y)
-        *(1.-smoothstep(.975,1.,uv.x))*(1.-smoothstep(.975,1.,uv.y));
-      }
-      float luminous=dot(tex.rgb,vec3(.25,.6,.15));
-      shade=mix(tex.rgb,vec3(luminous),.55)*1.65;
-      alpha=tex.a*state.z*eyeFade;
-     }
-    }
     if(alpha<.002)discard;
     gl_FragColor=vec4(shade*mix(vec3(1.),tint,.12),alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});followLight(material);material.userData.aFrameX='cloudCentre.x'; // A-frame clip by billboard centre
- if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-rebound-splash.png',texture=>{
-  if(disposed){texture.dispose();return;}
-  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
-  material.uniforms.splash.value=texture;material.uniforms.splashReady.value=1;
- });
- if(typeof document!=='undefined')new THREE.TextureLoader().load('/textures/barrel-rebound-variants.png',texture=>{
-  if(disposed){texture.dispose();return;}
-  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
-  material.uniforms.splashAtlas.value=texture;material.uniforms.atlasReady.value=1;
- });
  const mesh=new THREE.Mesh(geometry,material);mesh.name='Lip strike · rolling aerated water';mesh.frustumCulled=false;
  const births:({cycle:number;origin:ReturnType<typeof interiorSurgeBirth>}|undefined)[]=[];
  let settingsKey='';
@@ -131,10 +109,10 @@ export function createBarrelImpactClouds(tint:THREE.IUniform<THREE.Color>){
     if(!born||born.cycle!==clock.cycle){born={cycle:clock.cycle,origin:interiorSurgeBirth(burst,clock.launch,s)};births[burst]=born;}}
    const p=surge?interiorSurgeParticle(index,time,s,born!.origin):barrelImpactCloud(i,time,s),k=i*3,j=i*4;
    centres[k]=p.x+wind[0]*p.drift;centres[k+1]=p.y;centres[k+2]=p.z+wind[1]*p.drift;
-   sizes[k]=p.width;sizes[k+1]=p.height;sizes[k+2]=p.angle;
-   // External impact uses the restored billows; these sheets serve the interior only.
-   states[j]=p.age;states[j+1]=p.seed;states[j+2]=surge||('rebound' in p&&p.rebound)?p.alpha:0;states[j+3]=surge?2+('variant' in p?p.variant:0):p.core?1:0;
+   const grow=surge?INTERIOR_MIST.grow:1;sizes[k]=p.width*grow;sizes[k+1]=p.height*grow;sizes[k+2]=p.angle;
+   // External impact uses the restored billows; these sheets serve the interior only, as mist (INTERIOR_MIST).
+   states[j]=p.age;states[j+1]=p.seed;states[j+2]=surge?p.alpha*INTERIOR_MIST.alpha:'rebound' in p&&p.rebound?p.alpha:0;states[j+3]=surge?2+('variant' in p?p.variant:0):p.core?1:0;
   }
   geometry.attributes.cloudCentre.needsUpdate=true;geometry.attributes.cloudSize.needsUpdate=true;geometry.attributes.cloudState.needsUpdate=true;
- },dispose(){disposed=true;splash.dispose();splashAtlas.dispose();if(material.uniforms.splashAtlas.value!==splashAtlas)material.uniforms.splashAtlas.value.dispose();if(material.uniforms.splash.value!==splash)material.uniforms.splash.value.dispose();geometry.dispose();material.dispose();mesh.removeFromParent();}};
+ },dispose(){geometry.dispose();material.dispose();mesh.removeFromParent();}};
 }

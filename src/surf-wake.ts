@@ -14,8 +14,13 @@ const WAKE_INTENSITY=.9;
 /** How far the foam trail is drawn toward the camera along each sight line (m, plus a share of the distance): enough to
  * clear the wave's flat triangles on a curved face without showing through the rider or the lip in front of it. */
 export const WAKE_DEPTH_BIAS={metres:.2,perMetre:.0012} as const;
-/** Seconds until a wake trail has faded to nothing. */
-export const WAKE_LIFE=4;
+/** Seconds until a wake trail has faded to nothing: short, so a turn leaves no long painted trail behind (the user,
+ * Nov 1 2026: "make sure the wake fades away fast enough so it doesnt look like a rally car trail"). */
+export const WAKE_LIFE=2.2;
+/** How far behind the board's tail the trail starts (m): an inch (the user, Nov 1 2026: "why is there a 12 inch gap from
+ * the board to the wake it will look more real if it was one inch behind"). Its head is laid at the board's own tail
+ * every frame: the path is recorded every 60 ms, so its newest point lay up to a board length behind him at speed. */
+export const WAKE_ROOT=.025;
 export let LEGACY_SPRAY=false;
 /** Tests of the old analytic droplets can switch them back on. */
 export function setLegacySpray(on:boolean){LEGACY_SPRAY=on;}
@@ -66,9 +71,9 @@ export function createSurfWake(){
  float s1=noise(vec2(x*6.,along)+vec2(0.,-wakeTime*.05));
  float s2=noise(vec2(x*17.,along*1.6)+vec2(3.,wakeTime*.04));
  float streak=smoothstep(.3,.72,s1*.55+s2*.45);
- float open=smoothstep(0.,2.8,age),fresh=1.-smoothstep(.05,.7,age);
+ float open=smoothstep(0.,1.6,age),fresh=1.-smoothstep(.05,.7,age);
  // The cut: bright by the board, broadening and settling to milk within a second or so.
- float core=exp(-pow(cs/mix(.24,.46,open),2.))*(.22+.78*exp(-age/1.1));
+ float core=exp(-pow(cs/mix(.24,.46,open),2.))*(.15+.85*exp(-age/.8));
  // The rail lines fanning out of it, a V at the board only (held longer, they ran round a turn as two parallel lines).
  float arms=exp(-pow((cs-mix(.12,.5,smoothstep(0.,.8,age)))/.09,2.))*exp(-age/.5);
  // The milky sheet, see-through, its aerated water varying only broadly (finer streaks across it ran round a turn
@@ -78,7 +83,7 @@ export function createSurfWake(){
  // Fresh churn at the board: bubbly lace with dark holes (fine cells, gone within the first second).
  float lace=foamCells(vec2(x*4.5,vUv.y*26.)+vec2(0.,wakeTime*.6));
  float churn=mix(1.,.55+.75*lace,fresh*.85);
- float foam=clamp((core*(.85+.2*streak)+arms*.5+sheet*(1.-open*.3))*churn,0.,1.);
+ float foam=clamp((core*(.85+.2*streak)+arms*.5+sheet*(1.-open*.55))*churn,0.,1.);
  float outer=1.-smoothstep(.6,1.,cs);
  float alpha=clamp(foam*outer*vStrength*1.2,0.,.92);if(alpha<.01)discard;
  vec3 sea=mix(vec3(.05,.33,.45),vec3(.10,.46,.58),s1);
@@ -138,7 +143,12 @@ export function createSurfWake(){
  let visibleDrops=0;
  return {mesh,sprayMaterial,get metrics(){return {stations:geometry.drawRange.count?geometry.drawRange.count/6+1:0,visibleDrops,capacity:count,drawCalls:4};},update(m:SurfMotion|undefined,time:number,s:WaveSettings,wind:WindVector=CALM,board?:WakeBoard){
   mesh.visible=!!m;if(!m)return;material.uniforms.wakeTime.value=m.age;plumeMaterial.uniforms.wakeTime.value=m.age;visibleDrops=0;alphas.fill(0);plumeAlpha.fill(0);sprayAlpha.fill(0);
-  curls.begin();const path=m.path.slice(-CAPACITY),contacts=path.map(h=>faceContact(h.x,h.u,time,s));
+  // (Its head where the board is now, on the water: WAKE_ROOT.)
+  const recorded=m.path.slice(-CAPACITY),newest=recorded[recorded.length-1],live=!!board?.grounded&&!!newest&&m.age-newest.age>1e-3;
+  const path=live?[...recorded.slice(1-CAPACITY),{...newest,x:m.x,u:m.u,age:m.age,bank:m.bank,speed:m.speed}]:recorded;
+  // (The droplet pool keeps one slot run per recorded station: the live head throws none of its own.)
+  const stations=path.length-(live?1:0);
+  curls.begin();const contacts=path.map(h=>faceContact(h.x,h.u,time,s));
   path.forEach((h,i)=>{
    const c=contacts[i],next=path[Math.min(i+1,path.length-1)],prev=path[Math.max(0,i-1)],nextContact=contacts[Math.min(i+1,path.length-1)];
    tangent.copy(nextContact.position).sub(contacts[Math.max(0,i-1)].position);
@@ -163,14 +173,16 @@ export function createSurfWake(){
    // (The ribbon leans to the turn's outside by how far the board is banked, continuously: a hard sign
    // flipped station to station in trim and drew the trail as a zigzag.)
    const outside=clamp(h.bank/.12,-1,1)*(.13+rail*.16+carve*.12)*growth;
-   a.copy(c.position).addScaledVector(tangent,BOARD.tail+.16).addScaledVector(c.normal,.045);
+   a.copy(c.position).addScaledVector(tangent,BOARD.tail-WAKE_ROOT).addScaledVector(c.normal,.045);
+   if(live&&i===path.length-1){b.set(BOARD.tail-WAKE_ROOT,0,0).applyQuaternion(board!.quaternion).add(board!.position);const water=board!.surface?.(b,h.u)??projectToFace(b,h.u,time,s);a.copy(water.position).addScaledVector(water.normal,.045);}
    st.cx[i]=a.x;st.cy[i]=a.y;st.cz[i]=a.z;st.sx[i]=side.x;st.sy[i]=side.y;st.sz[i]=side.z;st.w[i]=width;st.o[i]=outside;st.age[i]=h.age;
    // Fade BOTH ends, including the last water contact left behind at takeoff.
    // Bring the fresh water up to the tail; a 90 ms fade left a visible
    // board-length gap at speed before the wake became readable.
-   const ends=T.MathUtils.smoothstep(h.age-path[0].age,0,.16)*T.MathUtils.smoothstep(age,0,.025);
+   // (With its head at the board, no fade at the board: the water is white right off the tail.)
+   const ends=T.MathUtils.smoothstep(h.age-path[0].age,0,.16)*(live?1:T.MathUtils.smoothstep(age,0,.025));
    const lipFade=1-T.MathUtils.smoothstep(h.u,.245,.275); // the trail never wraps over the folding lip
-   const fade=Math.max(0,1-age/WAKE_LIFE)*lipFade,foamStrength=clamp(ends*Math.pow(fade,1.30)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);st.a[i]=foamStrength;
+   const fade=Math.max(0,1-age/WAKE_LIFE)*lipFade,foamStrength=clamp(ends*Math.pow(fade,1.6)*planing*(.88+load*.34)*WAKE_INTENSITY,0,1);st.a[i]=foamStrength;
    // The rail roots a compact, curled sheet; the crest rolls outward and
    // slightly back instead of stretching into a triangular billboard.
    const plumeLoad=T.MathUtils.smoothstep(load,.05,.6),plumeFade=Math.pow(Math.max(0,1-age/1.25),1.1);
@@ -209,7 +221,7 @@ export function createSurfWake(){
    }
    // Turn spray is now a real particle stream (surf-carve-spray.ts); these
    // path-derived droplets drew one fan per path station: a comb of spokes.
-   if(!LEGACY_SPRAY)return;
+   if(!LEGACY_SPRAY||i>=stations)return;
    for(let j=0;j<DROPS;j++){
     const index=i*DROPS+j,r=seed(Math.round(h.age*120)*71+j),r2=seed(j*131+Math.round(h.age*120)*47),isMist=j<Math.floor(DROPS*(.84+.12*load));
     // No interval can bridge a flight or invent new water contacts.
@@ -258,7 +270,7 @@ export function createSurfWake(){
     // Irrational phase spacing avoids the dotted clockwork arc of a regular
     // emitter. A loaded carve uses only the outward tail exit; straight-line
     // spray still fans from both rails behind the tail.
-    const phase=((m.age*(fine?2.15:2.65)+seed(j*7+31)*.61803398875)%1+1)%1,t=phase*life,index=path.length*DROPS+j;
+    const phase=((m.age*(fine?2.15:2.65)+seed(j*7+31)*.61803398875)%1+1)%1,t=phase*life,index=stations*DROPS+j;
     const sign=exitSide||(edge?1:-1),sideJitter=(r-.5)*(.10+load*.30),blastThrow=1+.9*(board.blast??0),sideThrow=(fine?1.1+load*(5.6+grain*2.4):1.0+load*(4.2+grain*2.0))*blastThrow,liftThrow=(fine?.9+load*(3+grain*1.8):.8+load*(2.2+grain*1.5))*(1+1.1*(board.blast??0));
     velocity.copy(tangent).multiplyScalar(-m.speed*(.58+r*.38)).addScaledVector(side,sign*sideThrow+sideJitter).addScaledVector(water.normal,liftThrow);
     a.copy(water.position).addScaledVector(water.normal,.025).addScaledVector(side,sideJitter*.45).addScaledVector(velocity,t);a.y-=4.905*t*t;const drift=windDrift(t,fine?.9:.42);a.x+=wind[0]*drift;a.z+=wind[1]*drift;a.toArray(sprayPositions,index*3);velocity.y-=9.81*t;velocity.toArray(velocities,index*3);
@@ -294,6 +306,6 @@ export function createSurfWake(){
   }
   for(let i=0;i<path.length-1;i++)if(path[i+1].age-path[i].age<=.2){for(let band=0;band<PLUME_BANDS-1;band++){const n=i*PLUME_BANDS+band;for(const v of [n,n+1,n+PLUME_BANDS,n+1,n+PLUME_BANDS+1,n+PLUME_BANDS])plumeIndexAttribute.setX(plumeIndexCount++,v);}}
   index.needsUpdate=true;plumeIndexAttribute.needsUpdate=true;geometry.setDrawRange(0,indexCount);plumeGeo.setDrawRange(0,plumeIndexCount);for(const attribute of Object.values(geometry.attributes))attribute.needsUpdate=true;for(const attribute of Object.values(plumeGeo.attributes))attribute.needsUpdate=true;
-  curls.commit();sprayGeometry.setDrawRange(0,path.length*DROPS+jetCount);for(const attribute of Object.values(sprayGeometry.attributes))attribute.needsUpdate=true;
+  curls.commit();sprayGeometry.setDrawRange(0,stations*DROPS+jetCount);for(const attribute of Object.values(sprayGeometry.attributes))attribute.needsUpdate=true;
  },dispose(){curls.dispose();mesh.removeFromParent();geometry.dispose();plumeGeo.dispose();material.dispose();plumeMaterial.dispose();sprayGeometry.dispose();sprayMaterial.dispose();}};
 }

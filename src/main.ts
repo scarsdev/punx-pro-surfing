@@ -1922,6 +1922,8 @@ function stepBlowoutVisuals(dt:number){
 const natureSectionsLanded=new WeakSet<object>();
 const natureRight=new THREE.Vector3(),natureRel=new THREE.Vector3(),natureCurl=new THREE.Vector3(),natureCentre=new THREE.Vector3(),natureAxis=new THREE.Vector3(),natureCarry=new THREE.Vector3(),natureViewport=new THREE.Vector2();
 let natureWipeout=false,natureCloseout=false,natureSectionAt=0;
+/** How much of the lip's outside strike is drawn (barrel-exterior-impact.ts `fade`): none while the lens is in the tube. */
+let exteriorFade=1;
 /** Nature mode, after the camera has moved: the soundscape follows the ride
  * (curl, tube, speed, air), gulls fly over and call, mist blows through the tube. */
 function updateNature(dt:number,realDt:number){
@@ -1968,6 +1970,14 @@ function updateNature(dt:number,realDt:number){
  const turn=crestTurnAt(surferLab.position.x,time,rideWave),bent=Math.hypot(1,turn);
  natureAxis.set(handedness/bent,0,turn/bent);natureCarry.set(0,0,rideWave.waveSpeed/3.6);renderer.getDrawingBufferSize(natureViewport);
  const lensInTube=Math.hypot(camera.position.y-natureCentre.y,(camera.position.z-natureCentre.z)*natureAxis.x-(camera.position.x-natureCentre.x)*natureAxis.z)<radius*1.25;
+ // The lip's outside strike fades while the lens is in the tube, and the whitewater turns to fine mist: from in there,
+ // through the clear curtain, its splash sheets and billows read as cauliflower clumps where the user's clip shows only
+ // fine mist (Nov 1 2026: "can we swap the round puff balls or cauliflowers to a fine mist like the reference here").
+ const lensTubed=!!m?.barrel.inside&&!m.reason&&lensInTube&&!keepsShotThroughTube(cameraControl.value);
+ exteriorFade+=((lensTubed?0:1)-exteriorFade)*Math.min(1,(paused?0:dt)*4);
+ impactWhitewater.exteriorMaterial!.uniforms.fade.value=mainWaveExterior.material.uniforms.fade.value=exteriorFade;
+ // (The whitewater's billows too: from in there they become fine mist, whitewater.ts insideMist.)
+ for(const w of [impactWhitewater,...sectionWhitewater])w.material.uniforms.insideMist.value=1-exteriorFade;
  barrelMist.update(paused?0:dt,camera,{intensity:tubed&&lensInTube&&!keepsShotThroughTube(cameraControl.value)?.55+.45*depth:0,axis:natureAxis,centre:natureCentre,radius,depth,carry:natureCarry,viewport:natureViewport});
 }
 // False travel distance (coast-parallax.ts): at Duranbah the coast recedes with

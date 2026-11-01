@@ -55,14 +55,14 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
  geometry.setAttribute('foamSeed',new THREE.BufferAttribute(seeds,1));
  geometry.setAttribute('foamKind',new THREE.BufferAttribute(kinds,1));
  geometry.setAttribute('foamDirection',new THREE.BufferAttribute(directions,3));
- const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{mistStyle:{value:0},enhanced:{value:0},pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
+ const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{mistStyle:{value:0},insideMist:{value:0},enhanced:{value:0},pixelScale:{value:700},foamTime:{value:0},foamTint:{value:new THREE.Color(0xffffff)}},
  vertexShader:`attribute float foamSize;attribute float foamAlpha;attribute float foamSeed;attribute float foamKind;
- attribute vec3 foamDirection;uniform float pixelScale;varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;
- void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(foamSize*pixelScale/max(.5,-p.z),1.,180.);opacity=foamAlpha;seed=foamSeed;kind=foamKind;
+ attribute vec3 foamDirection;uniform float pixelScale,insideMist;varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;
+ void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(foamSize*(1.+1.3*insideMist*(1.-foamKind))*pixelScale/max(.5,-p.z),1.,180.);opacity=foamAlpha;seed=foamSeed;kind=foamKind;
  vec3 velocity=mat3(modelViewMatrix)*foamDirection;
  vec2 projected=velocity.xy-p.xy*velocity.z/min(-.01,p.z);
  jetAxis=length(projected)>.001?normalize(projected)*vec2(1.,-1.):vec2(1.,0.);}`,
- fragmentShader:`varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;uniform float foamTime,mistStyle,enhanced;uniform vec3 foamTint;
+ fragmentShader:`varying float opacity;varying float seed;varying float kind;varying vec2 jetAxis;uniform float foamTime,mistStyle,insideMist,enhanced;uniform vec3 foamTint;
  ${foamRadianceGLSL}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -86,6 +86,12 @@ export function createWhitewater(options:{count?:number;exterior?:boolean}={}){
  // Gaussian-like falloff removes the hard cloudy outline of fine mist.
  float haze=(exp(-4.*r*r)-exp(-4.))/(1.-exp(-4.));
  alpha=mix(alpha,haze*(.65+.35*lump)*opacity,mistStyle*(1.-kind)*step(mix(.76,.90,enhanced),seed));
+ // From inside the tube (insideMist, main.ts), fine mist: the user, Nov 1 2026, with the spit filling the tube in their
+ // Teahupoʻo clip, "can we swap the round puff balls or cauliflowers to a fine mist like the reference here". No lit ball
+ // or outline there, a larger soft veil with a fine grain, crowding into haze; the drops stay drops.
+ float fine=.85+.3*noise(gl_PointCoord*38.+seed*29.+vec2(0.,-foamTime*2.));
+ color=mix(color,foamRadiance(.72,.5,foamTint)*vec3(.94,.97,.99),insideMist*(1.-kind));
+ alpha=mix(alpha,haze*(.17+.1*lump)*opacity*fine,insideMist*(1.-kind));
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
