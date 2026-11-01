@@ -105,6 +105,7 @@ import {SECRET_TAPE,SECRET_TAPES,findTape,placeTape,readTapes,tapeAt,tapeHit,typ
 import {createTimedRun,comboBonusPoints,saveRunRecord,TIMED_RUN,type TimedRun} from './timed-run';
 import {createTimedRunHud,type RunHudView} from './timed-run-hud';
 import {setRiderUpgrades} from './rider-upgrades';
+import {setAirTrickPacing} from './air-trick-pace';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
 import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
@@ -2898,6 +2899,8 @@ function onCheat(cheat:CheatCode){
  const fresh=unlockCheat(cheat,statStorage());actionAudio.runCue('sfx:cheat');
  return `${fresh?'CHEAT UNLOCKED':'ALREADY UNLOCKED'} · ${cheat.name}${cheat.surfer?' · FREE SURF › CHANGE SURFER':''}`;
 }
+// (His gold pips also pace his air tricks: air-trick-pace.ts.)
+setAirTrickPacing(true);
 function applyRiderUpgrades(){setRiderUpgrades(readStatPoints(statStorage(),riderId).spent);}
 function stepStatPickups(m:SurfMotion,s:WaveSettings){
  if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
