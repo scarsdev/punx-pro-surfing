@@ -223,9 +223,14 @@ export const heavyLip=(s:WaveSettings)=>s.profile&&!s.secret?HEAVY_LIP[s.profile
  * in the crest within 4 m: "this has to be blended so it passes as reasonably real from thick lip to wave shoulder".
  * The lip is the top of the wave pitching, so its thickness grows into the crest down the shoulder, from `reach` m
  * ahead of the curl to all of it `full` m ahead, standing the face up (the wave jacking on the reef as the curl
- * nears) and handed over to the thrown sheet as it pitches (`pitch`: the throw's progress, 0-1, over which it does).
- * The crest's back runs on in one curve from the barrel's hood down the shoulder, as in the user's stills. */
-export const HEAVY_HOOD={reach:45,full:6,pitch:[0,.7] as const} as const;
+ * nears) and handed over to the thrown lip as it starts to pitch (`pitch`: the throw's progress, 0-1, over which it
+ * does). The crest's back runs on in one curve from the barrel's hood down the shoulder, as in the user's stills.
+ * Handed over at once (the user, Nov 1 2026, with a slow-motion clip of Teahupoʻo standing up and pitching, "below sea
+ * level": "the lip is starting out way too thin the lip at the impact is mega thick ... but it all starts at the lip";
+ * handed over through the throw's first 70% the lip set out as a few centimetres' sheet off the top, full only ~7 m
+ * ahead of the curl): in the clip the whole top third of the face turns translucent as the wave stands up, the lip's
+ * underside already that far down, and that block leans over and pitches as one thick slab. */
+export const HEAVY_HOOD={reach:45,full:6,pitch:[0,.12] as const} as const;
 /** Breaks whose shoulder is a full, rounded swell close to the curl (the user, Oct 29 2026, at Teahupoʻo, with drone
  * stills: "the wall doesnt really extend like a point even 50m out its fuller"; "the only grinding hollow round barrel
  * section and steepness is within that 20-30m of the lip region"). From `from` m ahead of the curl the face's handles
