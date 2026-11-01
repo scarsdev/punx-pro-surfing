@@ -4547,6 +4547,7 @@ function frame(now:number){
  {const gameView=!flyAround.active&&!(surferLab.wipeout.active&&surferLab.wipeout.impact)&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
   const at=!gameView&&camera.position.y<UNDERWATER.checkBelow?waterAbove(camera.position,[wave,ocean]):undefined;
   updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);}
+  breakEnvironment.dressSeabed(camera,underwaterUniforms.uwOn.value>.5,time);
  // (Strikes under a storm deck, whose base is ~700 m: weather-clouds.ts.)
  lightning.update(paused?0:gameDt,camera,cameraControl.value==='underwater'||underwaterUniforms.uwOn.value>.5||islandFinish?0:lightningRate(weatherConditions.clouds,weatherConditions.rain),700,ocean.position.y,weatherFog.density,renderer.domElement.height);
  const visibility=concealed.map(o=>o.visible),savedFog=scene.fog;

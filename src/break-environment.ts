@@ -1,4 +1,6 @@
 import {seabedCoral} from './seabed-coral';
+import {createSeabedDressing,DRESSING,habitatOf,SAND_SHARE} from './seabed-dressing';
+import {underwaterUniforms} from './underwater';
 import {INITIAL_BREAKS,isInitialBreak} from './initial-breaks';
 import {createInitialBreakScenery} from './initial-break-scenery';
 import {COAST_PHOTOS} from './photographic-coast-profile';
@@ -7,7 +9,6 @@ import {createPhotographicCoast} from './photographic-coast';
 import {createRealCoast,REAL_COASTS} from './real-coast';
 import type {CoastScenery} from './photographic-coast-profile';
 import {palmGeometry} from './coastal-palms';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BREAK_CONFIG,breakPosition,breakProgress,hasBreakScenery,isAFrameBreak,setBreakLandEnd,setBreakShoreline,type BreakId} from './break-profile';
 import {breakShoals,shoalExtent,shoalReachAt} from './line-sections';
 import {BREAK_GEOGRAPHY} from './break-geography';
@@ -20,6 +21,7 @@ import {COAST_PARALLAX} from './coast-parallax';
 import {rockTableAt,type LandmarkSolid} from './coast-landmarks';
 import type {WaveSettings} from './wave';
 
+export {coralGeometry} from './seabed-dressing';
 type WaterReef=ReturnType<typeof createReefUniforms>;
 const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()=>void}={}){
@@ -59,20 +61,18 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
  let real:ReturnType<typeof createRealCoast>|undefined,haze=new THREE.Color(.62,.72,.8);
  const photoReplaced:THREE.Object3D[]=[];
  let coastalScenery:ReturnType<typeof createNewBreakScenery>|undefined;
- const underwaterDetails=new THREE.Group();underwaterDetails.name='Submerged coral detail';
+ // What lies on the bed (seabed-dressing.ts), shown only from under the water, and how pale the bed must be to be its
+ // sand (shadeBed: a threshold on the seabed's own colours and its soft band).
+ const dressing=createSeabedDressing(),bedPale={value:new THREE.Vector2(-1,.01)},lens=new THREE.Vector3();
  const photoLandHidden={value:0};
  const time={value:0},boats:{root:THREE.Group;x:number;z:number;phase:number}[]=[];
  const allocatedGeometries=new Set<THREE.BufferGeometry>(),allocatedMaterials=new Set<THREE.Material>();
  function geo<T extends THREE.BufferGeometry>(g:T){allocatedGeometries.add(g);return g;}
  function mat(color:number){const m=new THREE.MeshStandardMaterial({color,roughness:.87});allocatedMaterials.add(m);return m;}
  function addMesh(g:THREE.BufferGeometry,m:THREE.Material,parent:THREE.Group=root){const mesh=new THREE.Mesh(g,m);parent.add(mesh);return mesh;}
- function clear(){photo?.dispose();photo=undefined;real?.dispose();real=undefined;photoReplaced.length=0;coastalScenery?.dispose();coastalScenery=undefined;root.clear();underwaterDetails.clear();for(const g of allocatedGeometries)g.dispose();for(const m of allocatedMaterials)m.dispose();allocatedGeometries.clear();allocatedMaterials.clear();texture?.dispose();texture=undefined;uniforms.reefMap.value=fallbackMap;boats.length=0;counts={triangles:0,instances:0,drawCalls:0};}
+ function clear(){photo?.dispose();photo=undefined;real?.dispose();real=undefined;photoReplaced.length=0;coastalScenery?.dispose();coastalScenery=undefined;root.clear();dressing.configure(undefined);for(const g of allocatedGeometries)g.dispose();for(const m of allocatedMaterials)m.dispose();allocatedGeometries.clear();allocatedMaterials.clear();texture?.dispose();texture=undefined;uniforms.reefMap.value=fallbackMap;boats.length=0;counts={triangles:0,instances:0,drawCalls:0};}
  function instances(g:THREE.BufferGeometry,m:THREE.Material,items:{p:THREE.Vector3;s:THREE.Vector3;rot?:THREE.Euler;c?:THREE.Color}[],parent:THREE.Group=root){
   if(!items.length)return;
-  if(parent===underwaterDetails){
-   const tiles=new Map<string,typeof items>();for(const item of items){const k=`${Math.floor(item.p.x/40)}:${Math.floor(item.p.z/40)}`;if(!tiles.has(k))tiles.set(k,[]);tiles.get(k)!.push(item);}
-   for(const [key,list] of tiles){const [x,z]=key.split(':').map(Number),tile=new THREE.Group();tile.userData.center=V(x*40+20,0,z*40+20);underwaterDetails.add(tile);instances(g,m,list,tile);}return;
-  }
   const mesh=new THREE.InstancedMesh(g,m,items.length),dummy=new THREE.Object3D();
   items.forEach((item,i)=>{dummy.position.copy(item.p);dummy.scale.copy(item.s);dummy.rotation.copy(item.rot??new THREE.Euler());dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);if(item.c)mesh.setColorAt(i,item.c);});
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();parent.add(mesh);
@@ -99,16 +99,31 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   seabed={g,xs,nv,v0,v1,positions:positions.slice(),colors:colors.slice(),real:false};
   const m=mat(0xffffff);m.vertexColors=true;
   m.onBeforeCompile=shader=>{
-   shader.uniforms.reefTime=time;shader.uniforms.photoLandHidden=photoLandHidden;
+   shader.uniforms.reefTime=time;shader.uniforms.photoLandHidden=photoLandHidden;shader.uniforms.uwOn=underwaterUniforms.uwOn;shader.uniforms.bedPale=bedPale;
    shader.vertexShader='varying vec3 reefPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nreefPosition=position;');
-   shader.fragmentShader='uniform float reefTime,photoLandHidden;varying vec3 reefPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader='uniform float reefTime,photoLandHidden,uwOn;uniform vec2 bedPale;varying vec3 reefPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     if(photoLandHidden>.5&&reefPosition.y> -1.2)discard;
     float grit=fract(sin(dot(floor(reefPosition.xz*24.),vec2(127.1,311.7)))*43758.5453);
-    diffuseColor.rgb*=.91+.18*grit;
+    diffuseColor.rgb*=.91+.18*mix(grit,.5,uwOn); // (its 4 cm squares a checkerboard seen up close, under the water)
     float wet=1.-smoothstep(-.4,1.,reefPosition.y);
     diffuseColor.rgb*=1.-wet*.04;
+    // Seen from under the water (underwater.ts), its sand up close in ripples (crests along the beach, wandering, in
+    // patches; the reef left as it is), faded out with distance before they shimmer.
+    float bedRipple=0.;
+    if(uwOn>.5){
+     // (Sand from the bed's own smooth colours, softly: a hard edge would put the bump's derivatives in dotted lines.)
+     float band=max(bedPale.y,.015),sand=smoothstep(bedPale.x-band,bedPale.x+band,dot(vColor.rgb,vec3(.3,.55,.15)));
+     vec2 q=reefPosition.xz,w=q+vec2(sin(q.y*.13+2.*sin(q.x*.07)),sin(q.x*.11+q.y*.05))*1.6;
+     float crest=.5+.5*sin(w.y*7.6+.9*sin(w.x*.45)),field=.55+.45*sin(q.x*.05+q.y*.031)*sin(q.y*.043-q.x*.02);
+     bedRipple=crest*crest*(3.-2.*crest)*field*sand*(1.-smoothstep(12.,30.,length(vViewPosition)));
+     diffuseColor.rgb*=1.+.45*(bedRipple-.4*sand);
+    }
+   `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    // (The ripples' relief, ~9 cm: a bump on the bed's own surface.)
+    if(uwOn>.5){vec3 bp=-vViewPosition,dpx=dFdx(bp),dpy=dFdy(bp);float h=bedRipple*.09,hx=dFdx(h),hy=dFdy(h);
+     vec3 r1=cross(dpy,normal),r2=cross(normal,dpx);float det=dot(dpx,r1);normal=normalize(abs(det)*normal-sign(det)*(hx*r1+hy*r2));}
    `);
-  };m.customProgramCacheKey=()=> 'reef-terrain-photo-cut-v2';
+  };m.customProgramCacheKey=()=> 'reef-terrain-photo-cut-v3';
   addMesh(g,m).name=`${breakId}: seabed and shoreline`;
   // Same field supplies both real geometry and the refracted surface map.
   const w=1024,h=640,bytes=new Uint8Array(w*h*4);
@@ -122,20 +137,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefMap.value=texture;uniforms.reefBounds.value.set(x0,v0,1/(x1-x0),1/(v1-v0));
  }
  function buildCoral(breakId:BreakId='cloudbreak'){
-  const heads:Parameters<typeof instances>[2]=[],plates:Parameters<typeof instances>[2]=[],branches:Parameters<typeof instances>[2]=[];root.add(underwaterDetails);
-  const rng=mulberry(87624),headMat=mat(0xffffff),plateMat=mat(0xffffff);
-  coralMaterial(headMat);coralMaterial(plateMat);
-  for(let i=0;i<(breakId==='cloudbreak'?6500:1800);i++){
-   const x=-90+rng()*(length+260),v=-24+rng()*195,z=v+reefLine(breakId,x),s=sampleReef(breakId,x,z,length);
-   if(s.height< -9||s.hard<.38||rng()>s.hard)continue;
-   const r=.40+rng()*1.35,color=new THREE.Color().setRGB(.15+rng()*.12,.17+rng()*.12,.065+rng()*.08);
-   heads.push({p:V(x,s.height+.12,z),s:V(r,.25+r*.55,r*.8),rot:new THREE.Euler(0,rng()*6.28,0),c:color});
-   if(i%5===0)branches.push({p:V(x-r*.5,s.height+.12,z+r*.4),s:V(r*.7,r*.8,r*.7),c:color.clone().multiplyScalar(1.5)});
-   if(i%2===0)plates.push({p:V(x+r*.5,s.height+.45+r*.2,z),s:V(r*.95,.07+r*.05,r*.83),rot:new THREE.Euler((rng()-.5)*.24,rng()*6.28,0),c:color.clone().multiplyScalar(1.25)});
-  }
-  instances(geo(coralGeometry()),headMat,heads,underwaterDetails);
-  instances(geo(new THREE.CylinderGeometry(1,.83,1,16,1)),plateMat,plates,underwaterDetails);
-  instances(geo(branchGeometry()),plateMat,branches,underwaterDetails);
+  const rng=mulberry(87624);
   if(breakId!=='cloudbreak')return;
   const islandStart=root.children.length;
   // A distant island silhouette, not an invented beachfront at the break.
@@ -229,6 +231,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   patchShoals(out);
   texture.needsUpdate=true;
   laySeabed(coast&&real!.reefBed?out:undefined);
+  rebed();
  }
  /** The real sea bed (look.reefRim, real-coast.ts: Teahupoʻo's reef, its pass and the reef across it, from Sentinel-2)
   * as the seabed the water shows: everywhere but along the ride, where the game's own reef that the wave and the ride
@@ -255,6 +258,40 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     // map's floor ends.)
     const dark=1-.85*ss(-bed,15,40);
     for(let c=0;c<3;c++)out[q+c]=Math.round(THREE.MathUtils.clamp((pale[c]*(.84+.16*n)+(coral[c]-pale[c])*k)*dark,0,1)*255);}}
+ }
+ /** The bed under a point in the coast's frame, as drawn: the seabed mesh (each cell's two triangles), or a shown real
+  * coast's own ground where that stands over it; and how pale the mesh's bottom is there (0 reef .. 1 sand). What the
+  * dressing stands on. */
+ const coastInverse=new THREE.Matrix4();let coastShown=false;
+ const bedAt=(x:number,z:number)=>{
+  const sb=seabed;if(!sb||id===undefined)return undefined;
+  const xs=sb.xs,last=xs.length-1;if(!(x>=xs[0]&&x<xs[last]))return undefined;
+  let lo=0,hi=last;while(hi-lo>1){const m=(lo+hi)>>1;if(xs[m]<=x)lo=m;else hi=m;}
+  const fj=(z-reefLine(id,x)-sb.v0)/(sb.v1-sb.v0)*sb.nv;if(!(fj>=0&&fj<sb.nv))return undefined;
+  const j=Math.floor(fj),u=(x-xs[lo])/(xs[lo+1]-xs[lo]),w=fj-j,n=sb.nv+1,p=sb.g.attributes.position.array as Float32Array,c=sb.g.attributes.color.array as Float32Array;
+  // (Corners a (i,j), b (i,j+1), d (i+1,j), e (i+1,j+1); the triangles a,b,d and d,b,e.)
+  const a=(lo*n+j)*3,b=a+3,d=a+n*3,e=d+3,lower=u+w<=1;
+  const at=(v:Float32Array,o:number)=>lower?v[a+o]+u*(v[d+o]-v[a+o])+w*(v[b+o]-v[a+o]):v[e+o]+(1-u)*(v[b+o]-v[e+o])+(1-w)*(v[d+o]-v[e+o]);
+  let y=at(p,1);
+  // (Its ground is drawn only above -0.6 m (real-coast.ts): its rocks and land, where nothing goes.)
+  if(coastShown){const m=coastInverse.elements,g=real!.heightAt(m[0]*x+m[8]*z+m[12],m[2]*x+m[10]*z+m[14]);if(g!==undefined&&g> -.6&&g>y)y=g;}
+  const t=bedPale.value;return {y,pale:THREE.MathUtils.smoothstep(at(c,0)*.3+at(c,1)*.55+at(c,2)*.15,t.x-t.y,t.x+t.y)};
+ };
+ /** Where the bed is sand: the palest share of the wet bed that the habitat has as sand (seabed-dressing.ts SAND_SHARE). */
+ function shadeBed(){
+  const sb=seabed,habitat=dressing.habitat;if(!sb||!habitat)return;
+  const share=SAND_SHARE[habitat];if(share>=1){bedPale.value.set(-1,.01);return;}
+  const p=sb.g.attributes.position.array as Float32Array,c=sb.g.attributes.color.array as Float32Array,lum:number[]=[];
+  // (Over the bed it dresses, not the deep sea floor's dark beyond the reef.)
+  for(let k=0;k<p.length;k+=12)if(p[k+1]< -DRESSING.minDepth&&p[k+1]> -12)lum.push(c[k]*.3+c[k+1]*.55+c[k+2]*.15);
+  if(lum.length<16){bedPale.value.set(2,.01);return;}
+  lum.sort((a,b)=>a-b);const q=(f:number)=>lum[Math.round(THREE.MathUtils.clamp(f,0,1)*(lum.length-1))];
+  bedPale.value.set(q(1-share),Math.max(.004,(q(1-share+.05)-q(1-share-.05))/2));
+ }
+ /** The bed changed (a new break, a real coast shown or hidden, laid on or refitted): dress it again. */
+ function rebed(){
+  coastShown=!!real&&real.status==='ready'&&real.root.visible;if(coastShown)coastInverse.copy(real!.root.matrix).invert();
+  shadeBed();dressing.invalidate();
  }
  /** The seabed mesh on the real sea bed (patchRealReef's map: its heights and colours), or back on the game's own: under
   * the water it shows through, and laid on the game's own reef it showed that reef's pass and lagoon under the real one. */
@@ -404,6 +441,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   if(real)real.root.visible=!!realActive;
   photoReplaced.forEach(o=>o.visible=!active);coastalScenery?.setPhotographic(!!active);
   if(realActive)patchReefFromCoast();
+  rebed();
   markLandEnd();
   // Snapper's Superbank: sandy, disturbed water fixed in place by the rocks at the takeoff, reaching 40 m in.
   const takeoff=realActive?real?.takeoff:undefined,sand=takeoff?real!.sandyFace:0;
@@ -440,6 +478,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,mirrorAt===undefined?handedness:-handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
   if(!id)return;buildTerrain(id);
+  root.add(dressing.group);dressing.configure({habitat:habitatOf(seabedKind(id),seabedCoral(id)),seed:[...id].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261),bed:bedAt});rebed();
   // (Its shoals, and a real coast's bed once that is in: the fit was set before this terrain existed.)
   patchReefFromCoast();
   if(id==='cloudbreak')buildCoral();else if(id==='jbay')buildCoast();
@@ -480,36 +519,13 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   get solids(){return solids as readonly {poly:Float32Array;root:[number,number];axis:[number,number];length:number;bounds:[number,number,number,number];shoreP:[number,number]}[];},
   get realFilm(){const r=real;if(!r?.root.visible||r.filmFrom===undefined)return undefined;
    return {ahead:r.filmFrom,lens:r.filmLens,blur:r.filmBlur,toward:r.filmToward,filmer:r.filmer,beach:(x:number,z:number,eye?:number)=>r.beach(x,z,-3,eye),sees:(a:[number,number,number],b:[number,number,number])=>r.sees(a,b)};},
-  update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);underwaterDetails.visible=cameraHeight<0||relief;
-   if(underwaterDetails.visible)for(const tile of underwaterDetails.children){const c=tile.userData.center;tile.visible=relief||!cameraXZ||Math.hypot(c.x-cameraXZ.x,c.z-geographyReferenceZ(fit,cameraXZ.x,cameraXZ.z))<76;}for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
-  dispose(){clear();fallbackMap.dispose();}};
+  update(t:number,cameraHeight=1,relief=false,cameraXZ?:{x:number;z:number}){time.value=t;coastalScenery?.update(t);real?.update(t);
+   for(const boat of boats){boat.root.position.y=.08+Math.sin(t*.65+boat.phase)*.11;boat.root.rotation.z=Math.sin(t*.48+boat.phase)*.025;}},
+  /** After the underwater check each frame: the bed's dressing round the lens while it is under the water. */
+  dressSeabed(camera:THREE.Camera,under:boolean,t:number){root.updateWorldMatrix(true,false);dressing.update(camera.getWorldPosition(lens),root,under&&root.visible,t);},
+  /** The bed's habitat and the items drawn round the lens now (seabed-dressing.ts). */
+  get seabedItems(){return {habitat:dressing.habitat,...dressing.counts};},
+  dispose(){clear();dressing.dispose();fallbackMap.dispose();}};
 }
 function mulberry(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 
-function coralGeometry(){
- const g=new THREE.SphereGeometry(1,12,8),p=g.attributes.position;
- for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ruffle=1+.045*Math.sin(x*19+z*13)*Math.sin(y*22-z*11)+.13*Math.cos(x*5+z*7)*Math.sin(y*6);p.setXYZ(i,x*ruffle,y*ruffle,z*ruffle);}
- g.computeVertexNormals();return g;
-}
-function branchGeometry(){
- const parts:THREE.BufferGeometry[]=[];
- function branch(a:THREE.Vector3,b:THREE.Vector3,r:number){const d=b.clone().sub(a),g=new THREE.CylinderGeometry(r*.32,r,d.length(),5,1);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0,1,0),d.normalize()));g.translate(...a.clone().add(b).multiplyScalar(.5).toArray());parts.push(g);}
- for(let i=0;i<7;i++){const a=i*Math.PI*2/7,base=V(0,0,0),fork=V(Math.cos(a)*.28,.38+(.08*(i%3)),Math.sin(a)*.28);branch(base,fork,.09);
-  for(let j=0;j<3;j++){const aa=a+(j-1)*.55;branch(fork,V(fork.x+Math.cos(aa)*.23,fork.y+.30+j*.06,fork.z+Math.sin(aa)*.23),.042);}
- }
- const merged=mergeGeometries(parts)!;for(const g of parts)g.dispose();return merged;
-}
-function coralMaterial(m:THREE.MeshStandardMaterial){
- m.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec3 coralP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoralP=position;');
-  shader.fragmentShader='varying vec3 coralP;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float ridges=sin(coralP.x*38.+sin(coralP.z*24.))*sin(coralP.y*43.+sin(coralP.x*21.));
-   float polyps=smoothstep(.44,.90,ridges);
-   float variation=.73+.14*sin(coralP.x*11.+coralP.y*16.)+.12*sin(coralP.z*21.);
-   diffuseColor.rgb*=variation+polyps*.30;
-   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.32,smoothstep(.50,.97,coralP.y));
-  `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   normal=normalize(normal+vec3(sin(coralP.x*57.)*cos(coralP.z*31.),sin(coralP.y*51.),cos(coralP.z*61.))*.09);
-  `);
- };m.customProgramCacheKey=()=> 'reef-coral-surface-v1';
-}

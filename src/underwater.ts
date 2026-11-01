@@ -7,6 +7,8 @@ import * as THREE from 'three';
  *  - light dies along every ray through the water (Beer-Lambert, red first) toward the water's in-scatter colour, and
  *    the sun comes down in shafts through the moving surface (single scattering, Henyey-Greenstein; the glare
  *    composite, UNDERWATER_GLSL);
+ *  - what lies under the water is lit through it: dimmer and bluer the deeper it lies, caustics playing on it (and the
+ *    seabed dressed with what grows and lies there, seabed-dressing.ts);
  *  - where the lens straddles the surface the frame splits at the waterline, with a meniscus line.
  * Where the camera is: a ray straight up from it counts the water's surfaces it crosses (odd: in the water). Inside
  * the barrel it crosses the lip and the back of the wave, even: air. The wave's sheet lies over the sea's plane where
@@ -26,6 +28,8 @@ export const UNDERWATER={
  /** The water's own light by where a ray looks: this much of it looking straight down, this much straight up (a body
   * between the lens and the surface shows dark against it). */
  down:.22,up:2,
+ /** Caustics on what lies under the water (the bed, the reef, a body): their brightness, out to this far (m). */
+ caustics:.7,causticReach:40,
 };
 
 /** Shared by the water's materials and the glare composite. */
@@ -102,6 +106,12 @@ float uwCaustic(vec3 x){
  float a=uwNoise(s*.35+uwTime*vec2(.13,.07)),b=uwNoise(s*.61-uwTime*vec2(.05,.11));
  return pow(1.-abs(a-b),6.);
 }
+// The same light where it lands on something: finer folds, sharper (the net of bright lines on a sandy bottom).
+float uwCausticBed(vec3 x){
+ vec2 s=x.xz+uwSun.xz/max(uwSun.y,.2)*(uwLevel-x.y);
+ float a=uwNoise(s*1.25+uwTime*vec2(.23,.11)),b=uwNoise(s*1.9-uwTime*vec2(.09,.19));
+ return pow(1.-abs(a-b),9.)*1.6;
+}
 vec3 underwaterVolume(vec3 c,vec2 uv,float receiver){
  if(uwOn<.5)return c;
  vec4 v=uwProjInv*vec4(uv*2.-1.,.5,1.);
@@ -110,6 +120,13 @@ vec3 underwaterVolume(vec3 c,vec2 uv,float receiver){
  // The waterline at the lens: where this pixel's ray starts (on the near plane) above the water, it's in the air.
  float start=uwCam.y+dir.y*uwNear/along-uwLevel,wet=1.-smoothstep(-.002,.002,start);
  float len=min(receiver/along,1e4);
+ // What this pixel sees under the water was lit through the water over it (the scene lights it as if in air): the light
+ // dies on its way down, red first, so a deep bed is dimmer and bluer than a shallow one. And the moving surface's light
+ // plays on it, dimmed by that water too and faded out with distance (and off the surface's own underside, just under it).
+ vec3 hit=uwCam+dir*len;float below=max(uwLevel-hit.y,0.);
+ if(len<1e3)c*=exp(-uwSigma*below/max(uwSun.y,.35));
+ if(len<${UNDERWATER.causticReach.toFixed(1)}&&below>.2)c*=1.+${UNDERWATER.caustics.toFixed(2)}*uwSunColor*uwCausticBed(hit)*exp(-uwSigma.g*below/max(uwSun.y,.2))
+  *smoothstep(.2,.8,below)*(1.-smoothstep(${(UNDERWATER.causticReach*.45).toFixed(1)},${UNDERWATER.causticReach.toFixed(1)},len));
  vec3 T=exp(-uwSigma*len);
  float reach=min(len,${UNDERWATER.reach.toFixed(1)}),shaft=0.;
  for(int i=0;i<${UNDERWATER.steps};i++){
