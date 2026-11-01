@@ -18,8 +18,10 @@ export const WAKE_DEPTH_BIAS={metres:.2,perMetre:.0012} as const;
  * Nov 1 2026: "make sure the wake fades away fast enough so it doesnt look like a rally car trail"). */
 export const WAKE_LIFE=2.2;
 /** How far behind the board's tail the trail starts (m): an inch (the user, Nov 1 2026: "why is there a 12 inch gap from
- * the board to the wake it will look more real if it was one inch behind"). Its head is laid at the board's own tail
- * every frame: the path is recorded every 60 ms, so its newest point lay up to a board length behind him at speed. */
+ * the board to the wake it will look more real if it was one inch behind"). Its head is where he is now, every frame:
+ * the path is recorded every 60 ms, so its newest point lay up to a board length behind him at speed. Every point is
+ * off the tail where it was as that point was laid down (only the head off the tail, the trail bent across to meet it
+ * through a cutback: "the trajectory is misaligned"). */
 export const WAKE_ROOT=.025;
 export let LEGACY_SPRAY=false;
 /** Tests of the old analytic droplets can switch them back on. */
@@ -141,6 +143,8 @@ export function createSurfWake(){
  sprayGeometry.setDrawRange(0,0);const sprayMaterial=createSurfSprayMaterial(0,.8),spray=new T.Points(sprayGeometry,sprayMaterial);spray.name='Rail droplets and mist';spray.frustumCulled=false;spray.renderOrder=4;sizeSurfSpray(spray);mesh.add(spray);
  const tangent=new T.Vector3(),side=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),velocity=new T.Vector3(),ejection=new T.Vector3();
  let visibleDrops=0;
+ // Where the board's tail was as each station was laid down, in that station's frame along and across his path (WAKE_ROOT).
+ const tailAt=new WeakMap<object,{along:number;across:number}>();
  return {mesh,sprayMaterial,get metrics(){return {stations:geometry.drawRange.count?geometry.drawRange.count/6+1:0,visibleDrops,capacity:count,drawCalls:4};},update(m:SurfMotion|undefined,time:number,s:WaveSettings,wind:WindVector=CALM,board?:WakeBoard){
   mesh.visible=!!m;if(!m)return;material.uniforms.wakeTime.value=m.age;plumeMaterial.uniforms.wakeTime.value=m.age;visibleDrops=0;alphas.fill(0);plumeAlpha.fill(0);sprayAlpha.fill(0);
   // (Its head where the board is now, on the water: WAKE_ROOT.)
@@ -172,9 +176,18 @@ export function createSurfWake(){
    const turnSide=sprayExitSide(h.bank);
    // (The ribbon leans to the turn's outside by how far the board is banked, continuously: a hard sign
    // flipped station to station in trim and drew the trail as a zigzag.)
-   const outside=clamp(h.bank/.12,-1,1)*(.13+rail*.16+carve*.12)*growth;
-   a.copy(c.position).addScaledVector(tangent,BOARD.tail-WAKE_ROOT).addScaledVector(c.normal,.045);
-   if(live&&i===path.length-1){b.set(BOARD.tail-WAKE_ROOT,0,0).applyQuaternion(board!.quaternion).add(board!.position);const water=board!.surface?.(b,h.u)??projectToFace(b,h.u,time,s);a.copy(water.position).addScaledVector(water.normal,.045);}
+   // (Easing in behind the board: leant out at the tail, the trail swept past it on a turn's outside instead of leaving it.)
+   const outside=clamp(h.bank/.12,-1,1)*(.13+rail*.16+carve*.12)*growth*T.MathUtils.smoothstep(age,0,.35);
+   // Off the board's own tail (WAKE_ROOT): where it was as this station was laid down, kept with the station; its head,
+   // where it is now. A turn swings the tail off his line of travel, so laid straight behind him along his path the
+   // trail missed the tail through a cutback (the user: "look closely at the wake alignment next to the tail"). A station
+   // laid without the board (a replay) sits straight behind him.
+   let along=BOARD.tail-WAKE_ROOT,across=0;
+   if(i===path.length-1&&board?.grounded){
+    b.set(BOARD.tail-WAKE_ROOT,0,0).applyQuaternion(board.quaternion).add(board.position).sub(c.position);along=b.dot(tangent);across=b.dot(side);
+    if(!live)tailAt.set(h,{along,across});
+   }else{const o=tailAt.get(h);if(o){along=o.along;across=o.across;}}
+   a.copy(c.position).addScaledVector(tangent,along).addScaledVector(side,across).addScaledVector(c.normal,.045);
    st.cx[i]=a.x;st.cy[i]=a.y;st.cz[i]=a.z;st.sx[i]=side.x;st.sy[i]=side.y;st.sz[i]=side.z;st.w[i]=width;st.o[i]=outside;st.age[i]=h.age;
    // Fade BOTH ends, including the last water contact left behind at takeoff.
    // Bring the fresh water up to the tail; a 90 ms fade left a visible
