@@ -8,6 +8,9 @@ import {MAP_ARRIVAL_AUDIO,mapAnnouncementEvent} from './map-announcement-events'
 import {FREE_SURF_HEIGHTS,freeSurfHeightName} from './free-surf-height';
 import {backdoorScore,scoreBarrel,scoreTailFlair,scoreTurn} from './surf-scoring';
 import {createTailFlair,type TailFlairState} from './surf-tail-flair';
+import {FACE_TRICKS,type FaceTrickId} from './surf-face-trick';
+import {isArcMove} from './surf-arc-moves';
+import {AIR_TRICKS,isChordAirTrick,type AirTrickId} from './surf-air-tricks';
 
 const event=(id:string)=>AUDIO_EVENTS.find(e=>e.id===id);
 
@@ -31,10 +34,19 @@ test('every move the scoring banks by name has its own call',()=>{
  for(const mode of ['flair','blast','snap','carve360','reo','release','cutback','floater'] as TailFlairState['mode'][])
   for(const backside of [false,true])for(const extra of [0,1])for(const release of [true,false])for(const speedCarve of [false,true])
    names.add(scoreTailFlair({...createTailFlair(),mode,backside,extra,release,speedCarve,slideTime:1} as TailFlairState).name);
+ // The chord's face and tube tricks, and the □ + △ turn moves (surf-face-trick.ts).
+ for(const id of Object.keys(FACE_TRICKS) as FaceTrickId[])
+  names.add(scoreTailFlair({...createTailFlair(),...(isArcMove(id)?{mode:'arc',arcMove:id}:{mode:'face',faceTrick:id}),slideTime:1} as TailFlairState).name);
  for(const depth of [0,1]){const barrel=scoreBarrel({duration:3,danger:0,slip:0,exitSpeed:10,clean:true,depth});names.add(barrel.name);names.add(backdoorScore(barrel,true).name);}
  const missing=[...names].filter(name=>!event('move:'+audioSlug(name)));
  assert.deepEqual(missing,[]);
- assert.ok(names.size>=20,`${names.size} names`);
+ assert.ok(names.size>=50,`${names.size} names`);
+});
+
+test('every air trick has its own call, under its name in the game',()=>{
+ // (aerialStep plays trick:<id> as any special begins executing, the chord airs included.)
+ for(const id of Object.keys(AIR_TRICKS) as AirTrickId[]){const e=event('trick:'+id);assert.ok(e,id);assert.equal(e!.category,'Air tricks');
+  if(isChordAirTrick(id))assert.equal(e!.name,AIR_TRICKS[id].name);}
 });
 
 test('a call for each wave height the Free Surf picker offers',()=>{

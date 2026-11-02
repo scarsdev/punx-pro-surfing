@@ -130,7 +130,7 @@ let airCarryAssist=readAirCarryAssist();
 import {createConfiguredScreenMusic} from './screen-music';
 import {createSurfSoundtrack} from './surf-soundtrack';
 import {createSfxMixer} from './sfx-mixer';
-import {createSurfActionAudio,aerialSoundSnapshot} from './surf-action-audio';
+import {createSurfActionAudio,aerialSoundSnapshot,moveSoundSnapshot} from './surf-action-audio';
 import {createSurfActionAudioControls} from './surf-action-audio-controls';
 import {createBeachAmbienceControls} from './beach-ambience-controls';
 import {wallDragInputs} from './surf-arm-drag';
@@ -2423,7 +2423,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
   m.aerial.superAirReady=flowmeter.ready;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
   m.aerial.mermaidGrace=mermaidRewards.unlocked||superAirDemo&&(document.getElementById('special-air-grace-preview') as HTMLInputElement).checked;
-  const beforeSound=aerialSoundSnapshot(m.aerial);
+  const beforeSound=aerialSoundSnapshot(m.aerial),beforeMoveSound=moveSoundSnapshot(m);
   const priorHidden=hiddenPath.phase;
   if(!carvingTest&&!superAirDemo&&hiddenPath.before(m,dt,t,settings))actionAudio.cue('hiddenPath');
   if(priorHidden==='riding'&&hiddenPath.cinematic){sectionScores.push(...surfScoring.endSection());actionAudio.cue('hiddenReturn');}
@@ -2537,6 +2537,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
+  // The basic moves' SFX, the moment each happens (moveSoundEvents, surf-action-audio.ts).
+  actionAudio.moveStep(beforeMoveSound,moveSoundSnapshot(m));
   // Waimea's Super Wedge (super-wedge.ts): the call and the banner as its speed pad is ridden over.
   if(m.superWedge&&!m.superWedge.called){m.superWedge.called=true;actionAudio.superWedge();superWedgeHud.show('pad');}
  }else stepBaseline(m,rail,dt,t,s,crouch);

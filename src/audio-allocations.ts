@@ -24,11 +24,21 @@ export const freeSurfHeightEvent=(height:number)=>`ui:wave-height-${height}`;
 export const boardSelectEvent=(id:BoardId)=>`ui:board-${id}`;
 export const audioSlug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-indy,varial,miller-flip,alley-oop,varial-sexchange,rocket,sean-penn,andrecht,judo,cannonball,truckdriver'.split(',');
+/** The two-button chord airs (surf-air-tricks.ts ChordAirTrickId), by their names in the game: ○ + △ the flips and
+ * the big moves, ✕ + ○ the chord grabs, □ + △ the exits. */
+const chordTricks:Record<string,string>={'front-flip':'Front Flip','right-flip':'Right Flip','left-flip':'Left Flip','air-walk':'Air Walk','sun-child':'Sun Child',helicopter:'Helicopter','cross-air':'Cross Air','jc-air':'JC Air',
+ lien:'Lien Air',tweaker:'Tweaker Air',nacnac:'Nac Nac',roastbeef:'Roastbeef Grab',indian:'Indian Air',heelflip:'Heelflip',monkeyman:'Monkeyman',nuclear:'Nuclear Grab',
+ 'pressure-drop':'Pressure Drop','fist-pump':'Fist Pump','back-flop':'Back Flop','tuck-and-roll':'Tuck & Roll','nose-dive':'Nose Dive','cannonball-exit':'Cannonball Exit',flapper:'Flapper','indy-bail':'Indy Bail'};
 const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
 const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air',
  // Every other move the scoring banks by name (surf-scoring.ts): the lip moves, cutbacks, floaters and backdoor barrels.
  'Frontside cutback','Backside cutback','Frontside speed carve','Backside speed carve','Frontside floater','Backside floater','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
- 'Backside fin blast','Backside fin blast to tailslide','Vertical snap','Tail blast','Carving 360','Backdoor barrel ride','Backdoor deep barrel'];
+ 'Backside fin blast','Backside fin blast to tailslide','Vertical snap','Tail blast','Carving 360','Backdoor barrel ride','Backdoor deep barrel',
+ // The □ + △ turn moves (surf-arc-moves.ts).
+ 'Gouge','Revert Cutback','Rebound','Tail Chuck','Layback Slide'];
+/** The chord's face and tube tricks (surf-face-trick.ts FACE_TRICKS, less the turn moves above), banked by name. */
+const faceTricks=['Hang Ten',"Cheater's Five",'Cruzer','Manual','Sitter','Dark Slide','Head Stand','Shove-it Ollie','Chop Hop',
+ 'Caveman','Coffin','Lawndart','Tube Spit','Christ Tube',"Grab 'n' Drag",'Foot Drag','Layback Drag','One Hand Drag','Two Hand Drag','One Hand Roof Drag','Two Hand Roof Drag','Quick Cut Left','Quick Cut Right','Tube Tailslide','Super Stall'];
 /** A trick's call can have up to this many recordings, so the same move done over and over isn't the same line (user, Oct 2026). */
 export const TRICK_VARIATIONS=4;
 const VARIED=` Up to ${TRICK_VARIATIONS} variations: one plays each time, shuffled, never the same twice running.`;
@@ -122,9 +132,22 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'career:tier-won',name:'World Tour career · tier won',category:'Menus & buttons',note:'Plays on the WORLD TOUR ladder when a tier\'s gate is won (the GROM COMP) and its board is unlocked. Silent until assigned.'},
  {id:HOLD_BULLSEYE_EVENT,name:'Hold gauge · dead-centre perfect',category:'Ride & effects',variations:TRICK_VARIATIONS,note:'Plays the moment you let go of a held move\'s button (the frontside re-entry\'s Square, the cutback\'s Circle, the power carve\'s Square) right on the centre bar of the gauge\'s PERFECT zone, as the gauge celebrates. Silent until assigned.'+VARIED},
  {id:'sfx:super-air',name:'Super Air · SFX',category:'Ride & effects',note:'Sound effect when you launch a Super Air. Plays once alongside the Super Air announcer; separate from the approach cue and sustained fire effect.'},
- ...tricks.map(id=>({id:'trick:'+id,name:label(id),category:'Air tricks',defaultClip:specialDefaults[id],variations:TRICK_VARIATIONS,note:'When execution begins.'+VARIED})),
+ ...[...tricks,...Object.keys(chordTricks)].map(id=>({id:'trick:'+id,name:chordTricks[id]??label(id),category:'Air tricks',defaultClip:specialDefaults[id],variations:TRICK_VARIATIONS,note:'When execution begins.'+VARIED})),
  ...grabs.map(id=>({id:'grab:'+id,name:label(id)+' grab',category:'Grabs',variations:TRICK_VARIATIONS,note:'When the grab engages in flight.'+VARIED})),
- ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Scored moves',variations:TRICK_VARIATIONS,note:'When the completed move is banked.'+VARIED})),
+ // (Their own groups, beside the air tricks and grabs, so a move's call is easy to find: the ids are unchanged.)
+ ...turns.map(name=>({id:'move:'+audioSlug(name),name,category:'Surf moves',variations:TRICK_VARIATIONS,note:'When the completed move is banked.'+VARIED})),
+ // The basic Circle and Square moves' own sounds, the moment they happen (moveSoundEvents, surf-action-audio.ts).
+ {id:'sfx:cutback',name:'Cutback · carve SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Circle on the face: the moment the cutback starts carving round, either stance. (Its call, Frontside / Backside cutback, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:speed-carve',name:'Speed carve · carve SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Circle double-tapped on the face: the moment the cutback becomes a speed carve, cut short as it comes round; it takes over from the cutback\'s carve SFX. (Its call, Frontside / Backside speed carve, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:cutback-spin-out',name:'Cutback · tail spins out',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Circle held on past the cutback\'s power end: the moment the tail lets go and the board slides out round the top. Let go in time and he rides on (still a cutback, scored low; let go late, a Lame). Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:cutback-wipeout',name:'Cutback · held too long, wipes out',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Circle still held through the whole slide-out: he loses it and falls. Alongside the usual wipeout sounds, the spin-out SFX playing on. Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:reentry',name:'Re-entry · lip hit SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Square at the lip: the moment the board hits the lip, either stance. (Its call, Frontside / Backside re-entry, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:snap',name:'Snap · lip hit SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Triangle at the lip, frontside: the moment the snap hits the lip (as the picture freezes), with or without the tail release; and the vertical snap (a hard top turn at the lip with no button). (Its call, Frontside snap to tail release / Vertical snap, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:fin-blast',name:'Fin blast · lip hit SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Triangle at the lip, backside: the moment the fins blast out of the lip. (Its call, Backside fin blast / Backside fin blast to tailslide, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:tailslide',name:'Fin blast · tailslide',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Backside, hung in the lip after the fin blast with the stick pushing the tail on round: the moment it slides past 180 and the fin blast becomes a tailslide. Plays on over the hit\'s SFX. Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:floater',name:'Floater · onto the lip SFX',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Triangle at a section: the moment he rides up onto its lip. (Its call, Frontside / Backside floater, plays once it is banked.) Silent until you assign an SFX.'+VARIED},
+ {id:'sfx:floater-landing',name:'Floater · landing',category:'Surf moves',variations:TRICK_VARIATIONS,note:'Down with the lip (or off the end of the section) onto the face: the moment the board lands. Plays on over the floater\'s SFX; a missed landing is a wipeout instead. Silent until you assign an SFX.'+VARIED},
+ ...faceTricks.map(name=>({id:'move:'+audioSlug(name),name,category:'Face & tube tricks',variations:TRICK_VARIATIONS,note:'When the trick is banked: a one-shot once it plays through, a held one when let go after 0.6 s or more.'+VARIED})),
  // Free Surf's wave height picker: a call for each size (free-surf-height-modal.ts).
  ...FREE_SURF_HEIGHTS.map(h=>({id:freeSurfHeightEvent(h),name:`Wave height · ${freeSurfHeightName(h)}`,category:'Menus & buttons',note:`Calls "${freeSurfHeightName(h)}" (${h} m) as the Free Surf wave height picker lands on it: when it opens on this size, and on each step to it. Its own voice, alongside the up/down sound. Record a short call ("${freeSurfHeightName(h)}!"). Silent until assigned.`})),
  // (The first locations' name callouts are their map announcements, above.)
