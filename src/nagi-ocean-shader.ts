@@ -7,8 +7,11 @@ export const NAGI_TRADE_CAPS=9;
  * lines coming in, the same as the sea round them (the user, Nov 1 2026: "make the swell lines coming to shore have the
  * same water effect as the rest of the ocean with the bumps and whitewater caps as it looks weird that the swell lines
  * are not affected at all"). As a wave stands up its face takes C's ripples instead: all the sea's up to `full`
- * (surface slope, degrees), none of it past `none`. */
-export const NAGI_SWELL_LINE={full:12,none:28};
+ * (surface slope, degrees), none of it past `none`. Not once it breaks: from `ahead` m in front of its peel back, the
+ * water round the curl (the floor under the barrel, the trough, the face and back) keeps C's ripples, as before. The
+ * sea's chop there, flat as it lies, glittered with the sun under the curl and through the lip's curtain (the user,
+ * Nov 2 2026, at Snapper: "never this visible before"). */
+export const NAGI_SWELL_LINE={full:12,none:28,ahead:9};
 import {reefOpticsDeclarations} from './reef-optics';
 
 /** Water model D on the game's water materials: NAGI ocean study's open-ocean
@@ -177,9 +180,10 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
  if(!shader.fragmentShader.includes(normal))throw Error('D ocean requires the shared Clearwater normal adapter.');
  shader.fragmentShader=shader.fragmentShader.replace(normal,`
   if(noEnabled>.5){
-   // The sea's water, and a wave sheet's while it's a swell (NAGI_SWELL_LINE): its standing face keeps C's
-   // unwrapped ripples.
-   float noFlat=max(1.-smoothstep(.05,.6,vFlow.z),smoothstep(${Math.cos(NAGI_SWELL_LINE.none*Math.PI/180).toFixed(4)},${Math.cos(NAGI_SWELL_LINE.full*Math.PI/180).toFixed(4)},N.y));
+   // The sea's water, and a wave sheet's while it's a swell (NAGI_SWELL_LINE): its standing face, and all of it
+   // round the curl once it breaks (lipState: the peel), keep C's unwrapped ripples.
+   float noFlat=max(1.-smoothstep(.05,.6,vFlow.z),smoothstep(${Math.cos(NAGI_SWELL_LINE.none*Math.PI/180).toFixed(4)},${Math.cos(NAGI_SWELL_LINE.full*Math.PI/180).toFixed(4)},N.y)${displace?'':`
+    *(1.-smoothstep(-${NAGI_SWELL_LINE.ahead.toFixed(1)},0.,lipState.x-vFlow.x)*lipState.y)`});
    vec3 noM=noMask(noRest);
    float noW=noM.y*noFlat;
    // A trade-wind sea's rough reflection (cwSeaRough): on the open water and on the flat water either side

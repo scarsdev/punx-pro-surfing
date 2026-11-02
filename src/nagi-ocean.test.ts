@@ -142,6 +142,11 @@ test('a wave sheet\'s swell is the open sea\'s water: its chop and the same whit
  const cos=(deg:number)=>Math.cos(deg*Math.PI/180).toFixed(4);
  assert.ok(sheet.includes(`smoothstep(${cos(NAGI_SWELL_LINE.none)},${cos(NAGI_SWELL_LINE.full)},N.y)`),'eased in by the surface slope');
  assert.ok(NAGI_SWELL_LINE.full<NAGI_SWELL_LINE.none&&NAGI_SWELL_LINE.none<35,'a standing face keeps its own ripples');
+ // Not once it breaks: round the curl a sheet's water keeps C's ripples, flat as it lies (user, Nov 2 2026, at Snapper:
+ // the sea's chop under the curl glittered with the sun through the lip's curtain). The sea has no curl.
+ const breaking=`*(1.-smoothstep(-${NAGI_SWELL_LINE.ahead.toFixed(1)},0.,lipState.x-vFlow.x)*lipState.y)`;
+ assert.ok(sheet.includes(breaking)&&!sea.includes(breaking),'none of the sea round a breaking wave\'s curl');
+ assert.ok(NAGI_SWELL_LINE.ahead>0&&NAGI_SWELL_LINE.ahead<=12,'from just ahead of the peel');
  // Its whitecaps are the sea's: the same history (read from the cascades' layer, at its full resolution) and the same
  // sharpening for a trade sea, so they carry on across the seam.
  assert.ok(sheet.includes('noFoamLayer(foamUV)')&&sea.includes('texture2D(noFoam,foamUV)'));
