@@ -59,8 +59,10 @@ export interface LineSectionBreak {
  /** Shoals always there, breaking on every wave: `at` m down the line from the break's start (its peak) to where
   * its edge pitches, how far out its edge stands (`out`, m), its ramp's length (`width`, m) and seaward face. */
  fixed?:readonly {kind:LineSectionKind;at:number;out:number;width:number;face:number}[];
- /** Stretches of the ride (from, to: shares of it) where no shoal is laid. */
- clear?:readonly (readonly [number,number])[];
+ /** A ride that runs on past where it used to end (Snapper's, on down the Superbank to Kirra: break-pacing.ts
+  * SNAPPER_SUPERBANK): its shoals laid over the first `share` of it as they always were, as if that were the whole
+  * ride, then `shoals` more, of `pool`'s kinds, from there to `to` of it. */
+ runOn?:{share:number;to:number;shoals:Range;pool:Partial<Record<LineSectionKind,number>>};
 }
 export const LINE_SECTIONS={
  kinds:{
@@ -74,10 +76,11 @@ export const LINE_SECTIONS={
  } satisfies Record<LineSectionKind,LineSectionKindConfig>,
  default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
  breaks:{
-  // (Snapper's ride runs on down the Superbank to Kirra, nearly twice its point's length: as many again. Its point
-  // keeps the shoals it had: none in its jacked-up finish, from where the window stopped short of the old ride's end.)
-  snapper:{shoals:[3,5],pool:{backdoor:1.3,section:.8},fire:.45,
-   clear:[[(.88*SNAPPER_SUPERBANK.point-25)/SNAPPER_SUPERBANK.length,SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length]]},
+  // (Snapper's point keeps the shoals it always had; past it, backdoors along Coolangatta's long walls, up to where Kirra
+  // jacks up by the Big Groyne. Not fast sections: a floater's slide off one there ran short of the point's, or by the
+  // groyne jumped the board handing over to its reentry; nor across the groyne's sudden change of pace.)
+  snapper:{shoals:[2,3],pool:{backdoor:1.3,section:.8},fire:.45,
+   runOn:{share:SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length,to:(SNAPPER_SUPERBANK.groyne-44)/SNAPPER_SUPERBANK.length,shoals:[1,2],pool:{backdoor:1}}},
   jbay:{shoals:[3,4],pool:{backdoor:.8,section:1.3},fire:.4},
   sunset:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.4},
   pipeline:{shoals:[1,1],pool:{backdoor:1},fire:.35},
@@ -154,7 +157,9 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
  const kinds=(Object.keys(config.pool) as LineSectionKind[]).filter(k=>(config.pool[k]??0)>0),list:Shoal[]=[];
  const total=kinds.reduce((a,k)=>a+config.pool[k]!,0),pick=()=>{let r=rng()*total;for(const k of kinds){r-=config.pool[k]!;if(r<=0)return k;}return kinds[kinds.length-1];};
  const count=kinds.length?config.shoals[0]+Math.floor(rng()*(config.shoals[1]-config.shoals[0]+1)):0;
- const [w0,w1]=LINE_SECTIONS.window,lo=breakPosition(p,w0),hi=breakPosition(p,Math.min(w1,breakRideEnd(p)))-LINE_SECTIONS.end;
+ // (A ride that runs on: its own shoals over the ride as it was, `runOn.share` of it.)
+ const own=config.runOn?{...p,length:p.length*config.runOn.share}:p;
+ const [w0,w1]=LINE_SECTIONS.window,lo=breakPosition(own,w0),hi=breakPosition(own,Math.min(w1,breakRideEnd(p)))-LINE_SECTIONS.end;
  for(const f of config.fixed??[]){
   const k=LINE_SECTIONS.kinds[f.kind],lead=config.lead??1,run=f.kind==='backdoor'?config.run??1:lead,ramp=f.width;
   list.push({kind:f.kind,fixed:true,x:breakPosition(p,p.start)+f.at+ramp,reach:f.out*lead+ramp*k.ramp*swell/curl*run,width:f.width,edge:k.edge,lip:f.out*lead,ramp,fall:k.fall,face:f.face});
@@ -171,10 +176,23 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
   if(a<lo-30||b>hi)continue;
   const gap=config.gap??LINE_SECTIONS.gap;
   if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+gap&&b>c-gap;}))continue;
-  if(config.clear?.some(([u,v])=>a<breakPosition(p,v)&&b>breakPosition(p,u)))continue;
   if(!rideable(p,a-40,b))continue;
   list.push(sh);
  }
+ // Then the run-on's, from where the ride used to end, apart from them and one another.
+ const on=config.runOn;
+ if(on){const kinds=(Object.keys(on.pool) as LineSectionKind[]).filter(k=>(on.pool[k]??0)>0),total=kinds.reduce((a,k)=>a+on.pool[k]!,0);
+  const pick=()=>{let r=rng()*total;for(const k of kinds){r-=on.pool[k]!;if(r<=0)return k;}return kinds[kinds.length-1];};
+  const target=list.length+(kinds.length?on.shoals[0]+Math.floor(rng()*(on.shoals[1]-on.shoals[0]+1)):0);
+  const lo=breakPosition(p,on.share),hi=breakPosition(p,Math.min(on.to,breakRideEnd(p)))-LINE_SECTIONS.end,gap=config.gap??LINE_SECTIONS.gap;
+  for(let tries=0;list.length<target&&tries<80;tries++){
+   const kind=pick(),k=LINE_SECTIONS.kinds[kind],r=(range:Range)=>range[0]+rng()*(range[1]-range[0]);
+   const width=r(k.width),out=r(k.reach),face=r(k.face),lead=config.lead??1,run=kind==='backdoor'?config.run??1:lead,ramp=width;
+   const sh:Shoal={kind,x:lo+rng()*(hi-lo),reach:out*lead+ramp*k.ramp*swell/curl*run,width,edge:k.edge,lip:out*lead,ramp,fall:k.fall,face};
+   const [a,b]=shoalExtent(sh);
+   if(a<lo||b>hi||list.some(o=>{const [c,d]=shoalExtent(o);return a<d+gap&&b>c-gap;})||!rideable(p,a-40,b))continue;
+   list.push(sh);
+  }}
  list.sort((a,b)=>a.x-b.x);
  shoalCache.set(p,{key,list});return list;
 }
