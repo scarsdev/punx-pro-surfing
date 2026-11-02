@@ -112,6 +112,7 @@ import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounte
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
+import {createHazardFaceMark,faceTarget} from './hazard-face-mark';
 import {readWildlifeFrame} from './wildlife-replay';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
@@ -2062,7 +2063,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
   if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
   else if(species)forcedSpecies=species;
-  return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),riderX:surfMotion?.x,
+  return {next:forcedSpecies??null,encounters:encounters.map(e=>({species:e.species,x:+e.x.toFixed(1),u:e.u,warned:e.warned,done:e.done,rewarded:e.rewarded,hit:e.hit,breach:+e.breach.toFixed(2)})),faceMark:{...hazardFaceMark.state},riderX:surfMotion?.x,
   seen:wildlifeView.group.children.filter(c=>c.visible).map(c=>c.getWorldPosition(new THREE.Vector3()).toArray().map(n=>+n.toFixed(1))),
   // The replay studio's (its own view, drawn from a clip's frames) beside the live view's, to the mm, and the tape's
   // clock now (a clip's frame times).
@@ -2934,6 +2935,8 @@ function stepStatPickups(m:SurfMotion,s:WaveSettings){
 const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void loadWildlifeModels();
 /** The replay studio's encounters (wildlife-replay.ts): drawn from a clip's frames, in place of the live wave's. */
 const replayWildlife=createWildlifeView(waveWorld);replayWildlife.group.visible=false;
+/** The nearest hurdle or hazard ahead marked on the wave face, at its height there (hazard-face-mark.ts). */
+const hazardFaceMark=createHazardFaceMark(waveWorld);softParticles.exclude(hazardFaceMark.mesh);
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
 const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld),reefTowers=createReefTowers(waveWorld);
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.
@@ -4259,7 +4262,7 @@ studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwat
  render(sample,options){if(!studioSaved||!studioPose)return;if(sample.a.pose.length!==studioSaved.pose.length)throw Error('This clip uses a different surfer rig. Select a compatible clip.');const world=sample.a.world as typeof studioWorld;studioWorld=world;surferLab.setReplayBoard(world?.settings.equipment,world?.flex,world?boardLength(world.settings.equipment,world.settings.height):undefined);if(world?.settings){Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,world.settings);if(settings.profile&&settings.waveVariant!==undefined)setBreakVariant(settings.profile,settings.waveVariant);}if(world?.handedness){handedness=world.handedness;waveWorld.scale.x=handedness;}if(world?.weather){weatherSelection=world.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;}if(world?.sky)lighting.weatherSky.value.fromArray(world.sky);if(world?.sun!==undefined)lighting.weatherSun.value=world.sun;if(world?.outfit)surferLab.outfit=world.outfit;studioPose.apply(sample.a.pose,sample.b.pose,sample.mix);applyStudioCamera(camera,sample,options);breakEnvironment.followCamera(camera);const live=time;try{time=sample.worldTime;updateWave(false);}finally{time=live;}
   // The clip's own kayakers, hurdles and animals where and as they were (a clip saved before they were recorded: none),
   // never the live wave's.
-  wildlifeView.group.visible=false;{const wave=studioWorld?.settings??rideWaveSettings();replayWildlife.replay(readWildlifeFrame(sample.a.world),readWildlifeFrame(sample.b.world),sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),sample.worldTime);}
+  wildlifeView.group.visible=false;hazardFaceMark.clear();{const wave=studioWorld?.settings??rideWaveSettings();replayWildlife.replay(readWildlifeFrame(sample.a.world),readWildlifeFrame(sample.b.world),sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),sample.worldTime);}
   renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
  endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;wildlifeView.group.visible=true;replayWildlife.clear();replayWildlife.group.visible=false;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
 });
@@ -4526,6 +4529,10 @@ function frame(now:number){
  {const ride=rideWaveSettings(),surface=(x:number,u:number)=>sampleTravellingWave(x,u,time,ride);wildlifeView.update(encounters,dt,surface,time);
   channelBoats.sync(settings.profile);channelBoats.update(time);reefTowers.sync(rideFinish.active?undefined:settings,breakEnvironment.worldZ,handedness,breakEnvironment.root.visible);
   const m=surfMotion,riding=!!m&&surferLab.enabled&&!rideFinish.active;
+  // The nearest hurdle or hazard ahead marked on the wave face (hazard-face-mark.ts): while the wave is being ridden;
+  // gone at once in a replay or flying around.
+  if(superAirReplay.active||studio?.active||flyAround.active)hazardFaceMark.clear();
+  else hazardFaceMark.update(riding&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')?faceTarget(encounters,m.x):undefined,m&&isDynamic(m)?m.x:0,surface,camera,paused?0:dt);
   crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
   propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igBoostView.update(igBoost?[igBoost]:undefined,!!igBoost,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
