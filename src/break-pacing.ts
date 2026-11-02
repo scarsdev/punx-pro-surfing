@@ -107,11 +107,12 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
    pulses:{count:[1,2],width:[16,28],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Small sandbank barrel · tuck in',cue:'barrel'}},
   {from:point(.65),label:'Slow and fat · cut back to the power',shape:P(.56,.9,.5,.64,.5,.16,.24,0)},
   {from:point(.75),label:'Jacks up · bigger, wider, faster barrels',shape:P(1.38,1.2,1,1,1.88,1,1,.55),cue:'barrel',crumbles:{count:[0,1],width:[12,22],reform:.9},events:{count:[0,2],pool:{long:2,wide:1.5,race:1,double:1}}},
-  // Past the point the bank runs on down Coolangatta Beach: long, fast walls for turns and airs, the odd sandbank barrel.
+  // Past the point the bank runs on down Coolangatta Beach: long, fast walls for turns and airs, the odd sandbank barrel,
+  // a little bigger than the point's turns as it comes off its jacked-up finish (and never shrinking straight off it).
   // (Quicker than the point's turns: the line the waves break along keeps out past the Big Groyne's tip.)
-  {from:snapperAt(SNAPPER_SUPERBANK.point),label:'Coolangatta · the bank runs on: long, fast walls',shape:P(1.25,1,.7,.8,.75,.36,.5,.06),cue:'air',crumbles:{count:[0,2],width:[15,30],reform:.6},
-   events:{count:[1,3],pool:{wedge:2,race:1.5,mush:1,long:1,shrink:1.2,double:.6}},
-   pulses:{count:[1,2],width:[16,28],shape:P(1.12,1,.92,.95,1.15,.88,.94,.25),label:'Sandbank barrel · tuck in',cue:'barrel'}},
+  {from:snapperAt(SNAPPER_SUPERBANK.point),label:'Coolangatta · the bank runs on: long, fast walls',shape:P(1.25,1.1,.7,.8,.75,.36,.5,.06),cue:'air',crumbles:{count:[0,2],width:[15,30],reform:.6},
+   events:{count:[1,3],pool:{wedge:2,race:1.5,mush:1,long:1,double:.6}},
+   pulses:{count:[1,2],width:[16,28],shape:P(1.12,1.1,.92,.95,1.15,.88,.94,.25),label:'Sandbank barrel · tuck in',cue:'barrel'}},
   // Kirra: the bank off the Big Groyne stands it up heavy and square beside the groyne, then the long tube runs down
   // Kirra Beach to the bakery. (Slower down the beach, so the line follows the sand as it curves in.)
   {from:snapperAt(SNAPPER_SUPERBANK.groyne-44),label:'Kirra · the Big Groyne: it jacks up heavy and square',shape:P(1.3,1.22,1,1,1.95,1,1,.65),cue:'barrel',heavy:1.3},
