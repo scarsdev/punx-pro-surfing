@@ -27,7 +27,7 @@ const tricks='backflip,rodeo,christ,shoveit,superman,mctwist,madonna,kickflip-in
 const grabs='nose,mute,indy,stalefish,tail,judo,benihana,melon,method'.split(',');
 const turns=['Roundhouse cutback','Power carve','Grab-rail bottom turn','Grab-rail carve','Bottom turn','Top carve','Face carve','Tail flair','Barrel ride','Deep barrel','Straight air',
  // Every other move the scoring banks by name (surf-scoring.ts): the lip moves, cutbacks, floaters and backdoor barrels.
- 'Frontside cutback','Backside cutback','Frontside speed carve','Backside speed carve','Frontside floater','Backside floater','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
+ 'Frontside cutback','Backside cutback','Frontside speed carve','Backside speed carve','Frontside floater','Backside floater','Frontside closeout turn','Backside closeout turn','Frontside snap','Frontside snap to tail release','Frontside re-entry','Backside re-entry',
  'Backside fin blast','Backside fin blast to tailslide','Vertical snap','Tail blast','Carving 360','Backdoor barrel ride','Backdoor deep barrel'];
 /** A trick's call can have up to this many recordings, so the same move done over and over isn't the same line (user, Oct 2026). */
 export const TRICK_VARIATIONS=4;

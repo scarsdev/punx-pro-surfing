@@ -3,6 +3,7 @@ import {faceContact,FACE_MAX} from './surf-contact';
 import {resetLipCarve} from './surf-lip-carve';
 import {boardBottom} from './surf-board';
 import {barrelDimensions,breakDistance,impactAge,sampleTravellingWave,sampleTravellingWaveAt,sectionAhead,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
+import {sectionLeadAt} from './line-sections';
 import type {DynamicRide} from './surf-dynamics';
 import type {BoardHandling} from './surf-quiver';
 import type {SurferStats} from './surf-roster';
@@ -19,7 +20,8 @@ const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
  * roof ~1.4 s (board flat, knees bent, arms wide), down with the lip ~0.8 s (standing tall, arms up), the
  * landing absorbed in a deep crouch ~0.8 s.
  *
- * Triangle at a section's lip (line-sections.ts), like a grind: held climbing at it, the board locks on, and it
+ * Triangle at a section's lip (line-sections.ts), like a grind: held climbing at it (or, once its lip pitches where
+ * he is, anywhere on the face: user, 2 Nov 2026), the board locks on, and it
  * rides along the top of the section, the lip and then its whitewater as it breaks under it, as long as Triangle
  * is held, letting go to come down (user, 8 Oct 2026); off the end of the section it comes down the open face. A
  * good surfer on a good board pumps (drive) to accelerate along it, and stays on up to twice as long
@@ -57,10 +59,14 @@ export const FLOATER={
   * thrown furthest within this far (m) up the line; the landing eased into the ride's own place over this long
   * (s). */
  outRate:.32,clear:.45,lipLook:8,settle:.3,
- /** On the way up: this high on the face, climbing at least this share of its speed, this fast (m/s). */
- minU:.2,minClimb:.3,minSpeed:6,
+ /** On the way up: this high on the face, climbing at least this share of its speed, this fast (m/s). Or anywhere
+  * on the face (user, 2 Nov 2026: Triangle at a closeout is the floater first) once the section's lip pitches where he
+  * is (`pitching`): `anyU` high on it, at most `drop` of his speed down it; the mount carries him up onto the roof. */
+ minU:.2,minClimb:.3,minSpeed:6,anyU:.08,drop:.35,
  /** The section near enough: its whitewater or lip within this far ahead (m), breaking within this long (s). */
  ahead:12,soon:1.5,
+ /** Or the lip pitching where he is, this far (m) past its breaking front (CLOSEOUT_TURN.early). */
+ pitching:-13,
  /** After it, its whitewater can't knock the rider off for this long (s): riding out of the landing. */
  grace:2.2,
 };
@@ -80,12 +86,15 @@ export function floaterSkill(stats:SurferStats,board:BoardHandling){
 export function floaterEligible(m:DynamicRide,time:number,s:WaveSettings){
  const F=FLOATER;
  if(s.secret||!s.profile||m.aerial.phase!=='grounded'||m.barrel.inside)return false;
- if(m.u<F.minU||m.speed<F.minSpeed||m.velocityAcross<m.speed*F.minClimb)return false;
+ if(m.u<F.anyU||m.speed<F.minSpeed||m.velocityAcross<-m.speed*F.drop)return false;
+ const climbing=m.u>=F.minU&&m.velocityAcross>=m.speed*F.minClimb;
  const pt=waveLifecycle(time,s).peelTime;
- if(!sectionAhead(m.x,pt,s,F.ahead,F.soon))return false;
- // Its lip within reach ahead (throwing or about to), and not yet collapsed where the rider is.
- const here=breakDistance(m.x,pt,s),closure=barrelDimensions(s,m.x).closure;
- if(!(here<closure&&Math.max(breakDistance(m.x+4,pt,s),breakDistance(m.x+8,pt,s))>-10))return false;
+ const section=sectionAhead(m.x,pt,s,F.ahead,F.soon);
+ if(!section)return false;
+ // Climbing at it, its lip within reach ahead (throwing or about to); from anywhere on the face, its lip pitching where
+ // he is (the closeout turn's window: △ there is the floater as □ is the turn). Not yet collapsed where he is.
+ const here=breakDistance(m.x,pt,s),closure=barrelDimensions(s,m.x).closure,pitching=here>=F.pitching&&sectionLeadAt(section,m.x)>1;
+ if(!(here<closure&&(climbing&&Math.max(breakDistance(m.x+4,pt,s),breakDistance(m.x+8,pt,s))>-10||pitching)))return false;
  const quickest=F.mount+F.roofMin+F.over,there=m.x+m.velocityAlong*F.roofSpeed*quickest;
  return impactAge(there,time+quickest,s)<0;
 }
@@ -150,7 +159,7 @@ export function faceUAt(x:number,out:number,time:number,s:WaveSettings){
 }
 /** The top of the lip's outer face `out` m beach side of the crest line here (m), while the lip reaches out past
  * it: what holds the board up on the way down. */
-function lipUnder(x:number,out:number,time:number,s:WaveSettings){
+export function lipUnder(x:number,out:number,time:number,s:WaveSettings){
  const F=FLOATER,face=faceward(x,time,s);
  if(across(x,F.tipU,time,s,face)<=out)return -Infinity;
  let a=F.roofU,b=F.tipU;

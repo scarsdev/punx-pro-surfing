@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
-import {impactAge,peelPosition,ridingDefaults,sampleTravellingWave,sectionAhead,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
+import {breakDistance,impactAge,peelPosition,ridingDefaults,sampleTravellingWave,sectionAhead,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {faceContact} from './surf-contact';
 import {tailFlairActive} from './surf-tail-flair';
@@ -75,7 +75,12 @@ test('Triangle held climbing at a section locks onto its lip, like a grind; Squa
   const climber=(x:number,u:number,t:number)=>Object.assign(startDynamicRide(t,s),{x,u,heading:.7,course:.7,speed:12,velocityAlong:12*Math.cos(.7),velocityAcross:12*Math.sin(.7)});
   const t=game(o.onset-.5),x=o.peak-6;
   assert.ok(floaterEligible(climber(x,.235,t),t,s),'climbing at it as it is about to pitch');
-  assert.ok(!floaterEligible(climber(x,.15,t),t,s),'not low on the face');
+  assert.ok(!floaterEligible(climber(x,.15,t),t,s),'not low on the face, before its lip pitches where he is');
+  // (User, 2 Nov 2026: Triangle at a section closing out is the floater, from anywhere on the face.)
+  let pt=o.onset-1.4;while(breakDistance(o.peak+4,pt,s)<-12)pt+=.01;
+  const along=(u:number,h:number,t:number)=>Object.assign(startDynamicRide(t,s),{x:o.peak+4,u,heading:h,course:h,speed:13,velocityAlong:13*Math.cos(h),velocityAcross:13*Math.sin(h)});
+  assert.ok(floaterEligible(along(.12,0,game(pt)),game(pt),s),'low on the face going along it, its lip pitching where he is');
+  assert.ok(!floaterEligible(along(.12,-.6,game(pt)),game(pt),s),'not dropping down the face');
   assert.ok(!floaterEligible(climber(x-60,.235,t),t,s),'not with the section far down the line');
   const late=game(o.onset+2);
   assert.ok(!floaterEligible(climber(o.peak,.235,late),late,s),'not once its lip has landed: too late is too late');

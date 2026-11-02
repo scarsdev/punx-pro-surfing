@@ -7,6 +7,7 @@ import {REO,reoLipU,reoVerticality,stepBacksideReo} from './surf-backside-reo';
 import {carryReentryHold,startSnapRelease,stepSnapRelease} from './surf-frontside-snap';
 import {startCutback,stepCutback} from './surf-cutback';
 import {startFloater,stepFloater} from './surf-floater';
+import {startCloseoutTurn,stepCloseoutTurn} from './surf-closeout-turn';
 import {RIDE_PACE} from './ride-pace';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -32,8 +33,10 @@ export interface TailFlairState {
   * 'cutback': a cutback, frontside or backside (surf-cutback.ts): pivot is
   * the arc round to pointing back at the curl, slide the drive back toward it.
   * 'floater': up onto a section's roof, along it, down with its lip (surf-floater.ts): pivot is the climb on,
-  * slide the ride along the roof, reentry the way down with the lip and the absorb. */
- mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater';yawDir?:number;heading?:number;travel?:number;
+  * slide the ride along the roof, reentry the way down with the lip and the absorb.
+  * 'closeout': the closeout turn off a section's lip as it pitches (surf-closeout-turn.ts): pivot is the hit, slide
+  * the projection off the lip toward the beach, reentry the landing. */
+ mode?:'flair'|'blast'|'snap'|'carve360'|'reo'|'release'|'cutback'|'floater'|'closeout';yawDir?:number;heading?:number;travel?:number;
  /** Reo: radians pushed past 180 deg into the tailslide; 0-1 how vertical the
   * hit was; the hit's whole swing (rad, entry to straight down the face). */
  extra?:number;quality?:number;sweep?:number;
@@ -55,6 +58,8 @@ export interface TailFlairState {
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
  out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
+ /** Closeout turn: the water it is coming down to (m). */
+ fallTo?:number;
  /** Cutback: how far (m) the curl is ahead, which the drive back toward it
   * cannot run past (into the barrel); ridden backside (toes on the rail)
   * rather than frontside. */
@@ -77,13 +82,19 @@ export interface TailFlairState {
  /** Cutback: how the Circle hold was timed (surf-cutback.ts CUTBACK_HOLD; none for a double-tapped speed
   * carve), and when (slide s) a hold past the power end spun the tail out. */
  timing?:'sloppy'|'good'|'perfect'|'spun'|'lame';spinAt?:number;
+ /** Closeout turn: how far the section's lip at the rider's column had pitched at the hit (m past its breaking front). */
+ lipAt?:number;
+ /** Closeout turn: pressed below the lip or not yet climbing at it, the carve up to it before the hit (s left, s in all). */
+ climb?:number;climbFor?:number;
+ /** Closeout turn: the board's bank brought into the hit (out of the bottom turn), eased off through it. */
+ entryBank?:number;
  /** Cutback: seconds Circle stayed held on after the tail spun out (held through the whole slide-out, he loses it). */
  overHeld?:number;
 }
 export const tailFlairActive=(f:TailFlairState)=>f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry';
 /** Lip moves ridden through on a set line, with no balance game: the fin blast,
  * the snap, the carving 360, the backside reo and the frontside snap to tail release. */
-export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater';
+export const isLipBlast=(mode:TailFlairState['mode'])=>mode==='blast'||mode==='snap'||mode==='carve360'||mode==='reo'||mode==='release'||mode==='cutback'||mode==='floater'||mode==='closeout';
 /** The moves with their own board frame, key-pose clip and spray (the reo,
  * the frontside snap to tail release and the cutbacks). */
 export const isShapedLipMove=(mode:TailFlairState['mode'])=>mode==='reo'||mode==='release'||mode==='cutback';
@@ -120,6 +131,7 @@ export function stepTailFlair(m:DynamicRide,rail:number,dt:number,time:number,s:
  if(f.mode==='release')return stepSnapRelease(m,f,rail,dt,time,s);
  if(f.mode==='cutback')return stepCutback(m,f,rail,dt,time,s);
  if(f.mode==='floater')return stepFloater(m,f,rail,dt,time,s);
+ if(f.mode==='closeout')return stepCloseoutTurn(m,f,rail,dt,time,s);
  if(isLipBlast(f.mode))return stepTailBlast(m,f,rail,dt,time,s);
  const held=control?.held&&control.eligible;
  const beginReturn=()=>{f.phase='reentry';f.time=0;f.entryHeading=m.heading;f.entryU=m.u;f.returnWeight=f.weight;f.returnPitch=f.pitch;f.returnExposure=f.exposure;f.releaseBalance=f.balance;};
@@ -248,6 +260,11 @@ export function startFrontsideSnapRelease(m:DynamicRide,release=true){
 }
 /** Cutback: out on the face going along the line, a carve round to pointing
  * back at the curl (surf-cutback.ts). */
+/** The closeout turn: Square at a section's lip as it pitches (surf-closeout-turn.ts). */
+export function startCloseoutTurnMove(m:DynamicRide,time:number,s:WaveSettings){
+ if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
+ return startCloseoutTurn(m,createTailFlair(),time,s);
+}
 export function startFloaterMove(m:DynamicRide){
  if(tailFlairActive(m.tailFlair)||m.tailFlair.phase==='failed'||m.aerial.phase!=='grounded')return false;
  return startFloater(m,createTailFlair());

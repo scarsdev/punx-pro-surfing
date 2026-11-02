@@ -28,7 +28,7 @@ test('every move the scoring banks by name has its own call',()=>{
  const turn={duration:1,arc:0,bank:.5,slip:0,entrySpeed:10,exitSpeed:10,power:0,grab:0,minU:.05,maxU:.2};
  for(const power of [0,1])for(const grab of [0,1])for(const arc of [1,3])for(const [minU,maxU] of [[.02,.15],[.12,.2],[.12,.25]])
   names.add(scoreTurn({...turn,power,grab,arc,minU,maxU}).name);
- for(const mode of ['flair','blast','snap','carve360','reo','release','cutback','floater'] as TailFlairState['mode'][])
+ for(const mode of ['flair','blast','snap','carve360','reo','release','cutback','floater','closeout'] as TailFlairState['mode'][])
   for(const backside of [false,true])for(const extra of [0,1])for(const release of [true,false])for(const speedCarve of [false,true])
    names.add(scoreTailFlair({...createTailFlair(),mode,backside,extra,release,speedCarve,slideTime:1} as TailFlairState).name);
  for(const depth of [0,1]){const barrel=scoreBarrel({duration:3,danger:0,slip:0,exitSpeed:10,clean:true,depth});names.add(barrel.name);names.add(backdoorScore(barrel,true).name);}

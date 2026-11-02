@@ -38,6 +38,9 @@ export const MANEUVER_BANDS={
  cutback:{family:'rail',floor:1.5,ceiling:4.2,label:'Cutback'},
  roundhouse:{family:'rail',floor:1.8,ceiling:4.6,label:'Roundhouse'},
  floater:{family:'lip',floor:.8,ceiling:3,label:'Floater'},
+ // The closeout turn (surf-closeout-turn.ts): a hit off a section's lip as it closes out, landed in front of it: the
+ // critical section, more risk than an open-face re-entry.
+ 'closeout-turn':{family:'lip',floor:2.3,ceiling:5.4,label:'Closeout turn'},
  snap:{family:'lip',floor:1.8,ceiling:4.7,label:'Snap'},
  're-entry':{family:'lip',floor:2.1,ceiling:5.1,label:'Re-entry'},
  'tail-flair':{family:'lip',floor:1.9,ceiling:5,label:'Tail slide'},
@@ -90,7 +93,7 @@ export function maneuverClass(m:TrickScore):ManeuverClass{
   return m.rotation>=360?'air-360':m.rotation>=180?'air-180':m.moves?.length||(m.held??0)>0?'grab-air':'straight-air';
  }
  const n=m.name.toLowerCase();
- return n.includes('360')?'carving-360':n.includes('blast')&&n.includes('fin')||n.includes('release')?'tail-release':n.includes('blast')?'tail-blast':n.includes('re-entry')?'re-entry':n.includes('snap')?'snap':n.includes('floater')?'floater':n.includes('tail')?'tail-flair':n.includes('roundhouse')?'roundhouse':n.includes('speed carve')?'speed-carve':n.includes('cutback')?'cutback':n.includes('power')?'power-carve':n.includes('grab')?'grab-rail':n.includes('bottom')?'bottom-turn':n.includes('top')?'top-carve':'face-carve';
+ return n.includes('closeout')?'closeout-turn':n.includes('360')?'carving-360':n.includes('blast')&&n.includes('fin')||n.includes('release')?'tail-release':n.includes('blast')?'tail-blast':n.includes('re-entry')?'re-entry':n.includes('snap')?'snap':n.includes('floater')?'floater':n.includes('tail')?'tail-flair':n.includes('roundhouse')?'roundhouse':n.includes('speed carve')?'speed-carve':n.includes('cutback')?'cutback':n.includes('power')?'power-carve':n.includes('grab')?'grab-rail':n.includes('bottom')?'bottom-turn':n.includes('top')?'top-carve':'face-carve';
 }
 /** Perfect, clean or sloppy: the hold gauge's or air trick's timing where the move has one, else its landing, barrel exit,
  * commitment at the lip or carve quality. */

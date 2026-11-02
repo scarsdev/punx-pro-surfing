@@ -72,7 +72,7 @@ export function scoreTurn(t:TurnPerformance):TrickScore {
 function flairManeuver(f:TailFlairState,name:string):ManeuverClass{
  // A snap the game calls a tail release (every frontside snap since its own hold gauge) is judged as one.
  if(f.mode==='release')return f.release===false||isFrontsideReentry(f)?'re-entry':/tail release/i.test(name)?'tail-release':'snap';
- const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',snap:'snap',blast:'tail-blast'};
+ const kinds:Partial<Record<NonNullable<TailFlairState['mode']>,ManeuverClass>>={carve360:'carving-360',reo:'tail-release',cutback:f.speedCarve?'speed-carve':'cutback',floater:'floater',closeout:'closeout-turn',snap:'snap',blast:'tail-blast'};
  return (f.mode&&kinds[f.mode])||'tail-flair';
 }
 export function scoreTailFlair(f:TailFlairState):TrickScore{const card=tailFlairCard(f);return {...card,maneuver:flairManeuver(f,card.name)};}
@@ -104,6 +104,11 @@ function tailFlairCard(f:TailFlairState):TrickScore{
    detail:`${f.timing==='spun'?'Pushed too hard · spun out':f.timing==='sloppy'?'Let go too soon · a speed carve':'Carved back to the curl'} · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
  if(f.mode==='floater')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} floater`,quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:0,landingAngle:null,
    detail:`Over the section on its roof, down with the lip · ${f.phase==='landed'?'Rode it out':'Ride it out to bank'}`});
+ // The closeout turn (surf-closeout-turn.ts): graded on when it hit the section's lip, the apex newly pitched perfect.
+ if(f.mode==='closeout'){const timing=f.timing==='perfect'||f.timing==='good'||f.timing==='sloppy'?f.timing:'good',late=(f.lipAt??0)>-5;
+  return card({basis:{difficulty:D.tailFlair+380,input:1,risk:.45,fullness:1,section:'wall'},kind:'turn',name:`${f.backside?'Backside':'Frontside'} closeout turn`,
+   quality:timing==='perfect'?.95:timing==='sloppy'?.6:.85,timing,multiplier:squareArcMultiplier(timing),status:'building',duration:f.slideTime,held:f.slideTime,rotation:150,landingAngle:null,
+   detail:`${timing==='perfect'?'Hit the apex as it pitched':timing==='good'?late?'Late · the lip already throwing':'Early · the lip just feathering':late?'Very late · the lip coming down':'Very early · the lip barely started'} · ${f.phase==='landed'?'Rode on past the section':'Land it in front to bank'}`});}
  if(f.mode==='snap')return card({basis:{difficulty:D.tailFlair+300,input:1,risk:.3,fullness:1,section:'wall'},kind:'turn',name:'Vertical snap',quality:.85,status:'building',duration:f.slideTime,held:f.slideTime,rotation:170,landingAngle:null,
    detail:`Snapped off the lip · ${f.phase==='landed'?'Re-entry made':'Re-enter to bank'}`});
  if(f.mode==='blast'){

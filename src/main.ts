@@ -7,7 +7,7 @@ import {breakTravel} from './break-pacing';
 import {createSessionDesk,readSessionSetup,saveSessionSetup,type SessionSetup} from './surf-session-desk';
 import {enableHeatPriority} from './surf-heat';
 import {priorityReason,claimPriority,passPriority,releasePriority,interferePriority,NO_PRIORITY} from './surf-heat-priority';
-import {activeSectionWhitewater,bayWall,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
+import {activeSectionWhitewater,bayWall,breakDistance,faceLines,raggedLip,resolveSessionWaveSettings,waveLandfall,waveLineSections} from './wave';
 import {performanceWave} from './initial-breaks';
 import {LINE_SECTIONS,breakShoals,lineSectionShapeAt,packLineShoals,shoalExtent} from './line-sections';
 import {pocketArrivalTime} from './ride-geography';
@@ -33,7 +33,8 @@ import {REAL_COASTS} from './real-coast';
 import {advanceTrickBlur,createTrickMotionBlur,readTrickBlur,saveTrickBlur,trickBlurTarget} from './trick-motion-blur';
 import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
-import {createTailFlair,flairChordAt,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
+import {createTailFlair,flairChordAt,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove,startCloseoutTurnMove} from './surf-tail-flair';
+import {closeoutImpact} from './surf-closeout-turn';
 import {cutbackCurlGap,cutbackHoldGauge,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU} from './surf-cutback';
 import {floaterSkill} from './surf-floater';
 import {boardLength,getBoardHandling} from './surf-quiver';
@@ -2046,6 +2047,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Review: a floater (surf-floater.ts) as the ridden wave's next section down the line starts to pitch, Triangle
   * held `hold` s (riding its lip). */
  floater(hold=.6){devFloater=true;devFloaterHold=hold;return true;},
+ /** Review: a closeout turn (surf-closeout-turn.ts) off the ridden wave's next section down the line, `ahead` m down the
+  * line of its peak, hit once the lip there has pitched `at` m past its breaking front (the apex newly formed about -5). */
+ closeoutTurn(at=-5,ahead=4){devCloseout={at,ahead};return true;},
  /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
   * the game time its peak pitches. */
  sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
@@ -2142,7 +2146,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  geography(){return {fit:breakEnvironment.geography,hand:handedness,camera:camera.position.toArray(),real:breakEnvironment.realStatus,end:settings.profile?+breakPosition(settings.profile,1).toFixed(1):null,landEnd:settings.profile?+breakPosition(settings.profile,breakRideEnd(settings.profile)).toFixed(1):null};},
  /** Ride state for headless checks; `face` is the height up the face (0 bottom, 1 crest line). */
  state(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return null;const t=surfStartTime+m.age,y=(u:number)=>faceContact(m.x,u,t,settings).position.y,b=y(1/7);
-  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,air:m.aerial.phase,trick:m.aerial.trick.id??undefined,clip:surferLab.clipName};},
+  return {u:+m.u.toFixed(3),age:+m.age.toFixed(3),phase:m.tailFlair.phase,mode:m.tailFlair.mode,time:+m.tailFlair.time.toFixed(3),heading:+m.heading.toFixed(2),x:+m.x.toFixed(2),face:+((y(m.u)-b)/(y(2/7)-b)).toFixed(2),reason:m.reason||undefined,board:surferLab.reoBoard,closeoutUp:m.tailFlair.mode==='closeout'?surferLab.closeoutUp:undefined,air:m.aerial.phase,trick:m.aerial.trick.id??undefined,clip:surferLab.clipName};},
  /** Start a carving 360 from the rider's current spot: at the lip, past vertical. */
  carve360(){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=Math.PI/2+.5;
   Object.assign(m,{u:.25,heading:h,course:h,velocityAlong:m.speed*Math.cos(h),velocityAcross:m.speed*Math.sin(h),yawRate:2});return startTailBlast(m,'blast');},
@@ -2182,7 +2186,7 @@ let devSuperWedge:'wait'|'climb'|undefined;
 const shorey:{motion?:object;state:ShoreyState}={state:newShorey()};
 /** The cameras' turn toward a section coming down the line (section-cue.ts). */
 const sectionCue=createSectionCue();
-const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean;hold?:number;held:number}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0;
+const SNAP_SHOWCASE_SCALE=.5,REO_SHOWCASE_SCALE=.6;let reoShake=0,snapTimeScale=1,shakeTime=0,devReo:{push:number;started:boolean;triangle?:boolean;square?:boolean;hold?:number;held:number}|undefined,devCutback=false,devCutbackDouble=false,devCutbackGauge=100,devFloater=false,devFloaterHold=0,devCloseout:{at:number;ahead:number}|undefined;
 /** How well the rider on this board rides a floater's lip (surf-floater.ts floaterSkill), set at each ride start. */
 let rideFloaterSkill=0;
 /** Seconds a Circle press stays good for a cutback; held down, it stays good up to CIRCLE_HOLD_ARM s, until the
@@ -2304,6 +2308,13 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    startFloaterMove(m);devFloater=false;}
  }
  devFloaterHold=devFloater?devFloaterHold:Math.max(0,devFloaterHold-dt);
+ // Dev (__breakwaterDev.closeout): climbing at the wave's next section as its lip there has pitched far enough: a closeout turn.
+ if(devCloseout&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
+  const pt=waveLifecycle(t,s).peelTime,o=waveLineSections(s).find(q=>pt>q.onset-4&&pt<q.onset+4),x=o?o.peak+devCloseout.ahead:0;
+  if(o&&breakDistance(x,pt,s)>=devCloseout.at){const h=1.15,v=12;
+   Object.assign(m,{x,u:.25,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h),yawRate:0});
+   startCloseoutTurnMove(m,t,s);devCloseout=undefined;}
+ }
  // Dev (__breakwaterDev.superWedge): onto the Super Wedge's speed pad 14 m ahead of the curl, then up the face and off the lip.
  let devWedgeHeld=false;
  if(devSuperWedge&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')){
@@ -4122,7 +4133,7 @@ function frame(now:number){
  // The reo's and snap to tail release's accent is only the impact: the drop
  // or the tail release runs at full speed.
  // A cutback is a carve: no impact accent (slow motion or jolt).
- const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='cutback'?0:undefined:undefined;
+ const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='closeout'?closeoutImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='cutback'?0:undefined:undefined;
  const releaseMove=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='release'&&tailFlairActive(surfMotion.tailFlair);
  const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
  snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
