@@ -93,7 +93,7 @@ import {createSurfScoring,shouldPlayHighSpinCue,highSpinRotation,type TrickScore
 import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
-import {UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
+import {layWaveFootprint,UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
 import {createHoldDownCamera} from './holddown-camera';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
@@ -4546,6 +4546,8 @@ function frame(now:number){
  // or while a wipeout holds him under (the hold-down shot, POV's lens), close to sea level or below. Its own extinction then stands in for the view's fog.
  {const gameView=!flyAround.active&&!(surferLab.wipeout.active&&surferLab.wipeout.impact)&&(isPlayerCameraView(cameraControl.value)||['surf','planning','coastal'].includes(cameraControl.value));
   const at=!gameView&&camera.position.y<UNDERWATER.checkBelow?waterAbove(camera.position,[wave,ocean]):undefined;
+  // (Under it, the sea draws nothing over the wave's body: underwater.ts UNDER_WAVE.)
+  layWaveFootprint(!!at?.under&&wave.visible,crestX(0),crestX(nx),handedness,(x,u)=>sampleTravellingWave(x,u,time,settings));
   updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);}
   breakEnvironment.dressSeabed(camera,underwaterUniforms.uwOn.value>.5,time);
  // (Strikes under a storm deck, whose base is ~700 m: weather-clouds.ts.)

@@ -7,7 +7,7 @@ import {barrelOpticsBounds,barrelOpticsGLSL} from './barrel-optics';
 import {defaults} from './wave';
 import {addClearwaterOptics} from './clearwater-shader';
 import {clearwaterSkyGLSL} from './clearwater-sky';
-import {UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
+import {UNDER_WAVE_GLSL,UNDERSIDE_GLSL,underwaterUniforms} from './underwater';
 import {weatherSkyGLSL} from './weather-sky';
 import {CLOUD_SHADOW_UNIFORMS,cloudShadowGLSL} from './cloud-shadow';
 import type {ClearwaterUniforms} from './clearwater-detail';
@@ -309,6 +309,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   // sunset and by night it no longer kept its midday colour.)
   shader.uniforms.waterLight=effectLight;
   shader.uniforms.uwOn=underwaterUniforms.uwOn;shader.uniforms.uwColor=underwaterUniforms.uwColor;
+  if(distant){
+   // The sea, from under the water: none of it over the wave's body (underwater.ts UNDER_WAVE).
+   shader.uniforms.uwWave=underwaterUniforms.uwWave;shader.uniforms.uwWaveSpan=underwaterUniforms.uwWaveSpan;
+   shader.fragmentShader=UNDER_WAVE_GLSL+shader.fragmentShader.replace('void main() {','void main() {\n if(uwOn>.5&&uwOverWave(waterWorld))discard;');
+  }
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
