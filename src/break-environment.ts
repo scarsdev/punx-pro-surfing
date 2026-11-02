@@ -434,7 +434,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   uniforms.reefShape.value.set(next?1:0,next?reefSlope(next):0,mirrorAt===undefined?handedness:-handedness,next?BREAK_GEOGRAPHY[next].clarity:0);
   if(nextKey===key){root.visible=!!next;return;}clear();key=nextKey;id=next;length=rideLength;root.visible=!!id;
   if(!id)return;buildTerrain(id);
-  root.add(dressing.group);dressing.configure({habitat:habitatOf(seabedKind(id),seabedCoral(id)),seed:[...id].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261),bed:bedAt});rebed();
+  root.add(dressing.group);dressing.configure({habitat:habitatOf(seabedKind(id),seabedCoral(id)),seed:[...id].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261),bed:bedAt,
+   // (A reef's fingers run out across its line, the way its depths fall.)
+   run:[-reefSlope(id)/Math.hypot(reefSlope(id),1),1/Math.hypot(reefSlope(id),1)]});rebed();
   // (Its shoals, and a real coast's bed once that is in: the fit was set before this terrain existed.)
   patchReefFromCoast();
   if(id==='cloudbreak')buildCoral();else if(id==='jbay')buildCoast();
@@ -474,7 +476,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   /** After the underwater check each frame: the bed's dressing round the lens while it is under the water. */
   dressSeabed(camera:THREE.Camera,under:boolean,t:number){root.updateWorldMatrix(true,false);dressing.update(camera.getWorldPosition(lens),root,under&&root.visible,t);},
   /** The bed's habitat and the items drawn round the lens now (seabed-dressing.ts). */
-  get seabedItems(){return {habitat:dressing.habitat,...dressing.counts};},
+  get seabedItems(){return {habitat:dressing.habitat,laying:dressing.laying,...dressing.counts};},
   dispose(){clear();dressing.dispose();fallbackMap.dispose();}};
 }
 function mulberry(seed:number){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
