@@ -15,8 +15,11 @@ the board stands on its heel rail on a near-vertical wall, world up along his
 toes; it comes round to deck-up by the end.
 
   frontside (heels on the rail; the photos)
-    laying over at the top: compact, settling back onto his heels, the back arm
-    starting up behind him, the front arm reaching ahead; mid-turn (photo 3)
+    laying over at the top (re-posed 3 Nov 2026 to the player's notes): his chest
+    square to the wave out to sea, the front arm relaxed by his side, the back arm
+    out in front of his chest raised up toward the sky, looking ahead at the front
+    of the board, never back at the curl; his front shoulder turning back first as
+    he drives round, opening his shoulders into mid-turn (photo 3)
     laid back over the tail toward the wave, hips low, chest twisted open down
     the board toward the nose, the back arm flung up and back over the tail
     toward the spray, the front arm out toward the nose; coming round, compressing,
@@ -61,15 +64,23 @@ FOLD=reachArm([-.21,.95,.21],[.63,-.72,.28])
 # The back arm down along the extended back leg (its direction in the end pose).
 TRAIL=[.45,-.29,.00]
 FS=[
- # laying over at the top, off the projection: compact, settling back onto his heels, arms opening
- (0.00,[ .25, .20, .95],[ .00,.44,.10],[  8,  0],  0,[ .35,-.15, .00],[-.35,-.10, .15],.2,BACK_POLE,FRONT_POLE),
- (0.12,[ .20, .02, .98],[-.02,.42,.08],[ -5,  0], -5,[ .36, .05,-.10],[-.40,-.12, .20],.3,[.3,-.6,-.6],[-.4,-.1,-.2]),
- (0.33,[-.37,-.22, .90],[-.05,.37,.04],[-10,-15], 15,[ .40, .18,-.10],[-.44,-.14, .22],.4,[.3,-.6,-.6],[-.2,.5,-.6]),
- (0.50,[-.75, .21, .63],[-.02,.45,.00],[-12,-28], 25,[ .44, .26,-.04],[-.42,-.32, .14],.5,[.15,-.6,-.75],[-.25,.25,-.7]),
+ # The first part (the player, 3 Nov 2026: "NO head facing the barrel"), from the start of the carve to 0.74, where it
+ # runs on into the second part's keys unchanged: laying over at the top, his chest square to the wave out to sea, the
+ # front arm relaxed by his side with the elbow a little bent, the back arm out straight in front of his chest and
+ # raised well up toward the sky (about 40 deg; lower looked wrong to the player), looking where he is going (down at
+ # the front of the board, never up or back at the curl); then as he drives round the front shoulder turns back first,
+ # opening his shoulders, the back arm sweeping out round to his side and the front hand easing out as the turn comes
+ # round. (Up there: fs_up.)
+ (0.00,[ .29, .96, .02],[ .00,.44,.10],[  4,  0],  0,[-.02, .34, .41],[-.08,-.50, .10],.2,[.4,-.8,-.2],[-.3,-.1,-.9],.45),
+ (0.12,[ .13, .10, .99],[-.02,.42,.08],[ -2,  0],  0,[-.02, .34, .41],[-.08,-.50, .10],.3,[.4,-.8,-.2],[-.3,-.1,-.9],.5),
+ (0.33,[-.46, .15, .87],[-.05,.37,.04],[ -7, -4],  3,[ .00, .34, .41],[-.09,-.50, .07],.4,[.4,-.8,-.2],[-.3,-.1,-.9],.55),
+ (0.50,[-.86, .15, .48],[-.02,.45,.00],[ -7, -4], 10,[ .04, .34, .40],[-.11,-.49, .04],.5,[.4,-.8,-.2],[-.3,-.1,-.9],.62),
+ (0.65,[-.90, .40, .19],[ .12,.66,.00,-.45],[ -6,  1], 26,[ .27, .33, .30],[-.21,-.49, .05],.5,[.2,-.6,-.6],[-.3,-.05,-.85],.75),
+ # the second part's pose as it was (between its own keys at .65 and .78), so from here on it runs exactly as before
+ (0.74,[-.532,.804,.183],[ .12,.66,.00,-.45],[ -5,  5], 40,[ .45, .31, .00],[-.27,-.48, .05],.5,[0,-.3,-1],[-.3,0,-.8],.85),
  # mid-turn (photo 3: past straight down, pointing back at the curl): laid back over the tail toward the wave, chest
  # turned open to the beach down the board, the back arm flung up and back toward the tail and the spray, the front
  # arm out toward the nose
- (0.65,[-.71, .61, .33],[ .12,.66,.00,-.45],[ -5,  5], 40,[ .45, .31, .00],[-.27,-.48, .05],.5,[0,-.3,-1],[-.3,0,-.8],.85),
  (0.78,[-.48, .86, .14],[ .12,.66,.00,-.45],[ -5,  5], 40,[ .45, .31, .00],[-.27,-.48, .05],.5,[0,-.3,-1],[-.3,0,-.8],.85),
  # on his way round to photo 4: the lead arm sweeps up round the outside (straight from his hip to his face it
  # folded through his shoulder and the elbow flipped)
@@ -81,6 +92,17 @@ FS=[
  (1.60,[ .00, .86, .50],[ .03,.40,.05],[ 10,  5],  5,[ .35,-.25, .05],[-.35,-.05, .15],.3,BACK_POLE,FRONT_POLE),
  (2.20,[ .00, .86, .50],[ .03,.46,.08],[ 12,  5],  5,[ .35,-.20, .00],[-.40,-.10, .10],.2,BACK_POLE,FRONT_POLE),
 ]
+# World up through the first part of the frontside carve as the game runs it (3 Nov 2026, __breakwaterDev.state()
+# board.up against the clip time, Snapper, projecting into it off a bottom turn): it comes in off the ride's own board
+# frame deck-up, stands on its heel rail on top of the face by 0.14 (world up along his toes), the nose comes down the
+# face (world up toward the tail) and the deck comes back up; into the second part's keyed up by 0.74.
+FS_UP=[(0,[.29,.96,.02]),(.08,[.19,.53,.83]),(.14,[.06,.10,.99]),(.21,[-.11,.10,.99]),(.27,[-.29,.12,.95]),
+ (.33,[-.47,.15,.87]),(.39,[-.64,.15,.75]),(.45,[-.78,.15,.60]),(.51,[-.88,.15,.44]),(.57,[-.93,.15,.33]),
+ (.63,[-.92,.31,.24]),(.74,[-.532,.804,.183])]
+def fs_up(t):
+ for a,b in zip(FS_UP,FS_UP[1:]):
+  if t<=b[0]:k=(t-a[0])/(b[0]-a[0]);return [x*(1-k)+y*k for x,y in zip(a[1],b[1])]
+ return FS_UP[-1][1]
 BS=[
  (0.00,[ .08, .84,-.54],[ .00,.48,.00],[ 10,  0],  0,[ .35,-.15, .00],[-.35,-.15, .10],.2,BACK_POLE,FRONT_POLE),
  (0.35,[-.41, .38,-.83],[ .00,.40,.06],[ 30,  0],-15,[ .15,-.45, .25],[ .35,-.10, .25],.4,BACK_POLE,FRONT_POLE),
@@ -92,7 +114,8 @@ BS=[
  (1.85,[ .10, .80,-.58],[ .00,.30,.04],[ 20,  5],  0,[ .35, .35,-.05],[-.32, .40, .10],.5,BACK_POLE,FRONT_POLE),
  (2.20,[ .00, .86,-.50],[ .03,.46,.02],[ 12,  5],  5,[ .35,-.20, .00],[-.40,-.10, .10],.2,BACK_POLE,FRONT_POLE),
 ]
-KEYS=BS if len(sys.argv)>2 and sys.argv[2]=='bs' else FS
+BACKSIDE=len(sys.argv)>2 and sys.argv[2]=='bs'
+KEYS=BS if BACKSIDE else FS
 KEYS=[(k[0],k[1],list(k[2])+[0]*(4-len(k[2])))+tuple(k[3:10])+((k[10] if len(k)>10 else 0),) for k in KEYS]   # hips' toe offset and look default to 0
 def sample(t):
  for a,b in zip(KEYS,KEYS[1:]):
@@ -108,13 +131,21 @@ Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[];looks=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push,rp,lp,look=sample(t);U=n(U);push=float(push);look=float(look)
+ t=f/FPS;U,hip,lean,twist,hb,hf,push,rp,lp,look=sample(t);U=n(fs_up(t) if not BACKSIDE and t<FS_UP[-1][0] else U);push=float(push);look=float(look)
  # His front: toward the toes, square to up, twisted about up toward the nose. With the board stood on its
  # rail at the top, up runs nearly along his toes and that is undefined (it flipped from tail to nose in a
  # frame, the torso and arms with it), so there a frontside rider's toes lean toward facing the wave (into
  # the deck). (Backside keys never come near it.)
  k=float(np.clip((abs(np.dot(Z,U))-.5)/.45,0,1)) if KEYS is FS else 0.;Zf=Z-Y*.8*k*k*(3-2*k)
- toe=n(Zf-U*np.dot(Zf,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
+ toe=Zf-U*np.dot(Zf,U)
+ if not BACKSIDE:
+  # Frontside the board stands on its heel rail on top of the face, world up along his toes, so his toes say nothing of
+  # which way he faces (they flipped from the tail to the nose in a few frames, the shoulders across the board and the
+  # arms flung about): there he faces the wave over the board, square to it, out to sea (across the board, square to
+  # up); back onto his toes as the nose comes down the face, all his own by the second part (0.74).
+  sea=n(np.cross([1.,0,0],U));w=U[2]**2/(U[2]**2+U[0]**2+1e-9)*(1-ease(float(np.clip((t-.5)/.24,0,1))))
+  toe=sea*w+toe*(1-w)
+ toe=n(toe);tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck, and (a fourth value) out toward
  # his toes on their own: on a rail he stands upright beside the board, legs reaching to it.
  slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],hip[3] if len(hip)>3 else 0])+slant*hip[2];pel[1]=hip[1]
@@ -132,7 +163,10 @@ for f in range(T):
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
- hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
+ # (Frontside on top of the face, the back hand out in front of him over the toe rail, beyond the deck's plane
+ # toward the wave.)
+ for hp in (hbp,hfp):
+  if BACKSIDE or abs(hp[2])<.27 and abs(hp[0])<.95:hp[1]=max(hp[1],.06)
  lpole=n(R*lp[0]+U*lp[1]+F*lp[2])
  rpole=n(R*rp[0]+U*rp[1]+F*rp[2])
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)

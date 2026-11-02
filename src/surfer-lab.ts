@@ -950,9 +950,10 @@ export function createSurferLab(nativeModelUrl?:string){
     // Otherwise look at the upcoming crest itself, not a fixed heading or the board.
     // A backside cutback looks back over his shoulder at the curl it is carving back to; a frontside one leaves
     // the head to its clip (the player's photos, Oct 13: at his front foot through the turn, his back foot as it
-    // finishes; this gaze had him looking back at the barrel). A floater looks ahead down the
+    // finishes; this gaze had him looking back at the barrel), the climb's look fading out ahead and down the face
+    // where he is going, never swung back at the curl (the player, 3 Nov: "NO head facing the barrel"). A floater looks ahead down the
     // line (player, 8 Oct: not out to sea): along the section on its top, then at the landing ahead.
-    const lip=new T.Vector3(...(reoMove?.mode==='cutback'?sampleTravellingWave(x-4,.17,time,s):reoMove?sampleTravellingWave(x+2.5,.14,time,s)
+    const lip=new T.Vector3(...(reoMove?.mode==='cutback'&&reoMove.backside?sampleTravellingWave(x-4,.17,time,s):reoMove?sampleTravellingWave(x+2.5,.14,time,s)
      :floaterMove?sampleTravellingWave(x+Math.max(4,(motion?.speed??0)*.6),floaterMove.phase==='reentry'?.14:2/7,time,s)
      :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
      :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
