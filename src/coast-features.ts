@@ -190,7 +190,7 @@ export function buildCoastFeatures(ctx:FeatureCtx){
  const {tex,kindAt,paint,rockTex,breakwalls}=coverMaps(ctx);
  // (The mapped rock built as strata, which the scanned boulders keep off.)
  const strataPolys=P.strata?.length?ctx.osm.areas.filter(([p,k])=>k==='rock'&&strataOutcrop(ctx,p)).map(([p])=>p):[];
- const seawalls=breakwalls.filter(l=>l.landSide);
+ const seawalls=breakwalls.filter(l=>l.landSide),groynes=breakwalls.filter(l=>l.w.head);
  const toon=ctx.style==='toon',ink=(m:THREE.Mesh|undefined,w:number)=>{if(toon&&m)addInk(m,w,ctx.geometries,ctx.materials);};
  // Contact shadows painted into the land-cover map under trees and buildings.
  const shadowAt:{x:number;z:number;r:number;a:number}[]=[];
@@ -548,6 +548,7 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
    if(B.kinds&&!B.kinds.includes(kindAt(x,z)))continue; // (on the mapped rock shelves only)
    if(strataPolys.some(p=>holds(p,x,z)))continue; // (the strata are their own rock)
    if(seawalls.some(l=>polylineDistance(l.pts,x,z)<l.w.top/2+12))continue; // (a seawall's armour is its rubble)
+   if(groynes.some(l=>polylineDistance(l.pts,x,z)<l.w.top/2+1))continue; // (nor on a mapped groyne's crest: Kirra's is bare rock in OSM)
    const s=B.size*(.35+Math.pow(br(),2)*1.2);q.setFromEuler(new THREE.Euler(br()*.4,br()*6.28,br()*.4));
    list.push({m:new THREE.Matrix4().compose(new THREE.Vector3(x,y-s*.04,z),q,new THREE.Vector3(s*(1+br()*.5),s*(.6+br()*.5)*(B.flat??1),s)),c:0xffffff,a:B.albedo[br()*B.albedo.length|0]});}
   const bm=inst(ctx.rocks.boulder,ctx.rocks.boulderMat,list,'Boulders (scanned)');
@@ -558,14 +559,20 @@ const inst=(g:THREE.BufferGeometry,m:THREE.Material,list:{m:THREE.Matrix4;c?:num
  if(!toon&&breakwalls.length){const wr=mulberry(P.seed+71),cols=[0x2e2b28,0x3a3530,0x24221f,0x4a3d30,0x5a4e42,0x8c8a84],parts:THREE.BufferGeometry[]=[];
   const base=new THREE.IcosahedronGeometry(1,1),bp=base.attributes.position;
   // (A seawall: smaller rounded boulders, closer, down its sea side only, from the path to the sand.)
-  for(const l of breakwalls)if(!l.w.bare)for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len,one=!!l.landSide;
-   for(let s=0;s<len;s+=one?1:2.1)for(const side of one?[-l.landSide]:[-1,1])for(let row=0;row<4;row++){
-    const off=one?l.w.top/2+.3+row*Math.max(.6,l.w.crest-1.5)*l.w.flank/3.4+wr()*.35:l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1,x=ax+tx*s-tz*side*off+(wr()-.5),z=az+tz*s+tx*side*off+(wr()-.5),y=h(x,z);
-    if(y< -2)continue;const sz=one?.45+wr()*.35:.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*(one?3:5)|0]).multiplyScalar(.85+wr()*.3);
-    // (Each block knocked out of round: corners pulled about, flattened a little.)
-    for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
-    g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
-    const ng=g.index?g.toNonIndexed():g;if(ng!==g)g.dispose();const cc=new Float32Array(ng.attributes.position.count*3);for(let i=0;i<cc.length;i+=3){cc[i]=c.r;cc[i+1]=c.g;cc[i+2]=c.b;}ng.setAttribute('color',new THREE.BufferAttribute(cc,3));parts.push(ng);}}
+  const stone=(x:number,z:number,one:boolean)=>{const y=h(x,z);
+   if(y< -2)return;const sz=one?.45+wr()*.35:.9+wr()*.8,g=base.clone(),gp=g.attributes.position,c=col.setHex(cols[wr()<.07?5:wr()*(one?3:5)|0]).multiplyScalar(.85+wr()*.3);
+   // (Each block knocked out of round: corners pulled about, flattened a little.)
+   for(let i=0;i<gp.count;i++){const n=Math.sin(bp.getX(i)*7.1+bp.getY(i)*5.3+bp.getZ(i)*6.7+wr()*3)*.18;gp.setXYZ(i,bp.getX(i)*(1+n)*(1.1+wr()*.3),bp.getY(i)*(1+n)*.72,bp.getZ(i)*(1+n));}
+   g.rotateY(wr()*6.28).rotateX((wr()-.5)*.5).scale(sz,sz,sz).translate(x,y-sz*.2,z);
+   const ng=g.index?g.toNonIndexed():g;if(ng!==g)g.dispose();const cc=new Float32Array(ng.attributes.position.count*3);for(let i=0;i<cc.length;i+=3){cc[i]=c.r;cc[i+1]=c.g;cc[i+2]=c.b;}ng.setAttribute('color',new THREE.BufferAttribute(cc,3));parts.push(ng);};
+  for(const l of breakwalls)if(!l.w.bare){for(let k=0;k+1<l.pts.length;k++){const [ax,az]=l.pts[k],[bx,bz]=l.pts[k+1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len,one=!!l.landSide;
+    for(let s=0;s<len;s+=one?1:2.1)for(const side of one?[-l.landSide]:[-1,1])for(let row=0;row<4;row++){
+     const off=one?l.w.top/2+.3+row*Math.max(.6,l.w.crest-1.5)*l.w.flank/3.4+wr()*.35:l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4+wr()*1.1;
+     stone(ax+tx*s-tz*side*off+(wr()-.5),az+tz*s+tx*side*off+(wr()-.5),one);}}
+   // A groyne's head: the same rows of armour on round its seaward end, a half ring about the path's last point.
+   if(l.w.head&&!l.landSide&&l.pts.length>1){const [ax,az]=l.pts[l.pts.length-2],[bx,bz]=l.pts[l.pts.length-1],len=Math.hypot(bx-ax,bz-az),tx=(bx-ax)/len,tz=(bz-az)/len;
+    for(let row=0;row<4;row++){const ring=l.w.top/2+.2+row*l.w.flank*(l.w.crest+1.5)/3.4;
+     for(let a=-Math.PI/2+1.05/ring;a<Math.PI/2;a+=2.1/ring){const off=ring+wr()*1.1,c=Math.cos(a),s=Math.sin(a);stone(bx+(tx*c-tz*s)*off+(wr()-.5),bz+(tz*c+tx*s)*off+(wr()-.5),false);}}}}
   base.dispose();
   if(parts.length){const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeVertexNormals();ctx.geometries.push(g);
    const m=new THREE.Mesh(g,material({vertexColors:true,flatShading:true,roughness:.92},'breakwall-rubble'));m.name='Breakwall rubble';group.add(m);}}

@@ -126,7 +126,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   };m.customProgramCacheKey=()=> 'reef-terrain-photo-cut-v3';
   addMesh(g,m).name=`${breakId}: seabed and shoreline`;
   // Same field supplies both real geometry and the refracted surface map.
-  const w=1024,h=640,bytes=new Uint8Array(w*h*4);
+  // (Snapper's ride runs on down the Superbank to Kirra: its map keeps ~1.45 m texels along it. Coarser ones show the
+  // map's height steps as blocky facets in the caustics over the Superbank's shallow sand.)
+  const w=breakId==='snapper'?Math.max(1024,Math.ceil((x1-x0)/1.45)):1024,h=640,bytes=new Uint8Array(w*h*4);
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
    const x=x0+(x1-x0)*i/(w-1),z=v0+(v1-v0)*j/(h-1)+reefLine(breakId,x),s=sampleReef(breakId,x,z,length),k=(j*w+i)*4;
    const shade=.88+.12*reefNoise(x*.65,z*.65);
@@ -427,8 +429,11 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   const ground=(x:number,z:number)=>dry(x,z)&&(solidTop(x,z)!==undefined||dry(x,z+3)&&dry(x,z+6));
   // From the open sea in, the first ground that stays dry (a lone hump of the bed does not stop the wave;
   // a mapped solid does): coarse steps, then to half a metre.
+  // (At Snapper, in as far as the ride's breaking line reaches and well past it: down the Superbank, Kirra Beach lies
+  // ~1.5 km in.)
   const step=2,x0=Math.floor(breakPosition(p,0))-80,x1=Math.ceil(breakPosition(p,1))+160,n=Math.ceil((x1-x0)/step)+1,line=new Float32Array(n).fill(Infinity);
-  for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=1200;z+=4)if(ground(x,z)){let zz=z-4;while(zz<z&&!ground(x,zz))zz+=.5;line[i]=zz;break;}}
+  const zFar=p.id==='snapper'?Math.max(1200,-48+travel*pocketArrivalTime(p,x1,ride)+400):1200;
+  for(let i=0;i<n;i++){const x=x0+i*step;for(let z=-60;z<=zFar;z+=4)if(ground(x,z)){let zz=z-4;while(zz<z&&!ground(x,zz))zz+=.5;line[i]=zz;break;}}
   setBreakShoreline(p,{x0,step,z:line});
   let land:number|undefined;
   for(let x=entryZone(p,'peak').x;x<=breakPosition(p,1)+40;x+=2)if(dry(x,-48+travel*pocketArrivalTime(p,x,ride))){land=breakProgress(p,x);break;}

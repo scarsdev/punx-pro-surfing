@@ -22,7 +22,9 @@ export interface WallLook {path:[number,number][];crest:number;top:number;flank:
  /** A railing along the land-side edge of the path (its colour). */
  rail?:number;
  /** No armour stone (a concrete wall stands on the line; the rock beside it is its own). */
- bare?:boolean}
+ bare?:boolean;
+ /** A groyne's head: armour stone round its seaward end (the path's last point) as down its flanks. */
+ head?:boolean}
 export interface StrandPlant {sp:Species;h:number;w:number;/** metres back from the top of the sand */back:number}
 type CardKind='broadleaf'|'monkeypod'|'sycamore'|'ironwood'|'shrub'|'scrub'|'naupaka';
 export interface CoastFeatureProfile {
@@ -362,7 +364,13 @@ const snapper:CoastFeatureProfile={
    crest:4.6,top:3.4,flank:1.2,walk:3,land:[-28.162939,153.549849],back:8,rail:0x5a4030},
   // The concrete sea wall (OSM barrier=wall) along the path's sea side out toward the rocks: the path's
   // ground behind it raised; on its sea side the rock and the rock pools.
-  {path:[[-28.163138,153.550247],[-28.162557,153.550060]],crest:2.7,top:1.4,flank:1.1,walk:0,land:[-28.162939,153.549849],back:9,bare:true}],
+  {path:[[-28.163138,153.550247],[-28.162557,153.550060]],crest:2.7,top:1.4,flank:1.1,walk:0,land:[-28.162939,153.549849],back:9,bare:true},
+  // Kirra Point's Big Groyne, where the Superbank's waves run on past (break-pacing.ts SNAPPER_SUPERBANK): a rock groyne
+  // ~200 m straight out from the point to the north-east, dark basalt armour down both flanks and round its head, a
+  // broad path along its crest where the crowd stands to watch Kirra (the user's photos, Nov 2 2026: "far more
+  // prominent irl"). Its centreline from OSM's outline of it (way 987269450, man_made=groyne), from the foreshore at its
+  // root to its tip ~9 m short of the outline's (the head's round end and flanks make up the rest); ~18 m across.
+  {path:[[-28.1657965,153.5354110],[-28.165586,153.5357422],[-28.1651702,153.5363438],[-28.1648924,153.5367442],[-28.1647004,153.5370401]],crest:4.2,top:7,flank:1.3,walk:4,head:true}],
  // The Oceanway down beside the sea wall and on round the knoll to Froggy Beach.
  paths:[{path:[[-28.163444,153.549843],[-28.163377,153.549849],[-28.163311,153.549885],[-28.163199,153.549977],[-28.163083,153.550090],[-28.163026,153.550126],[-28.162990,153.550140],[-28.162954,153.550149],[-28.162913,153.550141],[-28.162843,153.550128],[-28.162783,153.550110],[-28.162722,153.550083],[-28.162671,153.550038],[-28.162641,153.549998]],width:2.8},
   {path:[[-28.163444,153.549843],[-28.163505,153.549860],[-28.163664,153.549931],[-28.163653,153.549903],[-28.163565,153.549765],[-28.163670,153.549816],[-28.163718,153.549867],[-28.163677,153.549760],[-28.163622,153.549659]],width:2.4}],

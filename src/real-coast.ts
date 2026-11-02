@@ -101,7 +101,9 @@ export interface RealCoastLook {
  /** With alignPeak, the swell turned this far (degrees, + toward the build's down-line bearing) from the build's
   * shoreward: the coast turns about the takeoff. The ride's pocket runs 55 degrees off the line toward the
   * shore (the ride fit), so at Snapper it ran into Rainbow Bay's beach and Greenmount; turned, it runs up
-  * the coast past them. */
+  * the coast past them. (Snapper's 24, four more than the 20 that kept it 60-115 m off Rainbow Bay: down the
+  * Superbank to Kirra it passes ~65 m off the Big Groyne's tip, ~40-110 m on a wave's own pacing, where at 20
+  * it ran into the groyne: break-pacing.ts SNAPPER_SUPERBANK.) */
  swellTurn?:number;
  /** Sand drawn up the wave's face around the takeoff (Snapper's Superbank): how much (0..1). */
  sandyFace?:number;
@@ -173,7 +175,7 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:3,trees:{count:0,palms:0,height:[1,2],width:2,colors:[0x6f7350],shrub:true}},
  // Snapper Rocks: golden sand, green headlands and hinterland ridges.
  // (Placed by its peak: the takeoff right off Snapper Rocks, Point Danger behind.)
- snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:2,takeoffAlong:0,swellTurn:20,sandyFace:1,superbank:{depth:2.2,outside:28},silt:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
+ snapper:{shore:{runup:1.1,swashT:2.7,period:10,breaker:.9},features:'snapper',alignPeak:true,takeoffOut:2,takeoffAlong:0,swellTurn:24,sandyFace:1,superbank:{depth:2.2,outside:28},silt:1,haze:1/12000,sandTop:3,rockSlope:.55,sand:'coast_sand_01',rock:'rock_face_03',veg:'forest_leaves_02',ground:'aerial_grass_rock',
   sandTint:0xe3cc9e,rockTint:0xa09080,vegTint:0x3c6630,groundTint:0x5e8040,canopy:.55,
   town:{count:700,height:[4,14],width:[12,26],colors:[0xf0ece2,0xe6dccb,0xd0d4d6,0xc9b9a0],band:[40,1100],x:[-600,3200],towers:60},
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},

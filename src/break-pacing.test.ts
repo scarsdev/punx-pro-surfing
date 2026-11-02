@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BREAK_IDS,createBreakProfile,sampleBreak,setBreakVariant,setBreakLandEnd,breakPacingLayout,breakPosition,closeoutSections,rideWaveVariant,racingStretches,type BreakId} from './break-profile';
-import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK} from './break-pacing';
+import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,SNAPPER_SUPERBANK} from './break-pacing';
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
 import {breakOpportunities} from './break-cues';
-const BREAK_LENGTH={snapper:546,jbay:624,sunset:520} as const;
+const BREAK_LENGTH={snapper:SNAPPER_SUPERBANK.length,jbay:624,sunset:520} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
 const paced=Object.keys(BREAK_PACING) as BreakId[];

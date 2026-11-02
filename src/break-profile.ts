@@ -1,6 +1,6 @@
 import {crestBendFor,crestBendSlope} from './crest-bend';
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
-import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
+import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,SNAPPER_SUPERBANK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -30,7 +30,8 @@ export const BREAK_CONFIG:Record<BreakId,{hand:1|-1;length:number;minLength:numb
  ...initialBreakRecord((_,d)=>({hand:d.hand,length:d.length,minLength:d.minLength,maxLength:d.maxLength,start:0,intent:d.intent})),
  cloudbreak:{hand:1,length:468,minLength:150,maxLength:715,start:-.4,intent:'Speed turns into the main square barrel.'},
  jbay:{hand:-1,length:624,minLength:150,maxLength:715,start:-.2,intent:'Open turns, linking tubes, then fast almond walls.'},
- snapper:{hand:-1,length:546,minLength:150,maxLength:910,start:0,intent:'Behind the rock: hold the opening tube, then express yourself on the sand point.'},
+ // (Snapper's ride runs on down the Superbank past the point to Kirra: break-pacing.ts SNAPPER_SUPERBANK.)
+ snapper:{hand:-1,length:SNAPPER_SUPERBANK.length,minLength:150,maxLength:1300,start:0,intent:'Behind the rock: hold the opening tube, express yourself on the sand point, then ride the Superbank on to Kirra if you like.'},
  hts:{hand:-1,length:312,minLength:100,maxLength:715,start:0,intent:'Read the double-up, thread the barrel and leave before the inside closeout.'},
  'desert-point':{hand:1,length:702,minLength:180,maxLength:1040,start:0,intent:'Link fast tubes and four or five turn windows; save speed for the Grower at 85%.'},
  // (Teahupoʻo's ride is its real one, short and intense: the takeoff ~220 m up the reef's rim from its corner at the

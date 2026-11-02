@@ -84,19 +84,38 @@ export const PACING_EVENTS={
   door:{length:22,shape:P(2.3,1.3,1,1,1.15,.95,1,.4),label:'Backdoor · the lip comes down ahead, drive under it'}},
 } as const satisfies Record<string,{shape:PacingShape;width:readonly [number,number];label:string;cue?:'barrel'|'air';door?:{length:number;shape:PacingShape;label:string}}>;
 export type PacingEventKind=keyof typeof PACING_EVENTS;
+/** Snapper's wave runs on down the Superbank past its point to Kirra (the user, Nov 2 2026: "extended so the surfer can if
+ * they choose to surf all the way to kirra beach and well past (250m past) kirra big groyne to whats known as kirra bakery
+ * where long waves end"). In metres down the crest, the ride's own measure (the wave runs in toward the beach as it peels,
+ * so the rider covers ~1.6 times as much water): `point`, where Snapper's point ended (its stretches up to there as they
+ * were), past which he may pull off whenever he likes (pull-off.ts); `groyne`, where the line runs past Kirra's Big Groyne,
+ * ~65 m off its tip (real-coast.ts swellTurn); `length`, the whole ride, its end abreast of Kirra Beach 250 m on past the
+ * groyne, where the long waves run out of bank. */
+export const SNAPPER_SUPERBANK={point:546,groyne:784,length:1000} as const;
+const snapperAt=(m:number)=>m/SNAPPER_SUPERBANK.length,point=(share:number)=>snapperAt(share*SNAPPER_SUPERBANK.point);
 export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
- // Snapper: fast huge wide barrel behind the rock (10%), slows for turns
- // (10%), hollows out very shallow (10%), turns and small barrels (35%), very
- // slow (10%), then jacks up 20% bigger, barrelling wider and faster to the end.
+ // Snapper's point: fast huge wide barrel behind the rock (10%), slows for
+ // turns (10%), hollows out very shallow (10%), turns and small barrels (35%),
+ // very slow (10%), then jacks up 20% bigger, barrelling wider and faster to
+ // the end of the point. Then on down the Superbank to Kirra (SNAPPER_SUPERBANK).
  snapper:{stretches:[
   {from:0,label:'Behind the rock · fast, huge, wide barrel',shape:P(1.42,1.16,1,1,1.9,1,1,.5),cue:'barrel'},
-  {from:.1,label:'Sand point · slows down for turns',shape:P(.8,1,.6,.72,.6,.24,.3,.04),events:{count:[0,1],pool:{wedge:1,mush:1}}},
-  {from:.2,label:'Shallow sandbank · hollow and sucky, thick lip',shape:P(1.18,.95,1,1,1.3,1,1,.82),cue:'barrel'},
-  {from:.3,label:'Sand point · turns and small barrels',shape:P(.95,1,.66,.76,.7,.32,.46,.06),cue:'air',crumbles:{count:[1,2],width:[15,30],reform:.55},
+  {from:point(.1),label:'Sand point · slows down for turns',shape:P(.8,1,.6,.72,.6,.24,.3,.04),events:{count:[0,1],pool:{wedge:1,mush:1}}},
+  {from:point(.2),label:'Shallow sandbank · hollow and sucky, thick lip',shape:P(1.18,.95,1,1,1.3,1,1,.82),cue:'barrel'},
+  {from:point(.3),label:'Sand point · turns and small barrels',shape:P(.95,1,.66,.76,.7,.32,.46,.06),cue:'air',crumbles:{count:[1,2],width:[15,30],reform:.55},
    events:{count:[1,3],pool:{wedge:2,mush:1.5,race:1.5,narrow:1,long:.7,shrink:1.5,double:.8}},
    pulses:{count:[1,2],width:[16,28],shape:P(1.06,1,.92,.95,1.12,.86,.92,.25),label:'Small sandbank barrel · tuck in',cue:'barrel'}},
-  {from:.65,label:'Slow and fat · cut back to the power',shape:P(.56,.9,.5,.64,.5,.16,.24,0)},
-  {from:.75,label:'Jacks up · bigger, wider, faster barrels',shape:P(1.38,1.2,1,1,1.88,1,1,.55),cue:'barrel',crumbles:{count:[0,1],width:[12,22],reform:.9},events:{count:[0,2],pool:{long:2,wide:1.5,race:1,double:1}}},
+  {from:point(.65),label:'Slow and fat · cut back to the power',shape:P(.56,.9,.5,.64,.5,.16,.24,0)},
+  {from:point(.75),label:'Jacks up · bigger, wider, faster barrels',shape:P(1.38,1.2,1,1,1.88,1,1,.55),cue:'barrel',crumbles:{count:[0,1],width:[12,22],reform:.9},events:{count:[0,2],pool:{long:2,wide:1.5,race:1,double:1}}},
+  // Past the point the bank runs on down Coolangatta Beach: long, fast walls for turns and airs, the odd sandbank barrel.
+  // (Quicker than the point's turns: the line the waves break along keeps out past the Big Groyne's tip.)
+  {from:snapperAt(SNAPPER_SUPERBANK.point),label:'Coolangatta · the bank runs on: long, fast walls',shape:P(1.25,1,.7,.8,.75,.36,.5,.06),cue:'air',crumbles:{count:[0,2],width:[15,30],reform:.6},
+   events:{count:[1,3],pool:{wedge:2,race:1.5,mush:1,long:1,shrink:1.2,double:.6}},
+   pulses:{count:[1,2],width:[16,28],shape:P(1.12,1,.92,.95,1.15,.88,.94,.25),label:'Sandbank barrel · tuck in',cue:'barrel'}},
+  // Kirra: the bank off the Big Groyne stands it up heavy and square beside the groyne, then the long tube runs down
+  // Kirra Beach to the bakery. (Slower down the beach, so the line follows the sand as it curves in.)
+  {from:snapperAt(SNAPPER_SUPERBANK.groyne-44),label:'Kirra · the Big Groyne: it jacks up heavy and square',shape:P(1.3,1.22,1,1,1.95,1,1,.65),cue:'barrel',heavy:1.3},
+  {from:snapperAt(SNAPPER_SUPERBANK.groyne+16),label:'Kirra · the long tube down the beach',shape:P(.72,1.12,1,1,1.7,1,1,.5),cue:'barrel',events:{count:[0,1],pool:{doubleUp:1,ledge:1}}},
  ]},
  // J-Bay: turns, airs and very narrow barrels (40%); the wave grows with
  // sectiony medium barrels, wide for ~10 m then narrow for ~10 m (40%); a

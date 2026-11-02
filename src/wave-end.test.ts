@@ -26,7 +26,8 @@ test('a rider in the tube at the ride\'s end rides on till the wave backs off an
   Object.assign(m,{x,u:.189,heading:0,course:0,velocityAlong:13,velocityAcross:0,speed:13});
   // Holding his depth in the tube (stall when out near its mouth, drive when deep), past the ride's end.
   let stall=1,drive=0,past=0,finished=false;const seen:number[]=[];
-  for(let n=0;m.age<25&&!m.reason;n++){
+  // (Down Kirra Beach the curl runs slower, and the wave backs off over a longer ride's 10%: SNAPPER_SUPERBANK.)
+  for(let n=0;m.age<(id==='snapper'?40:25)&&!m.reason;n++){
    stepDynamicRide(m,0,1/60,start+m.age,s,0,stall-drive,0,0,0,undefined,{stall,drive,armDrag:0},false,undefined,undefined);
    seen.push(m.barrel.distance);if(m.barrel.inside)past=Math.max(past,m.x-end);
    if(m.barrel.inside&&n%3===0){const d=seen[Math.max(0,seen.length-16)],target=barrelDimensions(s,m.x).closure*.45;

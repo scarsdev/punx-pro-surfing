@@ -1,4 +1,4 @@
-import {snapperMapToWorld,SNAPPER_GROYNE,SNAPPER_FEATURES} from './snapper-map';
+import {snapperMapLength,snapperMapToWorld,SNAPPER_GROYNE,SNAPPER_FEATURES} from './snapper-map';
 import * as THREE from 'three';
 import {roughDiffuse} from './rough-diffuse';
 import type {BreakId} from './break-profile';
@@ -60,7 +60,7 @@ export function createCoastalLandmarks(id:BreakId,length:number){
   for(let i=-3;i<32;i++){
    const t=i/31,x=start.x+dx*t,z=start.z+dz*t;
    for(let j=-2;j<=2;j++){
-    const r=(.8+reefNoise(i*.8,j+6)*.5)*(length/420),offset=j*1.0*(length/420);
+    const r=(.8+reefNoise(i*.8,j+6)*.5)*(snapperMapLength(length)/420),offset=j*1.0*(snapperMapLength(length)/420);
     stones.push({p:V(x+nx*offset,j===0?1.1:.45,z+nz*offset),s:V(r,r*.9,r*1.35),rot:i*1.79+j,color:[0x59554c,0x746a57,0x454d4a][(i+j+9)%3]});
    }
    if(i<30)path.push({p:V(x,1.75,z),s:V(1.5,.18,step+1),rot:yaw,color:0x9a8f77});

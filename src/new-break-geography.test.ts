@@ -7,6 +7,7 @@ import {BREAK_GEOGRAPHY} from './break-geography';
 import {createCoastalLandmarks} from './coastal-landmarks';
 import {createBreakEnvironment} from './break-environment';
 import {coastalShoreOffset,reefLine,sampleReef,reefBounds,reefEdgeOffset,teahupooPassCenter,teahupooCreekX,teahupooVillage,snapperLayout} from './reef-topography';
+import {SNAPPER_SUPERBANK} from './break-pacing';
 
 const ids=['snapper','hts','desert-point','teahupoo'] as const;
 type NewBreakId=typeof ids[number];
@@ -174,7 +175,8 @@ test('Snapper map retains the supplied aerial proportions and the up-coast groyn
 });
 
 test('traced Snapper coast separates the two bays, broad beach and Point Danger east coast',()=>{
- const length=420;
+ // (A ride whose point, the map's span, is 420 m: the ride runs on past it to Kirra, snapper-map.ts snapperMapLength.)
+ const length=420*SNAPPER_SUPERBANK.length/SNAPPER_SUPERBANK.point;
  const height=(px:number,py:number)=>{const p=snapperMapToWorld(px,py,length);return sampleReef('snapper',p.x,p.z,length).height;};
  for(const [px,py] of [[900,500],[1500,350],[1990,520],[1760,120]])assert.ok(height(px,py)<0,`aerial water at ${px},${py}`);
  for(const [px,py] of [[900,710],[1480,470],[1280,575],[1830,530],[335,687]])assert.ok(height(px,py)>0,`aerial land at ${px},${py}`);

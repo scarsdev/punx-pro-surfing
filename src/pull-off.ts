@@ -1,4 +1,5 @@
 import {breakFinishProgress,breakPosition,waveBackingOff,type BreakProfile} from './break-profile';
+import {SNAPPER_SUPERBANK} from './break-pacing';
 import {sampleTravellingWave,type WaveSettings} from './wave';
 import {aerialSurface} from './surf-aerial';
 
@@ -28,8 +29,13 @@ import {aerialSurface} from './surf-aerial';
  * Riding out into the channel he turns `angle` rad off the line out to sea over `turn` s, gliding on at his pace
  * fading over `glide` s, the wave rolling on under him over its shoulder, and stands up tall (`stand`) from `rise` s;
  * `out` s in, it's over.
+ *
+ * At Snapper the wave runs on past the end of the point down the Superbank to Kirra (break-pacing.ts SNAPPER_SUPERBANK):
+ * past the point he may pull off whenever he likes, or ride it all the way (the user, Nov 2 2026: "so the surfer can if
+ * they choose to surf all the way to kirra"). The prompt shows for `superbank` s as he rides past the point (and at the
+ * end, as everywhere), not the whole way down: taps still count anywhere past it.
  */
-export const PULL_OFF={lead:5,taps:3,within:.9,climb:.7,turn:.6,carry:.7,climbPitch:.75,launch:10,back:3,gravity:9.81,kick:{forward:1.2,drop:3.2,side:.6},tumble:{flip:7,roll:3},claim:1,out:3.2,pitch:.6,channel:{angle:.55,turn:1.5,glide:1.6,stand:.85,rise:[.4,2] as const,out:3.4}} as const;
+export const PULL_OFF={lead:5,taps:3,within:.9,climb:.7,turn:.6,carry:.7,climbPitch:.75,launch:10,back:3,gravity:9.81,kick:{forward:1.2,drop:3.2,side:.6},tumble:{flip:7,roll:3},claim:1,out:3.2,pitch:.6,channel:{angle:.55,turn:1.5,glide:1.6,stand:.85,rise:[.4,2] as const,out:3.4},superbank:6} as const;
 /** How he pulls off (PULL_OFF): frontside, facing the wave, launched off its top (Medina's); backside, his back to it,
  * riding out over its shoulder into the channel (John John Florence's). */
 export type PullOffStyle='launch'|'channel';
@@ -38,10 +44,20 @@ export const pullOffStyle=(backside:boolean):PullOffStyle=>backside?'channel':'l
 /** Whether the pull-off is offered at x, his pace down the line `pace` m/s (out of the tube: main.ts). */
 export function pullOffOffered(p:BreakProfile|undefined,x:number,pace:number){
  if(!p||!Number.isFinite(x))return false;
- if(waveBackingOff(p,x))return true;
- const end=breakPosition(p,breakFinishProgress(p));
- return pace>.5&&end-x>=0&&(end-x)/pace<=PULL_OFF.lead;
+ if(waveBackingOff(p,x)||pastSnapperPoint(p,x))return true;
+ return nearRideEnd(p,x,pace);
 }
+/** Whether the pull-off prompt shows at x (where it's offered): at the end of the ride, and as he rides on past the end
+ * of Snapper's point (PULL_OFF `superbank`). */
+export function pullOffPrompted(p:BreakProfile|undefined,x:number,pace:number){
+ if(!p||!Number.isFinite(x))return false;
+ if(waveBackingOff(p,x)||nearRideEnd(p,x,pace))return true;
+ return pastSnapperPoint(p,x)&&pace>.5&&(x-snapperPointX(p))/pace<=PULL_OFF.superbank;
+}
+const nearRideEnd=(p:BreakProfile,x:number,pace:number)=>{const end=breakPosition(p,breakFinishProgress(p));return pace>.5&&end-x>=0&&(end-x)/pace<=PULL_OFF.lead;};
+const snapperPointX=(p:BreakProfile)=>breakPosition(p,SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length);
+/** Past the end of Snapper's point, out on the Superbank (SNAPPER_SUPERBANK). */
+export const pastSnapperPoint=(p:BreakProfile,x:number)=>p.id==='snapper'&&x>=snapperPointX(p);
 
 /** ✕ taps toward a pull-off: fed ✕ held each frame, the game's time and whether it's offered; true on the tap that
  * completes `taps` within `within` s. Taps made where it isn't offered don't count. */

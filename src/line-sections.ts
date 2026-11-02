@@ -1,5 +1,5 @@
 import {breakPacingLayout,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakRideEnd,breakVariant,closeoutSections,coverUpSection,type BreakId,type BreakProfile} from './break-profile';
-import {BREAK_PACING} from './break-pacing';
+import {BREAK_PACING,SNAPPER_SUPERBANK} from './break-pacing';
 
 /** Sections that break down the line, ahead of the running curl, from the seabed (user, 8 Oct 2026).
  * A wave breaks where the water gets too shallow for it. The curl peels along the line the wave's
@@ -59,6 +59,8 @@ export interface LineSectionBreak {
  /** Shoals always there, breaking on every wave: `at` m down the line from the break's start (its peak) to where
   * its edge pitches, how far out its edge stands (`out`, m), its ramp's length (`width`, m) and seaward face. */
  fixed?:readonly {kind:LineSectionKind;at:number;out:number;width:number;face:number}[];
+ /** Stretches of the ride (from, to: shares of it) where no shoal is laid. */
+ clear?:readonly (readonly [number,number])[];
 }
 export const LINE_SECTIONS={
  kinds:{
@@ -72,7 +74,10 @@ export const LINE_SECTIONS={
  } satisfies Record<LineSectionKind,LineSectionKindConfig>,
  default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
  breaks:{
-  snapper:{shoals:[2,3],pool:{backdoor:1.3,section:.8},fire:.45},
+  // (Snapper's ride runs on down the Superbank to Kirra, nearly twice its point's length: as many again. Its point
+  // keeps the shoals it had: none in its jacked-up finish, from where the window stopped short of the old ride's end.)
+  snapper:{shoals:[3,5],pool:{backdoor:1.3,section:.8},fire:.45,
+   clear:[[(.88*SNAPPER_SUPERBANK.point-25)/SNAPPER_SUPERBANK.length,SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length]]},
   jbay:{shoals:[3,4],pool:{backdoor:.8,section:1.3},fire:.4},
   sunset:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.4},
   pipeline:{shoals:[1,1],pool:{backdoor:1},fire:.35},
@@ -166,6 +171,7 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
   if(a<lo-30||b>hi)continue;
   const gap=config.gap??LINE_SECTIONS.gap;
   if(list.some(o=>{const [c,d]=shoalExtent(o);return a<d+gap&&b>c-gap;}))continue;
+  if(config.clear?.some(([u,v])=>a<breakPosition(p,v)&&b>breakPosition(p,u)))continue;
   if(!rideable(p,a-40,b))continue;
   list.push(sh);
  }

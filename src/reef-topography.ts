@@ -1,6 +1,6 @@
 import {SEABED_BOULDER,SEABED_MIXED,SEABED_ROCK} from './seabed-glsl';
 import {INITIAL_BREAKS,isInitialBreak,initialBreakRecord,type InitialBreakId} from './initial-breaks';
-import {snapperMapShore,snapperMapLayout,snapperWorldToMap,snapperMapDistances,snapperMapPark} from './snapper-map';
+import {snapperMapShore,snapperMapLayout,snapperMapLength,snapperWorldToMap,snapperMapDistances,snapperMapPark} from './snapper-map';
 import type {BreakId} from './break-profile';
 
 /** Reference-informed scenery, in the game's down-line/shoreward coordinates.
@@ -155,7 +155,7 @@ function sampleNewCoast(id:BreakId,x:number,v:number,length:number,n:number,fine
   const shoreRock=clamp((point+greenmount*.8+kirra*.7)*2)*(1-smooth(4,16,Math.abs(d)));
   const outer=Math.max(0,-d),depth=1.4+.035*outer+20*smooth(70,160,outer);
   let y=mix(-depth,.12+d*.055,smooth(-18,3,d));
-  y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(length/420),land*vegetation);
+  y=mix(y,2.4+1.2*n+(19*point+10*greenmount+10*kirra)*(snapperMapLength(length)/420),land*vegetation);
   // The traced exposed fingers own this small rocky tip. Keep water in their clefts.
   const tip=(1-smooth(44,64,Math.abs(p.x-1748)))*(1-smooth(300,332,p.y))*smooth(140,175,p.y);
   y=mix(y,-.65,tip);

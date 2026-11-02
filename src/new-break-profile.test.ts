@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {BREAK_IDS,BREAK_CONFIG,isBreakId,hasBreakScenery,hasBreakFinale,createBreakProfile,newBreakSections,sampleBreak,setBreakVariant,breakPacingLayout,breakPosition,breakProgress,breakPeelTime,breakPeelPosition,type BreakId} from './break-profile';
 import {breakOpportunities,breakCueAt} from './break-cues';
 import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
+import {SNAPPER_SUPERBANK} from './break-pacing';
 import {faceContact} from './surf-contact';
 
 const ids:BreakId[]=['snapper','hts','desert-point','teahupoo'];
@@ -30,16 +31,18 @@ test('new breaks have explicit identities, hands, relative lengths and no deeper
  assert.equal(hasBreakFinale(undefined),false);
 });
 
-test('Snapper follows its pacing: wide barrel, turns, shallow hollow, turns and small barrels, very slow, then bigger faster barrels',()=>{
+test('Snapper\'s point follows its pacing: wide barrel, turns, shallow hollow, turns and small barrels, very slow, then bigger faster barrels',()=>{
  const layouts=new Set<string>();
  for(let seed=1;seed<=40;seed++)for(const variant of [0,1,2,3]){
   const p=createBreakProfile('snapper',seed);setBreakVariant(p,variant);
   // Paces compared without this wave's peel surge (a gentle share rides on top of the script).
   const at=(q:number)=>{const b=sampleBreak(p,q);return {...b,pace:b.pace/(b.surge??1)};};
-  const opening=at(.03),shallow=at(.25),slow=at(.7);
+  // (Shares of its point: the ride runs on past it down the Superbank to Kirra, snapper-superbank.test.ts.)
+  const pt=(q:number)=>q*SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length;
+  const opening=at(pt(.03)),shallow=at(pt(.25)),slow=at(pt(.7));
   // The end stretch at its biggest, away from its own extra sections (rolling
   // whitewater, a double-up and its back door may come through it).
-  const finish=Array.from({length:17},(_,i)=>at(.82+i*.01)).filter(o=>!o.whitewater&&!o.backdoor&&o.pace<2).reduce((a,b)=>b.projection>a.projection?b:a);
+  const finish=Array.from({length:17},(_,i)=>at(pt(.82+i*.01))).filter(o=>!o.whitewater&&!o.backdoor&&o.pace<2).reduce((a,b)=>b.projection>a.projection?b:a);
   // This wave's turn stretch (its bounds move wave to wave), open and slow
   // away from its air ramp.
   const stretch=breakPacingLayout(p)!.stretches[1],span=Array.from({length:21},(_,i)=>at(stretch.from+(stretch.to-stretch.from)*i/20));

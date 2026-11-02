@@ -141,7 +141,7 @@ import {createBreakEnvironment} from './break-environment';
 import {reefLine,coastalShoreOffset} from './reef-topography';
 import {BREAK_GEOGRAPHY} from './break-geography';
 import {createRideFinish,finishSummary,eligibleForFinish} from './ride-finish';
-import {createPullOffTaps,pullOffCrest,pullOffOffered,pullOffStyle,samplePullOff,PULL_OFF,type PullOffStart} from './pull-off';
+import {createPullOffTaps,pullOffCrest,pullOffOffered,pullOffPrompted,pullOffStyle,samplePullOff,PULL_OFF,type PullOffStart} from './pull-off';
 import {createPullOffHud} from './pull-off-hud';
 import {pullOutOfTube} from './surf-barrel';
 import {createWaveCloseout,sampleCloseoutRide,handoffWaveCloseout,ease,CLOSEOUT_SHORE_DEPTH} from './wave-closeout';
@@ -4421,7 +4421,8 @@ function frame(now:number){
     pullOffLast={x:surfMotion.x,t:time};
     const offered=pullOffOffered(settings.profile,surfMotion.x,pullOffPace);
     if(pullOffTaps.step(padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight'),time,offered)){if(pullOutOfTube(surfMotion.barrel))pullOffNext=true;else pulledOff=true;}
-    pullOffHud.show(offered&&!pulledOff&&!pullOffNext,pullOffTaps.count(time));
+    // (Its prompt where it's prompted, or once he's tapping: down Snapper's Superbank it's offered the whole way.)
+    pullOffHud.show(offered&&(pullOffPrompted(settings.profile,surfMotion.x,pullOffPace)||pullOffTaps.count(time)>0)&&!pulledOff&&!pullOffNext,pullOffTaps.count(time));
    }else if(!pulledOff){pullOffLast=undefined;pullOffTaps.reset();pullOffHud.show(false,0);}
    const waveEnded=pulledOff||shoreyMade||wedgeLanded||!wedgeFlight&&closeout==='over'&&isDynamic(surfMotion)&&surfMotion.aerial.phase==='grounded'||!wedgeFlight&&!!settings.profile&&eligibleForFinish(surfMotion.x,Math.max(breakPosition(settings.profile,breakFinishProgress(settings.profile)),hiddenPath.returns?hiddenPath.finishX:0),!!surfMotion.reason,!isDynamic(surfMotion)||surfMotion.aerial.phase==='grounded',surfScoring.awaitingRideOut,hiddenPath.phase,isDynamic(surfMotion)&&surfMotion.barrel.inside);
    if(waveEnded)beginWaveCloseout(false,pulledOff);
