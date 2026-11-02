@@ -18,6 +18,8 @@ test('sections down the line come off the seabed: fixed shoals per break, broken
  for(const id of BREAK_IDS){
   const s=ride(id),p=s.profile!,shoals=breakShoals(p,s.speed,swell(s));
   assert.equal(waveLineSections(s).length,0,`${id}: no wave (tests, tools, demo rides), no sections`);
+  // (A beach park's banks are each wave's own, none in its seabed: beach-park.test.ts.)
+  if(lineSectionConfig(id).park){assert.equal(shoals.length,0,`${id}: no banks without a wave`);continue;}
   const fixed=lineSectionConfig(id).fixed??[];
   if(!(lineSectionConfig(id).fire>0)&&!fixed.length){assert.equal(shoals.length,0,`${id}: no shoals`);continue;}
   // Fixed shoals (Waimea's backdoor ledge) are always there and every wave breaks on them.

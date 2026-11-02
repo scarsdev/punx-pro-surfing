@@ -1,5 +1,6 @@
 import {breakPacingLayout,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakRideEnd,breakVariant,closeoutSections,coverUpSection,type BreakId,type BreakProfile} from './break-profile';
 import {BREAK_PACING,SNAPPER_SUPERBANK} from './break-pacing';
+import {beachPark,type ParkKind} from './beach-park';
 
 /** Sections that break down the line, ahead of the running curl, from the seabed (user, 8 Oct 2026).
  * A wave breaks where the water gets too shallow for it. The curl peels along the line the wave's
@@ -16,11 +17,13 @@ import {BREAK_PACING,SNAPPER_SUPERBANK} from './break-pacing';
  *   back lands as turbulence behind), and keep driving through.
  * - A fast section: the shoal lies nearly parallel to the incoming swell, so all of it throws almost at
  *   once, thick and hard. Link it with a floater or an air.
+ * - A wedge (a beach break's: beach-park.ts): a side wave, or the backwash off a wall, stacks into the wave over a
+ *   short bank. A lumpy peak pops up out of nowhere ahead of the curl, taller, steep and thick, and throws both ways.
  * Each column of the wave breaks when the swell reaches its breaking depth: the curl's distance plus
  * the shoal's lead there (breakDistance). The shoals are the seabed's, fixed for a break (its seed)
  * and drawn into it (break-environment.ts). Each wave breaks on them or not by its size. A wave
  * without a variant (tests, tools, demo rides) breaks on none. */
-export type LineSectionKind='backdoor'|'section';
+export type LineSectionKind='backdoor'|'section'|'wedge';
 export interface Shoal {
  kind:LineSectionKind;
  /** Always there and breaking on every wave (LineSectionBreak.fixed). */
@@ -44,6 +47,11 @@ export interface LineSectionKindConfig {
  /** Its edge and its fall at the down-line end (m). */edge:number;fall:number;
  /** Its breaker over the shoal, against the wave's own: lip throw, lip thickness, hollow added. */
  throw:number;thickness:number;hollow:number;
+ /** A wedge: how much taller it stacks at its peak (share of the swell's height, rolled per wave), over a mound round
+  * where it peaks at least `spread` m in radius and wide enough that its crest climbs no more than `climb` m a metre;
+  * its face's lumps there (wave.ts wall variance) and the steepness it adds; and the metres ahead of its breaking front
+  * it pops up over (from `pop[0]`, fully up by `pop[1]`): out of nowhere. */
+ lift?:Range;spread?:number;climb?:number;lumps?:number;steep?:number;pop?:Range;
  label:string;
 }
 export interface LineSectionBreak {
@@ -63,6 +71,11 @@ export interface LineSectionBreak {
   * SNAPPER_SUPERBANK): its shoals laid over the first `share` of it as they always were, as if that were the whole
   * ride, then `shoals` more, of `pool`'s kinds, from there to `to` of it. */
  runOn?:{share:number;to:number;shoals:Range;pool:Partial<Record<LineSectionKind,number>>};
+ /** A beach park (beach-park.ts): its banks shift under every wave, so its shoals are each wave's own, its park's
+  * wedges, closeout sections and barrels, all of them breaking (none drawn into the seabed: none without a wave). */
+ park?:boolean;
+ /** Metres kept clear before this wave's closeout (LINE_SECTIONS.gap otherwise). */
+ closeGap?:number;
 }
 export const LINE_SECTIONS={
  kinds:{
@@ -73,6 +86,11 @@ export const LINE_SECTIONS={
   // A long bank lined up with the swell, a gentler face: it throws thick and hard, too fast to make as a tube.
   section:{reach:[24,32],width:[14,24],face:[.08,.14],ramp:.97,edge:5,fall:8,throw:.85,thickness:1.45,hollow:-.25,
    label:'Fast section · it throws ahead: △ float it or boost an air'},
+  // A short bank the side wave stacks onto: its edge stands well out and pitches first, throwing an arm back at the
+  // curl; its short ramp throws on down the line at about twice the curl's speed, then falls back into the wave.
+  wedge:{reach:[16,24],width:[6,12],face:[.22,.34],ramp:.45,edge:3,fall:8,throw:1.3,thickness:1.55,hollow:.2,
+   lift:[.35,.6],spread:16,climb:.1,lumps:.75,steep:.2,pop:[16,3],
+   label:'Wedge · the backwash stacks into it and it pops up: □ hit the peak, △ float it or pull in'},
  } satisfies Record<LineSectionKind,LineSectionKindConfig>,
  default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
  breaks:{
@@ -89,8 +107,10 @@ export const LINE_SECTIONS={
   'skeleton-bay':{shoals:[3,5],pool:{backdoor:.6,section:1.4},fire:.3},
   // Lowers is a performance wave (initial-breaks.ts): sections to float or boost an air off, no backdoor barrels.
   lowers:{shoals:[1,2],pool:{section:1},fire:.4},
-  // Duranbah's coast recedes with the ride (coast-parallax.ts), so its seabed can't hold a fixed shoal.
-  duranbah:{shoals:[0,0],pool:{},fire:0},
+  // Duranbah's banks shift under every wave (beach-park.ts): each wave's wedges, closeout sections and barrels are its
+  // own, right up to its closeout. (Its coast recedes with the ride, coast-parallax.ts: its seabed couldn't hold a fixed
+  // shoal anyway.)
+  duranbah:{shoals:[0,0],pool:{},fire:1,park:true,closeGap:12},
   // Waimea (user, Oct 2026): "ideally the surfer wants to be taking off as the barrel is already begun 20m ahead
   // of him so he can back door it and get propelled through it"; then "the barrel ... is all over far too quick once
   // the user makes the drop and gets inside"; "user battles the blowout and speed of the huge barrel for the whole
@@ -121,6 +141,8 @@ export const LINE_SECTIONS={
  strength:[.75,1.15] as Range,
 };
 export const lineSectionConfig=(id:BreakId)=>LINE_SECTIONS.breaks[id]??LINE_SECTIONS.default;
+/** A kind's config, with the options only some kinds set (a wedge's stack). */
+export const lineSectionKind=(kind:LineSectionKind):LineSectionKindConfig=>LINE_SECTIONS.kinds[kind];
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 function random(seed:number){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
@@ -146,11 +168,14 @@ function rideable(p:BreakProfile,x0:number,x1:number){
  return !list.some((o,i)=>(o.whitewater||o.fork||o.shorebreak)&&q1>o.from-margin&&q0<(list[i+1]?.from??1.2)+margin);
 }
 const shoalCache=new WeakMap<BreakProfile,{key:string;list:readonly Shoal[]}>();
+const PARK_SHOALS:Partial<Record<ParkKind,LineSectionKind>>={wedge:'wedge',closeout:'section',barrel:'backdoor'};
 /** The break's shoals down the line, in order: its seabed, fixed for the break and its seed. `base`/`swell`: the
  * wave's peel speed (WaveSettings.speed) and its speed toward shore (m/s), which set how long a bank's ramp must
- * be to throw almost at once. */
-export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Shoal[]{
- const key=`${base}|${swell}`,hit=shoalCache.get(p);if(hit&&hit.key===key)return hit.list;
+ * be to throw almost at once. A beach park's (LineSectionBreak.park) are the wave's own (`variant`: none without). */
+export function breakShoals(p:BreakProfile,base:number,swell:number,variant=0):readonly Shoal[]{
+ const park=lineSectionConfig(p.id).park;if(park&&!variant)return [];
+ const key=`${base}|${swell}|${park?variant:0}`,hit=shoalCache.get(p);if(hit&&hit.key===key)return hit.list;
+ if(park){const list=parkShoals(p,base,swell,variant);shoalCache.set(p,{key,list});return list;}
  // The curl's speed at its authored pace (the seabed is the same whatever pace a wave peels at).
  const curl=base;
  const config=lineSectionConfig(p.id),rng=random((p.seed*2246822519+p.id.length*3266489917+p.id.charCodeAt(0)*7919)>>>0);
@@ -196,10 +221,25 @@ export function breakShoals(p:BreakProfile,base:number,swell:number):readonly Sh
  list.sort((a,b)=>a.x-b.x);
  shoalCache.set(p,{key,list});return list;
 }
+/** A beach park's banks under this wave (beach-park.ts): each wedge, closeout section and barrel a shoal of its kind
+ * filling its stretch, standing out to sea and reaching as the kind does. */
+function parkShoals(p:BreakProfile,base:number,swell:number,variant:number):readonly Shoal[]{
+ const curl=base,rng=random((p.seed*1103515245+variant*12345+p.id.length*7)>>>0),list:Shoal[]=[];
+ for(const f of beachPark(p.id,p.seed,variant,p.length)){
+  const kind=PARK_SHOALS[f.kind];if(!kind)continue;
+  const k=LINE_SECTIONS.kinds[kind],r=(range:Range)=>range[0]+rng()*(range[1]-range[0]),a=breakPosition(p,f.start),b=breakPosition(p,f.end);
+  const out=r(k.reach),face=r(k.face),ramp=Math.max(4,Math.min(k.width[1],b-a-k.edge-k.fall));
+  const sh:Shoal={kind,x:a+k.edge+ramp,reach:out+ramp*k.ramp*swell/curl,width:ramp,edge:k.edge,lip:out,ramp,fall:k.fall,face};
+  const [x0,x1]=shoalExtent(sh);if(rideable(p,x0-40,x1))list.push(sh);
+ }
+ return list;
+}
 export interface LineSection {
  shoal:Shoal;kind:LineSectionKind;
  /** This wave's share of the shoal's reach (its size). */
  strength:number;
+ /** A wedge's stack: how much taller (share of the swell's height) at its peak (0 for the others). */
+ lift:number;
  /** Lead (m) per column: the curl is this far behind a column when it breaks, from x0 every `step` m. */
  x0:number;step:number;lead:Float32Array;
  /** Where it pitches first (m), the curl's lead there, and when (peel time, s). */
@@ -222,11 +262,11 @@ function rollSections(p:BreakProfile,base:number,swell:number,variant:number):Li
  const closeout=closeoutSections(p)[0],closeX=closeout?breakPosition(p,closeout.start):Infinity;
  // (Nor on a performance wave's cover-up, break-profile.ts: its own lip is the section there.)
  const cover=coverUpSection(p),coverX=cover?[breakPosition(p,cover.start)-LINE_SECTIONS.gap,breakPosition(p,cover.end)+LINE_SECTIONS.gap]:undefined;
- const shoals=breakShoals(p,base,swell);
+ const shoals=breakShoals(p,base,swell,variant),closeGap=config.closeGap??LINE_SECTIONS.gap;
  for(const shoal of shoals){
   const roll=rng()<config.fire,fires=shoal.fixed||roll,strength=shoal.fixed?1:LINE_SECTIONS.strength[0]+rng()*(LINE_SECTIONS.strength[1]-LINE_SECTIONS.strength[0]);
   if(!fires)continue;
-  const [a,b]=shoalExtent(shoal);if(b>closeX-LINE_SECTIONS.gap||coverX&&b>coverX[0]&&a<coverX[1])continue;
+  const [a,b]=shoalExtent(shoal);if(b>closeX-closeGap||coverX&&b>coverX[0]&&a<coverX[1])continue;
   // Each column breaks when the swell reaches its breaking depth, reach / swell seconds before the
   // curl would have got there: the curl is then `lead` metres behind it.
   const n=Math.ceil((b-a)/STEP)+1,lead=new Float32Array(n);let peak=a,peakLead=0;
@@ -243,7 +283,9 @@ function rollSections(p:BreakProfile,base:number,swell:number,variant:number):Li
   let i=top;while(i>0&&a+(i-1)*STEP-lead[i-1]<a+i*STEP-lead[i])i--;
   if(i===0||lead[i]<=1)continue;
   peak=a+i*STEP;peakLead=lead[i];
-  out.push({shoal,kind:shoal.kind,strength,x0:a,step:STEP,lead,peak,peakLead,onset:breakPeelTime(p,peak-peakLead,base)});
+  // (A wedge's stack, rolled only for wedges: every other kind's roll stays as it was.)
+  const lift=lineSectionKind(shoal.kind).lift,stack=lift?(lift[0]+rng()*(lift[1]-lift[0]))*Math.min(1,strength):0;
+  out.push({shoal,kind:shoal.kind,strength,lift:stack,x0:a,step:STEP,lead,peak,peakLead,onset:breakPeelTime(p,peak-peakLead,base)});
  }
  return out;
 }
@@ -284,6 +326,24 @@ export function lineSectionShapeAt(list:readonly LineSection[],x:number):{weight
   if(weight>0&&(!best||weight>best.weight))best={weight,section:sec};
  }
  return best;
+}
+/** A wedge's mound (LineSectionKindConfig.lift) round where it peaks, for a swell `height` m: how far out (m) it
+ * reaches either side and how many metres taller it stands at its top. */
+export function wedgeMound(sec:LineSection,height:number){
+ const k=lineSectionKind(sec.kind),metres=sec.lift*height;
+ return {metres,radius:Math.max(k.spread??16,metres*Math.PI/(2*(k.climb??.1)))};
+}
+/** A wedge's stack at column x for a swell `height` m: how many metres taller the wave stands there and its face's
+ * lumps (0-1), as mounds round where each wedge peaks: no edge in the water (break-pacing.ts NATURAL). Zeros away
+ * from any. */
+export function wedgeStackAt(list:readonly LineSection[],x:number,height:number){
+ let metres=0,lumps=0;
+ for(const sec of list){
+  if(!(sec.lift>0))continue;
+  const m=wedgeMound(sec,height),d=Math.abs(x-sec.peak)/m.radius;if(d>=1)continue;
+  const w=.5+.5*Math.cos(Math.PI*d);metres=Math.max(metres,m.metres*w);lumps=Math.max(lumps,(lineSectionKind(sec.kind).lumps??0)*w);
+ }
+ return {metres,lumps};
 }
 /** The water shader's view of up to 3 sections (water.ts lineLead): each as two vec4s, its shoal's reach in
  * metres of lead (the lead it gives per metre out to sea, from its table at the peak). Returns how many. */

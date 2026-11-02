@@ -1,6 +1,7 @@
 import {crestBendFor,crestBendSlope} from './crest-bend';
 import {INITIAL_BREAK_IDS,INITIAL_BREAKS,isInitialBreak,initialBreakRecord,performanceWave,sampleInitialBreak} from './initial-breaks';
 import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,SNAPPER_SUPERBANK,hasBreakPacing,pacingForkProgress,pacingLayout,samplePacing} from './break-pacing';
+import {BEACH_PARK,beachPark,isBeachPark} from './beach-park';
 /** User-authored break behaviour, not surveyed bathymetry or a fluid model.
  * Progress is down-line distance: reversing/stalling never advances a section.
  * Shapes and peel travel are deterministic functions of the same spatial profile.
@@ -173,8 +174,9 @@ const sectionLayouts=new WeakMap<BreakProfile,{variant:number;layout:SectionLayo
 /** Per-wave sections: real waves are not perfect the whole way. Each wave of a
  * session (its variant) rolls its own racing and fat sections on top of the
  * break's authored ones, then returns to the break's normal shape between them.
- * Without a variant (tests, tools) the break is exactly as authored. */
-export type WaveMoodKind='race'|'fat';
+ * Without a variant (tests, tools) the break is exactly as authored. A beach break's park (beach-park.ts: Duranbah)
+ * rolls its own in their place: deep gutters where the wave backs off slow and fat, and fast hollow banks. */
+export type WaveMoodKind='race'|'fat'|'gutter'|'hollow';
 export interface WaveMood {kind:WaveMoodKind;start:number;end:number}
 /** Tuning shared by every break until location-specific tables replace it. */
 export const WAVE_MOODS={
@@ -239,12 +241,15 @@ let moodOverride:WaveMood[]|undefined;
 export function setWaveMoodOverride(moods:WaveMood[]|undefined){moodOverride=moods;overrideVersion++;}
 let overrideVersion=0;const travelVersion=new WeakMap<BreakProfile,number>();
 export function parseWaveMoods(text:string):WaveMood[]{
- return text.split(',').map(t=>/^(race|fat):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
+ return text.split(',').map(t=>/^(race|fat|gutter|hollow):([\d.]+)-([\d.]+)$/.exec(t.trim())).filter(Boolean).map(m=>({kind:m![1] as WaveMoodKind,start:+m![2],end:+m![3]}));
 }
 export function waveMoods(p:BreakProfile):readonly WaveMood[]{
  if(moodOverride)return moodOverride;
  const variant=breakVariant(p);if(!variant)return [];
  const hit=moodCache.get(p);if(hit&&hit.variant===variant)return hit.moods;
+ // (A beach park's own, its gutters and fast hollow banks, in place of the usual roll.)
+ if(isBeachPark(p.id)){const moods=beachPark(p.id,p.seed,variant,p.length).flatMap(o=>o.kind==='gutter'||o.kind==='hollow'?[{kind:o.kind,start:o.start,end:o.end}]:[]);
+  moodCache.set(p,{variant,moods});return moods;}
  const rng=random((p.seed*7919+variant*104729)>>>0),moods:WaveMood[]=[];
  // Breaks with their own pacing keep only some waves' extra sections.
  const share=BREAK_PACING[p.id]?(BREAK_PACING[p.id]!.moods??PACING_DEFAULTS.moods):1;
@@ -261,14 +266,17 @@ export function waveMoods(p:BreakProfile):readonly WaveMood[]{
  }
  moodCache.set(p,{variant,moods});return moods;
 }
-/** 0-1 weight of each section kind at a progress, eased over ~8 m at each end. */
+/** 0-1 weight of each section kind at a progress, eased over ~8 m at each end (a park's gutters and fast banks over
+ * their own: BEACH_PARK). */
 export function waveMoodAt(p:BreakProfile,q:number){
- let race=0,fat=0;const edge=8/p.length;
+ let race=0,fat=0,gutter=0,hollow=0;
  for(const m of waveMoods(p)){
+  const edge=(m.kind==='gutter'?BEACH_PARK.gutter.edge:m.kind==='hollow'?BEACH_PARK.hollow.edge:16)*.5/p.length;
   const w=smooth(m.start-edge,m.start+edge,q)*(1-smooth(m.end-edge,m.end+edge,q));
-  if(m.kind==='race')race=Math.max(race,w);else fat=Math.max(fat,w);
+  if(m.kind==='race')race=Math.max(race,w);else if(m.kind==='fat')fat=Math.max(fat,w);
+  else if(m.kind==='gutter')gutter=Math.max(gutter,w);else hollow=Math.max(hollow,w);
  }
- return {race,fat};
+ return {race,fat,gutter,hollow};
 }
 /** Peel surges (user brief, 6 Oct 2026; the "lip throwing speed" and "tube
  * momentum" clips): a real wave never throws its lip down the line at one
@@ -349,13 +357,16 @@ export const CLOSEOUTS={
  /** Breaks that roll them, per wave. A rolled closeout only ever comes from this roll:
   * nothing forces one onto a wave (user), not even a review override. (Authored ones, on every wave, are the
   * shorebreak's dump onto the sand and Teahupoʻo's end bowl: closeoutSections.) */
- breaks:['skeleton-bay','beran'] as readonly BreakId[],
+ breaks:['skeleton-bay','beran','duranbah'] as readonly BreakId[],
  /** Chance a wave ends in one (it cuts the ride short, so only occasionally). */
  chance:.35,
  /** A break's own chance and window where they differ: Beran Island's shallow coral closes out now and then, an
   * anomaly on about one wave in forty (user, Oct 2026: "about 10%", then "only on 2-3% of all waves like an
   * anomaly"), only down the reef past the trench. */
- per:{beran:{chance:.025,window:[.62,.9]}} as Partial<Record<BreakId,{chance:number;window:readonly [number,number]}>>,
+ per:{beran:{chance:.025,window:[.62,.9]},
+  // Duranbah's sandbanks shut down on most waves, well before the end of its old long wall: a beach break's short,
+  // shifty rides (user, Nov 2026: "feels too much like a point break when its a beachbreak"; beach-park.ts).
+  duranbah:{chance:.75,window:[.28,.6]}} as Partial<Record<BreakId,{chance:number;window:readonly [number,number]}>>,
  /** Length (m) of the shut-down wall at its start, and the ride window it
   * starts in (break progress): every wave gives a good ride first. */
  length:[25,45] as const,window:[.4,.9] as const,
@@ -554,6 +565,11 @@ export function sampleBreak(p:BreakProfile,progress:number):BreakSection{
  const mood=waveMoodAt(p,q);if(cover>0)mood.fat*=1-cover;
  if(mood.race>0){s.pace*=1+WAVE_MOODS.race*mood.race;s.race=mood.race;s.label=mood.race>.5?'Racing section · the peel runs away, draw a high fast line':s.label;}
  if(mood.fat>0){s.pace*=1-WAVE_MOODS.fatPace*mood.fat;s.fat=mood.fat;s.label=mood.fat>.5?'Fat section · softer face, tighter barrel':s.label;}
+ // A beach park's deep gutter: it backs off, slow, smaller and fat; its fast hollow bank races and throws (beach-park.ts).
+ if(mood.gutter>0){const g=BEACH_PARK.gutter,w=mood.gutter;s.pace*=1+(g.pace-1)*w;s.height*=1+(g.height-1)*w;s.fat=Math.max(s.fat??0,w);
+  if(w>.5)s.label='Deep gutter · it backs off and slows in the hole: pump, cut back, wait for the next bank';}
+ if(mood.hollow>0){const h=BEACH_PARK.hollow,w=mood.hollow;s.pace*=1+(h.pace-1)*w;s.hollow=Math.min(1,s.hollow+h.hollow*w);s.steepness=Math.min(1,s.steepness+h.steepness*w);s.wall=Math.min(1,s.wall+h.steepness*w);
+  s.projection*=1+(h.projection-1)*w;s.race=Math.max(s.race??0,w);if(w>.5)s.label='Fast hollow bank · it races and throws: pull in and drive';}
  // A perfect wave (break-pacing.ts) peels more evenly.
  const surge=pacing?.perfect?1+(peelSurgeAt(p,q)-1)*PACING_DEFAULTS.perfect.surges:peelSurgeAt(p,q);
  if(surge!==1){

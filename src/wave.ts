@@ -8,7 +8,7 @@ import {WAVE_FORK,forkBranchWeight,forkOffset,type WaveFork} from './wave-fork';
 import {CREST_BEND,crestBendArcExcess,crestBendFor,crestBendOffset,crestBendSlope} from './crest-bend';
 import {CLOSEOUTS,TEAHUPOO_PASS,teahupooPass,teahupooRunOut,breakPeelPosition,breakPeelTime,breakPosition,breakProgress,breakVariant,sampleBreak,type BreakProfile,type BreakSection,breakShapeVersion,breakShoreZ} from './break-profile';
 import {breakCueAt,cueFormation,type BreakCue} from './break-cues';
-import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,type BreakFront,type LineSection} from './line-sections';
+import {LINE_SECTIONS,lineBreakFront,lineLeadAt,lineSectionShapeAt,lineSections,sectionLeadAt,shoalExtent,lineSectionKind,wedgeStackAt,type BreakFront,type LineSection} from './line-sections';
 import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSessionConditions,breakArchetype,sessionSurfaceOffset,type SessionConditions} from './surf-session-conditions';
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
@@ -92,7 +92,7 @@ export const WHITEWATER_FOAM={ahead:60,face:[.16,.24] as const};
 export const PEEL_THROW={throw:.5,throwSlow:1.2,thickness:.5,throwRange:[.72,1.28] as const,thicknessRange:[.75,1.15] as const};
 export const peelThrowScale=(change:number)=>Math.max(PEEL_THROW.throwRange[0],Math.min(PEEL_THROW.throwRange[1],1+(change>1?PEEL_THROW.throw:PEEL_THROW.throwSlow)*(change-1)));
 export const peelThicknessScale=(change:number)=>Math.max(PEEL_THROW.thicknessRange[0],Math.min(PEEL_THROW.thicknessRange[1],1-PEEL_THROW.thickness*(change-1)));
-const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;version:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined}>}>();
+const localCache=new WeakMap<WaveSettings,{profile:BreakProfile;variant:number;version:number;base:WaveShapeSettings;values:Map<number,{shape:WaveShapeSettings;section:BreakSection;cue:BreakCue|undefined;stack?:{share:number;lumps:number}}>}>();
 function localSection(s:WaveSettings,x:number){
  const profile=s.profile!;let c=localCache.get(s);
  const variant=breakVariant(profile),version=breakShapeVersion(profile);
@@ -112,7 +112,7 @@ function localSection(s:WaveSettings,x:number){
  // than SECRET_PACE_FLOOR: it is a bonus barrel ride.
  const paced=hasBreakPacing(profile.id),perf=performanceWave(profile.id),soft=(paced||perf)&&!s.secret?1:0,pace=paced&&s.secret?Math.max(SECRET_PACE_FLOOR,section.pace):section.pace;
  const hollowFloor=perf?perf.hollow:Math.max(SECTION_SOFTEN.hollowFloor,s.hollow-SECTION_SOFTEN.hollow);
- const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
+ const value:{section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings;stack?:{share:number;lumps:number}}={section,cue:s.secret?undefined:breakCueAt(profile,x),shape:{height:s.height*section.height,
   steepness:Math.min(1,Math.max(s.steepness-SECTION_SOFTEN.steepness*soft,s.steepness+section.steepness-.75)),
   incomingSteepness:Math.min(1,Math.max(s.incomingSteepness-SECTION_SOFTEN.steepness*soft,s.incomingSteepness+section.wall-.75)),
   throw:s.throw*Math.max(soft?perf?.throw??SECTION_SOFTEN.projection:1,section.projection),thickness:s.thickness*Math.max(1,.8+.4*section.pitch)*(profile.id==='skeleton-bay'&&!s.secret?2.2:1),
@@ -143,10 +143,16 @@ function localSection(s:WaveSettings,x:number){
   const k=LINE_SECTIONS.kinds[line.section.kind],w=line.weight,v=value.shape;
   v.throw*=1+(k.throw-1)*w;v.thickness*=1+(k.thickness-1)*w;v.hollow=Math.min(1,Math.max(0,v.hollow+k.hollow*w));
   if(line.section.kind==='backdoor')v.steepness=Math.min(1,v.steepness+.15*w);
+  const steep=lineSectionKind(line.section.kind).steep;
+  if(steep){v.steepness=Math.min(1,v.steepness+steep*w);v.incomingSteepness=Math.min(1,v.incomingSteepness+steep*w);}
   const marked:BreakSection={...section,backdoor:Math.max(section.backdoor??0,line.section.kind==='backdoor'?w:0)};
   if(w>.5)marked.label=k.label;
   value.section=marked;
  }
+ // A wedge stacks the wave taller, lumpy, in a mound round its peak (as it stands once it pops up: waveColumn), its
+ // metres the swell's share, whatever the section under it (a wedge on a double-up stacks no higher than on a wall).
+ const stack=s.secret?undefined:wedgeStackAt(waveLineSections(s),x,s.height);
+ if(stack&&stack.metres>0){value.shape.height+=stack.metres;value.stack={share:stack.metres/value.shape.height,lumps:stack.lumps};}
  if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */
@@ -373,8 +379,10 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const distance=breakDistance(x,time,s);
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
   const section=s.profile?localSection(s,x):undefined;
+  // A wedge (line-sections.ts) pops up out of nowhere: its stack and lumps rise as its breaking front nears the column.
+  const stack=section?.stack,pop=stack?smooth(-LINE_SECTIONS.kinds.wedge.pop[0],-LINE_SECTIONS.kinds.wedge.pop[1],distance):0;
   const ovalWeight=waveBarrelRoundness(s,section?.section.box);
-  const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=smooth(.25,1,variance);
+  const variance=waveWallVariance(s),fineVariance=Math.min(1,variance*4),lumps=Math.max(smooth(.25,1,variance),stack?stack.lumps*pop:0);
   const varianceSeed=s.secret?.seed??s.profile?.seed??1;
   // Air opportunities guide the rider; they must not reshape the barrel.
   const cue=section?.cue?.kind==='barrel'?cueFormation(section.cue,distance,breaking):0;
@@ -385,6 +393,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const heavy=giant?undefined:heavyLip(s),fuller=giant?undefined:fullShoulder(s);
   const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:performanceWave(s.profile?.id);
   s=localWaveSettings(s,x);
+  if(stack&&pop<1)s={...s,height:s.height*(1-stack.share*(1-pop))};
   const barrel=barrelDimensions(s);
   // A performance wave's crumbling crest (CRUMBLE): none in its cover-up, where it is hollow.
   const crumble=performance?smooth(CRUMBLE.hollow[0],CRUMBLE.hollow[1],s.hollow):0;

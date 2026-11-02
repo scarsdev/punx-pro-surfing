@@ -11,7 +11,7 @@ import type {AerialGrabId} from './surf-aerial-grabs';
 /** What one wave did, for the career's goal tapes (career-ladder.ts): every banked move by the judges' own class
  * (surf-wave-judging.ts), the sections ridden through and what happened in each, clean tube exits, pumps, top speed
  * and how the wave ended. Built from the ride as it happens, not from points, so the goals survive a scoring change. */
-export type SectionFlag='fat'|'race'|'closeout'|'whitewater'|'backdoor'|'heavy'|'fork'|'shorebreak'|'fast-section'|'backdoor-section';
+export type SectionFlag='fat'|'race'|'closeout'|'whitewater'|'backdoor'|'heavy'|'fork'|'shorebreak'|'fast-section'|'backdoor-section'|'wedge-section';
 export interface RideSectionLog {index:number;label:string;flags:SectionFlag[];moves:number;tubed:boolean;wiped:boolean}
 export interface RideMove {id:number;maneuver:ManeuverClass;family:ManeuverFamily;name:string;execution:Execution;
  /** The hold gauge's or an air trick's own grade, when the move has one. */timing?:string;
@@ -61,7 +61,7 @@ export function rideSectionAt(s:WaveSettings,x:number):RideStep['section']{
  const flags:SectionFlag[]=FLAG_KEYS.filter(k=>(sample[k]??0)>.5);
  if((sample.heavy??1)>1.2)flags.push('heavy');
  const line=s.secret?undefined:lineSectionShapeAt(waveLineSections(s),x);
- if(line&&line.weight>.5){flags.push(line.section.kind==='backdoor'?'backdoor-section':'fast-section');return {label:LINE_SECTIONS.kinds[line.section.kind].label,flags};}
+ if(line&&line.weight>.5){flags.push(line.section.kind==='backdoor'?'backdoor-section':line.section.kind==='wedge'?'wedge-section':'fast-section');return {label:LINE_SECTIONS.kinds[line.section.kind].label,flags};}
  return {label:sample.label,flags};
 }
 
