@@ -12,7 +12,9 @@ import * as THREE from 'three';
  *  - where the lens straddles the surface the frame splits at the waterline, with a meniscus line.
  * Where the camera is: a ray straight up from it counts the water's surfaces it crosses (odd: in the water). Inside
  * the barrel it crosses the lip and the back of the wave, even: air. The wave's sheet lies over the sea's plane where
- * it is drawn, so the first surface (in precedence) the ray meets decides alone. */
+ * it is drawn, so the first surface (in precedence) the ray meets decides alone. In the thrown lip itself, a thin sheet
+ * of water, it is in the air too (`thinWater`). From in the water every surface is seen from its water side, whatever
+ * its height (water.ts): inside the wave's body its face below eye level too. */
 export const UNDERWATER={
  /** Extinction (1/m) per channel: red goes first. */
  extinction:[.11,.045,.032] as [number,number,number],
@@ -22,6 +24,10 @@ export const UNDERWATER={
  steps:10,reach:30,
  /** Only looked for with the camera this close to sea level or below (m). */
  checkBelow:3,
+ /** Water thinner than this across (m) round the lens doesn't put it under: the thrown lip and its falling curtain
+  * (35-65 cm), flown through or grazed in Fly Around. Under the water there, the frame cut in two at eye height, teal
+  * above (the user, Nov 2 2026, in Snapper's barrel). */
+ thinWater:1,
  /** Churned water (a wipeout's hold-down, under the whitewater): extinction this many times over, and its light this
   * far toward the pale blue-white of the bubbles. */
  churn:{extinction:2,white:.12,colour:0xcfe6ee},
@@ -51,9 +57,10 @@ export const underwaterUniforms={
 };
 
 const ray=new THREE.Raycaster(),up=new THREE.Vector3(0,1,0),hits:THREE.Intersection[]=[];
+const across=new THREE.Vector3(),toFirst=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
 /** The water above `at`: whether `at` is in it (an odd count of crossings up through a surface) and the nearest
  * crossing's height (where the waterline splits the lens). `surfaces` in precedence (the wave's sheet before the sea
- * under it): the first the ray crosses at all decides. */
+ * under it): the first the ray crosses at all decides. In a thin sheet of water (UNDERWATER.thinWater) it's in the air. */
 export function waterAbove(at:THREE.Vector3,surfaces:THREE.Mesh[]):{under:boolean;level:number}{
  ray.set(at,up);ray.near=0;ray.far=500;
  for(const s of surfaces){
@@ -63,9 +70,22 @@ export function waterAbove(at:THREE.Vector3,surfaces:THREE.Mesh[]):{under:boolea
   hits.sort((a,b)=>a.distance-b.distance);
   // (A ray through a shared edge hits both triangles: count a crossing once.)
   let n=0,last=-1;for(const h of hits){if(h.distance-last>1e-3)n++;last=h.distance;}
-  return {under:n%2===1,level:hits[0].point.y};
+  const level=hits[0].point.y;
+  return {under:n%2===1&&!inThinWater(at,s,hits[0]),level};
  }
  return {under:false,level:-Infinity};
+}
+/** Whether the water round `at`, under `first` (the surface over it), is thinner than UNDERWATER.thinWater across: that
+ * surface's plane closer than that, and the sheet's other side within the rest, straight away from it. */
+function inThinWater(at:THREE.Vector3,s:THREE.Mesh,first:THREE.Intersection){
+ if(!first.face)return false;
+ across.copy(first.face.normal).applyMatrix3(normalMatrix.getNormalMatrix(s.matrixWorld)).normalize();
+ const near=across.dot(toFirst.subVectors(first.point,at));
+ if(!(Math.abs(near)<UNDERWATER.thinWater))return false;
+ // (Away from it, whichever way the sheet's triangles face.)
+ ray.set(at,across.multiplyScalar(near>0?-1:1));ray.far=UNDERWATER.thinWater-Math.abs(near);
+ hits.length=0;s.raycast(ray,hits);
+ return hits.length>0;
 }
 
 const refracted=new THREE.Vector3();

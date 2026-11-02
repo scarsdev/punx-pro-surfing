@@ -795,8 +795,11 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    vec3 whitewater=foamRadiance(foamLight,cells,foamTint);
    // Realistic: bubbles scatter the whole sky and sun, a soft white; thin foam lets the water through.
    if(realSea>.5)whitewater=vec3(.92,.95,.96)*(.62+.3*max(dot(worldNormal,skySun),0.)*(weatherSun*cloudSun)+.16*cells)*mix(vec3(1.),foamTint,.12);
-   // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge.
-   if(uwOn>.5&&toEye.y<0.)opticalWater=cwUnderside(worldNormal,toEye);
+   // Seen from under the water (underwater.ts): Snell's window, and total internal reflection past its edge. Seen from
+   // its water side, that is (the sheet's and the sea's front faces are their air side), not from below the eye: in the
+   // wave's body or its lip, its face below eye level is seen from the water too (by eye height, a hard teal band cut
+   // across the barrel at eye level: the user, Nov 2 2026, Fly Around at Snapper).
+   if(uwOn>.5&&!gl_FrontFacing)opticalWater=cwUnderside(worldNormal,toEye);
    outgoingLight=mix(opticalWater,whitewater,foam);
    #include <opaque_fragment>
   `);
