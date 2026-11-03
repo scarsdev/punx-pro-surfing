@@ -68,7 +68,27 @@ SLIDE=[(0.00,)+SNAP[6][1:],(0.10,)+SNAP[6][1:]]
 # face as he drops hard (folded deep to absorb it, arms coming down and
 # forward, weight over the front foot), then rising out of it ready for the
 # next turn (surf-frontside-snap.ts FRONTSIDE_REO_CLIP, 0.88 s).
-REO=SNAP[:6]+[
+# The re-entry's own opening (the player, 3 Nov 2026), up to the hit as the clip comes in (0.14) with the board along
+# the crest: his chest square to the wave out to sea, the back arm out straight in front of his chest raised well up
+# toward the sky, the front arm relaxed down by his side, the elbow a little bent and the hand just outside his front
+# thigh toward the shoulder of the wave, as at the cutback's start (cutback.py); his head down the line at the shoulder
+# (surfer-lab's turn gaze). (Was the snap's: back arm flung straight up overhead, the front hand wrapped round inside
+# the front leg.) Posed against world up as the game measures it through the re-entry (state().board.up against the
+# clip time, J-Bay and Snapper averaged): the board comes up the face, lies along the crest at the hit and swings on
+# round past vertical, deck down, toward the hook-up; the snap's own up (measured for the Triangle snap) lags it by up
+# to 60 deg there and tipped his arms with it. The last value: facing the wave over the board while it stands on its
+# rail (build `sea`).
+# (t, world up, hips, lean, chest twist, back-knee push)
+REO_OPEN=[k[:3]+(k[3],k[4],[-.02,.34,.41],[-.25,-.45,-.04],k[5],1) for k in [
+ (0.000,[ .92, .38, .03],[-.02,.45,.12],[25, 0],0,0),
+ (0.100,[ .52, .48, .70],[-.05,.38,.15],[15,10],0,.3),
+ (0.122,[ .22, .53, .82],[-.06,.39,.16],[14,10],0,.36),
+ (0.143,[-.10, .51, .85],[-.07,.39,.17],[12,10],2,.43),
+ (0.163,[-.48, .36, .80],[-.07,.39,.17],[12,10],3,.48),
+ (0.176,[-.62, .27, .74],[-.08,.40,.18],[11,10],4,.52),
+ (0.191,[-.72, .08, .70],[-.08,.40,.18],[10,10],5,.57),
+ (0.200,[-.74,-.05, .66],[-.08,.40,.18],[10,10],5,.6)]]
+REO=REO_OPEN+[k+(0,) for k in SNAP[4:6]]+[
  (0.48,[-.70, .58, .42],[ .02,.36,.15],[18,18], 25,[ .25, .05, .10],[-.25,-.40, .20],.6),
  (0.63,[-.55, .72, .42],[ .06,.30,.12],[25,22], 15,[ .30,-.30, .10],[-.30,-.35, .25],.4),
  (0.88,[-.30, .90, .30],[ .03,.44,.08],[12,10],  5,[ .35,-.25, .00],[-.40,-.10, .15],.2),
@@ -89,9 +109,15 @@ Y,Z=np.array([0,1.,0]),np.array([0,0,1.])
 frames=[];hands=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 for f in range(T):
- t=f/FPS;U,hip,lean,twist,hb,hf,push=sample(t);U=n(U);push=float(push)
+ t=f/FPS;U,hip,lean,twist,hb,hf,push,*sea=sample(t);U=n(U);push=float(push);sea=float(sea[0]) if sea else 0.
  # His front: toward the toes, square to up, twisted about up toward the nose.
- toe=n(Z-U*np.dot(Z,U));tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
+ toe=Z-U*np.dot(Z,U)
+ if sea>0:
+  # ...but with the board stood on its heel rail on top of the face, world up along his toes, they say nothing of which
+  # way he faces (his chest flipped from the tail to the deck through the re-entry's hit, the arms flung with it):
+  # there (sea) he faces the wave over the board, square to it, as at the cutback's start (cutback.py).
+  w=sea*U[2]**2/(U[2]**2+U[0]**2+1e-9);toe=n(np.cross([1.,0,0],U))*w+toe*(1-w)
+ toe=n(toe);tw=math.radians(float(twist));F=n(toe*math.cos(tw)+np.cross(U,toe)*math.sin(tw));R=n(np.cross(F,U))
  # Hips: height off the deck, shifted the way up slants across the deck.
  slant=U-Y*np.dot(U,Y);pel=np.array([hip[0],hip[1],0])+slant*hip[2];pel[1]=hip[1]
  up=n(U+F*math.tan(math.radians(lean[0]))-R*math.tan(math.radians(lean[1])));fc=n(F-up*np.dot(F,up))
@@ -109,9 +135,12 @@ for f in range(T):
  lfoot,rfoot=lank+np.array([0,-.06,.13]),rank+np.array([0,-.06,.13])
  # Hands placed in his own upright frame, never through the deck.
  hbp=rsh+R*hb[0]+U*hb[1]+F*hb[2];hfp=lsh+R*hf[0]+U*hf[1]+F*hf[2]
- hbp[1]=max(hbp[1],.06);hfp[1]=max(hfp[1],.06)
+ # (Facing the wave over the railed board, the back hand out in front of him past the toe rail, beyond the deck's plane.)
+ for hp in (hbp,hfp):
+  if sea==0 or abs(hp[2])<.27 and abs(hp[0])<.95:hp[1]=max(hp[1],.06)
  lpole=n(-U*.4-R*.4+F*.5)   # front elbow out and down over the board
  rpole=n(R*.6+U*.2-F*.3)    # back elbow out behind him
+ if sea>0:lpole,rpole=n(lpole*(1-sea)+n(-R*.3-U*.1-F*.9)*sea),n(rpole*(1-sea)+n(R*.4-U*.8-F*.2)*sea)  # relaxed: front elbow back, back elbow down
  lel,lwr=two_bone(lsh,hfp,UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,hbp,UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]

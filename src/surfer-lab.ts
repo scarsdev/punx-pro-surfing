@@ -29,7 +29,7 @@ export const TUBE_CHURN={load:.7,speed:6} as const;
 const FACEPLANT_AXIS=new T.Vector3(0,0,1);
 import {cutbackClip,cutbackFrameWeight,cutbackRail,cutbackSprayLoad,CUTBACK_SPRAY} from './surf-cutback';
 import {floaterClip,floaterFan,floaterFrame} from './surf-floater';
-import {snapReleaseClip,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
+import {snapReleaseClip,snapReleaseSinceHit,snapReleaseFan,snapReleaseFrameWeight,snapReleaseRail,snapReleaseStand,snapReleaseTop,SNAP_RELEASE_SPRAY} from './surf-frontside-snap';
 import {tailFlairFrame} from './surf-tail-flair-frame';
 import {createTailFlairPose} from './surf-tail-flair-pose';
 import {CALM,type WindVector} from './wind';
@@ -953,7 +953,17 @@ export function createSurferLab(nativeModelUrl?:string){
     // finishes; this gaze had him looking back at the barrel), the climb's look fading out ahead and down the face
     // where he is going, never swung back at the curl (the player, 3 Nov: "NO head facing the barrel"). A floater looks ahead down the
     // line (player, 8 Oct: not out to sea): along the section on its top, then at the landing ahead.
-    const lip=new T.Vector3(...(reoMove?.mode==='cutback'&&reoMove.backside?sampleTravellingWave(x-4,.17,time,s):reoMove?sampleTravellingWave(x+2.5,.14,time,s)
+    const lip=new T.Vector3(...(reoMove?.mode==='cutback'&&reoMove.backside?sampleTravellingWave(x-4,.17,time,s)
+     // The Square re-entry (either stance): through the climb the lip he is about to hit; from the hit down the line at
+     // the shoulder (the player, 3 Nov: "looking down the line toward the shoulder"; the look 2.5 m ahead low on the
+     // face sat behind his chest there, and the gaze's 80 deg limit swung his head back round at the curl); from the
+     // hook-up back down at the face as before.
+     :reoMove?.mode==='release'&&reoMove.release===false?(()=>{const hit=snapReleaseSinceHit(reoMove),
+      climb=sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s),shoulder=sampleTravellingWave(x+9,.2,time,s),
+      drop=sampleTravellingWave(x+2.5,.14,time,s),a=hit<0?0:T.MathUtils.smoothstep(hit,0,.15),
+      b=reoMove.phase==='pivot'?0:reoMove.phase==='slide'?T.MathUtils.smoothstep(reoMove.slideTime,0,.25):1;
+      return climb.map((c,i)=>c+(shoulder[i]-c)*a+(drop[i]-shoulder[i])*b) as [number,number,number];})()
+     :reoMove?sampleTravellingWave(x+2.5,.14,time,s)
      :floaterMove?sampleTravellingWave(x+Math.max(4,(motion?.speed??0)*.6),floaterMove.phase==='reentry'?.14:2/7,time,s)
      :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
      :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
