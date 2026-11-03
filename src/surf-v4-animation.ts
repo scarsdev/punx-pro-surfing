@@ -47,7 +47,10 @@ export interface V4AnimationInput {
   aerial?: V4AerialInput;
   /** move: a shaped lip move's key-pose clip at `time`, with its held pose
    * (the reo hung in the lip, the released tail) blended in by `slide`. */
-  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;move?:{clip:string;hold:string;time:number;slide:number}};
+  tailFlair?:{phase:'pivot'|'slide'|'reentry';time:number;balance:number;carve360?:boolean;move?:{clip:string;hold:string;time:number;slide:number;
+    /** The rider hands over to this move from his whole last pose over this long (surf-pose-handoff.ts): its clip
+     * then comes in at once, not snapped in over REO_FADE on top of the hand-over. */
+    handoff?:number}};
   /** Live rail/body effort. Omit for the authored clip study's timed playback. */
   flow?: {bank:number;releasing:boolean;extension:number;push:number;recovery?:'face'|'lip'|'flats';lip?:V4LipContinuationInput};
   /** Inside the tube: picks a barrel stance (only when barrel clips are loaded). */
@@ -273,7 +276,7 @@ export function createV4ClipController(durations: Readonly<Record<string, number
       // key-pose clip on the move's own clock, with the held pose (hung in the
       // lip, the released tail) blended in by how far the tail was pushed.
       const sample=Math.min(duration(move.clip),Math.max(0,move.time));
-      if(name!==move.clip){select(move.clip,sample);fadeTime=FADE-REO_FADE;}
+      if(name!==move.clip){select(move.clip,sample);fadeTime=move.handoff?FADE:FADE-REO_FADE;}
       time=sample;flowWasTurning=false;flowExit=null;flowTurn='Trim';flowStrength=0;
       const label=move.clip==='BacksideReo'?'Backside fin blast':move.clip==='FrontsideReo'?'Re-entry':'Snap to tail release',phase=input.tailFlair!.phase;
       status=`${label} · ${phase==='pivot'?move.clip==='BacksideReo'?'stab the lip':move.clip==='FrontsideReo'?'hit the lip':'snap':phase==='slide'?move.clip==='BacksideReo'?'hung in the lip':move.clip==='FrontsideReo'?'off the lip':'tail released':'ride it out'}`;

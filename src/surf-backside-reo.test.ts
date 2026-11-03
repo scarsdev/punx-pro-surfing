@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
 import {faceContact} from './surf-contact';
+import {SNAP_RELEASE,snapReleaseClip} from './surf-frontside-snap';
+import {createTailFlair,type TailFlairState} from './surf-tail-flair';
 import {setRidePace} from './ride-pace';
 import {REO,backsideReoClip,reoSwing} from './surf-backside-reo';
 import {createSurfScoring} from './surf-scoring';
@@ -227,4 +229,13 @@ test('backside Square re-entry: driven up to the apex of the lip, hung there wit
  // Then falls hard and keeps his momentum.
  assert.ok(drop.speed>=4,`a step off the lip already falling (${drop.speed.toFixed(1)} m/s)`);
  assert.ok(exit>=approach,`rides out at ${exit.toFixed(1)} m/s, at least the ${approach.toFixed(1)} m/s he came in with`);
+});
+
+test('backside Square re-entry: the rider handed over into its pose over blendIn s; the other release moves snap their clips in',()=>{
+ const f=(o:Partial<TailFlairState>)=>({...createTailFlair(),mode:'release',phase:'pivot',time:.1,...o}) as TailFlairState,B=SNAP_RELEASE.reo.back;
+ assert.equal(snapReleaseClip(f({release:false,backside:true,yawDir:-1})).handoff,B.blendIn);
+ assert.ok(B.blendIn>.08&&B.blendIn<=SNAP_RELEASE.snap,'over most of the climb, done by the hit');
+ assert.equal(snapReleaseClip(f({release:false,backside:false,yawDir:-1})).handoff,undefined,'the frontside re-entry');
+ assert.equal(snapReleaseClip(f({release:false,backside:true,yawDir:1})).handoff,undefined,'the rebound');
+ assert.equal(snapReleaseClip(f({release:true,backside:true,yawDir:-1})).handoff,undefined,'the snap to tail release');
 });

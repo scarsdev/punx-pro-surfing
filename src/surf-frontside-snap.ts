@@ -83,8 +83,11 @@ export const SNAP_RELEASE={
    * the apex, its centre `apexBelow` m under the top of the wave (the tail and fins up through the lip line), into a
    * lip curled no further than `apexOverhang` (normal y), there in stabTime s (at least, at most); hung there it
    * settles only fall[0] of the face; then it falls hard from `fallStart` m/s, gathering evenly into the speed it
-   * rides out at (keep above), to fall[1] and fall[2] of the face as SNAP_RELEASE.fall. */
-  back:{apexBelow:.2,apexOverhang:-.45,stabTime:[.06,.18] as const,fall:[.02,.34,.44] as const,fallStart:5}},
+   * rides out at (keep above), to fall[1] and fall[2] of the face as SNAP_RELEASE.fall. His whole body is handed
+   * over into the re-entry's pose over `blendIn` s (surf-pose-handoff.ts), there as the board gets to the lip: the
+   * ride's carve layers switched off as its clip came in, and head and chest jumped 0.6 m in a single frame at the
+   * hit, held there by its slow motion (the "squashes down"). */
+  back:{apexBelow:.2,apexOverhang:-.45,stabTime:[.06,.18] as const,fall:[.02,.34,.44] as const,fallStart:5,blendIn:.16}},
  /** Speeds (m/s): along the line hung at the crest; falling from the crest
   * (the clip: ~6, a fifth of the face in .13 s); at least exitSpeed riding out. */
  hangSpeed:.3,fallSpeed:6,exitSpeed:11,
@@ -128,6 +131,8 @@ export const FRONTSIDE_REENTRY={swing:.42,hitShare:.5,load:.5,whip:1.5,arrive:.3
  exit:{perfect:1,good:.95,sloppy:.82,lame:.6} as const satisfies Record<HoldGrade,number>} as const;
 /** The frontside re-entry itself: Square (no tail release), the frontside way (a backside rider's rebound too). */
 export const isFrontsideReentry=(f:Pick<TailFlairState,'release'|'backside'>)=>f.release===false&&!f.backside;
+/** The backside re-entry itself: Square, backside (not the rebound). */
+const isBacksideReentry=(f:TailFlairState)=>f.release===false&&!!f.backside&&f.yawDir!==1;
 /** The top of the standing face (u) at x: the highest point at most topMax
  * where the face has not yet curled over. Never below `from` less a little (a
  * snap thrown from up in the lip already stays there). */
@@ -261,11 +266,11 @@ export const SNAP_RELEASE_CLIP={pivot:.33,drop:.37,regrab:.35};
 /** The FrontsideReo clip timeline (s): the same hit and hang, the drop back down the face, the drive off. */
 export const FRONTSIDE_REO_CLIP={pivot:.33,drop:.3,regrab:.25};
 export function snapReleaseClip(f:TailFlairState){
- const C=f.release===false?FRONTSIDE_REO_CLIP:SNAP_RELEASE_CLIP;
- if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/pivotTimeOf(f),0,1),slide:0};
- if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTimeOf(f),0,1),slide:0};
+ const C=f.release===false?FRONTSIDE_REO_CLIP:SNAP_RELEASE_CLIP,handoff=isBacksideReentry(f)?SNAP_RELEASE.reo.back.blendIn:undefined;
+ if(f.phase==='pivot')return {time:C.pivot*clamp(f.time/pivotTimeOf(f),0,1),slide:0,handoff};
+ if(f.phase==='slide')return {time:C.pivot+C.drop*clamp(f.slideTime/dropTimeOf(f),0,1),slide:0,handoff};
  const r=f.phase==='reentry'?clamp(f.time/regrabOf(f),0,1):1;
- return {time:C.pivot+C.drop+C.regrab*r,slide:0};
+ return {time:C.pivot+C.drop+C.regrab*r,slide:0,handoff};
 }
 /** Seconds since the hit (the snap thrown round to along the crest), or -1 before it. */
 export function snapReleaseSinceHit(f:TailFlairState){

@@ -334,6 +334,15 @@ test('a backside reo plays its key-pose clip on the move clock, the hung pose bl
  assert.ok(Math.abs(hung.layers.reduce((a,l)=>a+l.weight,0)-1)<1e-6,'weights still sum to one');
  assert.equal(clock(createV4ClipController())(.3,reo(.2,0)).clipName,'TopCarve','authored set unchanged');
 });
+test('a move the rider is handed over to (his whole pose blended into it) comes in at once; other shaped moves snap in over REO_FADE',()=>{
+ const durations={Trim:2.4,TopCarve:2,FrontsideReo:1};
+ const move=(handoff?:number):Partial<V4AnimationInput>=>({tailFlair:{phase:'pivot',time:.2,balance:0,move:{clip:'FrontsideReo',hold:'FrontsideSnapReleaseSlide',time:.2,slide:0,handoff}}});
+ for(const [handoff,low,high] of [[.12,1,1],[undefined,.55,.7]] as const){
+  const c=createV4ClipController(durations);clock(c)(.5);
+  const w=c.update({...base,age:.6,...move(handoff)}).layers.find(l=>l.name==='FrontsideReo')?.weight??0;
+  assert.ok(w>=low-1e-9&&w<=high+1e-9,`${handoff?'handed over':'snapped in'}: the clip at ${w.toFixed(2)} on its first frame`);
+ }
+});
 test('a trick or grab with its own body clip plays it in flight: spins by the point of the turn, holds by time held',()=>{
   const durations={Trim:2.4,AirLaunch:.28,AirFlight:1,AirLand:.75,AirTrick_backflip:1,AirTrick_judo:1,AirGrab_indy:1};
   const flight=(aerial:Partial<NonNullable<V4AnimationInput['aerial']>>):V4AnimationInput=>({dt:1/60,age:1,lean:0,compression:0,power:0,grab:0,u:.3,yawRate:0,stanceSign:1,

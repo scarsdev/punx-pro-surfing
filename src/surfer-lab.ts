@@ -74,6 +74,7 @@ import {createV4FootContact} from './surf-v4-contact';
 import {createV4Animation} from './surf-v4-animation';
 import {captureMotionRequested,loadCaptureClips,mergeCaptureClips,MOVE_CLIPS_URL,TRICK_CLIPS_URL} from './capture-motion';
 import {createV4DrivePose} from './surf-v4-drive-pose';
+import {createPoseHandoff} from './surf-pose-handoff';
 import {createPowerCarvePose,blastGesture} from './surf-power-carve-pose';
 import {carveRollGain} from './surf-carve-roll';
 /** Share of the board's rail roll the rider counter-balances (0 = rigid cargo). */
@@ -240,6 +241,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let tailStallPose:ReturnType<typeof createTailStallPose>|undefined;
  let bottomTurnPose:ReturnType<typeof createBottomTurnPose>|undefined;
  let drivePose:ReturnType<typeof createV4DrivePose>|undefined;
+ let poseHandoff:ReturnType<typeof createPoseHandoff>|undefined,handoffClip='',handoffAge=NaN;
  let powerCarvePose:ReturnType<typeof createPowerCarvePose>|undefined;
  let secondaryEnabled=true;
  // ?motion=capture: mocap-retargeted clips replace authored clips of the same name.
@@ -301,7 +303,7 @@ export function createSurferLab(nativeModelUrl?:string){
  let bodyContact:ReturnType<ReturnType<typeof createHumanoidRide>['update']>|undefined;
  let dragContact=0,dragGap=Infinity,curtainContact=0,curtainGap=Infinity,dragAge=-1;
  function animateBody(motion?:SurfMotion,action?:BodyMotion,grabRail=-1){
-  tailStallPose?.restore();lipPiercePose?.restore();
+  poseHandoff?.restore();tailStallPose?.restore();lipPiercePose?.restore();
   if(!enabled)return;
   if(spineBalance){spineBalance.bone.quaternion.copy(spineBalance.q);spineBalance=undefined;}
   flairPose?.restore();powerCarvePose?.restore();
@@ -465,7 +467,7 @@ export function createSurferLab(nativeModelUrl?:string){
   if(!human||!v4Clips||v4||disposed||visual!=='authored')return;
   const sign=surferStanceSign(stance,handedness);human.root.scale.z=1;
   for(const r of human.rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
-  tailStallPose=createTailStallPose(human);takeoffPose=createTakeoffPose(human);bottomTurnPose=createBottomTurnPose(human);v4=createV4Animation(human.model,v4Clips);flairPose=createTailFlairPose(human.model);superAirBody=createSuperAirBodyPose(human.model);drivePose=createV4DrivePose(human.model);powerCarvePose=createPowerCarvePose(human);windupPose=createAirWindupPose(human.model);secondaryPose=createSurferSecondaryPose(human.model);carveContact=createV4CarveContact(human.model,root);footContact=createV4FootContact(human.model,boardGroup);railGrab=createV4RailGrab(human,boardGroup);airGrab=createV4AirGrab(human,boardGroup);v4.reset(entry);
+  tailStallPose=createTailStallPose(human);takeoffPose=createTakeoffPose(human);bottomTurnPose=createBottomTurnPose(human);v4=createV4Animation(human.model,v4Clips);flairPose=createTailFlairPose(human.model);superAirBody=createSuperAirBodyPose(human.model);drivePose=createV4DrivePose(human.model);poseHandoff=createPoseHandoff(human.model);powerCarvePose=createPowerCarvePose(human);windupPose=createAirWindupPose(human.model);secondaryPose=createSurferSecondaryPose(human.model);carveContact=createV4CarveContact(human.model,root);footContact=createV4FootContact(human.model,boardGroup);railGrab=createV4RailGrab(human,boardGroup);airGrab=createV4AirGrab(human,boardGroup);v4.reset(entry);
   airTrickPose=createAirTrickPose(human,boardGroup);
   // Loading can finish while the preview is paused. Apply the same placement
   // as the live update before exposing the newly loaded authored body.
@@ -968,6 +970,14 @@ export function createSurferLab(nativeModelUrl?:string){
      :climbing?sampleTravellingWave(x+Math.max(.6,(dynamic?.velocityAlong??0)*.3),2/7,time,s)
      :sampleTravellingWave(x+Math.max(1.5,(motion?.speed??0)*.35),2/7,time,s)));
     turnGaze.update(dt,reoMove?.mode==='cutback'&&!reoMove.backside?0:reoMove||floaterMove?1:Math.max(commitment,climbing),lip,eligible);
+   }
+   {// The backside Square re-entry: handed over from all of the ride's pose (its clip and every layer over it) to the
+    // re-entry's own, eased through SNAP_RELEASE.reo.back.blendIn s (surf-pose-handoff.ts). The last layer on.
+    const handoff=reoMove?.mode==='release'?snapReleaseClip(reoMove).handoff:undefined,clip=v4?.clipName??'';
+    if(!handoff)poseHandoff?.clear();else if(clip==='FrontsideReo'&&handoffClip!=='FrontsideReo')poseHandoff?.start(handoff);
+    const dt=Number.isFinite(handoffAge)&&motion?Math.max(0,motion.age-handoffAge):0;
+    handoffClip=clip;handoffAge=motion?.age??NaN;
+    if(human?.root.visible)poseHandoff?.update(dt);
    }
    const history=motion?.path??[];
    wake.update(motion,time,s,effectWind,{position:boardGroup.position,quaternion:boardGroup.quaternion,grounded:!air||!isAirborne(air),lipSlide:flair?.weight??0,blast:dynamic&&tailFlairActive(dynamic.tailFlair)&&isLipBlast(dynamic.tailFlair.mode)?dynamic.tailFlair.weight:0,tube:dynamic?.barrel.inside?1:0,surface:waterSurface});aerialSplash.update(air,motion?.age??0,effectWind,c.normal,forward);
