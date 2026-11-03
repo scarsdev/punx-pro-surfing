@@ -133,12 +133,12 @@ test('D compiles in only while chosen; the sea carries the swell, wave sheets ta
  for(const w of [plain,wave,ocean]){w.material.dispose();w.reef.reefMap.value.dispose();}
  cw.cwSurface.value.dispose();oo.ooLong.value.dispose();no.noFoam.value.dispose();no.noCascades.value.dispose();
 });
-test('a wave sheet\'s swell is the open sea\'s water: its chop and the same whitecaps, up to where the wave stands up (user, Nov 1 2026: "make the swell lines coming to shore have the same water effect as the rest of the ocean")',()=>{
+test('a wave sheet\'s swell takes the open sea\'s chop, up to where the wave stands up (user, Nov 1 2026: "make the swell lines coming to shore have the same water effect as the rest of the ocean"), not its whitecaps (Nov 3: "remove this blotchy white foam froth")',()=>{
  const light=createLightingUniforms(),cw=createClearwaterUniforms(),oo=createOpenOceanUniforms(),no=createNagiOceanUniforms(),programs=createNagiPrograms(),nagi={uniforms:no,programs};
  const wave=createWater(light,cw,undefined,nagi),ocean=createWater(light,cw,oo,nagi);programs.set(true);
  const compile=(w:ReturnType<typeof createWater>)=>{const s={uniforms:{} as Record<string,T.IUniform>,vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};w.material.onBeforeCompile(s as never,{} as T.WebGLRenderer);return s.fragmentShader;};
  const sheet=compile(wave),sea=compile(ocean);
- // The sheet's water takes the sea's chop and caps where its surface is gentler than NAGI_SWELL_LINE's slopes.
+ // The sheet's water takes the sea's chop where its surface is gentler than NAGI_SWELL_LINE's slopes.
  const cos=(deg:number)=>Math.cos(deg*Math.PI/180).toFixed(4);
  assert.ok(sheet.includes(`smoothstep(${cos(NAGI_SWELL_LINE.none)},${cos(NAGI_SWELL_LINE.full)},N.y)`),'eased in by the surface slope');
  assert.ok(NAGI_SWELL_LINE.full<NAGI_SWELL_LINE.none&&NAGI_SWELL_LINE.none<35,'a standing face keeps its own ripples');
@@ -147,8 +147,12 @@ test('a wave sheet\'s swell is the open sea\'s water: its chop and the same whit
  const breaking=`*(1.-smoothstep(-${NAGI_SWELL_LINE.ahead.toFixed(1)},0.,lipState.x-vFlow.x)*lipState.y)`;
  assert.ok(sheet.includes(breaking)&&!sea.includes(breaking),'none of the sea round a breaking wave\'s curl');
  assert.ok(NAGI_SWELL_LINE.ahead>0&&NAGI_SWELL_LINE.ahead<=12,'from just ahead of the peel');
- // Its whitecaps are the sea's: the same history (read from the cascades' layer, at its full resolution) and the same
- // sharpening for a trade sea, so they carry on across the seam.
+ // Not the sea's whitecaps over it: there they lay as flat white blotches over the back, the top of the face and down the
+ // line, cut sharp at a trade break (user, Nov 3 2026). Only the sheet's edges, where it meets the sea, take them.
+ assert.ok(sheet.includes('noCapWeight=noM.y*noSeaFlat*')&&sea.includes('noCapWeight=noW*'),'no caps on a sheet\'s swell');
+ assert.ok(sheet.includes('noSeaFlat=1.-smoothstep(.05,.6,vFlow.z),noFlat=max(noSeaFlat,'),'its edges are the sea\'s water');
+ // Its edges' whitecaps are the sea's: the same history (read from the cascades' layer, at its full resolution) and the
+ // same sharpening for a trade sea, so they carry on across the seam.
  assert.ok(sheet.includes('noFoamLayer(foamUV)')&&sea.includes('texture2D(noFoam,foamUV)'));
  for(const s of [sheet,sea])assert.ok(s.includes('noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);'));
  // Only the open sea's distinct caps on a sheet, not their faint veil in the surf zone, where a sheet fills the

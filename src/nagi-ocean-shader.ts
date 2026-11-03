@@ -3,10 +3,13 @@ import {NAGI_FOAM_MEAN,NAGI_FOAM_TEXEL,NAGI_LAYER_SWELL,type NagiOceanUniforms} 
 /** How much more a trade-wind sea's whitecap events stand out from the average (scales the history's
  * departure from its mean by 1 + this). */
 export const NAGI_TRADE_CAPS=9;
-/** A wave sheet's water is the open sea's while it's still a swell: its chop and whitecaps, out the back and on the
- * lines coming in, the same as the sea round them (the user, Nov 1 2026: "make the swell lines coming to shore have the
- * same water effect as the rest of the ocean with the bumps and whitewater caps as it looks weird that the swell lines
- * are not affected at all"). As a wave stands up its face takes C's ripples instead: all the sea's up to `full`
+/** A wave sheet's water is the open sea's while it's still a swell: its chop, out the back and on the lines coming in,
+ * the same as the sea round them (the user, Nov 1 2026: "make the swell lines coming to shore have the same water effect
+ * as the rest of the ocean with the bumps and whitewater caps as it looks weird that the swell lines are not affected at
+ * all"). Not its whitecaps: on the swell they lay in flat white blotches over the wave's back, the top of its face and
+ * the line ahead, cut sharp at a trade break (the user, Nov 3 2026: "we have to remove this blotchy white foam froth its
+ * takign away from the game design"). A sheet takes the sea's caps only along its edges, where it meets the sea, so they
+ * carry on across the seam. As a wave stands up its face takes C's ripples instead: all the sea's up to `full`
  * (surface slope, degrees), none of it past `none`. Not once it breaks: from `ahead` m in front of its peel back, the
  * water round the curl (the floor under the barrel, the trough, the face and back) keeps C's ripples, as before. The
  * sea's chop there, flat as it lies, glittered with the sun under the curl and through the lip's curtain (the user,
@@ -19,9 +22,9 @@ import {reefOpticsDeclarations} from './reef-optics';
  * The flat sea mesh carries the long cascade as geometry offshore, in deep
  * water; every flat water surface (the sea, and the flat water either side of
  * each wave sheet, so their seams match, and a sheet's swell: NAGI_SWELL_LINE)
- * takes the three cascades' normals, NAGI's whitecaps and its light through
- * the crests. Standing wave faces keep C's Clearwater ripples. Light
- * transport, sky, seabed and foam shading stay C's.
+ * takes the three cascades' normals, NAGI's whitecaps (not a sheet's swell)
+ * and its light through the crests. Standing wave faces keep C's Clearwater
+ * ripples. Light transport, sky, seabed and foam shading stay C's.
  * Texture budget: the water shaders already sample up to 14 of the 16
  * fragment texture units (a wave sheet with the sun's shadow map, 13; the sea
  * 12 without the distant-ocean trial). D adds one array texture for all its
@@ -182,14 +185,14 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
   if(noEnabled>.5){
    // The sea's water, and a wave sheet's while it's a swell (NAGI_SWELL_LINE): its standing face, and all of it
    // round the curl once it breaks (lipState: the peel), keep C's unwrapped ripples.
-   float noFlat=max(1.-smoothstep(.05,.6,vFlow.z),smoothstep(${Math.cos(NAGI_SWELL_LINE.none*Math.PI/180).toFixed(4)},${Math.cos(NAGI_SWELL_LINE.full*Math.PI/180).toFixed(4)},N.y)${displace?'':`
+   float noSeaFlat=1.-smoothstep(.05,.6,vFlow.z),noFlat=max(noSeaFlat,smoothstep(${Math.cos(NAGI_SWELL_LINE.none*Math.PI/180).toFixed(4)},${Math.cos(NAGI_SWELL_LINE.full*Math.PI/180).toFixed(4)},N.y)${displace?'':`
     *(1.-smoothstep(-${NAGI_SWELL_LINE.ahead.toFixed(1)},0.,lipState.x-vFlow.x)*lipState.y)`});
    vec3 noM=noMask(noRest);
    float noW=noM.y*noFlat;
    // A trade-wind sea's rough reflection (cwSeaRough): on the open water and on the flat water either side
    // of each wave sheet and its swell, so the two match; not a standing wave's own face. Its chop runs up the
    // back of each wave too (from just behind the lip, u .58-.72, however steep): seen from the takeoff, a
-   // glassy back read as calm water. (Normals only there, once the wave has stood up: its caps are the swell's.)
+   // glassy back read as calm water. (Normals only there, as on all of a sheet's swell: its caps are the sea's.)
    float noSheet=smoothstep(.05,.3,vFlow.z),noSheetFlat=clamp(1.-smoothstep(.06,.12,vFlow.y)+smoothstep(.72,.82,vFlow.y),0.,1.);
    float noTradeHere=noTrade*noM.z,noBack=noTradeHere*smoothstep(.58,.72,vFlow.y)*noSheet;
    cwSeaRough=noTradeHere*mix(1.,max(max(noSheetFlat,noFlat),smoothstep(.58,.72,vFlow.y)),noSheet);
@@ -202,8 +205,9 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
     // A trade-wind sea offshore caps white far more often than the measured average (TRADE_CAPS), and
     // its caps are distinct and bright, not a veil of faint foam. (A wave sheet takes only those, the open
     // sea's: not their faint veil at a quarter strength over the reef and in the surf zone, whose lace costs as
-    // much and where a sheet fills the near view at the takeoff: it cost ~7 ms there.)
-    float noOpen=max(noM.x,noTradeHere),noCapWeight=noW*mix(.25,1.,noOpen)${displace?'':'*smoothstep(0.,.15,noOpen)'};
+    // much and where a sheet fills the near view at the takeoff: it cost ~7 ms there. And only along its edges, where
+    // it meets the sea: over its swell they lay as flat white blotches, NAGI_SWELL_LINE.)
+    float noOpen=max(noM.x,noTradeHere),noCapWeight=${displace?'noW':'noM.y*noSeaFlat'}*mix(.25,1.,noOpen)${displace?'':'*smoothstep(0.,.15,noOpen)'};
     if(noCapWeight>.001){
      float noCap=noWhitecapCover(noRest,1.+TRADE_CAPS*noTradeHere);
      noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);
