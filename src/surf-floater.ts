@@ -3,6 +3,7 @@ import {faceContact,FACE_MAX} from './surf-contact';
 import {resetLipCarve} from './surf-lip-carve';
 import {boardBottom} from './surf-board';
 import {barrelDimensions,breakDistance,impactAge,sampleTravellingWave,sampleTravellingWaveAt,sectionAhead,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
+import {floaterReach} from './rider-upgrades';
 import type {DynamicRide} from './surf-dynamics';
 import type {BoardHandling} from './surf-quiver';
 import type {SurferStats} from './surf-roster';
@@ -23,7 +24,7 @@ const angle=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
  * rides along the top of the section, the lip and then its whitewater as it breaks under it, as long as Triangle
  * is held, letting go to come down (user, 8 Oct 2026); off the end of the section it comes down the open face. A
  * good surfer on a good board pumps (drive) to accelerate along it, and stays on up to twice as long
- * (floaterSkill). Let go over the lip's explosion, it comes down into it. The board's path follows the wave's
+ * (floaterSkill); Speed pips carry it up to twice as far again (rider-upgrades.ts floaterReach). Let go over the lip's explosion, it comes down into it. The board's path follows the wave's
  * own cross-section: up to the outer top of the lip (the roof) and along it (sectionTop: once the lip has gone to
  * whitewater and its roof has spread back out to sea, over the crest line); then, as the lip falls away under
  * it, down with it: over its outer face and out in front of it toward the beach, as far as its speed carries
@@ -51,8 +52,11 @@ export const FLOATER={
  /** Heading along the roof (rad; 0 down the line, + up the face) and as it comes down. */
  roofHeading:.05,dropHeading:-.25,
  /** Off the end of the section's whitewater onto the open face (the column there this far from breaking, m),
-  * it comes down over the crest and the face in this long (s). */
- openFace:-6,offEnd:.9,
+  * having ridden the top at least `openMin` s, it comes down over the crest and the face in this long (s). With Speed
+  * pips (floaterReach: up to 2) it rides the top that much longer, on along the crest past the section's end for up
+  * to `openMin` s more (user, 4 Nov 2026: at Duranbah it rode a couple of metres across before coming down; a
+  * maxed Speed rating goes twice as far). */
+ openFace:-6,openMin:.2,offEnd:.9,
  /** Down with the lip: out toward the beach at this share of its speed (off the lip's outer face quickly: while it
   * is under the board it holds him up), at least `outMin` m/s, to this far (m) in front of the lip thrown furthest
   * within this far (m) up the line; the landing eased into the ride's own place over this long (s). */
@@ -95,7 +99,7 @@ export function floaterEligible(m:DynamicRide,time:number,s:WaveSettings){
 export function startFloater(m:DynamicRide,fresh:TailFlairState){
  Object.assign(m.tailFlair,fresh,{phase:'pivot',mode:'floater',yawDir:-1,id:m.tailFlair.id+1,entryHeading:m.heading,entryU:m.u,entrySpeed:m.speed,
   startSpeed:m.speed,exitHeading:FLOATER.dropHeading,heading:m.heading,travel:m.course,releaseRequired:false,extra:0,quality:1,backside:m.backside,peakU:FLOATER.roofU,
-  sweep:0,release:false,out:0,fallY:undefined,fallV:0,landing:undefined});
+  sweep:0,release:false,out:0,fallY:undefined,fallV:0,landing:undefined,openAt:undefined});
  resetLipCarve(m.lipCarve);m.barrelLine.strength=0;m.barrelLine.u=null;
  return true;
 }
@@ -199,12 +203,16 @@ export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number
   if(f.time>=F.mount){f.phase='slide';f.time=0;f.slideTime=0;}
  }else if(f.phase==='slide'){
   // Along the top of the section down the line while Triangle is held, the foam dragging, pumped with drive (a
-  // good surfer on a good board gains speed), until it is let go, the most it can ride or the section ending.
+  // good surfer on a good board gains speed), until it is let go, the most it can ride or the section ending (Speed
+  // pips ride on further: floaterReach).
   f.slideTime+=dt;f.peakU=F.roofU;heading=F.roofHeading;
   const skill=clamp(m.floaterSkill??0,0,1),pump=clamp(m.floaterDrive??0,0,1)*(F.pump[0]+(F.pump[1]-F.pump[0])*skill);
   speed=clamp(m.speed+(pump-F.roofDrag*(1-.6*skill))*dt,F.minSpeed,f.entrySpeed*F.topSpeed);
-  const open=breakDistance(m.x,pt,s)<F.openFace;
-  if((f.slideTime>=F.roofMin&&!m.triangle)||f.slideTime>=F.roofMax*(1+skill)||(f.slideTime>=.2&&open)){
+  const open=breakDistance(m.x,pt,s)<F.openFace,reach=clamp(floaterReach(),1,2);
+  // (Kept up there longer, the section's break can come under him again: then he rides it on, as anyone would.)
+  f.openAt=open?f.openAt??f.slideTime:undefined;
+  const past=open&&f.slideTime>=F.openMin*reach&&f.slideTime-(f.openAt??0)>=F.openMin*(reach-1);
+  if((f.slideTime>=F.roofMin&&!m.triangle)||f.slideTime>=F.roofMax*(1+skill)*reach||past){
    // The way down starts where the board is on the top (sectionTop).
    const top=sectionTop(m.x,time,s);
    f.phase='reentry';f.time=0;f.sweep=0;f.out=top.out;f.extra=top.y;f.fallY=f.extra;f.fallV=0;f.release=open;f.startSpeed=speed;

@@ -9,6 +9,7 @@ import {tailFlairActive} from './surf-tail-flair';
 import {setRidePace} from './ride-pace';
 import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterComingDown,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipFall,lipReach} from './surf-floater';
 import {QUIVER} from './surf-quiver';
+import {STAT_UPGRADES,setRiderUpgrades} from './rider-upgrades';
 import {SURFERS} from './surf-roster';
 import type {LineSection,LineSectionKind} from './line-sections';
 
@@ -158,6 +159,33 @@ test('off the lip it comes down heavily, at full speed, the drop\'s pose touchin
  assert.ok(floaterComingDown({mode:'floater',phase:'reentry'} as never)&&!floaterComingDown({mode:'floater',phase:'slide'} as never),'no showcase slow motion coming down');
  const K=FLOATER_CLIP,at=(fallY:number)=>floaterClip({phase:'reentry',sweep:0,time:.3,extra:4,fallY,fallTo:.4} as never).time;
  assert.equal(at(4),K.roof);assert.ok(Math.abs(at(.4)-K.drop)<1e-9,'touching down as the drop\'s pose ends');assert.ok(at(3)>K.roof&&at(3)<at(1));
+});
+
+test('Speed pips carry a floater up to twice as far across the top: off the end of a section a maxed rating rides it twice as far, never less',t=>{
+ // (User, 4 Nov 2026: at Duranbah it rode a couple of metres across before coming down; maxed Speed goes twice as far.)
+ t.after(()=>{setRiderUpgrades();setRidePace('classic');});
+ setRidePace('tight');
+ const s=ride('jbay'),across=(r:ReturnType<typeof attempt>)=>{const top=r.path.filter(p=>p.phase==='slide');return top.length>1?Math.abs(top.at(-1)!.ground[0]-top[0].ground[0]):0;};
+ const pairs:{plain:ReturnType<typeof attempt>;maxed:ReturnType<typeof attempt>}[]=[];
+ for(const {v,o} of sectionWaves(s,2)){
+  setBreakVariant(s.profile!,v);
+  for(const after of [0,.6,1.2])for(const gap of [4,10])for(const v0 of [9,12]){
+   setRiderUpgrades();const plain=attempt(s,o,o.onset-1.5+after,gap,v0,{hold:9});
+   setRiderUpgrades({speed:STAT_UPGRADES.cap});const maxed=attempt(s,o,o.onset-1.5+after,gap,v0,{hold:9});
+   if(plain.started&&maxed.started)pairs.push({plain,maxed});
+  }
+ }
+ setBreakVariant(s.profile!,0);
+ assert.ok(pairs.length>=10);
+ for(const {plain,maxed} of pairs){
+  assert.ok(across(maxed)>=across(plain)-.1,`never less far (${across(plain).toFixed(1)} -> ${across(maxed).toFixed(1)} m)`);
+  assert.ok(maxed.roof<=FLOATER.roofMax*2+dt,'held, up to twice the most an unskilled rider rides');
+ }
+ // Off the end at once (the open face): twice as far.
+ const short=pairs.filter(q=>q.plain.roof<=FLOATER.openMin+dt);
+ assert.ok(short.length>=5,`${short.length} come off the end at once`);
+ const doubled=short.filter(q=>{const k=across(q.maxed)/across(q.plain);return k>1.8&&k<2.2;});
+ assert.ok(doubled.length>=short.length/2,`twice as far (${doubled.length} of ${short.length}; the rest stay up as the section breaks under them)`);
 });
 
 /** How far the board may move in a frame beyond the ride's speed (m), against the wave (its travel toward the beach

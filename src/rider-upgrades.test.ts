@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STAT_KEYS,STAT_UPGRADES,hardLandingLimit,landingLimitDeg,paddlePower,riderHandling,riderUpgrades,setRiderUpgrades,statEffect} from './rider-upgrades';
+import {STAT_KEYS,STAT_UPGRADES,floaterReach,hardLandingLimit,landingLimitDeg,paddlePower,riderHandling,riderUpgrades,setRiderUpgrades,statEffect} from './rider-upgrades';
 import {QUIVER,getBoardHandling,type BoardHandling} from './surf-quiver';
 import {startDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch} from './surf-aerial';
@@ -28,6 +28,7 @@ test('each rating\'s pips move only its own knobs, and a maxed one at most half 
    assert.ok(h[knob]-base[knob]<=spread/2+1e-9,`${key} maxed: ${knob} +${(h[knob]-base[knob]).toFixed(3)} within half the quiver's ${spread.toFixed(3)}`);
   }
   assert.equal(paddlePower()>1,key==='speed');
+  assert.equal(floaterReach(),key==='speed'?2:1,'Speed maxed: a floater twice as far across the top');
   assert.equal(landingLimitDeg()>65&&hardLandingLimit()>13,key==='control');
   assert.match(statEffect(key,STAT_UPGRADES.cap),/\d/);
  }

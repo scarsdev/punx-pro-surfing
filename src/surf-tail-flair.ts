@@ -62,6 +62,8 @@ export interface TailFlairState {
   * and how fast it is dropping (m/s); where it landed against the ride's own place (m, wave space), eased out
   * over the absorb. */
  out?:number;fallY?:number;fallV?:number;landing?:[number,number,number];
+ /** Floater: how long it had ridden the top (s) as the stretch it is on came to the open face (unbroken). */
+ openAt?:number;
  /** Floater: the height it touches down at (m). */
  fallTo?:number;
  /** Cutback: how far (m) the curl is ahead, which the drive back toward it
