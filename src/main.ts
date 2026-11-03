@@ -112,7 +112,7 @@ import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounte
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
-import {createHazardFaceMark,faceTarget} from './hazard-face-mark';
+import {createHazardFaceMark,faceBeep,faceTarget} from './hazard-face-mark';
 import {readWildlifeFrame} from './wildlife-replay';
 import {createCrew} from './surf-crew';
 import {createChannelBoats} from './channel-boats';
@@ -2936,7 +2936,8 @@ const wildlifeView=createWildlifeView(waveWorld),rideCall=createRideCall();void 
 /** The replay studio's encounters (wildlife-replay.ts): drawn from a clip's frames, in place of the live wave's. */
 const replayWildlife=createWildlifeView(waveWorld);replayWildlife.group.visible=false;
 /** The nearest hurdle or hazard ahead marked on the wave face, at its height there (hazard-face-mark.ts). */
-const hazardFaceMark=createHazardFaceMark(waveWorld);softParticles.exclude(hazardFaceMark.mesh);
+// Its alert as it pops up and a beep each beat (sfx:hazard-alert, sfx:hazard-beep).
+const hazardFaceMark=createHazardFaceMark(waveWorld,{cue:(kind,near,urgent)=>kind==='alert'?actionAudio.hazardAlert():actionAudio.hazardBeep(faceBeep(near,urgent))});softParticles.exclude(hazardFaceMark.mesh);
 /** The crew (surf-crew.ts: the filming drone, the safety jet ski) and the boats in the channel (channel-boats.ts). */
 const crew=createCrew(waveWorld),channelBoats=createChannelBoats(waveWorld),reefTowers=createReefTowers(waveWorld);
 // The props heard where they are (prop-audio.ts): the drone, the safety ski, the jet ski hurdles and the boats in the channel.

@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {FACE_GLYPHS,FACE_MARK,FACE_MARK_TONE,createHazardFaceMark,faceLayout,faceLean,faceMarkHeight,faceMetres,faceRow,faceTarget,faceTextUnits,faceUrgent} from './hazard-face-mark';
+import {FACE_GLYPHS,FACE_MARK,FACE_MARK_TONE,createHazardFaceMark,faceBeep,faceLayout,faceLean,faceMarkHeight,faceMetres,faceRow,faceTarget,faceTextUnits,faceUrgent,type FaceCue} from './hazard-face-mark';
+import {AUDIO_EVENTS} from './audio-allocations';
 import type {Encounter,Species,WildlifeMember} from './wildlife';
 
 const at=(species:string,x:number,extra:Partial<Encounter>={}):Encounter=>({id:1,species:species as Species,x,u:.2,speed:0,age:0,warned:false,dwell:0,done:false,rewarded:false,hit:false,members:[{dx:0,du:0,phase:0}],breach:-1,...extra});
@@ -71,10 +72,10 @@ test('up the face: at the hazard height, kept between the trough and the lip',()
 const RISE=30,BACK=20;
 const face=(x:number,u:number)=>[x,(u-.1)*RISE,-(u-.1)*BACK] as const;
 const uOf=(p:T.Vector3)=>p.y/RISE+.1;
-function scene(handed=1){
+function scene(handed=1,cue?:FaceCue){
  const world=new T.Group();world.scale.x=handed;world.updateMatrixWorld(true);
  const camera=new T.PerspectiveCamera(50,16/9,.1,2000);camera.position.set(handed*130,6,90);camera.lookAt(handed*120,4,0);camera.updateMatrixWorld();
- const mark=createHazardFaceMark(world,{numerals:new T.DataTexture(new Uint8Array(4),1,1)});return {world,camera,mark};
+ const mark=createHazardFaceMark(world,{numerals:new T.DataTexture(new Uint8Array(4),1,1),cue});return {world,camera,mark};
 }
 
 test('laid on the face: lifted off the water at the hazard height, ahead of him, with its live number',()=>{
@@ -163,4 +164,31 @@ test('a camera down the line looking back at him: the numbers sit further on, wh
  const p=mark.mesh.geometry.attributes.position,laid=mark.mesh.geometry.attributes.mark,v=new T.Vector3(),text=mark.mesh.material.uniforms.text.value;
  for(let i=0;i<p.count;i++){if(laid.getX(i)>text)continue;v.fromBufferAttribute(p,i).applyMatrix4(mark.mesh.matrixWorld).project(camera);assert.ok(Math.abs(v.x)<=1&&Math.abs(v.y)<=1,`all the numbers on screen (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);}
  assert.equal(mark.state.digits,'90');
+});
+
+test('its sounds: the alert as it pops up, then a beep on each beat, quicker as he closes in, never paused or once past',()=>{
+ const heard:{kind:'alert'|'beat';near:number;urgent:boolean;t:number}[]=[];let t=0;
+ const {camera,mark}=scene(1,(kind,near,urgent)=>heard.push({kind,near,urgent,t}));
+ const kayak=at('kayak',200,{u:.245}),step=1/60;
+ // Riding in at 10 m/s from 100 m out, to it and on past it.
+ for(let rider=100;rider<=203;rider+=10*step){t+=step;mark.update(faceTarget([kayak],rider),rider,face,camera,step);}
+ const alerts=heard.filter(h=>h.kind==='alert'),beats=heard.filter(h=>h.kind==='beat');
+ assert.equal(alerts.length,1,'one alert');assert.equal(heard[0].kind,'alert','first, as it pops up');assert.ok(heard[0].t<=step+1e-9);
+ const within=(from:number,to:number)=>beats.filter(b=>b.t>=from&&b.t<to).length,ride=10.03;
+ assert.ok(within(0,2)<=3,`about one a second far out (${within(0,2)} in the first 2 s)`);assert.ok(within(ride-2,ride)>=5,`three a second on it (${within(ride-2,ride)} in the last 2 s)`);
+ for(let i=1;i<beats.length;i++)assert.ok(beats[i].near>=beats[i-1].near,'nearer each beat');
+ assert.ok(beats.filter(b=>b.urgent).every(b=>b.near>=1-FACE_MARK.urgent/FACE_MARK.within-1e-9)&&beats.some(b=>b.urgent),'urgent only in the last 12 m');
+ assert.ok(beats.every(b=>b.t<=ride+step),'none once he is past it');
+ // Paused (no time going by): silent. A new hazard: its own alert.
+ const n=heard.length,shark=at('shark',260,{u:.15});
+ mark.update(faceTarget([shark],203),203,face,camera,step);assert.equal(heard.length,n+1);assert.equal(heard[n].kind,'alert');
+ for(let k=0;k<120;k++)mark.update(faceTarget([shark],203),203,face,camera,0);assert.equal(heard.length,n+1,'paused: no beeps');
+});
+
+test('the beep gets louder and higher as it nears, a step more within 12 m; its two sound slots are listed',()=>{
+ const far=faceBeep(0,false),mid=faceBeep(.5,false),on=faceBeep(1,false),urgent=faceBeep(1,true);
+ assert.ok(far.gain<mid.gain&&mid.gain<on.gain&&on.gain<=1&&far.gain>0);
+ assert.ok(far.rate===1&&mid.rate>1&&on.rate>mid.rate&&urgent.rate>on.rate&&urgent.rate<1.25);
+ assert.deepEqual(faceBeep(-1,false),far);assert.deepEqual(faceBeep(2,false),on);
+ for(const id of ['sfx:hazard-alert','sfx:hazard-beep']){const e=AUDIO_EVENTS.find(a=>a.id===id);assert.ok(e,id);assert.equal(e!.category,'Ride & effects');assert.equal(e!.defaultClip,undefined,'silent until assigned');}
 });

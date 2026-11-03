@@ -41,7 +41,19 @@ export const FACE_MARK={
   * camera, up to `most` of the way (pivoting on its foot, so it never sinks). */lean:{upright:.75,range:.5,most:.85},
  /** Seconds to pop up and to go. */fade:{in:.35,out:.3},
  /** Beats a second, far out and on it. */beat:{far:1.1,near:3.2},
+ /** Its sounds (user, Nov 2026: "can you give me an audio event for the countdown/warning"): the alert as it pops up, then
+  * a beep on every beat, in step with the triangle's ping, its loudness and pitch (playback rate) rising from the first
+  * of each pair far out to the second on it, and by `urgent` more within FACE_MARK.urgent m. */
+ beep:{gain:[.55,1] as const,rate:[1,1.12] as const,urgent:.06},
 } as const;
+/** A sound from the warning: `alert` as it pops up for a hazard, `beat` on each beat of it after (`near`: 0 at
+ * FACE_MARK.within m, 1 on it). */
+export type FaceCue=(kind:'alert'|'beat',near:number,urgent:boolean)=>void;
+/** How loud (0-1) and how high (playback rate) a beat's beep plays, `near` the hazard (0 far out, 1 on it). */
+export function faceBeep(near:number,urgent:boolean){
+ const B=FACE_MARK.beep,k=T.MathUtils.clamp(near,0,1);
+ return {gain:B.gain[0]+(B.gain[1]-B.gain[0])*k,rate:B.rate[0]+(B.rate[1]-B.rate[0])*k+(urgent?B.urgent:0)};
+}
 /** The layout's units, in the numbers' height: the triangle, the gap after it, each numeral, the M, each chevron and
  * how many run on from it. */
 export const FACE_GLYPHS={triangle:1.15,gap:.12,digit:.7,m:.62,chevron:.62,chevrons:3} as const;
@@ -165,7 +177,8 @@ export interface FaceMarkState {visible:boolean;metres:number;digits:string;tone
  /** A metre of its length on screen, and of its height square off its length, against one seen square on there (1). */
  seen:{length:number;rise:number}}
 /** The warning in the wave's frame (a child of the mirrored wave world, as the wildlife), laid on the face each frame. */
-export function createHazardFaceMark(parent:T.Object3D,options:{numerals?:T.Texture}={}){
+/** `cue`: its sounds, as they fall due (FaceCue). */
+export function createHazardFaceMark(parent:T.Object3D,options:{numerals?:T.Texture;cue?:FaceCue}={}){
  const geometry=new T.BufferGeometry(),positions=new Float32Array(COLUMNS*ROWS*3),marks=new Float32Array(COLUMNS*ROWS*2),samples=new Float32Array(COLUMNS*ROWS*3);
  geometry.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('mark',new T.BufferAttribute(marks,2).setUsage(T.DynamicDrawUsage));
@@ -198,12 +211,17 @@ export function createHazardFaceMark(parent:T.Object3D,options:{numerals?:T.Text
   update(target:FaceTarget|undefined,riderX:number,surface:Surface,camera:T.Camera,dt:number){
    time+=dt;lens=camera;
    if(target){
-    if(target.encounter!==shown){shown=target.encounter;show=0;placed=false;uniforms.tone.value.set(TONE_COLOUR[target.tone]).multiplyScalar(1.6);state.tone=target.tone;}
+    // A new hazard: it pops up, its alert sounds and its beats count from here (the first ping with the pop).
+    const fresh=target.encounter!==shown;
+    if(fresh){shown=target.encounter;show=0;placed=false;beat=0;uniforms.tone.value.set(TONE_COLOUR[target.tone]).multiplyScalar(1.6);state.tone=target.tone;}
     x=target.x;u=target.u;state.metres=target.metres;show=Math.min(1,show+dt/FACE_MARK.fade.in);
+    if(fresh)options.cue?.('alert',1-Math.min(1,Math.max(0,target.metres)/FACE_MARK.within),faceUrgent(target.metres));
    }else{show=Math.max(0,show-dt/FACE_MARK.fade.out);if(show<=0)shown=undefined;}
    if(!shown&&show<=0){hide();return;}
-   const metres=Math.max(0,state.metres),near=1-Math.min(1,metres/FACE_MARK.within);
+   const metres=Math.max(0,state.metres),near=1-Math.min(1,metres/FACE_MARK.within),was=Math.floor(beat);
    beat+=dt*(FACE_MARK.beat.far+(FACE_MARK.beat.near-FACE_MARK.beat.far)*near);
+   // Each beat's beep, with its ping, while there's a hazard ahead (not as it goes).
+   if(target&&Math.floor(beat)>was)options.cue?.('beat',near,faceUrgent(metres));
    const digits=String(faceMetres(metres));
    mesh.updateWorldMatrix(true,false);camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld);
    // Its size from the wave's height where it goes (grown in a wide shot), its length from how it's seen (as the last
