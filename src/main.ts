@@ -38,7 +38,7 @@ import './surf-teahupoo-finish.css';
 import {isExtensionAir} from './surf-air-tricks';
 import {createTailFlair,flairChordAt,isLipBlast,tailFlairActive,startTailBlast,startFloaterMove} from './surf-tail-flair';
 import {cutbackCurlGap,cutbackHoldGauge,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU} from './surf-cutback';
-import {floaterSkill} from './surf-floater';
+import {floaterComingDown,floaterSkill} from './surf-floater';
 import {boardLength,getBoardHandling} from './surf-quiver';
 import {REO,reoImpact} from './surf-backside-reo';
 import {snapReleaseImpact,snapReleaseSinceHit} from './surf-frontside-snap';
@@ -4327,10 +4327,12 @@ function frame(now:number){
  // The reo's and snap to tail release's accent is only the impact: the drop
  // or the tail release runs at full speed.
  // A cutback is a carve: no impact accent (slow motion or jolt).
+ // A floater's accent is its ride along the lip: it comes down at full speed.
  const reoHit=!!surfMotion&&isDynamic(surfMotion)?surfMotion.tailFlair.mode==='reo'?reoImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='release'?snapReleaseImpact(surfMotion.tailFlair):surfMotion.tailFlair.mode==='cutback'?0:undefined:undefined;
  const releaseMove=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.mode==='release'&&tailFlairActive(surfMotion.tailFlair);
- const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!reducedMotion.matches;
- snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined?.1:.22)));
+ const floaterDown=!!surfMotion&&isDynamic(surfMotion)&&floaterComingDown(surfMotion.tailFlair);
+ const showcase=!releaseMove&&!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&tailFlairActive(surfMotion.tailFlair)&&isLipBlast(surfMotion.tailFlair.mode)&&(reoHit===undefined||reoHit>0)&&!floaterDown&&!reducedMotion.matches;
+ snapTimeScale+=((showcase?reoHit!==undefined?REO_SHOWCASE_SCALE:SNAP_SHOWCASE_SCALE:1)-snapTimeScale)*(1-Math.exp(-dt/(showcase?.06:reoHit!==undefined||floaterDown?.1:.22)));
  if(releaseMove&&surfMotion&&isDynamic(surfMotion)&&surfMotion.tailFlair.id!==hitStopId&&snapReleaseSinceHit(surfMotion.tailFlair)>=0){hitStopId=surfMotion.tailFlair.id;hitStop=reducedMotion.matches?0:HIT_STOP.time;}
  if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
  reoShake=(reoHit??0)*(releaseMove?1.4:1);

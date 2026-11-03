@@ -7,7 +7,7 @@ import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics
 import {faceContact} from './surf-contact';
 import {tailFlairActive} from './surf-tail-flair';
 import {setRidePace} from './ride-pace';
-import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipReach} from './surf-floater';
+import {FLOATER,FLOATER_CLIP,FLOATER_WIPEOUT,LIP_IMPACT,floaterClip,floaterComingDown,floaterEligible,floaterFrame,floaterLanding,floaterSkill,lipFall,lipReach} from './surf-floater';
 import {QUIVER} from './surf-quiver';
 import {SURFERS} from './surf-roster';
 import type {LineSection,LineSectionKind} from './line-sections';
@@ -139,6 +139,25 @@ test('the board rides on top of the lip, comes down all the way, and never jumps
    assert.ok(b.clip>=a.clip-1e-9,'the clip runs forward');
   }
  }
+});
+
+test('off the lip it comes down heavily, at full speed, the drop\'s pose touching down with it',()=>{
+ // (User, 3 Nov 2026: a plain g from the roof, slowed by the showcase too, "floats through the air like an astronaut on the moon".)
+ assert.equal(lipFall(0),9.81,'a plain g leaving the lip');
+ assert.ok(Math.abs(lipFall(FLOATER.fallBlend)-FLOATER.fallG*9.81)<1e-9,'two g once falling');
+ let falls=0;
+ for(const r of [...skilled,...unskilled,...tapped]){
+  const drop=r.path.filter(p=>p.phase==='reentry'&&!p.sweep);
+  if(!r.landing||r.reason||drop.length<2)continue;
+  const h=drop[0].ground[1]-drop.at(-1)!.ground[1],t=(drop.length-1)*dt;
+  if(h<2)continue;
+  falls++;
+  assert.ok(t<.9*Math.sqrt(2*h/9.81),`quicker than a plain fall from rest (${h.toFixed(1)} m in ${t.toFixed(2)} s)`);
+ }
+ assert.ok(falls>=5,`floaters made off a tall lip (${falls})`);
+ assert.ok(floaterComingDown({mode:'floater',phase:'reentry'} as never)&&!floaterComingDown({mode:'floater',phase:'slide'} as never),'no showcase slow motion coming down');
+ const K=FLOATER_CLIP,at=(fallY:number)=>floaterClip({phase:'reentry',sweep:0,time:.3,extra:4,fallY,fallTo:.4} as never).time;
+ assert.equal(at(4),K.roof);assert.ok(Math.abs(at(.4)-K.drop)<1e-9,'touching down as the drop\'s pose ends');assert.ok(at(3)>K.roof&&at(3)<at(1));
 });
 
 /** How far the board may move in a frame beyond the ride's speed (m), against the wave (its travel toward the beach

@@ -53,10 +53,13 @@ export const FLOATER={
  /** Off the end of the section's whitewater onto the open face (the column there this far from breaking, m),
   * it comes down over the crest and the face in this long (s). */
  openFace:-6,offEnd:.9,
- /** Down with the lip: out toward the beach at this share of its speed, to this far (m) in front of the lip
-  * thrown furthest within this far (m) up the line; the landing eased into the ride's own place over this long
-  * (s). */
- outRate:.32,clear:.45,lipLook:8,settle:.3,
+ /** Down with the lip: out toward the beach at this share of its speed (off the lip's outer face quickly: while it
+  * is under the board it holds him up), at least `outMin` m/s, to this far (m) in front of the lip thrown furthest
+  * within this far (m) up the line; the landing eased into the ride's own place over this long (s). */
+ outRate:.5,outMin:5,clear:.45,lipLook:8,settle:.3,
+ /** The fall to the water, heavy: a plain g as he leaves the lip, building to `fallG` g by `fallBlend` m/s down (user,
+  * 3 Nov 2026: a plain g from the roof "floats through the air like an astronaut on the moon"). */
+ fallG:2,fallBlend:3,
  /** On the way up: this high on the face, climbing at least this share of its speed, this fast (m/s). */
  minU:.2,minClimb:.3,minSpeed:6,
  /** The section near enough: its whitewater or lip within this far ahead (m), breaking within this long (s). */
@@ -173,6 +176,8 @@ function topGround(x:number,time:number,s:WaveSettings){
  const top=sectionTop(x,time,s);
  return at(x,2/7,time,s).addScaledVector(faceward(x,time,s),top.out).setY(top.y);
 }
+/** The pull on the way down off a lip (m/s², falling at `v` m/s): FLOATER.fallG. */
+export const lipFall=(v:number)=>9.81*(1+(FLOATER.fallG-1)*smooth(v/FLOATER.fallBlend));
 /** Where the board is on the way down with the lip (wave space): `f.out` m beach side of the crest line, at its
  * own height (`f.fallY`, stepped by stepFloater). */
 export function fallGround(f:TailFlairState,x:number,time:number,s:WaveSettings){
@@ -214,16 +219,16 @@ export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number
    }else{
     // Down with the lip (fallGround): out in front of it as far as its speed carries it, to the water, or until
     // the lip connects with the bottom of the face under it.
-    f.peakU=F.tipU;f.out=Math.min((f.out??0)+F.outRate*speed*dt,Math.max(f.out??0,lipReach(m.x,time,s)+F.clear));
-    // Falling, held up on the lip's outer face while it is still under the board (going down as it does), no
-    // lower than the water at the foot of the face.
-    const was=f.fallY??f.extra??0,held=lipUnder(m.x,f.out,time,s);
-    f.fallV=(f.fallV??0)+9.81*dt;let y=was-f.fallV*dt;
+    f.peakU=F.tipU;f.out=Math.min((f.out??0)+Math.max(F.outRate*speed,F.outMin)*dt,Math.max(f.out??0,lipReach(m.x,time,s)+F.clear));
+    // Falling (lipFall), held up on the lip's outer face while it is still under the board (going down as it does), no
+    // lower than the water at the foot of the face; touching down a little above it (`f.fallTo`).
+    const was=f.fallY??f.extra??0,held=lipUnder(m.x,f.out,time,s),water=height(m.x,F.exitU,time,s);
+    f.fallV=(f.fallV??0)+lipFall(f.fallV??0)*dt;let y=was-f.fallV*dt;
     if(y<held){y=Math.min(was,held);f.fallV=Math.max(0,(was-y)/dt);}
-    f.fallY=Math.max(height(m.x,F.exitU,time,s),Math.min(f.extra??y,y));
+    f.fallY=Math.max(water,Math.min(f.extra??y,y));f.fallTo=water+.3;
     const ground=fallGround(f,m.x,time,s);
     const connecting=impactAge(m.x,time,s);
-    if((connecting>=0&&connecting<LIP_IMPACT.delay)||ground.y<=height(m.x,F.exitU,time,s)+.3||f.time>=F.dropMax){
+    if((connecting>=0&&connecting<LIP_IMPACT.delay)||ground.y<=f.fallTo||f.time>=F.dropMax){
      const landing=floaterLanding(m.x,f.out,time,s);
      if(landing!=='clear'){f.phase='failed';m.reason=FLOATER_WIPEOUT[landing];return true;}
      f.peakU=faceUAt(m.x,f.out,time,s);
@@ -259,14 +264,20 @@ export function stepFloater(m:DynamicRide,f:TailFlairState,rail:number,dt:number
  return true;
 }
 
+/** Coming down from the floater (the way down and the landing): at the ride's own speed, its showcase slow motion
+ * over (main.ts; user, 3 Nov 2026: at half speed the fall "floats through the air like an astronaut on the moon"). */
+export const floaterComingDown=(f:TailFlairState)=>f.mode==='floater'&&f.phase==='reentry';
 /** The floater clip timeline (s): up onto the roof 0-0.3, along it 0.3-1.4 (stretched to however long it rides
- * it), down with the lip 1.4-2.2, the absorb 2.2-2.7. */
+ * it), down with the lip 1.4-2.2 (to the touchdown, however long the fall), the absorb 2.2-2.7. */
 export const FLOATER_CLIP={mount:.3,roof:1.4,drop:2.2,end:2.7};
 export function floaterClip(f:TailFlairState){
  const F=FLOATER,K=FLOATER_CLIP;
  if(f.phase==='pivot')return {time:K.mount*clamp(f.time/F.mount,0,1),slide:0};
  if(f.phase==='slide')return {time:K.mount+(K.roof-K.mount)*clamp(f.slideTime/F.roofMax,0,1),slide:0};
- if(!f.sweep)return {time:K.roof+(K.drop-K.roof)*clamp(f.time/(f.release?FLOATER.offEnd:.8),0,1),slide:0};
+ if(!f.sweep&&f.release)return {time:K.roof+(K.drop-K.roof)*clamp(f.time/FLOATER.offEnd,0,1),slide:0};
+ // (Down with the lip, timed by how far down it has come to the touchdown: a fall's distance grows with its time squared.)
+ if(!f.sweep){const from=f.extra??0,to=f.fallTo??from-1,down=clamp((from-(f.fallY??from))/Math.max(.3,from-to),0,1);
+  return {time:K.roof+(K.drop-K.roof)*Math.sqrt(down),slide:0};}
  return {time:K.drop+(K.end-K.drop)*clamp(f.slideTime/F.absorb,0,1),slide:0};
 }
 /** 0-1 how much whitewater it throws: a burst climbing onto the lip, a trail along the roof, a splash on landing
