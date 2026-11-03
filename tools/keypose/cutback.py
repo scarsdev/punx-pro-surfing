@@ -66,16 +66,17 @@ TRAIL=[.45,-.29,.00]
 FS=[
  # The first part (the player, 3 Nov 2026: "NO head facing the barrel"), from the start of the carve to 0.74, where it
  # runs on into the second part's keys unchanged: laying over at the top, his chest square to the wave out to sea, the
- # front arm relaxed by his side with the elbow a little bent, the back arm out straight in front of his chest and
- # raised well up toward the sky (about 40 deg; lower looked wrong to the player), looking where he is going (down at
- # the front of the board, never up or back at the curl); then as he drives round the front shoulder turns back first,
- # opening his shoulders, the back arm sweeping out round to his side and the front hand easing out as the turn comes
- # round. (Up there: fs_up.)
- (0.00,[ .29, .96, .02],[ .00,.44,.10],[  4,  0],  0,[-.02, .34, .41],[-.08,-.50, .10],.2,[.4,-.8,-.2],[-.3,-.1,-.9],.45),
- (0.12,[ .13, .10, .99],[-.02,.42,.08],[ -2,  0],  0,[-.02, .34, .41],[-.08,-.50, .10],.3,[.4,-.8,-.2],[-.3,-.1,-.9],.5),
- (0.33,[-.46, .15, .87],[-.05,.37,.04],[ -7, -4],  3,[ .00, .34, .41],[-.09,-.50, .07],.4,[.4,-.8,-.2],[-.3,-.1,-.9],.55),
- (0.50,[-.86, .15, .48],[-.02,.45,.00],[ -7, -4], 10,[ .04, .34, .40],[-.11,-.49, .04],.5,[.4,-.8,-.2],[-.3,-.1,-.9],.62),
- (0.65,[-.90, .40, .19],[ .12,.66,.00,-.45],[ -6,  1], 26,[ .27, .33, .30],[-.21,-.49, .05],.5,[.2,-.6,-.6],[-.3,-.05,-.85],.75),
+ # front arm relaxed down by his side with the elbow a little bent, the hand just outside his front thigh toward the
+ # shoulder of the wave (it hung inside the thigh, his knee up by his hip in the crouch), the back arm out straight in
+ # front of his chest and raised well up toward the sky (about 40 deg; lower looked wrong to the player), looking where
+ # he is going (down at the front of the board, never up or back at the curl); then as he drives round the front
+ # shoulder turns back first, opening his shoulders, the back arm sweeping out round to his side and the front hand
+ # easing out as the turn comes round. (Up there: fs_up.)
+ (0.00,[ .29, .96, .02],[ .00,.44,.10],[  4,  0],  0,[-.02, .34, .41],[-.25,-.45,-.04],.2,[.4,-.8,-.2],[-.3,-.1,-.9],.45),
+ (0.12,[ .13, .10, .99],[-.02,.42,.08],[ -2,  0],  0,[-.02, .34, .41],[-.25,-.45,-.04],.3,[.4,-.8,-.2],[-.3,-.1,-.9],.5),
+ (0.33,[-.46, .15, .87],[-.05,.37,.04],[ -7, -4],  3,[ .00, .34, .41],[-.24,-.46,-.02],.4,[.4,-.8,-.2],[-.3,-.1,-.9],.55),
+ (0.50,[-.86, .15, .48],[-.02,.45,.00],[ -7, -4], 10,[ .04, .34, .40],[-.22,-.48, .02],.5,[.4,-.8,-.2],[-.3,-.1,-.9],.62),
+ (0.65,[-.90, .40, .19],[ .12,.66,.00,-.45],[ -6,  1], 26,[ .27, .33, .30],[-.23,-.49, .05],.5,[.2,-.6,-.6],[-.3,-.05,-.85],.75),
  # the second part's pose as it was (between its own keys at .65 and .78), so from here on it runs exactly as before
  (0.74,[-.532,.804,.183],[ .12,.66,.00,-.45],[ -5,  5], 40,[ .45, .31, .00],[-.27,-.48, .05],.5,[0,-.3,-1],[-.3,0,-.8],.85),
  # mid-turn (photo 3: past straight down, pointing back at the curl): laid back over the tail toward the wave, chest
