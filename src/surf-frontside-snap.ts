@@ -71,10 +71,20 @@ export const SNAP_RELEASE={
    * round, as the push does the backside fin blast's (the player, Oct 2026):
    * a tap (up to `tap` s) comes down angled down the line, held `full` s it
    * goes on through straight down to as far round as the fin blast's push
-   * (REO.extraMax past 6 o'clock), the nose back at the curl. It costs speed:
-   * riding out at keep[0] (a tap) down to keep[1] (held) of the approach
-   * speed, never under minExit m/s. */
-  hold:{tap:.12,full:.55,keep:[.85,.6] as const,minExit:6.5}},
+   * (REO.extraMax past 6 o'clock), the nose back at the curl. Riding out at
+   * keep[0] of the approach speed (a tap: more than he came in with, the
+   * user, Nov 2026, "maintain momentum"), down to keep[1] held right round,
+   * never under minExit m/s. */
+  hold:{tap:.12,full:.55,keep:[1.05,.7] as const,minExit:6.5},
+  /** Backside (the player, Nov 2026: "i want the surfer and his board to dominate the lip more and really push water
+   * and pierce the apex of the lip and get hung there and then fall fast and hard and maintain momentum"; it stopped
+   * at the top of the standing face, the climb eased to a halt at the hit, and sank a fifth of the face through the
+   * hang, a metre on a big wave): the snap drives on up with the climb's own speed, slowing only as the board gets to
+   * the apex, its centre `apexBelow` m under the top of the wave (the tail and fins up through the lip line), into a
+   * lip curled no further than `apexOverhang` (normal y), there in stabTime s (at least, at most); hung there it
+   * settles only fall[0] of the face; then it falls hard from `fallStart` m/s, gathering evenly into the speed it
+   * rides out at (keep above), to fall[1] and fall[2] of the face as SNAP_RELEASE.fall. */
+  back:{apexBelow:.2,apexOverhang:-.45,stabTime:[.06,.18] as const,fall:[.02,.34,.44] as const,fallStart:5}},
  /** Speeds (m/s): along the line hung at the crest; falling from the crest
   * (the clip: ~6, a fifth of the face in .13 s); at least exitSpeed riding out. */
  hangSpeed:.3,fallSpeed:6,exitSpeed:11,
@@ -123,8 +133,8 @@ export const isFrontsideReentry=(f:Pick<TailFlairState,'release'|'backside'>)=>f
  * snap thrown from up in the lip already stays there). */
 /** The face heights (u) the snap falls to from `top`: SNAP_RELEASE.fall in
  * shares of the face's height, found on this wave's own face. */
-export function snapReleasePathU(x:number,time:number,s:WaveSettings,top:number):[number,number,number]{
- const y=(u:number)=>faceContact(x,u,time,s).position.y,base=y(1/7),height=Math.max(.1,y(2/7)-base),peak=(y(top)-base)/height,F=SNAP_RELEASE.fall;
+export function snapReleasePathU(x:number,time:number,s:WaveSettings,top:number,F:readonly number[]=SNAP_RELEASE.fall):[number,number,number]{
+ const y=(u:number)=>faceContact(x,u,time,s).position.y,base=y(1/7),height=Math.max(.1,y(2/7)-base),peak=(y(top)-base)/height;
  // One pass down the face (once per snap), noting where each share is passed.
  const out:[number,number,number]=[1/7,1/7,1/7];let i=0;
  for(let k=top;k>=1/7&&i<3;k-=.002){const h=(y(k)-base)/height;while(i<3&&h<=peak-F[i])out[i++]=k;}
@@ -134,6 +144,15 @@ export function snapReleaseTopU(x:number,time:number,s:WaveSettings,from:number)
  const S=SNAP_RELEASE;let u=.2;
  for(let k=.2;k<=S.topMax+1e-9;k+=.003){if(faceContact(x,k,time,s).normal.y<S.overhang)break;u=k;}
  return clamp(Math.max(u,from-.02),.2,S.topMax);
+}
+/** Backside, the apex of the lip (u) at x the Square re-entry drives up to: where the face stands
+ * SNAP_RELEASE.reo.back.apexBelow m under the top of the wave, in a lip curled no further than its apexOverhang; never
+ * under `from` (the top of the standing face). */
+export function backsideReentryApexU(x:number,time:number,s:WaveSettings,from:number){
+ const B=SNAP_RELEASE.reo.back;let top=-Infinity,best=from;
+ for(let u=.2;u<=2/7+1e-9;u+=.004)top=Math.max(top,faceContact(x,u,time,s).position.y);
+ for(let u=from;u<=2/7+1e-9;u+=.001){const c=faceContact(x,u,time,s);if(c.normal.y<B.apexOverhang)break;best=u;if(c.position.y>=top-B.apexBelow)break;}
+ return best;
 }
 /** Cubic Hermite 0 -> 1 over p (0-1), leaving at slope s0 and arriving at s1. */
 const hermite=(p:number,s0:number,s1:number)=>{p=clamp(p,0,1);const p2=p*p,p3=p2*p;return (p3-2*p2+p)*s0+(3*p2-2*p3)+(p3-p2)*s1;};
@@ -354,7 +373,12 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
  // Push held through the snap takes the tail all the way round (set once the tail lets go).
  if(f.phase==='pivot')f.pushMax=Math.max(f.pushMax??0,push);
  const hangRate=S.hangTurn/S.hang,sweep=f.sweep??Math.PI/2;
- if(!Number.isFinite(f.peakU)){f.peakU=snapReleaseTopU(m.x,time,s,f.entryU);f.pathU=snapReleasePathU(m.x,time,s,f.peakU);}
+ if(!Number.isFinite(f.peakU)){
+  f.peakU=snapReleaseTopU(m.x,time,s,f.entryU);
+  // (Backside, Square: on up to the apex of the lip and hung there, SNAP_RELEASE.reo.back.)
+  if(hold)f.peakU=backsideReentryApexU(m.x,time,s,f.peakU);
+  f.pathU=snapReleasePathU(m.x,time,s,f.peakU,hold?S.reo.back.fall:undefined);
+ }
  const frontside=isFrontsideReentry(f);
  if(frontside&&!Number.isFinite(f.holdU)){
   f.holdU=reentryHoldU(m.x,time,s,f.peakU??m.u);
@@ -410,13 +434,20 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
    // speared the curling lip.
    m.u=f.entryU+(peak-f.entryU)*smooth(g/.7);
    along=(f.carry??0)*(1-smooth(g/.8));across=f.entrySpeed*Math.max(0,Math.sin(f.travel??Math.PI/2))*(1-g)*(1-g);
+   if(hold){
+    // Backside, Square: driven on up to the apex with the climb's own speed, slowing only as it gets there (no halt
+    // at the hit).
+    const B=S.reo.back,climb=faceContact(m.x,peak,time,s).position.distanceTo(faceContact(m.x,f.entryU,time,s).position);
+    const T=clamp(2*climb/Math.max(1,f.entrySpeed*Math.sin(f.travel??Math.PI/2)),B.stabTime[0],B.stabTime[1]),k=clamp(f.time/T,0,1);
+    m.u=f.entryU+(peak-f.entryU)*(1-(1-k)**2);across=2*climb/T*(1-k);
+   }
    f.weight=.6*smooth((g-.5)/.5);
   }else{
    // Hung: the nose easing on round, projection along the line all but
    // halted, but already falling from the crest (a fifth of the face in .13 s).
    const q=clamp((f.time-S.snap)/S.hang,0,1);
    m.heading=angle(-S.hangTurn*q);m.u=peak+(hungU-peak)*Math.pow(q,1.4);
-   along=S.hangSpeed;across=-S.fallSpeed*Math.min(1,q/.3);f.weight=.6+.4*smooth(q);
+   along=S.hangSpeed;across=-(hold?.5:S.fallSpeed)*Math.min(1,q/.3);f.weight=.6+.4*smooth(q);
   }
   if(f.time>=SNAP_RELEASE_PIVOT){
    f.phase='slide';f.time=0;f.slideTime=0;
@@ -432,7 +463,13 @@ export function stepSnapRelease(m:DynamicRide,f:TailFlairState,rail:number,dt:nu
   const raw=-S.hangTurn+span*hermite(p,clamp(hangRate*R.drop/Math.abs(span),0,3),0);
   m.heading=angle(raw);f.extra=hold?Math.max(0,down-raw):0;
   m.u=hungU+(dropU-hungU)*Math.pow(p,1.3);
-  const v=1+(R.fallSpeed-1)*smooth(p);along=v*Math.cos(raw);across=v*Math.sin(raw);
+  let v=1+(R.fallSpeed-1)*smooth(p);
+  if(hold){
+   // Backside: falling hard off the lip from the start, gathering speed evenly into the speed he rides out at.
+   const land=reentryHoldSpeed(f),v0=Math.min(R.back.fallStart,land);
+   m.u=hungU+(dropU-hungU)*(2*v0*p+(land-v0)*p*p)/(v0+land);v=v0+(land-v0)*p;
+  }
+  along=v*Math.cos(raw);across=v*Math.sin(raw);
   f.weight=1;
   if(p>=1){f.phase='reentry';f.time=0;f.entryHeading=end;f.exitHeading=end;f.entryU=m.u;f.returnWeight=f.weight;f.entrySpeed=v;}
  }else if(f.phase==='slide'){

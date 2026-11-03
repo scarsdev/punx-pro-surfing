@@ -3,6 +3,7 @@ import {reoUprightShare} from './surf-backside-reo-frame';
 import assert from 'node:assert/strict';
 import {startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {ridingDefaults} from './wave';
+import {faceContact} from './surf-contact';
 import {setRidePace} from './ride-pace';
 import {REO,backsideReoClip,reoSwing} from './surf-backside-reo';
 import {createSurfScoring} from './surf-scoring';
@@ -178,7 +179,8 @@ test('a Square tap on the way up the face still counts at the lip',()=>{
 
 test('backside, the longer Square is held from the hit the further round the re-entry comes, and the more speed it costs',()=>{
  // The player (Oct 2026): a tap comes down angled down the line keeping a little momentum; held, on through
- // 6 o'clock to the nose back at the curl, like the fin blast's push.
+ // 6 o'clock to the nose back at the curl, like the fin blast's push. (Nov 2026: "fall fast and hard and maintain
+ // momentum": a tap now rides out faster than it came in.)
  const exits=[0,.2,.35,1].map(hold=>{
   let started=NaN,out:{hold:number;heading:number;speed:number}|undefined;
   ride({backside:true,triangle:false,start:{squareBuffer:.3},steer:m=>{
@@ -197,5 +199,32 @@ test('backside, the longer Square is held from the hit the further round the re-
  assert.ok(Math.cos(tap.heading)>.2&&Math.sin(tap.heading)<-.8,`a tap: down the face, angled down the line (${tap.heading.toFixed(2)})`);
  assert.ok(exits.some(e=>Math.abs(wrap(e.heading+Math.PI/2))<.15),'in between, straight down at 6 o\'clock');
  assert.ok(Math.cos(held.heading)<-.9,`held: the nose back at the curl (${held.heading.toFixed(2)})`);
- assert.ok(tap.speed<13,'even a tap costs some of the 13 m/s approach');
+ assert.ok(tap.speed>13,`a tap keeps all of the 13 m/s approach and more (${tap.speed.toFixed(1)} m/s)`);
+});
+
+// The player (Nov 2026): "i want the surfer and his board to dominate the lip more and really push water and pierce the
+// apex of the lip and get hung there and then fall fast and hard and maintain momentum" (he had sunk about a metre down
+// the face through the hang, the drop leaving the lip at 1-2 m/s).
+test('backside Square re-entry: driven up to the apex of the lip, hung there without sinking, then a hard fall keeping his speed',()=>{
+ const path:{phase:string;age:number;y:number;top:number;speed:number}[]=[];let started=NaN,approach=0,exit=NaN;
+ ride({backside:true,triangle:false,start:{squareBuffer:.3},seconds:1.5,steer:m=>{
+  const f=m.tailFlair;
+  if(Number.isNaN(started)&&f.mode==='release'){started=m.age;approach=f.startSpeed??m.speed;}
+  if(f.mode==='release'&&(f.phase==='pivot'||f.phase==='slide'||f.phase==='reentry')){
+   const time=t+m.age-dt;let top=-Infinity;for(let u=.2;u<=2/7+1e-9;u+=.004)top=Math.max(top,faceContact(m.x,u,time,s).position.y);
+   path.push({phase:f.phase,age:m.age-started,y:faceContact(m.x,m.u,time,s).position.y,top,speed:m.speed});
+  }
+  if(Number.isNaN(exit)&&f.mode==='release'&&f.phase==='landed')exit=m.speed;
+  m.square=Number.isNaN(started)||m.age-started<.05;return 0;}});
+ assert.ok(path.length&&!Number.isNaN(exit),'the re-entry goes and rides out');
+ const peak=path.reduce((a,p,i)=>p.y>path[a].y?i:a,0),hung=path.filter(p=>p.phase==='pivot').at(-1)!,drop=path.filter(p=>p.phase==='slide')[1]!;
+ // Up through the hit without stopping: higher every step until the apex, there by the snap (~.2 s).
+ for(let i=1;i<=peak;i++)assert.ok(path[i].y>=path[i-1].y-1e-6,`climbs on through the hit (${path[i].age.toFixed(3)} s)`);
+ assert.ok(path[peak].age<.22,`at the apex by ${path[peak].age.toFixed(2)} s`);
+ assert.ok(path[peak].top-path[peak].y<.3,`the board at the apex of the lip (${(path[peak].top-path[peak].y).toFixed(2)} m under the top)`);
+ // Hung there: hardly sinks before the drop.
+ assert.ok(path[peak].y-hung.y<.15,`hung at the apex, sinking ${(path[peak].y-hung.y).toFixed(2)} m`);
+ // Then falls hard and keeps his momentum.
+ assert.ok(drop.speed>=4,`a step off the lip already falling (${drop.speed.toFixed(1)} m/s)`);
+ assert.ok(exit>=approach,`rides out at ${exit.toFixed(1)} m/s, at least the ${approach.toFixed(1)} m/s he came in with`);
 });
