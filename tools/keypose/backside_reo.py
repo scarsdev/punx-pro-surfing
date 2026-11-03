@@ -65,7 +65,28 @@ def two_bone(root,target,l1,l2,pole,reach=.999):
  p=pole-dn*np.dot(pole,dn);p=n(p)
  return root+dn*l1*a+p*l1*math.sqrt(1-a*a),root+dn*dist
 surface=lambda h:np.array(h)+WATER_N*max(0,WATER_H-np.dot(h,WATER_N))
-frames=[];hands=[]
+# The front palm down toward the board (the player, 3 Nov 2026, of the Triangle lip hit's first half: "the front hand's
+# palm is twisted so far around that it's beyond possible irl. The front hand should be always facing down toward the
+# surfboard"). The rig's forearm keeps the palm square to the elbow's bend, so wherever the arm reached the palm turned
+# with the elbow, up off the board or out: the front elbow turns about the line from the shoulder to the wrist until
+# the palm lies over the board (the wrist where it was), then the wrist cocks back to lay it toward the deck, at most
+# 50 deg back (30 forward). `w` 0-1 eases it in and out.
+def palm_down(J,w):
+ if w<=0:return J,{}
+ sh,el,wr=J[16],J[18],J[20];deck=np.array([np.clip(wr[0],-.95,.95),0,np.clip(wr[2],-.25,.25)])-wr
+ N=n(deck) if np.linalg.norm(deck)>.05 else np.array([0,-1.,0])
+ A=n(wr-sh);Np=N-A*np.dot(N,A)
+ if np.linalg.norm(Np)>.1:
+  old=n((el-sh)-A*np.dot(el-sh,A));new=n(np.cross(A,Np));a=math.atan2(np.dot(np.cross(old,new),A),np.dot(old,new))*w
+  el,wr=two_bone(sh,wr,UPPER,FORE,old*math.cos(a)+np.cross(A,old)*math.sin(a),.985)
+ fore=n(wr-el);Nf=N-fore*np.dot(N,fore)
+ N0=n(Nf) if np.linalg.norm(Nf)>.1 else n(np.cross(n((el-sh)-A*np.dot(el-sh,A)),fore))
+ e=math.asin(max(-.5,min(.766,np.dot(N,fore))))
+ R4=lambda v:[round(float(c),4) for c in v]
+ return J[:18]+[el,J[19],wr,J[21]],{'l':{'w':round(float(w),3),'dir':R4(fore*math.cos(e)-N0*math.sin(e)),'normal':R4(N0*math.cos(e)+fore*math.sin(e))}}
+# Through the hit, the stab and the pivot round (to 0.40 s), eased out through the drop (0.62 s), and the hang.
+palm_w=lambda t:1. if KEYS is SLIDE else 1-ease(min(1,max(0,(t-.40)/.22)))
+frames=[];hands=[];palms=[]
 T=int(round(KEYS[-1][0]*FPS))+1
 # Which way the shoulders lie. Pitched right down along the board the old
 # fixed check flipped them mid-move (an arm whipped 58 deg in a frame), so
@@ -103,6 +124,7 @@ for f in range(T):
  lel,lwr=two_bone(lsh,np.array(hf),UPPER,FORE,lpole,.985)
  rel,rwr=two_bone(rsh,np.array(hb),UPPER,FORE,rpole,.985)
  J=[pel,lhip,rhip,sp1,lknee,rknee,sp2,lank,rank,sp3,lfoot,rfoot,neck,lcol,rcol,head,lsh,rsh,lel,rel,lwr,rwr]
+ J,p=palm_down(J,palm_w(f/FPS));palms.append(p)
  frames.append([[round(float(c),4) for c in j] for j in J]);hands.append([.25,.25])
-json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,'source':'key poses: player reo clips (Oct 2026), docs/references/backside-1,4,8 (backside re-entry)'},open(sys.argv[1],'w'))
+json.dump({'fps':FPS,'frames':T,'joints':frames,'openHands':hands,**({'palms':palms} if any(palms) else {}),'source':'key poses: player reo clips (Oct 2026), docs/references/backside-1,4,8 (backside re-entry)'},open(sys.argv[1],'w'))
 print(sys.argv[1],T,'frames')
