@@ -76,7 +76,10 @@ test('a wedge stacks up out of nowhere ahead of the curl: lumpy, steep, thick an
   // of a metre or more, whatever it stacks onto.
   const x=wedge.peak,mound=wedgeMound(wedge,s.height),stack=wedgeStackAt(secs,x,s.height),here=localWaveSettings(s,x);
   assert.ok(Math.abs(stack.metres-wedge.lift*s.height)<1e-9&&stack.metres>.5&&stack.lumps>.7,`wave ${v}: the peak carries its whole stack (${stack.metres.toFixed(2)} m)`);
-  assert.ok(here.steepness>=.9,`wave ${v}: a steep peak (${here.steepness.toFixed(2)})`);
+  // (Steeper than the same spot would be without it: a wave character's soft stretch, 5198's mushy, stays softer.)
+  const k0=LINE_SECTIONS.kinds.wedge as {steep?:number},steep=k0.steep;k0.steep=0;
+  const plainSteep=localWaveSettings({...s},x).steepness;k0.steep=steep;
+  assert.ok(here.steepness>=Math.min(1,plainSteep+.15),`wave ${v}: a steep peak (${here.steepness.toFixed(2)}, ${plainSteep.toFixed(2)} without it)`);
   // No corner in the water: its mound climbs no more than 10 cm a metre (break-pacing.ts NATURAL), and the wave
   // under it stays a wave.
   for(let at=x-mound.radius-2;at<x+mound.radius+2;at+=.5){
