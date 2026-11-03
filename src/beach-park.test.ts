@@ -9,11 +9,11 @@ import {randomSections} from './section-callouts';
 const dbah=(seed=1):WaveSettings=>({...ridingDefaults,height:2,profile:createBreakProfile('duranbah',seed)});
 const WAVES=240;
 
-test('Duranbah is a fun park: every wave rolls its own run of wedges, closeout sections, barrels, deep gutters and fast hollow banks',()=>{
+test('Duranbah is a fun park: every wave rolls its own run of wedges, ramps, spines, closeout sections, barrels, deep gutters and fast hollow banks',()=>{
  const s=dbah(),p=s.profile!;
  assert.deepEqual(beachPark('duranbah',p.seed,0,p.length),[],'no wave (tests, tools, demo rides): as authored');
  assert.equal(waveLineSections(s).length,0);assert.deepEqual(waveMoods(p),[]);
- const count:Record<string,number>={wedge:0,section:0,backdoor:0,gutter:0,hollow:0};
+ const count:Record<string,number>={wedge:0,section:0,backdoor:0,gutter:0,hollow:0,ramp:0,spine:0};
  const layouts=new Set<string>();let closed=0,fewest=Infinity;
  for(let v=1;v<=WAVES;v++){
   setBreakVariant(p,v);
@@ -30,6 +30,7 @@ test('Duranbah is a fun park: every wave rolls its own run of wedges, closeout s
   const close=closeoutSections(p)[0],end=close?close.start:1;if(close)closed++;
   const secs=waveLineSections(s),moods=waveMoods(p).filter(m=>m.start<end);
   for(const o of secs)count[o.kind]++;for(const m of moods)count[m.kind]++;
+  for(const f of park)if(f.kind==='spine'&&f.start<end)count.spine++;
   fewest=Math.min(fewest,secs.length+moods.length);
   // Every section breaks short of the closeout, where the wave shuts down.
   if(close)for(const o of secs)assert.ok(o.peak<breakPosition(p,close.start),`wave ${v}: its sections before its closeout`);
@@ -41,7 +42,9 @@ test('Duranbah is a fun park: every wave rolls its own run of wedges, closeout s
  assert.ok(per('wedge')>=1.4,`wedges: ${per('wedge').toFixed(2)} a wave`);
  assert.ok(per('section')>=1.1,`closeout sections: ${per('section').toFixed(2)} a wave`);
  assert.ok(per('section')+closed/WAVES>=1.8,'closeouts, the sections and the wave shutting down, nearly two a wave');
- for(const k of ['backdoor','gutter','hollow'])assert.ok(per(k)>=.6,`${k}: ${per(k).toFixed(2)} a wave`);
+ for(const k of ['backdoor','gutter','hollow','ramp'])assert.ok(per(k)>=.6,`${k}: ${per(k).toFixed(2)} a wave`);
+ // (A spine is the longest thing in the park: fewer fit.)
+ assert.ok(per('spine')>=.35,`spines: ${per('spine').toFixed(2)} a wave`);
  assert.ok(fewest>=2,`never a plain wave: at least ${fewest} things on every one`);
  // Short, shifty rides: most waves shut down well before the old long wall's end.
  assert.ok(closed/WAVES>.62&&closed/WAVES<.85,`${closed} of ${WAVES} close out`);
@@ -66,7 +69,7 @@ test('a wedge stacks up out of nowhere ahead of the curl: lumpy, steep, thick an
  const s=dbah(),p=s.profile!;let checked=0;
  for(let v=1;v<=80&&checked<12;v++){
   setBreakVariant(p,v);const secs=waveLineSections(s),wedge=secs.find(o=>o.kind==='wedge');if(!wedge)continue;
-  const k=LINE_SECTIONS.kinds.wedge;
+  const k=LINE_SECTIONS.kinds.wedge,steepest=Math.max(...Object.values(LINE_SECTIONS.kinds).map(o=>(o as {climb?:number}).climb??0));
   assert.ok(wedge.lift>=k.lift[0]*LINE_SECTIONS.strength[0]-1e-9&&wedge.lift<=k.lift[1]+1e-9,`wave ${v}: stacks ${wedge.lift}`);
   assert.ok(wedge.peakLead>3,`wave ${v}: it pitches ahead of the curl (${wedge.peakLead.toFixed(1)} m)`);
   // Its peak stands taller and steeper than the wave either side of its mound, the lumps on it: the swell's share
@@ -78,7 +81,10 @@ test('a wedge stacks up out of nowhere ahead of the curl: lumpy, steep, thick an
   // under it stays a wave.
   for(let at=x-mound.radius-2;at<x+mound.radius+2;at+=.5){
    const a=wedgeStackAt(secs,at,s.height).metres,b=wedgeStackAt(secs,at+.5,s.height).metres;
-   assert.ok(Math.abs(b-a)/.5<=k.climb+1e-3,`wave ${v}: the mound's slope at ${at.toFixed(1)}: ${((b-a)/.5).toFixed(3)} m/m`);
+   // (Its own mound no steeper than a wedge's climb; beside a ramp's lump, no steeper than that.)
+   const own=Math.abs(wedgeStackAt([wedge],at+.5,s.height).metres-wedgeStackAt([wedge],at,s.height).metres)/.5;
+   assert.ok(own<=k.climb+1e-3,`wave ${v}: the mound's slope at ${at.toFixed(1)}: ${own.toFixed(3)} m/m`);
+   assert.ok(Math.abs(b-a)/.5<=steepest+1e-3,`wave ${v}: the stacks' slope at ${at.toFixed(1)}: ${((b-a)/.5).toFixed(3)} m/m`);
    const ha=localWaveSettings(s,at).height,hb=localWaveSettings(s,at+.5).height;
    assert.ok(Math.abs(hb-ha)/.5<.2,`wave ${v}: the crest's slope at ${at.toFixed(1)}: ${((hb-ha)/.5).toFixed(3)} m/m`);
   }
@@ -115,11 +121,48 @@ test('a deep gutter backs the wave off, slow, smaller and fat; a fast hollow ban
  }finally{setWaveMoodOverride(undefined);setBreakVariant(p,0);}
 });
 
+test('laid out as a skate line: a fast bank sets up the kicker, never a kicker straight out of a gutter\'s deep water',()=>{
+ const p=createBreakProfile('duranbah',5),after:Record<string,Record<string,number>>={};
+ for(let v=1;v<=400;v++){
+  const park=beachPark('duranbah',p.seed,v,p.length);
+  for(let i=1;i<park.length;i++){const a=park[i-1].kind,b=park[i].kind;(after[a]??={})[b]=(after[a][b]??0)+1;
+   assert.ok(!(a==='gutter'&&(b==='ramp'||b==='spine')),`wave ${v}: a ${b} straight out of a gutter, no speed to hit it`);}
+ }
+ const share=(a:string,b:string)=>(after[a]?.[b]??0)/Object.values(after[a]??{}).reduce((x,y)=>x+y,0);
+ const elsewhere=['wedge','closeout','barrel'].map(a=>share(a,'ramp'));
+ assert.ok(share('hollow','ramp')>1.5*Math.max(...elsewhere),`a ramp after a fast bank ${share('hollow','ramp').toFixed(2)}, after the rest at most ${Math.max(...elsewhere).toFixed(2)}`);
+ assert.ok(share('gutter','wedge')>share('closeout','wedge'),'a wedge pops up out of a gutter more than anywhere');
+});
+
+test('a spine is two wedges back to back, a dip between their peaks; a backwash ramp a small sharp lump',()=>{
+ const s=dbah(),p=s.profile!;let spines=0,ramps=0;
+ for(let v=1;v<=120;v++){
+  setBreakVariant(p,v);const secs=waveLineSections(s);
+  for(const f of beachPark('duranbah',p.seed,v,p.length)){
+   const x0=breakPosition(p,f.start),x1=breakPosition(p,f.end),mine=secs.filter(o=>o.peak>=x0&&o.peak<=x1);
+   if(f.kind==='spine'&&mine.length===2){
+    const [a,b]=mine,top=Math.min(wedgeStackAt(secs,a.peak,s.height).metres,wedgeStackAt(secs,b.peak,s.height).metres);
+    assert.ok(a.kind==='wedge'&&b.kind==='wedge');
+    assert.ok(wedgeStackAt(secs,(a.peak+b.peak)/2,s.height).metres<top*.8,`wave ${v}: a dip between its peaks`);
+    spines++;
+   }
+   if(f.kind==='ramp'&&mine.length===1){
+    const r=mine[0],w=LINE_SECTIONS.kinds.wedge;
+    assert.equal(r.kind,'ramp');assert.ok(r.lift>0&&r.lift<w.lift[0],'lower than any wedge');
+    assert.ok(wedgeMound(r,s.height).radius<w.spread,'and shorter');
+    ramps++;
+   }
+  }
+ }
+ setBreakVariant(p,0);
+ assert.ok(spines>=20&&ramps>=40,`${spines} spines, ${ramps} ramps`);
+});
+
 test('the commentator calls Duranbah\'s wedges, gutters (mushy) and fast hollow banks (speed) as they come',()=>{
  const s=dbah(3),p=s.profile!,calls=new Set<string>();
  for(let v=1;v<=40;v++){setBreakVariant(p,v);for(const c of randomSections(p,s))calls.add(c.kind);}
  setBreakVariant(p,0);
- for(const k of ['wedge','fastSection','backdoorSection','mush','speed','closeout'])assert.ok(calls.has(k),`calls a ${k}`);
+ for(const k of ['wedge','ramp','fastSection','backdoorSection','mush','speed','closeout'])assert.ok(calls.has(k),`calls a ${k}`);
 });
 
 test('the other breaks are as they were: no park, their seabed\'s shoals the same under every wave, their moods only race and fat',()=>{

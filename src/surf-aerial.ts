@@ -3,7 +3,7 @@ import {resolveSessionWaveSettings} from './wave';
 import {riderHandling,landingLimitDeg,hardLandingLimit} from './rider-upgrades';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
 import {createAirCarry,beginAirCarry,airCarryVelocity,SECTION_LANDING,type AirCarryState} from './surf-air-carry';
-import {shoalExtent} from './line-sections';
+import {lineSectionKind,shoalExtent} from './line-sections';
 import {teahupooAirSection,perfectFinishCatch} from './surf-teahupoo-finish';
 import {authoredRideOrientation} from './surf-authored-frame';
 import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
@@ -164,8 +164,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Compare with the normal timed-release height for this same approach/load.
  // Ballistic rise is v² / (2g), so half height needs sqrt(0.5) launch speed.
  const launchCharge=heldLaunch?a.charge:a.releaseCharge;
- // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air.
- const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?SECTION_AIR.lift:1;
+ // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air (a beach park's
+ // wedges and backwash ramps, their own lift: line-sections.ts `launch`).
+ const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:1;
  const timedLift=clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.

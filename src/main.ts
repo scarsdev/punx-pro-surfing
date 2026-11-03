@@ -109,6 +109,7 @@ import {setAirTrickPacing} from './air-trick-pace';
 import {STAT_POINTS,findPickup,pickupHit,placeStatPickups,readStatPoints,unspent,STAT_VENUES,pickupId,type PickupRider,type StatPickup} from './stat-points';
 import {createStatToast,statsPauseControl} from './stat-points-screen';
 import {WILDLIFE,isHazard,isObstacle,rollEncounters,stepEncounters,type Encounter,type Species,type WildlifeRider} from './wildlife';
+import {PARK_GAPS,createParkGaps,parkSpots,recordGap,type ParkRider} from './park-gaps';
 import {createEraserWipe} from './eraser-wipe';
 import {motionReduced,reducedMotionQuery} from './motion-preference';
 import {createWildlifeView,loadWildlifeModels} from './wildlife-view';
@@ -2059,6 +2060,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   return {zone:flowmeter.zone.id,heat:flowmeter.ratio,multiplier:flowmeter.multiplier,perfectWindow:flowmeter.perfectWindow,tubeStall:flowmeter.tubeStallUnlocked,superAir:flowmeter.ready,superAirsUsed:flowmeter.superAirsUsed};
  },
  /** Wildlife and hazards (wildlife.ts): this wave's encounters. A species makes the next wave bring it. */
+ /** A beach park's obstacles on this wave and the gaps made on it (park-gaps.ts), and those found at the break. */
+ parkGaps(){return {spots:parkGaps.spots.map(o=>({...o})),chain:parkGaps.chain,made:Object.fromEntries(parkGaps.made),rider:{...parkRider,flair:parkRider.flair&&{...parkRider.flair}}};},
  wildlife(species?:Species|'on-line'){
   // 'on-line': this wave's hazards onto the rider's own line, 25 m ahead (to try a hit).
   if(species==='on-line'){const m=surfMotion;if(m)for(const e of encounters)if(isHazard(e.species)||isObstacle(e.species)){e.x=m.x+25;e.u=m.u;for(const member of e.members){member.dx=0;member.du=0;}}}
@@ -2253,6 +2256,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  move(id:ArcMoveId){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,from=ARC_MOVES[id].from,h=from==='lip'?1.1:from==='face'?.6:.2,v=from==='lip'?11:10;
   Object.assign(m,{u:from==='lip'?.228:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
   const why=arcMoveRefusal(m,id,surfStartTime+m.age,rideWaveSettings());if(why)return why;devFaceTrick=id;return true;},
+ /** Up the face toward the lip at speed (dev), `metres` on down the line: to launch an air with ✕ (Shift) off what's there. */
+ climb(metres=0,speed=12){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=1.05;m.x+=metres;
+  Object.assign(m,{u:.215,heading:h,course:h,speed,velocityAlong:speed*Math.cos(h),velocityAcross:speed*Math.sin(h),yawRate:0});return true;},
  /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
  clip(name?:string,time=0){return surferLab.inspectClip(name,time);},
  /** Ride natural or goofy (dev): frontside or backside on this wave. */
@@ -2548,7 +2554,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);stepParkGaps(m,s,dt,scored);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf))actionAudio.newHighScore();
@@ -3047,6 +3053,25 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
  const kayak=kayakYellIn<Infinity?encounters.find(e=>e.species==='kayak'&&!e.done):undefined;
  if(kayak&&Math.abs(kayak.x-m.x)<KAYAK_YELL.within&&(kayakYellIn-=dt)<=0){actionAudio.kayakerAbuse();kayakYellIn=KAYAK_YELL.every[0]+Math.random()*(KAYAK_YELL.every[1]-KAYAK_YELL.every[0]);}
 }
+/** A beach park's gaps (park-gaps.ts): each obstacle's own move made on it, named in gold with its points, its fill and
+ * its place in the line; NEW GAP the first time it's found at the break. */
+const parkGaps=createParkGaps(),parkRider:ParkRider={x:0,grounded:true,inBarrel:false,riding:false},parkFlair={id:0,mode:''};let parkGapsBegun=false;
+const parkGapStore=(()=>{try{return localStorage;}catch{return undefined;}})();
+function stepParkGaps(m:SurfMotion,s:WaveSettings,dt:number,scored:readonly TrickScore[]){
+ if(competitionActive||tubePractice||carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ const riding=!m.reason&&(!m.takeoff||m.takeoff.phase==='riding');
+ if(!parkGapsBegun){if(!riding)return;parkGapsBegun=true;parkGaps.begin(parkSpots(s));}
+ if(!parkGaps.spots.length)return;
+ const r=parkRider,f=m.tailFlair;r.x=m.x;r.grounded=m.aerial.phase==='grounded';r.inBarrel=m.barrel.inside;r.riding=riding;
+ if(tailFlairActive(f)&&f.mode){parkFlair.id=f.id;parkFlair.mode=f.mode;r.flair=parkFlair;}else r.flair=undefined;
+ const id=s.profile?.id??'duranbah';
+ for(const e of parkGaps.step(r,scored,dt)){
+  const g=PARK_GAPS[e.gap],points=Math.round(runReference(id)*g.points*e.multiplier/50)*50,book=recordGap(parkGapStore,id,e.gap);
+  surfScoring.awardWaveBonus(points);showFlow(flowmeter.bonus(g.name,g.flow*e.multiplier));
+  rideCall.show(e.chain>1?`${g.name} ×${e.chain}`:g.name,`+${points.toLocaleString('en-US')}${book.fresh?` · NEW GAP ${book.found}/${book.total}`:e.chain>1?' · PARK LINE':''}`,'gap');
+  actionAudio.runCue(book.fresh?'sfx:park-new-gap':'sfx:park-gap');
+ }
+}
 function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
@@ -3088,7 +3113,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
- encounters=[];encountersRolled=false;
+ encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;
  surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);

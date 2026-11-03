@@ -5,6 +5,7 @@
 #ride-call[data-tone=friend] b{color:#7dfff0}
 #ride-call[data-tone=hazard] b{color:#ff5d6c}
 #ride-call[data-tone=rule] b{color:#ffb347}
+#ride-call[data-tone=gap] b{color:#ffd54a}
 #ride-call.ride-call-on{animation:ride-call 2.2s ease-out forwards}
 @keyframes ride-call{0%{opacity:0;transform:translateX(-50%) scale(1.35)}8%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
 :where(html.motion-reduced) #ride-call.ride-call-on{animation-name:ride-call-fade}

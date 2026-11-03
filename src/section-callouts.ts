@@ -26,7 +26,7 @@ export function randomSections(p:BreakProfile,s?:WaveSettings):CalledSection[]{
  if(CLOSEOUTS.breaks.includes(p.id))for(const c of closeoutSections(p))out.push({kind:'closeout',start:at(c.start),end:at(c.end)});
  // (A beach park's deep gutter is called as a mushy section, its fast hollow bank as a speed section: beach-park.ts.)
  for(const m of waveMoods(p))out.push({kind:m.kind==='gutter'?'mush':m.kind==='hollow'?'speed':m.kind,start:at(m.start),end:at(m.end)});
- if(s?.profile===p&&!s.secret)for(const o of waveLineSections(s))out.push({kind:o.kind==='backdoor'?'backdoorSection':o.kind==='wedge'?'wedge':'fastSection',start:o.peak-20,end:Math.max(o.peak-19,shoalExtent(o.shoal)[1])});
+ if(s?.profile===p&&!s.secret)for(const o of waveLineSections(s))out.push({kind:o.kind==='backdoor'?'backdoorSection':o.kind==='wedge'?'wedge':o.kind==='ramp'?'ramp':'fastSection',start:o.peak-20,end:Math.max(o.peak-19,shoalExtent(o.shoal)[1])});
  return out.sort((a,b)=>a.start-b.start);
 }
 type Rider=Pick<DynamicRide,'x'|'velocityAlong'|'reason'>;

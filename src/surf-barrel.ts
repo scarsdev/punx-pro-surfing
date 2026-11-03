@@ -53,13 +53,13 @@ export function checkBarrelLipCollision(b:BarrelState,m:LipRider,dt:number,time:
  return failLipContact(b,m,barrelBodyClearance(m.x,m.u,time,s,m.compression),dt);
 }
 /** Whether the rider floats over a section's broken water now: on top of it high on the face, or still up on it
- * since getting there. A fast section always; a backdoor section or a wedge too, coming at it high rather than tucked
- * in low under its lip (the user, Oct 2026: "so that the user can chose to floater the section or strap in tight for a
- * backdoor barrel"), but not once inside its barrel. */
+ * since getting there. A fast section always; a backdoor section, a wedge or a backwash ramp too, coming at it high
+ * rather than tucked in low under its lip (the user, Oct 2026: "so that the user can chose to floater the section or
+ * strap in tight for a backdoor barrel"), but not once inside its barrel. */
 function sectionFloat(b:BarrelState,m:{x:number;u:number},peelTime:number,s:WaveSettings,grounded:boolean){
  if(!grounded||!s.profile||s.secret||m.u<SECTION_FLOAT.stay)return false;
  const front=breakFrontAt(m.x,peelTime,s),kind=front.section?.kind;
- if(front.distance<0||kind!=='section'&&!((kind==='backdoor'||kind==='wedge')&&!b.inside))return false;
+ if(front.distance<0||kind!=='section'&&!((kind==='backdoor'||kind==='wedge'||kind==='ramp')&&!b.inside))return false;
  return m.u>=SECTION_FLOAT.enter||!!b.floating;
 }
 export const createBarrelState=(seed=1):BarrelState=>({stall:0,stallHold:0,drive:0,drag:0,dragRequest:0,curtainRequest:0,clearance:Infinity,headClearance:Infinity,inside:false,time:0,danger:0,lipContactTime:0,foamDanger:0,depthPressure:0,riskSeconds:0,riskPoints:0,score:0,completed:0,distance:0,cue:'Down: tail stall · Up in tube: drive · L1 / R1: walls',result:'',resultTime:0,release:0,seed:seed>>>0,foamRolled:false,foamPush:0,foamPushes:0,skillLevel:0,depth:0,maxDepth:0,stallTime:0,pumpQuality:0,pumpRequest:0,pumpCycles:0,pumpBoost:0,pumpPeak:0,pumpLoad:0,pumpLoaded:false,exitWindow:0,bestTime:0,totalTime:0,encounterId:0,lastExit:null});

@@ -90,6 +90,8 @@ export const AUDIO_EVENTS:AudioEvent[]=[
  {id:'sfx:combo-letter',name:'C-O-M-B-O letter',category:'Ride & effects',note:'A 2-minute run: each C-O-M-B-O letter taken on the wave. Silent until you assign an SFX.'},
  {id:'sfx:combo-complete',name:'C-O-M-B-O complete',category:'Ride & effects',note:'A 2-minute run: all five letters on one wave (a points bonus and flow). Plays with the C-O-M-B-O! call. Silent until you assign an SFX.'},
  {id:'sfx:combo-lost',name:'C-O-M-B-O letters lost',category:'Ride & effects',note:'A 2-minute run: a wipeout with letters held; they are lost for that wave. Silent until you assign an SFX.'},
+ {id:'sfx:park-gap',name:'Beach park gap',category:'Ride & effects',note:'Duranbah\'s park (park-gaps.ts): a gap made on one of its obstacles (WEDGE LAUNCH, BACKWASH BOOST, SPINE TRANSFER, SECTION GAP, LIP SLIDE, SANDBANK SLOT...), with its points, flow and the gold call. Silent until you assign an SFX.'},
+ {id:'sfx:park-new-gap',name:'Beach park gap · new',category:'Ride & effects',note:'Duranbah\'s park: a gap made for the first time (NEW GAP 3/11 on the call). Plays in place of the gap SFX. Silent until you assign an SFX.'},
  {id:'sfx:run-target',name:'Run score target beaten',category:'Ride & effects',note:'A 2-minute run: the run\'s points pass GROM, LOCAL RIPPER, QS or CT. Plays with the target\'s call. Silent until you assign an SFX.'},
  {id:'sfx:run-horn',name:'Run horn',category:'Ride & effects',note:'A 2-minute run: the clock reaches zero (finish the wave you are on). Silent until you assign an SFX.'},
  {id:'sfx:dolphins',name:'Dolphins ahead',category:'Ride & effects',note:'A pod surfing the face ahead breaches: ride alongside them for a bonus. Silent until you assign an SFX.'},

@@ -15,9 +15,17 @@ import type {BreakId} from './break-profile';
  * - a deep gutter: the bank drops into a hole and the wave backs off there, slow, smaller and fat, until the next bank
  *   stands it up again (break-profile.ts waveMoods `gutter`): pump, cut back, wait for it;
  * - a fast hollow bank: the peel races and the lip throws long and hollow (waveMoods `hollow`): pull in and drive.
+ * Then (user, Nov 3 2026: "its not fun enough ... Think how can this be made more fun for users like a skate park for
+ * skaters") the park's obstacles, each one there for a move, the way a skate park's are, and its gaps (park-gaps.ts):
+ * - a backwash ramp, the kicker: a short sharp lump the backwash off the wall throws up the face, ahead of the curl
+ *   (line-sections.ts `ramp`): hit it and it launches you higher than any lip;
+ * - a spine: two wedges back to back with a dip between (two `wedge` shoals): launch off the first, land on the second.
+ * And laid out as a skate line is, one obstacle setting up the next (`follow`): a fast bank's speed into a ramp, a
+ * spine or a closeout to launch off, a wedge popping up out of a gutter's deep water, a gutter to carve back in after a
+ * landing; never a kicker straight out of a gutter, with no speed to hit it.
  * And most waves end in a closeout well before the end of the old long wall (break-profile.ts CLOSEOUTS): short,
  * shifty rides. Without a variant (tests, tools, demo rides) none of it: the wave as authored. */
-export type ParkKind='wedge'|'closeout'|'barrel'|'gutter'|'hollow';
+export type ParkKind='wedge'|'closeout'|'barrel'|'gutter'|'hollow'|'ramp'|'spine';
 export interface ParkFeature {kind:ParkKind;
  /** Its stretch of the ride (break progress). */
  start:number;end:number}
@@ -27,9 +35,20 @@ export const BEACH_PARK={
  /** Where its features may lie (break progress): from just past the takeoff to the end. */
  window:[.07,.97] as Range,
  /** How often each comes up against the others (never the same twice in a row). */
- weights:{wedge:3.2,closeout:2.4,barrel:1.4,gutter:1.2,hollow:1.3} as Record<ParkKind,number>,
- /** Each one's length along the line (m), and the plain wave left between two (m). */
- length:{wedge:[16,24],closeout:[20,30],barrel:[26,36],gutter:[20,32],hollow:[24,36]} as Record<ParkKind,Range>,
+ weights:{wedge:2.6,closeout:2.4,barrel:1.4,gutter:1.2,hollow:1.4,ramp:1.6,spine:1} as Record<ParkKind,number>,
+ /** What sets up what, the way a skate line runs (x the weight above, after the one before; 0 never). */
+ follow:{
+  hollow:{ramp:2.5,spine:2,closeout:1.4,barrel:.6},
+  gutter:{wedge:2,barrel:1.3,ramp:0,spine:0},
+  barrel:{closeout:1.5,gutter:1.4},
+  closeout:{gutter:1.4,hollow:1.3},
+  wedge:{hollow:1.5,gutter:1.2},
+  ramp:{gutter:1.5,hollow:1.2,spine:.5},
+  spine:{gutter:1.5,hollow:1.2,ramp:.5},
+ } as Partial<Record<ParkKind,Partial<Record<ParkKind,number>>>>,
+ /** Each one's length along the line (m), and the plain wave left between two (m). A spine's two wedges peak about
+  * half its length apart, far enough for a dip between their mounds (line-sections.ts wedgeStackAt). */
+ length:{wedge:[16,24],closeout:[20,30],barrel:[26,36],gutter:[20,32],hollow:[24,36],ramp:[13,16],spine:[36,44]} as Record<ParkKind,Range>,
  gap:[3,10] as Range,
  /** A deep gutter: the peel's pace (x the wave's own, before the surges' soft bounds), the wave's size there, and the
   * metres its edges ease over (a mound, never a step: break-pacing.ts NATURAL). */
@@ -49,8 +68,9 @@ export function beachPark(id:BreakId,seed:number,variant:number,length:number):r
  const out:ParkFeature[]=[],[w0,w1]=BEACH_PARK.window,kinds=Object.keys(BEACH_PARK.weights) as ParkKind[];
  let at=w0*length+r([0,BEACH_PARK.gap[1]]),last:ParkKind|undefined;
  for(;;){
-  const pool=kinds.filter(k=>k!==last),total=pool.reduce((a,k)=>a+BEACH_PARK.weights[k],0);
-  let pick=rng()*total,kind=pool[pool.length-1];for(const k of pool){pick-=BEACH_PARK.weights[k];if(pick<=0){kind=k;break;}}
+  const after=last?BEACH_PARK.follow[last]:undefined,weight=(k:ParkKind)=>BEACH_PARK.weights[k]*(after?.[k]??1);
+  const pool=kinds.filter(k=>k!==last&&weight(k)>0),total=pool.reduce((a,k)=>a+weight(k),0);
+  let pick=rng()*total,kind=pool[pool.length-1];for(const k of pool){pick-=weight(k);if(pick<=0){kind=k;break;}}
   const len=r(BEACH_PARK.length[kind]);if(at+len>w1*length)break;
   out.push({kind,start:at/length,end:(at+len)/length});
   at+=len+r(BEACH_PARK.gap);last=kind;
