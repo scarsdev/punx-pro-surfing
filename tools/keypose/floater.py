@@ -14,10 +14,11 @@ under him (world up is the deck's); only the climb on is tilted, nose up the fac
   0.00   4.6      climbing the face at the section, compressed, arms low
   0.30   4.8-5.0  over the crest onto the roof: board flat, going into his floater style
   0.55-1.40       along the roof in the style of the photos (frontside or backside, above)
-  1.65   6.4      down with the lip: the style held, legs a little longer
-  1.95   6.6-6.8  falling with it, the arms opening for the landing
-  2.20   7.0      touchdown: folding deep over his knees
-  2.45   7.2-7.6  absorbed, deepest, arms forward
+  1.65   6.4      down with the lip: the arms held, the legs extending under him
+  1.95   6.6-6.8  falling with it, legs long reaching for the water, the arms opening for the landing
+  2.20   7.0      touchdown: still long, the knees starting to give
+  2.32            absorbed, briefly (user, 4 Nov 2026: he "usually is extending during the fall and compressing
+                  upon the landing briefly"; it sat squatty all the way down and folded deep on the water)
   2.70   7.8      rising, riding away
 
   python floater.py out.json fs
@@ -63,15 +64,16 @@ def keys(rail):
  (0.55,[ .03,1.00, .00],[-.03,.30,.00],[  6, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
  (1.05,[ .02,1.00, .00],[-.02,.31,.00],[  8, -4],  6,breathe[0],[-.09,-.47, .03],.15,breathe[1],relaxed),
  (1.40,[ .04,1.00, .00],[-.02,.31,.00],[  7, -5],  5,hold[0],[-.10,-.46, .03],.15,hold[1],relaxed),
- (1.65,[ .10, .99, .00],[ .00,.40,.00],[  4, -2],  8,drop[0],[-.14,-.40, .08],.15,drop[1],relaxed),
- (1.95,[ .10, .99, .00],[ .00,.46,.00],[  6,  0],  4,[ .25, .10, .20],[-.35,-.05, .20],.20,[.10,1.0,.30],side),
+ (1.65,[ .10, .99, .00],[ .00,.50,.00],[  4, -2],  8,drop[0],[-.14,-.40, .08],.15,drop[1],relaxed),
+ (1.95,[ .10, .99, .00],[ .00,.62,.00],[  5,  0],  4,[ .25, .10, .20],[-.35,-.05, .20],.15,[.10,1.0,.30],side),
  ]
  landing=[
  # (the arms swing down and forward to the landing, each on its own side: across, the elbow flipped through)
- (2.08,[ .04,1.00, .00],[ .01,.44,.00],[ 15,  6],  0,[ .40, .10, .05],[-.45, .12, .22],.30,[.15,.30,.80],[-1.0,-.30,-.35]),
- (2.20,[ .00,1.00, .00],[ .02,.30,.00],[ 35, 12],  0,[ .32,-.25, .12],[-.35,-.25, .30],.50,[.15,.30,.80],[-1.0,-.30,-.35]),
- (2.45,[ .00,1.00, .00],[ .02,.28,.00],[ 38, 10],  0,[ .30,-.28, .15],[-.35,-.25, .32],.55,[.15,.30,.80],[-1.0,-.30,-.35]),
- (2.70,[ .00,1.00, .00],[ .00,.42,.00],[ 18,  5],  0,[ .35,-.10, .00],[-.35, .00, .15],.35,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.08,[ .04,1.00, .00],[ .01,.64,.00],[  8,  4],  0,[ .40, .10, .05],[-.45, .12, .22],.25,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.20,[ .00,1.00, .00],[ .02,.57,.00],[ 16,  6],  0,[ .34,-.12, .10],[-.36,-.10, .26],.35,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.32,[ .00,1.00, .00],[ .02,.44,.00],[ 26,  8],  0,[ .30,-.22, .14],[-.35,-.20, .30],.45,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.50,[ .00,1.00, .00],[ .01,.52,.00],[ 20,  6],  0,[ .32,-.15, .10],[-.35,-.12, .25],.40,[.15,.30,.80],[-1.0,-.30,-.35]),
+ (2.70,[ .00,1.00, .00],[ .00,.60,.00],[ 12,  4],  0,[ .35,-.08, .00],[-.35, .02, .15],.30,[.15,.30,.80],[-1.0,-.30,-.35]),
  ]
  return climb+lip+landing
 RAIL=-1 if len(sys.argv)>2 and sys.argv[2]=='bs' else 1
