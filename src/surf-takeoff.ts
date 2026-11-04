@@ -85,6 +85,17 @@ export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=fa
  // Once standing in Teahupoo's throw, only the lip landing on the board ends it.
  return w.breaking>.96&&x-peelPosition(w.peelTime,s)<(standing&&tubeTakeoff(s)?-3:takeoffApexGap(s));
 }
+/** A late takeoff is the surfer's call, at every break (the user, Nov 5 2026: "remove the strictness of a late takeoff
+ * that doesnt even look too late at all. Surfers purposely like to take off late as it provides an opportunity to
+ * re-time them entering the wave face"): popping beside the pitching lip, or getting up as it comes, is caught inside
+ * only once the lip is landing on the board, this far (m) behind the peel (Teahupoʻo's standing rule, now everywhere). */
+export const TAKEOFF_LIP_LANDS=3;
+export function takeoffLipLands(x:number,time:number,s:WaveSettings){
+ const w=waveLifecycle(time,s);
+ return w.breaking>.96&&x-peelPosition(w.peelTime,s)<-TAKEOFF_LIP_LANDS;
+}
+/** The timing a late pop keeps at the apex: later than the sweet spot is still a good drop, not a bad one. */
+export const LATE_TAKEOFF_TIMING=.8;
 export const TAKEOFF_PLANT_SECONDS=.85;
 export const TAKEOFF_DURATION=1.95;
 export const takeoffDrop=(time:number)=>smooth(.12,TAKEOFF_DURATION,time);
@@ -314,13 +325,14 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   e.faceSeen=e.faceSeen||wavePresent;
   e.surfaceLostTime=wavePresent?0:e.faceSeen?e.surfaceLostTime+dt:0;
   const shorewardTravel=e.initialWorldZ===undefined?0:e.worldZ-e.initialWorldZ;
-  const underLip=e.popBuffer>0&&catchable&&takeoffBehindLip(m.x,time+dt,s);
+  // (A late pop is his to make right up beside the pitching lip: only the lip landing on the board, TAKEOFF_LIP_LANDS.)
+  const underLip=e.popBuffer>0&&catchable&&takeoffLipLands(m.x,time+dt,s);
   const insideAtBreak=underLip||e.faceSeen&&breakingWater&&shorewardTravel>PADDLE_INSIDE_TRAVEL;
   // Keep u at the chosen offshore drop while the world-space packet closes;
   // local closure and the actual board world-Z decide when the rider can be
   // caught inside. A global packet arrival alone is never a wipeout.
   m.u=e.startU;
-  if(insideAtBreak){e.phase='missed';e.wipedOut=true;e.message=underLip?'Caught inside — take off beside the apex or farther toward the shoulder':'Caught inside — start farther out';m.reason=e.message;}
+  if(insideAtBreak){e.phase='missed';e.wipedOut=true;e.message=underLip?'Caught inside — the lip landed on you before you got up':'Caught inside — start farther out';m.reason=e.message;}
   // Drawn up near the lip before the pop (the suck winning over the paddling):
   // over the falls with it. A board out-paddling the suck lets the wave pass;
   // a pop going this very tick wins.
@@ -341,7 +353,8 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
      // A chosen section should be legible in the handover: a shallow/early
      // pop remains catchable, but gives up enough timing quality to carry a
      // visibly different line into the real solver.
-     const timing=clamp(1-Math.abs(e.gap-w.sweet)/14,0,1);
+     // (Later than the sweet spot, up to the apex, is a chosen late drop: LATE_TAKEOFF_TIMING.)
+     const timing=e.gap<w.sweet?1-(1-LATE_TAKEOFF_TIMING)*clamp((w.sweet-e.gap)/w.sweet,0,1):clamp(1-(e.gap-w.sweet)/14,0,1);
      const angle=clamp(1-Math.abs(m.heading+.24)/1.1,0,1);
      e.quality=timing*.78+angle*.22;
      // A heavy drop popped off the band of the face: taken part way down.
@@ -372,17 +385,21 @@ export function stepPaddleEntry(m:DynamicRide,dt:number,time:number,s:WaveSettin
   // Teahupoo is dropped straight down under the pitching lip.
   const nose=tubeTakeoff(s)?-1.25:s.profile?.id==='teahupoo'||s.profile?.id==='desert-point'?-.78:-.62;
   m.heading=m.course=exitHeading+(nose-exitHeading)*noseDown+rail*.55*rush;
-  m.x+=m.speed*Math.cos(m.heading)*dt;
+  // A late drop, in the pocket nearer the curl than takeoffApexGap, is carried down the line with it (the wave's push),
+  // built up over the pop as the drop's own speed is: the curl doesn't gain on the slot he chose. (Not Teahupoʻo's,
+  // dropped straight down under the lip it waits for.)
+  const along=m.speed*Math.cos(m.heading);
+  m.x+=(e.gap<takeoffApexGap(s)&&!tubeTakeoff(s)?Math.max(along,peelSpeed*smooth(0,.8,e.popupTime)):along)*dt;
   const targetU=.193+(1-e.quality)*.018;
   // Accelerating descent: gravity takes over, no easing to a stop mid-face.
   const fall=Math.pow(Math.max(0,Math.min(1,(e.popupTime-.12)/(TAKEOFF_DURATION-.12))),1.6);
   m.u=TAKEOFF_CREST_U+(targetU-TAKEOFF_CREST_U)*fall;
   m.compression=.28+.18*rush;
   e.message=e.popupTime<.48?'WAVE CAUGHT · angle along the shoulder':drop<.85?'DROP IN! · stay beside the curling lip':'CARRY THAT SPEED · lean into the turn';
-  // Never snap a bad line back to safety. An advancing curl or deliberate
-  // turn underneath it ends the pop-up at the physical shoulder boundary.
-  if(takeoffBehindLip(m.x,time+dt,s,true)){
-   e.phase='missed';e.message='Caught inside — the lip overtook your takeoff';m.reason=e.message;
+  // Never snap a bad line back to safety, but a late drop is no bad line: only the lip landing on the board
+  // (TAKEOFF_LIP_LANDS) ends the pop-up.
+  if(takeoffLipLands(m.x,time+dt,s)){
+   e.phase='missed';e.message='Caught inside — the lip landed on your board';m.reason=e.message;
   }else if(e.doomed&&e.popupTime>=PITCHED_AT){e.phase='missed';e.wipedOut=true;e.message=e.doomed;m.reason=e.message;}
   // Carry a dense rail wake through the drop using the existing water-bound
   // foam/spray system; it decays naturally after the entry.
