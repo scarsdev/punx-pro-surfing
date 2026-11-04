@@ -77,6 +77,7 @@ import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
 import {advanceCineLens,CINE_LENS,createCineLens,filmedView} from './cine-lens';
+import {advancePoolLens,holdPoolLens,POOL_LENS} from './pool-lens';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
 import {createImpactWall} from './impact-wall';
@@ -1247,6 +1248,14 @@ const trickBlur=createTrickMotionBlur(renderer,camera,surferLab.focusSubjects),t
 trickBlur.enabled=readTrickBlur(trickBlurStorage,new URLSearchParams(location.search));let trickBlurStrength=0;
 // The filmed views' lens (cine-lens.ts): on while one of them is driving the camera (updateSurfCamera), eased.
 const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3(),filmedNearDirection=new THREE.Vector3();let cineView=false,devCine:boolean|undefined;
+/** The wave pool's long lens in a replay (pool-lens.ts), focused on the rider as replayed (his board, as the replay
+ * camera frames him); none away from the pool. */
+const replayLens=createCineLens();
+function poolReplayLens(){
+ if(!isWavePool)return undefined;
+ camera.updateMatrixWorld();surferLab.focusSubjects[0].getWorldPosition(cineFocusPoint);cineFocusPoint.y+=.6;
+ return holdPoolLens(replayLens,-cineFocusPoint.applyMatrix4(camera.matrixWorldInverse).z);
+}
 const setTrickBlur=(enabled:boolean)=>{trickBlur.enabled=enabled;saveTrickBlur(trickBlurStorage,enabled);};
 if(import.meta.hot)import.meta.hot.dispose(()=>trickBlur.dispose());
 let inspectAirLens=false,inspectSuperLanding=false;
@@ -1350,7 +1359,7 @@ function renderSuperAirReplay(now:number){
  replayView.root.dataset.replayTime=String(sample.time);replayView.root.dataset.liveWorldTime=String(time);replayView.root.dataset.liveScore=String(surfScoring.total);
  lighting.weatherTime.value=sample.time;weatherRain.update(sample.time,camera,weatherConditions.rain,weatherWind(weatherSelection));clearwaterUniforms.cwRain.value=weatherConditions.rain*devRainOnWater;
  updateAFrame();sky.position.copy(camera.position);clearwater.prepare(sample.time,camera);prepareOpenWater(sample.time,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();
- const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=previousFog;}
+ const previousFog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5,undefined,poolReplayLens());}finally{scene.fog=previousFog;}
  updateSoundtrack();actionAudio.update(document.hidden);
 }
 
@@ -1876,7 +1885,7 @@ if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get(
 const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
 let raceStretches:{start:number;end:number}[]=[],raceStretchesFor:unknown,raceStretchesVariant=-1;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
-let devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0,devRainOnWater=1;
+let devPoolLens:boolean|undefined,devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0,devRainOnWater=1;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
 const freezeTube=import.meta.env.DEV&&routeQuery.get('freezeTube')==='1';
 /** Dev (?place=1): move the paddler freely while the set rolls in and read off
@@ -2104,6 +2113,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  },
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
  cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften}:{vignette:0,grain:0,soften:0});return {...cineLens};},
+ /** The wave pool's long lens (pool-lens.ts) forced on or off at once (undefined: the game's own again); the lens. */
+ poolLens(on?:boolean){devPoolLens=on;if(on!==undefined)Object.assign(cineLens,{dof:on?1:0,grainAll:on?POOL_LENS.grain:0});return {...cineLens};},
  /** Review: give the current wave variant n's peel surges (0 = as authored); returns its stretches in wave metres. */
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
@@ -2157,7 +2168,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  rings(){return clearwaterUniforms.cwImpacts.value.map((v,i)=>[...v.toArray().map(n=>+n.toFixed(2)),...clearwaterUniforms.cwImpactLook.value[i].toArray().map(n=>+n.toFixed(3))]).filter(r=>r[5]>0);},
  async bench(frames=300,what:'draw'|'frame'='draw'){
   const at=last,draw=what==='frame'?()=>{frame(at);cancelAnimationFrame(raf);}
-   :()=>clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
+   // (Through the lens as it stands: the filmed views' and the wave pool's post, cine-lens.ts, pool-lens.ts.)
+   :()=>clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,undefined,cineLens);
   cancelAnimationFrame(raf);
   try{return {what,...await benchFrames(renderer.getContext() as WebGL2RenderingContext,draw,frames)};}
   finally{frameClock.reset();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
@@ -4289,7 +4301,7 @@ studio=createReplayStudio({canvas:renderer.domElement,beforeThumbnail(){clearwat
   // The clip's own kayakers, hurdles and animals where and as they were (a clip saved before they were recorded: none),
   // never the live wave's.
   wildlifeView.group.visible=false;hazardFaceMark.clear();{const wave=studioWorld?.settings??rideWaveSettings();replayWildlife.replay(readWildlifeFrame(sample.a.world),readWildlifeFrame(sample.b.world),sample.mix,(x,u)=>sampleTravellingWave(x,u,sample.worldTime,wave),sample.worldTime);}
-  renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5);}finally{scene.fog=fog;}},
+  renderStudioFx(sample,sample.worldTime);lighting.weatherTime.value=sample.worldTime;weatherClouds.update(renderer);sky.position.copy(camera.position);clearwater.prepare(sample.worldTime,camera);prepareOpenWater(sample.worldTime,clearwaterUniforms.cwEnabled.value>.5);softParticles.renderDepth();const fog=scene.fog;try{scene.fog=weatherFog;clearwaterGlare.render(()=>renderer.render(scene,camera),clearwaterUniforms.cwEnabled.value>.5,undefined,poolReplayLens());}finally{scene.fog=fog;}},
  endPreview(){if(!studioSaved)return;surferLab.clearSuperAirEffects();studioTrail=[];studioTrailClock=-Infinity;const saved=studioSaved;studioSaved=undefined;studioWorld=undefined;wildlifeView.group.visible=true;replayWildlife.clear();replayWildlife.group.visible=false;Object.keys(settings).forEach(k=>delete(settings as unknown as Record<string,unknown>)[k]);Object.assign(settings,saved.settings);handedness=saved.handedness;waveWorld.scale.x=handedness;weatherSelection=saved.weather;weatherConditions=resolveWeather(weatherSelection);lighting.weatherSky.value.set(1,weatherConditions.cover,weatherConditions.dark,weatherConditions.cloudSpeed);lighting.weatherSun.value=weatherConditions.sun;surferLab.outfit=saved.outfit;studioPose?.apply(saved.pose);surferLab.root.children.forEach((n,i)=>n.visible=saved.visibility[i]);const aspect=camera.aspect;camera.copy(saved.camera);camera.aspect=aspect;camera.updateProjectionMatrix();paused=saved.paused;surferLab.setKit(SURFER_KIT.color,SURFER_KIT.board);surferLab.setReplayBoard(settings.equipment,saved.flex,boardLength(settings.equipment,settings.height));lighting.weatherSky.value.copy(saved.sky);lighting.weatherSun.value=saved.sun;updateWave(false);frameClock.reset();clearRideKeys();updateSoundtrack();document.getElementById('pause')!.textContent=paused?'Resume':'Pause';}
 });
 function applySetup(next:SessionSetup){forecastSnapshot=undefined;sessionSetup=next;sessionWaveIndex=0;saveSessionSetup(next);settings.conditions=next.conditions;settings.equipment=next.board;settings.playstyle=next.style;setWeather({...weatherSelection,wind:next.conditions.wind==='cross'?'cross-left':next.conditions.wind} as WeatherSelection);if(isFreeSurf)startFreeSurfRide();else startRide(false,0,true);sessionNotice(sessionConditionsSummary(next.conditions));}
@@ -4641,6 +4653,8 @@ function frame(now:number){
   trickBlurStrength=advanceTrickBlur(trickBlurStrength,riderLive&&surfMotion&&isDynamic(surfMotion)?trickBlurTarget({trick:surfMotion.aerial.trick,airborne:isAirborne(surfMotion.aerial),lipMove:tailFlairActive(surfMotion.tailFlair)}):0,dt);
   // The grain sits on the background only, from behind the rider (cine-lens.ts): his distance along this view.
   cineLens.focus=Math.max(1,-cineFocusPoint.copy(previousRider).applyMatrix4(camera.matrixWorldInverse).z);
+  // The wave pool's long lens (pool-lens.ts): at every camera, focused on the rider as drawn (the air lens's point).
+  advancePoolLens(cineLens,devPoolLens??(isWavePool&&!rideFinish.active&&!devFreeCam),-cineFocusPoint.copy(airLensFocus).applyMatrix4(camera.matrixWorldInverse).z,dt);
   lightning.lit(()=>clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
    (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt)));

@@ -22,9 +22,11 @@ export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-fi
  /** Further off the lens blurs more (depth of field): softer by this share from farFrom to farTo m (the user, Oct 14, of
   * Tahiti across the channel: "a tad more blur ... play it off as lens DOF"). */
  softenFar:1.1,farFrom:2500,farTo:12000,ease:.4};
-/** `focus`: the rider's distance from the camera along its view (m), where the background begins behind him. */
-export interface CineLens {vignette:number;grain:number;soften:number;focus:number}
-export const createCineLens=():CineLens=>({vignette:0,grain:0,soften:0,focus:0});
+/** `focus`: the rider's distance from the camera along its view (m), where the background begins behind him.
+ * The wave pool's long lens (pool-lens.ts) rides along: `dof` its blur (0-1), `dofFrom` where that begins (m along the
+ * view), `grainAll` its grain over the whole frame. */
+export interface CineLens {vignette:number;grain:number;soften:number;focus:number;dof:number;dofFrom:number;grainAll:number}
+export const createCineLens=():CineLens=>({vignette:0,grain:0,soften:0,focus:0,dof:0,dofFrom:0,grainAll:0});
 /** How much of the background treatment (grain, softening) a point at view depth `depth` (m) gets: 0 up to the
  * background behind the rider, 1 well beyond. */
 export function cineBackgroundShare(depth:number,focus:number){
@@ -44,8 +46,8 @@ export function advanceCineLens(lens:CineLens,on:boolean,dt:number){
 /** GLSL: cineSoftAt softens linear scene colour `c` at vUv, `depth` m from the camera, on the background (needs the
  * glare pass's viewDepth); cineLens darkens it toward the corners (aspect: the frame's width over its height);
  * cineGrainAt adds the grain to the finished, display-ready colour (cineFrame: a new seed every frame; cinePixel:
- * render pixels per screen point; cineFocus: CineLens.focus). */
-export const CINE_LENS_GLSL=`uniform float cineVignette,cineGrain,cineSoften,cineAspect,cineFrame,cinePixel,cineFocus;
+ * render pixels per screen point; cineFocus: CineLens.focus; cineGrainAll: CineLens.grainAll). */
+export const CINE_LENS_GLSL=`uniform float cineVignette,cineGrain,cineGrainAll,cineSoften,cineAspect,cineFrame,cinePixel,cineFocus;
 // Where the background begins behind the rider (m from the camera), and how much of it a depth is (cineBackgroundShare).
 float cineBackgroundFrom(){return cineFocus+max(${CINE_LENS.behind.toFixed(1)},cineFocus*${CINE_LENS.behindShare.toFixed(3)});}
 float cineBackground(float depth){float from=cineBackgroundFrom();return smoothstep(from,from+max(${CINE_LENS.ramp.toFixed(1)},cineFocus*${CINE_LENS.rampShare.toFixed(3)}),depth);}
@@ -73,14 +75,14 @@ vec3 cineLens(vec3 c,vec2 uv){
 }
 float cineHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 cineGrainAt(vec3 c,vec2 fragCoord,float depth){
- // The background only.
- float share=cineBackground(depth);
- if(cineGrain<=0.||share<=0.)return c;
+ // The background only (but the whole frame at the wave pool: cineGrainAll, pool-lens.ts).
+ float amount=max(cineGrain*cineBackground(depth),cineGrainAll);
+ if(amount<=0.)return c;
  // Two octaves: the grain, and a softer clump of it, so it reads as emulsion rather than per-pixel static.
  vec2 p=floor(fragCoord/(${CINE_LENS.size.toFixed(2)}*cinePixel))+vec2(cineFrame*37.,cineFrame*91.);
  float n=(cineHash(p)-.5)*.75+(cineHash(floor(p*.5)+71.)-.5)*.5;
  float l=dot(c,vec3(.2126,.7152,.0722));
  float tone=mix(${CINE_LENS.shadows.toFixed(2)},1.,smoothstep(0.,.35,l))*mix(1.,${CINE_LENS.highlights.toFixed(2)},smoothstep(.6,1.,l));
- return clamp(c+n*cineGrain*tone*share,0.,1.);
+ return clamp(c+n*amount*tone,0.,1.);
 }
 `;
