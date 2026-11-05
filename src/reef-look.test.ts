@@ -9,11 +9,12 @@ import {peelPosition,ridingDefaults,waveLifecycle,type WaveSettings} from './wav
 import {wallFeatherEmission} from './crest-spray';
 import {advanceReefGrade,createCineLens} from './cine-lens';
 
-test('V6 · Reef is its own direction, picked only by an explicit ?water=6, drawn on V1\'s water',()=>{
+test('V6 · Reef is its own direction, picked only by an explicit ?water=6, drawn on V5\'s water',()=>{
  assert.equal(REEF_WATER_ART,6);assert.notEqual(REEF_WATER_ART,LV_WATER_ART);
  assert.equal(reefLookFromQuery(new URLSearchParams('water=6')),true);
  for(const q of ['water=1','water=4','water=5','graphics=6',''])assert.equal(reefLookFromQuery(new URLSearchParams(q)),false,q);
- assert.equal(waterArtFromQuery(new URLSearchParams('water=6')),0,'V1\'s water');
+ // (V5's spray, mist and character: the user, Nov 5; at first V1's.)
+ assert.equal(waterArtFromQuery(new URLSearchParams('water=6')),3,'V5\'s water');
  assert.equal(lvCurtainFromQuery(new URLSearchParams('water=6')),false,'not the LV curtain');
  // (The others as before.)
  assert.equal(waterArtFromQuery(new URLSearchParams('water=1')),0);assert.equal(waterArtFromQuery(new URLSearchParams('water=5')),3);

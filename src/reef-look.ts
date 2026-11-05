@@ -2,7 +2,9 @@
  * camera before it broke: "i think it is the best looking wave design we've made to date. I dont want to lose the other
  * modes either but can we make this a reef visual mode and add it as a new mode? Can we make it work on other cams
  * also?"). Its own water art direction, picked only by an explicit ?water=6 or the Water Art choice; every other
- * direction draws as before. It draws on V1's water (as V4 does) and adds, at every break:
+ * direction draws as before. It draws on V5 · Wind & light's water, its spray, mist and character (the user, Nov 5:
+ * "i want the lines added of v6 and the spray and mist and character of v5 also"; at first V1's, as the wall was seen),
+ * B / L3 boost with it as in V5, and adds, at every break:
  * - the lines down the face (clearwater-shader.ts cwFaceLines, Waimea's and Beran's own, wave.ts faceLines): low
  *   ridges running from the lip toward the trough that catch the sky sideways, which on C's steep water is the silvery
  *   streaked sheet over a navy wall. Their spacing follows the wave's size (`lineHeight`: the height they were drawn

@@ -871,11 +871,11 @@ const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lig
 let waterChosen=waterModelChosen(new URLSearchParams(location.search));
 {const m=waterModelFromQuery(new URLSearchParams(location.search),defaultWaterModel(readCoastScenery(new URLSearchParams(location.search),localStorage)));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
-styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option><option value="6">V6 · Reef</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode. V6: Waimea’s set wall at every break, graded on every camera.</small>';
+styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option><option value="6">V6 · Reef</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode. V6: V5 with Waimea’s set wall at every break, graded on every camera.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
 // V4 · LV curtain: V1's water (surfaceStyle 0) with the streaked barrel curtain (water-v5.ts).
 let lvCurtain=lvCurtainFromQuery(new URLSearchParams(location.search));
-// V6 · Reef: V1's water with Waimea's set wall at every break (reef-look.ts).
+// V6 · Reef: V5's water with Waimea's set wall at every break (reef-look.ts).
 let reefLook=reefLookFromQuery(new URLSearchParams(location.search));
 const waterArtSelect=styleControl.querySelector('select')!;
 waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value);
@@ -943,7 +943,7 @@ function updateTransmission(){
  document.getElementById('wave-clarity-value')!.textContent=`${Math.round(waveClarity.value*100)}%`;
 }
 function setWaterArt(value:number){
- lvCurtain=value===LV_WATER_ART;reefLook=value===REEF_WATER_ART;if(lvCurtain||reefLook)value=0;
+ lvCurtain=value===LV_WATER_ART;reefLook=value===REEF_WATER_ART;if(lvCurtain)value=0;else if(reefLook)value=3;
  // (Reef's lines and sheen are the Clearwater water's: from A, C.)
  if(reefLook&&!usesClearwater(clearwater.model))setWaterModel('c');
  surfaceStyle.value=value;waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:value);

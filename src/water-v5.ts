@@ -14,7 +14,7 @@ export const LV_WATER_ART=4;
 export const lvCurtainFromQuery=(query:URLSearchParams)=>query.get('water')==='4';
 export function waterArtFromQuery(query:URLSearchParams){
  if(lvCurtainFromQuery(query))return 0; // (V4 draws on V1's water)
- if(query.get('water')==='6')return 0; // (V6 · Reef too: reef-look.ts)
+ if(query.get('water')==='6')return 3; // (V6 · Reef draws on V5's water: reef-look.ts)
  // An explicit water override also lets V4 animation use V5 water independently.
  const version=query.get('water')??query.get('graphics');
  return version==='5'?3:version==='3'||version==='4'?2:version==='1'?0:1;
