@@ -123,16 +123,13 @@ export const LINE_SECTIONS={
   // own, right up to its closeout. (Its coast recedes with the ride, coast-parallax.ts: its seabed couldn't hold a fixed
   // shoal anyway.)
   duranbah:{shoals:[0,0],pool:{},fire:1,park:true,closeGap:12},
-  // Waimea (user, Oct 2026): "ideally the surfer wants to be taking off as the barrel is already begun 20m ahead
-  // of him so he can back door it and get propelled through it"; then "the barrel ... is all over far too quick once
-  // the user makes the drop and gets inside"; "user battles the blowout and speed of the huge barrel for the whole
-  // first 40% of the wave". A long ledge just down the line of the peak, far out (54 m), breaks on every wave before
-  // the curl gets there: its edge has pitched ~18 m ahead of the rider at the pop (their own spot still a face to
-  // drop down), and its barrel runs on down ~165 m of ledge, to 40% of the ride, at ~16-18 m/s (`run`: a rider's
-  // speed off the drop, not the usual 2.5x the curl), a 40-50 m tube collapsing behind it: the mega barrel. A rider
-  // at 15 m/s stays covered ~7-10 s, at 18 ~7, at 21 ~4-5 unless they stall to stay deep (was ~2 s on a short
-  // ledge). No random shoals.
-  waimea:{shoals:[0,0],pool:{},fire:0,run:.18,fixed:[{kind:'backdoor',at:10,out:54,width:150,face:.24}]},
+  // Waimea: nothing down the line (user, Nov 5 2026: "after takeoff the surfer is met with impossible task of a huge
+  // fast closeout section. Lets change it so that upon takeoff the surfer has 1-2 seconds to pull themselves under the
+  // lip of a huge fast peeling barrel"). Its fixed backdoor ledge (Oct 2026: the barrel "already begun 20m ahead of
+  // him") threw ~60 m of lip ahead of the curl within ~1.5 s of the pop: a slab standing apart from the curl, then one
+  // wall of whitewater over him. The mega barrel is the curl's own now, peeling fast (break-pacing.ts) with the rider
+  // popped just ahead of it (surf-takeoff.ts ENTRY_PEEL_DELAY). No random shoals.
+  waimea:{shoals:[0,0],pool:{},fire:0},
   // Teahupoʻo's single slab: no shoals down the line.
   teahupoo:{shoals:[0,0],pool:{},fire:0},
   // Temae (user, Oct 13 2026: "more frequent backdoor barrel sections ... 3-4 per full wave"): backdoor ledges only,

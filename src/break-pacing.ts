@@ -152,18 +152,22 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Waimea (user, Oct 2026): "a huge takeoff to bottom just before the lip take you out into a mega barrel...
  // then relax and wait for the fat middle section before one last hurrah on the shorebreak albeit a closeout tube
  // or a mega trick"; "user battles the blowout and speed of the huge barrel for the whole first 40% of the wave
- // before the wave dissipates into foam and then reforms into a huge shorebreak wedge". Its barrel has begun ahead
- // as the rider stands (its backdoor ledge, line-sections.ts): they drop and pull in under it into a mega barrel
- // down the ledge for the first 40% (blowouts: surf-blowout.ts); it dissipates into foam; over the deep middle of
+ // before the wave dissipates into foam and then reforms into a huge shorebreak wedge". The curl is right behind
+ // the rider as he stands (surf-takeoff.ts ENTRY_PEEL_DELAY): he drops and pulls in under its lip into a mega barrel
+ // for the first 40% (blowouts: surf-blowout.ts); it dissipates into foam; over the deep middle of
  // the bay the foam fades and it reforms; then the shorebreak stands up into a big wedge that
  // dumps on dry sand: pull into its closeout tube or launch off it. Fast, as a huge big-wave spot is ("too slow
  // ... peel speed needs to be 40% faster"): every stretch 1.4x. Its sets travel at 34 km/h (user's pick; ~42
  // would be its size's real speed): the curved bay's beach then meets the wave at ~330 m of the 436 m ride (~.74),
- // in the shorebreak; at 42 the beach cut it at 252 m, before the shorebreak.
+ // in the shorebreak; at 42 the beach cut it at 252 m, before the shorebreak. The mega barrel peels at 2.3 (user,
+ // Nov 5 2026: "a huge fast peeling barrel that is fast peeling but makeable"): x1.4, ~16 m/s (was ~10.4, with a
+ // ledge's barrel racing ahead at 16-18), just under a rider's trim off the drop (~19 m/s): a tube to hold high and
+ // pump through, the curl over him a second or two after he stands if he pulls in. The drop's a little slower, 1.9
+ // (~13 m/s): the pop-up launches him along at the curl's pace, and at 2.3 it planted him past the takeoff.
  waimea:{pace:1.4,travel:34,surges:.2,stretches:[
-  {from:0,label:'Waimea · the HUGE drop: pull in under the lip',shape:P(1.5,1.6,1,1,2.1,1,1,.75),cue:'barrel',heavy:1.7},
-  {from:.08,label:'Mega barrel · battle the blowouts and the speed, stay deep',shape:P(1.5,1.55,1,1,2.05,1,1,.8),cue:'barrel',heavy:1.6},
-  // (Past its backdoor ledge's long barrel, 40% of the ride (line-sections.ts). Full height: the bay's wall stands
+  {from:0,label:'Waimea · the HUGE drop: pull in under the lip',shape:P(1.9,1.6,1,1,2.1,1,1,.75),cue:'barrel',heavy:1.7},
+  {from:.08,label:'Mega barrel · battle the blowouts and the speed, stay deep',shape:P(2.3,1.55,1,1,2.05,1,1,.8),cue:'barrel',heavy:1.6},
+  // (Past its mega barrel, 40% of the ride. Full height: the bay's wall stands
   // all the way across (wave.ts BAY_WALL), so its whitewater is huge.)
   {from:.4,label:'Blowout · the barrel explodes and dissipates into foam',shape:P(1.05,1.25,.4,.5,.4,0,.2,0),whitewater:true},
   // The shorebreak (user, Oct 10 2026: "the last 40% of the wave be a draining barrel with sand turbulence in the

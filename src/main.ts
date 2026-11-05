@@ -49,7 +49,7 @@ import {organiseDevPanel} from './dev-panel';
 import {createRenderedFaceProjector} from './surf-rendered-contact';
 import {createBlowoutMist} from './blowout-mist';
 import {BLOWOUT} from './surf-blowout';
-import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,takeoffSpotShift,calmTakeoffMiss,takeoffWindow} from './surf-takeoff';
+import {autoPopNow,startPaddleEntry,stepPaddleEntry,takeoffRush,entryPeelLead,entryPeelDelay,takeoffSpotShift,calmTakeoffMiss,takeoffWindow} from './surf-takeoff';
 import {DEFAULT_ENTRY_ZONE,entryZone,entryZones,validEntryZoneId,type EntryZoneId,type SurfEntryZone} from './surf-entry-zones';
 import {showContestResult} from './contest-result';
 import {createContestScene} from './contest-scene';
@@ -3137,7 +3137,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  const entrySelection=pickedZone&&{...pickedZone,x:pickedZone.x+takeoffSpotShift(settings)};
  // Align the advancing peel with the intended takeoff section. The shared
  // paddle start places the rider upstream so the approach does not use it up.
- if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-entryPeelLead(settings),settings.speed);
+ if(entrySelection&&settings.profile)time+=breakPeelTime(settings.profile,entrySelection.x-entryPeelLead(settings),settings.speed)+entryPeelDelay(settings);
  const dynamic=(document.getElementById('surfer-controller') as HTMLSelectElement).value==='dynamic';
  lineDemo=test&&dynamic&&surferLab.visual==='authored'?createSurfLineDemo(grabDemo?'grab':drawnOut?'extended':'power'):undefined;
  // Inspect the loaded apex, not the later rail release that hid the body bend.

@@ -68,16 +68,18 @@ const tubeTakeoff=(s:WaveSettings)=>!s.secret&&s.profile?.id==='teahupoo';
  * line also starts the paddler ~1.2 m further out to sea, and 6.5 m more is 10 m along the reef's diagonal. The lip
  * still covers them ~3 s after they stand; the wave there has only just begun to break as they pop. */
 export const takeoffSpotShift=(s:WaveSettings)=>tubeTakeoff(s)?-16.5:!s.secret&&s.profile?TAKEOFF_SPOT_SHIFT[s.profile.id]??0:0;
-/** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start
- * with its backdoor ledge (line-sections.ts) moved up with it. */
+/** A break's take-off spot up the line of its peak zone (m): Waimea's 4 m, so the pop lands before the ride's start. */
 export const TAKEOFF_SPOT_SHIFT:Readonly<Partial<Record<BreakId,number>>>={waimea:-4};
-/** Waimea: the rider takes off with the barrel already begun ~20 m down the line, off its backdoor ledge
- * (line-sections.ts), drives under it from behind the peak, and the curl comes through ~3.7 s after the pop to
- * carry them on into the mega barrel (user, Oct 2026: "as user bottom turns they can just sneak in the barrel
- * within a small window"; "taking off as the barrel is already begun 20m ahead of him so he can back door it";
- * with the ordinary 16 m the barrel took ~15 s to catch even a stalling rider). The entry starts with the peel
- * 25 m past the spot. */
-export const ENTRY_PEEL_LEAD:Readonly<Partial<Record<BreakId,number>>>={waimea:-25};
+/** Where the peel sits (metres short of the takeoff spot) as a paddle entry's clock is set: 16 m, unless set here. */
+export const ENTRY_PEEL_LEAD:Readonly<Partial<Record<BreakId,number>>>={waimea:0};
+/** Seconds later than ENTRY_PEEL_LEAD's clock the paddle entry starts, for a break whose curl must meet the takeoff at
+ * a set moment whatever each wave's pace. Waimea (user, Nov 5 2026: "upon takeoff the surfer has 1-2 seconds to pull
+ * themselves under the lip of a huge fast peeling barrel"): clocked with the curl at the takeoff spot itself, where he
+ * stands, the curl is ~0.4-1 s (5-14 m) behind him as he gets up from a POP NOW pop and over him ~1.5-2.5 s later if
+ * he stalls, ~0.2-0.75 s off a late one. (The old lead, 25 m past the spot, set the clock for the curl ~65 m and ~4.5 s
+ * on from where he stood: each wave's own pace through there put it 2-17 m behind him; under 2 the lip lands on him.) */
+export const ENTRY_PEEL_DELAY:Readonly<Partial<Record<BreakId,number>>>={waimea:5.4};
+export const entryPeelDelay=(s:WaveSettings)=>!s.secret&&s.profile?ENTRY_PEEL_DELAY[s.profile.id]??0:0;
 export const entryPeelLead=(s:WaveSettings)=>tubeTakeoff(s)?-4:!s.secret&&s.profile?ENTRY_PEEL_LEAD[s.profile.id]??16:16;
 export const takeoffApexGap=(s:WaveSettings)=>(s.secret?GIANT_LIP_LEAD:tubeTakeoff(s)?TEAHUPOO_TUBE_TAKEOFF:16)+TAKEOFF_APEX_CLEARANCE;
 export function takeoffBehindLip(x:number,time:number,s:WaveSettings,standing=false){

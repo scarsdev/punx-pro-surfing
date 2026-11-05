@@ -1,6 +1,6 @@
 import {BARREL_LIP_TOLERANCE,FOAMBALL_WIPEOUT_PRESSURE,barrelDepthPressure,barrelRiskRate} from './barrel-risk';
 import {barrelDimensions,breakDistance,breakFrontAt,peelPosition,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
-import {CLOSEOUTS,closeoutAhead,TEAHUPOO_SPIT,teahupooSpat,waveBackingOff,teahupooPassLetsGo} from './break-profile';
+import {CLOSEOUTS,closeoutAhead,TEAHUPOO_SPIT,teahupooSpat,waveBackingOff,teahupooPassLetsGo,sampleBreak,breakProgress} from './break-profile';
 import {barrelBodyClearance} from './surf-water-contact';
 const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(x)?x:0));
 export interface BarrelControl {stall:number;drive?:number;armDrag:number;handContact?:number;curtainDrag?:number;curtainContact?:number;pump?:number}
@@ -187,6 +187,10 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
  // it lets him out clean, never down on him. The wave ends his ride, not a mark.
  const backingOff=!!s.profile&&!s.secret&&waveBackingOff(s.profile,m.x);
  const runningOut=b.inside&&grounded&&backingOff&&(!formed||b.clearance<0||teahupooPassLetsGo(s.profile!,m.x));
+ // Where the tube bursts into a stretch of rolling whitewater ahead of him (break-pacing.ts: Waimea's mega barrel
+ // "explodes and dissipates into foam" at 40% of the ride), his column stops barrelling under him: not deep in it, he
+ // has made it, and it lets him out as the wave backing off does (it was 'Left barrel cover', unscored, after 10 s in).
+ const burstOut=b.inside&&grounded&&!formed&&!backingOff&&d<shape.closure&&!!s.profile&&!s.secret&&(sampleBreak(s.profile,breakProgress(s.profile,m.x)).whitewater??0)>.5;
  const covered=!spat&&!backingOff&&!floating&&!fastSection&&formed&&grounded&&d>=1&&d<shape.closure+shape.closureLength*.45&&m.u>1/7&&m.u<2/7;
  if(!b.inside&&covered){
   b.inside=true;b.time=0;b.depthPressure=b.riskSeconds=b.riskPoints=0;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.result='';b.foamRolled=false;b.foamPush=0;
@@ -253,7 +257,7 @@ export function stepBarrel(b:BarrelState,m:{x:number;u:number;course:number;reas
   else b.cue='Compress to tuck · release to pump · Down to stall';
   // (Any wave backing off past its end lets him out clean, as its tube runs out: at Teahupoʻo, in the pass past its end
   // bowl, spat out.)
-  const letOut=runningOut,spatOut=letOut&&s.profile?.id==='teahupoo';
+  const letOut=runningOut||burstOut,spatOut=runningOut&&s.profile?.id==='teahupoo';
   if(!letOut&&(!grounded||!formed&&!spitting||m.u<=1/7||m.u>=2/7)){
    b.result='Left barrel cover';b.resultTime=2;b.inside=false;b.danger=0;b.foamDanger=0;b.lipContactTime=0;b.foamPush=0;
   }else if((d<-.8||letOut)&&grounded){

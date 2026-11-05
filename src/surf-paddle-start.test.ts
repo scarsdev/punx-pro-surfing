@@ -2,18 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BREAK_IDS,breakPeelTime,breakProgress,createBreakProfile,setBreakVariant,type BreakId} from './break-profile';
 import {entryZone,type EntryZoneId} from './surf-entry-zones';
-import {breakDistance,peelPosition,ridingDefaults,waveLifecycle,type WaveSettings} from './wave';
+import {peelPosition,ridingDefaults,waveLifecycle,waveLineSections,type WaveSettings} from './wave';
 import {breakTravel} from './break-pacing';
 import {startV4Ride} from './surf-line-demo';
-import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry,takeoffFaceShare,ENTRY_PEEL_LEAD,HEAVY_TAKEOFF,TAKEOFF_SPOT_SHIFT} from './surf-takeoff';
+import {paddleLocalWaveState,startPaddleEntry,stepPaddleEntry,takeoffFaceShare,ENTRY_PEEL_DELAY,ENTRY_PEEL_LEAD,HEAVY_TAKEOFF,TAKEOFF_SPOT_SHIFT} from './surf-takeoff';
 
 function launch(id:BreakId|undefined,seed=1,zoneId?:EntryZoneId,variant=0){
  const settings:WaveSettings={...ridingDefaults,...(id?{profile:createBreakProfile(id,seed),waveSpeed:breakTravel(id)??ridingDefaults.waveSpeed}:{})};
  if(variant&&settings.profile)setBreakVariant(settings.profile,variant);
- // (A break's own take-off spot and entry timing, as the game's: Waimea's backdoor takeoff.)
+ // (A break's own take-off spot and entry timing, as the game's: Waimea's curl just behind its takeoff.)
  const picked=settings.profile?entryZone(settings.profile,zoneId):undefined,zone=picked&&{...picked,x:picked.x+(id?TAKEOFF_SPOT_SHIFT[id]??0:0)};
  const origin=40/(settings.waveSpeed/3.6)+29/settings.speed;
- const entryClock=origin+(settings.profile&&zone?breakPeelTime(settings.profile,zone.x-(id?ENTRY_PEEL_LEAD[id]??16:16),settings.speed):0);
+ const entryClock=origin+(settings.profile&&zone?breakPeelTime(settings.profile,zone.x-(id?ENTRY_PEEL_LEAD[id]??16:16),settings.speed)+(id?ENTRY_PEEL_DELAY[id]??0:0):0);
  const motion=startV4Ride(entryClock,settings),targetX=zone?.x??motion.x;
  const time=startPaddleEntry(motion,entryClock,settings,zone);
  return {settings,zone,motion,time,targetX,startX:motion.x};
@@ -67,17 +67,14 @@ for(const id of BREAK_IDS)for(const hz of [30,120])test(`${id}: latest crest cat
  const f=launch(id,7);catchFromDrop(f,true,hz);assert.ok(breakProgress(f.settings.profile!,f.motion.x)<=0,`${id}: ${breakProgress(f.settings.profile!,f.motion.x)*100}%`);
 });
 
-test('Waimea: you take off with its barrel already begun ~20 m down the line, back door it, and the curl comes through behind',()=>{
- // (User, Oct 2026: "taking off as the barrel is already begun 20m ahead of him so he can back door it and get
- // propelled through it"; before, even a stalling rider waited ~15 s for the barrel.)
+// (Was: its barrel "already begun ~20 m down the line" off a ledge section at the pop. The user, Nov 5 2026, found that
+// "a huge fast closeout section" and asked for 1-2 s to pull under the lip of a fast peeling barrel: waimea-takeoff.test.ts.)
+test('Waimea: you take off just ahead of the curl itself, with nothing breaking down the line',()=>{
  for(const variant of [1,4,7]){
   const f=launch('waimea',1,undefined,variant);catchFromDrop(f);
-  const w=waveLifecycle(f.time,f.settings),x=f.motion.x;
-  let begun=-1;for(let k=0;k<=60;k++)if(breakDistance(x+k,w.peelTime,f.settings)>=0){begun=k;break;}
-  assert.ok(begun>=12&&begun<=32,`variant ${variant}: the barrel has begun ${begun} m ahead at the pop`);
-  assert.ok(breakDistance(x,w.peelTime,f.settings)<-4,'the rider\'s own spot is still a face to drop down');
-  let arrive=-1;for(let dt=0;dt<20;dt+=.05)if(peelPosition(waveLifecycle(f.time+dt,f.settings).peelTime,f.settings)>=x-6){arrive=dt;break;}
-  assert.ok(arrive>1.5&&arrive<5,`variant ${variant}: the curl comes through ${arrive.toFixed(2)} s after the pop, not ~15`);
+  const w=waveLifecycle(f.time,f.settings),behind=f.motion.x-peelPosition(w.peelTime,f.settings);
+  assert.equal(waveLineSections(f.settings).length,0,`variant ${variant}: no section down the line`);
+  assert.ok(behind>1&&behind<16,`variant ${variant}: the curl ${behind.toFixed(1)} m behind as he stands`);
   setBreakVariant(f.settings.profile!,0);
  }
 });
