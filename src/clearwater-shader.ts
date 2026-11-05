@@ -54,11 +54,18 @@ export function addClearwaterOptics(shader:{vertexShader:string;fragmentShader:s
      // running from the lip toward the trough and bending gently. They catch the light sideways; far off,
      // where a pixel spans several of them, they become part of the slopes it averages over instead.
      float face=cwFaceLines*vFlow.z*smoothstep(.1,.17,vFlow.y)*(1.-smoothstep(.37,.43,vFlow.y));
+     vec2 fc=cwCoord;
+     if(cwReefFace.w>0.){
+      // V6 · Reef (reef-look.ts) at every break: closer lines on a smaller wave; near the curl they leave its ceiling,
+      // the curl and the lip, only the low face under it keeping them (Teahupoʻo's glassy barrel none).
+      fc/=cwReefFace.x;
+      if(cwReefFace.y>0.)face*=1.-lipState.y*smoothstep(-cwReefFace.y-8.,-cwReefFace.y,lipState.x-vFlow.x+lineLead(vFlow.x))*(1.-cwReefFace.z*(1.-smoothstep(.2,.26,vFlow.y)));
+     }
      if(face>0.){
-      float bend=1.6*sin(cwCoord.y*.11+cwCoord.x*.013)+.8*sin(cwCoord.y*.23-cwCoord.x*.031);
-      vec2 L=vec2(cwCoord.x*.75+bend,cwCoord.y*.06),E=vec2(.07,0.);
+      float bend=1.6*sin(fc.y*.11+fc.x*.013)+.8*sin(fc.y*.23-fc.x*.031);
+      vec2 L=vec2(fc.x*.75+bend,fc.y*.06),E=vec2(.07,0.);
       float slope=(noise(L+E)-noise(L-E)+.5*(noise(L*vec2(2.3,1.7)+E*2.3+3.1)-noise(L*vec2(2.3,1.7)-E*2.3+3.1)))/(2.*E.x)*.75;
-      float resolved=1.-smoothstep(.3,.8,fwidth(cwCoord.x)*.75);
+      float resolved=1.-smoothstep(.3,.8,fwidth(fc.x)*.75);
       cwMicro.x+=face*resolved*slope*.18;
       cwMicro.z+=face*(1.-resolved)*.004;
       // (Its sun glints spread into a sheen: on a wall this tall and steep, sharp ones and the ridges stood in a

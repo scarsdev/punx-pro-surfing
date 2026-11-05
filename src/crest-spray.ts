@@ -25,8 +25,9 @@ export function crestEmission(x:number,time:number,s:WaveSettings){
  * the top and blown back over it, as Waimea's walls show across the bay on a big day (user, Oct 2026). In
  * bursts along the wall, strongest where it stands tallest, none before the wave has stood up. */
 export const WALL_FEATHER={share:.3,ahead:[6,320] as const,life:[1.4,2.6] as const,blowBack:[3,7] as const,rise:[1.2,3.4] as const};
-export function wallFeatherEmission(x:number,time:number,s:WaveSettings){
- const bay=bayWall(s);if(!bay||time<0)return 0;
+/** `reach`: a standing wall's own (V6 · Reef at every break, reef-look.ts), in place of a bay's. */
+export function wallFeatherEmission(x:number,time:number,s:WaveSettings,reach=0){
+ const bay=bayWall(s)??(reach>0&&!s.secret?{reach}:undefined);if(!bay||time<0)return 0;
  const state=waveLifecycle(time,s),d=breakDistance(x,state.peelTime,s);
  if(d>-WALL_FEATHER.ahead[0])return 0;
  const bursts=.55+.45*Math.sin(x*.07+time*.9)*Math.sin(x*.023-time*.4);
@@ -90,10 +91,11 @@ export function createCrestSpray(){
  // wave queries, while evaluating motion/fade at each rendered frame.
  const launches:({cycle:number;p:readonly number[];strength:number;fall:number}|undefined)[]=new Array(count);
  let launchKey='';
- function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false){
-  const key=JSON.stringify(s)+enhanced;if(key!==launchKey){launches.fill(undefined);launchKey=key;}
-  const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact,bay=bayWall(s);
-  const crumbles=!bay&&!s.secret&&!!performanceWave(s.profile?.id);
+ /** `featherReach`: V6 · Reef's standing wall feathering at any break (m ahead of the curl; 0 none; a bay its own). */
+ function update(time:number,s:WaveSettings,pixels:number,wind:WindVector=CALM,enhanced=false,featherReach=0){
+  const key=JSON.stringify(s)+enhanced+featherReach;if(key!==launchKey){launches.fill(undefined);launchKey=key;}
+  const currentPocket=peelPosition(waveLifecycle(time,s).peelTime,s),contact=barrelDimensions(s).contact,bayOwn=bayWall(s),bay=bayOwn??(featherReach>0&&!s.secret?{reach:featherReach}:undefined);
+  const crumbles=!bayOwn&&!s.secret&&!!performanceWave(s.profile?.id);
   material.uniforms.pixelScale.value=pixels;
   material.uniforms.v5.value=enhanced?1:0;
   material.uniforms.pointLimit.value=s.secret?12:enhanced?96:45;
@@ -129,7 +131,7 @@ export function createCrestSpray(){
     const pocket=peelPosition(waveLifecycle(birth,s).peelTime,s),x=pocket+WALL_FEATHER.ahead[0]+random(i+29)*(WALL_FEATHER.ahead[1]-WALL_FEATHER.ahead[0]);
     // (From the crest's top, just behind the roof: the wall hasn't thrown a lip yet.)
     const p=sampleTravellingWave(x,3/7+.02,Math.max(0,birth),s);
-    launch={cycle,p:[p[0],p[1],p[2]],strength:wallFeatherEmission(x,birth,s)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
+    launch={cycle,p:[p[0],p[1],p[2]],strength:wallFeatherEmission(x,birth,s,featherReach)*upThePoint(s.profile?.id,x),fall:0};launches[i]=launch;
    }
    if(feather){
     const {p,strength}=launch!,a=age/life;

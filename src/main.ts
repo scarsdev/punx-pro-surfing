@@ -76,7 +76,8 @@ import {createSurferMirror,SURFER_MIRROR} from './surfer-mirror';
 import {createWaveFork} from './wave-fork';
 import {createForkVisual} from './fork-visual';
 import {createLineupWaves,lineupCrestsAhead} from './lineup-waves';
-import {advanceCineLens,CINE_LENS,createCineLens,filmedView} from './cine-lens';
+import {advanceCineLens,advanceReefGrade,CINE_LENS,createCineLens,filmedView} from './cine-lens';
+import {REEF_WATER_ART,reefFace,reefFaceUniform,reefLookFromQuery} from './reef-look';
 import {advancePoolLens,holdPoolLens,POOL_LENS} from './pool-lens';
 import {seaWind,surfZoneChop,surfZoneWind} from './trade-winds';
 import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers';
@@ -870,12 +871,14 @@ const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lig
 let waterChosen=waterModelChosen(new URLSearchParams(location.search));
 {const m=waterModelFromQuery(new URLSearchParams(location.search),defaultWaterModel(readCoastScenery(new URLSearchParams(location.search),localStorage)));clearwater.setModel(openOcean.choice==='spectral'&&m==='a'?'b':m);}
 const styleControl=document.createElement('label');
-styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode.</small>';
+styleControl.innerHTML='Water art direction<select id="water-art"><option value="0">V1 · Original</option><option value="1" selected>V2 · Flowing froth</option><option value="2">V3 · Arcade / feathered lip</option><option value="4">V4 · LV curtain</option><option value="3">V5 · Wind & light</option><option value="6">V6 · Reef</option></select><small>V5: wind ripples, layered droplets and sunlit mist. V3/V5 use L3 / B boost. V4 is a separate animation mode. V6: Waimea’s set wall at every break, graded on every camera.</small>';
 surfaceStyle.value=waterArtFromQuery(new URLSearchParams(location.search));
 // V4 · LV curtain: V1's water (surfaceStyle 0) with the streaked barrel curtain (water-v5.ts).
 let lvCurtain=lvCurtainFromQuery(new URLSearchParams(location.search));
+// V6 · Reef: V1's water with Waimea's set wall at every break (reef-look.ts).
+let reefLook=reefLookFromQuery(new URLSearchParams(location.search));
 const waterArtSelect=styleControl.querySelector('select')!;
-waterArtSelect.value=String(lvCurtain?LV_WATER_ART:surfaceStyle.value);
+waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value);
 document.getElementById('surface')!.parentElement!.before(styleControl);
 const transmissionControl=document.createElement('label');
 transmissionControl.innerHTML='<span><input id="lip-transmission" type="checkbox" checked> See through wave</span><small>Refracted silhouettes through the upper face and lip. Foam and the thick base stay opaque.</small><span>Wave clarity <output id="wave-clarity-value">80%</output></span><input id="wave-clarity" aria-label="Wave clarity" type="range" min="0" max="1" step="0.05" value="0.8">';
@@ -940,11 +943,13 @@ function updateTransmission(){
  document.getElementById('wave-clarity-value')!.textContent=`${Math.round(waveClarity.value*100)}%`;
 }
 function setWaterArt(value:number){
- lvCurtain=value===LV_WATER_ART;if(lvCurtain)value=0;
- surfaceStyle.value=value;waterArtSelect.value=String(lvCurtain?LV_WATER_ART:value);
+ lvCurtain=value===LV_WATER_ART;reefLook=value===REEF_WATER_ART;if(lvCurtain||reefLook)value=0;
+ // (Reef's lines and sheen are the Clearwater water's: from A, C.)
+ if(reefLook&&!usesClearwater(clearwater.model))setWaterModel('c');
+ surfaceStyle.value=value;waterArtSelect.value=String(reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:value);
  setWaveDetailIndex(geometry,surfaceStyle.value>=2?arcadeIndex:detailedIndex);
  oceanWater.surfaceStyle.value=surfaceStyle.value>=2?surfaceStyle.value:1;
- const url=new URL(location.href);url.searchParams.set('water',lvCurtain?String(LV_WATER_ART):String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
+ const url=new URL(location.href);url.searchParams.set('water',reefLook?String(REEF_WATER_ART):lvCurtain?String(LV_WATER_ART):String([1,2,3,5][surfaceStyle.value]));history.replaceState(null,'',url);
  boostPreview=0;stepBoost(boost,false,false,0);updateTransmission();updateWave();
 }
 waterArtSelect.addEventListener('change',()=>setWaterArt(Number(waterArtSelect.value)));
@@ -1252,7 +1257,9 @@ const cineLens=createCineLens(),cineFocusPoint=new THREE.Vector3(),filmedNearDir
  * camera frames him); none away from the pool. */
 const replayLens=createCineLens();
 function poolReplayLens(){
- if(!isWavePool)return undefined;
+ // (And V6 · Reef's grade, at every break: reef-look.ts.)
+ replayLens.grade=reefLook?1:0;
+ if(!isWavePool)return reefLook?replayLens:undefined;
  camera.updateMatrixWorld();surferLab.focusSubjects[0].getWorldPosition(cineFocusPoint);cineFocusPoint.y+=.6;
  return holdPoolLens(replayLens,-cineFocusPoint.applyMatrix4(camera.matrixWorldInverse).z);
 }
@@ -4026,7 +4033,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
  if(!studioWorld){prepareFork();forkVisual.update(time,waveFork);}else forkVisual.root.visible=false;
  barrelSpit.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5,spitBurst);
  barrelSpit.mesh.visible=barrelSpit.mesh.visible&&(byId('surface') as HTMLSelectElement).value==='water';
- crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5);
+ crestSpray.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),visualWind,v5,reefLook?reefFace(effectsWave.profile?.id).feather:0);
  crestSpray.mesh.visible=(byId('surface') as HTMLSelectElement).value==='water';
  chandeliers.update(time,effectsWave);
  chandeliers.mesh.visible&&=crestSpray.mesh.visible;
@@ -4094,7 +4101,8 @@ function updateWave(updateRider=true,cullOffscreen=false){
  updateSeaSurface(!paused);
  {const lineupStart=performance.now();
   // (A bay's set at half strength: at full they hung down its face like a curtain.)
-  clearwaterUniforms.cwFaceLines.value=faceLines(settings)?bayWall(settings)?.5:1:0;clearwaterUniforms.cwFaceCalm.value=faceGlass(settings);waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
+  clearwaterUniforms.cwFaceLines.value=reefLook&&!settings.secret?reefFace(settings.profile?.id).lines:faceLines(settings)?bayWall(settings)?.5:1:0;
+  reefFaceUniform(clearwaterUniforms.cwReefFace.value,reefLook&&!settings.secret,settings.profile?.id,settings.height);clearwaterUniforms.cwFaceCalm.value=faceGlass(settings);waveReef.reefCrumble.value=raggedLip(settings)?.crumble??0;waveReef.reefLipStreaks.value=lvCurtain&&!performanceWave(settings.profile?.id)?1:0;
   // The beach cameras don't draw the set's waves rolling in between them and the rider (lineup-waves.ts `ahead`).
   const beachView=liveCameraView==='beach-follow'||liveCameraView==='beach-filmer'||liveCameraView==='judges-tower'||liveCameraView==='beach-zoom';
   lineupWaves.update(settings,lastSwellFrame,{time,camera,world:waveWorld,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:settings.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),show:!rideFinish.active&&!studioWorld,ahead:!beachView});
@@ -4242,7 +4250,7 @@ if(import.meta.hot)import.meta.hot.dispose(()=>{sfxMixer.dispose();sfxMixerButto
 let locationShot=false;
 const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{orbit.enabled=true;pauseMenu?.open();},photo:import.meta.env.DEV?()=>{locationShot=true;}:undefined});
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
-pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
+pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
  statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
@@ -4655,9 +4663,11 @@ function frame(now:number){
   cineLens.focus=Math.max(1,-cineFocusPoint.copy(previousRider).applyMatrix4(camera.matrixWorldInverse).z);
   // The wave pool's long lens (pool-lens.ts): at every camera, focused on the rider as drawn (the air lens's point).
   advancePoolLens(cineLens,devPoolLens??(isWavePool&&!rideFinish.active&&!devFreeCam),-cineFocusPoint.copy(airLensFocus).applyMatrix4(camera.matrixWorldInverse).z,dt);
+  // V6 · Reef (reef-look.ts): its grade, and the filmed views' lens, at every camera.
+  advanceReefGrade(cineLens,reefLook&&!devFreeCam,dt);
   lightning.lit(()=>clearwaterGlare.render(()=>trickBlur.render(()=>airLens.render(dt,lensAerial?.wedge?Math.min(lensAerial.height,1.5):lensAerial?.height??0,lensAerial?.phase??'grounded',airLensFocus,riderLive,
    // (A Super Wedge flight keeps the bay and the Rock sharp: they are the show, so no big-air lens or haze.)
-   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??(cineView&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt)));
+   (()=>{const a=bigAirDrama();return a&&!a.wedge&&!reducedMotion.matches?airHaze(a.velocity[1]):0;})(),time,beachLensBlur),trickBlurStrength,()=>airLens.depthTexture),clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active,()=>airLens.depthTexture??trickBlur.depthTexture,advanceCineLens(cineLens,devCine??((cineView||reefLook)&&!!surfMotion&&!rideFinish.active&&!devFreeCam),dt)));
   Object.assign(waterStatus.dataset,{glarePasses:String(clearwaterGlare.diagnostics.passes),glareMiB:clearwaterGlare.diagnostics.textureMiB.toFixed(2)});
   // The wipeout's last frame, held as the eraser wipe's still while the next wave goes in under it.
   if(wipeHoldPending){wipeHoldPending=false;if(waveCloseout.wipe&&waveCloseout.phase==='out'){eraserWipe.hold(renderer.domElement);waveCloseout.wipeCovered();}}

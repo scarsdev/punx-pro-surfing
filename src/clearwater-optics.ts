@@ -36,6 +36,9 @@ export const clearwaterOpticsGLSL=clearwaterSamplingGLSL+`
 uniform float cwEnabled;
 /** 0-1: lines down the wave's face (wave.ts faceLines: a big wall's, Waimea's; Beran's wind-blasted reef). */
 uniform float cwFaceLines;
+/** V6 · Reef's face lines (reef-look.ts reefFaceUniform): their spacing scale, how far ahead of the curl they leave its
+ * ceiling and lip (m), how much of them stays on the low face in the tube, and on (w 1; 0: drawn as before). */
+uniform vec4 cwReefFace;
 /** 0-1: how far the fine ripple detail calms on the wave's face, roof and lip (wave.ts FACE_GLASS). */
 uniform float cwFaceCalm;
 /** 0-1+: trade-wind chop on the face and the sea (trade-winds.ts surfZoneChop: Beran's ever-present trades). */

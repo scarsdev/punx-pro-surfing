@@ -35,7 +35,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   glareOn:{value:1},gradeTint:{value:new T.Vector3(1,1,1)},casAmount:{value:0},
   // Water model E's picture (web-ocean's composite): on, exposure, bloom strength, the bloom chain's top level.
   eoLook:{value:0},eoExposure:{value:WEB_OCEAN_PICTURE.exposure},eoBalance:{value:new T.Vector3(...webOceanBalance([1,1,1]))},eoBloom:{value:WEB_OCEAN_PICTURE.bloom},tBloom:{value:null as T.Texture|null},bloomTexel:{value:new T.Vector4()},cineVignette:{value:0},cineGrain:{value:0},cineAspect:{value:1},cineFrame:{value:0},cinePixel:{value:1},cineFocus:{value:0},cineSoften:{value:0},
-  cineGrainAll:{value:0},cineDof:{value:0},cineDofFrom:{value:0},tDof:{value:null as T.Texture|null},tDofSource:{value:null as T.Texture|null},dofTexel:{value:new T.Vector2()},dofRadius:{value:1}};
+  cineGrainAll:{value:0},cineGrade:{value:0},cineDof:{value:0},cineDofFrom:{value:0},tDof:{value:null as T.Texture|null},tDofSource:{value:null as T.Texture|null},dofTexel:{value:new T.Vector2()},dofRadius:{value:1}};
  const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
  Object.assign(uniforms,underwaterUniforms); // (the composite's underwater volume, underwater.ts)
  const extract=new T.ShaderMaterial({uniforms,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,fragmentShader:`
@@ -101,6 +101,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    #include <tonemapping_fragment>
    }
    #include <colorspace_fragment>
+   // V6 · Reef's grade (reef-look.ts), before the grain.
+   gl_FragColor.rgb=cineGradeAt(gl_FragColor.rgb);
    gl_FragColor.rgb=cineGrainAt(gl_FragColor.rgb,gl_FragCoord.xy,receiver);
   }`});
  const quad=new FullScreenQuad(extract);
@@ -137,10 +139,10 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   /** `enabled`: the clearwater glare; `lens`: the filmed views' softening, vignette and grain (cine-lens.ts), and the
    * wave pool's long lens (pool-lens.ts). Either runs the pass. */
   render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
-   const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0||lens.dof>0||lens.grainAll>0);
+   const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0||lens.dof>0||lens.grainAll>0||lens.grade>0);
    if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
    uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?poolFilmedGrain(lens):0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
-   uniforms.cineGrainAll.value=lens?.grainAll??0;uniforms.cineDof.value=lens?.dof??0;uniforms.cineDofFrom.value=lens?.dofFrom??0;
+   uniforms.cineGrainAll.value=lens?.grainAll??0;uniforms.cineGrade.value=lens?.grade??0;uniforms.cineDof.value=lens?.dof??0;uniforms.cineDofFrom.value=lens?.dofFrom??0;
    uniforms.cineFrame.value=(uniforms.cineFrame.value+1)%997; // (a new grain every frame)
    renderer.getDrawingBufferSize(size);
    if(!targets){

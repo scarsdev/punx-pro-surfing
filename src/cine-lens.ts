@@ -1,3 +1,4 @@
+import {REEF_GRADE,REEF_GRADE_GLSL} from './reef-look';
 /** Cinematic lens effects for the filmed views (the player, Oct 13: "add anamorphic flares and vignette to the
  * jetski and filmer views"; then "flares look fake remove please and lets see how some film grain looks"): the
  * three jetskis and the two beach filmers (from the beach, a filmer on the sand; the beach filmer's zoom), not the
@@ -25,8 +26,9 @@ export const CINE_LENS={views:['jetski','shoulder-jetski','set-jetski','beach-fi
 /** `focus`: the rider's distance from the camera along its view (m), where the background begins behind him.
  * The wave pool's long lens (pool-lens.ts) rides along: `dof` its blur (0-1), `dofFrom` where that begins (m along the
  * view), `grainAll` its grain over the whole frame. */
-export interface CineLens {vignette:number;grain:number;soften:number;focus:number;dof:number;dofFrom:number;grainAll:number}
-export const createCineLens=():CineLens=>({vignette:0,grain:0,soften:0,focus:0,dof:0,dofFrom:0,grainAll:0});
+export interface CineLens {vignette:number;grain:number;soften:number;focus:number;dof:number;dofFrom:number;grainAll:number;
+ /** V6 · Reef's grade (reef-look.ts REEF_GRADE), 0-1, on every camera. */grade:number}
+export const createCineLens=():CineLens=>({vignette:0,grain:0,soften:0,focus:0,dof:0,dofFrom:0,grainAll:0,grade:0});
 /** How much of the background treatment (grain, softening) a point at view depth `depth` (m) gets: 0 up to the
  * background behind the rider, 1 well beyond. */
 export function cineBackgroundShare(depth:number,focus:number){
@@ -43,11 +45,17 @@ export function advanceCineLens(lens:CineLens,on:boolean,dt:number){
  if(lens.vignette<1e-4)lens.vignette=0;if(lens.grain<1e-4)lens.grain=0;if(lens.soften<1e-4)lens.soften=0;
  return lens;
 }
+/** Ease V6 · Reef's grade in or out (in place): `on`, the mode chosen and a ride drawn. */
+export function advanceReefGrade(lens:CineLens,on:boolean,dt:number){
+ const k=dt>0&&Number.isFinite(dt)?1-Math.exp(-Math.min(dt,.1)/REEF_GRADE.ease):0;
+ lens.grade+=((on?1:0)-lens.grade)*k;if(lens.grade<1e-4)lens.grade=0;
+ return lens;
+}
 /** GLSL: cineSoftAt softens linear scene colour `c` at vUv, `depth` m from the camera, on the background (needs the
  * glare pass's viewDepth); cineLens darkens it toward the corners (aspect: the frame's width over its height);
  * cineGrainAt adds the grain to the finished, display-ready colour (cineFrame: a new seed every frame; cinePixel:
  * render pixels per screen point; cineFocus: CineLens.focus; cineGrainAll: CineLens.grainAll). */
-export const CINE_LENS_GLSL=`uniform float cineVignette,cineGrain,cineGrainAll,cineSoften,cineAspect,cineFrame,cinePixel,cineFocus;
+export const CINE_LENS_GLSL=REEF_GRADE_GLSL+`uniform float cineVignette,cineGrain,cineGrainAll,cineSoften,cineAspect,cineFrame,cinePixel,cineFocus;
 // Where the background begins behind the rider (m from the camera), and how much of it a depth is (cineBackgroundShare).
 float cineBackgroundFrom(){return cineFocus+max(${CINE_LENS.behind.toFixed(1)},cineFocus*${CINE_LENS.behindShare.toFixed(3)});}
 float cineBackground(float depth){float from=cineBackgroundFrom();return smoothstep(from,from+max(${CINE_LENS.ramp.toFixed(1)},cineFocus*${CINE_LENS.rampShare.toFixed(3)}),depth);}
