@@ -8,14 +8,15 @@ export const NAGI_TRADE_CAPS=9;
  * as the rest of the ocean with the bumps and whitewater caps as it looks weird that the swell lines are not affected at
  * all"). Not its whitecaps: on the swell they lay in flat white blotches over the wave's back, the top of its face and
  * the line ahead, cut sharp at a trade break (the user, Nov 3 2026: "we have to remove this blotchy white foam froth its
- * takign away from the game design"). A sheet takes the sea's caps only along its edges, where it meets the sea, so they
- * carry on across the seam. As a wave stands up its face takes C's ripples instead: all the sea's up to `full`
+ * takign away from the game design"). A sheet takes the sea's caps only where it has flattened into the sea
+ * (wave-body-foam.ts), so they carry on across the seam. As a wave stands up its face takes C's ripples instead: all the sea's up to `full`
  * (surface slope, degrees), none of it past `none`. Not once it breaks: from `ahead` m in front of its peel back, the
  * water round the curl (the floor under the barrel, the trough, the face and back) keeps C's ripples, as before. The
  * sea's chop there, flat as it lies, glittered with the sun under the curl and through the lip's curtain (the user,
  * Nov 2 2026, at Snapper: "never this visible before"). */
 export const NAGI_SWELL_LINE={full:12,none:28,ahead:9};
 import {reefOpticsDeclarations} from './reef-optics';
+import {seaFoamOnSheetGLSL} from './wave-body-foam';
 
 /** Water model D on the game's water materials: NAGI ocean study's open-ocean
  * surface (c) 2026 NAGI contributors, MIT (THIRD_PARTY_NOTICES/NAGI.md).
@@ -205,9 +206,9 @@ export function addNagiOcean(shader:{vertexShader:string;fragmentShader:string;u
     // A trade-wind sea offshore caps white far more often than the measured average (TRADE_CAPS), and
     // its caps are distinct and bright, not a veil of faint foam. (A wave sheet takes only those, the open
     // sea's: not their faint veil at a quarter strength over the reef and in the surf zone, whose lace costs as
-    // much and where a sheet fills the near view at the takeoff: it cost ~7 ms there. And only along its edges, where
-    // it meets the sea: over its swell they lay as flat white blotches, NAGI_SWELL_LINE.)
-    float noOpen=max(noM.x,noTradeHere),noCapWeight=${displace?'noW':'noM.y*noSeaFlat'}*mix(.25,1.,noOpen)${displace?'':'*smoothstep(0.,.15,noOpen)'};
+    // much and where a sheet fills the near view at the takeoff: it cost ~7 ms there. And only where it has flattened
+    // into the sea, wave-body-foam.ts: anywhere a wave still stands they lay as flat white blotches, NAGI_SWELL_LINE.)
+    float noOpen=max(noM.x,noTradeHere),noCapWeight=${displace?'noW':'noM.y*'+seaFoamOnSheetGLSL()}*mix(.25,1.,noOpen)${displace?'':'*smoothstep(0.,.15,noOpen)'};
     if(noCapWeight>.001){
      float noCap=noWhitecapCover(noRest,1.+TRADE_CAPS*noTradeHere);
      noCap=mix(noCap,smoothstep(.1,.24,noCap),noTradeHere);

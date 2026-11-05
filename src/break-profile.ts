@@ -445,7 +445,8 @@ export function closeoutAhead(p:BreakProfile,x:number){
  return best;
 }
 /** Stretches where the lip runs away (break progress, in order): this wave's
- * racing sections and its fastest peel surges. Their lip glistens ahead. */
+ * racing sections and its fastest peel surges. (Their lip's glisten ahead is gone: it laid white blotches over the
+ * lip, water.ts.) */
 export function racingStretches(p:BreakProfile):{start:number;end:number}[]{
  // (A perfect wave's surges are evened out: none of them races.)
  const fast=breakPacingLayout(p)?.perfect?[]:peelSurges(p).filter(s=>s.pace>=PEEL_SURGES.levels[PEEL_SURGES.levels.length-1].pace);

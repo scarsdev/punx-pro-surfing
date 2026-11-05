@@ -241,7 +241,7 @@ import {freeSurfBoardFromQuery} from './free-surf-board';
 import {boardsDevOpen,unlockBoard,unlockedBoards} from './board-unlocks';
 import {QUIVER} from './surf-quiver';
 import {breakPacingLayout} from './break-profile';
-import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,racingStretches,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ,breakFinishProgress} from './break-profile';
+import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setWaveMoodOverride,parseWaveMoods,peelSurges,closeoutFinish,breakVariant,BREAK_IDS,BREAK_CONFIG,BREAK_NAMES,isBreakId,hasBreakScenery,hasBreakFinale,SECOND_REEF_HEIGHT,breakPosition,breakProgress,breakRecipe,breakPeelTime,createBreakProfile,sampleBreak,type BreakId,breakRideEnd,breakShoreZ,breakFinishProgress} from './break-profile';
 import {breakOpportunities} from './break-cues';
 import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
@@ -262,6 +262,7 @@ import {createBarrelMist} from './barrel-mist';
 import {COAST_PARALLAX,coastParallax} from './coast-parallax';
 import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera,povEyeLine,povLens} from './pov-camera';
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
+import {foamAuditOn,setFoamAudit} from './wave-body-foam';
 
 const routeQuery=new URLSearchParams(location.search);
 /** The explosion behind the curl (?explosion=a|b): A, the whitewater pool's spray and billows; B, the impact wall
@@ -862,7 +863,7 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
-const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
+const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
 const clearwater=createClearwaterDetail(renderer,clearwaterUniforms,waveReef,lighting.skySun,surfaceWind);
@@ -1887,10 +1888,6 @@ let shoulderHold=0,ridingSince=-Infinity;
 const LIP_CHORD_U=[.17,.26] as const;
 /** Game speed during a snap or blast (the move plays at about half speed). */
 if(routeQuery.get('sections'))setWaveMoodOverride(parseWaveMoods(routeQuery.get('sections')!));
-/** Racing-section cue: the lip starts to glisten when the peel is this far (m)
- * before the section, and is at full glisten this far before it. */
-const RACE_GLISTEN_FROM=-90,RACE_GLISTEN_FULL=-40;
-let raceStretches:{start:number;end:number}[]=[],raceStretchesFor:unknown,raceStretchesVariant=-1;
 // Dev review hooks (dev builds only): slow the whole game down and force a move.
 let devPoolLens:boolean|undefined,devFreeCam=false,devTimeScale=1,freezeTubeFor=0,devFov=0,devRainOnWater=1;
 /** Dev (?freezeTube=1): slow the game to 1% a second into a barrel, for visual inspection. */
@@ -2126,6 +2123,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  variant(n:number){const p=settings.profile;if(!p)return [];setBreakVariant(p,n);updateWave();return peelSurges(p).map(r=>({x0:breakPosition(p,r.start),x1:breakPosition(p,r.end),pace:r.pace}));},
  /** Review: the peel's wave-space position now, and the world x sign (lefts mirror). */
  peel(){return {x:peelPosition(waveLifecycle(time,settings).peelTime,settings),hand:handedness};},
+ // Foam audit (wave-body-foam.ts): the water draws the foam it lays on each wave's unbroken body (tools/foam-audit); the sheet's x-range to frame its ends.
+ foamAudit(mode?:false|'paint'|'frame'){if(mode!==undefined)setFoamAudit(mode);return {mode:foamAuditOn(),sheet:[sheet.xStart,sheet.xEnd]};},
  /** Review: a floater (surf-floater.ts) as the ridden wave's next section down the line starts to pitch, Triangle
   * held `hold` s (riding its lip). */
  floater(hold=.6){devFloater=true;devFloaterHold=hold;return true;},
@@ -4074,16 +4073,6 @@ function updateWave(updateRider=true,cullOffscreen=false){
  lipState.value.set(peelPosition(state.peelTime,settings),smooth(.96,1,state.breaking));
  lineShoalCount.value=settings.secret?0:packLineShoals(waveLineSections(settings),lineShoals.value);
  waveTubeView.value=surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&camera.position.distanceTo(previousRider)<14?1:0;
- {// Racing sections glisten as the peel approaches (from ~90 m out), until it runs through them.
-  // (Racing sections and this wave's fastest peel surges: the three next to reach the peel.)
-  const peel=lipState.value.x;
-  if(settings.profile&&!settings.secret&&(raceStretchesFor!==settings.profile||raceStretchesVariant!==breakVariant(settings.profile))){raceStretchesFor=settings.profile;raceStretchesVariant=breakVariant(settings.profile);raceStretches=racingStretches(settings.profile);}
-  const peelQ=settings.profile?breakProgress(settings.profile,peel-6):0;let first=0;
-  if(settings.profile&&!settings.secret)while(first<raceStretches.length&&raceStretches[first].end<peelQ)first++;
-  raceSections.value.forEach((v,i)=>{const m=settings.profile&&!settings.secret?raceStretches[first+i]:undefined;if(!m||!settings.profile){v.set(0,0,0,0);return;}
-   const x0=breakPosition(settings.profile,m.start),x1=breakPosition(settings.profile,m.end);
-   v.set(x0,x1,smooth(RACE_GLISTEN_FROM,RACE_GLISTEN_FULL,-(x0-peel))*(1-smooth(x1-6,x1,peel))*smooth(.5,.9,state.breaking),0);});
- }
  // Waimea's shorebreak draining over the sand (break-pacing.ts): sand churned up its face from where it starts.
  {const sx=shoreyStartX(settings.secret?undefined:settings.profile);shoreSand.value.set(Number.isFinite(sx)?sx:0,30,Number.isFinite(sx)?1:0,0);}
  {// Waimea's Super Wedge speed pad on the face (super-wedge.ts), until ridden over.

@@ -3,6 +3,7 @@ import {createNagiPrograms} from './nagi-ocean-shader';
 import {WEB_OCEAN_DETAIL_LAYER,WEB_OCEAN_FOAM_LEVELS,type WebOceanUniforms} from './web-ocean';
 import {WEB_OCEAN_PATCHES,WEB_OCEAN_SIZE} from './web-ocean-spectrum';
 import {reefOpticsDeclarations} from './reef-optics';
+import {seaFoamOnSheetGLSL} from './wave-body-foam';
 
 /** Water model E on the game's water materials: web-ocean (c) 2026 Maksymilian
  * Dendura, MIT (THIRD_PARTY_NOTICES/web-ocean.md). As D does with NAGI's sea:
@@ -41,7 +42,7 @@ const DETAIL=`${WEB_OCEAN_DETAIL_LAYER}.`;
 // and the slope variation across the pixel widening the lobe (specular anti-aliasing). `swell` keeps the two longest
 // cascades (1.1 km, 211 m) to the open sea, where the mesh carries them.
 const surface=`
-vec2 eoSl=vec2(0.);vec3 eoCov=vec3(0.);float eoJ=1.,eoDeep=0.,eoFoamW=0.;
+vec2 eoSl=vec2(0.);vec3 eoCov=vec3(0.);float eoJ=1.,eoDeep=0.,eoFoamW=0.,eoAuditFoam=0.;
 void eoSurface(vec2 xz,float swell){
  float gustN=texture(eoFoam,vec3(xz*.011+eoWind*(eoTime*.0004),${DETAIL})).b;
  float gust=mix(.35,1.2,smoothstep(.3,.72,gustN));
@@ -189,7 +190,10 @@ export function addWebOcean(shader:{vertexShader:string;fragmentShader:string;un
     vec3 foamAmb=skyHemi+skyN*.3,foamAmbN=mix(foamAmb,vec3(dot(foamAmb,vec3(.2126,.7152,.0722))),.85);
     vec3 foamLit=foamAlb*(sunE*max(dot(nrm,Ld),0.)*.318*.5+foamAmbN*1.55);
     opticalWater=mix(opticalWater,body*(1.-Fr)+refl*Fr+spec,eoDeep);
-    opticalWater=mix(opticalWater,foamLit,foamMask*.95*max(eoDeep,eoFoamW));
+    // (A sheet takes the sea's foam only where it has flattened into the sea, wave-body-foam.ts: anywhere a wave still
+    // stands, its shoulder tapering down the line too, it lay in flat white blotches.)
+    eoAuditFoam=foamMask*.95*max(eoDeep,eoFoamW)${displace?'':'*'+seaFoamOnSheetGLSL()};
+    opticalWater=mix(opticalWater,foamLit,eoAuditFoam);
    }
    ${late}`);
 }

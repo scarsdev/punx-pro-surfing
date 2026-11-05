@@ -270,7 +270,7 @@ export const PACING_DEFAULTS={
   * land on a stretch the user wants very slow. */
  surges:.45,moods:0,
  /** A perfect wave (BreakPacing.perfect): the pool sections it may still roll (its tubes), and the share of
-  * the break's peel surges it keeps (a perfect wave peels evenly; no racing glisten from them). */
+  * the break's peel surges it keeps (a perfect wave peels evenly; none of them races). */
  perfect:{kinds:['narrow','barrel','wide','long'] as readonly PacingEventKind[],surges:.4},
 };
 /** The shorebreak (Waimea's last third, from the user's photos): a giant,

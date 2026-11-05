@@ -18,6 +18,7 @@ import type {WebOceanUniforms} from './web-ocean';
 import {webOceanSkyGLSL,type WebOceanSkyUniforms} from './web-ocean-sky';
 import {sceneColor} from './screen-refraction';
 import {effectLight} from './effect-light';
+import {addFoamAudit,foamAuditOn,trackFoamAudit} from './wave-body-foam';
 // disc: angular radius (rad), glow, moon (0|1), horizon band. radius 0 keeps the
 // original pin-point sun. followWave mirrors the sun with the wave so a low sun
 // or moon sits in the ride camera's view out to sea. night dims fill, fog and scenery.
@@ -268,9 +269,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
  // Sections down the line (line-sections.ts, at most 3): each column breaks `lead` metres early over a shoal.
  // Per section: (kind 0 peak / 1 bank, x, reach x lead per metre out, width), (edge, lip x lead per metre, ramp, fall).
  const lineShoals={value:Array.from({length:6},()=>new THREE.Vector4())},lineShoalCount={value:0};
- // Racing sections ahead (wave-local x start, end, glisten 0-1, unused): the
- // lip glistens there before the peel reaches it, so the rider can set a line.
- const raceSections={value:[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()]};
  // Waimea's Super Wedge speed pad (super-wedge.ts): its box (wave-local x from, to; u from, to), and (shown 0-1,
  // seconds since it was ridden over or -1). Off unless the game sets it.
  const superWedgePad={value:new THREE.Vector4()},superWedgeFx={value:new THREE.Vector2(0,-1)};
@@ -301,7 +299,6 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   shader.uniforms.waveClarity=waveClarity;
   shader.uniforms.surfaceWind=surfaceWind;
   shader.uniforms.lipState=lipState;shader.uniforms.lineShoals=lineShoals;shader.uniforms.lineShoalCount=lineShoalCount;
-  shader.uniforms.raceSection=raceSections;
   shader.uniforms.superWedgePad=superWedgePad;shader.uniforms.superWedgeFx=superWedgeFx;shader.uniforms.shoreSand=shoreSand;
   shader.uniforms.barrelBounds=barrelBounds;shader.uniforms.tubeView=tubeView;
   Object.assign(shader.uniforms,lighting,reef);
@@ -315,7 +312,7 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
    shader.fragmentShader=UNDER_WAVE_GLSL+shader.fragmentShader.replace('void main() {','void main() {\n if(uwOn>.5&&uwOverWave(waterWorld))discard;');
   }
   shader.vertexShader=SCREEN_TRANSMISSION+'attribute float foamWeight;attribute vec3 surfaceFlow;varying vec3 vFlow; varying float vFoam; varying vec3 waterWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFlow=surfaceFlow;vFoam=foamWeight;waterWorld=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 raceSection[3];uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
+  shader.fragmentShader=cloudShadowGLSL+SCREEN_TRANSMISSION+SCREEN_TRANSMISSION_SAMPLER+(experiment?'':'const float cwEnabled=0.;\n')+'uniform vec4 shoreSand;uniform vec4 lineShoals[6];uniform float lineShoalCount;\nfloat lineLead(float x){float lead=0.;for(int i=0;i<3;i++){if(float(i)>=lineShoalCount)break;vec4 a=lineShoals[i*2],b=lineShoals[i*2+1];float r=0.;if(a.x<.5){float u=(x-a.y)/a.w;r=a.z*exp(-u*u);}else{float start=a.y-b.z;r=x<start?b.y*smoothstep(start-b.x,start,x):x<a.y?b.y+(a.z-b.y)*(x-start)/b.z:a.z*(1.-smoothstep(a.y,a.y+b.w,x));r*=step(start-b.x,x)*step(x,a.y+b.w);}lead=max(lead,r);}return lead;}\nuniform vec3 waterLight;\nuniform float realSea;uniform float tubeView;uniform vec4 superWedgePad;uniform vec2 superWedgeFx;uniform float waveTime,surfaceStyle,waveClarity;uniform vec2 lipState,surfaceWind;uniform vec3 foamTint,barrelBounds;varying vec3 vFlow;varying float vFoam;varying vec3 waterWorld;\n'+noise+foamRadianceGLSL+UNDERSIDE_GLSL+barrelOpticsGLSL+reefOpticsDeclarations+shader.fragmentShader;
   // Refraction that runs off the frame mirrors back at its edge: clamped, it smeared into streaks below
   // a strongly curved, see-through lip.
   shader.fragmentShader=shader.fragmentShader.replace('#include <transmission_pars_fragment>',THREE.ShaderChunk.transmission_pars_fragment.replace('transmittedLight = getTransmissionSample( refractionCoords, roughness, ior );',SEE_THROUGH_DEPTH_CHECK).replace('log2( transmissionSamplerSize.x )','log2( CW_SEE_SIZE.x )').replace('textureBicubic( transmissionSamplerMap,','textureBicubic( CW_SEE_MAP,').replaceAll('refractionCoords /= 2.0;','refractionCoords /= 2.0;\n\t\trefractionCoords = 1.0 - abs( 1.0 - abs( refractionCoords ) );'));
@@ -750,23 +747,10 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
     float column=pow(max(dot(viewXZ,sunXZ),0.),260.);
     opticalWater+=sunPath.rgb*sunPath.w*(weatherSun*cloudSun)*(pathWide*.08+pathCore*.3+pathWide*sparkle*1.2+column*(.03+sparkle*.45));
    }
-   {
-    // Racing section incoming: its still-unbroken lip glistens, a fast
-    // streaming sparkle along the crest, so the line can be redrawn early.
-    float glisten=0.;
-    for(int i=0;i<3;i++){
-     vec4 r=raceSection[i];
-     float inside=smoothstep(r.x-3.,r.x+3.,vFlow.x)*(1.-smoothstep(r.y-3.,r.y+3.,vFlow.x));
-     glisten=max(glisten,r.z*inside);
-    }
-    if(glisten>0.){
-     float unbroken=smoothstep(lipState.x+2.,lipState.x+8.,vFlow.x-lineLead(vFlow.x));
-     float lipBand=smoothstep(.34,.42,vFlow.y)*(1.-smoothstep(.62,.74,vFlow.y));
-     float streak=noise(vec2(vFlow.x*1.7-waveTime*16.,vFlow.y*46.))*noise(vec2(vFlow.x*4.3-waveTime*23.,vFlow.y*90.+7.));
-     float spark=smoothstep(.3,.55,streak);
-     opticalWater+=vec3(1.,.96,.86)*glisten*unbroken*lipBand*(.1+spark*2.2)*(.35+.65*(weatherSun*cloudSun));
-    }
-   }
+   // (No glisten over a racing section ahead: the streaming sparkle laid bright white blotches over the lip's top and back,
+   // from a straight line at the section's start until the peel ran through it. It was the recurring "white foam on the
+   // lip" (the user, Oct 21 2026, "it appears starting from a straight line ... and then disappears also"; Nov 5,
+   // at Teahupoo: "we still are plagued by this white foam in the lip ... can we fix it once and for all").)
    if(superWedgeFx.x>0.){
     // The Super Wedge's speed pad: a Mario Kart dash panel on the face, glowing chevrons racing down the line
     // to the launch ramp under a sweeping light. Ridden over, it flashes white and is gone. Drawn only where the
@@ -808,8 +792,10 @@ export function createWater(lighting:ReturnType<typeof createLightingUniforms>,e
   if(experiment&&distant&&!withNagi&&!withWeb)addOpenOcean(shader,distant);
   if(withNagi)addNagiOcean(shader,nagi.uniforms,!!distant);
   if(withWeb)addWebOcean(shader,nagi.web!.uniforms,!!distant);
+  if(foamAuditOn())addFoamAudit(shader);
  };
- material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.web?.programs.on?'-webocean-v1':experiment&&nagi?.programs.on?'-nagi-v1':'');
+ material.customProgramCacheKey=()=> (distant?'water-open-ocean-sediment-v6':experiment?'water-clearwater-sediment-v10':'water-five-sediment-v7')+(experiment&&nagi?.web?.programs.on?'-webocean-v1':experiment&&nagi?.programs.on?'-nagi-v1':'')+(foamAuditOn()?'-foam-audit-'+foamAuditOn():'');
+ trackFoamAudit(material);
  if(experiment&&nagi){nagi.programs.add(material);nagi.web?.programs.add(material);}
- return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,raceSections,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
+ return {material,clock,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,superWedgePad,superWedgeFx,shoreSand,barrelBounds,tubeView,reef};
 }

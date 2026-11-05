@@ -4,6 +4,7 @@ import * as T from 'three';
 import {NAGI_DOMAINS,NAGI_PARAMETERS,NAGI_SIZE,nagiDispersion,nagiParametersForWind,nagiSignificantHeight,nagiSpectra,nagiSpectralDensity,nagiWhitecapGain} from './nagi-ocean-spectrum';
 import {createNagiOcean,createNagiOceanUniforms} from './nagi-ocean';
 import {createNagiPrograms,NAGI_SWELL_LINE} from './nagi-ocean-shader';
+import {seaFoamOnSheetGLSL} from './wave-body-foam';
 import {isWaterModel,usesClearwater,usesNagiOcean,usesRealSea,waterModelChosen,waterModelFromQuery} from './clearwater-spectrum';
 import {createClearwaterUniforms} from './clearwater-detail';
 import {createOpenOceanUniforms} from './open-ocean';
@@ -148,8 +149,9 @@ test('a wave sheet\'s swell takes the open sea\'s chop, up to where the wave sta
  assert.ok(sheet.includes(breaking)&&!sea.includes(breaking),'none of the sea round a breaking wave\'s curl');
  assert.ok(NAGI_SWELL_LINE.ahead>0&&NAGI_SWELL_LINE.ahead<=12,'from just ahead of the peel');
  // Not the sea's whitecaps over it: there they lay as flat white blotches over the back, the top of the face and down the
- // line, cut sharp at a trade break (user, Nov 3 2026). Only the sheet's edges, where it meets the sea, take them.
- assert.ok(sheet.includes('noCapWeight=noM.y*noSeaFlat*')&&sea.includes('noCapWeight=noW*'),'no caps on a sheet\'s swell');
+ // line, cut sharp at a trade break (user, Nov 3 2026), and over its tapering shoulder (Nov 5). Only where the sheet has
+ // flattened into the sea does it take them (wave-body-foam.ts).
+ assert.ok(sheet.includes(`noCapWeight=noM.y*${seaFoamOnSheetGLSL()}*`)&&sea.includes('noCapWeight=noW*'),'no caps on a sheet\'s swell');
  assert.ok(sheet.includes('noSeaFlat=1.-smoothstep(.05,.6,vFlow.z),noFlat=max(noSeaFlat,'),'its edges are the sea\'s water');
  // Its edges' whitecaps are the sea's: the same history (read from the cascades' layer, at its full resolution) and the
  // same sharpening for a trade sea, so they carry on across the seam.
