@@ -10,14 +10,15 @@ import type {CineLens} from './cine-lens';
  * - Sharp to `band` m behind him (or `bandShare` of his distance, if more). Beyond, the blur grows as a lens's does,
  *   with 1 - from/depth, times `gain`: full a little short of twice that far, the land well inside it.
  * - Nearer than the rider stays sharp (a gather can't spill a blurred foreground over him).
- * - The widest blur, the disc's radius: `radius` of the frame's height (a 400 mm at f/2.8 throws ~4% on a rider 40 m
- *   off). Gathered at a quarter of the resolution from `taps` samples, as scattered: each counts where its own blur
+ * - The widest blur, the disc's radius: `radius` of the frame's height (a 300 mm at f/2.8 throws ~2.5% on a rider
+ *   40 m off; it was .035, ~4%, till the user found it "a tad too much", Nov 5: "ok can we reduce intensity of blur etc
+ *   its tad too much", so a third less, the grain with it). Gathered at a quarter of the resolution from `taps` samples, as scattered: each counts where its own blur
  *   reaches, and never wider than the blur where it lands, so nearer land stays less blurred and no far blur spreads
  *   over it. Brightness is weighed down (`clamp`, and one over its luminance) so a glint on the water doesn't flash
  *   a disc of the samples' pattern.
  * - Grain: `grain` over the whole frame (the filmed views' own is on their background only, cine-lens.ts).
  * Eased in and out over `ease` s. */
-export const POOL_LENS={minFocus:14,band:5,bandShare:.2,gain:2.2,radius:.035,taps:48,clamp:8,grain:.12,ease:.4};
+export const POOL_LENS={minFocus:14,band:5,bandShare:.2,gain:2.2,radius:.024,taps:48,clamp:8,grain:.08,ease:.4};
 
 /** Metres along the view where the blur begins behind a rider `focus` m off. */
 export function poolBlurFrom(focus:number){
@@ -41,6 +42,14 @@ export function advancePoolLens(lens:CineLens,on:boolean,focus:number,dt:number,
 export function holdPoolLens(lens:CineLens,focus:number,grain=true,dof=true){
  lens.dof=dof?1:0;lens.grainAll=grain?POOL_LENS.grain:0;lens.dofFrom=poolBlurFrom(focus);
  return lens;
+}
+
+/** The filmed views' own grain (CineLens.grain, on their background) under the wave pool's lens: no heavier than the
+ * pool's grain, eased with it, so the grain is one even weight over the whole frame at every camera (left at the
+ * filmed views' .1, their sky stayed as grainy after the user's "tad too much" as before). Elsewhere, grainAll 0: as is. */
+export function poolFilmedGrain(lens:CineLens){
+ const t=POOL_LENS.grain>0?Math.min(1,lens.grainAll/POOL_LENS.grain):0;
+ return lens.grain+(Math.min(lens.grain,POOL_LENS.grain)-lens.grain)*t;
 }
 
 /** GLSL for the composite (clearwater-glare.ts): poolBlur, how blurred a depth is; poolDofAt, linear scene colour `c`

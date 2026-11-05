@@ -4,7 +4,7 @@ import {nameRenderTarget} from './render-pass-stats';
 import {DEPTH_TEXTURE_TYPE,depthDistanceGLSL} from './depth-distance';
 import {UNDERWATER_GLSL,underwaterUniforms} from './underwater';
 import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
-import {POOL_DOF_GATHER,POOL_DOF_PREFILTER,POOL_LENS,POOL_LENS_GLSL} from './pool-lens';
+import {POOL_DOF_GATHER,POOL_DOF_PREFILTER,POOL_LENS,POOL_LENS_GLSL,poolFilmedGrain} from './pool-lens';
 import {CAS_GLSL,casAmount} from './cas-sharpen';
 import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 
@@ -139,7 +139,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   render(draw:()=>void,enabled:boolean,depthOverride?:()=>T.DepthTexture|undefined,lens?:CineLens){
    const cine=!!lens&&(lens.vignette>0||lens.grain>0||lens.soften>0||lens.dof>0||lens.grainAll>0);
    if(disposed||!enabled&&!cine){if(targets)release();draw();return;}
-   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?.grain??0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
+   uniforms.glareOn.value=enabled?1:0;uniforms.cineVignette.value=lens?.vignette??0;uniforms.cineGrain.value=lens?poolFilmedGrain(lens):0;uniforms.cineFocus.value=lens?.focus??0;uniforms.cineSoften.value=lens?.soften??0;
    uniforms.cineGrainAll.value=lens?.grainAll??0;uniforms.cineDof.value=lens?.dof??0;uniforms.cineDofFrom.value=lens?.dofFrom??0;
    uniforms.cineFrame.value=(uniforms.cineFrame.value+1)%997; // (a new grain every frame)
    renderer.getDrawingBufferSize(size);
