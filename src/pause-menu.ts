@@ -22,9 +22,13 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  statsControl?:{label:()=>string;mount:(page:HTMLElement)=>{refresh():void}},
  /** Cheat codes (secret-surfers.ts), entered here on the d-pad and L1/R1 (keyboard: the arrows, L, R): what a code
   * does, and the line the menu shows for it. */
- onCheat?:(cheat:CheatCode)=>string){
+ onCheat?:(cheat:CheatCode)=>string,
+ /** The ride's music source (player-music.ts): its AUDIO rows at the top of the tab, and its file pickers mounted in
+  * this dialog (outside it the modal would make them inert). */
+ musicControl?:{rows:readonly BmRow[];mount?:(root:HTMLElement)=>void}){
  const root=document.createElement('dialog');root.className='pause-lounge';root.setAttribute('aria-label','Pause menu');
  document.body.append(root);
+ musicControl?.mount?.(root);
  const planName=(plan:ControlPlan)=>plan==='flow'?'Plan B':'Plan A';
  const activePlan=()=>getControlPlan?.()??controlPlan?.get()??'classic';
  const statsText=()=>{const [name,...rest]=(statsControl?.label()??'STATS').split(' · ');return {name:name.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()),rest:rest.join(' · ')};};
@@ -75,6 +79,7 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   ...(waterArtControl?[{kind:'choice',id:'pause-water-art',label:'Water Art',options:waterArtControl.options,get:waterArtControl.get,set:v=>waterArtControl.set(Number(v)),help:()=>`Water art direction: ${waterArtControl.options.find(o=>o.value===waterArtControl.get())?.label??''}.`} satisfies BmRow]:[]),
  ];
  const audio:BmRow[]=[
+  ...(musicControl?.rows??[]),
   ...(natureControl?[{kind:'choice',id:'pause-nature-mode',label:'Nature Mode',options:[{value:false,label:'Off · Music'},{value:true,label:'On · Ocean Only'}],get:natureControl.get,set:v=>natureControl.set(!!v),def:false,help:'No music or commentary: just wind, waves crashing, mist in the barrel and the odd gull overhead. Your choice is remembered.'} satisfies BmRow]:[]),
   ...(openSfxMixer?[{kind:'action',id:'pause-sfx-mixer',label:'SFX Mixer',mark:'›',help:'Balance every sound effect: preview each one and set its level. Changes are live; save to keep your mix.',run:()=>openSfxMixer()} satisfies BmRow]:[]),
  ];
@@ -185,6 +190,8 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  const visibility=()=>{if(document.hidden){wasPlaying=!video.paused;video.pause();}else if(wasPlaying&&root.open&&root.dataset.view==='cinema'){wasPlaying=false;void video.play().catch(()=>{});}};
  document.addEventListener('visibilitychange',visibility);
  return {
+  /** Repaint the open page (a value changed outside the menu, e.g. songs finished adding). */
+  refresh(){if(root.open)menu.refresh();},
   open(){if(disposed||root.open)return;previousFocus=document.activeElement as HTMLElement;pad.reset();optionsHeld=true;cheats.reset();cheatPad.reset();keyed=false;away=false;root.showModal();document.body.classList.add('pause-lounge-open');show('menu','pause-resume');
    if(!video.src&&PAUSE_ARCHIVE_CLIPS.length){video.src=PAUSE_ARCHIVE_CLIPS[0].url;video.hidden=false;standby.hidden=true;tapeTitle=PAUSE_ARCHIVE_CLIPS[0].title;}},close,
   get active(){return root.open;},get watching(){return root.open&&root.dataset.view==='cinema';},get videoAudible(){return root.open&&!video.hidden&&!video.paused&&!video.muted&&video.volume>0;},

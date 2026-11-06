@@ -133,6 +133,7 @@ let airCatchMode:AirCatchMode=readAirCatchMode();
 let airCarryAssist=readAirCarryAssist();
 import {createConfiguredScreenMusic} from './screen-music';
 import {createSurfSoundtrack} from './surf-soundtrack';
+import {createPlayerMusic} from './player-music';
 import {createSfxMixer} from './sfx-mixer';
 import {createSurfActionAudio,aerialSoundSnapshot,moveSoundSnapshot} from './surf-action-audio';
 import {createSurfActionAudioControls} from './surf-action-audio-controls';
@@ -1633,6 +1634,8 @@ window.addEventListener('pointerdown',unlockNature);window.addEventListener('key
 if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockNature);window.removeEventListener('keydown',unlockNature);natureSound.dispose();natureControls.remove();});
 const musicElement=document.createElement('audio');musicElement.id='surf-soundtrack-media';musicElement.hidden=true;document.body.append(musicElement);
 const soundtrack=createSurfSoundtrack(musicElement);
+// Pause → AUDIO → Music Source: the game's soundtrack, the player's own songs, Apple Music or off (player-music.ts).
+const playerMusic=createPlayerMusic({soundtrack,storage:(()=>{try{return localStorage;}catch{return undefined;}})(),refresh:()=>pauseMenu?.refresh()});
 const pauseMusic=createConfiguredScreenMusic('screen:pause');
 const relaxMusic=createConfiguredScreenMusic('screen:pause-relax');
 const replayMusic=createConfiguredScreenMusic('screen:super-air-replay');
@@ -1659,24 +1662,26 @@ const musicToggle=document.getElementById('soundtrack-toggle')!,musicTitle=docum
 try{const value=localStorage.getItem('breakwater-music-volume');if(value!==null&&Number.isFinite(Number(value)))soundtrack.setVolume(Number(value));soundtrack.setMuted(localStorage.getItem('breakwater-music-muted')==='true');}catch{/* Music still works when browser storage is unavailable. */}
 musicVolume.value=String(Math.round(soundtrack.volume*100));document.getElementById('soundtrack-volume-value')!.textContent=`${musicVolume.value}%`;
 const saveMusicPreferences=()=>{try{localStorage.setItem('breakwater-music-volume',String(soundtrack.volume));localStorage.setItem('breakwater-music-muted',String(soundtrack.muted));}catch{}};
-const unlockMusic=(event:Event)=>{if(playerSelect.active)return;void pauseMusic?.unlock();void relaxMusic?.unlock();void replayMusic?.unlock();if(event.target instanceof Element&&event.target.closest('#soundtrack-controls'))return;if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();};
+const unlockMusic=(event:Event)=>{if(playerSelect.active)return;playerMusic.unlock();void pauseMusic?.unlock();void relaxMusic?.unlock();void replayMusic?.unlock();if(event.target instanceof Element&&event.target.closest('#soundtrack-controls'))return;if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();};
 window.addEventListener('pointerdown',unlockMusic);window.addEventListener('keydown',unlockMusic);
 musicToggle.addEventListener('click',()=>{if(!soundtrack.status.started||soundtrack.status.error)void soundtrack.unlock();else{soundtrack.setMuted(!soundtrack.muted);saveMusicPreferences();}});
 document.getElementById('soundtrack-next')!.addEventListener('click',()=>{soundtrack.next();void soundtrack.unlock();});
 musicVolume.addEventListener('input',()=>{soundtrack.setVolume(Number(musicVolume.value)/100);document.getElementById('soundtrack-volume-value')!.textContent=`${musicVolume.value}%`;saveMusicPreferences();void soundtrack.unlock();});
 function updateSoundtrack(){
- for(const [music,active] of [[sessionMusic,!!sessionDesk?.active],[studioMusic,!!studio?.active&&!studioMusicActive]] as const){music?.setMuted(soundtrack.muted);music?.setVolume(soundtrack.volume);music?.update(active,document.hidden);}
+ for(const [music,active] of [[sessionMusic,!!sessionDesk?.active],[studioMusic,!!studio?.active&&!studioMusicActive]] as const){music?.setMuted(soundtrack.muted);music?.setVolume(soundtrack.volume);music?.update(active,document.hidden||playerMusic.silent);}
 
  const pauseActive=paused&&!sessionDesk?.active&&!studio?.active&&!superAirReplay.active&&!playerSelect.active&&!heatVersus.active&&!rideFinish.active;
- replayMusic?.setMuted(soundtrack.muted);replayMusic?.setVolume(soundtrack.volume);replayMusic?.update(superAirReplay.active,document.hidden);
+ replayMusic?.setMuted(soundtrack.muted);replayMusic?.setVolume(soundtrack.volume);replayMusic?.update(superAirReplay.active,document.hidden||playerMusic.silent);
  const relaxActive=pauseActive&&!!relaxMusic&&!!pauseMenu?.watching;
  const videoAudible=!!pauseMenu?.videoAudible;
  pauseMusic?.setMuted(soundtrack.muted);pauseMusic?.setVolume(soundtrack.volume);
- pauseMusic?.update(pauseActive&&!relaxActive&&!natureMode,document.hidden||videoAudible);
- relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible);
+ pauseMusic?.update(pauseActive&&!relaxActive&&!natureMode,document.hidden||videoAudible||playerMusic.silent);
+ relaxMusic?.setMuted(soundtrack.muted);relaxMusic?.setVolume(soundtrack.volume);relaxMusic?.update(relaxActive,document.hidden||videoAudible||playerMusic.silent);
  if(pauseActive&&!pauseMusicActive){void pauseMusic?.unlock();void relaxMusic?.unlock();}
  pauseMusicActive=pauseActive;
- soundtrack.update({hidden:document.hidden||!!runHud?.resultsOpen||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
+ const rideMusicHidden=document.hidden||!!runHud?.resultsOpen||!!studio?.active||!!sessionDesk?.active||superAirReplay.active||playerSelect.active||heatVersus.active||rideFinish.active||pauseActive||natureMode;
+ playerMusic.update(!rideMusicHidden);
+ soundtrack.update({hidden:rideMusicHidden||playerMusic.hidesRideSoundtrack,commentary:heatVersus.active||praiseAudio.status.playing||barrelAudio.status.playing,
   wipeout:wipeoutAudio.status.playing||surferLab.wipeout.active&&!surferLab.wipeout.finished,
   airborne:!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight')},performance.now());
  const music=soundtrack.status;
@@ -1686,7 +1691,7 @@ function updateSoundtrack(){
  Object.assign(musicControls.dataset,{playing:String(music.playing),muted:String(music.muted),index:String(music.index),starts:String(music.trackStarts),position:String(music.position),duration:String(music.duration),level:String(music.level),duck:music.duck,error:music.error});
 }
 document.addEventListener('visibilitychange',updateSoundtrack);
-if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',updateSoundtrack);pauseMusic?.dispose();relaxMusic?.dispose();replayMusic?.dispose();sessionMusic?.dispose();studioMusic?.dispose();replayView.dispose();soundtrack.dispose();musicElement.remove();musicControls.remove();});
+if(import.meta.hot)import.meta.hot.dispose(()=>{window.removeEventListener('pointerdown',unlockMusic);window.removeEventListener('keydown',unlockMusic);document.removeEventListener('visibilitychange',updateSoundtrack);pauseMusic?.dispose();relaxMusic?.dispose();replayMusic?.dispose();sessionMusic?.dispose();studioMusic?.dispose();replayView.dispose();playerMusic.dispose();soundtrack.dispose();musicElement.remove();musicControls.remove();});
 const wipeoutHud=document.createElement('div');wipeoutHud.id='wipeout-hud';wipeoutHud.hidden=true;
 wipeoutHud.setAttribute('role','status');wipeoutHud.setAttribute('aria-live','polite');
 wipeoutHud.innerHTML='<div class="wipeout-art"><span class="wipeout-kicker">HEAVY WATER!</span><strong>WIPEOUT</strong><span class="wipeout-retry"></span></div>';
@@ -4241,7 +4246,7 @@ const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{o
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
 pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
- statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat);
+ statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat,playerMusic);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
