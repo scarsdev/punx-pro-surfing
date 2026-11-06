@@ -1452,7 +1452,7 @@ entryZonePicker.addEventListener('keydown',event=>{
 const centreRail=document.createElement('button');centreRail.textContent='Release rail';centreRail.id='surfer-release';
 document.getElementById('surfer-rail')!.parentElement!.after(centreRail);
 centreRail.addEventListener('click',()=>{carvingTest=false;(document.getElementById('surfer-rail') as HTMLInputElement).value='0';rideKeys.clear();(document.activeElement as HTMLElement)?.blur();});
-const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. R3 / N in the tube: tuck down (frontside) or no-hands pigdog (backside); again to switch back. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: spin-out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
+const rideHint=document.createElement('small');rideHint.textContent='L1 / F: left wall · R1 / G: right wall · both: reach both walls. Fingers must touch water to brake. L3 / B: boost. R3 / N in the tube: tuck down (frontside) or no-hands pigdog (backside); again to switch back. A/D: rails · Down: tail stall · Up in tube: drive · Square/Q: power; at the lip, re-entry · Circle/E: cutback on the face, held and let go as it comes round (too soon: speed carve; too long: a late release, held on he wipes out; double tap: speed carve) · R1+Circle / G+E at the lip: tail flair (balance with stick left/right or A/D, release to re-enter) · Triangle/T at the lip: snap to tail release frontside, fin blast and tailslide backside · no button at the lip leaves it free for an air · Cross/Shift: compress.';centreRail.after(rideHint);
 const contactControls=document.createElement('details');contactControls.innerHTML='<summary>Static contact inspection</summary>';
 while(rideControls.nextSibling)contactControls.append(rideControls.nextSibling);
 // Keep model selection visible, outside the advanced contact controls.
@@ -2258,7 +2258,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Out on the face going along the line, press Circle: a cutback (dev). `projecting`: instead low on the
   * face projecting up off a bottom turn, as in the player's clip, Circle held until it lays over at the top.
   * `double`: Circle double-tapped, the speed carve. `gauge`: Circle held until the hold gauge reads this
-  * (surf-cutback.ts CUTBACK_HOLD: 100 perfect, under 60 sloppy, 125 or more spins out). */
+  * (surf-cutback.ts CUTBACK_HOLD: 100 perfect, under 60 sloppy, 125 or more held too long). */
  cutback(fromFoam?:number,projecting=false,double=false,gauge=100){devCutbackDouble=double;devCutbackGauge=gauge;if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=projecting?.55:.25,v=Math.max(projecting?12:11,m.speed);
   // Optionally this far (m) down the line from the curl, with room to carve back to it (cutbackEligible).
   if(fromFoam!==undefined)m.x=peelPosition(waveLifecycle(surfStartTime+m.age,settings).peelTime,settings)+fromFoam;

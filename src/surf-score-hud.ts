@@ -13,8 +13,9 @@ export type {SurfArcHudAnchor} from './surf-arc-hud-layout';
 
 const number=new Intl.NumberFormat('en-US');
 const write=(element:HTMLElement,text:string)=>{if(element.textContent!==text)element.textContent=text;};
-/** A timing grade as shown: the cutback's held-too-long grade reads as what happened. */
-const timingText=(timing:string)=>timing==='spun'?'SPUN OUT':timing.toUpperCase();
+/** A timing grade as shown: the cutback's held-too-long grade reads as what happened, a late release (SPUN OUT until
+ * Nov 6, when the board still spun out there). */
+const timingText=(timing:string)=>timing==='spun'?'LATE':timing.toUpperCase();
 const timingLabel=(score:TrickScore)=>score.status!=='bailed'&&score.timing&&score.timing!=='clean'?timingText(score.timing):'';
 const factIcons={
  air:'M3 17c4-10 12-13 18-8M16 5l5 4-5 3M4 21h6',

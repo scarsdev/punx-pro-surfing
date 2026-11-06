@@ -25,7 +25,11 @@ const RAYS=12;
 const MOVES={cutback:{name:'CUTBACK',button:'○'},reentry:{name:'RE-ENTRY',button:'□'},square:{name:'POWER CARVE',button:'□'}} as const;
 type Grade=keyof typeof LABELS;
 const gradeOf=(timing:SquareArcMeterState['timing']):Grade|'hold'=>timing==='spun'?'sloppy':timing??'hold';
-const gradeText=(timing:SquareArcMeterState['timing'])=>timing==='spun'?'SPUN OUT':timing?LABELS[timing]:'HOLD';
+/** 'spun': the cutback held on past its power end (surf-cutback.ts): let go now it is the late sloppy, held on he wipes out.
+ * (It read SPUN OUT until Nov 6, when the board still spun out there.) */
+const gradeText=(timing:SquareArcMeterState['timing'])=>timing==='spun'?'TOO LONG':timing?LABELS[timing]:'HOLD';
+/** Held on past the cutback's power end (its late sloppy, then Lame): the warning while there is still time to let go. */
+const overHeld=(meter:SquareArcMeterState)=>meter.kind==='cutback'&&(meter.timing==='spun'||meter.timing==='lame');
 
 export function createHoldGaugeHud(parent:HTMLElement=document.body,{onBullseye}:{onBullseye?:()=>void}={}){
  const root=document.createElement('section');root.id='hold-gauge';root.className='hold-gauge';root.hidden=true;
@@ -62,7 +66,7 @@ export function createHoldGaugeHud(parent:HTMLElement=document.body,{onBullseye}
   marker.style.left=`${at*100}%`;
   root.dataset.kind=kind;root.dataset.grade=gradeOf(meter.timing);root.dataset.released=String(released);
   write(tag,m.name);write(readout,meter.readout??`${Math.round(at*100)}%`);
-  write(prompt,released?'LET GO':`HOLD ${m.button} · LET GO IN THE GREEN`);
+  write(prompt,released?'LET GO':overHeld(meter)?`LET GO ${m.button} NOW`:`HOLD ${m.button} · LET GO IN THE GREEN`);
   write(grade,root.dataset.bullseye==='true'?'PERFECT!':gradeText(meter.timing));
   root.setAttribute('aria-label',`${m.name.toLowerCase()} hold timing`);
   root.setAttribute('aria-valuenow',String(Math.round(at*100)));

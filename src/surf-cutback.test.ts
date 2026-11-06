@@ -28,7 +28,7 @@ function ride(o:{circle?:boolean;double?:boolean;hold?:number;gauge?:number;rail
   for(let i=0;i<(o.seconds??2.6)*120&&!m.reason;i++){
    // The game holds a press good 0.3 s (main.ts).
    m.circleBuffer=i===0&&o.circle?.3:Math.max(0,(m.circleBuffer??0)-dt);
-   // (Holding for the gauge, it lets go as soon as the tail spins out; `hold` keeps holding on through it.)
+   // (Holding for the gauge, it lets go as soon as it is held too long; `hold` keeps holding on through it.)
    if(gauge!==undefined){const f=m.tailFlair;if(f.mode==='cutback'&&f.phase!=='idle'&&(cutbackHoldGauge(f)>=gauge||f.timing==='spun'&&!o.throughSpin))released=true;m.circle=!!o.circle&&!released;}
    else m.circle=!!o.circle&&i*dt<(o.hold??0);
    // A double tap: the second press a tenth of a second after the first (main.ts sets this the same way).
@@ -114,7 +114,7 @@ test('the hold gauge: let go too soon a sloppy cutback, about as it comes round 
  const card=(r:ReturnType<typeof ride>)=>r.scores.find(e=>/cutback|speed carve/i.test(e.name))!;
  for(const gap of [20,35]){
   const sloppy=ride({circle:true,gap,gauge:CUTBACK_HOLD.good/2}),good=ride({circle:true,gap,gauge:(CUTBACK_HOLD.good+CUTBACK_HOLD.perfect[0])/2});
-  // (Spun: held past the power end, let go as the tail spins out; held on through it is the wipeout below.)
+  // (Spun: held past the power end, then let go, a late release; held on after that is the wipeout below.)
   const perfect=ride({circle:true,gap}),spun=ride({circle:true,gap,gauge:999,seconds:4});
   for(const [r,timing,name] of [[sloppy,'sloppy','Frontside cutback'],[good,'good','Frontside cutback'],[perfect,'perfect','Frontside cutback'],[spun,'spun','Frontside cutback']] as const){
    assert.ok(card(r),`${timing}: banked`);
@@ -126,7 +126,9 @@ test('the hold gauge: let go too soon a sloppy cutback, about as it comes round 
   assert.ok(sloppy.after[0].speed<perfect.after[0].speed,`and comes out slower (${sloppy.after[0].speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
   // The timing is a booster or a deduction on the move's points.
   assert.ok(card(perfect).multiplier!>card(good).multiplier!&&card(good).multiplier!>1,'perfect boosts most, good a little');
-  assert.ok(card(sloppy).multiplier!<1&&card(spun).multiplier!<card(sloppy).multiplier!,'sloppy costs, spinning out costs more');
+  assert.ok(card(sloppy).multiplier!<1&&card(spun).multiplier!<card(sloppy).multiplier!,'sloppy costs, holding on too long costs more');
+  // The card says what happened: held too long, a late release (nothing spins out since Nov 6).
+  assert.match(card(spun).detail,/^Held too long · late release · /);assert.doesNotMatch(card(spun).detail,/spun|spin/i);
   assert.ok(card(perfect).points>card(good).points&&card(good).points>card(spun).points&&card(good).points>card(sloppy).points,
    `points: perfect ${card(perfect).points}, good ${card(good).points}, sloppy ${card(sloppy).points}, spun ${card(spun).points}`);
   // Held too long (the player, Nov 6): graded down, but no extra kick at the end; it never goes on round past
@@ -180,7 +182,7 @@ test('the hold gauge on the turn-timing dial: its perfect window on the dial\'s 
  assert.equal(at(100).kind,'cutback');assert.equal(at(100).readout,'100%');
  // Spun out: it stays up, warning, through the slide-out (let go now or wipe out), then goes.
  const spun={...f,phase:'slide',held:1.25,letGo:true,timing:'spun',spinAt:0,slideTime:CUTBACK.spinTime/2} as typeof f;
- assert.ok(cutbackHoldMeter(spun).active&&cutbackHoldMeter(spun).timing==='spun','SPUN OUT while it slides out');
+ assert.ok(cutbackHoldMeter(spun).active&&cutbackHoldMeter(spun).timing==='spun','TOO LONG warning while there is still time to let go');
  assert.ok(!cutbackHoldMeter({...spun,slideTime:CUTBACK.spinTime+.01}).active,'gone once it has');
  assert.ok(Math.abs(cutbackHoldGauge({...f,held:.5})-50)<1e-9);
 });

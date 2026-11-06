@@ -137,7 +137,7 @@ export function cutbackTimingAt(gauge:number):CutbackTiming{
 export function cutbackHoldMeter(f:TailFlairState):SquareArcMeterState{
  const H=CUTBACK_HOLD,[p0,p1]=SQUARE_ARC_PERFECT_WINDOW,gauge=cutbackHoldGauge(f);
  const dial=clamp(p0+(gauge-H.perfect[0])*(p1-p0)/(H.perfect[1]-H.perfect[0]),0,SQUARE_ARC_METER_MAX_DEG);
- // Held, and on past the power end (its warning, SPUN OUT, while there is still time to let go).
+ // Held, and on past the power end (its warning, TOO LONG · LET GO ○ NOW, while there is still time to let go).
  const active=f.mode==='cutback'&&(f.phase==='pivot'||f.phase==='slide')&&(!f.letGo&&!f.speedCarve||overHoldWindow(f));
  return {active,arc:0,degrees:dial,progress:dial/SQUARE_ARC_METER_MAX_DEG,targetProgress:SQUARE_ARC_TARGET_DEG/SQUARE_ARC_METER_MAX_DEG,
   eligible:active,timing:active?f.timing==='lame'?'lame':f.timing==='spun'&&gauge<H.lame?'spun':cutbackTimingAt(gauge):null,kind:'cutback',readout:`${Math.round(gauge)}%`,
