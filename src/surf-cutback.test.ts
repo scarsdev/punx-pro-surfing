@@ -109,7 +109,7 @@ test('let go as it comes round, the ride is his, swinging down toward the beach;
  assert.ok(Math.cos(later.heading)<.3,`no turn back of its own: that is the player's (${later.heading.toFixed(2)})`);
 });
 
-test('the hold gauge: let go too soon a sloppy cutback, about as it comes round a perfect one, held on too long he spins out',()=>{
+test('the hold gauge: let go too soon a sloppy cutback, about as it comes round a perfect one, held on too long graded down',()=>{
  // The player (Oct 13): a single press has no skill; the hold is timed, and the timing boosts or costs the combo.
  const card=(r:ReturnType<typeof ride>)=>r.scores.find(e=>/cutback|speed carve/i.test(e.name))!;
  for(const gap of [20,35]){
@@ -129,24 +129,44 @@ test('the hold gauge: let go too soon a sloppy cutback, about as it comes round 
   assert.ok(card(sloppy).multiplier!<1&&card(spun).multiplier!<card(sloppy).multiplier!,'sloppy costs, spinning out costs more');
   assert.ok(card(perfect).points>card(good).points&&card(good).points>card(spun).points&&card(good).points>card(sloppy).points,
    `points: perfect ${card(perfect).points}, good ${card(good).points}, sloppy ${card(sloppy).points}, spun ${card(spun).points}`);
-  // Spun out: the board spins on round past pointing at the curl, scrubs off most of its speed, and comes
-  // back down the face slowly once the fins bite again.
+  // Held too long (the player, Nov 6): graded down, but no extra kick at the end; it never goes on round past
+  // pointing at the curl and swings down toward the beach as if let go there, keeping its speed.
   const slide=spun.path.filter(p=>p.phase==='slide');
-  assert.ok(Math.min(...slide.map(p=>wrap(p.heading+Math.PI)))<-.6,'spins on round past pointing at the curl');
+  assert.ok(Math.min(...slide.map(p=>wrap(p.heading+Math.PI)))>-.1,'never on round past pointing at the curl');
   const hand=spun.after[0];
-  assert.ok(hand.speed<perfect.after[0].speed*.7,`slow out of it (${hand.speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
-  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.2,`then back down the face toward the beach (${hand.heading.toFixed(2)})`);
+  assert.ok(hand.speed>=perfect.after[0].speed-.05,`no speed lost to it (${hand.speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`then down the face toward the beach (${hand.heading.toFixed(2)})`);
  }
 });
 
-test('held on through the spin-out, he loses it: a wipeout (the player, Oct 13: punish holding Circle too long)',()=>{
+test('held on CUTBACK.spinTime past the power end, he loses it: a wipeout (the player, Oct 13: punish holding Circle too long)',()=>{
  for(const gap of [20,35]){
   const r=ride({circle:true,gap,hold:9,seconds:4});
   assert.equal(r.m.reason,CUTBACK_HELD_TOO_LONG,`gap ${gap}`);
   assert.ok(r.after.length===0,'never handed back');
   assert.ok(!r.scores.some(e=>/cutback/i.test(e.name)&&e.status==='banked'),'not banked');
-  // Let go once it has spun out, he rides it out (slowly): the spin-out of the gauge test.
+  // Let go once past the power end, he rides it out: the late release of the gauge test.
   assert.equal(ride({circle:true,gap,gauge:999,seconds:4}).m.reason,'');
+ }
+});
+
+test('held on past the power end, no extra kick: it finishes on its own arc and flows on at the speed it carried, frontside and backside (the player, Nov 6)',()=>{
+ // The player (Nov 6, backside): "the last part the surfer pushes a bit further and through the turn arc and it
+ // actually hinders the surfers momentum". Held past the gauge's late good it used to spin on round another ~50 deg
+ // and scrub off to under half its speed.
+ const round=(r:ReturnType<typeof ride>)=>{let h=0,most=0;for(let i=1;i<r.path.length;i++){h+=wrap(r.path[i].heading-r.path[i-1].heading);most=Math.min(most,h);}return -most;};
+ for(const backside of [false,true])for(const gap of [20,35]){
+  const side=`${backside?'backside':'frontside'}, ${gap} m`;
+  const late=ride({circle:true,backside,gap,gauge:CUTBACK_HOLD.spin-1}),held=ride({circle:true,backside,gap,gauge:999,seconds:4});
+  assert.equal(held.m.tailFlair.timing,'spun',`still graded held too long (${side})`);
+  assert.ok(round(held)<=round(late)+.02,`no further round than let go just before it (${(round(held)*180/Math.PI).toFixed(0)} against ${(round(late)*180/Math.PI).toFixed(0)} deg, ${side})`);
+  const slide=held.path.filter(p=>p.phase==='slide');
+  for(let i=1;i<slide.length;i++)assert.ok(wrap(slide[i].heading-slide[i-1].heading)>-.02,`once round, never turning on the top-turn way (${side})`);
+  assert.ok(Math.min(...slide.map(p=>p.speed))>=Math.min(...held.path.filter(p=>p.phase==='pivot').map(p=>p.speed))-.05,`never slower than through the arc (${side})`);
+  const hand=held.after[0];
+  assert.ok(hand.speed>=late.after[0].speed-.05,`handed back at the speed it carried (${hand.speed.toFixed(1)} against ${late.after[0].speed.toFixed(1)} m/s, ${side})`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`down the face toward the beach (${hand.heading.toFixed(2)}, ${side})`);
+  assert.ok(hand.age<=late.after[0].age+.05,`and no later than the late good one (${hand.age.toFixed(2)} s, ${side})`);
  }
 });
 
@@ -298,7 +318,7 @@ test('clip timeline and the board frame are continuous through the phases',()=>{
 
 // (user, Oct 2026: "if a user holds it past the last sloppy it can become a new 'Lame' move which deducts points and ends
 // combo run. Add Lame to the all gauged moves".)
-test('held on into the spin-out past the last sloppy, let go before he loses it: a Lame, points off and the combo over',()=>{
+test('held on past the last sloppy, let go before he loses it: a Lame, points off and the combo over',()=>{
  for(const backside of [false,true]){
   const gap=35;
   const r=ride({circle:true,backside,gap,gauge:CUTBACK_HOLD.lame+5,throughSpin:true,seconds:4,startTotal:1000});
@@ -309,6 +329,6 @@ test('held on into the spin-out past the last sloppy, let go before he loses it:
   assert.equal(r.scoring.total,1000+lame!.points,'taken off the ride');
   assert.equal(r.scoring.combo.count,0,'the combo run ended');
  }
- // Let go in the spin-out before the last sloppy ends, it is still only sloppy (spun out).
+ // Let go past the power end before the last sloppy ends, it is still only sloppy (spun).
  assert.equal(ride({circle:true,gap:35,gauge:CUTBACK_HOLD.spin+5,throughSpin:true,seconds:4}).m.tailFlair.timing,"spun");
 });

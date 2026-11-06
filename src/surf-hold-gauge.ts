@@ -21,8 +21,9 @@ export const HOLD_GAUGES={
  /** Square power carve: the course arc (deg) when Square is let go (surf-arc-meter.ts). Past 200 deg, beyond even a
   * roundhouse's swing, it is over-cooked: Lame. */
  carve:{good:58,perfect:[78,105],late:125,lame:200,max:230},
- /** Cutback: Circle held, % of the carve's own arc time (surf-cutback.ts CUTBACK_HOLD); from 125 the tail spins out
-  * (the late sloppy), from 145 still held it is Lame, and held on through the whole spin-out he wipes out. */
+ /** Cutback: Circle held, % of the carve's own arc time (surf-cutback.ts CUTBACK_HOLD); from 125 it is held too long
+  * (the late sloppy; it swings down on its own, no spin-out since Nov 6), from 145 still held it is Lame, and held on
+  * CUTBACK.spinTime past 125 he wipes out. */
  cutback:{good:60,perfect:[88,110],late:125,lame:145,max:170},
  /** Frontside re-entry: Square held from the hit, seconds (surf-frontside-snap.ts): through the swing to the nose
   * down is perfect, into the drop sloppy, and on down the face Lame. */
