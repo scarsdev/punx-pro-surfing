@@ -111,7 +111,7 @@ test('paddle footprint stays above the actual water1 and water5 meshes through h
  }
 });
 
-test('moving W paddle world-Z and popup keep the live board footprint clear',()=>{
+test('moving W paddle world-Z keeps the live board footprint clear, and the pop-up rides on',()=>{
  const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
  // createElementNS: the wake's rail-curl atlas (wake-rail-exit, 27 Sep) now loads through THREE.TextureLoader.
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){},fillStyle:''})}),createElementNS:()=>({addEventListener(){},removeEventListener(){}})}});
@@ -129,7 +129,8 @@ test('moving W paddle world-Z and popup keep the live board footprint clear',()=
    lab.update(time,settings,6,.2,0,false,motion);
    minHeading=Math.min(minHeading,motion.heading);maxHeading=Math.max(maxHeading,motion.heading);
    if(entry.phase==='popup')popupSeen=true;
-   if(entry.phase==='paddling'||entry.phase==='popup'){
+   // (Up off the deck the board planes in the water, as it rides: surf-popup-board-water.test.ts.)
+   if(entry.phase==='paddling'){
     samples++;
     for(const [x,rail] of [[BOARD.tail+.055,0],[BOARD.tail+.055,1],[0,0],[0,1],[BOARD.nose-.055,0],[BOARD.nose-.055,1]] as const){
      const width=boardWidth((x-BOARD.tail)/BOARD.length)*.88;

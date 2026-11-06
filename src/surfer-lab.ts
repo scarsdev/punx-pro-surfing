@@ -2,7 +2,7 @@ import {ensurePovClip,povClipRadius,POV_CLIP_RADIUS} from './pov-body-clip';
 import {boardLength} from './surf-quiver';
 import {faceTrickClipTime} from './surf-face-trick';
 import {arcMoveFan} from './surf-arc-moves';
-import {TAKEOFF_DURATION,takeoffApexGap,calmTakeoffMiss} from './surf-takeoff';
+import {TAKEOFF_DURATION,takeoffApexGap,calmTakeoffMiss,popupPlaningShare} from './surf-takeoff';
 import {travellingBoardForward} from './surf-travelling-line';
 import {createWipeoutEquipment,createWipeoutJoints} from './surf-wipeout-physics';
 import {createTailStallPose} from './surf-tail-stall-pose';
@@ -826,8 +826,18 @@ export function createSurferLab(nativeModelUrl?:string){
      // centre. Its rocker and cross-section tilt can still bury the hull at
      // the nose, centre or tail while the face rises, so lift the rigid board
      // against those same rendered roots before placing the group.
-     const support=renderedBoardSupport(c,boardGroup.quaternion,time,s);
+     const support=renderedBoardSupport(c,boardGroup.quaternion,time,s,paddleEntry.phase==='popup'?c.u:undefined);
      position.addScaledVector(c.normal,support.lift);
+     // Up off the deck the board planes in the water as it will riding (planingBoardContact), taken on through the
+     // pop-up's handover. Held clear of the water as paddling (and over a steep face clear of the
+     // back of the wave overhead, renderedBoardSupport's highest root, now its face at c.u), it floated through the
+     // drop, up to the support's .24 m cap, then dropped in at the stand.
+     const planing=popupPlaningShare(paddleEntry);
+     if(planing>0){
+      const contact=planingBoardContact(c,boardGroup.quaternion,time,s,Math.abs(motion?.bank??0)/.65,waterSurface,dynamic?.lipCarve,.12);
+      boardGroup.quaternion.slerp(contact.orientation,planing);
+      position.lerp(c.position.clone().add(contact.ghostOffset).addScaledVector(c.normal,contact.lift),planing);
+     }
     }
     else {
      if(air?.phase==='landing')boardGroup.quaternion.copy(new T.Quaternion().fromArray(air.orientation).slerp(boardGroup.quaternion,T.MathUtils.smoothstep(air.time,0,.26)));

@@ -102,6 +102,11 @@ export const TAKEOFF_PLANT_SECONDS=.85;
 export const TAKEOFF_DURATION=1.95;
 export const takeoffDrop=(time:number)=>smooth(.12,TAKEOFF_DURATION,time);
 export const takeoffRush=(time:number)=>Math.sin(Math.PI*takeoffDrop(time));
+/** The pop-up's handover (s) from the paddle's spot on the water to the moving face (surfer-lab). */
+export const POPUP_HANDOVER=.48;
+/** How much of the board's support is the riding planing contact (surfer-lab): none paddling, all of it from the end of
+ * the pop-up's handover on, so the board planes in the water through the drop and into the ride, never lifted clear. */
+export const popupPlaningShare=(entry:Pick<PaddleEntry,'phase'|'popupTime'>|undefined)=>entry?.phase==='popup'?smooth(0,POPUP_HANDOVER,entry.popupTime):0;
 export interface PaddleEntry {
  phase:'paddling'|'popup'|'riding'|'missed';
  popBuffer:number;entryHeading:number;

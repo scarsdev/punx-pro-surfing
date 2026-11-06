@@ -1,6 +1,6 @@
 import {Quaternion,Ray,Triangle,Vector3} from 'three';
 import {GIANT_LIP_LEAD,barrelDimensions,breakDistance,localWavePitch,localWaveSettings,waveLifecycle,oceanSwell,sampleTravellingWave,type WaveSettings} from './wave';
-import type {FaceContact} from './surf-contact';
+import {FACE_MAX,type FaceContact} from './surf-contact';
 import {BOARD,boardBottom,boardWidth} from './surf-board';
 
 const FULL_SURFACE_SAMPLES=112;
@@ -182,7 +182,7 @@ const boardSupportSamples=(()=>{
 // but it needs nine contacts on every carrier update. Keep the bounded root
 // scan exact while deferring vector/frame construction until the winning root;
 // constructing a normal for every scan point was the dominant cost here.
-const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceContact|undefined=>{
+const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings,uMin=0,uMax=1):FaceContact|undefined=>{
  const at=(xx:number,u:number)=>sampleTravellingWave(xx,u,time,s);
  const frame=(u:number):FaceContact|undefined=>{
   const clamped=Math.max(0,Math.min(1,u)),raw=at(x,clamped);
@@ -197,15 +197,17 @@ const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceC
   const across=new Vector3().crossVectors(normal,along).normalize();
   return {position,normal,along,across,u:clamped,distance:Math.abs(position.z-z),valid:true};
  };
- let previousU=0,previous=at(x,0),bestU=-1,bestY=-Infinity,nearestU=0,nearestError=Infinity;
+ // (Bounded to [uMin, uMax]: a scan of just that stretch of the profile.)
+ const samples=FULL_SURFACE_SAMPLES,first=Math.max(0,Math.floor(uMin*samples)),last=Math.min(samples,Math.ceil(uMax*samples));
+ let previousU=first/samples,previous=at(x,previousU),bestU=-1,bestY=-Infinity,nearestU=0,nearestError=Infinity;
  const consider=(u:number,p:[number,number,number])=>{
+  if(u<uMin||u>uMax)return;
   const error=Math.abs(p[2]-z);
   if(error<nearestError){nearestError=error;nearestU=u;}
   // Prefer the highest upward-facing root, matching renderedSurfaceContact.
   if(error<1e-4&&p[1]>bestY){bestY=p[1];bestU=u;}
  };
- const samples=FULL_SURFACE_SAMPLES;
- for(let i=1;i<=samples;i++){
+ for(let i=first+1;i<=last;i++){
   const u=i/samples,current=at(x,u),a=previous[2]-z,b=current[2]-z;
   if(Math.abs(a)<1e-4)consider(previousU,previous);
   if(a*b<0||Math.abs(b)<1e-4){
@@ -230,13 +232,19 @@ const supportSurfaceContact=(x:number,z:number,time:number,s:WaveSettings):FaceC
  return undefined;
 };
 
-const paddleWaterAt=(point:Vector3,time:number,s:WaveSettings)=>{
- const rendered=supportSurfaceContact(point.x,point.z,time,s);
+/** How far round the profile (in u) either side of the board's own face its hull's water is looked for (renderedBoardSupport). */
+const SUPPORT_FACE_WINDOW=.06;
+/** The water under a hull point: the drawn profile's highest root there or, given the face the board is on (its u), the
+ * highest on that face near it. Up a steep face the highest root over the hull is the back of the wave, metres overhead:
+ * held up against that, the pop-up's board floated at the support's cap. */
+const paddleWaterAt=(point:Vector3,time:number,s:WaveSettings,faceU?:number)=>{
+ const rendered=(faceU!==undefined?supportSurfaceContact(point.x,point.z,time,s,Math.max(0,faceU-SUPPORT_FACE_WINDOW),Math.min(FACE_MAX,faceU+SUPPORT_FACE_WINDOW)):undefined)??supportSurfaceContact(point.x,point.z,time,s);
  if(rendered)return rendered;
  return {position:new Vector3(point.x,oceanSwell(point.x,point.z,time)*.5,point.z),normal:new Vector3(0,1,0)};
 };
 
-export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,time:number,s:WaveSettings):RenderedBoardSupport{
+/** `faceU`: the hull's water is on the face at that u (see paddleWaterAt), not whatever water is highest over it. */
+export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,time:number,s:WaveSettings,faceU?:number):RenderedBoardSupport{
  const liftDirection=anchor.normal.clone().normalize();
  const samples=boardSupportSamples;
  let lift=0;
@@ -246,7 +254,7 @@ export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,t
   for(const sample of samples){
    const local=new Vector3(sample.x,boardBottom(sample.x,sample.z),sample.z);
    const point=local.applyQuaternion(orientation).add(anchor.position).addScaledVector(liftDirection,lift);
-   const water=paddleWaterAt(point,time,s);
+   const water=paddleWaterAt(point,time,s,faceU);
    const gap=point.clone().sub(water.position).dot(water.normal);
    gaps.set(sample.name,Math.min(gaps.get(sample.name)??Infinity,gap));
    if(sample.rail)gaps.set('rail',Math.min(gaps.get('rail')??Infinity,gap));
@@ -264,7 +272,7 @@ export function renderedBoardSupport(anchor:FaceContact,orientation:Quaternion,t
  for(const sample of samples){
   const local=new Vector3(sample.x,boardBottom(sample.x,sample.z),sample.z);
   const point=local.applyQuaternion(orientation).add(anchor.position).addScaledVector(liftDirection,lift);
-  const water=paddleWaterAt(point,time,s);
+  const water=paddleWaterAt(point,time,s,faceU);
   const gap=point.clone().sub(water.position).dot(water.normal);
   gaps.set(sample.name,Math.min(gaps.get(sample.name)??Infinity,gap));
   if(sample.rail)gaps.set('rail',Math.min(gaps.get('rail')??Infinity,gap));
