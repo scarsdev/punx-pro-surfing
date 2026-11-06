@@ -112,3 +112,10 @@ export function stepFaceTrick(m:DynamicRide,f:TailFlairState,request:FaceTrickId
 }
 /** The time a trick's animation clip is sampled at: a held trick's pose loops. */
 export const faceTrickClipTime=(f:TailFlairState)=>{const t=f.faceTrick?FACE_TRICKS[f.faceTrick]:undefined;return t?.hold?f.time%t.duration:f.time;};
+/** Face tricks the rider is handed into, and back out of, over this long (s): from the whole pose on screen, eased
+ * (surf-pose-handoff.ts), not cross-faded in over a frame or two with the riding clip's layers dropping off and coming
+ * back on at once. The hang ten (the user, 6 Nov 2026: "did a hang ten and the arms are going wild"): its arms were
+ * thrown into the clip at up to 700 deg/s and back out of it at up to 1,500. */
+export const FACE_TRICK_HANDOFF:Partial<Record<FaceTrickId,number>>={'hang-ten':.4};
+/** The hand-over (s) into or out of a face trick's clip, by the clip's name (FaceTrick_<id>), if it has one. */
+export const faceTrickHandoff=(clip:string)=>clip.startsWith('FaceTrick_')?FACE_TRICK_HANDOFF[clip.slice('FaceTrick_'.length) as FaceTrickId]:undefined;

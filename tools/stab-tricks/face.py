@@ -1,8 +1,8 @@
 """The ○ + △ face tricks in STAB's own key poses: held while riding the face, the board on its ordinary physics under
 him (the game frees the feet for these clips, so they stand where the clip puts them). One-shot, out of the riding
 stance and back to it (2.67 s, the shove-it 2.5 s), smooth through the keys.
-- Hang Ten: cross-steps up to the nose, both feet side by side with the toes over it, leaning back with the arms out,
-  then walks back.
+- Hang Ten: cross-steps up to the nose, both feet side by side with the toes over it, leaning back, and walks back,
+  the arms loose and low the whole way.
 - Cheater's Five: drops into a deep crouch on the back leg and slides the front foot out to the nose.
 - Cruzer: stands up tall and casual, arms folded across his chest, leaning back, chin up.
 - Manual: steps back onto the tail and wheelies the nose up out of the water, arms out balancing it.
@@ -19,16 +19,30 @@ from airs_cross_circle import N  # noqa: E402
 OPTS = {'smooth': True}
 
 
-def keys(*ks, end=2.67, final=None):
+def keys(*ks, end=2.67, final=None, ends=None):
     """From the riding stance through the keys and back to it (`final`: what the end keeps, such as a board turned a
-    full 360, so it doesn't unwind)."""
-    return [dict(t=0, **N), *ks, dict(t=end, **N, **(final or {}))]
+    full 360, so it doesn't unwind; `ends`: what both ends hold instead of the stance's own, such as its arms)."""
+    return [dict(t=0, **N, **(ends or {})), *ks, dict(t=end, **N, **(ends or {}), **(final or {}))]
 
 
 ARMS_OUT = dict(hf=[.95, 1.12, .32], ef=[.2, -.7, .3], hb=[-.85, 1.1, .18], eb=[-.2, -.7, .3])
-HANG = dict(pel=[.66, .78, .02], up=[-.14, 1, .05], face=[.55, 0, 1], twist=.45, pitch=-25, yaw=40,
+# The hang ten's arms (user, Nov 6 2026: "did a hang ten and the arms are going wild"): loose and low the whole way, as
+# noseriders carry them. The hands hang out from the hips a forearm below the chest, elbows soft and pointing back (the
+# rig rolls the forearm with the elbow's bend, so the palms face in toward him, not up), keyed from the pelvis so they
+# walk up the board with him and sway only a few centimetres with each step. Keyed at shoulder height out along the
+# board, fixed in the board's frame as he walked past them, and swapped across a single step (the back hand from in
+# front of him to out of reach behind him), they flew about at up to 600 deg/s, the shoulders wrung round.
+def calm(pel, f, b, ef, eb):
+    """Arms at offsets from the pelvis key (front hand f, back hand b), with their elbow poles."""
+    return dict(hf=[pel[0] + f[0], pel[1] + f[1], pel[2] + f[2]], ef=ef, hb=[pel[0] + b[0], pel[1] + b[1], pel[2] + b[2]], eb=eb)
+
+
+WALK_EF, WALK_EB = [.17, -.13, -.98], [-.45, -.14, -.88]  # (elbows back and a little out, square to the board)
+HANG_EF, HANG_EB = [-.18, -.18, -.97], [-.7, -.27, -.66]  # (the same, the chest turned to the nose)
+HANG_PEL = [.66, .78, .02]
+HANG = dict(pel=HANG_PEL, up=[-.14, 1, .05], face=[.55, 0, 1], twist=.45, pitch=-25, yaw=40,
             af=('deck', .82, -.05), tf=[1, 0, .1], ab=('deck', .72, .1), tb=[1, 0, .3], kf=[.6, .4, .7], kb=[.5, .4, .8],
-            hf=[1.25, 1.18, .45], ef=[.2, -.7, .3], hb=[.15, 1.22, -.5], eb=[-.2, -.7, -.3])
+            **calm(HANG_PEL, [.49, .07, -.11], [-.56, 0, .11], HANG_EF, HANG_EB))
 CHEAT = dict(pel=[-.16, .42, -.06], up=[.18, .94, .26], face=[.35, -.1, 1], bend=.08, twist=.35, pitch=-35, yaw=40,
              af=('deck', .76, 0), tf=[.7, 0, .7], kf=[.6, .5, .6], kb=[-.1, .7, .8],
              hf=[.95, .8, .45], ef=[.2, -.7, .3], hb=[-.55, .82, .35], eb=[-.2, -.7, .3])
@@ -49,20 +63,30 @@ STAND = dict(pel=[.1, .72, 0], up=[0, -1, 0], face=[0, 0, -1], twist=.25, pitch=
 
 TRICKS = {
     'FaceTrick_hang-ten': (keys(
-        dict(t=.28, pel=[.14, .66, -.02], up=[.05, 1, .1], twist=.3, yaw=35, ab=[.02, .27, .14], kb=[0, .6, 1], **{k: v for k, v in ARMS_OUT.items()}),
-        dict(t=.5, pel=[.34, .7, 0], up=[0, 1, .08], twist=.35, yaw=40, ab=('deck', .56, .12), tb=[.6, 0, .8], **ARMS_OUT),
+        dict(t=.28, pel=[.14, .66, -.02], up=[.05, 1, .1], twist=.3, yaw=35, ab=[.02, .27, .14], kb=[0, .6, 1],
+             **calm([.14, .66, -.02], [.58, 0, .07], [-.49, .01, .25], WALK_EF, WALK_EB)),
+        dict(t=.5, pel=[.34, .7, 0], up=[0, 1, .08], twist=.35, yaw=40, ab=('deck', .56, .12), tb=[.6, 0, .8],
+             **calm([.34, .7, 0], [.55, .01, .09], [-.53, .01, .22], WALK_EF, WALK_EB)),
         dict(t=.74, pel=[.48, .72, .01], up=[-.04, 1, .06], twist=.4, yaw=40, ab=('deck', .56, .12), tb=[.6, 0, .8],
-             af=[.72, .3, -.06], kf=[.5, .5, .7], **ARMS_OUT),
+             af=[.72, .3, -.06], kf=[.5, .5, .7], **calm([.48, .72, .01], [.55, .04, .05], [-.52, -.01, .23], WALK_EF, WALK_EB)),
         dict(t=.98, pel=[.58, .75, .02], up=[-.08, 1, .05], twist=.42, yaw=40, ab=('deck', .56, .12), tb=[.6, 0, .8],
-             af=('deck', .82, -.05), tf=[1, 0, .1], **ARMS_OUT),
-        dict(t=1.12, **dict(HANG, ab=[.66, .28, .12], tb=[.8, 0, .5])),
+             af=('deck', .82, -.05), tf=[1, 0, .1], **calm([.58, .75, .02], [.52, .04, .06], [-.56, -.01, .16], WALK_EF, WALK_EB)),
+        # (Into the hang as the chest turns to the nose with the last step: the arms turn with it.)
+        dict(t=1.12, **dict(HANG, ab=[.66, .28, .12], tb=[.8, 0, .5],
+                            **calm(HANG_PEL, [.48, .07, -.13], [-.54, -.02, .21], HANG_EF, HANG_EB))),
         dict(t=1.32, **HANG),
-        dict(t=1.7, **dict(HANG, pel=[.67, .8, .02], up=[-.18, 1, .04], hf=[1.3, 1.25, .4], hb=[.1, 1.3, -.55])),
+        dict(t=1.7, **dict(HANG, pel=[.67, .8, .02], up=[-.18, 1, .04],
+                           **calm([.67, .8, .02], [.49, .09, -.13], [-.59, 0, .12], HANG_EF, HANG_EB))),
         dict(t=1.98, **HANG),
-        dict(t=2.12, **dict(HANG, pel=[.5, .74, 0], ab=[.42, .28, .08], tb=[.6, 0, .8])),
+        dict(t=2.12, **dict(HANG, pel=[.5, .74, 0], ab=[.42, .28, .08], tb=[.6, 0, .8],
+                            **calm([.5, .74, 0], [.48, .07, -.13], [-.54, -.02, .21], HANG_EF, HANG_EB))),
         dict(t=2.26, pel=[.3, .7, -.02], up=[0, 1, .08], twist=.35, yaw=35, ab=('deck', .02, .02), tb=[0, 0, 1],
-             af=('deck', .82, -.05), tf=[1, 0, .1], **ARMS_OUT),
-        dict(t=2.42, pel=[.12, .66, -.03], up=[.03, 1, .1], twist=.3, yaw=30, ab=('deck', -.3, 0), af=[.5, .26, 0], **ARMS_OUT)), OPTS),
+             af=[.66, .3, -.04], tf=[1, 0, .1], **calm([.3, .7, -.02], [.55, .02, .07], [-.53, .01, .17], WALK_EF, WALK_EB)),
+        dict(t=2.42, pel=[.12, .66, -.03], up=[.03, 1, .1], twist=.3, yaw=30, ab=('deck', -.3, 0), af=[.5, .26, 0],
+             **calm([.12, .66, -.03], [.56, 0, .08], [-.5, .01, .24], WALK_EF, WALK_EB)),
+        # (Out of and back to the riding stance with the arms as low as the game holds them riding, not the stance's
+        # own, a hand higher: the hand-over each way is short.)
+        ends=calm([0, .64, -.04], [.57, 0, .09], [-.5, .01, .25], WALK_EF, WALK_EB)), OPTS),
     'FaceTrick_cheaters-five': (keys(
         dict(t=.3, pel=[-.06, .52, -.05], up=[.1, .97, .2], bend=.05, twist=.3, pitch=-30, yaw=35, af=[.58, .2, 0],
              kf=[.5, .6, .6], hf=[.8, .85, .4], hb=[-.6, .85, .3]),

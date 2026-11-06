@@ -292,8 +292,8 @@
     "frames": 161,
     "duration": 2.667,
     "boardTrack": true,
-    "maxPerFrameRotationDeg": 25.2,
-    "worstStep": "foot_l @38"
+    "maxPerFrameRotationDeg": 14,
+    "worstStep": "foot_r @134"
   },
   {
     "name": "FaceTrick_head-stand",
