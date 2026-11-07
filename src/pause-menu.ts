@@ -120,9 +120,9 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   root.querySelector('nav')!.append(control);refresh();
  }
  if(airSpeedControl){
-  // AIR SPEED: GROM75 / RIPPER85 / QS92 / CT100, stepped through; the badge by the ride score shows it.
+  // AIR SPEED: GROM75 / RIPPER85 / QS92 / CT100 / CHAMP110, stepped through; the badge by the ride score shows it.
   const control=document.createElement('button');control.id='pause-air-speed';control.type='button';
-  control.title='How fast airs play: a grom 75%, a ripper 85%, QS 92.5%, the CT 100%. Shown on screen at all times.';
+  control.title='How fast airs play: a grom 75%, a ripper 85%, QS 92.5%, the CT 100%, CHAMP 110% past the CT. Shown on screen at all times.';
   const refresh=()=>{control.textContent=`AIR SPEED: ${airSpeedLabel(airSpeedControl.get())} · CHANGE`;};
   control.onclick=()=>{const o=airSpeedControl.options,i=o.findIndex(v=>Math.abs(v-airSpeedControl.get())<.001);airSpeedControl.set(o[(i+1)%o.length]);refresh();};
   root.querySelector('nav')!.append(control);refresh();
