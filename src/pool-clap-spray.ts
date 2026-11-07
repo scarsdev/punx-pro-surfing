@@ -55,7 +55,7 @@ export function createPoolClapSpray(){
    * whitewater's own style (main.ts). Draws a clap from the moment it goes until it has rained down. */
   update(time:number,s:WaveSettings,pixelScale:number,mistStyle=0,enhanced=false){
    if(!s.pool||s.profile||s.secret){points.visible=false;return;}
-   const swell=s.waveSpeed/3.6,k=`${s.speed}|${s.waveSpeed}|${s.height}|${s.hollow}|${s.throw}`;
+   const swell=s.waveSpeed/3.6,k=`${s.speed}|${s.waveSpeed}|${s.height}|${s.hollow}|${s.throw}|${s.conditions?.seed}|${s.conditions?.waveIndex}`;
    if(k!==key){
     key=k;const start=40/swell+29/s.speed;
     claps=poolWedgeClaps(s).map(c=>{const t=c.peelTime+start,top=lip(c.x,t,s),base=sampleTravellingWave(c.x,0,t,s);

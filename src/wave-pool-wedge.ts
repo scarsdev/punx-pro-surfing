@@ -42,10 +42,16 @@ export function wavePoolMetres(x:number,speed:number,swell:number){
  return 4+WAVE_POOL_LEAD*swell*swell/run+run*((x-PEEL_ORIGIN)/speed-entry+start);
 }
 export const POOL_WEDGE={
- /** Metres down the pool from the top end wall to where each wedge's crossing runs into the curl: one, about 20 s into
-  * the ride at the riding pace, after room for a few turns. (More go here once it is right: at least 100 m apart, so one
-  * has gone before the next comes in.) */
- at:[240] as readonly number[],
+ /** Metres down the pool from the top end wall to where each wedge's crossing runs into the curl: one every 75 m (the
+  * user, Nov 7 2026: "a wedge every 75m as they really make the wavepool feel like a wavepool"), about every 9 s at the
+  * riding pace. The first 165 m down, some 10 s after the peel starts (73 m down), room to get going; the last 615 m
+  * down, room to come down off it before the ride ends 24 m short of the far end wall (wave-pool-stage.ts). At 75 m the
+  * next comes in before the last has gone into the ridden wave: two can be in at once (poolWedgeCrossings). */
+ at:Array.from({length:7},(_,i)=>165+75*i) as readonly number[],
+ /** Each wedge's size against the usual (x its height and width, and its launch's boost), rolled per wedge and per wave
+  * (the session's seed and wave number): from 20% smaller to 20% larger (the user: "slight variances of the wedge being
+  * up to 20% smaller and same size and up to 20% larger"). */
+ size:[.8,1.2] as const,
  /** The cross wave's angle to the ridden wave (rad). */
  angle:Math.PI/4,
  /** The cross wave: its crest's height against the ridden wave's; its width across its crest (m: at least the first,
@@ -64,33 +70,48 @@ export const POOL_WEDGE={
  appear:[10,6.5] as const,merge:[.2,1.4] as const,
  /** Its break, a left coming back at the surfer: its front, metres out along its crest from the crossing (down the face,
   * shoreward), runs back along it at a steady pace, from `from` m out `start` s before the clap to `to` m (just onto
-  * the ridden wave's crest: the peak itself crumbling) by `reach` s before it. Its crumbled water behind the front stands
+  * the ridden wave's crest: the peak itself crumbling) by `reach` s before it. (It starts just under the peak's top:
+  * starting further out along it, down the face or out over the flat pool, its first white showed there as a puff
+  * apart from the peak. The left coming back at the surfer is the peak itself, sliding up the line at him.) Its crumbled water behind the front stands
   * lower, by `spent` of its height over `spentOver` m: it has thrown its water forward as white. */
- crumble:{start:-5.5,reach:-2.2,from:18,to:-1,spent:.35,spentOver:8},
+ crumble:{start:-3.6,reach:-2.2,from:2.5,to:-1,spent:.35,spentOver:8},
  /** The ramp, on the ridden wave's face where they cross: metres either side of the crossing along the line it launches
-  * an air off (up-line, down-line), how much harder (x the lift, a backwash ramp's 1.4: about twice a lip air's height),
-  * and metres ahead of the curl that air comes down (its long flight would land on the curl's lip otherwise). */
+  * an air off (up-line, down-line), how much harder off a usual-sized wedge (x the lift, a backwash ramp's 1.4: about
+  * twice a lip air's height; its boost goes with the wedge's size), and metres ahead of the curl that air comes down
+  * (its long flight would land on the curl's lip otherwise). */
  ramp:[5,6] as const,launch:1.4,landAhead:20,
 };
 const isPool=(s:WaveSettings)=>!!s.pool&&!s.profile&&!s.secret;
-/** Each wedge's clap: where its crossing runs into the curl (crest x) and the ridden wave's peel time then. */
-export function poolWedgeClaps(s:WaveSettings){
- return POOL_WEDGE.at.map(at=>{const x=wavePoolCrestX(at,s.speed,s.waveSpeed/3.6);return {x,peelTime:(x-PEEL_ORIGIN)/s.speed};});
+const hash=(n:number)=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
+/** Each wedge's size on this wave (POOL_WEDGE.size), wedge `i` of it. */
+export function poolWedgeSize(s:WaveSettings,i:number){
+ const P=POOL_WEDGE,seed=(s.conditions?.seed??0)%9973,wave=(s.conditions?.waveIndex??0)%9973;
+ return P.size[0]+(P.size[1]-P.size[0])*hash(i*7.31+seed*.137+wave*3.17);
+}
+export interface PoolWedgeClap {x:number;peelTime:number;size:number;index:number}
+/** Each wedge's clap: where its crossing runs into the curl (crest x), the ridden wave's peel time then, and its size. */
+export function poolWedgeClaps(s:WaveSettings):PoolWedgeClap[]{
+ return POOL_WEDGE.at.map((at,index)=>{const x=wavePoolCrestX(at,s.speed,s.waveSpeed/3.6);return {x,peelTime:(x-PEEL_ORIGIN)/s.speed,size:poolWedgeSize(s,index),index};});
 }
 /** The ridden wave's clock at a peel time (wave.ts waveLifecycle: peel time = time - 40 / swell - 29 / speed). */
 export const poolWaveClock=(s:WaveSettings,peelTime:number)=>peelTime+40/(s.waveSpeed/3.6)+29/s.speed;
-/** The wedge in at the ridden wave's peel time `peelTime`: its clap, how far up and gone it is (0-1), seconds from the
- * clap, and where it crosses the ridden wave now (crest x). The crossing slides up the line at c (cos A - 1) / sin A.
- * Undefined between. */
-export function poolWedgeCrossing(s:WaveSettings,peelTime:number){
- if(!isPool(s))return undefined;
- const P=POOL_WEDGE,c=s.waveSpeed/3.6,slide=c*(Math.cos(P.angle)-1)/Math.sin(P.angle);
+export interface PoolWedgeCrossing {clap:PoolWedgeClap;fade:number;dt:number;x:number}
+const NONE:readonly PoolWedgeCrossing[]=[];
+/** The wedges in at the ridden wave's peel time `peelTime` (none, one, or two as one comes in before the last has
+ * gone): each one's clap, how far up and gone it is (0-1), seconds from its clap, and where it crosses the ridden wave
+ * now (crest x). The crossing slides up the line at c (cos A - 1) / sin A. */
+export function poolWedgeCrossings(s:WaveSettings,peelTime:number):readonly PoolWedgeCrossing[]{
+ if(!isPool(s))return NONE;
+ const P=POOL_WEDGE,c=s.waveSpeed/3.6,slide=c*(Math.cos(P.angle)-1)/Math.sin(P.angle);let list:PoolWedgeCrossing[]|undefined;
  for(const clap of poolWedgeClaps(s)){
-  const dt=peelTime-clap.peelTime,fade=smooth(-P.appear[0],-P.appear[1],dt)*(1-smooth(P.merge[0],P.merge[1],dt));
-  if(fade>0)return {clap,fade,dt,x:clap.x+slide*dt};
+  const dt=peelTime-clap.peelTime;if(dt<=-P.appear[0]||dt>=P.merge[1])continue;
+  const fade=smooth(-P.appear[0],-P.appear[1],dt)*(1-smooth(P.merge[0],P.merge[1],dt));
+  if(fade>0)(list??=[]).push({clap,fade,dt,x:clap.x+slide*dt});
  }
- return undefined;
+ return list??NONE;
 }
+/** Wedge `index` (POOL_WEDGE.at) in at peel time `peelTime`, undefined when it is not. */
+export function poolWedgeCrossing(s:WaveSettings,peelTime:number,index:number){return poolWedgeCrossings(s,peelTime).find(w=>w.clap.index===index);}
 /** Where its break front has come back to along its crest at `dt` s from the clap (m out from the crossing). */
 export function poolCrossBreak(dt:number){
  const C=POOL_WEDGE.crumble;return C.from+(C.to-C.from)*clamp01((dt-C.start)/(C.reach-C.start));
@@ -100,14 +121,17 @@ export function poolCrossBreak(dt:number){
  * crest's height (m, faded in) and half-width, and its break front (m out along its crest). A point (x, z) is `xi` = -k
  * (x - x0) + kc (z - z0) ahead of its crest (the way it runs: up the line and shoreward) and `sigma` = kc (x - x0) + k
  * (z - z0) out along it (down the line and shoreward) from the crossing. */
-export interface PoolCrossFrame {x:number;z:number;fade:number;dt:number;k:number;kc:number;height:number;width:number;broken:number}
-export function poolCrossFrame(s:WaveSettings,peelTime:number,crestZ:number):PoolCrossFrame|undefined{
- const w=poolWedgeCrossing(s,peelTime);if(!w)return undefined;
- const P=POOL_WEDGE;
- return {x:w.x,z:crestZ,fade:w.fade,dt:w.dt,k:Math.sin(P.angle),kc:Math.cos(P.angle),height:s.height*P.share*w.fade,width:Math.max(P.width[0],P.width[1]*s.height),broken:poolCrossBreak(w.dt)};
+export interface PoolCrossFrame {x:number;z:number;fade:number;dt:number;k:number;kc:number;height:number;width:number;broken:number;size:number}
+/** The cross waves in at peel time `peelTime` (undefined when none is), the ridden wave's crest at `crestZ`. Its size
+ * makes a wedge taller and wider alike: the same shape, no steeper. */
+export function poolCrossFrames(s:WaveSettings,peelTime:number,crestZ:number):PoolCrossFrame[]|undefined{
+ const list=poolWedgeCrossings(s,peelTime);if(!list.length)return undefined;
+ const P=POOL_WEDGE,k=Math.sin(P.angle),kc=Math.cos(P.angle),W=Math.max(P.width[0],P.width[1]*s.height);
+ return list.map(w=>({x:w.x,z:crestZ,fade:w.fade,dt:w.dt,k,kc,height:s.height*P.share*w.clap.size*w.fade,width:W*w.clap.size,broken:poolCrossBreak(w.dt),size:w.clap.size}));
 }
 const bump=(t:number)=>Math.abs(t)>=1?0:.5+.5*Math.cos(Math.PI*t);
 /** How much of the cross wave is there at `dz` m in front of (+) or behind (-) the ridden wave's crest (0-1). */
+export const poolCrossBand=(dz:number)=>crossBand(dz);
 const crossBand=(dz:number)=>dz>=0?1-smooth(POOL_WEDGE.front[0],POOL_WEDGE.front[1],dz):1-smooth(POOL_WEDGE.behind[0],POOL_WEDGE.behind[1],-dz);
 /** How much it is pitching at `age` m back along its crest from its break front (0-1): where it is breaking now. */
 const pitching=(age:number)=>smooth(-2.5,0,age)*(1-smooth(1.5,5,age));
@@ -125,6 +149,12 @@ export function poolCrossDisplace(f:PoolCrossFrame,x:number,z:number,out:{y:numb
  return out;
 }
 const scratch={y:0,lean:0};
+/** All the cross waves in on the water at (x, z), summed (two crossing waves' heights add): into `out`. (All run in at
+ * the same angle, so their leans are along the same way.) */
+export function poolCrossDisplaceAll(list:readonly PoolCrossFrame[],x:number,z:number,out:{y:number;lean:number}){
+ let y=0,lean=0;for(const f of list){poolCrossDisplace(f,x,z,scratch);y+=scratch.y;lean+=scratch.lean;}
+ out.y=y;out.lean=lean;return out;
+}
 /** The height the cross wave adds to the water at wave-local (x, z). */
 export function poolCrossSwellAt(f:PoolCrossFrame,x:number,z:number){return poolCrossDisplace(f,x,z,scratch).y;}
 /** The white of its break on the water at (x, z) (0-1): a thin line along its crumbling top, from where it is breaking
@@ -139,12 +169,19 @@ export function poolCrossFoamAt(f:PoolCrossFrame,x:number,z:number){
  const sigma=f.kc*ox+f.k*dz,age=sigma-f.broken;if(age<-2)return 0;
  const crest=Math.exp(-(((xi+.04*W)/(.17*W))**2))*smooth(-1.5,.5,age)*(1-smooth(2,6,age));
  const rag=.75+.25*Math.sin(sigma*1.3+xi*.9)*Math.sin(sigma*.47-xi*.31-f.dt*1.7);
- return .6*crest*band*rag*smooth(.3,.7,f.fade);
+ // (Only once its break has started: before, it stands up unbroken.)
+ const started=smooth(POOL_WEDGE.crumble.start-.3,POOL_WEDGE.crumble.start+.3,f.dt);
+ return .6*crest*band*rag*started*smooth(.3,.7,f.fade);
 }
-/** The ramp a rider at crest x meets on the ridden wave's face at its peel time `peelTime`: its launch and landing
- * when it is there, undefined elsewhere. */
+/** All the cross waves' white on the water at (x, z): the most of any. */
+export function poolCrossFoam(list:readonly PoolCrossFrame[],x:number,z:number){let w=0;for(const f of list)w=Math.max(w,poolCrossFoamAt(f,x,z));return w;}
+/** The ramp a rider at crest x meets on the ridden wave's face at its peel time `peelTime`: its launch (a bigger wedge's
+ * harder) and landing when it is there, undefined elsewhere. */
 export function poolWedgeRamp(x:number,peelTime:number,s:WaveSettings){
- const w=poolWedgeCrossing(s,peelTime);
- if(!w||w.fade<.6||x<w.x-POOL_WEDGE.ramp[0]||x>w.x+POOL_WEDGE.ramp[1])return undefined;
- return {launch:POOL_WEDGE.launch,landAhead:POOL_WEDGE.landAhead,crossing:w.x};
+ const P=POOL_WEDGE;
+ for(const w of poolWedgeCrossings(s,peelTime)){
+  if(w.fade<.6||x<w.x-P.ramp[0]||x>w.x+P.ramp[1])continue;
+  return {launch:1+(P.launch-1)*w.clap.size,landAhead:P.landAhead,crossing:w.x,size:w.clap.size};
+ }
+ return undefined;
 }

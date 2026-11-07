@@ -248,7 +248,7 @@ import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
 import {createPoolClapSpray} from './pool-clap-spray';
 import {createPoolWedgeCrumble} from './pool-wedge-crumble';
-import {poolCrossFoamAt} from './wave-pool-wedge';
+import {poolCrossFoam} from './wave-pool-wedge';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
@@ -3982,7 +3982,7 @@ function buildWaveColumn(i:number){
   // waiting paddler rests on it; the crest ends still fade it out.
   const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
   // (The wave pool's wedge crumbling on it: wave-pool-wedge.ts.)
-  foamWeights[i*(nu+1)+j]=(waveColumn.cross?Math.max(travellingFoamAt(foamColumn,u),poolCrossFoamAt(waveColumn.cross,p[0],p[2])):travellingFoamAt(foamColumn,u))*point;
+  foamWeights[i*(nu+1)+j]=(waveColumn.cross?Math.max(travellingFoamAt(foamColumn,u),poolCrossFoam(waveColumn.cross,p[0],p[2])):travellingFoamAt(foamColumn,u))*point;
   positions[k]=p[0];positions[k+1]=(seamBlend<1?seaY+(visibleWaveY-reefDraw-seaY)*seamBlend:visibleWaveY-reefDraw)+reefDraw*seamAlong*point;positions[k+2]=p[2];
   surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
  }

@@ -13,7 +13,7 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
-import {poolCrossDisplace,poolCrossFrame} from './wave-pool-wedge';
+import {poolCrossDisplaceAll,poolCrossFrames} from './wave-pool-wedge';
 const poolCross={y:0,lean:0};
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
@@ -865,8 +865,8 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
   column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+bend+column.drawTrough*zScale*stretch,zScale*stretch,column.drawSlope)/yScale);
  }
- // (The wave pool's wedge, wave-pool-wedge.ts: the cross wave sent in at 45° adds to this wave's water where it goes.)
- const cross=s.pool&&!s.profile&&!s.secret?poolCrossFrame(s,state.peelTime,state.z):undefined;
+ // (The wave pool's wedges, wave-pool-wedge.ts: each cross wave sent in at 45° adds to this wave's water where it goes.)
+ const cross=s.pool&&!s.profile&&!s.secret?poolCrossFrames(s,state.peelTime,state.z):undefined;
  return {x,time,s,state,column,alive,bend,stretch,crestSin,crestArc,cross};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
@@ -880,7 +880,7 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  // Do not apply them to the current open-water wave.
  const y=(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5;
  // (The wave pool's cross wave on it: its height, and its pitching top leaning forward the way it runs.)
- if(c.cross){const d=poolCrossDisplace(c.cross,x,z,poolCross);return [x-c.cross.k*d.lean,y+d.y,z+c.cross.kc*d.lean];}
+ if(c.cross){const d=poolCrossDisplaceAll(c.cross,x,z,poolCross),f=c.cross[0];return [x-f.k*d.lean,y+d.y,z+f.kc*d.lean];}
  return [x,y,z];
 }
 /** World-space height (<=0) that the reef draw-down removes from the
