@@ -2,27 +2,32 @@ import type {WaveSettings} from './wave';
 
 /**
  * The wave pool's wedge (the user, Nov 7 2026, with PerfectSwell's Riyue Bay pool: "that wedge that comes toward the
- * surfer at like a 45 degree angle", "simply a angled wedge that arrives on the wave face giving the surfer a dreamy
- * launch pad for an air move", "the wedge is raised above normal wave wall height and it appears right when the wave
- * wall is reducing in size so it becomes like a down/speed-ramp to launch-ramp then back to normal wave again"). A
- * pool's wave breaks the same way every time, so on every wave, at the same place down the pool, a second, smaller wave
- * sent across the pool at 45° to the ridden one comes in from down the line ahead of it, its face turned toward the
- * surfer: a soft, crumbling swell, not a barrel (pool-side-wave.ts draws it). Where the two cross slides up the line
- * toward the surfer at about 0.4 of the waves' speed (both run in at the same speed, 45° apart) while the curl runs down
- * the line at him. There the ridden wave's wall changes with it: coming at it down the line, the wall drops away (a
- * speed ramp down), then stands up over the crossing, taller than the wall and soft (the launch ramp), then is the wave
- * again. Hit the ramp and it launches you higher than anything else in the pool. Behind him, as the crossing runs into
- * the curl, the two lips clap and the water shoots straight up (pool-clap-spray.ts).
+ * surfer at like a 45 degree angle", "a crumbling wedge of water that becomes a launch pad", "breaking as a left wedge
+ * coming back at the surfers incoming path", "the rise in the wave height at the cross wedge should only be due to the
+ * cross/angled wave"). A pool's wave breaks the same way every time, so on every wave, at the same place down the pool,
+ * a cross wave sent in at 45° to the ridden one runs in from down the line ahead of it, its face turned toward the
+ * surfer, and adds to the ridden wave's water where it goes (two waves crossing: their heights add). The ridden wave
+ * keeps its own shape; the cross wave is a low swell on it, by it only (in the pool's flat water either side it has
+ * died out). Where its crest crosses the ridden wave's the two stack into the wedge, a peak higher than the wall; the
+ * trough running in ahead of it takes the wall down on the surfer's side first (a speed ramp down), then its crest
+ * stands the wall up (the launch ramp), then it is the wave again. Where the two cross slides up the line toward the
+ * surfer at about 0.4 of the waves' speed (both run in at the same speed, 45° apart) while the curl runs down the line
+ * at him. The cross wave breaks as a left coming back at him: its break starts out along its crest, down the face, and
+ * runs back along it to the crossing, crumbling, its white thrown toward him down its face (pool-wedge-crumble.ts),
+ * and the peak itself crumbles as he gets there. Hit the peak's face and it launches you higher than anything else in
+ * the pool. Behind him, as the crossing runs into the curl, the two lips clap and the water shoots straight up
+ * (pool-clap-spray.ts).
  *
  * The pool's wave is the lab's own (no break profile): it peels at a steady pace from x = 4 (wave.ts peelPosition), and
  * wave-pool-stage.ts lays the pool along the pocket's track, its top end wall where the wave comes off it WAVE_POOL_LEAD
- * s before the peel starts. Nothing here samples the wave (wave.ts calls poolWedgeWall), so it stands alone.
+ * s before the peel starts. Nothing here samples the wave (wave.ts adds poolCrossSwellAt), so it stands alone.
  */
 /** Seconds before the peel starts at which the wave comes off the top end wall (wave-pool-stage.ts lays the pool out by it). */
 export const WAVE_POOL_LEAD=13;
 /** Where the lab wave's peel starts (wave.ts peelPosition without a break: x = 4 + speed x peel time). */
 const PEEL_ORIGIN=4;
 const smooth=(a:number,b:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+const clamp01=(v:number)=>Math.max(0,Math.min(1,v));
 /** The crest x (wave-local m) of the pocket when it is `metres` down the pool from its top end wall, for the wave's peel
  * `speed` and its travel toward shore `swell` (m/s). The pocket runs along the pool at their hypotenuse; at the start of
  * the peel (waveLifecycle: peel time = time - 40 / swell - 29 / speed, the surfer's entry at most 45 s in) it is the
@@ -41,39 +46,32 @@ export const POOL_WEDGE={
   * the ride at the riding pace, after room for a few turns. (More go here once it is right: at least 100 m apart, so one
   * has gone before the next comes in.) */
  at:[240] as readonly number[],
- /** The side wave's angle to the ridden wave (rad). */
+ /** The cross wave's angle to the ridden wave (rad). */
  angle:Math.PI/4,
- /** Its height against the ridden wave's; its shape against the ridden wave's: soft, a crumbling swell (hollow and
-  * throw low, no barrel), its face less steep. */
- share:.85,hollow:.12,throw:.45,steepness:.8,
- /** It crumbles where it runs up onto the ridden wave: its break starts there this many seconds before the clap and
-  * runs out along it at this pace (m/s), faster than the crossing slides along it (0.41 of the waves' speed), so a
-  * stretch of white, ten metres by the clap, crumbles on its crest by the face. */
- crumble:4,peel:6,
- /** Metres of its crest drawn back from where it crosses the ridden wave, and over how many its far end sinks into the
-  * flat. */
- length:58,rise:26,
- /** Seconds before the clap it rises out of the flat (from, fully by), and after the clap it has gone into the ridden
-  * wave (from, gone by). */
+ /** The cross wave: its crest's height against the ridden wave's; its width across its crest (m: at least the first,
+  * else the second a metre of the ridden wave's height), its back that much longer and its face that much shorter: an
+  * energetic crest standing up steep at the surfer, not a soft mound (the user, Nov 7 2026: "a little puff of soft
+  * whitewater with no energetic wave crest behind the puff"); the trough running in ahead of it: how deep against its
+  * crest, how far ahead and how wide (both x the width). Smooth, no corners (break-pacing.ts NATURAL). Where it is
+  * breaking its top pitches forward, the way it runs, by `pitch` of its height: the lip it throws its white off. */
+ share:.45,width:[4.5,1.15] as const,back:1.25,face:.55,trough:{depth:.6,at:1.9,width:1.25},pitch:.45,
+ /** Metres in front of the ridden wave's crest (shoreward) and behind it that it is there to (full, gone by): by the
+  * ridden wave only, not across the flat pool (the wave's water ends there: wave-surface-distance.ts feathers it into
+  * the sea). */
+ front:[5,13] as const,behind:[3,11] as const,
+ /** Seconds before the clap it rises (from, fully by), and after the clap it has gone into the ridden wave (from, gone
+  * by). */
  appear:[10,6.5] as const,merge:[.2,1.4] as const,
- /** The ridden wave's wall there, going down the line from the surfer: it drops by `dip` of its height, deepest `dipAt`
-  * up the line of the crossing, over `dipSpan` either side; then stands up `rise` taller than the wall over the
-  * crossing (centred `riseAt` down the line of it), over `riseSpan` either side, soft there (its hollow and throw down
-  * by `soften`); then it is the wave again. Smooth mounds, no corners (break-pacing.ts NATURAL): the spans grow with the
-  * wave (m a metre of its height, at least the first), so from the drop up the ramp its crest climbs no more than 20 cm a
-  * metre (the open wall's mounds 16: a wedge pops up steeper). */
- wall:{dip:.3,dipAt:[16,6] as const,dipSpan:[11,4] as const,rise:.4,riseAt:1,riseSpan:[13,4.6] as const,soften:{hollow:.65,throw:.35}},
+ /** Its break, a left coming back at the surfer: its front, metres out along its crest from the crossing (down the face,
+  * shoreward), runs back along it at a steady pace, from `from` m out `start` s before the clap to `to` m (just onto
+  * the ridden wave's crest: the peak itself crumbling) by `reach` s before it. Its crumbled water behind the front stands
+  * lower, by `spent` of its height over `spentOver` m: it has thrown its water forward as white. */
+ crumble:{start:-5.5,reach:-2.2,from:18,to:-1,spent:.35,spentOver:8},
  /** The ramp, on the ridden wave's face where they cross: metres either side of the crossing along the line it launches
   * an air off (up-line, down-line), how much harder (x the lift, a backwash ramp's 1.4: about twice a lip air's height),
   * and metres ahead of the curl that air comes down (its long flight would land on the curl's lip otherwise). */
  ramp:[5,6] as const,launch:1.4,landAhead:20,
 };
-/** The side wave's own settings: the ridden wave's, smaller and soft, peeling at its own pace. */
-export function poolSideWaveSettings(s:WaveSettings):WaveSettings{
- const P=POOL_WEDGE;
- return {height:s.height*P.share,steepness:s.steepness*P.steepness,incomingSteepness:s.incomingSteepness*P.steepness,throw:s.throw*P.throw,thickness:s.thickness,
-  speed:P.peel,hollow:Math.min(s.hollow,P.hollow),waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance};
-}
 const isPool=(s:WaveSettings)=>!!s.pool&&!s.profile&&!s.secret;
 /** Each wedge's clap: where its crossing runs into the curl (crest x) and the ridden wave's peel time then. */
 export function poolWedgeClaps(s:WaveSettings){
@@ -81,8 +79,9 @@ export function poolWedgeClaps(s:WaveSettings){
 }
 /** The ridden wave's clock at a peel time (wave.ts waveLifecycle: peel time = time - 40 / swell - 29 / speed). */
 export const poolWaveClock=(s:WaveSettings,peelTime:number)=>peelTime+40/(s.waveSpeed/3.6)+29/s.speed;
-/** The wedge in at the ridden wave's peel time `peelTime`: its clap, how far up and gone it is (0-1), and where it
- * crosses the ridden wave now (crest x). The crossing slides up the line at c (cos A - 1) / sin A. Undefined between. */
+/** The wedge in at the ridden wave's peel time `peelTime`: its clap, how far up and gone it is (0-1), seconds from the
+ * clap, and where it crosses the ridden wave now (crest x). The crossing slides up the line at c (cos A - 1) / sin A.
+ * Undefined between. */
 export function poolWedgeCrossing(s:WaveSettings,peelTime:number){
  if(!isPool(s))return undefined;
  const P=POOL_WEDGE,c=s.waveSpeed/3.6,slide=c*(Math.cos(P.angle)-1)/Math.sin(P.angle);
@@ -92,14 +91,55 @@ export function poolWedgeCrossing(s:WaveSettings,peelTime:number){
  }
  return undefined;
 }
+/** Where its break front has come back to along its crest at `dt` s from the clap (m out from the crossing). */
+export function poolCrossBreak(dt:number){
+ const C=POOL_WEDGE.crumble;return C.from+(C.to-C.from)*clamp01((dt-C.start)/(C.reach-C.start));
+}
+/** The cross wave in at a moment, in the ridden wave's frame: the crossing (crest x, and `z` the ridden wave's crest
+ * there: its travelling packet's z), how far up it is, seconds from the clap, its angle's sine and cosine (k, kc), its
+ * crest's height (m, faded in) and half-width, and its break front (m out along its crest). A point (x, z) is `xi` = -k
+ * (x - x0) + kc (z - z0) ahead of its crest (the way it runs: up the line and shoreward) and `sigma` = kc (x - x0) + k
+ * (z - z0) out along it (down the line and shoreward) from the crossing. */
+export interface PoolCrossFrame {x:number;z:number;fade:number;dt:number;k:number;kc:number;height:number;width:number;broken:number}
+export function poolCrossFrame(s:WaveSettings,peelTime:number,crestZ:number):PoolCrossFrame|undefined{
+ const w=poolWedgeCrossing(s,peelTime);if(!w)return undefined;
+ const P=POOL_WEDGE;
+ return {x:w.x,z:crestZ,fade:w.fade,dt:w.dt,k:Math.sin(P.angle),kc:Math.cos(P.angle),height:s.height*P.share*w.fade,width:Math.max(P.width[0],P.width[1]*s.height),broken:poolCrossBreak(w.dt)};
+}
 const bump=(t:number)=>Math.abs(t)>=1?0:.5+.5*Math.cos(Math.PI*t);
-/** The ridden wave's wall at crest x and peel time `peelTime` over a wedge: its height (x the wave's), and how much of
- * the ramp's softening it takes (0-1). 1 and 0 away from one. */
-export function poolWedgeWall(x:number,peelTime:number,s:WaveSettings){
- const w=poolWedgeCrossing(s,peelTime);if(!w)return {height:1,soft:0};
- const W=POOL_WEDGE.wall,h=s.height,span=(r:readonly [number,number])=>Math.max(r[0],r[1]*h),d=x-w.x;
- const dip=bump((d+span(W.dipAt))/span(W.dipSpan)),rise=bump((d-W.riseAt)/span(W.riseSpan));
- return {height:1+w.fade*(W.rise*rise-W.dip*dip),soft:w.fade*rise};
+/** How much of the cross wave is there at `dz` m in front of (+) or behind (-) the ridden wave's crest (0-1). */
+const crossBand=(dz:number)=>dz>=0?1-smooth(POOL_WEDGE.front[0],POOL_WEDGE.front[1],dz):1-smooth(POOL_WEDGE.behind[0],POOL_WEDGE.behind[1],-dz);
+/** How much it is pitching at `age` m back along its crest from its break front (0-1): where it is breaking now. */
+const pitching=(age:number)=>smooth(-2.5,0,age)*(1-smooth(1.5,5,age));
+/** The cross wave's water at wave-local (x, z): the height it adds (m: its crest up, the trough ahead of it down) and how
+ * far its pitching top moves forward the way it runs (m, along (-k, kc)), into `out`. */
+export function poolCrossDisplace(f:PoolCrossFrame,x:number,z:number,out:{y:number;lean:number}){
+ out.y=0;out.lean=0;
+ const dz=z-f.z,band=crossBand(dz);if(band<=0)return out;
+ const P=POOL_WEDGE,T=P.trough,W=f.width,ox=x-f.x,xi=-f.k*ox+f.kc*dz;
+ if(xi<-P.back*W||xi>(T.at+T.width)*W)return out;
+ const sigma=f.kc*ox+f.k*dz,age=sigma-f.broken,spent=1-P.crumble.spent*smooth(0,P.crumble.spentOver,age);
+ const crest=bump(xi/(xi<0?P.back*W:P.face*W)),h=f.height*band*spent;
+ out.y=h*(crest-T.depth*bump((xi-T.at*W)/(T.width*W)));
+ out.lean=P.pitch*h*crest*crest*pitching(age);
+ return out;
+}
+const scratch={y:0,lean:0};
+/** The height the cross wave adds to the water at wave-local (x, z). */
+export function poolCrossSwellAt(f:PoolCrossFrame,x:number,z:number){return poolCrossDisplace(f,x,z,scratch).y;}
+/** The white of its break on the water at (x, z) (0-1): a thin line along its crumbling top, from where it is breaking
+ * now back a few metres along it, ragged, blue again behind (the reference's far side of the peak is turquoise). Only
+ * its top: the white it throws down its face toward the surfer is the billows' (pool-wedge-crumble.ts). On the water the
+ * shader turns any patch of foam into solid white with smooth edges, so a patch down the face read as a painted blob
+ * apart from the crest (the user, Nov 7 2026: "a little puff of soft whitewater ... misaligned"). */
+export function poolCrossFoamAt(f:PoolCrossFrame,x:number,z:number){
+ if(f.fade<.3)return 0;
+ const dz=z-f.z,band=crossBand(dz);if(band<=0)return 0;
+ const W=f.width,ox=x-f.x,xi=-f.k*ox+f.kc*dz;if(xi<-.6*W||xi>.5*W)return 0;
+ const sigma=f.kc*ox+f.k*dz,age=sigma-f.broken;if(age<-2)return 0;
+ const crest=Math.exp(-(((xi+.04*W)/(.17*W))**2))*smooth(-1.5,.5,age)*(1-smooth(2,6,age));
+ const rag=.75+.25*Math.sin(sigma*1.3+xi*.9)*Math.sin(sigma*.47-xi*.31-f.dt*1.7);
+ return .6*crest*band*rag*smooth(.3,.7,f.fade);
 }
 /** The ramp a rider at crest x meets on the ridden wave's face at its peel time `peelTime`: its launch and landing
  * when it is there, undefined elsewhere. */

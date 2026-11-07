@@ -1,54 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {ridingDefaults,defaults,breakDistance,localWaveSettings,peelPosition,sampleTravellingWave,waveLineSections,waveLifecycle,type WaveSettings} from './wave';
-import {POOL_WEDGE,poolWedgeClaps,poolWedgeCrossing,poolWedgeRamp,poolWedgeWall,poolSideWaveSettings,wavePoolCrestX,wavePoolMetres} from './wave-pool-wedge';
-import {poolSideWaveAt} from './pool-side-wave';
+import {ridingDefaults,defaults,breakDistance,localWaveSettings,peelPosition,sampleTravellingWave,sampleTravellingWaveAt,travellingWaveColumn,waveLineSections,waveLifecycle,type WaveSettings} from './wave';
+import {POOL_WEDGE,poolCrossBreak,poolCrossDisplace,poolCrossFoamAt,poolCrossSwellAt,poolWedgeClaps,poolWedgeCrossing,poolWedgeRamp,wavePoolCrestX,wavePoolMetres} from './wave-pool-wedge';
 import {createWavePoolStage,WAVE_POOL_DIMENSIONS} from './wave-pool-stage';
 import {startDynamicRide} from './surf-dynamics';
 import {tryAerialLaunch,stepAerial} from './surf-aerial';
 
-// The wave pool's wedge (the user, Nov 7 2026: PerfectSwell's Riyue Bay pool): a side wave sent in at 45° that arrives on
-// the ridden wave's face as a launch ramp. Not a heaving barrel: the ridden wave keeps its own shape, its wall dropping
-// into a speed ramp, standing up taller and soft over the crossing, the launch ramp, then the wave again.
-const paces:WaveSettings[]=[{...ridingDefaults,pool:true},{...ridingDefaults,pool:true,height:6},{...ridingDefaults,pool:true,speed:9,waveSpeed:36,height:6},{...defaults,pool:true}];
+// The wave pool's wedge (the user, Nov 7 2026: PerfectSwell's Riyue Bay pool): a cross wave sent in at 45° adds to the
+// ridden wave's water. The ridden wave keeps its own shape; the rise at the crossing is the cross wave's crest stacked on
+// it, the dip on the surfer's side its trough, and it breaks as a left coming back at the surfer.
+const paces:WaveSettings[]=[{...ridingDefaults,pool:true},{...ridingDefaults,pool:true,height:2.4},{...ridingDefaults,pool:true,speed:9,waveSpeed:36,height:6},{...defaults,pool:true}];
 const clock=(s:WaveSettings,peelTime:number)=>peelTime+40/(s.waveSpeed/3.6)+29/s.speed;
-const poolWedgeClap=(s:WaveSettings)=>poolWedgeClaps(s)[0];
-const poolWedgeAt=(s:WaveSettings,time:number)=>poolSideWaveAt(s,time)!;
+const clapOf=(s:WaveSettings)=>poolWedgeClaps(s)[0];
+const top=(x:number,time:number,s:WaveSettings)=>{let y=-Infinity;for(let u=.2;u<=.75;u+=.01)y=Math.max(y,sampleTravellingWave(x,u,time,s)[1]);return y;};
 
-test('the ridden wave keeps its own shape away from the wedge, and no section breaks on it', () => {
+test('the ridden wave keeps its own shape: the pool changes nothing away from the cross wave, and no section breaks on it', () => {
   for (const s of paces) {
-    const lab = {...s, pool: false}, clap = poolWedgeClap(s);
+    const lab = {...s, pool: false}, clap = clapOf(s);
     const shape = (o: ReturnType<typeof localWaveSettings>) => [o.height, o.steepness, o.incomingSteepness, o.throw, o.thickness, o.hollow, o.speed, o.waveSpeed];
     assert.equal(waveLineSections(s).length, 0);
     for (let x = clap.x - 60; x <= clap.x + 60; x += 7) {
-      assert.deepEqual(shape(localWaveSettings(s, x)), shape(localWaveSettings(lab, x)));
+      assert.deepEqual(shape(localWaveSettings(s, x)), shape(localWaveSettings(lab, x)), 'its own shape everywhere');
       assert.equal(breakDistance(x, clap.peelTime - 1, s), breakDistance(x, clap.peelTime - 1, lab), 'it breaks at the curl only');
-      // Before the wedge comes in, after it has gone, and far from it, the wall is the wave's own.
-      for (const dt of [-14, 4]) assert.deepEqual(poolWedgeWall(x, clap.peelTime + dt, s), {height: 1, soft: 0});
+      // Before the cross wave comes in and after it has gone, the water is the wave's own.
+      for (const dt of [-14, 4]) for (const u of [0, .14, .3, .5, .9]) {
+        const t = clock(s, clap.peelTime + dt);
+        assert.deepEqual(sampleTravellingWave(x, u, t, s), sampleTravellingWave(x, u, t, lab));
+      }
     }
-    assert.deepEqual(poolWedgeWall(clap.x + 80, clap.peelTime - 2, s), {height: 1, soft: 0});
   }
 });
 
-test('over the crossing the wall drops into a speed ramp, stands up taller and soft as the launch ramp, then is the wave again', () => {
+test('only the cross wave raises it: its trough takes the wall down on the surfer\'s side, its crest stacks the wedge on it, then it is the wave again', () => {
   for (const s of paces) {
-    const clap = poolWedgeClap(s), t = clap.peelTime - 2, w = poolWedgeCrossing(s, t)!;
-    let low = Infinity, lowAt = 0, high = 0, highAt = 0, steepest = 0, prev = NaN;
-    for (let x = w.x - 80; x <= w.x + 80; x += .5) {
-      const h = poolWedgeWall(x, t, s).height * s.height;
-      if (h < low) { low = h; lowAt = x; } if (h > high) { high = h; highAt = x; }
-      if (Number.isFinite(prev)) steepest = Math.max(steepest, Math.abs(h - prev) / .5);
-      prev = h;
+    const lab = {...s, pool: false}, clap = clapOf(s), p = clap.peelTime - 2, t = clock(s, p), w = poolWedgeCrossing(s, p)!;
+    let low = Infinity, lowAt = 0, high = 0, highAt = 0;
+    for (let x = w.x - 40; x <= w.x + 30; x += .5) {
+      const r = top(x, t, s) / top(x, t, lab);
+      if (r < low) { low = r; lowAt = x; } if (r > high) { high = r; highAt = x; }
     }
-    assert.ok(high > s.height * 1.3, `raised above the wall (${(high / s.height).toFixed(2)})`);
-    assert.ok(low < s.height * .8, `the wall drops first (${(low / s.height).toFixed(2)})`);
-    assert.ok(lowAt < highAt && Math.abs(highAt - w.x) < 3, 'the drop up the line of it, toward the surfer, the ramp over the crossing');
-    assert.ok(steepest <= .2, `no corners: its crest climbs ${steepest.toFixed(3)} m a metre`);
-    assert.ok(poolWedgeWall(w.x, t, s).soft > .9, 'soft over the ramp: a launch pad, not a barrel');
-    // The drawn wave and the board's water both carry it: the wave's own column there stands taller than the wall.
-    const time = clock(s, t), top = (x: number) => { let y = -Infinity; for (let u = .2; u <= .7; u += .02) y = Math.max(y, sampleTravellingWave(x, u, time, s)[1]); return y; };
-    assert.ok(top(highAt) > top(highAt - 60) + s.height * .25 && top(lowAt) < top(highAt - 60), 'and the water there is shaped by it');
+    assert.ok(high > 1.35, `the wedge stands above the wall (${high.toFixed(2)}x)`);
+    assert.ok(low < .82 && low > .6, `the wall drops first (${low.toFixed(2)}x)`);
+    assert.ok(lowAt < w.x - 6 && Math.abs(highAt - w.x) < 3, 'the drop up the line of it, toward the surfer, the peak at the crossing');
+    for (const x of [w.x - 40, w.x + 15, w.x + 30]) assert.ok(Math.abs(top(x, t, s) / top(x, t, lab) - 1) < .01, 'and the wave again either side');
+    // The difference is the cross wave's water, point for point, on the ridden wave's own surface: its height, and its
+    // pitching top leaning on the way it runs.
+    for (const x of [w.x - 12, w.x, w.x + 6]) for (const u of [.05, .14, .2, .3, .5, .8]) {
+      const c = travellingWaveColumn(x, t, s), q = sampleTravellingWaveAt(c, u), o = sampleTravellingWave(x, u, t, lab), d = poolCrossDisplace(c.cross!, x, o[2], {y: 0, lean: 0});
+      assert.ok(Math.abs(q[0] - (o[0] - c.cross!.k * d.lean)) < 1e-9 && Math.abs(q[2] - (o[2] + c.cross!.kc * d.lean)) < 1e-9 && Math.abs(q[1] - o[1] - d.y) < 1e-9);
+      assert.ok(Math.abs(d.lean) < .5 * c.cross!.height + 1e-9, 'a pitch, not a fold');
+    }
+    // An energetic crest, steep at the surfer (where the two crests cross the top of them turns sharply: an X), but the
+    // water itself smooth: along the face the rider rides, no corners, its slope never jumping.
+    let steepest = 0; for (let x = w.x - 30; x <= w.x + 20; x += .5) steepest = Math.max(steepest, Math.abs(top(x + .5, t, s) - top(x, t, s)) / .5);
+    assert.ok(steepest > .3 && steepest < 1.1, `its crest climbs ${steepest.toFixed(2)} m a metre`);
+    // (A corner's slope jumps as much however close you look; a smooth crest's change halves with the step.)
+    for (const u of [.18, .24, .3]) {
+      const y = (x: number) => sampleTravellingWave(x, u, t, s)[1];
+      const jumps = (step: number) => { let jump = 0, last = NaN; for (let x = w.x - 30; x <= w.x + 20; x += step) { const g = (y(x + step) - y(x)) / step; if (Number.isFinite(last)) jump = Math.max(jump, Math.abs(g - last)); last = g; } return jump; };
+      const coarse = jumps(.5), fine = jumps(.25);
+      assert.ok(fine < coarse * .65 + .02, `no corners on the face (u ${u}: its slope changes ${coarse.toFixed(2)} in 0.5 m, ${fine.toFixed(2)} in 0.25 m)`);
+    }
+    // By the ridden wave only: gone at the sheet's edges, where the wave's water feathers into the flat pool.
+    for (const x of [w.x - 10, w.x, w.x + 10]) for (const u of [0, .03, .97, 1]) {
+      const c = travellingWaveColumn(x, t, s);
+      assert.equal(poolCrossSwellAt(c.cross!, x, sampleTravellingWaveAt(c, u)[2]), 0, `nothing at the sheet's edge (u ${u})`);
+    }
   }
 });
 
@@ -56,10 +74,9 @@ test('it comes in where the pool says, the same metres down the pool at every pa
   for (const s of paces) {
     const swell = s.waveSpeed / 3.6;
     assert.ok(Math.abs(wavePoolMetres(wavePoolCrestX(POOL_WEDGE.at[0], s.speed, swell), s.speed, swell) - POOL_WEDGE.at[0]) < 1e-9);
-    // The stage lays the pool along the pocket's track: when the crossing runs into the curl, the pocket is `at` m down it.
     const stage = createWavePoolStage(new THREE.Scene());
     stage.update(s, -1); stage.root.updateMatrixWorld(true);
-    const clap = poolWedgeClap(s), p = new THREE.Vector3(...sampleTravellingWave(clap.x, .2, clock(s, clap.peelTime), {...s, pool: false})); p.x *= -1;
+    const clap = clapOf(s), p = new THREE.Vector3(...sampleTravellingWave(clap.x, .2, clock(s, clap.peelTime), {...s, pool: false})); p.x *= -1;
     // (Within a few metres: the stage anchors the pool on the face as the wave builds, LEAD s before the peel.)
     const metres = stage.root.worldToLocal(p).x + WAVE_POOL_DIMENSIONS.length / 2;
     assert.ok(Math.abs(metres - POOL_WEDGE.at[0]) < 10, `${metres.toFixed(1)} m down the pool`);
@@ -67,39 +84,50 @@ test('it comes in where the pool says, the same metres down the pool at every pa
   }
 });
 
-test('the side wave comes in at 45°, crossing the ridden wave ahead of the curl and sliding up the line into it', () => {
+test('the cross wave runs in at 45° at the waves\' speed, its crossing sliding up the line at the surfer ahead of the curl', () => {
   for (const s of paces) {
-    const c = s.waveSpeed / 3.6, clap = poolWedgeClap(s), tc = clock(s, clap.peelTime), side = poolSideWaveSettings(s);
+    const c = s.waveSpeed / 3.6, clap = clapOf(s);
     let last = Infinity;
-    for (const dt of [-6, -4, -2, -1, 0]) {
-      const w = poolWedgeAt(s, tc + dt), curl = peelPosition(clap.peelTime + dt, s);
-      assert.ok(w.fade > .9, 'up and in');
-      if (dt < 0) assert.ok(w.x > curl + 2, `ahead of the curl (${(w.x - curl).toFixed(1)} m)`);
+    for (const dt of [-6, -4, -2, -1]) {
+      const w = poolWedgeCrossing(s, clap.peelTime + dt)!, curl = peelPosition(clap.peelTime + dt, s);
+      assert.ok(w.fade > .99 && w.x > curl + 2, `ahead of the curl (${(w.x - curl).toFixed(1)} m)`);
       assert.ok(w.x < last, 'sliding up the line toward the curl'); last = w.x;
-      // Where they cross the two crests are one: the side wave's crest there, turned into the ridden wave's frame, is on
-      // the ridden wave's crest line.
-      const q = sampleTravellingWave(w.along + 6, .4, tc + dt, side), mz = w.tz + w.k * q[0] + w.kc * q[2];
-      const crossing = w.tz + w.k * (w.along + 6) + w.kc * (q[2]), main = sampleTravellingWave(w.x, .4, tc + dt, s)[2];
-      assert.ok(Number.isFinite(mz) && Math.abs(crossing - (main + w.k * 6)) < 4, 'their crests meet there');
     }
-    const w0 = poolWedgeAt(s, tc);
-    assert.ok(Math.abs(w0.x - clap.x) < 1e-6, 'it runs into the curl at the clap');
-    const speed = (poolWedgeAt(s, tc - 1).x - poolWedgeAt(s, tc - 2).x);
-    assert.ok(Math.abs(speed + c * (1 - Math.cos(POOL_WEDGE.angle)) / Math.sin(POOL_WEDGE.angle)) < .01, `slides at ${speed.toFixed(2)} m/s`);
-    assert.equal(poolSideWaveAt(s, tc - 15), undefined, 'not there earlier');
-    assert.equal(poolSideWaveAt(s, tc + 3), undefined, 'gone into the ridden wave after');
-    // Soft: a crumbling swell, no barrel.
-    assert.ok(side.hollow <= .15 && side.throw < s.throw && side.height < s.height);
-    // It crumbles only by the face, its break drawing out ahead of the crossing over the last few seconds.
-    const sideCurl = (t: number) => peelPosition(waveLifecycle(t, side).peelTime, side);
-    assert.ok(sideCurl(tc - POOL_WEDGE.crumble - .5) < poolWedgeAt(s, tc - POOL_WEDGE.crumble - .5).along, 'unbroken on its way in');
-    const lead = sideCurl(tc) - w0.along;
-    assert.ok(lead > 6 && lead < 16, `a stretch of white by the clap (${lead.toFixed(1)} m)`);
+    assert.ok(Math.abs(poolWedgeCrossing(s, clap.peelTime)!.x - clap.x) < 1e-6, 'it runs into the curl at the clap');
+    const slide = poolWedgeCrossing(s, clap.peelTime - 1)!.x - poolWedgeCrossing(s, clap.peelTime - 2)!.x;
+    assert.ok(Math.abs(slide + c * (1 - Math.cos(POOL_WEDGE.angle)) / Math.sin(POOL_WEDGE.angle)) < .01, `slides at ${slide.toFixed(2)} m/s`);
+    // A plane wave: its crest a second later is c metres on, the way it runs (up the line and shoreward, 45° to the
+    // ridden wave's own way), wherever along it.
+    const t = clock(s, clap.peelTime - 3), f0 = travellingWaveColumn(clap.x, t, s).cross!, f1 = travellingWaveColumn(clap.x, t + 1, s).cross!;
+    const k = Math.sin(POOL_WEDGE.angle), kc = Math.cos(POOL_WEDGE.angle);
+    for (const along of [-4, 0, 6]) {
+      const x0 = f0.x + kc * along, z0 = f0.z + k * along, x1 = x0 - k * c, z1 = z0 + kc * c;
+      const xi1 = -k * (x1 - f1.x) + kc * (z1 - f1.z);
+      assert.ok(Math.abs(xi1) < 1e-6, 'its crest a second on');
+    }
+    assert.equal(poolWedgeCrossing(s, clap.peelTime - 15), undefined, 'not there earlier');
+    assert.equal(poolWedgeCrossing(s, clap.peelTime + 3), undefined, 'gone into the ridden wave after');
   }
 });
 
-test('the ramp: only on the pool wave, at the crossing, while the side wave is in', () => {
-  const s = paces[0], clap = poolWedgeClap(s), w = poolWedgeAt(s, clock(s, clap.peelTime - 1));
+test('it breaks as a left coming back at the surfer: out along its crest first, then back to the peak as he gets there', () => {
+  const s = paces[0], clap = clapOf(s);
+  let last = Infinity;
+  for (const dt of [-6, -5, -4, -3, -2.5]) { const b = poolCrossBreak(dt); assert.ok(b <= last); last = b; }
+  assert.ok(poolCrossBreak(-5.5) > 15 && poolCrossBreak(-4) < poolCrossBreak(-5) - 4, 'its break front runs back along it');
+  assert.ok(poolCrossBreak(-1.5) <= 0, 'the peak crumbling as he meets it');
+  // White on its crumbling top where it is breaking now; none ahead of the front.
+  const t = clock(s, clap.peelTime - 4), c = travellingWaveColumn(clap.x, t, s), f = c.cross!, k = f.k, kc = f.kc;
+  const at = (sigma: number, xi: number) => poolCrossFoamAt(f, f.x + kc * sigma - k * xi, f.z + k * sigma + kc * xi);
+  assert.ok(at(f.broken + .5, 0) > .25, 'white on its crumbling top at the front');
+  assert.ok(at(f.broken + 9, 0) < .05, 'blue again a few metres back along it');
+  assert.equal(at(f.broken + .5, f.width * .7), 0, 'none painted down its face: that white is the billows\' (pool-wedge-crumble.ts)');
+  assert.equal(at(f.broken - 3, 0), 0, 'none on it ahead of the front');
+  assert.equal(at(f.broken + 2, -f.width), 0, 'none behind its crest');
+});
+
+test('the ramp: only on the pool wave, at the crossing, while the cross wave is in', () => {
+  const s = paces[0], clap = clapOf(s), w = poolWedgeCrossing(s, clap.peelTime - 1)!;
   assert.ok(poolWedgeRamp(w.x, clap.peelTime - 1, s));
   assert.equal(poolWedgeRamp(w.x - 12, clap.peelTime - 1, s), undefined, 'not up the line of it');
   assert.equal(poolWedgeRamp(w.x + 12, clap.peelTime - 1, s), undefined, 'nor down the line');
@@ -107,8 +135,8 @@ test('the ramp: only on the pool wave, at the crossing, while the side wave is i
   assert.equal(poolWedgeRamp(w.x, clap.peelTime - 14, s), undefined, 'nor before it comes in');
 });
 
-// The air: up the face at the ramp, it launches harder, carries on past the curl's throw and comes down on the open
-// face, not ruled a miss for flying longer.
+// The air: up the peak's face at the ramp, it launches harder, carries on past the curl's throw and comes down on the
+// open face, not ruled a miss for flying longer.
 const DT = 1 / 120;
 function airAt(s: WaveSettings, x: number, peelTime: number) {
   const time = clock(s, peelTime);
@@ -121,7 +149,7 @@ function airAt(s: WaveSettings, x: number, peelTime: number) {
 }
 test('off the ramp: the biggest air in the pool, and it lands on the open face beyond', () => {
   for (const s of paces.slice(0, 3)) {
-    const clap = poolWedgeClap(s), t = clap.peelTime - .9, w = poolWedgeAt(s, clock(s, t));
+    const clap = clapOf(s), t = clap.peelTime - .9, w = poolWedgeCrossing(s, t)!;
     const off = airAt(s, w.x, t), plain = airAt(s, peelPosition(t - 8, s) + 6, t - 8);
     assert.equal(plain.m.aerial.phase, 'landing', plain.m.aerial.failure);
     assert.ok(off.top > plain.top * 1.5, `boosted (${off.top.toFixed(1)} m against ${plain.top.toFixed(1)} m)`);

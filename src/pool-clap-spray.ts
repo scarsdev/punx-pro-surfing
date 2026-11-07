@@ -4,7 +4,7 @@ import {createWhitewater} from './whitewater';
 import {poolWedgeClaps} from './wave-pool-wedge';
 
 /**
- * The clap of the wave pool's wedge (wave-pool-wedge.ts): where the side wave's crossing runs into the curl, behind the
+ * The clap of the wave pool's wedge (wave-pool-wedge.ts): where the cross wave's crossing runs into the curl, behind the
  * rider who launched off it, the two lips slam together and the water shoots straight up out of the crest in white jets, fanned a
  * little either way along the line, metres over the lip (the reels: about two to three times the wave's height), that
  * hang, fray into spray and rain back onto the whitewater. Drawn with the whitewater's own lit foam and droplets

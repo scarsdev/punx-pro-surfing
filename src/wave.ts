@@ -13,8 +13,8 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
-import {POOL_WEDGE,poolWedgeWall} from './wave-pool-wedge';
-const POOL_WEDGE_SOFT=POOL_WEDGE.wall.soften;
+import {poolCrossDisplace,poolCrossFrame} from './wave-pool-wedge';
+const poolCross={y:0,lean:0};
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
@@ -396,12 +396,8 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   const lipLead=giant?1:reefLipLead(s.profile)/16,throwLead=giant?1:reefThrowLead(s.profile)/16;
   const heavy=giant?undefined:heavyLip(s),fuller=giant?undefined:fullShoulder(s);
   const bay=bayWall(s),ragged=raggedLip(s),performance=giant?undefined:performanceWave(s.profile?.id);
-  // The wave pool's wedge going by (wave-pool-wedge.ts): its wall drops, then stands up taller and soft over the
-  // crossing, the ramp, then is the wave again.
-  const wedge=s.pool&&!s.profile&&!s.secret?poolWedgeWall(x,time,s):undefined;
   s=localWaveSettings(s,x);
   if(stack&&pop<1)s={...s,height:s.height*(1-stack.share*(1-pop))};
-  if(wedge&&(wedge.height!==1||wedge.soft>0)){const W=POOL_WEDGE_SOFT;s={...s,height:s.height*wedge.height,hollow:s.hollow*(1-W.hollow*wedge.soft),throw:s.throw*(1-W.throw*wedge.soft)};}
   const barrel=barrelDimensions(s);
   // A performance wave's crumbling crest (CRUMBLE): none in its cover-up, where it is hollow.
   const crumble=performance?smooth(CRUMBLE.hollow[0],CRUMBLE.hollow[1],s.hollow):0;
@@ -869,7 +865,9 @@ export function travellingWaveColumn(x:number,time:number,s:WaveSettings,state?:
   const zScale=mix(1.65,1,state.build),yScale=mix(.24,1,state.build);
   column.drawDepth=Math.min(column.drawDepth,reefDrawSeabedCap(s.profile,x,state.z+bend+column.drawTrough*zScale*stretch,zScale*stretch,column.drawSlope)/yScale);
  }
- return {x,time,s,state,column,alive,bend,stretch,crestSin,crestArc};
+ // (The wave pool's wedge, wave-pool-wedge.ts: the cross wave sent in at 45° adds to this wave's water where it goes.)
+ const cross=s.pool&&!s.profile&&!s.secret?poolCrossFrame(s,state.peelTime,state.z):undefined;
+ return {x,time,s,state,column,alive,bend,stretch,crestSin,crestArc,cross};
 }
 export type TravellingWaveColumn=ReturnType<typeof travellingWaveColumn>;
 export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:ReefDrawSample):[number,number,number]{
@@ -880,7 +878,10 @@ export function sampleTravellingWaveAt(c:TravellingWaveColumn,u:number,drawOut?:
  const z=state.z+c.bend+p[2]*mix(1.65,1,state.build)*c.stretch+(s.secret?s.secret.offset-.025*(x-s.secret.origin):0)+(s.fork?forkOffset(s.fork,x):0);
  // Rebound-ridge helpers remain available for a future rocky point break.
  // Do not apply them to the current open-water wave.
- return [x,(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5,z];
+ const y=(p[1]-localRipple)*mix(.24,1,state.build)*c.alive+oceanSwell(x,z,time)*.5;
+ // (The wave pool's cross wave on it: its height, and its pitching top leaning forward the way it runs.)
+ if(c.cross){const d=poolCrossDisplace(c.cross,x,z,poolCross);return [x-c.cross.k*d.lean,y+d.y,z+c.cross.kc*d.lean];}
+ return [x,y,z];
 }
 /** World-space height (<=0) that the reef draw-down removes from the
  * forewater (u < 1/7) of a travelling column. The renderer feathers the sheet

@@ -247,7 +247,8 @@ import {breakOpportunities} from './break-cues';
 import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
 import {createPoolClapSpray} from './pool-clap-spray';
-import {createPoolSideWave} from './pool-side-wave';
+import {createPoolWedgeCrumble} from './pool-wedge-crumble';
+import {poolCrossFoamAt} from './wave-pool-wedge';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
@@ -1102,14 +1103,14 @@ const prepareFork=()=>waveFork.prepare(settings,settings.profile&&!settings.secr
 const rideWaveSettings=()=>waveFork.settings(hiddenPath.settings(settings));
 // A point break's set, breaking: the waves ahead of the ridden one and behind it (lineup-waves.ts).
 const lineupWaves=createLineupWaves(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(lineupWaves.root);for(const w of lineupWaves.waters)breakEnvironment.bind(w.reef);
-// The wave pool's wedge: the side wave sent in at 45° to the ridden one (pool-side-wave.ts).
-const poolSideWave=createPoolSideWave(lighting,clearwaterUniforms,impactWhitewater.mesh.material.uniforms.foamTint,nagiWater);waveWorld.add(poolSideWave.root);breakEnvironment.bind(poolSideWave.water.reef);
+// The wave pool's wedge crumbling: the cross wave's white thrown back at the surfer (pool-wedge-crumble.ts).
+const poolCrumble=createPoolWedgeCrumble();poolCrumble.material.uniforms.foamTint=impactWhitewater.mesh.material.uniforms.foamTint;waveWorld.add(poolCrumble.points);
 const softParticles=createSoftParticles(renderer,scene,camera,[sky,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);
 for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,barrelSpit.mesh.material,arcadeCrest.mistMaterial,chandeliers.material,impactWall.material])softParticles.attach(material);
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
 for(const w of sectionWhitewater)softParticles.attach(w.material);
-softParticles.attach(poolClap.material);softParticles.attach(poolSideWave.whitewater.material);
+softParticles.attach(poolClap.material);softParticles.attach(poolCrumble.material);
 softParticles.attach(mainWaveExterior.material,.4);
 softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWaves.whitewater.material,.6);
 softParticles.leaveOutDryLand(breakEnvironment.root);
@@ -2145,7 +2146,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
   * the game time its peak pitches. */
  /** The wave pool's air section claps (pool-clap-spray.ts): where, when (peel time) and how high the crest is. */
- poolSideWave(){return poolSideWave.frame(rideWaveSettings(),time);},
+ poolWedge(){return poolCrumble.frame;},
  poolClaps(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,s=rideWaveSettings(),t=m?surfStartTime+m.age:time,peelTime=waveLifecycle(t,s).peelTime;
   return {claps:poolClap.claps,clock:+t.toFixed(3),peelTime:+peelTime.toFixed(3),curl:+peelPosition(peelTime,s).toFixed(2),rider:m?{x:+m.x.toFixed(2),u:+m.u.toFixed(3),air:m.aerial.phase,height:+m.aerial.height.toFixed(2),reason:m.reason||undefined,failure:m.aerial.failure||undefined,result:m.aerial.lastResult||undefined}:null};},
  sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
@@ -2293,6 +2294,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   Object.assign(m,{u:from==='lip'?.228:.205,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
   const why=arcMoveRefusal(m,id,surfStartTime+m.age,rideWaveSettings());if(why)return why;devFaceTrick=id;return true;},
  /** Up the face toward the lip at speed (dev), `metres` on down the line: to launch an air with ✕ (Shift) off what's there. */
+ /** Put the rider on the face (dev, filming): crest x, across u, heading (rad from down the line) and speed (m/s). */
+ trimAt(x:number,u:number,heading:number,speed:number){if(!surfMotion||!isDynamic(surfMotion))return false;Object.assign(surfMotion,{x,u,heading,course:heading,speed,velocityAlong:speed*Math.cos(heading),velocityAcross:speed*Math.sin(heading),yawRate:0});return true;},
  climb(metres=0,speed=12){if(!surfMotion||!isDynamic(surfMotion))return false;const m=surfMotion,h=1.05;m.x+=metres;
   Object.assign(m,{u:.215,heading:h,course:h,speed,velocityAlong:speed*Math.cos(h),velocityAcross:speed*Math.sin(h),yawRate:0});return true;},
  /** Hold the rider in one animation clip's pose (dev): `name` at `time` s, or back to live riding with no name. */
@@ -3978,7 +3981,8 @@ function buildWaveColumn(i:number){
   // already level with the sea at the sheet edge), so it is drawn where a
   // waiting paddler rests on it; the crest ends still fade it out.
   const reefDraw=(u<1/7?-reefDrawSample.draw:0)*visible;
-  foamWeights[i*(nu+1)+j]=travellingFoamAt(foamColumn,u)*point;
+  // (The wave pool's wedge crumbling on it: wave-pool-wedge.ts.)
+  foamWeights[i*(nu+1)+j]=(waveColumn.cross?Math.max(travellingFoamAt(foamColumn,u),poolCrossFoamAt(waveColumn.cross,p[0],p[2])):travellingFoamAt(foamColumn,u))*point;
   positions[k]=p[0];positions[k+1]=(seamBlend<1?seaY+(visibleWaveY-reefDraw-seaY)*seamBlend:visibleWaveY-reefDraw)+reefDraw*seamAlong*point;positions[k+2]=p[2];
   surfaceFlow[k]=x;surfaceFlow[k+2]=seamBlend;
  }
@@ -4074,7 +4078,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
    if(source&&source.reach>.5){w.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater,source);w.mesh.visible=w.mesh.visible&&impactWhitewater.mesh.visible;}
    else w.mesh.visible=false;});}
  poolClap.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),Math.min(1,surfaceStyle.value),enhancedWhitewater);
- poolSideWave.update(effectsWave,{time,seaLevel:ocean.position.y,style:surfaceStyle.value,clarity:waveClarity.value,wind:surfaceWind.value,transmission:seeThroughAmount,seeThrough:seeMode,thickness:effectsWave.thickness,pixelScale:innerHeight*renderer.getPixelRatio(),mistStyle:Math.min(1,surfaceStyle.value),enhanced:enhancedWhitewater,show:isWavePool&&(byId('surface') as HTMLSelectElement).value==='water'});poolClap.points.visible&&=(byId('surface') as HTMLSelectElement).value==='water';
+ poolCrumble.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),Math.min(1,surfaceStyle.value),enhancedWhitewater);poolClap.points.visible&&=(byId('surface') as HTMLSelectElement).value==='water';poolCrumble.points.visible&&=isWavePool&&(byId('surface') as HTMLSelectElement).value==='water';
  // The shared impact layer covers ordinary surfing. Add the main wave's own
  // placement only when that shared layer moves onto the secret set.
  if(effectsWave.secret){
