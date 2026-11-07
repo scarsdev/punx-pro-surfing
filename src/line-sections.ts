@@ -21,11 +21,14 @@ import {beachPark,type ParkKind} from './beach-park';
  *   short bank. A lumpy peak pops up out of nowhere ahead of the curl, taller, steep and thick, and throws both ways.
  * - A backwash ramp (a beach park's kicker): the backwash off the wall kicks a short, sharp lump up the face ahead of
  *   the curl. Hit it and it launches you higher than any lip (`launch`).
+ * - An air section (the wave pool's, wave-pool-sections.ts): a second peak stands up ahead of the curl and throws its
+ *   arm back at it; where the two lips meet they clap together and the water shoots straight up (sectionClap). Hit it
+ *   as they meet: the biggest air in the pool.
  * Each column of the wave breaks when the swell reaches its breaking depth: the curl's distance plus
  * the shoal's lead there (breakDistance). The shoals are the seabed's, fixed for a break (its seed)
  * and drawn into it (break-environment.ts). Each wave breaks on them or not by its size. A wave
  * without a variant (tests, tools, demo rides) breaks on none. */
-export type LineSectionKind='backdoor'|'section'|'wedge'|'ramp';
+export type LineSectionKind='backdoor'|'section'|'wedge'|'ramp'|'clap';
 export interface Shoal {
  kind:LineSectionKind;
  /** Always there and breaking on every wave (LineSectionBreak.fixed). */
@@ -58,6 +61,9 @@ export interface LineSectionKindConfig {
  lift?:Range;spread?:number;climb?:number;lumps?:number;steep?:number;pop?:Range;
  /** An air launched off it: x the launch's lift (surf-aerial.ts SECTION_AIR.lift otherwise). */
  launch?:number;
+ /** An air launched off it comes down at least this many metres ahead of the curl (surf-aerial.ts, surf-air-carry.ts):
+  * its flight is long enough for the curl to run on under it and be throwing its lip where it would otherwise land. */
+ landAhead?:number;
  label:string;
 }
 export interface LineSectionBreak {
@@ -103,6 +109,14 @@ export const LINE_SECTIONS={
   ramp:{reach:[14,20],width:[4,6],face:[.26,.36],ramp:.4,edge:3,fall:6,throw:1.1,thickness:1.3,hollow:.1,
    lift:[.2,.32],spread:9,climb:.12,lumps:.4,steep:.3,pop:[10,2],launch:1.4,
    label:'Backwash ramp · the backwash off the wall kicks up the face: ✕ hit it at speed and launch'},
+  // The wave pool's air section (the user, Nov 7 2026, sending PerfectSwell's Riyue Bay pool: Ryji Masuda's and Rob
+  // Kelly's airs there): a clean wall, then a second peak stands up ahead, taller and steep, and throws its arm back at
+  // the rider while its other arm runs on down the line. The two lips meet and clap straight up in a burst of spray
+  // (sectionClap); hit the clap as it goes and it throws you higher than anything else in the pool. A short, steep edge
+  // (its arm comes back fast) standing out far enough that it pitches about two seconds before the lips meet.
+  clap:{reach:[14,18],width:[8,10],face:[.26,.34],ramp:.45,edge:3,fall:8,throw:1.3,thickness:1.45,hollow:.1,
+   lift:[.45,.55],spread:14,climb:.1,lumps:.55,steep:.25,pop:[14,3],launch:1.4,landAhead:20,
+   label:'Air section · a peak stands up ahead and throws back at you: ✕ launch where the lips clap'},
  } satisfies Record<LineSectionKind,LineSectionKindConfig>,
  default:{shoals:[2,3],pool:{backdoor:1,section:1},fire:.45} as LineSectionBreak,
  breaks:{
@@ -303,6 +317,28 @@ function rollSections(p:BreakProfile,base:number,swell:number,variant:number):Li
   out.push({shoal,kind:shoal.kind,strength,lift:twin??stack,x0:a,step:STEP,lead,peak,peakLead,onset:breakPeelTime(p,peak-peakLead,base)});
  }
  return out;
+}
+/** A section on a shoal under a wave that peels at a steady `base` m/s from `origin` (the wave pool's: wave.ts
+ * peelPosition without a break, x = origin + base x peel time), breaking on it every wave at full strength, a wedge's
+ * stack `lift` (share of the swell's height). Its lead per column is the swell's head start there, reach / swell
+ * seconds, at the curl's speed. Undefined when it has no peak of its own (as rollSections). */
+export function steadyPeelSection(shoal:Shoal,base:number,swell:number,lift=0,origin=4):LineSection|undefined{
+ if(!(base>0)||!(swell>0))return undefined;
+ const [a,b]=shoalExtent(shoal),n=Math.ceil((b-a)/STEP)+1,lead=new Float32Array(n);
+ for(let i=0;i<n;i++)lead[i]=Math.max(0,shoalReachAt(shoal,a+i*STEP)/swell*base);
+ let top=0;for(let i=1;i<n;i++)if(lead[i]>lead[top])top=i;
+ let i=top;while(i>0&&a+(i-1)*STEP-lead[i-1]<a+i*STEP-lead[i])i--;
+ if(i===0||lead[i]<=1)return undefined;
+ const peak=a+i*STEP,peakLead=lead[i];
+ return {shoal,kind:shoal.kind,strength:1,lift,x0:a,step:STEP,lead,peak,peakLead,onset:(peak-peakLead-origin)/base};
+}
+/** Where a section's arm thrown back toward the curl meets the curl (the two lips clap together): the column x where
+ * the last of the face between them goes, and where the curl is then (wave x). The gap between them closes when the
+ * curl reaches the most `x - lead` over the shoal up-line of its peak. */
+export function sectionClap(sec:LineSection){
+ let x=sec.x0,curl=sec.x0;
+ for(let i=0;i<sec.lead.length;i++){const c=sec.x0+i*sec.step;if(c>sec.peak)break;const at=c-sec.lead[i];if(at>curl){curl=at;x=c;}}
+ return {x,curl};
 }
 /** Lead (m) a section gives column x: how far behind it the curl is when x breaks (0 outside the shoal). */
 export function sectionLeadAt(sec:LineSection,x:number){

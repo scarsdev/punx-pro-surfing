@@ -65,8 +65,9 @@ export function closeoutSeconds(peelTime:number,settings:WaveSettings,riderX=-In
  * `peelTime`: this wave's closeout and its sections still ahead. */
 export function sectionsAhead(peelTime:number,settings:WaveSettings,riderX:number,speedAlong:number):SectionAhead[]{
  const out:SectionAhead[]=[],s=resolveSessionWaveSettings(settings);
- if(!s.profile||s.secret)return out;
- const c=SECTION_CUE,cx=closeoutStartX(s.profile);
+ // (The wave pool's wave has no break, so no closeout: only its fixed sections, wave-pool-sections.ts.)
+ if(!(s.profile||s.pool)||s.secret)return out;
+ const c=SECTION_CUE,cx=s.profile?closeoutStartX(s.profile):NaN;
  if(Number.isFinite(cx)){
   // Ahead: where it stands up, down the line. Behind: where it stands up, then its front racing at the rider.
   const x=cx>riderX?Math.max(cx,riderX+c.reach):Math.min(Math.max(cx,peelPosition(peelTime,settings)),riderX-c.reach/2);

@@ -13,13 +13,16 @@ import {conditionBaseShape,conditionLocalShape,isNeutralSession,normalizeSession
 import type {BoardId} from './surf-quiver';
 import {REEF_BACK_PLATEAU,REEF_BACK_REACH,REEF_BACK_SHOULDER_TAPER,reefLipLead,reefThrowLead,REEF_DRAW_DEPTH,REEF_DRAW_LIP,REEF_FOREWATER_REACH,reefBackFullness,reefDrawSlope,reefDrawFormation,reefDrawBasin,reefDrawSeabedCap,reefDrawEnvelope,reefDrawLead,reefDrawStrength,reefDrawSustained,reefDrawTiming,reefForewaterDraw,reefSurge} from './reef-draw';
 import type {SurfPlaystyle} from './surf-playstyle';
+import {wavePoolLineSections} from './wave-pool-sections';
 export interface WaveShapeSettings { height: number; steepness: number; incomingSteepness:number; throw: number; thickness: number; speed: number; hollow:number; waveSpeed:number; barrelRoundness?:number; wallVariance?:number;
  /** Where a slowing peel narrows the throw (PEEL_THROW): the tube's floor comes in with it, so the lip still lands in front of the face (1 = authored). */
  tubeWidth?:number }
 export interface SecretWave {origin:number;epoch:number;offset:number;seed:number;sectionScale?:number;boardSpeedScale?:number}
 export interface WaveSettings extends WaveShapeSettings {profile?:BreakProfile;secret?:SecretWave;conditions?:Readonly<SessionConditions>;equipment?:BoardId;playstyle?:SurfPlaystyle;conditionRecipe?:WaveShapeSettings;conditionKey?:string;
  /** This ride's wave (break-profile.ts setBreakVariant), kept so a replay rebuilds it. */waveVariant?:number;
- /** The inside branch of a forking wave (wave-fork.ts): its crest bends off from the split. */fork?:WaveFork}
+ /** The inside branch of a forking wave (wave-fork.ts): its crest bends off from the split. */fork?:WaveFork
+ /** The wave pool's wave (main.ts ?venue=wave-pool, no break profile): its fixed sections down the pool
+  * (wave-pool-sections.ts). */pool?:boolean}
 export const defaults: WaveSettings = { height: 4.2, steepness: 0.75, incomingSteepness:.75, throw: 2.8, thickness: 0.35, speed: 1.6, hollow:.75, waveSpeed:18 };
 // Shared riding pace: give linked turns time to reconnect with the pocket,
 // while the full wave travels faster toward shore. Shape-study defaults stay available.
@@ -136,9 +139,16 @@ function localSection(s:WaveSettings,x:number){
  // A closeout section (break-profile.ts CLOSEOUTS) dumps a thick, short lip.
  const close=section.closeout??0;
  if(close>0){const v=value.shape;v.throw*=1+(CLOSEOUTS.throw-1)*close;v.thickness*=1+(CLOSEOUTS.thickness-1)*close;}
+ if(!s.secret)shapeLineSections(value,s,x);
+ if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
+}
+type LocalSection={section:BreakSection;cue:BreakCue|undefined;shape:WaveShapeSettings;stack?:{share:number;lumps:number}};
+/** The sections down the line (line-sections.ts) shaping column x of a wave's local section, in place. */
+function shapeLineSections(value:LocalSection,s:WaveSettings,x:number){
+ const section=value.section;
  // A section down the line (line-sections.ts): its shoal's breaker. A peak plunges round and hollow (its
  // barrel entered from behind the peak is a backdoor barrel); a bank throws thick and fast.
- const line=s.secret?undefined:lineSectionShapeAt(waveLineSections(s),x);
+ const line=lineSectionShapeAt(waveLineSections(s),x);
  if(line){
   const k=LINE_SECTIONS.kinds[line.section.kind],w=line.weight,v=value.shape;
   v.throw*=1+(k.throw-1)*w;v.thickness*=1+(k.thickness-1)*w;v.hollow=Math.min(1,Math.max(0,v.hollow+k.hollow*w));
@@ -151,12 +161,28 @@ function localSection(s:WaveSettings,x:number){
  }
  // A wedge stacks the wave taller, lumpy, in a mound round its peak (as it stands once it pops up: waveColumn), its
  // metres the swell's share, whatever the section under it (a wedge on a double-up stacks no higher than on a wall).
- const stack=s.secret?undefined:wedgeStackAt(waveLineSections(s),x,s.height);
+ const stack=wedgeStackAt(waveLineSections(s),x,s.height);
  if(stack&&stack.metres>0){value.shape.height+=stack.metres;value.stack={share:stack.metres/value.shape.height,lumps:stack.lumps};}
- if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value;
+}
+/** The wave pool's wave has no break profile, so no authored sections: as it is everywhere, but over its fixed
+ * sections (wave-pool-sections.ts), shaped by them as a break's wave is by its shoals. */
+const POOL_SECTION:BreakSection={pace:1,height:1,wall:.75,steepness:.75,projection:1,hollow:0,pitch:0,box:0,label:''};
+const poolCache=new WeakMap<WaveSettings,{base:WaveShapeSettings;values:Map<number,LocalSection|null>}>();
+function poolSection(s:WaveSettings,x:number):LocalSection|undefined{
+ if(!s.pool||s.profile||s.secret)return undefined;
+ let c=poolCache.get(s);
+ if(!c||shapeKeys.some(k=>c!.base[k]!==s[k])){c={base:{...s},values:new Map()};poolCache.set(s,c);}
+ const hit=c.values.get(x);if(hit!==undefined)return hit??undefined;
+ let value:LocalSection|null=null;
+ // (Only near a section: everywhere else the pool's wave is as it is set.)
+ if(waveLineSections(s).some(o=>{const [a,b]=shoalExtent(o.shoal),r=Math.max(40,o.lift*s.height*Math.PI/(2*(lineSectionKind(o.kind).climb??.1)));return x>a-r&&x<b+r;})){
+  const shape:WaveShapeSettings={height:s.height,steepness:s.steepness,incomingSteepness:s.incomingSteepness,throw:s.throw,thickness:s.thickness,speed:s.speed,hollow:s.hollow,waveSpeed:s.waveSpeed,barrelRoundness:s.barrelRoundness,wallVariance:s.wallVariance};
+  value={section:POOL_SECTION,cue:undefined,shape};shapeLineSections(value,s,x);
+ }
+ if(c.values.size>=4096)c.values.clear();c.values.set(x,value);return value??undefined;
 }
 /** Shared local settings for rendering, water contact and gameplay queries. */
-export function localWaveSettings(s:WaveSettings,x:number):WaveShapeSettings{s=resolveSessionWaveSettings(s);const shape=s.profile?localSection(s,x).shape:s;if(!s.conditions)return shape;const local=conditionLocalShape(shape,x,s.conditions);return {height:local.height,steepness:local.steepness,incomingSteepness:local.incomingSteepness,throw:local.throw,thickness:local.thickness,speed:local.speed,hollow:local.hollow,waveSpeed:local.waveSpeed,barrelRoundness:local.barrelRoundness,wallVariance:local.wallVariance,tubeWidth:local.tubeWidth};}
+export function localWaveSettings(s:WaveSettings,x:number):WaveShapeSettings{s=resolveSessionWaveSettings(s);const shape=s.profile?localSection(s,x).shape:poolSection(s,x)?.shape??s;if(!s.conditions)return shape;const local=conditionLocalShape(shape,x,s.conditions);return {height:local.height,steepness:local.steepness,incomingSteepness:local.incomingSteepness,throw:local.throw,thickness:local.thickness,speed:local.speed,hollow:local.hollow,waveSpeed:local.waveSpeed,barrelRoundness:local.barrelRoundness,wallVariance:local.wallVariance,tubeWidth:local.tubeWidth};}
 export function localWavePitch(s:WaveSettings,x:number){return 1;}
 export function waveOpportunity(x:number,time:number,s:WaveSettings){
  if(!s.profile)return {kind:undefined,strength:0};
@@ -298,16 +324,18 @@ const mix = (a:number,b:number,t:number) => a+(b-a)*t;
 export function smooth(a:number,b:number,v:number) { const t=Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); }
 export function peelPosition(time:number, settings:WaveSettings) { settings=resolveSessionWaveSettings(settings);return settings.secret?settings.secret.origin+time*settings.speed:settings.profile?breakPeelPosition(settings.profile,time,settings.speed):4 + time * settings.speed; }
 const NO_SECTIONS:readonly LineSection[]=[];
-/** This wave's sections down the line, off the seabed's shoals (line-sections.ts): none on the secret wave. */
+/** This wave's sections down the line, off the seabed's shoals (line-sections.ts), or the wave pool's fixed ones
+ * (wave-pool-sections.ts): none on the secret wave. */
 export function waveLineSections(s:WaveSettings):readonly LineSection[]{
- s=resolveSessionWaveSettings(s);return s.profile&&!s.secret?lineSections(s.profile,s.speed,s.waveSpeed/3.6):NO_SECTIONS;
+ s=resolveSessionWaveSettings(s);
+ return s.secret?NO_SECTIONS:s.profile?lineSections(s.profile,s.speed,s.waveSpeed/3.6):s.pool?wavePoolLineSections(s.speed,s.waveSpeed/3.6):NO_SECTIONS;
 }
 /** Metres column x is past the breaking front at peel time `time`: the curl's `peel - x`, plus the lead a
  * shoal down the line gives it (it breaks before the curl gets there). Every "distance behind the curl"
  * at a column should come from here. */
 export function breakDistance(x:number,time:number,s:WaveSettings){
  s=resolveSessionWaveSettings(s);const d=peelPosition(time,s)-x;
- return s.profile&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
+ return (s.profile||s.pool)&&!s.secret?d+lineLeadAt(waveLineSections(s),x):d;
 }
 /** A section down the line breaking ahead of the curl now (game time), and where its two arms' whitewater
  * lands from: its down-line arm's landing edge with the broken water back to the peak behind it, and its
@@ -378,7 +406,7 @@ export function waveColumn(x:number,time:number,s:WaveSettings,breaking=1,reef=0
   s=resolveSessionWaveSettings(s);const conditions=s.conditions;
   const distance=breakDistance(x,time,s);
   const giant=!!s.secret,giantSeed=s.secret?.seed??0,foldSpan=giant?GIANT_LIP_LEAD/16:1;
-  const section=s.profile?localSection(s,x):undefined;
+  const section=s.profile?localSection(s,x):poolSection(s,x);
   // A wedge (line-sections.ts) pops up out of nowhere: its stack and lumps rise as its breaking front nears the column.
   const stack=section?.stack,pop=stack?smooth(-LINE_SECTIONS.kinds.wedge.pop[0],-LINE_SECTIONS.kinds.wedge.pop[1],distance):0;
   const ovalWeight=waveBarrelRoundness(s,section?.section.box);
@@ -803,6 +831,8 @@ export function impactAge(x:number,time:number,s:WaveSettings){
  const d=peelPosition(waveLifecycle(time,s).peelTime,s)-x;
  // (A section down the line lands as early as its shoal's lead brings it: x lands when the curl is lead behind it.)
  if(s.profile&&!s.secret)return Math.min(time-initial,waveLifecycle(time,s).peelTime-breakPeelTime(s.profile,x+barrelDimensions(s,x).contact-lineLeadAt(waveLineSections(s),x),s.speed));
+ // (The pool's steady peel: x lands `contact` m behind the curl, or as early as a section's lead brings it.)
+ if(s.pool&&!s.secret)return Math.min(time-initial,(d-barrelDimensions(s,x).contact+lineLeadAt(waveLineSections(s),x))/s.speed);
  return Math.min(time-initial,(d-barrelDimensions(s).contact)/s.speed);
 }
 // Rebound trails the active landing edge: six metres into the broken section

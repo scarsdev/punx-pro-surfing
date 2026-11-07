@@ -246,6 +246,7 @@ import {isAFrameBreak,upThePoint,setBreakVariant,rideWaveVariant,breakForkX,setW
 import {breakOpportunities} from './break-cues';
 import {crestTurnAt,localWaveSettings,type WaveShapeSettings} from './wave';
 import {createWavePoolStage} from './wave-pool-stage';
+import {createPoolClapSpray} from './pool-clap-spray';
 import {freeSurfHeight} from './free-surf-height';
 import {computeVertexNormalsFast} from './fast-normals';
 import {byId,setData,setText} from './dom-writes';
@@ -312,6 +313,8 @@ const readShapeControl=(key:string)=>{const raw=routeQuery.get(key),value=Number
 // (A gate contest's heats on the career ladder run at its tier's swell too: the GROM COMP's small waves.)
 const initialSettings:WaveSettings={...(isFreeSurf||hiddenInspection||isTourMode&&(routeCircuit==='grom'||routeCircuit==='qs'||routeCircuit==='ct')?{...baseSettings,height:freeSurfHeight(routeQuery.get('height'))}:baseSettings),barrelRoundness:readShapeControl('barrelRoundness'),wallVariance:readShapeControl('wallVariance')};
 const settings:WaveSettings={...initialSettings};
+// The wave pool's wave breaks over its fixed sections down the pool (wave-pool-sections.ts: its air section).
+if(isWavePool)settings.pool=true;
 // A break's own wave travel speed (break-pacing.ts BreakPacing.travel: Beran's 5 m sets come in faster), set as its
 // wave loads; leaving it for a break without one goes back to the riding default.
 let breakTravelSet=false;
@@ -1072,7 +1075,9 @@ const crestSpray=createCrestSpray();scene.add(crestSpray.mesh);
 // A torn lip's chandeliers (chandeliers.ts): Beran's.
 const chandeliers=createChandeliers();chandeliers.material.uniforms.spraySun=lighting.skySun;
 // Explosion B: the big white wall behind the curl (impact-wall.ts).
-const impactWall=createImpactWall();impactWall.material.uniforms.spraySun=lighting.skySun;impactWall.material.uniforms.wallTint=impactWhitewater.mesh.material.uniforms.foamTint;
+// The wave pool's air section clapping straight up (pool-clap-spray.ts).
+const poolClap=createPoolClapSpray();
+const impactWall=createImpactWall();poolClap.material.uniforms.foamTint=impactWhitewater.mesh.material.uniforms.foamTint;impactWall.material.uniforms.spraySun=lighting.skySun;impactWall.material.uniforms.wallTint=impactWhitewater.mesh.material.uniforms.foamTint;
 const barrelSpit=createBarrelSpit();scene.add(barrelSpit.mesh);
 // Blowout plume and the white-out when the camera is swallowed by it.
 const blowoutMist=createBlowoutMist();scene.add(blowoutMist.points);let blowoutShake=0,lastBlowoutId=0,lastBlowoutFired=-1,lastBlowoutState:unknown;
@@ -1101,6 +1106,7 @@ for(const material of [impactWhitewater.mesh.material,crestSpray.mesh.material,b
 softParticles.attach(barrelSpit.cloudMaterial,.8);
 softParticles.attach(impactWhitewater.exteriorMaterial!,.4);
 for(const w of sectionWhitewater)softParticles.attach(w.material);
+softParticles.attach(poolClap.material);
 softParticles.attach(mainWaveExterior.material,.4);
 softParticles.exclude(lineupWaves.whitewater.mesh);softParticles.attach(lineupWaves.whitewater.material,.6);
 softParticles.leaveOutDryLand(breakEnvironment.root);
@@ -1133,7 +1139,7 @@ if(import.meta.env.DEV){
 
 renderer.info.autoReset=false;
 // Mirror the complete local water world, never just the surface geometry.
-waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh);
+waveWorld.add(wave,ocean,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh,poolClap.points);
 // A-frame breaks: the wave and its effects reflected about the peak (a-frame-mirror.ts).
 const aFrameMirror=createAFrameMirror([wave,foam,impactWhitewater.mesh,...sectionWhitewater.map(w=>w.mesh),mainWaveExterior.mesh,crestSpray.mesh,barrelSpit.mesh,arcadeCrest.mesh,crestMist.mesh,chandeliers.mesh,impactWall.mesh]);waveWorld.add(aFrameMirror.root);
 // (Not the lineup's waves: seen from behind, the player's usual view of the set ahead, their whitewater faces showed
@@ -2135,6 +2141,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  floater(hold=.6){devFloater=true;devFloaterHold=hold;return true;},
  /** Review: this wave's sections down the line (line-sections.ts): kind, peak x, the curl's lead there (m), and
   * the game time its peak pitches. */
+ /** The wave pool's air section claps (pool-clap-spray.ts): where, when (peel time) and how high the crest is. */
+ poolClaps(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,s=rideWaveSettings(),t=m?surfStartTime+m.age:time,peelTime=waveLifecycle(t,s).peelTime;
+  return {claps:poolClap.claps,clock:+t.toFixed(3),peelTime:+peelTime.toFixed(3),curl:+peelPosition(peelTime,s).toFixed(2),rider:m?{x:+m.x.toFixed(2),u:+m.u.toFixed(3),air:m.aerial.phase,height:+m.aerial.height.toFixed(2),reason:m.reason||undefined,failure:m.aerial.failure||undefined,result:m.aerial.lastResult||undefined}:null};},
  sections(){const s=rideWaveSettings();return waveLineSections(s).map(o=>({kind:o.kind,peak:+o.peak.toFixed(1),lead:+o.peakLead.toFixed(1),strength:+o.strength.toFixed(2),
   time:+(o.onset+40/(s.waveSpeed/3.6)+29/s.speed).toFixed(2),shoal:+o.shoal.x.toFixed(1)}));},
  /** Review: the break's shoals (line-sections.ts) and the ride's speeds they are laid for. */
@@ -4060,6 +4069,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
   sectionWhitewater.forEach((w,i)=>{const source=arms?(i===0?arms.down:arms.up):undefined;
    if(source&&source.reach>.5){w.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),wind,Math.min(1,surfaceStyle.value),enhancedWhitewater,source);w.mesh.visible=w.mesh.visible&&impactWhitewater.mesh.visible;}
    else w.mesh.visible=false;});}
+ poolClap.update(time,effectsWave,innerHeight*renderer.getPixelRatio(),Math.min(1,surfaceStyle.value),enhancedWhitewater);poolClap.points.visible&&=(byId('surface') as HTMLSelectElement).value==='water';
  // The shared impact layer covers ordinary surfing. Add the main wave's own
  // placement only when that shared layer moves onto the secret set.
  if(effectsWave.secret){

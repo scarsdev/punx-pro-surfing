@@ -10,7 +10,7 @@ import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
 import {faceContact,FACE_MAX} from './surf-contact';
 import {sweptBarrelLipContact,sweptBoardLipCrossing} from './surf-water-contact';
 import {checkBarrelLipCollision} from './surf-barrel';
-import {crestStretchAt,sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
+import {crestStretchAt,sampleTravellingWave,barrelDimensions,breakDistance,breakFrontAt,peelPosition,sectionAhead,sectionFrontX,waveLifecycle,localWaveSettings,localWavePitch,type WaveSettings} from './wave';
 import {createAerialGrab,stepAerialGrab,grabLabel,type AerialGrabState,type AerialGrabId} from './surf-aerial-grabs';
 import type {DynamicRide} from './surf-dynamics';
 import {superAirAtLaunch,flowSuperAirReward,superAirLaunchLift,superAirAirtimeScale,superAirPointMultiplier,type SuperAirReward} from './surf-super-air';
@@ -31,6 +31,9 @@ export interface AerialState {
  returnArc?:{points:[Vec,Vec,Vec,Vec];duration:number;catch?:{start:number;points:[Vec,Vec,Vec,Vec]}};
  transferDrift?:{points:[number,number,number,number];duration:number;startTime:number};
  phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
+ /** How much harder a section down the line launched this air (line-sections.ts `launch`; 1 off the lip): it flies that
+  * much longer before it counts as having missed the face. */
+ launchLift?:number;
  charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;
  position:Vec;velocity:Vec;orientation:Quat;launchOrientation:Quat;
  impact:number;height:number;lipU:number|null;
@@ -186,10 +189,12 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Off a section, its throw carries you down the line toward the open face past its whitewater.
  if(section){
   const flight=Math.max(.5,2*(carry.y+lift)/9.81),t=waveLifecycle(time+flight,s).peelTime;
-  const target=Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING;
+  // (The biggest launches, the pool's air section's, come down past where the curl will be throwing its lip by then.)
+  const beyond=lineSectionKind(section.kind).landAhead;
+  const target=Math.max(Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING,beyond===undefined?-Infinity:peelPosition(t,s)+beyond);
   velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));
  }
- launchAirWindup(a.windup);
+ launchAirWindup(a.windup);a.launchLift=wedge;
  a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
  const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
  const side=new Vector3().crossVectors(forward,c.normal).normalize();
@@ -434,7 +439,9 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    a.phase='wipeout';a.time=0;a.failure=!perfectCatch?'Teahupoʻo finale — PERFECT trick catch required. Clean, sloppy or no catch wipes out.':!airTrickReady(a.trick)?`${a.trick.message||'Trick not caught'} — release in the catch window before touchdown.`:aligned?'Hard landing — restart to try a softer re-entry.':'Sideways landing — release rotation earlier to line up with your travel.';a.lastResult='Aerial wipeout';
   }
  }
- if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
+ // (Off a section its launch flies that much longer, line-sections.ts `launch`: a ramp's or the pool's air section's
+ // biggest airs came down after the plain 3.2 s and were called a miss.)
+ if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2*Math.max(1,a.launchLift??1)))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
  return true;
 }

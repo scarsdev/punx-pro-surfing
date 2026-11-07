@@ -1,5 +1,5 @@
 import {peelPosition,sectionAhead,sectionFrontX,waveLifecycle,type WaveSettings} from './wave';
-import {shoalExtent,type LineSection} from './line-sections';
+import {lineSectionKind,shoalExtent,type LineSection} from './line-sections';
 
 export interface AirCarryState {
  enabled:boolean;
@@ -36,7 +36,8 @@ export function airCarryVelocity(c:AirCarryState,x:number,vx:number,remaining:nu
  // Off a section: clear its whitewater onto the face beyond (never past where its shoal ends).
  if(c.section){
   const future=waveLifecycle(time+horizon,s).peelTime,end=shoalExtent(c.section.shoal)[1];
-  const target=Math.min(sectionFrontX(c.section,future,s),end)+SECTION_LANDING;
+  const beyond=lineSectionKind(c.section.kind).landAhead;
+  const target=Math.max(Math.min(sectionFrontX(c.section,future,s),end)+SECTION_LANDING,beyond===undefined?-Infinity:futurePeel+beyond);
   required=Math.max(required,(target-x)/horizon);ceiling=Math.max(ceiling,Math.min(24,required));
  }
  const deficit=Math.min(required,ceiling)-vx;
