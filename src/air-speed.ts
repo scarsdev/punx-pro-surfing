@@ -8,24 +8,26 @@ export const AIR_SPEED_BY_TIER:Readonly<Record<LadderTier,number>>={grom:.75,rip
 /** CHAMP110 (the user, Nov 7 2026: "a more advanced air speed option of 110"): one step past the CT, every air 10%
  * quicker than CT100. No career level flies it; it is Free Surf's choice for players who want airs at their quickest. */
 export const AIR_SPEED_CHAMP=1.1;
-export const AIR_SPEED_OPTIONS=[.75,.85,.925,1,AIR_SPEED_CHAMP] as const;
-/** The number on the badge: 75, 85, 92, 100, 110. */
+/** LEGEND150 (the user, Nov 8 2026: "add air 150 also"): the quickest, past CHAMP110, airs half as quick again as the CT's. */
+export const AIR_SPEED_LEGEND=1.5;
+export const AIR_SPEED_OPTIONS=[.75,.85,.925,1,AIR_SPEED_CHAMP,AIR_SPEED_LEGEND] as const;
+/** The number on the badge: 75, 85, 92, 100, 110, 150. */
 export const airSpeedNumber=(scale:number)=>String(Math.floor(scale*100+1e-6));
-/** The option nearest `scale` (a saved or asked-for value snaps to one of the five). */
+/** The option nearest `scale` (a saved or asked-for value snaps to one of the six). */
 export const nearestAirSpeed=(scale:number)=>AIR_SPEED_OPTIONS.reduce((a,b)=>Math.abs(b-scale)<Math.abs(a-scale)?b:a);
 export const FREE_SURF_AIR_SPEED_STORAGE='breakwater.freeSurfAirSpeed';
 
-/** The career level that flies each speed (CHAMP110 counts as the CT's: no level flies quicker). */
+/** The career level that flies each speed (CHAMP110 and LEGEND150 count as the CT's: no level flies quicker). */
 export const airSpeedTier=(scale:number):LadderTier=>scale>=.99?'ct':scale>=.9?'qs':scale>=.8?'ripper':'grom';
-/** The badge's word for each speed: the career level that flies it, or CHAMP past the CT. */
-export type AirSpeedLevel=LadderTier|'champ';
-export const airSpeedLevel=(scale:number):AirSpeedLevel=>scale>1.05?'champ':airSpeedTier(scale);
-/** What the badge reads: GROM75, RIPPER85, QS92, CT100, CHAMP110. */
+/** The badge's word for each speed: the career level that flies it, or CHAMP and then LEGEND past the CT. */
+export type AirSpeedLevel=LadderTier|'champ'|'legend';
+export const airSpeedLevel=(scale:number):AirSpeedLevel=>scale>1.3?'legend':scale>1.05?'champ':airSpeedTier(scale);
+/** What the badge reads: GROM75, RIPPER85, QS92, CT100, CHAMP110, LEGEND150. */
 export const airSpeedLabel=(scale:number)=>`${airSpeedLevel(scale).toUpperCase()}${airSpeedNumber(scale)}`;
 
 /** The level's logo (the user's GROM / RIPPER / QS / CT marks, Oct 19 2026, cut from their sheet: a surfer in the air
- * with the name; "they dont need a number now"). CHAMP110 has no mark of its own yet: it shows the CT's, and the badge
- * writes 110 beside it (surf-score-hud.css) so a clip never passes it off as CT100. */
+ * with the name; "they dont need a number now"). CHAMP110 and LEGEND150 have no marks of their own yet: they show the
+ * CT's, and the badge writes 110 or 150 beside it (surf-score-hud.css) so a clip never passes either off as CT100. */
 export const airSpeedLogo=(scale:number)=>`/assets/hud/air-speed/${airSpeedTier(scale)}.png`;
 
 /** The air speed's level logo beside the ride score, pinned to `host` (the score's digits), always shown with it. */

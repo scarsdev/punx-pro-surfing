@@ -1,9 +1,9 @@
 /** Square/Circle carving and lip airs slow the shared simulation clock; input and rendering keep real time.
  * Integrate the easing curve so the same hold lasts equally at different FPS. */
 export const CARVE_TIME_SCALE=.28;
-/** The quickest air speed, CHAMP110 (air-speed.ts AIR_SPEED_CHAMP). */
-export const AIR_SPEED_MAX=1.1;
-/** Airs play at 75% game speed. ?airspeed=100 (a percent, 25-110) plays them at another, remembered in that tab through
+/** The quickest air speed, LEGEND150 (air-speed.ts AIR_SPEED_LEGEND). */
+export const AIR_SPEED_MAX=1.5;
+/** Airs play at 75% game speed. ?airspeed=100 (a percent, 25-150) plays them at another, remembered in that tab through
  * the menus (sessionStorage), so two tabs compare them side by side (the user, Oct 19 2026). */
 export const AIR_SPEED_OVERRIDE=(()=>{
  if(typeof location==='undefined')return null;

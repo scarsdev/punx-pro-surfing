@@ -230,5 +230,6 @@ body.lab-panel-hidden #surf-score-hud{right:max(24px,env(safe-area-inset-right))
 .score-total-readout{position:relative}
 .air-speed-badge{position:absolute;right:0;top:calc(100% + 2px);pointer-events:none;line-height:0}
 .air-speed-logo{display:block;height:43.5px;width:auto}
-/* CHAMP110 shows the CT's mark (no mark of its own yet) and writes 110 beside it, in the score's type, plain black. */
-.air-speed-badge[data-tier="champ"]::before{content:attr(data-speed);position:absolute;right:100%;bottom:2px;margin-right:2px;font:italic 900 19px/1 Impact,'Arial Black',sans-serif;color:#000;letter-spacing:.01em}
+/* CHAMP110 and LEGEND150 show the CT's mark (no marks of their own yet) and write 110 or 150 beside it, in the score's
+ * type, plain black. */
+.air-speed-badge:is([data-tier="champ"],[data-tier="legend"])::before{content:attr(data-speed);position:absolute;right:100%;bottom:2px;margin-right:2px;font:italic 900 19px/1 Impact,'Arial Black',sans-serif;color:#000;letter-spacing:.01em}
