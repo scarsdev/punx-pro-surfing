@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {sampleTravellingWave,waveLifecycle,type WaveSettings} from './wave';
 import {createWhitewater} from './whitewater';
-import {wavePoolClaps} from './wave-pool-sections';
+import {poolWedgeClaps} from './wave-pool-wedge';
 
 /**
- * The clap of the wave pool's air section (wave-pool-sections.ts): where the section's arm thrown back meets the
- * curl's lip, the two lips slam together and the water shoots straight up out of the crest in white jets, fanned a
+ * The clap of the wave pool's wedge (wave-pool-wedge.ts): where the side wave's crossing runs into the curl, behind the
+ * rider who launched off it, the two lips slam together and the water shoots straight up out of the crest in white jets, fanned a
  * little either way along the line, metres over the lip (the reels: about two to three times the wave's height), that
  * hang, fray into spray and rain back onto the whitewater. Drawn with the whitewater's own lit foam and droplets
  * (whitewater.ts), so it reads as the same water as the curl's impact beside it. Stateless: every particle's flight is a
@@ -58,7 +58,7 @@ export function createPoolClapSpray(){
    const swell=s.waveSpeed/3.6,k=`${s.speed}|${s.waveSpeed}|${s.height}|${s.hollow}|${s.throw}`;
    if(k!==key){
     key=k;const start=40/swell+29/s.speed;
-    claps=wavePoolClaps(s.speed,swell).map(c=>{const t=c.peelTime+start,top=lip(c.x,t,s),base=sampleTravellingWave(c.x,0,t,s);
+    claps=poolWedgeClaps(s).map(c=>{const t=c.peelTime+start,top=lip(c.x,t,s),base=sampleTravellingWave(c.x,0,t,s);
      return {x:c.x,peelTime:c.peelTime,origin:new THREE.Vector3(...top),height:Math.max(.5,top[1]-base[1])};});
    }
    const peel=waveLifecycle(time,s).peelTime;

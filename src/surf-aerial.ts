@@ -4,6 +4,7 @@ import {riderHandling,landingLimitDeg,hardLandingLimit} from './rider-upgrades';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
 import {createAirCarry,beginAirCarry,airCarryVelocity,SECTION_LANDING,type AirCarryState} from './surf-air-carry';
 import {lineSectionKind,shoalExtent} from './line-sections';
+import {poolWedgeRamp} from './wave-pool-wedge';
 import {teahupooAirSection,perfectFinishCatch} from './surf-teahupoo-finish';
 import {authoredRideOrientation} from './surf-authored-frame';
 import {Vector3,Quaternion,Matrix4,Euler,MathUtils} from 'three';
@@ -31,8 +32,8 @@ export interface AerialState {
  returnArc?:{points:[Vec,Vec,Vec,Vec];duration:number;catch?:{start:number;points:[Vec,Vec,Vec,Vec]}};
  transferDrift?:{points:[number,number,number,number];duration:number;startTime:number};
  phase:'grounded'|'launch'|'flight'|'landing'|'wipeout';grab:AerialGrabState;landingAssist:number;groundGrabBlocked:boolean;time:number;flightTime:number;
- /** How much harder a section down the line launched this air (line-sections.ts `launch`; 1 off the lip): it flies that
-  * much longer before it counts as having missed the face. */
+ /** How much harder a section down the line or the pool's wedge launched this air (line-sections.ts `launch`,
+  * wave-pool-wedge.ts; 1 off the lip): it flies that much longer before it counts as having missed the face. */
  launchLift?:number;
  charge:number;armed:boolean;wasHeld:boolean;releaseBuffer:number;releaseCharge:number;progress:number;spin:number;yaw:number;yawRate:number;launchYaw:number;launchVy:number;
  position:Vec;velocity:Vec;orientation:Quat;launchOrientation:Quat;
@@ -169,7 +170,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  const launchCharge=heldLaunch?a.charge:a.releaseCharge;
  // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air (a beach park's
  // wedges and backwash ramps, their own lift: line-sections.ts `launch`).
- const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:1;
+ const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined;
+ // The wave pool's wedge (wave-pool-wedge.ts): its side wave running up onto the face is a ramp, launching harder still.
+ const ramp=section?undefined:poolWedgeRamp(m.x,wave.peelTime,s),wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:ramp?ramp.launch:1;
  const timedLift=clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.
@@ -189,13 +192,14 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // Off a section, its throw carries you down the line toward the open face past its whitewater.
  if(section){
   const flight=Math.max(.5,2*(carry.y+lift)/9.81),t=waveLifecycle(time+flight,s).peelTime;
-  // (The biggest launches, the pool's air section's, come down past where the curl will be throwing its lip by then.)
-  const beyond=lineSectionKind(section.kind).landAhead;
-  const target=Math.max(Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING,beyond===undefined?-Infinity:peelPosition(t,s)+beyond);
+  const target=Math.min(sectionFrontX(section,t,s),shoalExtent(section.shoal)[1])+SECTION_LANDING;
   velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));
  }
+ // Off the wedge's ramp it comes down on the open face past the curl's lip (its flight is long: the curl runs on under it).
+ if(ramp){const flight=Math.max(.5,2*(carry.y+lift)/9.81),target=peelPosition(waveLifecycle(time+flight,s).peelTime,s)+ramp.landAhead;
+  velocity.x=Math.max(velocity.x,Math.min((target-m.x)/flight,velocity.x+SECTION_AIR.forward));}
  launchAirWindup(a.windup);a.launchLift=wedge;
- a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
+ a.lipU=m.u;beginAirCarry(a.carry,m.x,time,s);if(ramp)a.carry.landAhead=ramp.landAhead;a.carryAssisted=false;a.pierceLip=false;a.pierceTime=-1;a.pierceContact=false;a.lipCrossing=undefined;
  const forward=c.along.clone().multiplyScalar(Math.cos(m.heading)).addScaledVector(c.across,Math.sin(m.heading)).normalize();
  const side=new Vector3().crossVectors(forward,c.normal).normalize();
  const rotation=tilt?authoredRideOrientation(forward,c.normal,q(tilt))
@@ -439,8 +443,8 @@ export function stepAerial(m:DynamicRide,steer:number,dt:number,time:number,s:Wa
    a.phase='wipeout';a.time=0;a.failure=!perfectCatch?'Teahupoʻo finale — PERFECT trick catch required. Clean, sloppy or no catch wipes out.':!airTrickReady(a.trick)?`${a.trick.message||'Trick not caught'} — release in the catch window before touchdown.`:aligned?'Hard landing — restart to try a softer re-entry.':'Sideways landing — release rotation earlier to line up with your travel.';a.lastResult='Aerial wipeout';
   }
  }
- // (Off a section its launch flies that much longer, line-sections.ts `launch`: a ramp's or the pool's air section's
- // biggest airs came down after the plain 3.2 s and were called a miss.)
+ // (Off a section or the pool's wedge its launch flies that much longer, line-sections.ts `launch`, wave-pool-wedge.ts: a
+ // backwash ramp's or the wedge's biggest airs came down after the plain 3.2 s and were called a miss.)
  if(a.phase!=='wipeout'&&(next.y<-.3||a.flightTime>(a.returnArc?a.returnArc.duration+.5:a.superAir?5*superAirAirtimeScale(a.superAir):3.2*Math.max(1,a.launchLift??1)))){a.phase='wipeout';a.time=0;a.failure='Missed the landing face — aim the air back toward the wave.';a.lastResult='Missed face';}
  a.position=next.toArray() as Vec;a.velocity=velocity.toArray() as Vec;
  return true;
