@@ -43,6 +43,8 @@ export function stepPuristCutbackPose(m:DynamicRide,dt:number){
  if(!f){
   // (The heading this carve set out from: a.turned is how far it has come since.)
   const entry=wrap(m.heading-a.turned);
+  // (A steep climb turned at the lip is a lip move's styling, purist-lip-pose.ts, not a cutback's.)
+  if(m.puristLipPose||m.u>=.225&&entry>=.8)return;
   if(a.posed||!(a.turned<=-P.from&&Math.abs(m.bank)>=P.bank&&m.speed>=P.minSpeed&&m.u>=P.minU&&entry>=CUTBACK.minHeading&&entry<=CUTBACK.maxHeading))return;
   f={...createTailFlair(),phase:'pivot',mode:'cutback',yawDir:-1,id:-1,entryHeading:entry,entryU:m.u,entrySpeed:m.speed,startSpeed:m.speed,
    exitHeading:-Math.PI+CUTBACK.rest,heading:m.heading,travel:m.course,backside:m.backside,arcTime:1,driveLeft:10,held:0,letGo:false,speedCarve:false,
@@ -68,7 +70,7 @@ export function stepPuristCutbackPose(m:DynamicRide,dt:number){
  * ride itself (and every other reading of it) is untouched. One view a ride, reused. */
 const views=new WeakMap<DynamicRide,DynamicRide>();
 export function puristPoseView(m:DynamicRide):DynamicRide{
- const pose=m.puristCutbackPose;
+ const pose=m.puristCutbackPose??m.puristLipPose;
  if(!pose||tailFlairActive(m.tailFlair)||m.aerial.phase!=='grounded')return m;
  let view=views.get(m);
  if(!view){view=Object.create(m) as DynamicRide;views.set(m,view);}

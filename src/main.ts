@@ -1640,7 +1640,7 @@ natureToggle.addEventListener('click',()=>setNatureMode(!natureMode));
 const PURIST_CONTROLS_STORAGE='breakwater.puristControls';
 let puristControls:'b'|'classic'=(()=>{try{return localStorage.getItem(PURIST_CONTROLS_STORAGE)==='classic'?'classic':'b';}catch{return 'b';}})();
 const puristBudget=createPuristBudget(),puristMoment=createPuristMoment(),puristHaptics=createPuristHaptics();
-let puristHapticsPad=false,puristRide:SurfMotion|undefined,puristFlairId=-1,puristWasGrounded=true,puristArcSeen=0,puristSliding=false,puristSlideSpecial=false;
+let puristHapticsPad=false,puristHit=0,puristHitSpecial=false,puristClimbing=0,puristRide:SurfMotion|undefined,puristFlairId=-1,puristWasGrounded=true,puristArcSeen=0,puristSliding=false,puristSlideSpecial=false;
 const puristSilenced=new Map<{setMuted(value:boolean):void;readonly muted:boolean},boolean>();
 function applyPuristMode(on:boolean){
  on=on&&isFreeSurf;setPuristMode(on);
@@ -1665,7 +1665,7 @@ function puristSpin(m:SurfMotion,spin:number){return PURIST.enabled&&isDynamic(m
 /** What the purist clock reads off the ride this frame (purist-mode.ts puristMomentKind). */
 function puristMomentInput(){
  const m=surfMotion;if(!m||!isDynamic(m)||m.reason)return null;
- return {airPhase:m.aerial.phase,airVy:m.aerial.velocity[1],flairMode:m.tailFlair.mode,flairActive:tailFlairActive(m.tailFlair),power:m.power,bank:m.bank,u:m.u,cutback:!!m.puristArc?.latched&&m.puristArc.special&&Math.cos(m.heading)<.2,slide:puristSliding&&puristSlideSpecial};
+ return {airPhase:m.aerial.phase,airVy:m.aerial.velocity[1],flairMode:m.tailFlair.mode,flairActive:tailFlairActive(m.tailFlair),power:m.power,bank:m.bank,u:m.u,cutback:!!m.puristArc?.latched&&m.puristArc.special&&Math.cos(m.heading)<.2,slide:puristSliding&&puristSlideSpecial,hit:puristHit>0&&puristHitSpecial};
 }
 /** Pause → Gameplay in Free Surf: PURIST on or off (live), and its controls. */
 function puristPauseRows():BmRow[]{
@@ -2505,7 +2505,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
   // Purist: one air a wave and one big turn a section (purist-mode.ts); no super airs, no face/tube chord tricks.
   if(PURIST.enabled){
-   if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;puristArcSeen=m.puristArc?.count??0;puristSliding=puristSlideSpecial=false;}
+   if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;puristArcSeen=m.puristArc?.count??0;puristSliding=puristSlideSpecial=false;puristHit=0;puristHitSpecial=false;}
    m.bigMovesLocked=!puristMoveAllowed(puristBudget,'turn',m.x);
   }else m.bigMovesLocked=false;
   m.aerial.superAirReady=flowmeter.ready&&!PURIST.enabled;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
@@ -2638,6 +2638,11 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    // (Dynamic control: a slide, the tail let go and out past slideMoment, is the section's moment and its big move,
    // whatever turn it is part of; it lasts until the board is nearly back in line.)
    const slip=Math.abs(m.slip??0),grounded=m.aerial.phase==='grounded';
+   // (A hit at the lip: whipped round down off the top of a climb, the section's moment and its big move.)
+   puristClimbing=grounded&&m.heading>.6?.5:Math.max(0,puristClimbing-dt);
+   const whipped=!!m.dcs&&grounded&&m.u>=PURIST_TUNING.hitU&&puristClimbing>0&&m.yawRate*Math.sign(Math.cos(m.heading)||1)<-PURIST_TUNING.hitYaw;
+   if(whipped&&puristHit<=0){puristHit=PURIST_TUNING.hitTime;puristHitSpecial=puristMoveAllowed(puristBudget,'turn',m.x);if(puristHitSpecial)puristSpendMove(puristBudget,'turn',m.x,settings.height);}
+   else puristHit=Math.max(0,puristHit-dt);
    if(!puristSliding&&m.dcs&&grounded&&m.speed>4&&slip>PURIST_TUNING.slideMoment){puristSliding=true;puristSlideSpecial=puristMoveAllowed(puristBudget,'turn',m.x);if(puristSlideSpecial)puristSpendMove(puristBudget,'turn',m.x,settings.height);}
    else if(puristSliding&&(!grounded||slip<PURIST_TUNING.slideMoment*.5)){puristSliding=false;puristSlideSpecial=false;}
   }

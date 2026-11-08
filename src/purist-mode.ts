@@ -66,7 +66,10 @@ export const PURIST_TUNING={
  freeHullSide:0.3,
  /** A slide (the board's heading off its travel, rad) this far out is a moment: slowed (slowSlide) and the section's
   * big move; and the spray it throws grows from slideSprayFrom m/s of sideways speed to full over slideSpraySpan. */
- slideMoment:.6,slowSlide:.5,slideSprayFrom:1.2,slideSpraySpan:5,
+ slideMoment:.6,slowSlide:.5,
+ /** A hit at the lip: the board whipped round down off the top of the face (from u hitU, turning down faster than hitYaw
+  * rad/s, coming off a climb) is a moment too (the arcade's lip-hit slow motion), for hitTime s at most. */
+ hitU:.235,hitYaw:3.2,hitTime:.45,slideSprayFrom:1.2,slideSpraySpan:5,
  /** Over-cooked: spun more than spinOut (rad) with the fins let go, or slid tail-first / broadside past stallSlip
   * (rad) for stallTime s under stallSpeed m/s: he has lost it (a wipeout). */
  spinOut:7.9,stallSlip:1.9,stallTime:.5,stallSpeed:9,
@@ -157,7 +160,9 @@ export const puristSectionLength=(waveHeight:number)=>Math.max(PURIST_TUNING.sec
 /** May he make this big move here (x m down the line)? An air needs the wave's air left; any big move needs a fresh
  * section (he has ridden a section's length on from the last one). */
 export function puristMoveAllowed(b:PuristBudget,kind:PuristMove,x:number){
- if(kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave)return false;
+ // (An air is the wave's one air, wherever it comes: a section already turned on doesn't take it away. The user, Nov 8:
+ // under the dynamic control every lip turn used the section and no air would go.)
+ if(kind==='air')return b.airs<PURIST_TUNING.airsPerWave;
  return b.lastX===null||!Number.isFinite(x)||Math.abs(x-b.lastX)>=b.reach;
 }
 /** Why a move was not his to make (for the faint note on screen, if any). */
@@ -177,6 +182,8 @@ export interface PuristMomentInput {
  power:number;bank:number;u:number;
  /** A cutback drawn with the sticks, and the section's big move (PuristArc latched and special). */
  cutback?:boolean;
+ /** A hit at the lip (the board whipped round down off the top), the section's big move. */
+ hit?:boolean;
  /** A slide (fins free, tail out) that is the section's big move. */
  slide?:boolean;
 }
@@ -185,6 +192,7 @@ export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
  if(i.airPhase==='flight')return 'air';
  if(i.flairActive)return i.flairMode==='reo'||i.flairMode==='blast'?'blast':i.flairMode==='cutback'?'carve':'lip';
  // (A carve slows only once it is a cutback on an open section: big turns are the section's one moment.)
+ if(i.hit)return 'lip';
  if(i.slide)return 'slide';
  if(i.cutback)return 'cutback';
  return 'none';

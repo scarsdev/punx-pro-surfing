@@ -171,7 +171,8 @@ export const SNAP_RELEASE_PIVOT=SNAP_RELEASE.snap+SNAP_RELEASE.hang;
 /** The frontside re-entry's pivot phase: the whole swing round to the nose down, then hung with the tail in the lip. */
 export const REENTRY_PIVOT=FRONTSIDE_REENTRY.swing+FRONTSIDE_REENTRY.hold;
 /** Seconds this move's pivot phase lasts, and how far into it (s) the hit is (the board along the crest). */
-const pivotTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?REENTRY_PIVOT:SNAP_RELEASE_PIVOT;
+/** (Exported for the purist lip pose, purist-lip-pose.ts: the hit's, drop's and regrab's lengths.) */
+export const pivotTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?REENTRY_PIVOT:SNAP_RELEASE_PIVOT;
 const hitTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.swing*FRONTSIDE_REENTRY.hitShare:SNAP_RELEASE.snap;
 /** The frontside re-entry's hold on the crest (u) at x: from the top of the standing face `peak`, up until the
  * board's rear quarter (FRONTSIDE_REENTRY.breach m behind its middle), pointing back up the face at the exit heading
@@ -190,9 +191,9 @@ export function reentryHoldU(x:number,time:number,s:WaveSettings,peak:number,exi
 /** The drop's length with this much push held (0-1). */
 const dropTime=(push:number)=>SNAP_RELEASE.drop+SNAP_RELEASE.holdMax*clamp(push,0,1);
 /** The drop's length for this move: the re-entry's own, or the release's with its push. */
-const dropTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.drop:f.release===false?SNAP_RELEASE.reo.drop:dropTime(f.pushMax??0);
+export const dropTimeOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.drop:f.release===false?SNAP_RELEASE.reo.drop:dropTime(f.pushMax??0);
 /** The drive off's length for this move. */
-const regrabOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.regrab:f.release===false?SNAP_RELEASE.reo.regrab:SNAP_RELEASE.regrab;
+export const regrabOf=(f:TailFlairState)=>isFrontsideReentry(f)?FRONTSIDE_REENTRY.regrab:f.release===false?SNAP_RELEASE.reo.regrab:SNAP_RELEASE.regrab;
 
 /** Backside, 0-1 how far round the Square re-entry has been held (0 a tap). */
 const reentryHoldShare=(f:TailFlairState)=>{const H=SNAP_RELEASE.reo.hold;return clamp(((f.held??0)-H.tap)/(H.full-H.tap),0,1);};

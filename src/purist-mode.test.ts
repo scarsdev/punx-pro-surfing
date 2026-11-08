@@ -23,7 +23,9 @@ test('one air a wave, one big move a section',()=>{
  assert.ok(puristMoveAllowed(b,'air',0)&&puristMoveAllowed(b,'turn',0));
  puristSpendMove(b,'turn',10,3);
  assert.equal(puristMoveAllowed(b,'turn',10+reach*.5),false,'the same section has had its move');
- assert.equal(puristMoveAllowed(b,'air',10+reach*.5),false,'an air needs a fresh section too');
+ // (The wave's one air goes wherever it comes, a turned-on section or not: under the dynamic control every lip turn
+ // used the section and no air would go, the user, Nov 8.)
+ assert.ok(puristMoveAllowed(b,'air',10+reach*.5),'the air is the wave\'s, not the section\'s');
  assert.ok(puristMoveAllowed(b,'turn',10+reach+1),'a section further on is fresh');
  puristSpendMove(b,'air',10+reach+1,3);
  assert.equal(puristMoveAllowed(b,'air',10+3*reach),false,'the wave\'s air is used');
@@ -280,4 +282,28 @@ test('purist rumble: still when the board runs true, the fins chatter near their
  assert.ok(puristRumble({...calm,gripUsage:1.2}).weak>.2,'near the grip');
  assert.ok(puristRumble({...calm,slideSpray:1}).weak>=.5,'sliding');
  assert.equal(puristRumble({...calm,gripUsage:1.5,grounded:false}).weak,0,'in the air the fins are quiet');
+});
+
+test('dynamic control: a top turn made with the body wears a lip move\'s styling, timed by its own rotation',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const s={...ridingDefaults,profile:createBreakProfile('lowers')},x=20+s.profile.length*.38;
+  const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+  const ride=(light:number)=>{
+   const m=startDynamicRide(time,s),h=1.1,v=11.5;Object.assign(m,{x,u:.16,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+   let st=-1;const phases:string[]=[],kinds=new Set<string>();let viewed=false;
+   for(let i=0;i<3*120&&!m.reason;i++){
+    const t=i/120;if(st<0&&m.u>=.235)st=t;const k=st<0?-1:t-st,on=k>=0&&k<.6;
+    stepDynamicRide(m,on?-1:0,1/120,time+m.age,s,.3,0,on?1:0,0,0,undefined,undefined,false,undefined,undefined,{twist:on?-1:0,stamp:0,unweight:k>=0&&k<light?1:0,armThrow:0});
+    const f=m.puristLipPose;
+    if(f){kinds.add(`${f.mode}/${f.release?'tail':'reentry'}`);if(phases.at(-1)!==f.phase)phases.push(f.phase);viewed||=puristPoseView(m).tailFlair===f;assert.equal(m.tailFlair.phase,'idle','pose only');}
+   }
+   return {phases,kinds,viewed};
+  };
+  const reentry=ride(0),tail=ride(.3);
+  assert.deepEqual(reentry.phases,['pivot','slide','reentry'],'the hit, the drop, the regrab');
+  assert.ok(reentry.viewed,'the look sees it');
+  assert.ok(reentry.kinds.has('release/reentry'),`fins holding: the re-entry (${[...reentry.kinds]})`);
+  assert.ok(tail.kinds.has('release/tail'),`light on the tail: the snap to tail release (${[...tail.kinds]})`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });
