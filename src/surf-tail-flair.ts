@@ -72,6 +72,9 @@ export interface TailFlairState {
  driveLeft?:number;backside?:boolean;
  /** Cutback: the arc's planned length (s) and carve speed (m/s), sized so its low point lands where planned. */
  arcTime?:number;arcSpeed?:number;
+ /** A pose-only cutback (purist-cutback-pose.ts): 0-1 how far its styling has eased in from the ride's own look, since it
+  * joins a stick-drawn arc already under way (the Circle cutback eases in from its press). */
+ blendIn?:number;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;

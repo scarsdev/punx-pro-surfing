@@ -1,4 +1,6 @@
 import {ensurePovClip,povClipRadius,POV_CLIP_RADIUS} from './pov-body-clip';
+// (Purist: a cutback drawn with the sticks wears the Circle cutback's styling: purist-cutback-pose.ts puristPoseView.)
+import {puristPoseView} from './purist-cutback-pose';
 import {boardLength} from './surf-quiver';
 import {FACE_TRICK_HANDOFF,faceTrickClipTime,faceTrickHandoff} from './surf-face-trick';
 import {arcMoveFan} from './surf-arc-moves';
@@ -313,7 +315,7 @@ export function createSurferLab(nativeModelUrl?:string){
   windupPose?.restore();
   airTrickPose?.restore();
   airGrab?.restore();railGrab?.restore();superAirBody?.restore();takeoffPose?.restore();bottomTurnPose?.restore();secondaryPose?.restore();backsideTurn?.restore();drivePose?.restore();
-  const dynamic=motion&&isDynamic(motion)?motion:undefined;
+  const dynamic=motion&&isDynamic(motion)?puristPoseView(motion):undefined;
   const calmEntryMiss=calmTakeoffMiss(motion?.takeoff);
   // A tail blast is an over-committed power carve, not the balanced flair:
   // the body stays in the loaded carve instead of the perched flair pose.
@@ -603,7 +605,7 @@ export function createSurferLab(nativeModelUrl?:string){
   updateAppearance(){
    if(enabled&&human?.root.visible&&human.clothing){
     clothRotation.copy(boardGroup.quaternion).multiply(human.root.quaternion).invert();clothLocalFlow.copy(clothFlow).applyQuaternion(clothRotation);clothLocalFlow.z*=surferStanceSign(stance,handedness);
-    const dynamic=clothMotion&&isDynamic(clothMotion)?clothMotion:undefined;
+    const dynamic=clothMotion&&isDynamic(clothMotion)?puristPoseView(clothMotion):undefined;
     const takingOff=!!clothMotion?.takeoff&&clothMotion.takeoff.phase==='riding'&&clothMotion.age-clothMotion.takeoff.plantedAge<.7;
     const flutter=surferFlutterLevel(v4?.clipName??'',clothMotion?.takeoff?.phase,clothAir>0,!!dynamic&&(['executing','recovering','retry'].includes(dynamic.aerial.trick.phase)||tailFlairActive(dynamic.tailFlair)||dynamic.grab>.1),dynamic?.power??0,takingOff,!!clothMotion);
     human.clothing.update(clothTime,clothSpeed,flutter,clothLocalFlow.x,clothLocalFlow.z);
@@ -811,7 +813,7 @@ export function createSurferLab(nativeModelUrl?:string){
     boardGroup.quaternion.copy(authoredRideOrientation(forward,c.normal,authoredTilt));
     boardUp.set(0,1,0).applyQuaternion(boardGroup.quaternion);boardSide.set(0,0,1).applyQuaternion(boardGroup.quaternion);forward.set(1,0,0).applyQuaternion(boardGroup.quaternion);
    }else {basis.makeBasis(forward,boardUp,boardSide);boardGroup.quaternion.setFromRotationMatrix(basis);}
-   const dynamic=motion&&isDynamic(motion)?motion:undefined;
+   const dynamic=motion&&isDynamic(motion)?puristPoseView(motion):undefined;
    const air=dynamic?.aerial;
    const flair=dynamic&&tailFlairActive(dynamic.tailFlair)&&!isLipBlast(dynamic.tailFlair.mode)&&dynamic.tailFlair.mode!=='face'?dynamic.tailFlair:undefined;
    const flairFrame=flair?tailFlairFrame(c.position.x,time,s,flair):undefined;

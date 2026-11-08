@@ -329,7 +329,7 @@ export function cutbackRail(f:TailFlairState){
  * metres to the curl). */
 export function cutbackFrameWeight(f:TailFlairState){
  const C=CUTBACK;
- if(f.phase==='pivot')return smooth(f.time/.12);
+ if(f.phase==='pivot')return smooth(f.time/.12)*(f.blendIn??1);
  if(f.phase==='slide')return Math.min(1-smooth((f.slideTime-cutbackDriveTime(f))/cutbackLetGoTime(f)),smooth((f.driveLeft??3)/2.5));
  return 0;
 }

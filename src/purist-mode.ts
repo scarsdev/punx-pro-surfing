@@ -79,14 +79,14 @@ export const puristFlatsDrag=(vForward:number,u:number)=>PURIST_TUNING.flatsDrag
 /** One carve's arc: how far it has turned (rad, signed), how long the rail has been let go, whether it has become a
  * cutback (latched) and whether that cutback was the section's big move (special: the section was open). `count`
  * counts the cutbacks drawn. */
-export interface PuristArc {turned:number;slack:number;latched:boolean;special:boolean;count:number}
-export const createPuristArc=():PuristArc=>({turned:0,slack:0,latched:false,special:false,count:0});
+export interface PuristArc {turned:number;slack:number;latched:boolean;special:boolean;count:number;/** This arc has worn the cutback's styling already (purist-cutback-pose.ts: once an arc). */posed?:boolean}
+export const createPuristArc=():PuristArc=>({turned:0,slack:0,latched:false,special:false,count:0,posed:false});
 /** Follows the rider's own carve (grounded, his line; not a canned move): see PURIST_TUNING.arcCutback. */
 export function stepPuristArc(a:PuristArc,dt:number,carving:boolean,yawRate:number,bank:number,heading:number,sectionOpen:boolean){
  const P=PURIST_TUNING;if(!(dt>0))return a;
  a.slack=carving&&Math.abs(bank)>=P.arcBank?0:a.slack+dt;
  const otherWay=Math.abs(yawRate)>P.arcSwitch&&Math.abs(a.turned)>.05&&Math.sign(yawRate)!==Math.sign(a.turned);
- if(a.slack>P.arcLetGo||otherWay){a.turned=0;a.latched=false;a.special=false;}
+ if(a.slack>P.arcLetGo||otherWay){a.turned=0;a.latched=false;a.special=false;a.posed=false;}
  if(carving&&a.slack===0)a.turned+=yawRate*dt;
  if(!a.latched&&Math.abs(a.turned)>=P.arcCutback&&Math.cos(heading)<P.arcBack){a.latched=true;a.special=sectionOpen;a.count++;}
  return a;

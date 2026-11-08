@@ -4,6 +4,9 @@ import {PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMove
 import {puristBody,puristPadRead} from './purist-controls';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile,breakPeelTime} from './break-profile';
+import {puristPoseView} from './purist-cutback-pose';
+import {cutbackClip} from './surf-cutback';
+import {tailFlairActive} from './surf-tail-flair';
 import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
 import {setRidePace,setRideSpeed} from './ride-pace';
 
@@ -149,5 +152,38 @@ test('purist cutback: the sticks carve it right round, the arc is his, and the r
    assert.ok(c.minU>.13,`it stays on the face (u ${c.minU.toFixed(3)})`);
   }
   assert.ok(lazy.minU<driven.minU-.04,`half a left stick without the right stick's drive runs wide out toward the flats (${lazy.minU.toFixed(3)} vs ${driven.minU.toFixed(3)})`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('purist cutback styling: a stick cutback wears the Circle cutback\'s pose, timed by its own arc, once an arc',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const s={...ridingDefaults,profile:createBreakProfile('snapper')},x=20+s.profile.length*.38;
+  const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+  const ride=(releaseAt:number)=>{
+   const m=startDynamicRide(time,s),h=.15,v=11;Object.assign(m,{x,u:.23,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+   let clip=-1,poses=0,was=false,released=false,speedCarve=false,viewed=false;
+   for(let i=0;i<3*120;i++){
+    const f=m.puristCutbackPose as (typeof m.puristCutbackPose&{unwrapped?:number})|undefined;
+    if(!released&&f&&(f.unwrapped??0)<releaseAt)released=true;
+    stepDynamicRide(m,released?0:-1,1/120,time+m.age,s,.5,0,released?0:1);
+    const g=m.puristCutbackPose;
+    if(g&&!was)poses++;was=!!g;
+    if(g){
+     assert.equal(tailFlairActive(m.tailFlair),false,'pose only: the canned move never runs');
+     const v=puristPoseView(m);viewed||=v.tailFlair===g&&v.x===m.x&&v!==m;
+     if(g.phase==='pivot'){const t=cutbackClip(g).time;assert.ok(t>=clip-1e-9,'the clip goes forward with the arc');clip=t;}
+     speedCarve||=!!g.speedCarve;
+    }
+   }
+   assert.equal(puristPoseView(m),m,'no pose: the ride as it is');
+   return {poses,clip,speedCarve,viewed};
+  };
+  const full=ride(-99),early=ride(-1.6);
+  assert.equal(full.poses,1,'one pose for the arc, though it carves on round');
+  assert.ok(full.viewed,'the look sees the cutback');
+  assert.ok(full.clip>.8,`the body comes round the Circle cutback's clip (${full.clip.toFixed(2)})`);
+  assert.equal(full.speedCarve,false);
+  assert.ok(early.speedCarve,'let go early: the Circle cutback\'s early exit');
  }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });
