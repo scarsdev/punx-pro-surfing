@@ -199,6 +199,7 @@ import {createLightning,lightningRate} from './lightning';
 import {CLOUD_SHADOW,createCloudShadow} from './cloud-shadow';
 import {setRoughDiffuse} from './rough-diffuse';
 import {benchFrames} from './gpu-bench';
+import {TAA_UPSCALE,createTemporalUpscale} from './taa-upscale';
 import {DISTANCE_THINNING} from './distance-thinning';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
@@ -870,6 +871,10 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
+// (?taa=1: temporal upscaling, a prototype after Solstice: the scene at ?taaScale= of the pixels, default 2/3, taa-upscale.ts.)
+const temporalUpscale=createTemporalUpscale(renderer);let taaWanted=routeQuery.get('taa')==='1';
+if(routeQuery.get('taaScale'))TAA_UPSCALE.scale=Math.min(1,Math.max(.4,Number(routeQuery.get('taaScale'))||TAA_UPSCALE.scale));
+clearwaterGlare.setUpscale(temporalUpscale);
 const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
@@ -2216,6 +2221,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** World positions of objects with this name (dev). */
  find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  triangles(){return renderer.info.render.triangles;},
+ /** Temporal upscaling (taa-upscale.ts): on/off, the scene's share of the pixels, this frame's share of the picture. */
+ taa(on?:boolean,scale?:number,blend?:number,clip?:number){if(on!==undefined){taaWanted=on;temporalUpscale.engage(on&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);}if(scale)TAA_UPSCALE.scale=scale;if(blend)TAA_UPSCALE.blend=blend;if(clip)TAA_UPSCALE.clip=clip;seeThroughCopy.prepare(seeThroughCopy.active);return {on:temporalUpscale.engaged,...TAA_UPSCALE};},
  /** GPU-compressed models (ktx2-textures.ts): how many loaded from their KTX2 copy, and how many fell back. */
  ktx2(){return {...ktx2Stats(),textures:renderer.info.memory.textures};},
  /** The real coast's ground height (m) at a wave-local point, if known (dev: the beach cameras' spot, shoreline-spot.ts). */
@@ -4640,6 +4647,7 @@ function frame(now:number){
  const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined,webDetail=waterDetail.model==='e'?webOcean.diagnostics:undefined;
  setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:webDetail?(webFailed?'E · web-ocean could not run here · showing C water':webDetail.error||`E · web-ocean · ${webDetail.state} · ${webDetail.passes} passes`):!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
+ temporalUpscale.engage(taaWanted&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
  catchUpWaveSheet();chooseSeeThrough();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);

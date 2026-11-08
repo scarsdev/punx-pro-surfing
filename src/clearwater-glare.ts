@@ -7,6 +7,7 @@ import {CINE_LENS_GLSL,type CineLens} from './cine-lens';
 import {POOL_DOF_GATHER,POOL_DOF_PREFILTER,POOL_LENS,POOL_LENS_GLSL,poolFilmedGrain} from './pool-lens';
 import {CAS_GLSL,casAmount} from './cas-sharpen';
 import {WEB_OCEAN_PICTURE,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
+import type {TemporalUpscale} from './taa-upscale';
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -26,8 +27,10 @@ ${depthDistanceGLSL('viewDepth')}
  * through the blur so water behind the surfer cannot bloom over his silhouette.
  * Only the last composite applies tone mapping/display colour conversion. */
 export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera){
- const size=new T.Vector2(),clear=new T.Color(),viewport=new T.Vector4(),scissor=new T.Vector4();
+ const size=new T.Vector2(),clear=new T.Color(),viewport=new T.Vector4(),scissor=new T.Vector4(),output=new T.Vector2();
  let disposed=false;
+ // Temporal upscaling (taa-upscale.ts, a prototype): the scene drawn smaller and jittered, rebuilt at full size for the composite.
+ let upscale:TemporalUpscale|undefined;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  // The wave pool's long lens (pool-lens.ts): its two quarter-resolution targets, made the first time it's on.
  let dof:{source:T.WebGLRenderTarget;gather:T.WebGLRenderTarget}|undefined;
@@ -156,7 +159,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
    renderer.getClearColor(clear);renderer.getViewport(viewport);renderer.getScissor(scissor);
    try{
     renderer.autoClear=true;renderer.setScissorTest(false);
-    renderer.setRenderTarget(targets.scene);draw();
+    const up=upscale?.engaged?upscale:undefined;
+    renderer.setRenderTarget(targets.scene);if(up)up.jitter(camera);try{draw();}finally{if(up)up.unjitter(camera);}
     // During an airborne lens pass, its scene depth is authoritative: its
     // fullscreen colour composite intentionally does not write outer depth.
     uniforms.tDepth.value=depthOverride?.()??targets.scene.depthTexture;
@@ -176,9 +180,16 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
      renderer.setRenderTarget(targets.bright);quad.material=extract;quad.render(renderer);
      renderer.setRenderTarget(targets.blur);quad.material=blur;quad.render(renderer);
     }
+    if(up){
+     // The composite reads the full-size picture rebuilt from this frame and the last (texel at the screen's size).
+     uniforms.tScene.value=up.resolve(targets.scene.texture,uniforms.tDepth.value as T.DepthTexture|null,camera);up.outputSize(output);uniforms.texel.value.set(1/output.x,1/output.y);
+    }
     renderer.setRenderTarget(target,face,mip);quad.material=composite;quad.render(renderer);
+    if(up){uniforms.tScene.value=targets.scene.texture;uniforms.texel.value.set(1/size.x,1/size.y);}
    }finally{renderer.setRenderTarget(target,face,mip);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.setClearColor(clear,alpha);renderer.autoClear=auto;}
   },
+  /** Temporal upscaling for the scene (taa-upscale.ts), or none. */
+  setUpscale(u:TemporalUpscale|undefined){upscale=u;},
   /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs. */
   setGrade(tint:readonly number[]){uniforms.gradeTint.value.fromArray(tint);uniforms.eoBalance.value.fromArray(webOceanBalance(tint));},
   /** Water model E's picture (web-ocean's bloom, exposure and AgX) in place of the glare and tone mapping. */
