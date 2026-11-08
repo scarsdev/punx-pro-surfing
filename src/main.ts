@@ -184,6 +184,7 @@ import {createLightning,lightningRate} from './lightning';
 import {CLOUD_SHADOW,createCloudShadow} from './cloud-shadow';
 import {setRoughDiffuse} from './rough-diffuse';
 import {benchFrames} from './gpu-bench';
+import {DISTANCE_THINNING} from './distance-thinning';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
 import {GameCameraRig,BROADCAST_CAMERA,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,filmsFromWater,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
@@ -250,6 +251,8 @@ import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,POV_WIDE_CAMERA,POV_WIDE_LABE
 import './hud-modern.css'; // modern HUD scheme; must load after every component skin
 
 const routeQuery=new URLSearchParams(location.search);
+// (?thin=0: every far tree drawn, distance-thinning.ts; to compare.)
+if(routeQuery.get('thin')==='0')DISTANCE_THINNING.enabled=false;
 /** The explosion behind the curl (?explosion=a|b): A, the whitewater pool's spray and billows; B, the impact wall
  * (impact-wall.ts), Beran's by default (the user kept A as an option, Oct 2026). */
 const explosionChoice=routeQuery.get('explosion');
@@ -2131,7 +2134,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** The first object with this name (for headless checks). */
  object(name:string){let r:THREE.Object3D|undefined;scene.traverse(o=>{if(!r&&o.name===name)r=o;});return r;},
  named(re:string){const out:string[]=[];const rx=new RegExp(re,'i');scene.traverse(o=>{if(rx.test(o.name)&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(o.name+' @'+p.toArray().map(v=>v.toFixed(0)).join(','));}});return out.slice(0,30);},
- triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position.count)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
+ triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position?.count??0)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
  /** Place the paddler (dev): metres along the reef from the peak zone and out from the incoming wave. */
  place(alongFromPeak:number,outFromWave:number){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m?.takeoff||!settings.profile)return false;const w=waveLifecycle(surfStartTime+m.age,settings);m.x=entryZone(settings.profile,'peak').x+alongFromPeak;m.takeoff.worldZ=w.z+outFromWave;return true;},
