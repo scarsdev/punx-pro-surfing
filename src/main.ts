@@ -264,8 +264,7 @@ import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
 import type {BmRow} from './brush-menu';
-import {createPuristHaptics,type HapticPad} from './purist-haptics';
-import {PURIST,PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,resetPuristBudget,puristMoveAllowed,puristSpendMove,createPuristMoment,puristSoundAllowed,puristAirSpin} from './purist-mode';
+import {PURIST,setPuristMode,readPuristMode,createPuristBudget,resetPuristBudget,puristMoveAllowed,puristSpendMove,createPuristMoment,puristSoundAllowed,puristAirSpin} from './purist-mode';
 import './purist-mode.css';
 import {setAudioEventGate} from './audio-allocations';
 import {createBarrelMist} from './barrel-mist';
@@ -1654,8 +1653,8 @@ natureToggle.addEventListener('click',()=>setNatureMode(!natureMode));
 // those moments slowed down. Control B (the sticks) by default: Pause → Gameplay.
 const PURIST_CONTROLS_STORAGE='breakwater.puristControls';
 let puristControls:'b'|'classic'=(()=>{try{return localStorage.getItem(PURIST_CONTROLS_STORAGE)==='classic'?'classic':'b';}catch{return 'b';}})();
-const puristBudget=createPuristBudget(),puristMoment=createPuristMoment(),puristHaptics=createPuristHaptics();
-let puristHapticsPad=false,puristHit=0,puristHitSpecial=false,puristClimbing=0,puristRide:SurfMotion|undefined,puristFlairId=-1,puristWasGrounded=true,puristArcSeen=0,puristSliding=false,puristSlideSpecial=false;
+const puristBudget=createPuristBudget(),puristMoment=createPuristMoment();
+let puristRide:SurfMotion|undefined,puristFlairId=-1,puristWasGrounded=true,puristArcSeen=0;
 const puristSilenced=new Map<{setMuted(value:boolean):void;readonly muted:boolean},boolean>();
 function applyPuristMode(on:boolean){
  on=on&&isFreeSurf;setPuristMode(on);
@@ -1673,14 +1672,12 @@ function applyPuristMode(on:boolean){
  try{const url=new URL(location.href);if(on)url.searchParams.set('purist','1');else url.searchParams.delete('purist');history.replaceState(history.state,'',url);}catch{/* Optional. */}
 }
 applyPuristMode(readPuristMode(routeQuery));
-/** Purist's dynamic control is driving: Purist on, Control B, a controller in hand (the keyboard keeps the buttons' moves). */
-function puristDynamic(){return PURIST.enabled&&puristControls==='b'&&padSteering;}
 /** An air's spin, capped at the purist maximum rotation (purist-mode.ts). */
 function puristSpin(m:SurfMotion,spin:number){return PURIST.enabled&&isDynamic(m)?puristAirSpin(spin,m.aerial.scoringSpin):spin;}
 /** What the purist clock reads off the ride this frame (purist-mode.ts puristMomentKind). */
 function puristMomentInput(){
  const m=surfMotion;if(!m||!isDynamic(m)||m.reason)return null;
- return {airPhase:m.aerial.phase,airVy:m.aerial.velocity[1],flairMode:m.tailFlair.mode,flairActive:tailFlairActive(m.tailFlair),power:m.power,bank:m.bank,u:m.u,cutback:!!m.puristArc?.latched&&m.puristArc.special&&Math.cos(m.heading)<.2,slide:puristSliding&&puristSlideSpecial,hit:puristHit>0&&puristHitSpecial};
+ return {airPhase:m.aerial.phase,airVy:m.aerial.velocity[1],flairMode:m.tailFlair.mode,flairActive:tailFlairActive(m.tailFlair),power:m.power,bank:m.bank,u:m.u,cutback:!!m.puristArc?.latched&&m.puristArc.special&&Math.cos(m.heading)<.2};
 }
 /** Pause → Gameplay in Free Surf: PURIST on or off (live), and its controls. */
 function puristPauseRows():BmRow[]{
@@ -1688,7 +1685,7 @@ function puristPauseRows():BmRow[]{
   {kind:'choice',id:'pause-purist',label:'Purist Mode',options:[{value:false,label:'Off · Arcade'},{value:true,label:'On · Just The Sea'}],get:()=>PURIST.enabled,set:v=>applyPuristMode(!!v),def:false,
    help:()=>PURIST.enabled?'Surfing as it is: the wave\'s push carries you, not a motor. One air a wave if you earn it, one big turn a section, each moment slowed down so you can feel it. No music, no sound effects, no scores: wind, waves and gulls.':'Arcade: airs off every section, super airs, scores and the soundtrack. Turn PURIST on for surfing as it is in real life.'},
   {kind:'choice',id:'pause-purist-controls',label:'Purist Controls',options:[{value:'b',label:'Control B · Sticks'},{value:'classic',label:'Classic · Buttons'}],get:()=>puristControls,set:v=>{puristControls=v==='classic'?'classic':'b';try{localStorage.setItem(PURIST_CONTROLS_STORAGE,puristControls);}catch{}},def:'b',hidden:()=>!PURIST.enabled,
-   help:()=>puristControls==='b'?'No set moves: the board does what your body and the fins do. Left stick steers onto the rail and weights the board front or back. Right stick is your body: across twists your shoulders (into the turn to drive and tighten it, against it to check it), down compresses (load a bottom turn, pump), up goes light on the tail. R2 stamps the tail (the fins bite, the board pivots); go light and twist at the top and the fins let go, the tail slides out as far as you take it and bites back in as you weight it. L1 / R1 throw your arms round. Hold the left stick round off the top for a cutback. ✕ to air; in the air the right stick grabs, the left stick turns you. In the tube: L2 grabs the rail, L1 / R1 drag your hands':'The arcade buttons, with Purist\'s rules.'},
+   help:()=>puristControls==='b'?'Left stick steers (forward and back weight the board). Right stick is your body: push it into the turn to lean in and drive through it (a bottom turn driven hard comes out faster and projects you up the face; at the lip, the re-entry), against it to snap the fins free, pull it down to compress and let it up to pump. Draw a cutback with the sticks: hold the left stick round off the top back toward the curl as far as you want it, the right stick into it for how hard you lean and drive; switch the left stick for the rebound. ✕ to air; in the air the right stick grabs and tweaks, the left stick turns you.':'The arcade buttons, with Purist\'s rules.'},
  ];
 }
 natureVolume.addEventListener('input',()=>{natureSound.setVolume(Number(natureVolume.value)/100);natureVolumeValue.textContent=`${natureVolume.value}%`;try{natureStorage?.setItem('breakwater-nature-volume',String(natureSound.volume));}catch{}});
@@ -2262,7 +2259,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Purist mode's state (purist-mode.ts): the slow-motion moment, the wave's budget, the ride; `on` switches it. */
  purist(on?:boolean){if(on!==undefined)applyPuristMode(on);const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
   return {on:PURIST.enabled,moment:puristMoment.kind,scale:+puristMoment.scale.toFixed(3),airs:puristBudget.airs,moves:puristBudget.moves,locked:!!m?.bigMovesLocked,
-   x:m?+m.x.toFixed(1):null,u:m?+m.u.toFixed(3):null,speed:m?+m.speed.toFixed(2):null,heading:m?+m.heading.toFixed(2):null,slip:m?+(m.slip??0).toFixed(2):null,hold:m?+(m.finHold??1).toFixed(2):null,dcs:!!m?.dcs,air:m?.aerial.phase??null,airHeight:m?+m.aerial.height.toFixed(2):null,arc:m?.puristArc?`${(m.puristArc.turned*180/Math.PI).toFixed(0)}°${m.puristArc.latched?' cutback':''}${m.puristArc.special?'*':''} #${m.puristArc.count}`:null,flair:m?`${m.tailFlair.mode??'flair'}:${m.tailFlair.phase}`:null,takeoff:m?.takeoff?.phase??null,reason:m?.reason??'',nature:natureMode,curl:+peelPosition(waveLifecycle(time,settings).peelTime,settings).toFixed(1),hand:handedness};},
+   x:m?+m.x.toFixed(1):null,u:m?+m.u.toFixed(3):null,speed:m?+m.speed.toFixed(2):null,heading:m?+m.heading.toFixed(2):null,air:m?.aerial.phase??null,airHeight:m?+m.aerial.height.toFixed(2):null,arc:m?.puristArc?`${(m.puristArc.turned*180/Math.PI).toFixed(0)}°${m.puristArc.latched?' cutback':''}${m.puristArc.special?'*':''} #${m.puristArc.count}`:null,flair:m?`${m.tailFlair.mode??'flair'}:${m.tailFlair.phase}`:null,takeoff:m?.takeoff?.phase??null,reason:m?.reason??'',nature:natureMode,curl:+peelPosition(waveLifecycle(time,settings).peelTime,settings).toFixed(1),hand:handedness};},
  nature(){return {mode:natureMode,sound:natureSound.status,gulls:natureGulls.status,mist:barrelMist.status,pov:povActive,cpu:profiler.summary('Nature mode')};},
  /** The coast's false-travel offset (dev): wave-local metres along the line and shoreward. */
  coastParallax(){return breakEnvironment.uniforms.reefParallax.value.toArray();},
@@ -2526,7 +2523,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
   // Purist: one air a wave and one big turn a section (purist-mode.ts); no super airs, no face/tube chord tricks.
   if(PURIST.enabled){
-   if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;puristArcSeen=m.puristArc?.count??0;puristSliding=puristSlideSpecial=false;puristHit=0;puristHitSpecial=false;}
+   if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;puristArcSeen=m.puristArc?.count??0;}
    m.bigMovesLocked=!puristMoveAllowed(puristBudget,'turn',m.x);
   }else m.bigMovesLocked=false;
   m.aerial.superAirReady=flowmeter.ready&&!PURIST.enabled;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
@@ -2596,8 +2593,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // (Reaching the lip with R1 held, a cutback press still pending is the flair's: dropped, never a cutback under it.)
   if(flairChord&&!carvingTest)m.circleBuffer=0;
   const squareNow=!scripted&&!popHeld&&(!!devReo?.square||squarePower>.35);
-  // (Purist's dynamic control: no Square press rides on the right stick: the body is the move, puristBody below.)
-  m.square=squareNow&&!puristDynamic();m.squareBuffer=puristDynamic()?0:squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
+  m.square=squareNow;m.squareBuffer=squareNow&&!squareWasHeld?LIP_PRESS_BUFFER:Math.max(0,(m.squareBuffer??0)-dt);squareWasHeld=squareNow;
   const tubeStanceDown=!scripted&&(padSteering?padInput.tubeStance:rideKeys.has('KeyN'));
   tubeOutFor=m.barrel.inside?0:tubeOutFor+dt;if(tubeOutFor>TUBE_STANCE_RESET||m.aerial.phase!=='grounded')tubeStanceOn=false;
   if(tubeStanceDown&&!tubeStanceWasDown&&m.barrel.inside&&m.aerial.phase==='grounded')tubeStanceOn=!tubeStanceOn;tubeStanceWasDown=tubeStanceDown;
@@ -2629,7 +2625,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:PURIST.enabled?false:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:puristSpin(m,padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD'))),held:!carvingTest&&!m.takeoff?.blockAir&&(!PURIST.enabled||puristMoveAllowed(puristBudget,'air',m.x))&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest||PURIST.enabled?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord},undefined,puristDynamic()&&padSteering?{twist:handedRail(padInput.twist,handedness),stamp:padInput.stamp,unweight:padInput.unweight,armThrow:handedRail(padInput.armThrow,handedness)}:undefined);
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:PURIST.enabled?false:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:puristSpin(m,padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD'))),held:!carvingTest&&!m.takeoff?.blockAir&&(!PURIST.enabled||puristMoveAllowed(puristBudget,'air',m.x))&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest||PURIST.enabled?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
@@ -2656,16 +2652,6 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    if(f.id!==puristFlairId){puristFlairId=f.id;if(f.mode!=='face'&&f.phase!=='idle'&&f.phase!=='failed')puristSpendMove(puristBudget,'turn',m.x,settings.height);}
    // (A cutback drawn with the sticks, carved round past vertical back toward the curl: the section's big move.)
    const arc=m.puristArc;if(arc&&arc.count!==puristArcSeen){puristArcSeen=arc.count;if(arc.special)puristSpendMove(puristBudget,'turn',m.x,settings.height);}
-   // (Dynamic control: a slide, the tail let go and out past slideMoment, is the section's moment and its big move,
-   // whatever turn it is part of; it lasts until the board is nearly back in line.)
-   const slip=Math.abs(m.slip??0),grounded=m.aerial.phase==='grounded';
-   // (A hit at the lip: whipped round down off the top of a climb, the section's moment and its big move.)
-   puristClimbing=grounded&&m.heading>.6?.5:Math.max(0,puristClimbing-dt);
-   const whipped=!!m.dcs&&grounded&&m.u>=PURIST_TUNING.hitU&&puristClimbing>0&&m.yawRate*Math.sign(Math.cos(m.heading)||1)<-PURIST_TUNING.hitYaw;
-   if(whipped&&puristHit<=0){puristHit=PURIST_TUNING.hitTime;puristHitSpecial=puristMoveAllowed(puristBudget,'turn',m.x);if(puristHitSpecial)puristSpendMove(puristBudget,'turn',m.x,settings.height);}
-   else puristHit=Math.max(0,puristHit-dt);
-   if(!puristSliding&&m.dcs&&grounded&&m.speed>4&&slip>PURIST_TUNING.slideMoment){puristSliding=true;puristSlideSpecial=puristMoveAllowed(puristBudget,'turn',m.x);if(puristSlideSpecial)puristSpendMove(puristBudget,'turn',m.x,settings.height);}
-   else if(puristSliding&&(!grounded||slip<PURIST_TUNING.slideMoment*.5)){puristSliding=false;puristSlideSpecial=false;}
   }
   // The basic moves' SFX, the moment each happens (moveSoundEvents, surf-action-audio.ts).
   actionAudio.moveStep(beforeMoveSound,moveSoundSnapshot(m));
@@ -4464,10 +4450,6 @@ function frame(now:number){
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
  const readout=byId('ride-readout');
  setData(readout,'timeScale',String(carveTime.scale));
- // Purist's dynamic control: the feel of the board in the controller's rumble (purist-haptics.ts); still otherwise.
- {const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined,on=PURIST.enabled&&puristControls==='b'&&!paused&&!document.hidden&&!!m&&(!m.takeoff||m.takeoff.phase==='riding');
-  const pad=on||puristHapticsPad?(navigator.getGamepads?Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')??undefined:undefined):undefined;
-  puristHapticsPad=on;puristHaptics.update(pad as HapticPad|undefined,on&&m?{gripUsage:m.gripUsage,finHold:m.finHold??1,slideSpray:m.slideSpray??0,slip:m.slip??0,airPhase:m.aerial.phase,grounded:m.aerial.phase==='grounded',reason:m.reason}:null,performance.now());}
  setData(readout,'purist',PURIST.enabled?`${puristMoment.kind}:${puristMoment.scale.toFixed(2)} airs ${puristBudget.airs} moves ${puristBudget.moves}${surfMotion&&isDynamic(surfMotion)&&surfMotion.bigMovesLocked?' locked':''}`:'off');
  setData(readout,'airSlowMotion',String(airMoveActive));
  const airCarry=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.carry:undefined;

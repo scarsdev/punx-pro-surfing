@@ -1019,10 +1019,8 @@ export function createSurferLab(nativeModelUrl?:string){
      // Reo: thrown as the tail comes free over the lip, a lighter sheet while it
      // slides, gone once the fins bite again (backsideReoFan).
      const blastFan=tf?.mode==='arc'?arcMoveFan(tf):tf?.mode==='reo'?backsideReoFan(tf):tf?.mode==='release'?snapReleaseFan(tf):tf?.mode==='cutback'?0:tf?.mode==='floater'?floaterFan(tf):tf&&isLipBlast(tf.mode)?(()=>{const g=tailBlastProgress(tf);return Math.min(1,g/.06)*(1-smoothstep01((g-.3)/.3));})():undefined;
-     // (Purist's dynamic control: a slide throws its own fan off the tail, as big as the board's sideways speed.)
-     const slideFan=!tf?dynamic?.slideSpray??0:0;
-     const fan=Math.max(!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0,slideFan);
-     const sideOf=fan>0?tf?-(tf.yawDir??Math.sign(bank||1)):-(Math.sign(dynamic?.yawRate??0)||Math.sign(bank)||1):Math.abs(bank)>.035?Math.sign(bank):0;
+     const fan=!tf?0:blastFan!==undefined?blastFan:tf.phase==='pivot'?1:tf.phase==='slide'?Math.max(0,1-tf.slideTime/.45):0;
+     const sideOf=fan>0?-(tf!.yawDir??Math.sign(bank||1)):Math.abs(bank)>.035?Math.sign(bank):0;
      // Covered: the rear half of the board churns foam all round as it fights to hold its line.
      const tubeChurn=dynamic?.barrel.inside&&!fan?TUBE_CHURN.load:0;
      // The cutback throws a bottom turn's spray, its fan as big as a full Square bottom turn's at the drive while its rail is set (cutbackSprayLoad).

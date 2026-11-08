@@ -40,9 +40,7 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  * Coefficients are gameplay calibration, not measured thruster coefficients. */
 /** Speed (m/s) above which extra bow-wave drag (RIDE_PACE.overDrag) grows with the square of the excess. */
 export const OVERSPEED=13;
-/** `finHold` (purist dynamic control, purist-mode.ts): × the fins' grip (their capacity, not their demand): under 1
- * they let go sooner and the tail slides; over 1 (the back foot stamped) they bite harder. */
-export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number,finHold=1){
+export function hullAndFins(forward:number,side:number,yaw:number,bank:number,rearLoad:number,power=0,grab=0,faceU?:number){
  const planing=clamp(forward/4,0,1);
  // A closed Circle grab braces the board against the selected rail. Keep the
  // gain deliberately small: it sharpens the same player-selected arc, while
@@ -64,15 +62,14 @@ export function hullAndFins(forward:number,side:number,yaw:number,bank:number,re
  const tailGrip=.7+rearLoad*.8+power*.15;
  for(const {x,weight:area} of THRUSTER_FINS){
   const lateral=side+yaw*x;
-  const capacity=(2+forward*forward*.09)*area*tailGrip*planing*RAIL_AUTHORITY*Math.max(0,finHold);
+  const capacity=(2+forward*forward*.09)*area*tailGrip*planing*RAIL_AUTHORITY;
   const demand=-lateral*(3+Math.abs(forward)*1.3)*area*tailGrip;
   const lift=clamp(demand,-capacity,capacity);
   across+=lift;finSide+=lift;torque+=x*lift;
   if(planing>.1)usage=Math.max(usage,Math.abs(demand)/Math.max(.1,capacity));
  }
  // Hull side resistance at the stance centre, plus quadratic wetted drag.
- // (With the fins let go, purist dynamic control, the flat hull planes sideways much more easily: the tail slide.)
- across-=side*(2+planing*2)*(finHold<1?PURIST_TUNING.freeHullSide+(1-PURIST_TUNING.freeHullSide)*Math.max(0,finHold):1);
+ across-=side*(2+planing*2);
  // Tighter arcs already dissipate energy through local fin slip. Lower wetted
  // drag retains connected-carve carry; all resistance still opposes motion.
  // Steering authority must not also multiply the baseline rail-drag term.

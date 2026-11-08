@@ -23,7 +23,7 @@ export const PURIST_TUNING={
  /** Push trimming along the face (m/s²) and its growth with the face's steepness (the arcade: 4.6 and 1.3). */
  push:2.2,steep:2.6,
  /** The share of a climb's lost speed the rising face hands back (the arcade's engine gave 115%: a climb cost nothing). */
- climbLift:.5,
+ climbLift:.45,
  /** Trim speed the wave carries him up to: base + per metre of face, times the RIDER SPEED setting over its 90%
   * default. Bigger waves are faster. Pumping (surf-drive.ts) can go past it. */
  trimBase:6.4,trimPerMetre:1.35,trimMin:7.5,trimMax:16.5,
@@ -38,7 +38,7 @@ export const PURIST_TUNING={
   * up to turnLoadMax) and drives the board on, turnDrive of that load at full exertion, up to the trim speed plus the
   * pumping headroom. Only where the wave's curve is under him: from turnFrom (u, just out from the foot) to full by
   * turnFull; none out on the flats. */
- turnDrive:.22,turnLoadMax:30,turnFrom:.1,turnFull:.135,
+ turnDrive:.2,turnLoadMax:30,turnFrom:.1,turnFull:.135,
  /** A turn driven hard can take him this far (m/s) past the wave's trim speed: more than pumping on the face can. */
  turnOver:5.5,
  /** Exertion leans the rider further into the turn (turnLean of his lean at full) and bites the rail harder
@@ -49,36 +49,7 @@ export const PURIST_TUNING={
  rollQuick:1.2,yawQuick:1.05,
  /** The share of the bottom turn's stored projection drive released up the face as the rail comes off (the arcade's
   * PROJECTION_DRIVE), from where the turn drive works. */
- projection:1,
- // ── The dynamic control system (Control B): no canned lip moves; the fins hold or let go by physics ──────────
- /** Fin hold (×the fins' grip): stamping R2 bites up to 1+stampBite, the right stick up (going light) takes away up
-  * to unweightRelease of it, the tail coming out over the lip (lipFrom → lipFull, climbing) up to lipRelease.
-  * It lets go in releaseTau s and bites back in catchTau s. */
- stampBite:.4,unweightRelease:.85,lipRelease:.3,lipFrom:.262,lipFull:.275,releaseTau:.05,catchTau:.14,
- /** R2's stamp also moves weight onto the tail: the pivot (rearLoad, .25-.8). */
- stampPivot:.3,
- /** A thruster's three fins: their grip (×) under purist dynamic control before the stamp or going light change it.
-  * The user, Nov 8: "too easy to slide out ... too skaty, not like I have 3 big fins". */
- finGrip:1.4,
- /** The rail itself drives a turn this much (share of full exertion, at full rail), with no right stick: a plain
-  * bottom turn holds its speed; the right stick drives it on. Projection out of it below. */
- railExertion:.2,
- /** The body twisting the board (rad/s² at full right stick across, into the turn or against it), the arm throw
-  * (L1 / R1: rad/s² for throwTime s), and how the hull damps the board's spin while the fins are free (1/s). */
- twist:4,throw:20,throwTime:.13,freeYawDamp:4.2,
- /** How much quicker the body whips the board round with its fins fully let go (× twist and throw). */
- freeTwist:4,
- /** The flat hull's sideways grip with the fins fully let go, as a share of its usual (it planes sideways: the slide). */
- freeHullSide:0.3,
- /** A slide (the board's heading off its travel, rad) this far out is a moment: slowed (slowSlide) and the section's
-  * big move; and the spray it throws grows from slideSprayFrom m/s of sideways speed to full over slideSpraySpan. */
- slideMoment:.6,slowSlide:.5,
- /** A hit at the lip: the board whipped round down off the top of the face (from u hitU, turning down faster than hitYaw
-  * rad/s, coming off a climb) is a moment too (the arcade's lip-hit slow motion), for hitTime s at most. */
- hitU:.235,hitYaw:3.2,hitTime:.45,slideSprayFrom:1.2,slideSpraySpan:5,
- /** Over-cooked: spun more than spinOut (rad) with the fins let go, or slid tail-first / broadside past stallSlip
-  * (rad) for stallTime s under stallSpeed m/s: he has lost it (a wipeout). */
- spinOut:7.9,stallSlip:1.9,stallTime:.5,stallSpeed:9,
+ projection:.8,
  /** One air a wave, one big turn a section (a section: this many metres down the line, or this many face heights). */
  airsPerWave:1,sectionMetres:28,sectionHeights:7,
  /** Airs: rotation capped (degrees, 540 at most for the best), no flips. */
@@ -116,17 +87,6 @@ export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope
  const headroom=clamp((trim-vForward)/2.5);
  return planing*puristFaceShare(u)*alignment*headroom*(P.push+P.steep*Math.abs(slope)+9.81*Math.max(0,uphill)*P.climbLift);
 }
-/** Control B's body each step (main.ts → stepDynamicRide), in the ride's own rail sense (handed like the rail): the
- * twist of the shoulders (-1..1, into the rail's turn or against it), R2's stamp on the tail (0-1), going light
- * (the right stick up, 0-1) and an arm throw (L1 / R1: -1, 0 or 1 on the step it is pressed). */
-export interface PuristBodyInput {twist:number;stamp:number;unweight:number;armThrow:number}
-/** The fins' hold for a body and where he is on the face (purist dynamic control): 0 free, 1 normal, >1 biting. */
-export function puristFinHoldTarget(stamp:number,unweight:number,u:number,climbing:boolean){
- const P=PURIST_TUNING,lip=climbing?smooth(P.lipFrom,P.lipFull,u):0;
- return P.finGrip*(1+P.stampBite*clamp(stamp))*(1-P.unweightRelease*clamp(unweight))*(1-P.lipRelease*lip);
-}
-/** 0-1: the spray a slide throws off the tail, from the board's sideways speed (m/s). */
-export const puristSlideSpray=(sideways:number)=>clamp((Math.abs(sideways)-PURIST_TUNING.slideSprayFrom)/PURIST_TUNING.slideSpraySpan);
 /** 0-1: how much of the wave's curve is under him to push a turn against (PURIST_TUNING.turnFrom). */
 export const puristTurnShare=(u:number)=>smooth(PURIST_TUNING.turnFrom,PURIST_TUNING.turnFull,u);
 /** The rider's exertion driving through a loaded turn (m/s², along the board): `exertion` 0-1, the turn's load from
@@ -166,9 +126,7 @@ export const puristSectionLength=(waveHeight:number)=>Math.max(PURIST_TUNING.sec
 /** May he make this big move here (x m down the line)? An air needs the wave's air left; any big move needs a fresh
  * section (he has ridden a section's length on from the last one). */
 export function puristMoveAllowed(b:PuristBudget,kind:PuristMove,x:number){
- // (An air is the wave's one air, wherever it comes: a section already turned on doesn't take it away. The user, Nov 8:
- // under the dynamic control every lip turn used the section and no air would go.)
- if(kind==='air')return b.airs<PURIST_TUNING.airsPerWave;
+ if(kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave)return false;
  return b.lastX===null||!Number.isFinite(x)||Math.abs(x-b.lastX)>=b.reach;
 }
 /** Why a move was not his to make (for the faint note on screen, if any). */
@@ -180,7 +138,7 @@ export function puristSpendMove(b:PuristBudget,kind:PuristMove,x:number,waveHeig
 }
 
 // ── Slow motion at the moments ──────────────────────────────────────────────────────────────────────────
-export type PuristMomentKind='none'|'air-launch'|'air'|'lip'|'blast'|'carve'|'cutback'|'slide';
+export type PuristMomentKind='none'|'air-launch'|'air'|'lip'|'blast'|'carve'|'cutback';
 export interface PuristMomentInput {
  /** The aerial phase ('launch' | 'flight' | ...), the board's vertical speed in the air (m/s), and the tail flair. */
  airPhase:string;airVy:number;/** The tail flair's mode (undefined: the plain lip slide). */flairMode?:string;flairActive:boolean;
@@ -188,18 +146,12 @@ export interface PuristMomentInput {
  power:number;bank:number;u:number;
  /** A cutback drawn with the sticks, and the section's big move (PuristArc latched and special). */
  cutback?:boolean;
- /** A hit at the lip (the board whipped round down off the top), the section's big move. */
- hit?:boolean;
- /** A slide (fins free, tail out) that is the section's big move. */
- slide?:boolean;
 }
 export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
  if(i.airPhase==='launch')return 'air-launch';
  if(i.airPhase==='flight')return 'air';
  if(i.flairActive)return i.flairMode==='reo'||i.flairMode==='blast'?'blast':i.flairMode==='cutback'?'carve':'lip';
  // (A carve slows only once it is a cutback on an open section: big turns are the section's one moment.)
- if(i.hit)return 'lip';
- if(i.slide)return 'slide';
  if(i.cutback)return 'cutback';
  return 'none';
 }
@@ -208,7 +160,7 @@ export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
 export function puristMomentTarget(kind:PuristMomentKind,airVy=0){
  const P=PURIST_TUNING;
  if(kind==='air')return P.slowAir+(1-P.slowAir)*.55*smooth(2.5,9,Math.abs(airVy));
- return kind==='air-launch'?P.slowAirLaunch:kind==='lip'?P.slowLip:kind==='blast'?P.slowBlast:kind==='carve'?P.slowCarve:kind==='cutback'?P.slowCutback:kind==='slide'?P.slowSlide:1;
+ return kind==='air-launch'?P.slowAirLaunch:kind==='lip'?P.slowLip:kind==='blast'?P.slowBlast:kind==='carve'?P.slowCarve:kind==='cutback'?P.slowCutback:1;
 }
 /** Eases the purist clock toward each moment's scale (in fast, out gently). Integrates the ease so the same moment
  * lasts the same at any frame rate. */
