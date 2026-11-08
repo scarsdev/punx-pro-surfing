@@ -23,7 +23,7 @@ export const PURIST_TUNING={
  /** Push trimming along the face (m/s²) and its growth with the face's steepness (the arcade: 4.6 and 1.3). */
  push:2.2,steep:2.6,
  /** The share of a climb's lost speed the rising face hands back (the arcade's engine gave 115%: a climb cost nothing). */
- climbLift:.45,
+ climbLift:.5,
  /** Trim speed the wave carries him up to: base + per metre of face, times the RIDER SPEED setting over its 90%
   * default. Bigger waves are faster. Pumping (surf-drive.ts) can go past it. */
  trimBase:6.4,trimPerMetre:1.35,trimMin:7.5,trimMax:16.5,
@@ -38,7 +38,7 @@ export const PURIST_TUNING={
   * up to turnLoadMax) and drives the board on, turnDrive of that load at full exertion, up to the trim speed plus the
   * pumping headroom. Only where the wave's curve is under him: from turnFrom (u, just out from the foot) to full by
   * turnFull; none out on the flats. */
- turnDrive:.2,turnLoadMax:30,turnFrom:.1,turnFull:.135,
+ turnDrive:.22,turnLoadMax:30,turnFrom:.1,turnFull:.135,
  /** A turn driven hard can take him this far (m/s) past the wave's trim speed: more than pumping on the face can. */
  turnOver:5.5,
  /** Exertion leans the rider further into the turn (turnLean of his lean at full) and bites the rail harder
@@ -49,14 +49,20 @@ export const PURIST_TUNING={
  rollQuick:1.2,yawQuick:1.05,
  /** The share of the bottom turn's stored projection drive released up the face as the rail comes off (the arcade's
   * PROJECTION_DRIVE), from where the turn drive works. */
- projection:.8,
+ projection:1,
  // ── The dynamic control system (Control B): no canned lip moves; the fins hold or let go by physics ──────────
  /** Fin hold (×the fins' grip): stamping R2 bites up to 1+stampBite, the right stick up (going light) takes away up
   * to unweightRelease of it, the tail coming out over the lip (lipFrom → lipFull, climbing) up to lipRelease.
   * It lets go in releaseTau s and bites back in catchTau s. */
- stampBite:.4,unweightRelease:.85,lipRelease:0.5,lipFrom:0.258,lipFull:.275,releaseTau:.05,catchTau:.14,
+ stampBite:.4,unweightRelease:.85,lipRelease:.3,lipFrom:.262,lipFull:.275,releaseTau:.05,catchTau:.14,
  /** R2's stamp also moves weight onto the tail: the pivot (rearLoad, .25-.8). */
  stampPivot:.3,
+ /** A thruster's three fins: their grip (×) under purist dynamic control before the stamp or going light change it.
+  * The user, Nov 8: "too easy to slide out ... too skaty, not like I have 3 big fins". */
+ finGrip:1.4,
+ /** The rail itself drives a turn this much (share of full exertion, at full rail), with no right stick: a plain
+  * bottom turn holds its speed; the right stick drives it on. Projection out of it below. */
+ railExertion:.2,
  /** The body twisting the board (rad/s² at full right stick across, into the turn or against it), the arm throw
   * (L1 / R1: rad/s² for throwTime s), and how the hull damps the board's spin while the fins are free (1/s). */
  twist:4,throw:20,throwTime:.13,freeYawDamp:4.2,
@@ -117,7 +123,7 @@ export interface PuristBodyInput {twist:number;stamp:number;unweight:number;armT
 /** The fins' hold for a body and where he is on the face (purist dynamic control): 0 free, 1 normal, >1 biting. */
 export function puristFinHoldTarget(stamp:number,unweight:number,u:number,climbing:boolean){
  const P=PURIST_TUNING,lip=climbing?smooth(P.lipFrom,P.lipFull,u):0;
- return (1+P.stampBite*clamp(stamp))*(1-P.unweightRelease*clamp(unweight))*(1-P.lipRelease*lip);
+ return P.finGrip*(1+P.stampBite*clamp(stamp))*(1-P.unweightRelease*clamp(unweight))*(1-P.lipRelease*lip);
 }
 /** 0-1: the spray a slide throws off the tail, from the board's sideways speed (m/s). */
 export const puristSlideSpray=(sideways:number)=>clamp((Math.abs(sideways)-PURIST_TUNING.slideSprayFrom)/PURIST_TUNING.slideSpraySpan);

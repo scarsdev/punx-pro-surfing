@@ -349,7 +349,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
   :waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave);
  // Purist: his exertion driving through a loaded turn (the right stick into it, compressing down into it) adds speed,
  // as a bottom turn pushed hard does in real life (purist-mode.ts puristTurnDrive).
- const turnWork=PURIST.enabled?puristTurnDrive(vf,m.yawRate,clamp(m.power+.4*clamp((crouch-.3)/.5,0,1),0,1),m.u,puristTrimSpeed(local.height,RIDE_PACE.speedScale)+PURIST_TUNING.turnOver)*board.burst:0;
+ const turnWork=PURIST.enabled?puristTurnDrive(vf,m.yawRate,clamp(Math.max(m.power,PURIST_TUNING.railExertion*Math.abs(m.pressure))+.4*clamp((crouch-.3)/.5,0,1),0,1),m.u,puristTrimSpeed(local.height,RIDE_PACE.speedScale)+PURIST_TUNING.turnOver)*board.burst:0;
  const drive=((flow ? .28 : 1)*waveWork*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release+turnWork)*(1-m.barrel.stall)*(1-dragDriveCut);
  const carveResistance=PURIST.enabled?puristFlatsDrag(vf,m.u):faceCarveResistance(vf,m.power,local.height);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
