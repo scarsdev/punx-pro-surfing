@@ -53,7 +53,9 @@ export function puristBody(lx:number,rx:number,ry:number){
  };
 }
 
-export function puristPadRead(pad:Pad,airborne:boolean,_now=0,inTube=false){
+/** `armThrow`: the arm throw pressed this read (L1 / R1's rising edge, screen space: R1 to the right, -1, as the rail;
+ * the gamepad keeps the edges). */
+export function puristPadRead(pad:Pad,airborne:boolean,_now=0,inTube=false,armThrow=0){
  const P=PURIST_PAD;
  const button=(n:number)=>!!pad.buttons[n]?.pressed,analog=(n:number)=>clamp(Number.isFinite(pad.buttons[n]?.value)?pad.buttons[n].value:0);
  const lx=axis(pad.axes[0]),ly=axis(pad.axes[1]),rx=axis(pad.axes[2]),ry=axis(pad.axes[3]);
@@ -65,17 +67,20 @@ export function puristPadRead(pad:Pad,airborne:boolean,_now=0,inTube=false){
   const directed=Math.hypot(rx,ry)>P.grab,sector=Math.round(Math.atan2(ry,rx)/(Math.PI/4));
   const aerialGrab=directed?selectAerialGrab(true,Math.round(Math.cos(sector*Math.PI/4)),Math.round(Math.sin(sector*Math.PI/4))):null;
   const airSpin=lx*P.spin;
-  return {active:true,rail:airSpin,airSpin,foreAft:0,stall:0,drive:0,crouch:Math.max(analog(6),clamp(ry)*.6),power:0,grab:0,triangle:0,
+  return {active:true,rail:airSpin,airSpin,twist:0,stamp:0,unweight:0,armThrow:0,foreAft:0,stall:0,drive:0,crouch:Math.max(analog(6),clamp(ry)*.6),power:0,grab:0,triangle:0,
    aerial:cross,aerialGrab,trick,poseChord:null,leftDrag:0,rightDrag:0,armDrag:0,boost:false,pump:0,turnIntensity:exertion,weight:ry,
    status:`Control B · air · turn ${Math.round(airSpin/P.spin*100)}%${aerialGrab?' · '+aerialGrab.toUpperCase():''}`};
  }
  const body=puristBody(lx,rx,ry);
- const rail=clamp(-lx+body.lean,-1,1),foreAft=ly;
- // (Only in the tube: out on the face the rail grab would start the arcade's canned cutback; here it is the sticks'.)
- const grab=inTube&&(circle||analog(7)>=P.railGrab)?1:0;
- return {active:rail!==0||foreAft!==0||exertion>0||grab>0||cross||leftDrag>0||rightDrag>0,
-  rail,airSpin:0,foreAft,stall:Math.max(0,foreAft),drive:Math.max(0,-foreAft),crouch:Math.max(body.compress,analog(6)),
-  power:body.power,grab,triangle:body.snap||body.unweight?1:0,aerial:cross,aerialGrab:null,trick,poseChord:null,
-  leftDrag,rightDrag,armDrag:Math.max(leftDrag,rightDrag),boost:false,pump:0,turnIntensity:exertion,weight:ry,
-  status:`Control B · rail ${Math.round(rail*100)}% · compress ${Math.round(body.compress*100)}% · power ${Math.round(body.power*100)}%${body.snap?' · SNAP':''}${body.unweight?' · UNWEIGHT':''}${grab?' · RAIL GRAB':''}${cross?' · AIR LOADED':''}`};
+ // The dynamic body (purist-mode.ts PuristBodyInput, in the rail's sense): the right stick across twists the shoulders,
+ // up goes light on the tail, R2 stamps it; L1 / R1 throw the arms (in the tube they are the hand drags). No canned
+ // lip move rides on the sticks: the board does what the body and the fins do (the floater, at a section's lip, aside).
+ const rail=clamp(-lx,-1,1),foreAft=ly,twist=-rx,stamp=analog(7),unweight=clamp(-ry);
+ // (L2 or Circle grab the rail, only in the tube for now: the pigdog.)
+ const grab=inTube&&(circle||analog(6)>=P.railGrab)?1:0;
+ return {active:rail!==0||foreAft!==0||exertion>0||grab>0||cross||leftDrag>0||rightDrag>0||stamp>0,
+  rail,airSpin:0,twist,stamp,unweight,armThrow:inTube?0:armThrow,foreAft,stall:Math.max(0,foreAft),drive:Math.max(0,-foreAft),crouch:inTube?Math.max(body.compress,analog(6)):body.compress,
+  power:body.power,grab,triangle:body.unweight?1:0,aerial:cross,aerialGrab:null,trick,poseChord:null,
+  leftDrag:inTube?leftDrag:0,rightDrag:inTube?rightDrag:0,armDrag:inTube?Math.max(leftDrag,rightDrag):0,boost:false,pump:0,turnIntensity:exertion,weight:ry,
+  status:`Control B · rail ${Math.round(rail*100)}% · twist ${Math.round(twist*100)}% · light ${Math.round(unweight*100)}% · stamp ${Math.round(stamp*100)}%${armThrow?' · ARM THROW':''}${grab?' · RAIL GRAB':''}${cross?' · AIR LOADED':''}`};
 }

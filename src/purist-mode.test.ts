@@ -5,6 +5,8 @@ import {puristBody,puristPadRead} from './purist-controls';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile,breakPeelTime} from './break-profile';
 import {puristPoseView} from './purist-cutback-pose';
+import {puristRumble} from './purist-haptics';
+import {puristFinHoldTarget} from './purist-mode';
 import {cutbackClip} from './surf-cutback';
 import {tailFlairActive} from './surf-tail-flair';
 import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
@@ -121,7 +123,11 @@ test('Control B: the right stick into the turn drives it, against it snaps, down
  assert.equal(ride.trick.held,false,'no flips or specials');
  // (Out on the face the cutback is the sticks' own: R2 / Circle grab the rail only in the tube.)
  assert.equal(puristPadRead(pad([1,0,0,0],[7]),false).grab,0,'no canned cutback on a button');
- assert.equal(puristPadRead(pad([1,0,0,0],[7]),false,0,true).grab,1,'R2 grabs the rail in the tube');
+ assert.equal(puristPadRead(pad([1,0,0,0],[6]),false,0,true).grab,1,'L2 grabs the rail in the tube');
+ // (Control B v2: R2 is the back foot's stamp, the right stick across the twist, up going light.)
+ const body=puristPadRead(pad([1,0,.8,-1],[7]),false,0,false,-1);
+ assert.ok(body.stamp>.99&&body.unweight>.9&&body.twist<-.5&&body.armThrow===-1,'R2 stamps, the right stick twists and goes light, R1 throws');
+ assert.equal(puristPadRead(pad([0,0,0,0],[]),false,0,true,-1).armThrow,0,'in the tube the bumpers are the hand drags');
  const air=puristPadRead(pad([1,0,0,1],[0]),true);
  assert.ok(air.airSpin>0&&!!air.aerialGrab&&air.aerial,'in the air: left stick turns, right stick grabs');
 });
@@ -215,4 +221,63 @@ test('purist bottom turn: driving hard through it gains speed and tightens it; t
   assert.ok(driven.exit>lazy.exit+.8,'the drive is worth having');
   assert.ok(driven.time<lazy.time*.85,`and it tightens the turn (${driven.time.toFixed(2)} vs ${lazy.time.toFixed(2)} s)`);
  }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+// The dynamic control's top turn from a climb at the lip: the left stick's rail, the body (purist-mode.ts PuristBodyInput)
+// against time from when he reaches `at` (u). Rotation, slide, speed out, canned move, wipeout.
+type TopTurn={at:number;rail:number;railFor:number;twist:number;twistFor:number;light:number;lightAt:number;stamp:number;throwAt:number};
+function dynamicTopTurn(p:TopTurn,v=11.5,h=1.1){
+ const s={...ridingDefaults,profile:createBreakProfile('lowers')},x=20+s.profile.length*.38;
+ const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+ const m=startDynamicRide(time,s);Object.assign(m,{x,u:.16,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+ let st=-1,turned=0,prev=m.heading,slide=0,out=0,canned=false;const DT=1/120;
+ for(let i=0;i<4/DT&&!m.reason;i++){
+  const t=i*DT;if(st<0&&m.u>=p.at)st=t;const k=st<0?-1:t-st,on=k>=0;
+  stepDynamicRide(m,on&&k<p.railFor?-p.rail:0,DT,time+m.age,s,.3,0,on&&k<p.twistFor?Math.max(0,p.twist):0,0,0,undefined,undefined,false,undefined,undefined,
+   {twist:on&&k<p.twistFor?-p.twist:0,stamp:on?p.stamp:0,unweight:on&&k>=p.lightAt&&k<p.lightAt+p.light?1:0,armThrow:on&&p.throwAt>=0&&k>=p.throwAt&&k<p.throwAt+DT*1.5?-1:0});
+  if(on){const d=m.heading-prev;turned+=Math.atan2(Math.sin(d),Math.cos(d));slide=Math.max(slide,Math.abs(m.slip??0));if(k>=1.5&&!out)out=m.speed;canned||=m.tailFlair.phase!=='idle';}
+  prev=m.heading;
+ }
+ return {turned:Math.abs(turned),slide,out,canned,reason:m.reason};
+}
+
+test('dynamic control: no set lip moves, and no two top turns alike',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+  const rows=[];
+  for(let n=0;n<30;n++){
+   const r=dynamicTopTurn({at:.19+rnd()*.07,rail:rnd(),railFor:.3+rnd(),twist:rnd()*2-.3,twistFor:.15+rnd()*.6,lightAt:rnd()*.4,light:rnd()<.7?rnd()*.6:0,stamp:rnd()<.4?rnd():0,throwAt:rnd()<.35?rnd()*.4:-1},10+rnd()*3,.9+rnd()*.4);
+   assert.equal(r.canned,false,'no canned lip move starts under the dynamic control');
+   if(!r.reason)rows.push(r);
+  }
+  const buckets=new Set(rows.map(r=>`${Math.round(r.turned*180/Math.PI/20)}|${Math.round(r.slide*180/Math.PI/10)}|${Math.round(r.out)}`));
+  assert.ok(buckets.size>=rows.length*.7,`${buckets.size} different outcomes from ${rows.length} ridden top turns`);
+  const turned=rows.map(r=>r.turned*180/Math.PI).sort((a,b)=>a-b),slides=rows.map(r=>r.slide*180/Math.PI).sort((a,b)=>a-b);
+  assert.ok(turned[0]<100&&turned.at(-1)!>200,`top turns from gentle to full snaps (${turned[0].toFixed(0)}-${turned.at(-1)!.toFixed(0)}°)`);
+  assert.ok(slides[0]<15&&slides.at(-1)!>40,`the tail held in to slid well out (${slides[0].toFixed(0)}-${slides.at(-1)!.toFixed(0)}°)`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('dynamic control: the fins hold as he stands on them; a slide scrubs speed the longer it is held; over-cooked, he loses it',()=>{
+ assert.ok(puristFinHoldTarget(1,0,.2,true)>puristFinHoldTarget(0,0,.2,true),'the stamp bites');
+ assert.ok(puristFinHoldTarget(0,1,.2,true)<.3,'going light lets go');
+ assert.ok(puristFinHoldTarget(0,0,.28,true)<puristFinHoldTarget(0,0,.2,true),'the tail out over the lip lets go');
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const base={at:.245,rail:1,railFor:.6,twist:1,twistFor:.5,lightAt:0,stamp:0,throwAt:-1};
+  const short=dynamicTopTurn({...base,light:.1}),long=dynamicTopTurn({...base,rail:0,light:.6,throwAt:0});
+  assert.ok(long.slide>short.slide,`thrown and held light, the tail goes further out (${(long.slide*57.3).toFixed(0)} vs ${(short.slide*57.3).toFixed(0)}°)`);
+  assert.ok(long.out<short.out,`and scrubs more speed (${long.out.toFixed(1)} vs ${short.out.toFixed(1)} m/s)`);
+  const cooked=dynamicTopTurn({...base,rail:0,twistFor:1.6,light:1.6,throwAt:0});
+  assert.ok(/Spun out|Lost the tail/.test(cooked.reason),`spun round and round: ${cooked.reason||'still riding'}`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('purist rumble: still when the board runs true, the fins chatter near their grip, a slide buzzes',()=>{
+ const calm={gripUsage:.3,finHold:1,slideSpray:0,slip:0,airPhase:'grounded',grounded:true,reason:''};
+ assert.equal(puristRumble(calm).weak,0);
+ assert.ok(puristRumble({...calm,gripUsage:1.2}).weak>.2,'near the grip');
+ assert.ok(puristRumble({...calm,slideSpray:1}).weak>=.5,'sliding');
+ assert.equal(puristRumble({...calm,gripUsage:1.5,grounded:false}).weak,0,'in the air the fins are quiet');
 });
