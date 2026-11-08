@@ -8,8 +8,9 @@ test('lower settings never draw more, or run more passes, than higher ones',()=>
   assert.ok(lo.pixelRatio<=hi.pixelRatio&&lo.transmission<=hi.transmission);
   assert.ok(lo.screenRefraction||!hi.screenRefraction,'never a second scene draw below a setting that skips it');
   assert.ok(!lo.softParticles||hi.softParticles);assert.ok(!lo.liveReflections||hi.liveReflections);assert.ok(!lo.roughDiffuse||hi.roughDiffuse);
+  assert.ok(lo.backFaces<=hi.backFaces);
  }
- assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true},'HIGH: full density, every effect');
+ assert.deepEqual(high,{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,backFaces:1},'HIGH: full density, every effect');
  assert.ok(high.screenRefraction&&medium.screenRefraction&&low.screenRefraction,'every setting draws the scene once (the owner compared HIGH both ways)');
 });
 

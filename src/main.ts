@@ -1,3 +1,5 @@
+// (First: every GLTFLoader swaps in models' GPU-compressed copies once the renderer is known, ktx2-textures.ts.)
+import {enableKTX2Textures,ktx2Stats} from './ktx2-textures';
 import {BarrelCameraRig} from './barrel-camera';
 import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
 import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
@@ -197,6 +199,8 @@ import {createLightning,lightningRate} from './lightning';
 import {CLOUD_SHADOW,createCloudShadow} from './cloud-shadow';
 import {setRoughDiffuse} from './rough-diffuse';
 import {benchFrames} from './gpu-bench';
+import {TAA_UPSCALE,createTemporalUpscale} from './taa-upscale';
+import {DISTANCE_THINNING} from './distance-thinning';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
 import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,keepsShotThroughTube,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
@@ -271,6 +275,8 @@ import './hud-modern.css'; // modern HUD scheme; must load after every component
 import {foamAuditOn,setFoamAudit} from './wave-body-foam';
 
 const routeQuery=new URLSearchParams(location.search);
+// (?thin=0: every far tree drawn, distance-thinning.ts; to compare.)
+if(routeQuery.get('thin')==='0')DISTANCE_THINNING.enabled=false;
 /** The explosion behind the curl (?explosion=a|b): A, the whitewater pool's spray and billows; B, the impact wall
  * (impact-wall.ts), Beran's by default (the user kept A as an option, Oct 2026). */
 const explosionChoice=routeQuery.get('explosion');
@@ -762,6 +768,7 @@ windControl.querySelector('select')!.addEventListener('change',e=>{
 // Reversed depth (three r187, EXT_clip_control; the usual depth without it): with the float scene depth
 // (depth-distance.ts) the far coast and the water's edge keep their depth to centimetres at a kilometre.
 const renderer=new THREE.WebGLRenderer({antialias:true,reversedDepthBuffer:true});
+enableKTX2Textures(renderer);
 // The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
 const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
@@ -869,6 +876,10 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
+// (?taa=1: temporal upscaling, a prototype after Solstice: the scene at ?taaScale= of the pixels, default 2/3, taa-upscale.ts.)
+const temporalUpscale=createTemporalUpscale(renderer);let taaWanted=routeQuery.get('taa')==='1';
+if(routeQuery.get('taaScale'))TAA_UPSCALE.scale=Math.min(1,Math.max(.4,Number(routeQuery.get('taaScale'))||TAA_UPSCALE.scale));
+clearwaterGlare.setUpscale(temporalUpscale);
 const {material:water,clock:waterTime,surfaceStyle,waveClarity,surfaceWind,lipState,lineShoals,lineShoalCount,superWedgePad:superWedgePadUniform,superWedgeFx,shoreSand,barrelBounds,tubeView:waveTubeView,reef:waveReef}=createWater(lighting,clearwaterUniforms,undefined,nagiWater);
 // How much shows through the wave (the See through wave checkbox) and how it's drawn this frame (chooseSeeThrough).
 let seeThroughAmount=.94,seeMode:SeeThroughMode='three';
@@ -997,6 +1008,10 @@ const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);w
 // The see-through: three's transmission pass (HIGH) or refraction from the frame drawn so far (screen-refraction.ts).
 // `?seeThrough=screen|three` overrides the Graphics setting's choice for one visit (for comparing the two).
 const seeThroughCopy=createScreenRefraction(renderer,camera);scene.add(seeThroughCopy.trigger);
+// (?backScale=0.5: the see-through's back faces at that share of the resolution whatever the Graphics setting, to compare.)
+let backScaleOverride=Number(routeQuery.get('backScale'))||undefined;
+// (?seeDepth=0: no distances in the copy for the water's depth check, as before Nov 8; to compare.)
+if(routeQuery.get('seeDepth')==='0')seeThroughCopy.depthCheck=false;
 let seeThroughOverride=new URLSearchParams(location.search).get('seeThrough');
 const OCEAN_GRID=181;
 const oceanGeometry=new THREE.PlaneGeometry(1800,1800,OCEAN_GRID-1,OCEAN_GRID-1);oceanGeometry.rotateX(-Math.PI/2);
@@ -2203,8 +2218,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** The surfer being ridden (dev). */
  riderId(){return riderId;},
  /** The camera's world position and where it looks (dev). */
- /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument). */
- seeThrough(mode?:'screen'|'three',backFaces?:boolean){seeThroughOverride=mode??null;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
+ /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument);
+  * whether its back faces are drawn, and at what share of the resolution (0: the setting's, GraphicsTier.backFaces);
+  * whether the copy carries distances for the water's depth check (false: as before Nov 8). */
+ seeThrough(mode?:'screen'|'three',backFaces?:boolean,backScale?:number,depthCheck?:boolean){seeThroughOverride=mode??null;if(depthCheck!==undefined)seeThroughCopy.depthCheck=depthCheck;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;if(backScale!==undefined){backScaleOverride=backScale||undefined;seeThroughCopy.backScale=backScale||graphics.tier.backFaces;seeThroughCopy.prepare(seeThroughCopy.active);}return {mode:seeMode,backScale:seeThroughCopy.backScale,backDrawn:seeThroughCopy.backDrawn};},
  /** Cost per frame, timed honestly (gpu-bench.ts): drawn `frames` times back to back with the loop held, then a fence.
   * 'draw' (the GPU's cost): the main view and its post only, nothing simulated. 'frame': the whole frame with the clock
   * held (the CPU's wave sheet included, ~35 ms headless). Toggle a feature between two runs to price it. */
@@ -2256,12 +2273,16 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** World positions of objects with this name (dev). */
  find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  triangles(){return renderer.info.render.triangles;},
+ /** Temporal upscaling (taa-upscale.ts): on/off, the scene's share of the pixels, this frame's share of the picture. */
+ taa(on?:boolean,scale?:number,blend?:number,clip?:number){if(on!==undefined){taaWanted=on;temporalUpscale.engage(on&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);}if(scale)TAA_UPSCALE.scale=scale;if(blend)TAA_UPSCALE.blend=blend;if(clip)TAA_UPSCALE.clip=clip;seeThroughCopy.prepare(seeThroughCopy.active);return {on:temporalUpscale.engaged,...TAA_UPSCALE};},
+ /** GPU-compressed models (ktx2-textures.ts): how many loaded from their KTX2 copy, and how many fell back. */
+ ktx2(){return {...ktx2Stats(),textures:renderer.info.memory.textures};},
  /** The real coast's ground height (m) at a wave-local point, if known (dev: the beach cameras' spot, shoreline-spot.ts). */
  ground(x:number,z:number){return breakEnvironment.groundSeenAt(x,z);},
  /** The first object with this name (for headless checks). */
  object(name:string){let r:THREE.Object3D|undefined;scene.traverse(o=>{if(!r&&o.name===name)r=o;});return r;},
  named(re:string){const out:string[]=[];const rx=new RegExp(re,'i');scene.traverse(o=>{if(rx.test(o.name)&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(o.name+' @'+p.toArray().map(v=>v.toFixed(0)).join(','));}});return out.slice(0,30);},
- triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position.count)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
+ triCost(){const m=new Map<string,number>();scene.traverseVisible(o=>{const g=(o as THREE.Mesh).geometry;if(!g||!(o as THREE.Mesh).isMesh)return;const t=(g.index?g.index.count:g.attributes.position?.count??0)/3*((o as THREE.InstancedMesh).count??1);m.set(o.name,(m.get(o.name)??0)+t);});return [...m].sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>k+' '+(v/1e6).toFixed(2)+'M');},
  inside(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;return !!m?.barrel.inside;},
  /** In the tube `past` m past the ride's end (negative: short of it), the curl catching him (dev, after super-air practice:
   * Teahupoʻo's end bowl, its spit and the dry reef). */
@@ -4057,6 +4078,7 @@ function chooseSeeThrough(){
  const wanted=seeThroughOverride==='screen'||seeThroughOverride==='three'?seeThroughOverride:graphics.tier.screenRefraction?'screen':'three';
  const mode:SeeThroughMode=wanted==='screen'&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active?'screen':'three';
  if(mode!==seeMode){seeMode=mode;setWaterSeeThrough(water,seeThroughAmount,seeMode);}
+ seeThroughCopy.backScale=backScaleOverride??graphics.tier.backFaces;
  seeThroughCopy.prepare(seeMode==='screen');
 }
 /** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */
@@ -4714,6 +4736,7 @@ function frame(now:number){
  const nagiDetail=waterDetail.model==='d'?nagiOcean.diagnostics:undefined,webDetail=waterDetail.model==='e'?webOcean.diagnostics:undefined;
  setText(waterStatus,waterDetail.error||(waterDetail.model==='a'?'A · Current water':waterDetail.model==='b'?`B · Clearwater trial · ${waterDetail.state}`:webDetail?(webFailed?'E · web-ocean could not run here · showing C water':webDetail.error||`E · web-ocean · ${webDetail.state} · ${webDetail.passes} passes`):!nagiDetail?`C · Photographic · ${waterDetail.state}`:nagiFailed?'D · NAGI ocean could not run here · showing C water':nagiDetail.error||`D · NAGI ocean · ${nagiDetail.state} · ${nagiDetail.passes} passes`));
  Object.assign(waterStatus.dataset,{model:waterDetail.model,state:waterDetail.state,frames:String(waterDetail.frames),passes:String(waterDetail.passes),targets:String(waterDetail.targets),textureMiB:String(waterDetail.textureMiB)});
+ temporalUpscale.engage(taaWanted&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active);
  catchUpWaveSheet();chooseSeeThrough();
  const depthStart=performance.now();if(!islandFinish)softParticles.renderDepth();profiler.record('Depth submit',performance.now()-depthStart);
  sky.position.copy(camera.position);
