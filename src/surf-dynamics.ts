@@ -24,7 +24,7 @@ import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type Aeria
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
 import {stepPuristCutbackPose} from './purist-cutback-pose';
-import {PURIST,PURIST_TUNING,createPuristArc,puristFaceShare,puristFlatsDrag,puristTrimSpeed,puristWaveDrive,stepPuristArc,type PuristArc} from './purist-mode';
+import {PURIST,PURIST_TUNING,createPuristArc,puristTurnDrive,puristTurnShare,puristFaceShare,puristFlatsDrag,puristTrimSpeed,puristWaveDrive,stepPuristArc,type PuristArc} from './purist-mode';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -183,7 +183,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const tx=(p[0]-q[0])/(2*d),ty=(p[1]-q[1])/(2*d),tz=(p[2]-q[2])/(2*d);
  const faceScale=Math.max(1,tx*c.across.x+ty*c.across.y+tz*c.across.z);
  const alongBefore=m.velocityAlong,acrossBefore=m.velocityAcross;
- const support=faceCarveSupport(m.u);
+ // (Purist: the right stick's exertion works wherever the wave's curve is under him, a bottom turn included.)
+ const support=PURIST.enabled?puristTurnShare(m.u):faceCarveSupport(m.u);
  // Square cannot keep loading the same face-carve rail over flat water.
  // Opposite rail remains available immediately for the next bottom turn.
  const inputRail=clamp(superAirApproachRail(m,rail,!!aerial?.held,time,s),-1,1);
@@ -209,13 +210,14 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Deeper in the tube the tighter: full feathering limits once well behind the
  // lip, normal rails at the opening (where a lip launch or exit still needs them).
  const covered=m.barrel.inside&&m.aerial.phase==='grounded'?smooth(.25,.55,m.barrel.depth):0;
- const targetBank=m.lean*(power>.35?.50:.7)*(1-.55*covered);
+ // (Purist: exertion leans him further into the turn, not the arcade Square's drawn-out lower bank.)
+ const targetBank=m.lean*(PURIST.enabled?.7*(1+PURIST_TUNING.turnLean*m.power):power>.35?.50:.7)*(1-.55*covered);
  const switching=targetBank*m.bank<0;
  // Landing snap: straight out of an air the bottom turn bites hard and tight
  // (a short, fading window), rather than a long lazy arc.
  const snap=landingSnap(m,dt);
  // Critically damped loading/release: quick input onset, same settled rail angle.
- const roll=board.rollResponse*(1+snap);
+ const roll=board.rollResponse*(1+snap)*(PURIST.enabled?PURIST_TUNING.rollQuick:1);
  m.rollRate+=((unloading||switching?576:400)*roll*roll*(targetBank-m.bank)-(unloading||switching?48:40)*roll*m.rollRate)*dt;
  m.bank=clamp(m.bank+m.rollRate*dt,-.72+.34*covered,.72-.34*covered);
  const f=Math.cos(m.heading),h=Math.sin(m.heading);
@@ -239,11 +241,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.projection=clamp((m.projection??0)+dt*(bottomLoad?2.5:-.9),0,1);
  // Square carries a visibly committed bank while the water force follows the
  // finite-radius line; sustained pressure may therefore return barrelward.
- const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
+ const forceBank=PURIST.enabled?m.bank*(1+PURIST_TUNING.turnBite*m.power):power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
  const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap)*(PURIST.enabled?PURIST_TUNING.yawQuick:1);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -271,7 +273,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Square is the stylized, hard-leaning power carve (Kelly Slater's-style):
  // it sweeps round at a strong, readable pace rather than whipping. Only its
  // rate eases; how far round and where it goes stay the rider's.
- if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
+ if(!PURIST.enabled&&power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
  // Projection: let go of the rail climbing out of a bottom turn and the board
  // finishes turning up into the climb, then the fins hold it on its line near
  // 12 o'clock instead of drifting on round past it toward the lip.
@@ -307,7 +309,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // cut deadened the board before the loaded turn had earned carry. Keep a
  // bounded 25% cut and restore 5% as the real loaded carve carries;
  // this only scales existing wave work and never injects speed or heading.
- const powerDriveCut=m.power*(.25-.05*m.powerCarry);
+ const powerDriveCut=PURIST.enabled?0:m.power*(.25-.05*m.powerCarry);
  // Bigger-wave drive is scoped to the hidden surface; ordinary surfing keeps
  // its existing tuning. Raise sustained speed and acceleration through forces,
  // preserving steering, braking and continuous transfer/return velocities.
@@ -316,8 +318,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // costs speed; the rider's own pumping (push) still adds to it.
  const waveWork=PURIST.enabled?puristWaveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,puristTrimSpeed(local.height,RIDE_PACE.speedScale)*bigWave)
   :waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave);
- const drive=((flow ? .28 : 1)*waveWork*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
- const carveResistance=faceCarveResistance(vf,m.power,local.height)+(PURIST.enabled?puristFlatsDrag(vf,m.u):0);
+ // Purist: his exertion driving through a loaded turn (the right stick into it, compressing down into it) adds speed,
+ // as a bottom turn pushed hard does in real life (purist-mode.ts puristTurnDrive).
+ const turnWork=PURIST.enabled?puristTurnDrive(vf,m.yawRate,clamp(m.power+.4*clamp((crouch-.3)/.5,0,1),0,1),m.u,puristTrimSpeed(local.height,RIDE_PACE.speedScale)+PURIST_TUNING.turnOver)*board.burst:0;
+ const drive=((flow ? .28 : 1)*waveWork*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release+turnWork)*(1-m.barrel.stall)*(1-dragDriveCut);
+ const carveResistance=PURIST.enabled?puristFlatsDrag(vf,m.u):faceCarveResistance(vf,m.power,local.height);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
  m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;
  // Down supports the current line immediately while brake strength builds;
@@ -351,13 +356,13 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Tight pace: a committed bottom turn projects the rider up the face (drive
  // along the board as it swings toward the lip), so snaps are easy to line up.
  if(RIDE_PACE.snap&&grounded&&!m.barrel.inside&&m.u<.2&&Math.abs(rail)>.4&&m.velocityAcross>0&&vf>5){
-  const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristFaceShare(m.u):1);
+  const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristTurnShare(m.u):1);
   m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
  }
  // Projection drive: the released bottom turn's stored load sends the board
  // up the face with speed for the lip (any pace; only out of a real bottom turn).
  if(grounded&&!m.barrel.inside&&m.tailFlair.phase==='idle'&&m.velocityAcross>0&&m.u<PROJECTION_U&&vf>5&&(m.projection??0)>0){
-  const push=PROJECTION_DRIVE*(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*clamp(m.velocityAcross/Math.max(1,m.speed)/.4,0,1)*clamp((RIDE_PACE.cruise+4-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristFaceShare(m.u):1);
+  const push=PROJECTION_DRIVE*(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*clamp(m.velocityAcross/Math.max(1,m.speed)/.4,0,1)*clamp((RIDE_PACE.cruise+4-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristTurnShare(m.u):1);
   m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
  }
  const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);

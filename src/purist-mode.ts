@@ -33,8 +33,23 @@ export const PURIST_TUNING={
  /** Water drag out on the flats (1/s, on top of the hull's), full by the far edge of the apron: a bottom turn drawn
   * out there bogs. */
  flatsDrag:.55,flatsFrom:.13,flatsFull:.06,
- /** The share of the arcade's bottom-turn projection drive kept, and only for a turn made at the foot of the face. */
- projection:.3,
+ /** Turning (the user, Nov 8: "driving hard through a bottom turn is a speed increasing move irl"): the right stick's
+  * exertion pushed into a loaded turn works against its load (the centripetal acceleration, speed × turn rate, m/s²,
+  * up to turnLoadMax) and drives the board on, turnDrive of that load at full exertion, up to the trim speed plus the
+  * pumping headroom. Only where the wave's curve is under him: from turnFrom (u, just out from the foot) to full by
+  * turnFull; none out on the flats. */
+ turnDrive:.2,turnLoadMax:30,turnFrom:.1,turnFull:.135,
+ /** A turn driven hard can take him this far (m/s) past the wave's trim speed: more than pumping on the face can. */
+ turnOver:5.5,
+ /** Exertion leans the rider further into the turn (turnLean of his lean at full) and bites the rail harder
+  * (turnBite more rail force at full), instead of the arcade's Square drawing the turn out. Low on the face the rail
+  * can draw this many times the arcade's tightest arc (lowerRail), more with exertion (lowerRailPower). */
+ turnLean:.2,turnBite:.3,lowerRail:1.4,lowerRailPower:.6,
+ /** The left stick's response: the roll onto the rail (rollQuick) and the yaw it turns at (yawQuick), × the arcade's. */
+ rollQuick:1.2,yawQuick:1.05,
+ /** The share of the bottom turn's stored projection drive released up the face as the rail comes off (the arcade's
+  * PROJECTION_DRIVE), from where the turn drive works. */
+ projection:.8,
  /** One air a wave, one big turn a section (a section: this many metres down the line, or this many face heights). */
  airsPerWave:1,sectionMetres:28,sectionHeights:7,
  /** Airs: rotation capped (degrees, 540 at most for the best), no flips. */
@@ -71,6 +86,15 @@ export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope
  const alignment=vForward*vForward/Math.max(1,vForward*vForward+vSide*vSide*4);
  const headroom=clamp((trim-vForward)/2.5);
  return planing*puristFaceShare(u)*alignment*headroom*(P.push+P.steep*Math.abs(slope)+9.81*Math.max(0,uphill)*P.climbLift);
+}
+/** 0-1: how much of the wave's curve is under him to push a turn against (PURIST_TUNING.turnFrom). */
+export const puristTurnShare=(u:number)=>smooth(PURIST_TUNING.turnFrom,PURIST_TUNING.turnFull,u);
+/** The rider's exertion driving through a loaded turn (m/s², along the board): `exertion` 0-1, the turn's load from
+ * the board's speed and turn rate, where on the wave, up to `ceiling` (m/s). */
+export function puristTurnDrive(vForward:number,yawRate:number,exertion:number,u:number,ceiling:number){
+ const P=PURIST_TUNING;
+ const planing=clamp((vForward-3)/3),load=Math.min(P.turnLoadMax,Math.abs(vForward*yawRate));
+ return P.turnDrive*clamp(exertion)*load*planing*puristTurnShare(u)*clamp((ceiling-vForward)/2);
 }
 /** Extra drag out on the flats (m/s², against the board's travel). */
 export const puristFlatsDrag=(vForward:number,u:number)=>PURIST_TUNING.flatsDrag*puristFlatsShare(u)*vForward;

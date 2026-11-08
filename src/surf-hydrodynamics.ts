@@ -1,4 +1,5 @@
 import {RIDE_PACE} from './ride-pace';
+import {PURIST,PURIST_TUNING} from './purist-mode';
 import {THRUSTER_FINS} from './surf-board';
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 // Base rail and foil authority. Lower-face curvature is shaped separately so
@@ -22,12 +23,13 @@ export function faceRailLift(raw:number,forward:number,bank:number,u:number,powe
  // Square must not bypass the limiter at the top of the face and turn into a
  // forced reversal; the cap preserves a longer-radius line under pressure.
  const powerLevel=clamp(power,0,1);
- const upper=baseUpper*(1-.55*powerLevel)+(1-baseUpper)*powerLevel*.14;
+ // (Purist: exertion bites, it doesn't draw the carve out: purist-mode.ts.)
+ const upper=PURIST.enabled?baseUpper:baseUpper*(1-.55*powerLevel)+(1-baseUpper)*powerLevel*.14;
  const commitment=clamp(Math.abs(bank)/.665,0,1);
  // RIDE_PACE.lowerRail loosens the lower-face cap: the classic tuning forces a
  // broad bottom turn however hard the rider leans; the tight pace lets the
  // lean decide, so a committed bottom turn can be a compact U.
- const limit=Math.max(.001,forward*forward*(.040+.027*commitment)*RIDE_PACE.lowerRail);
+ const limit=Math.max(.001,forward*forward*(.040+.027*commitment)*RIDE_PACE.lowerRail*(PURIST.enabled?PURIST_TUNING.lowerRail*(1+PURIST_TUNING.lowerRailPower*powerLevel):1));
  const bottom=limit*Math.tanh(raw/limit);
  return bottom+(raw-bottom)*upper;
 }

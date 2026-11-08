@@ -90,7 +90,8 @@ test('purist momentum: a bottom turn drawn out onto the flats bogs; the arcade\'
   setPuristMode(true);const foot=bottomTurn(s,.15),flats=bottomTurn(s,.09);
   assert.ok(flats.out>foot.out+3,`the deep turn really is out on the flats (${foot.out.toFixed(1)} vs ${flats.out.toFixed(1)} m)`);
   assert.ok(foot.lip>foot.start*.8,`a bottom turn at the foot keeps most of its speed (${foot.start.toFixed(1)} → ${foot.lip.toFixed(1)})`);
-  assert.ok(flats.lip<foot.lip*.6,`out on the flats it bogs (${flats.lip.toFixed(1)} vs ${foot.lip.toFixed(1)} m/s at the lip)`);
+  // (Driving back through the wave's base now adds a little on the way in (puristTurnDrive), so the rule, not v1's .6.)
+  assert.ok(flats.lip<foot.lip*.7&&flats.lip<flats.start*.7,`out on the flats it bogs (${flats.lip.toFixed(1)} vs ${foot.lip.toFixed(1)} m/s at the lip, ${flats.start.toFixed(1)} in)`);
   assert.ok(foot.lip<foot.start,'climbing to the lip costs speed');
   // (The arcade's wave engine: the same climb from the flats arrives as fast as from the foot.)
   assert.ok(arcadeFlats.lip>arcadeFoot.lip*.9,`arcade ${arcadeFlats.lip.toFixed(1)} vs ${arcadeFoot.lip.toFixed(1)}`);
@@ -185,5 +186,33 @@ test('purist cutback styling: a stick cutback wears the Circle cutback\'s pose, 
   assert.ok(full.clip>.8,`the body comes round the Circle cutback's clip (${full.clip.toFixed(2)})`);
   assert.equal(full.speedCarve,false);
   assert.ok(early.speedCarve,'let go early: the Circle cutback\'s early exit');
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+// A bottom turn from a drop down the face back up it: the left stick `rail`, the right stick's drive `power` and its
+// compression `crouch` as Control B sends them. The speed out of it (climbing past 50 deg) and how long it takes.
+function bottomTurnDriven(rail:number,power:number,crouch:number){
+ const s={...ridingDefaults,profile:createBreakProfile('lowers')},x=20+s.profile.length*.38;
+ const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+ const m=startDynamicRide(time,s),h=-1,v=10;Object.assign(m,{x,u:.2,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+ let turning=false,entry=0,start=0;
+ for(let i=0;i<5*120&&!m.reason;i++){
+  if(!turning&&m.u<=.165){turning=true;entry=m.speed;start=m.age;}
+  if(turning&&m.heading>=.9)return {entry,exit:m.speed,time:m.age-start};
+  m.square=turning&&power>.35;
+  stepDynamicRide(m,turning?rail:Math.max(-1,Math.min(1,(-1-m.heading)*3-m.yawRate*.6)),1/120,time+m.age,s,turning?crouch:.3,0,turning?power:0);
+ }
+ return {entry,exit:0,time:9};
+}
+
+test('purist bottom turn: driving hard through it gains speed and tightens it; the left stick alone holds it',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const lazy=bottomTurnDriven(1,0,.3),driven=bottomTurnDriven(1,1,.8),half=bottomTurnDriven(.6,1,.8);
+  assert.ok(driven.exit>driven.entry+.6,`driven: ${driven.entry.toFixed(1)} → ${driven.exit.toFixed(1)} m/s`);
+  assert.ok(half.exit>half.entry+.6,`half a left stick, driven: ${half.entry.toFixed(1)} → ${half.exit.toFixed(1)} m/s`);
+  assert.ok(lazy.exit>lazy.entry-1,`left stick alone keeps most of it: ${lazy.entry.toFixed(1)} → ${lazy.exit.toFixed(1)}`);
+  assert.ok(driven.exit>lazy.exit+.8,'the drive is worth having');
+  assert.ok(driven.time<lazy.time*.85,`and it tightens the turn (${driven.time.toFixed(2)} vs ${lazy.time.toFixed(2)} s)`);
  }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });
