@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AIR_SPEED_BY_TIER,AIR_SPEED_CHAMP,AIR_SPEED_LEGEND,AIR_SPEED_OPTIONS,airSpeedLabel,airSpeedLevel,airSpeedLogo,airSpeedNumber,airSpeedTier,nearestAirSpeed} from './air-speed';
+import {AIR_SPEED_BY_TIER,AIR_SPEED_CHAMP,AIR_SPEED_ICON,AIR_SPEED_LEGEND,AIR_SPEED_OPTIONS,airSpeedLabel,airSpeedLevel,airSpeedLogo,airSpeedNumber,airSpeedTier,nearestAirSpeed} from './air-speed';
 import {existsSync} from 'node:fs';
 import {LADDER_TIERS} from './career-ladder';
 import {AIR_MOVE_TIME_SCALE,airMoveTimeScale,createCarveTimeScale,setAirMoveTimeScale} from './surf-carve-time';
@@ -8,10 +8,10 @@ import {AIR_MOVE_TIME_SCALE,airMoveTimeScale,createCarveTimeScale,setAirMoveTime
 // (The user, Oct 19 2026: "Groms should start on 75% Rippers 85% QS 92.5% and CT should be 100%".)
 test('air speed climbs with the career: grom 75, ripper 85, QS 92.5, CT 100',()=>{
  assert.deepEqual(LADDER_TIERS.map(t=>AIR_SPEED_BY_TIER[t]),[.75,.85,.925,1]);
- assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedNumber),['75','85','92','100','110','150']);
- assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedLabel),['GROM75','RIPPER85','QS92','CT100','CHAMP110','LEGEND150'],'what the badge reads');
+ assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedNumber),['75','85','92','100','110','125','150']);
+ assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedLabel),['GROM75','RIPPER85','QS92','CT100','CHAMP110','ICON125','LEGEND150'],'what the badge reads');
  assert.equal(nearestAirSpeed(.9),.925);assert.equal(nearestAirSpeed(.8),.85);assert.equal(nearestAirSpeed(1),1);
- assert.equal(nearestAirSpeed(1.2),AIR_SPEED_CHAMP);assert.equal(nearestAirSpeed(2),AIR_SPEED_LEGEND);
+ assert.equal(nearestAirSpeed(1.15),AIR_SPEED_CHAMP);assert.equal(nearestAirSpeed(1.3),AIR_SPEED_ICON);assert.equal(nearestAirSpeed(2),AIR_SPEED_LEGEND);
 });
 // (The user, Nov 7 2026: "a more advanced air speed option of 110".)
 test('CHAMP110 is one step past the CT, and the saved 1.1 reloads as it',()=>{
@@ -21,7 +21,14 @@ test('CHAMP110 is one step past the CT, and the saved 1.1 reloads as it',()=>{
  for(const s of AIR_SPEED_OPTIONS.filter(s=>s<=1))assert.equal(airSpeedLevel(s),airSpeedTier(s));
 });
 // (The user, Nov 8 2026: "add air 150 also".)
-test('LEGEND150 is the last choice, past CHAMP110, and the saved 1.5 reloads as it',()=>{
+// (The user, Nov 8 2026: "lets add 125 as 150 feeling a little strong but keep 150".)
+test('ICON125 sits between CHAMP110 and LEGEND150, and the saved 1.25 reloads as it',()=>{
+ const i=AIR_SPEED_OPTIONS.indexOf(AIR_SPEED_ICON);
+ assert.deepEqual([AIR_SPEED_OPTIONS[i-1],AIR_SPEED_OPTIONS[i+1]],[AIR_SPEED_CHAMP,AIR_SPEED_LEGEND]);
+ assert.equal(airSpeedLevel(1.25),'icon');assert.equal(airSpeedTier(1.25),'ct');
+ assert.equal(nearestAirSpeed(Number(String(AIR_SPEED_ICON))),AIR_SPEED_ICON,'localStorage round trip');
+});
+test('LEGEND150 is the last choice, past ICON125, and the saved 1.5 reloads as it',()=>{
  assert.equal(AIR_SPEED_OPTIONS.at(-1),1.5);assert.equal(airSpeedLevel(1.5),'legend');assert.equal(airSpeedTier(1.5),'ct');
  assert.equal(nearestAirSpeed(Number(String(AIR_SPEED_LEGEND))),AIR_SPEED_LEGEND,'localStorage round trip');
 });
@@ -38,10 +45,11 @@ test('CHAMP110 plays every air 10% quicker than CT100',()=>{
  try{
   const played=(s:number)=>{setAirMoveTimeScale(s);return createCarveTimeScale().advance(.1,false,true,true);};
   assert.ok(Math.abs(played(AIR_SPEED_CHAMP)/played(1)-1.1)<1e-9);
+  assert.ok(Math.abs(played(AIR_SPEED_ICON)/played(1)-1.25)<1e-9,'ICON125 a quarter as quick again');
   assert.ok(Math.abs(played(AIR_SPEED_LEGEND)/played(1)-1.5)<1e-9,'LEGEND150 half as quick again');
  }finally{setAirMoveTimeScale(AIR_MOVE_TIME_SCALE);}
 });
-test('each level shows its own logo beside the score (the user\'s GROM / RIPPER / QS / CT marks; CHAMP110 and LEGEND150 the CT\'s)',()=>{
- assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedLogo),['grom','ripper','qs','ct','ct','ct'].map(t=>`/assets/hud/air-speed/${t}.png`));
+test('each level shows its own logo beside the score (the user\'s GROM / RIPPER / QS / CT marks; CHAMP110, ICON125 and LEGEND150 the CT\'s)',()=>{
+ assert.deepEqual(AIR_SPEED_OPTIONS.map(airSpeedLogo),['grom','ripper','qs','ct','ct','ct','ct'].map(t=>`/assets/hud/air-speed/${t}.png`));
  for(const s of AIR_SPEED_OPTIONS)assert.ok(existsSync(new URL(`../public${airSpeedLogo(s)}`,import.meta.url)),airSpeedLogo(s));
 });
