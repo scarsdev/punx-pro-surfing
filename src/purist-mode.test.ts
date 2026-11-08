@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare} from './purist-mode';
+import {PURIST,createPuristLoad,stepPuristLoad,PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare} from './purist-mode';
 import {puristBody,puristPadRead} from './purist-controls';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile,breakPeelTime} from './break-profile';
@@ -220,4 +220,37 @@ test('purist bottom turn: driving hard through it gains speed and tightens it; t
   assert.ok(driven.exit>lazy.exit+.8,'the drive is worth having');
   assert.ok(driven.time<lazy.time*.85,`and it tightens the turn (${driven.time.toFixed(2)} vs ${lazy.time.toFixed(2)} s)`);
  }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('load and release: compress through the bottom turn, let it go climbing out: speed up the face',()=>{
+ // The rule on its own: loaded only while a turn loads him; the whole load released climbing out, a share early or late.
+ const L=createPuristLoad(),step=(crouch:number,heading:number,u=.15,yaw=2.5)=>stepPuristLoad(L,1/120,{crouch,u,speed:11,yawRate:yaw,heading,ceiling:20});
+ for(let i=0;i<60;i++)step(.9,-.3);
+ assert.ok(L.load>.5,`a turn compressed into loads it (${L.load.toFixed(2)})`);
+ let pushed=0;for(let i=0;i<60;i++)pushed+=step(.1,.6,.2,0)/120;
+ assert.ok(pushed>1.2&&L.quality===1,`let go climbing out: ${pushed.toFixed(2)} m/s up the face`);
+ const late=createPuristLoad();for(let i=0;i<60;i++)stepPuristLoad(late,1/120,{crouch:.9,u:.15,speed:11,yawRate:2.5,heading:-.3,ceiling:20});
+ stepPuristLoad(late,1/120,{crouch:.1,u:.25,speed:11,yawRate:0,heading:1,ceiling:20});
+ assert.equal(late.quality,PURIST_TUNING.releaseMiss,'let go at the lip: only a share');
+ const flat=createPuristLoad();for(let i=0;i<60;i++)stepPuristLoad(flat,1/120,{crouch:.9,u:.15,speed:11,yawRate:0,heading:-.3,ceiling:20});
+ assert.ok(flat.load<.05,'compressed without turning, nothing to load');
+ // In the ride: the same bottom turn, compressed and released, with Load & Release on and off.
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const s={...ridingDefaults,profile:createBreakProfile('lowers')},x=20+s.profile.length*.38;
+  const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+  const lip=(load:boolean,compress:boolean)=>{PURIST.load=load;
+   const m=startDynamicRide(time,s),h=-1,v=10;Object.assign(m,{x,u:.2,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+   let turning=false;
+   for(let i=0;i<5*120&&!m.reason;i++){
+    if(!turning&&m.u<=.165)turning=true;
+    if(turning&&m.heading>.9&&m.u>=.235)return m.speed;
+    const c=compress&&(turning?m.heading<.35:m.u<.18)?.9:.15;
+    stepDynamicRide(m,turning?(m.heading<.9?1:0):Math.max(-1,Math.min(1,(-1-m.heading)*3-m.yawRate*.6)),1/120,time+m.age,s,c,0,0);
+   }
+   return 0;};
+  const off=lip(false,true),plain=lip(true,false),released=lip(true,true);
+  assert.ok(released>off+1.5,`released climbing out: ${released.toFixed(1)} m/s at the lip, ${off.toFixed(1)} with it off`);
+  assert.ok(Math.abs(plain-lip(false,false))<.05,'never compressed, the same turn as with it off');
+ }finally{PURIST.load=true;setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });

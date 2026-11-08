@@ -169,7 +169,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // wedges and backwash ramps, their own lift: line-sections.ts `launch`).
  const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:1;
  // (Purist: a real air's height, from the board's own speed up the face at the lip, not the arcade's rocket.)
- const timedLift=PURIST.enabled?clamp(Math.max(0,tangent.y)*PURIST_TUNING.airProject+launchCharge*PURIST_TUNING.airCharge,PURIST_TUNING.airLiftMin,PURIST_TUNING.airLiftMax)*wedge
+ // (A load released climbing out of the bottom turn carries into the air: purist load and release.)
+ const loaded=PURIST.enabled&&PURIST.load?1+PURIST_TUNING.liftBonus*(m.puristLoad?.carry??0):1;
+ const timedLift=PURIST.enabled?clamp(Math.max(0,tangent.y)*PURIST_TUNING.airProject+launchCharge*PURIST_TUNING.airCharge,PURIST_TUNING.airLiftMin,PURIST_TUNING.airLiftMax*loaded)*wedge*loaded
   :clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.

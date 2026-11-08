@@ -9,7 +9,8 @@
  * Picked from the main menu (PURIST) or Pause → Gameplay; `?purist=1` / `?purist=0` for one visit.
  * Tune it here (PURIST_TUNING), not in the tests. */
 
-export const PURIST={enabled:false};
+/** `load`: load and release (PURIST_TUNING.load*), Pause → Gameplay's A/B toggle; off is the 14:46 build's feel. */
+export const PURIST={enabled:false,load:true};
 export function setPuristMode(on:boolean){PURIST.enabled=!!on;}
 export const puristOn=()=>PURIST.enabled;
 export function readPuristMode(query:URLSearchParams){const q=query.get('purist');return q==='1'||q==='on'||q==='true';}
@@ -51,8 +52,18 @@ export const PURIST_TUNING={
  /** The share of the bottom turn's stored projection drive released up the face as the rail comes off (the arcade's
   * PROJECTION_DRIVE), from where the turn drive works. */
  projection:.8,
- /** One big turn a section (a section: this many metres down the line, or this many face heights). */
- /** Airs: up to airsPerWave a wave, each at least a section on from the last air (a turn made there doesn't take an air
+ /** Load and release (Shredders' pre-load, skate's speed into pop; the user, Nov 8: projection kept "at all times"):
+  * compressing (crouch past loadCrouch: the right stick down, or L2) through a turn low on the wave (under loadU, where
+  * its curve is, planing) stores load, loadRate a second at a turn's full load (loadG m/s²: speed × turn rate);
+  * letting the compression go (under releaseCrouch) delivers it as a push along the board, releaseAccel m/s² at full
+  * load for releaseTime s, up to the trim speed + releaseOver m/s. Released climbing out of the turn (heading
+  * releaseFrom..releaseTo rad, under releaseU) it all goes in; early or late, releaseMiss of it. Held and never let go
+  * it seeps away (loadDecay a second once the turn is over). A release carries into the next air: up to liftBonus
+  * more launch, fading over carryTime s. */
+ loadCrouch:.5,releaseCrouch:.3,loadU:.2,loadG:16,loadRate:2.4,loadDecay:.8,releaseAccel:7,releaseTime:.4,releaseOver:6,
+ releaseFrom:.2,releaseTo:1.4,releaseU:.235,releaseMiss:.35,liftBonus:.08,carryTime:1.5,
+ /** One big turn a section (a section: sectionMetres down the line, or sectionHeights face heights).
+  * Airs: up to airsPerWave a wave, each at least a section on from the last air (a turn made there doesn't take an air
   * away). The user, Nov 8: not one strict air a wave, but not 16 either. */
  airsPerWave:3,sectionMetres:28,sectionHeights:7,
  /** Airs: rotation capped (degrees, 540 at most for the best), no flips. */
@@ -92,6 +103,31 @@ export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope
 }
 /** 0-1: how much of the wave's curve is under him to push a turn against (PURIST_TUNING.turnFrom). */
 export const puristTurnShare=(u:number)=>smooth(PURIST_TUNING.turnFrom,PURIST_TUNING.turnFull,u);
+
+// ── Load and release ──────────────────────────────────────────────────────────────────────────────────
+/** The bottom turn's stored load (0-1), whether he is compressed, the release under way (s left, its push m/s²), its
+ * timing (1 or releaseMiss), what it carries into the next air (0-1), and how many releases. */
+export interface PuristLoadState {load:number;crouched:boolean;release:number;push:number;quality:number;carry:number;count:number}
+export const createPuristLoad=():PuristLoadState=>({load:0,crouched:false,release:0,push:0,quality:0,carry:0,count:0});
+export interface PuristLoadInput {crouch:number;u:number;/** Forward speed along the board (m/s). */speed:number;yawRate:number;heading:number;/** The release's top speed (m/s). */ceiling:number}
+/** One grounded step: stores, releases and delivers the load; returns the push along the board this step (m/s²). */
+export function stepPuristLoad(s:PuristLoadState,dt:number,i:PuristLoadInput){
+ const P=PURIST_TUNING;if(!(dt>0))return 0;
+ s.carry=Math.max(0,s.carry-dt/P.carryTime);
+ const crouched=i.crouch>=P.loadCrouch,letGo=i.crouch<=P.releaseCrouch;
+ const turning=crouched&&i.u<P.loadU&&puristTurnShare(i.u)>0&&i.speed>5;
+ if(turning)s.load=Math.min(1,s.load+P.loadRate*clamp(Math.abs(i.speed*i.yawRate)/P.loadG)*dt);
+ else s.load=Math.max(0,s.load-P.loadDecay*dt);
+ if(s.crouched&&letGo&&s.load>.1){
+  const timed=i.heading>=P.releaseFrom&&i.heading<=P.releaseTo&&i.u<=P.releaseU;
+  s.quality=timed?1:P.releaseMiss;s.push=P.releaseAccel*s.load*s.quality;s.release=P.releaseTime;
+  s.carry=Math.max(s.carry,s.load*s.quality);s.load=0;s.count++;
+ }
+ if(crouched)s.crouched=true;else if(letGo)s.crouched=false;
+ if(s.release<=0)return 0;
+ s.release-=dt;
+ return s.push*clamp((i.ceiling-i.speed)/2);
+}
 /** The rider's exertion driving through a loaded turn (m/s², along the board): `exertion` 0-1, the turn's load from
  * the board's speed and turn rate, where on the wave, up to `ceiling` (m/s). */
 export function puristTurnDrive(vForward:number,yawRate:number,exertion:number,u:number,ceiling:number){
