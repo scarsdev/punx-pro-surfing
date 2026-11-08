@@ -16,17 +16,21 @@ test('purist is asked for in the URL only',()=>{
  assert.equal(readPuristMode(new URLSearchParams('')),false);
 });
 
-test('one air a wave, one big move a section',()=>{
- const b=createPuristBudget(),reach=puristSectionLength(3);
+test('a few airs a wave, a section apart; one big move a section',()=>{
+ const b=createPuristBudget(),reach=puristSectionLength(3),max=PURIST_TUNING.airsPerWave;
+ assert.ok(max>1&&max<6,'more than one air a wave, never a run of them');
  assert.ok(puristMoveAllowed(b,'air',0)&&puristMoveAllowed(b,'turn',0));
  puristSpendMove(b,'turn',10,3);
  assert.equal(puristMoveAllowed(b,'turn',10+reach*.5),false,'the same section has had its move');
- // (The wave's one air goes wherever it comes, a turned-on section or not: the user, Nov 8, airs were refused after a turn.)
- assert.ok(puristMoveAllowed(b,'air',10+reach*.5),'the air is the wave\'s, not the section\'s');
- assert.ok(puristMoveAllowed(b,'turn',10+reach+1),'a section further on is fresh');
- puristSpendMove(b,'air',10+reach+1,3);
- assert.equal(puristMoveAllowed(b,'air',10+3*reach),false,'the wave\'s air is used');
- assert.ok(puristMoveAllowed(b,'turn',10+3*reach),'turns are still there further down the line');
+ // (A turn doesn't take an air away: the user, Nov 8, airs were refused after a turn on the same section.)
+ assert.ok(puristMoveAllowed(b,'air',10+reach*.5),'an air after a turn on the section');
+ puristSpendMove(b,'air',10+reach*.5,3);
+ assert.equal(puristMoveAllowed(b,'air',10+reach*.9),false,'no second air straight after the first');
+ assert.ok(puristMoveAllowed(b,'air',10+reach*1.6),'another air a section on');
+ // (Not one strict air a wave, but not 16 either: the user, Nov 8.)
+ let x=10+reach*1.6;for(let i=b.airs;i<max;i++){assert.ok(puristMoveAllowed(b,'air',x));puristSpendMove(b,'air',x,3);x+=reach*1.1;}
+ assert.equal(puristMoveAllowed(b,'air',x+reach*5),false,`${max} airs and the wave's airs are used`);
+ assert.ok(puristMoveAllowed(b,'turn',x+reach*5),'turns are still there further down the line');
  assert.ok(puristSectionLength(8)>puristSectionLength(2),'bigger waves have longer sections');
 });
 

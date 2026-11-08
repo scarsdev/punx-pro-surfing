@@ -1649,7 +1649,7 @@ function setNatureMode(enabled:boolean,save=true){
 setNatureMode(natureMode);
 natureToggle.addEventListener('click',()=>setNatureMode(!natureMode));
 // Purist mode (purist-mode.ts): a Free Surf session ridden as in real life. Just the sea (nature mode's sounds, every
-// other sound silent), no scores or game HUD, the wave's own push, one air a wave and one big turn a section, each of
+// other sound silent), no scores or game HUD, the wave's own push, a few airs a wave (a section apart) and one big turn a section, each of
 // those moments slowed down. Control B (the sticks) by default: Pause → Gameplay.
 const PURIST_CONTROLS_STORAGE='breakwater.puristControls';
 let puristControls:'b'|'classic'=(()=>{try{return localStorage.getItem(PURIST_CONTROLS_STORAGE)==='classic'?'classic':'b';}catch{return 'b';}})();
@@ -1683,7 +1683,7 @@ function puristMomentInput(){
 function puristPauseRows():BmRow[]{
  return [
   {kind:'choice',id:'pause-purist',label:'Purist Mode',options:[{value:false,label:'Off · Arcade'},{value:true,label:'On · Just The Sea'}],get:()=>PURIST.enabled,set:v=>applyPuristMode(!!v),def:false,
-   help:()=>PURIST.enabled?'Surfing as it is: the wave\'s push carries you, not a motor. One air a wave if you earn it, one big turn a section, each moment slowed down so you can feel it. No music, no sound effects, no scores: wind, waves and gulls.':'Arcade: airs off every section, super airs, scores and the soundtrack. Turn PURIST on for surfing as it is in real life.'},
+   help:()=>PURIST.enabled?'Surfing as it is: the wave\'s push carries you, not a motor. A few airs a wave if you earn them, never two off the same section, one big turn a section, each moment slowed down so you can feel it. No music, no sound effects, no scores: wind, waves and gulls.':'Arcade: airs off every section, super airs, scores and the soundtrack. Turn PURIST on for surfing as it is in real life.'},
   {kind:'choice',id:'pause-purist-controls',label:'Purist Controls',options:[{value:'b',label:'Control B · Sticks'},{value:'classic',label:'Classic · Buttons'}],get:()=>puristControls,set:v=>{puristControls=v==='classic'?'classic':'b';try{localStorage.setItem(PURIST_CONTROLS_STORAGE,puristControls);}catch{}},def:'b',hidden:()=>!PURIST.enabled,
    help:()=>puristControls==='b'?'Left stick steers (forward and back weight the board). Right stick is your body: push it into the turn to lean in and drive through it (a bottom turn driven hard comes out faster and projects you up the face; at the lip, the re-entry), against it to snap the fins free, pull it down to compress and let it up to pump. Draw a cutback with the sticks: hold the left stick round off the top back toward the curl as far as you want it, the right stick into it for how hard you lean and drive; switch the left stick for the rebound. ✕ to air; in the air the right stick grabs and tweaks, the left stick turns you.':'The arcade buttons, with Purist\'s rules.'},
  ];
@@ -2521,7 +2521,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  let squarePower=0;
  if(isDynamic(m)){
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
-  // Purist: one air a wave and one big turn a section (purist-mode.ts); no super airs, no face/tube chord tricks.
+  // Purist: a few airs a wave, a section apart, and one big turn a section (purist-mode.ts); no super airs, no face/tube chord tricks.
   if(PURIST.enabled){
    if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;puristArcSeen=m.puristArc?.count??0;}
    m.bigMovesLocked=!puristMoveAllowed(puristBudget,'turn',m.x);

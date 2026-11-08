@@ -1,7 +1,8 @@
 /** PURIST MODE: just you and the sea. A Free Surf session ridden the way it is in real life:
  * - the wave's push carries the board, not a motor under it: the push lives on the face, climbing costs speed, and a
  *   bottom turn drawn out onto the flats bogs; the rider adds to it with his own pumping (Control B's right stick);
- * - one air a wave, if he earns it, and one big turn a section (a re-entry, snap, fin blast, floater or cutback);
+ * - a few airs a wave at most (never two off one section), if he earns them, and one big turn a section (a re-entry,
+ *   snap, fin blast, floater or cutback);
  *   no flips, no varials, no super airs;
  * - those moments slow down so he can feel them and make the small tweaks that land them;
  * - no music, no sound effects, no scores: wind, the waves crashing and the gulls (nature mode's soundscape).
@@ -50,8 +51,10 @@ export const PURIST_TUNING={
  /** The share of the bottom turn's stored projection drive released up the face as the rail comes off (the arcade's
   * PROJECTION_DRIVE), from where the turn drive works. */
  projection:.8,
- /** One air a wave, one big turn a section (a section: this many metres down the line, or this many face heights). */
- airsPerWave:1,sectionMetres:28,sectionHeights:7,
+ /** One big turn a section (a section: this many metres down the line, or this many face heights). */
+ /** Airs: up to airsPerWave a wave, each at least a section on from the last air (a turn made there doesn't take an air
+  * away). The user, Nov 8: not one strict air a wave, but not 16 either. */
+ airsPerWave:3,sectionMetres:28,sectionHeights:7,
  /** Airs: rotation capped (degrees, 540 at most for the best), no flips. */
  maxSpinDegrees:540,
  /** An air's launch (m/s up): this share of the board's own climbing speed at the lip, plus the load held on ✕,
@@ -116,26 +119,26 @@ export function stepPuristArc(a:PuristArc,dt:number,carving:boolean,yawRate:numb
  return a;
 }
 
-// ── One air a wave, one big turn a section ──────────────────────────────────────────────────────────────
+// ── A few airs a wave, one big turn a section ──────────────────────────────────────────────────────────────
 export type PuristMove='air'|'turn';
-export interface PuristBudget {airs:number;/** Down-the-line x where the last big move was made, and how far its section runs. */lastX:number|null;reach:number;moves:number;refused:number;lastRefusal:string}
-export const createPuristBudget=():PuristBudget=>({airs:0,lastX:null,reach:PURIST_TUNING.sectionMetres,moves:0,refused:0,lastRefusal:''});
+export interface PuristBudget {airs:number;/** Down-the-line x where the last big move was made, and how far its section runs. */lastX:number|null;reach:number;/** Where the last air was. */lastAirX:number|null;moves:number;refused:number;lastRefusal:string}
+export const createPuristBudget=():PuristBudget=>({airs:0,lastX:null,reach:PURIST_TUNING.sectionMetres,lastAirX:null,moves:0,refused:0,lastRefusal:''});
 export function resetPuristBudget(b:PuristBudget){Object.assign(b,createPuristBudget());}
 /** The length of one section (m) on a wave this high. */
 export const puristSectionLength=(waveHeight:number)=>Math.max(PURIST_TUNING.sectionMetres,PURIST_TUNING.sectionHeights*(Number.isFinite(waveHeight)?waveHeight:0));
 /** May he make this big move here (x m down the line)? An air needs the wave's air left; any big move needs a fresh
  * section (he has ridden a section's length on from the last one). */
 export function puristMoveAllowed(b:PuristBudget,kind:PuristMove,x:number){
- // (An air is the wave's one air, wherever it comes: a section already turned on doesn't take it away. The user, Nov 8:
- // airs were refused after a big turn on the same section.)
- if(kind==='air')return b.airs<PURIST_TUNING.airsPerWave;
+ // (Airs: up to airsPerWave a wave, each a section on from the last air; a turn made on the section doesn't take an air
+ // away. The user, Nov 8: airs were refused after a big turn on the same section; and not one strict air a wave, not 16.)
+ if(kind==='air')return b.airs<PURIST_TUNING.airsPerWave&&(b.lastAirX===null||!Number.isFinite(x)||Math.abs(x-b.lastAirX)>=b.reach);
  return b.lastX===null||!Number.isFinite(x)||Math.abs(x-b.lastX)>=b.reach;
 }
 /** Why a move was not his to make (for the faint note on screen, if any). */
-export function puristRefusal(b:PuristBudget,kind:PuristMove){return kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave?'AIR USED ON THIS WAVE':'SECTION USED';}
+export function puristRefusal(b:PuristBudget,kind:PuristMove){return kind==='air'?b.airs>=PURIST_TUNING.airsPerWave?'AIRS USED ON THIS WAVE':'TOO SOON AFTER YOUR LAST AIR':'SECTION USED';}
 /** He made a big move at x on a wave this high: the section is spent (and the wave's air, for an air). */
 export function puristSpendMove(b:PuristBudget,kind:PuristMove,x:number,waveHeight:number){
- if(kind==='air')b.airs++;
+ if(kind==='air'){b.airs++;b.lastAirX=Number.isFinite(x)?x:b.lastAirX;}
  b.lastX=Number.isFinite(x)?x:b.lastX;b.reach=puristSectionLength(waveHeight);b.moves++;
 }
 
