@@ -1,3 +1,5 @@
+// (First: every GLTFLoader swaps in models' GPU-compressed copies once the renderer is known, ktx2-textures.ts.)
+import {enableKTX2Textures,ktx2Stats} from './ktx2-textures';
 import {BarrelCameraRig} from './barrel-camera';
 import {FACE_TRICKS,selectPoseTrick,type FaceTrickId,type PoseTrickFamily} from './surf-face-trick';
 import {ARC_MOVES,arcMoveRefusal,isArcMove,type ArcMoveId} from './surf-arc-moves';
@@ -760,6 +762,7 @@ windControl.querySelector('select')!.addEventListener('change',e=>{
 // Reversed depth (three r187, EXT_clip_control; the usual depth without it): with the float scene depth
 // (depth-distance.ts) the far coast and the water's edge keep their depth to centimetres at a kilometre.
 const renderer=new THREE.WebGLRenderer({antialias:true,reversedDepthBuffer:true});
+enableKTX2Textures(renderer);
 // The Graphics setting (pause menu): pixels rendered and the optional passes (graphics-quality.ts).
 const graphicsStorage=(()=>{try{return localStorage;}catch{return undefined;}})();
 const graphics=createGraphicsQuality(readGraphicsQuality(graphicsStorage,new URLSearchParams(location.search)),()=>devicePixelRatio);
@@ -2213,6 +2216,8 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** World positions of objects with this name (dev). */
  find(name:string){const out:number[][]=[];scene.traverse(o=>{if(o.name===name&&o.visible){const p=new THREE.Vector3();o.getWorldPosition(p);out.push(p.toArray().map(v=>+v.toFixed(1)));}});return out;},
  triangles(){return renderer.info.render.triangles;},
+ /** GPU-compressed models (ktx2-textures.ts): how many loaded from their KTX2 copy, and how many fell back. */
+ ktx2(){return {...ktx2Stats(),textures:renderer.info.memory.textures};},
  /** The real coast's ground height (m) at a wave-local point, if known (dev: the beach cameras' spot, shoreline-spot.ts). */
  ground(x:number,z:number){return breakEnvironment.groundSeenAt(x,z);},
  /** The first object with this name (for headless checks). */
