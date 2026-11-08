@@ -13,6 +13,7 @@ import {arcadeToonPatch,arcadeToon} from './arcade-toon';
 import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,type FeatureProfile} from './coast-features';
 import {FEATURE_PROFILES} from './coast-profiles';
 import {roughDiffuse} from './rough-diffuse';
+import {thinScattered} from './distance-thinning';
 
 /**
  * Real coastline scenery: the land behind a break rebuilt from open elevation
@@ -930,8 +931,11 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   if(trees.length){
    const geometry=treeGeometry(!!look.trees.shrub);geometries.push(geometry);
    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});material.userData.foliage=foliageFromBounds(geometry,{density:2.4});materials.push(material);addHaze(material,haze,'real-coast-trees-v1');
-   const mesh=new THREE.InstancedMesh(geometry,material,trees.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;mesh.userData.dryLand=true;
-   trees.forEach((p,i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width,p.scale,p.width));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
+   // Past 1.5 km from the surf, fewer and wider trees cover the hills as densely (distance-thinning.ts): at Snapper
+   // most of these 10,800 stand 3-7 km off, a few pixels each.
+   const peak=data.meta.xPeak,kept=thinScattered(trees,p=>({x:p.x,z:p.z,width:p.width,height:p.scale}),[peak,shoreZ(peak)]);
+   const mesh=new THREE.InstancedMesh(geometry,material,kept.length);mesh.name='Real coastline forest';mesh.frustumCulled=false;mesh.userData.dryLand=true;
+   kept.forEach(({item:p,widen},i)=>{q.setFromAxisAngle(new THREE.Vector3(0,1,0),p.rot);m.compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(p.width*widen,p.scale,p.width*widen));mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(p.color));});
    root.add(mesh);
   }
   const jungle=plantJungle(data,look).filter(p=>!onRoad(p.x,p.z,p.r));
