@@ -259,6 +259,10 @@ import {createAFrameMirror,stepShoulderChoice,shoulderChoiceOpen,SHOULDER_SWITCH
 import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
+import type {BmRow} from './brush-menu';
+import {PURIST,setPuristMode,readPuristMode,createPuristBudget,resetPuristBudget,puristMoveAllowed,puristSpendMove,createPuristMoment,puristSoundAllowed,puristAirSpin} from './purist-mode';
+import './purist-mode.css';
+import {setAudioEventGate} from './audio-allocations';
 import {createBarrelMist} from './barrel-mist';
 import {COAST_PARALLAX,coastParallax} from './coast-parallax';
 import {PovCameraRig,POV_CAMERA,POV_LABEL,POV_NEAR,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera,povEyeLine,povLens} from './pov-camera';
@@ -1620,14 +1624,55 @@ natureControls.innerHTML='<summary>Nature mode · ocean only</summary><small>No 
 rideControls.append(natureControls);
 const natureToggle=natureControls.querySelector<HTMLButtonElement>('#nature-mode-toggle')!,natureVolume=natureControls.querySelector<HTMLInputElement>('#nature-volume')!,natureVolumeValue=natureControls.querySelector('output')!;
 natureVolume.value=String(Math.round(natureSound.volume*100));natureVolumeValue.textContent=`${natureVolume.value}%`;
-function setNatureMode(enabled:boolean){
- natureMode=enabled;saveNatureMode(natureStorage,enabled);natureGulls.enabled=enabled;
+function setNatureMode(enabled:boolean,save=true){
+ // (Purist mode is just the sea: nature mode stays on through it, the player's own choice saved untouched.)
+ if(save)saveNatureMode(natureStorage,enabled);natureMode=enabled||PURIST.enabled;natureGulls.enabled=natureMode;enabled=natureMode;
  natureToggle.textContent=enabled?'Nature mode on · back to music':'Nature mode off · ocean only';natureToggle.setAttribute('aria-pressed',String(enabled));
  // Settings clicks are gestures: unlock the ocean straight away.
  if(enabled)void natureSound.unlock();
 }
 setNatureMode(natureMode);
 natureToggle.addEventListener('click',()=>setNatureMode(!natureMode));
+// Purist mode (purist-mode.ts): a Free Surf session ridden as in real life. Just the sea (nature mode's sounds, every
+// other sound silent), no scores or game HUD, the wave's own push, one air a wave and one big turn a section, each of
+// those moments slowed down. Control B (the sticks) by default: Pause → Gameplay.
+const PURIST_CONTROLS_STORAGE='breakwater.puristControls';
+let puristControls:'b'|'classic'=(()=>{try{return localStorage.getItem(PURIST_CONTROLS_STORAGE)==='classic'?'classic':'b';}catch{return 'b';}})();
+const puristBudget=createPuristBudget(),puristMoment=createPuristMoment();
+let puristRide:SurfMotion|undefined,puristFlairId=-1,puristWasGrounded=true;
+const puristSilenced=new Map<{setMuted(value:boolean):void;readonly muted:boolean},boolean>();
+function applyPuristMode(on:boolean){
+ on=on&&isFreeSurf;setPuristMode(on);
+ document.body.classList.toggle('purist',on);
+ setNatureMode(readNatureMode(natureStorage,routeQuery),false);
+ setAudioEventGate(on?puristSoundAllowed:null);
+ // The game's own sounds (tricks, scores, praise, the ride's cue, barrel and wipeout stings) go quiet; their mute
+ // state comes back as it was.
+ for(const sound of [actionAudio,praiseAudio,rideAudio,...barrelSounds,...wipeoutSounds]){
+  if(on){if(!puristSilenced.has(sound))puristSilenced.set(sound,sound.muted);sound.setMuted(true);}
+  else if(puristSilenced.has(sound))sound.setMuted(puristSilenced.get(sound)!);
+ }
+ if(!on)puristSilenced.clear();else activeControlPlan='classic';
+ resetPuristBudget(puristBudget);puristMoment.reset();puristRide=undefined;
+ try{const url=new URL(location.href);if(on)url.searchParams.set('purist','1');else url.searchParams.delete('purist');history.replaceState(history.state,'',url);}catch{/* Optional. */}
+}
+applyPuristMode(readPuristMode(routeQuery));
+/** An air's spin, capped at the purist maximum rotation (purist-mode.ts). */
+function puristSpin(m:SurfMotion,spin:number){return PURIST.enabled&&isDynamic(m)?puristAirSpin(spin,m.aerial.scoringSpin):spin;}
+/** What the purist clock reads off the ride this frame (purist-mode.ts puristMomentKind). */
+function puristMomentInput(){
+ const m=surfMotion;if(!m||!isDynamic(m)||m.reason)return null;
+ return {airPhase:m.aerial.phase,airVy:m.aerial.velocity[1],flairMode:m.tailFlair.mode,flairActive:tailFlairActive(m.tailFlair),power:m.power,bank:m.bank,u:m.u};
+}
+/** Pause → Gameplay in Free Surf: PURIST on or off (live), and its controls. */
+function puristPauseRows():BmRow[]{
+ return [
+  {kind:'choice',id:'pause-purist',label:'Purist Mode',options:[{value:false,label:'Off · Arcade'},{value:true,label:'On · Just The Sea'}],get:()=>PURIST.enabled,set:v=>applyPuristMode(!!v),def:false,
+   help:()=>PURIST.enabled?'Surfing as it is: the wave\'s push carries you, not a motor. One air a wave if you earn it, one big turn a section, each moment slowed down so you can feel it. No music, no sound effects, no scores: wind, waves and gulls.':'Arcade: airs off every section, super airs, scores and the soundtrack. Turn PURIST on for surfing as it is in real life.'},
+  {kind:'choice',id:'pause-purist-controls',label:'Purist Controls',options:[{value:'b',label:'Control B · Sticks'},{value:'classic',label:'Classic · Buttons'}],get:()=>puristControls,set:v=>{puristControls=v==='classic'?'classic':'b';try{localStorage.setItem(PURIST_CONTROLS_STORAGE,puristControls);}catch{}},def:'b',hidden:()=>!PURIST.enabled,
+   help:()=>puristControls==='b'?'Left stick steers (forward and back weight the board). Right stick is your body: push it into the turn to drive it harder (a re-entry at the lip), against it to snap the fins free, pull it down to compress and let it up to pump, down and into the turn for a cutback. ✕ to air; in the air the right stick grabs and tweaks, the left stick turns you.':'The arcade buttons, with Purist\'s rules.'},
+ ];
+}
 natureVolume.addEventListener('input',()=>{natureSound.setVolume(Number(natureVolume.value)/100);natureVolumeValue.textContent=`${natureVolume.value}%`;try{natureStorage?.setItem('breakwater-nature-volume',String(natureSound.volume));}catch{}});
 const unlockNature=()=>{if(natureMode&&(!natureSound.status.ready||!natureSound.status.unlocked||natureSound.status.error))void natureSound.unlock();};
 window.addEventListener('pointerdown',unlockNature);window.addEventListener('keydown',unlockNature);
@@ -1865,7 +1910,7 @@ function pollSurfGamepad(){
  const inputBlocked=sfxMixer.active||sessionDesk?.active||studio?.active;
  const focused=!inputBlocked&&!document.hidden&&document.hasFocus();
  const airborne=!!surfMotion&&isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight');
- try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,activeControlPlan,!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside);}
+ try{padInput=gamepad.read(navigator.getGamepads?Array.from(navigator.getGamepads()):[],focused,airborne,PURIST.enabled&&puristControls==='b'?'purist':activeControlPlan,!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside);}
  catch{padInput=gamepad.read([]);padInput.status='Browser gamepad access unavailable. Keyboard remains available.';}
  if(inputBlocked){clearRideKeys();padSteering=false;return;}
  if(padStatus.textContent!==padInput.status)padStatus.textContent=padInput.status;
@@ -2194,6 +2239,10 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  blowout(){const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;if(!m)return false;Object.assign(m.blowout,{active:true,age:-BLOWOUT.warning,strength:1,id:m.blowout.id+1,count:m.blowout.count+1});return true;},
  plume(){return blowoutMist.stats();},
  /** Nature mode diagnostics (dev): soundscape, gulls and barrel mist. */
+ /** Purist mode's state (purist-mode.ts): the slow-motion moment, the wave's budget, the ride; `on` switches it. */
+ purist(on?:boolean){if(on!==undefined)applyPuristMode(on);const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
+  return {on:PURIST.enabled,moment:puristMoment.kind,scale:+puristMoment.scale.toFixed(3),airs:puristBudget.airs,moves:puristBudget.moves,locked:!!m?.bigMovesLocked,
+   x:m?+m.x.toFixed(1):null,u:m?+m.u.toFixed(3):null,speed:m?+m.speed.toFixed(2):null,heading:m?+m.heading.toFixed(2):null,air:m?.aerial.phase??null,airHeight:m?+m.aerial.height.toFixed(2):null,flair:m?`${m.tailFlair.mode??'flair'}:${m.tailFlair.phase}`:null,takeoff:m?.takeoff?.phase??null,reason:m?.reason??'',nature:natureMode,curl:+peelPosition(waveLifecycle(time,settings).peelTime,settings).toFixed(1),hand:handedness};},
  nature(){return {mode:natureMode,sound:natureSound.status,gulls:natureGulls.status,mist:barrelMist.status,pov:povActive,cpu:profiler.summary('Nature mode')};},
  /** The coast's false-travel offset (dev): wave-local metres along the line and shoreward. */
  coastParallax(){return breakEnvironment.uniforms.reefParallax.value.toArray();},
@@ -2402,7 +2451,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  }
  const popHeld=padSteering?padInput.aerial:rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight');
  if(m.takeoff?.blockAir&&!popHeld)m.takeoff.blockAir=false;
- stepBoost(boost,boostPreview>0||(padSteering?padInput.boost:rideKeys.has('KeyB')&&!rideKeys.has('KeyF')&&!rideKeys.has('KeyG')),surfaceStyle.value>=2&&isDynamic(m)&&!carvingTest&&!superAirDemo&&!flow,dt);
+ stepBoost(boost,boostPreview>0||(padSteering?padInput.boost:rideKeys.has('KeyB')&&!rideKeys.has('KeyF')&&!rideKeys.has('KeyG')),surfaceStyle.value>=2&&isDynamic(m)&&!carvingTest&&!superAirDemo&&!flow&&!PURIST.enabled,dt);
  boostPreview=Math.max(0,boostPreview-dt);
  if(flow)boost.intensity=0;
  if(padSteering&&!carvingTest){rail=padInput.rail;crouch=padInput.crouch;}
@@ -2451,7 +2500,12 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
  let squarePower=0;
  if(isDynamic(m)){
   m.barrel.skillLevel=barrelSkillLevel(tubeProgress);
-  m.aerial.superAirReady=flowmeter.ready;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
+  // Purist: one air a wave and one big turn a section (purist-mode.ts); no super airs, no face/tube chord tricks.
+  if(PURIST.enabled){
+   if(puristRide!==m){puristRide=m;resetPuristBudget(puristBudget);puristFlairId=m.tailFlair.id;puristWasGrounded=true;}
+   m.bigMovesLocked=!puristMoveAllowed(puristBudget,'turn',m.x);
+  }else m.bigMovesLocked=false;
+  m.aerial.superAirReady=flowmeter.ready&&!PURIST.enabled;m.aerial.nextSuperAir=flowmeter.superAirsUsed+1;
   m.aerial.mermaidGrace=mermaidRewards.unlocked||superAirDemo&&(document.getElementById('special-air-grace-preview') as HTMLInputElement).checked;
   const beforeSound=aerialSoundSnapshot(m.aerial),beforeMoveSound=moveSoundSnapshot(m);
   const priorHidden=hiddenPath.phase;
@@ -2461,7 +2515,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   prepareFork();waveFork.step(m);
   s=rideWaveSettings();
   if(superAirApproachCue.step(m,t,s,flowmeter.ready&&surferLab.visual==='authored'&&!carvingTest&&!hiddenReplay&&!hiddenPath.cinematic))actionAudio.cue('superAirApproach');
-  const sectionCall=sectionCaller.step(m,t,s,(!m.takeoff||m.takeoff.phase==='riding')&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!hiddenPath.cinematic);if(sectionCall)actionAudio.sectionCall(sectionCall);
+  const sectionCall=sectionCaller.step(m,t,s,!PURIST.enabled&&(!m.takeoff||m.takeoff.phase==='riding')&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!hiddenPath.cinematic);if(sectionCall)actionAudio.sectionCall(sectionCall);
   const secretDemo=hiddenReplay;
   const secretInput=hiddenPreviewInput(m,hiddenPath,t,s);
   const demo:{rail:number;crouch:number;foreAft:number;grab?:number;power?:number}|undefined=superAirDemo?{rail:0,crouch:0,foreAft:0,grab:0,power:0}:carvingTest?(lineDemo?.update(m,dt)??dynamicDemoInput(m)):undefined;
@@ -2500,6 +2554,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   m.faceTrickRequest=devFaceTrick??(scripted||!poseChord?null:selectPoseTrick(m.barrel.inside?'tube':'face',poseChord.family,poseChord.x,poseChord.y));
   // The Super Stall is the tube stall's, so it opens with it (at WARM on the flow meter; practice rides keep it).
   if(m.faceTrickRequest==='super-stall'&&!tubePractice&&!flowmeter.tubeStallUnlocked&&!devFaceTrick){m.faceTrickRequest=null;flowHud.locked('SUPER STALL · NEEDS WARM');}
+  if(PURIST.enabled)m.faceTrickRequest=null;
   if(devFaceTrick&&!FACE_TRICKS[devFaceTrick].hold)devFaceTrick=null;
   // R1 + Circle (G + E) at the lip is the tail flair (surf-tail-flair.ts), not a cutback press; only at the lip
   // (flairChordAt): anywhere else R1 is the hand drag and Circle still the cutback.
@@ -2549,7 +2604,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   }
   else if(secretDemo||hiddenPath.cinematic)stepDynamicRide(m,hiddenPath.cinematic?0:secretInput.rail,dt,t,s,secretInput.crouch,0,0,0,0,{held:secretDemo&&secretInput.held,tilt:surferLab.aerialLaunchTilt,grab:null},{stall:secretInput.stall,drive:secretInput.drive,armDrag:0});
   else if(superAirDemo)stepDynamicRide(m,0,dt,t,s,0,0,0,0,0,{carryAssist:airCarryAssist,catchMode:airCatchMode,held:superAirDemoHeld(m),tilt:surferLab.aerialLaunchTilt,...airSequenceDemoInput(trickDemoPlan,m.aerial,trickDemoTiming)},{stall:0,armDrag:0});
-  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD')),held:!carvingTest&&!m.takeoff?.blockAir&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
+  else stepDynamicRide(m,rail,dt,t,s,demo?.crouch??crouch,demo?.foreAft??(padSteering?(lipTrickChord?0:padInput.foreAft):stall>0?1:barrelDrive>0?-1:0),squarePower,selection.grab,boost.intensity,surferLab.visual==='authored'?{carryAssist:PURIST.enabled?false:ladderAssists?.carry?true:airCarryAssist,catchMode:ladderAssists?.autoCatch?'auto':airCatchMode,spin:puristSpin(m,padSteering?padInput.airSpin:Number(rideKeys.has('KeyA'))-Number(rideKeys.has('KeyD'))),held:!carvingTest&&!m.takeoff?.blockAir&&(!PURIST.enabled||puristMoveAllowed(puristBudget,'air',m.x))&&(devWedgeHeld||(padSteering?padInput.aerial:(rideKeys.has('ShiftLeft')||rideKeys.has('ShiftRight')))),tilt:surferLab.aerialLaunchTilt,trick:carvingTest||PURIST.enabled?undefined:padSteering?padInput.trick:keyboardAirChord(rideKeys)??keyboardAirTrick(rideKeys),grab:carvingTest?null:padSteering?padInput.aerialGrab:keyboardAirChord(rideKeys)?null:selectAerialGrab(rideKeys.has('KeyE'),Number(rideKeys.has('ArrowRight'))-Number(rideKeys.has('ArrowLeft')),Number(rideKeys.has('ArrowDown'))-Number(rideKeys.has('ArrowUp')))}:undefined,carvingTest?{stall:0,armDrag:0}:{stall,drive:barrelDrive,armDrag:wallDrag.inside,curtainDrag:wallDrag.curtain,handContact:surferLab.handContact(m.age),curtainContact:surferLab.curtainContact(m.age)},lipExtensionEligible&&squarePower>.35,{held:grab>.35,eligible:lipExtensionEligible,chord:flairChord});
   // Dev: a Circle press that ran out without a cutback, and why (for the player's refused presses, Oct 14).
   if(import.meta.env.DEV&&!carvingTest&&!superAirDemo){
    const pending=(m.circleBuffer??0)>0,f=m.tailFlair;
@@ -2567,6 +2622,14 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   if(wasGrounded&&m.aerial.superAir&&isAirMovePhase(m.aerial.phase)){flowmeter.consume();superAirReplay.begin();actionAudio.beginReplayRecording(t);}
   actionAudio.setReplayTime(t+dt);
   actionAudio.aerialStep(beforeSound,aerialSoundSnapshot(m.aerial));
+  // Purist: an air spends the wave's air and its section; a big turn (any lip move or cutback) its section.
+  if(PURIST.enabled){
+   const flying=m.aerial.phase==='launch'||m.aerial.phase==='flight';
+   if(puristWasGrounded&&flying)puristSpendMove(puristBudget,'air',m.x,settings.height);
+   puristWasGrounded=!flying&&m.aerial.phase!=='wipeout';
+   const f=m.tailFlair;
+   if(f.id!==puristFlairId){puristFlairId=f.id;if(f.mode!=='face'&&f.phase!=='idle'&&f.phase!=='failed')puristSpendMove(puristBudget,'turn',m.x,settings.height);}
+  }
   // The basic moves' SFX, the moment each happens (moveSoundEvents, surf-action-audio.ts).
   actionAudio.moveStep(beforeMoveSound,moveSoundSnapshot(m));
   // Waimea's Super Wedge (super-wedge.ts): the call and the banner as its speed pad is ridden over.
@@ -2577,7 +2640,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);stepParkGaps(m,s,dt,scored);
+ // (Purist: just the sea: no flow meter, letters, pickups, wildlife encounters or park gaps.)
+ if(!PURIST.enabled){collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);stepParkGaps(m,s,dt,scored);}
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf))actionAudio.newHighScore();
@@ -3095,9 +3159,9 @@ function stepParkGaps(m:SurfMotion,s:WaveSettings,dt:number,scored:readonly Tric
   actionAudio.runCue(book.fresh?'sfx:park-new-gap':'sfx:park-gap');
  }
 }
-function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+function stopRide(){settleAsyncWave();puristMoment.reset();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
- activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
+ activeControlPlan=test||PURIST.enabled?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
  if(activeControlPlan==='flow')(document.getElementById('surfer-controller') as HTMLSelectElement).value='dynamic';
  // Restarting an unfinished async attempt records a zero before the next set.
@@ -4246,7 +4310,7 @@ const flyAround=createFlyAround({camera,canvas:renderer.domElement,onExit:()=>{o
 if(import.meta.hot)import.meta.hot.dispose(()=>flyAround.dispose());
 pauseMenu=createPauseMenu(()=>{if(paused)togglePause();clearRideKeys();},{get:()=>airCatchMode,set:mode=>{airCatchMode=mode;saveAirCatchMode(mode);}},()=>void sfxMixer.open(),{get:()=>surferLab.outfit,set:changeOutfit},{get:()=>airCarryAssist,set:enabled=>{airCarryAssist=enabled;saveAirCarryAssist(enabled);}},{get:()=>flowmeter.difficulty,set:difficulty=>{flowmeter.setDifficulty(difficulty);saveFlowDifficulty(difficulty);const url=new URL(location.href);url.searchParams.set('difficulty',difficulty);history.replaceState(null,'',url);}},{get:()=>superAirReplay.enabled,set:enabled=>{superAirReplay.enabled=enabled;saveSuperAirReplays(enabled);}},{get:()=>reefLook?REEF_WATER_ART:lvCurtain?LV_WATER_ART:surfaceStyle.value,set:setWaterArt,options:Array.from(waterArtSelect.options,option=>({value:Number(option.value),label:option.text}))},{get:()=>cameraControl.value,set:selectGameCamera,options:GAME_CAMERA_OPTIONS},{get:()=>clearwater.model,set:setWaterModel},{get:()=>weatherSelection,set:setWeather,timeOfDay:{get:()=>(document.getElementById('lighting') as HTMLSelectElement).value as LightingPreset,set:setTimeOfDay}},()=>activeControlPlan,{get:()=>selectedControlPlan,set:flowControls.selectPlan,restart:()=>{clearRideKeys();if(isFreeSurf)startFreeSurfRide();else if(isTourMode||competitionActive)startCompetitionRide();else startRide(false,0,!!surfMotion?.takeoff);}},{get:()=>cameraShakeOn,set:enabled=>{cameraShakeOn=enabled;try{localStorage.setItem(CAMERA_SHAKE_STORAGE,enabled?'on':'off');}catch{}}},{get:()=>natureMode,set:setNatureMode},{get:()=>trickBlur.enabled,set:setTrickBlur},()=>{clearRideKeys();orbit.enabled=false;flyAround.enter();},{get:()=>graphics.quality,set:setGraphics},isFreeSurf||gameMode==='debug'?changeSurfer:undefined,changeLocation(),
  {get:()=>RIDE_PACE.speedScale,set:scale=>{setRideSpeed(scale);try{localStorage.setItem(RIDER_SPEED_STORAGE,String(scale));}catch{}},options:RIDE_SPEEDS},
- statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat,playerMusic);
+ statsPauseControl({surfer:()=>riderId,storage:statStorage,onSpend:applyRiderUpgrades,venue:()=>{const id=settings.profile?.id??'wave-pool';return {id,name:settings.profile?BREAK_NAMES[settings.profile.id]:'Wave pool',barrels:venueBarrels(id)};}}),onCheat,playerMusic,isFreeSurf?puristPauseRows():undefined);
 const pauseTrigger=document.createElement('button');pauseTrigger.className='game-pause-trigger';pauseTrigger.id='game-pause-menu';pauseTrigger.textContent='Ⅱ PAUSE';pauseTrigger.setAttribute('aria-label','Open pause menu');document.body.append(pauseTrigger);
 function openPauseMenu(){if(playerSelect.active||heatVersus.active)return;if(!paused)togglePause(true);else{clearRideKeys();pauseMenu?.open();}}
 pauseTrigger.onclick=openPauseMenu;
@@ -4334,7 +4398,7 @@ function frame(now:number){
   &&surfMotion.aerial.phase==='grounded'&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding');
  // Bullet time is opt-in; the lip extension no longer needs it.
  const slowEligible=slowMoEnabled.checked&&turnTimeEligible;
- const turnHeld=activeControlPlan==='flow'?false:carvingTest?scriptedTurnHeld:padSteering?(padInput.power>.35||padInput.grab>.35):(rideKeys.has('KeyQ')||rideKeys.has('KeyE'));
+ const turnHeld=PURIST.enabled||activeControlPlan==='flow'?false:carvingTest?scriptedTurnHeld:padSteering?(padInput.power>.35||padInput.grab>.35):(rideKeys.has('KeyQ')||rideKeys.has('KeyE'));
  const airMoveActive=!!surfMotion&&isDynamic(surfMotion)&&!surfMotion.reason&&!rideFinish.active&&!waveCloseout.active&&isAirMovePhase(surfMotion.aerial.phase);
  // Snaps and blasts get a brief slow-motion accent so the move can be seen
  // and savoured, easing in fast and back out gently (off with reduced motion).
@@ -4351,14 +4415,18 @@ function frame(now:number){
  if(hitStop>0){hitStop=Math.max(0,hitStop-dt);snapTimeScale=HIT_STOP.scale;}
  reoShake=(reoHit??0)*(releaseMove?1.4:1);
  stepKayakCut(dt);eraserWipe.step(dt);
- const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive)*snapTimeScale*devTimeScale*kayakCutScale;
+ // Purist: its own slow motion at the moments (the air's float, the lip hit, the fin blast, a hard carve), in place of
+ // the arcade's held-button slow motion, air clock and snap accents (purist-mode.ts).
+ const puristScale=PURIST.enabled?puristMoment.advance(dt,turnTimeEligible||airMoveActive?puristMomentInput():null):1;
+ const gameDt=carveTime.advance(dt,turnHeld,slowEligible,airMoveActive&&!PURIST.enabled)*(PURIST.enabled?puristScale:snapTimeScale)*devTimeScale*kayakCutScale;
  if(placeMode)stepPlacement(dt);
  stepBlowoutVisuals(gameDt);
  lipExtensionEligible=turnTimeEligible&&turnHeld;
- slowMoHud.hidden=!slowEligible||carveTime.scale>.995;
+ slowMoHud.hidden=PURIST.enabled||!slowEligible||carveTime.scale>.995;
  setText(slowMoHud,`SLOW MOTION · ${Math.round(carveTime.scale*100)}% SPEED`);
  const readout=byId('ride-readout');
  setData(readout,'timeScale',String(carveTime.scale));
+ setData(readout,'purist',PURIST.enabled?`${puristMoment.kind}:${puristMoment.scale.toFixed(2)} airs ${puristBudget.airs} moves ${puristBudget.moves}${surfMotion&&isDynamic(surfMotion)&&surfMotion.bigMovesLocked?' locked':''}`:'off');
  setData(readout,'airSlowMotion',String(airMoveActive));
  const airCarry=surfMotion&&isDynamic(surfMotion)?surfMotion.aerial.carry:undefined;
  setData(readout,'airCarryEnabled',String(airCarryAssist));
@@ -4575,7 +4643,8 @@ function frame(now:number){
   // gone at once in a replay or flying around.
   if(superAirReplay.active||studio?.active||flyAround.active)hazardFaceMark.clear();
   else hazardFaceMark.update(riding&&isDynamic(m)&&!m.reason&&(!m.takeoff||m.takeoff.phase==='riding')?faceTarget(encounters,m.x):undefined,m&&isDynamic(m)?m.x:0,surface,camera,paused?0:dt);
-  crew.update({dt,riding,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
+  // (Purist: just you and the sea, no filming drone or safety ski.)
+  crew.update({dt,riding:riding&&!PURIST.enabled,ski:!!settings.profile,riderX:m?.x??0,riderU:m?.u??.2,down:!!m?.reason&&!(isDynamic(m)&&m.takeoff&&m.takeoff.phase!=='riding')},surface);
   propAudioView.dt=paused?0:dt;propAudioView.active=riding&&!paused&&!document.hidden;propAudioView.drone=crew.drone;propAudioView.ski=crew.ski;propAudioView.jetskis=wildlifeView.members('jetski');propAudioView.kayaks=wildlifeView.members('kayak');propAudioView.dinghies=wildlifeView.members('dinghy');propAudioView.boats=channelBoats.boats;propAudioView.dolphins=wildlifeView.audible('dolphins');propAudioView.whales=wildlifeView.audible('whale');propAudioView.orcas=wildlifeView.audible('orca');propAudio.update(propAudioView);statPickupsView.update(statPickups,statPickups.length>0,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);igBoostView.update(igBoost?[igBoost]:undefined,!!igBoost,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),STAT_POINTS.showAhead);secretTapeView.update(secretTape?[secretTape]:undefined,!!secretTape,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v),SECRET_TAPE.showAhead);}
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}

@@ -1,0 +1,12 @@
+/* PURIST mode (purist-mode.ts): just you and the sea. Every score, grade, meter, callout and game cue is gone; the
+   wave, the rider and the pause menu stay. Any new score or game HUD must add its id here. */
+body.purist :is(
+ #surf-score-hud,#surf-arc-world-hud,#surf-combo-hud,#surf-combo-chain,#surf-judging-hud,
+ #flowmeter-hud,#flow-point-flights,#flow-pump-hud,#flow-control-panel,#hold-gauge,
+ #recent-waves-hud,#previous-wave,#next-objective,#objective-banner,#objective-list,
+ #ride-call,#social-gain,#stat-toast,#carve-slowmo-hud,#square-slowmo,
+ #aerial-hud,#aerial-catch-cue,#aerial-grace-cue,#barrel-score,#barrel-title,#barrel-cue,#barrel-depth-gauge,#barrel-hud,
+ #boost-hud,#hidden-path-hud,#super-wedge-banner,#review-fire,#break-cue-readout,#takeoff-cue,
+ #run-hud,#run-call,#heat-waves-hud,#teahupoo-finish-cue,
+ .surf-air-trick-cue,.super-air-title,.surf-score-island
+){display:none!important}

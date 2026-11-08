@@ -1,6 +1,7 @@
 import {selectAerialGrab} from './surf-aerial-grabs';
 import {createAirChordGate,selectAirTrick} from './surf-air-tricks';
 import type {PoseTrickFamily} from './surf-face-trick';
+import {puristPadRead} from './purist-controls';
 export interface SurfPad {index:number;id:string;connected:boolean;mapping:string;axes:readonly number[];buttons:readonly {pressed:boolean;value:number}[]}
 export function stickAxis(value=0){
  if(!Number.isFinite(value))return 0;
@@ -13,7 +14,7 @@ export function createSurfGamepad(config:{chords?:boolean}={}){
  let restartArmed=false,restartLatched=false;
  // (Two-button chords, ○ + △, ✕ + ○ and □ + △: no button waits for its partner; a lone △ gives way to the chord.)
  const chordGate=createAirChordGate(),now=()=>typeof performance!=='undefined'?performance.now()/1000:0;
- return {read(pads:readonly (SurfPad|null)[],focused=true,airborne=false,plan:'classic'|'flow'='classic',inTube=false){
+ return {read(pads:readonly (SurfPad|null)[],focused=true,airborne=false,plan:'classic'|'flow'|'purist'='classic',inTube=false){
   const pad=pads.find(p=>p?.connected&&p.mapping==='standard');
   const neutral={tubeStance:false,pump:0,turnIntensity:0,weight:0,connected:false,active:false,rail:0,foreAft:0,stall:0,drive:0,armDrag:0,leftDrag:0,rightDrag:0,crouch:0,power:0,grab:0,triangle:0,boost:false,airSpin:0,aerial:false,aerialGrab:null as ReturnType<typeof selectAerialGrab>,trick:selectAirTrick(false,0,0),poseChord:null as {family:PoseTrickFamily;x:number;y:number}|null,restart:false,pause:false,entryLeft:false,entryRight:false,entryConfirm:false};
   if(!pad){identity='';restartArmed=restartLatched=false;previousCross=previousOptions=previousDpadLeft=previousDpadRight=false;return {...neutral,status:pads.some(p=>p?.connected)?'Controller detected, but mapping unsupported. Keyboard remains available.':'Controller: press a button with the wave page focused.'};}
@@ -39,6 +40,11 @@ export function createSurfGamepad(config:{chords?:boolean}={}){
   if(!focused)return {...neutral,connected:true,status:'Controller connected · focus the wave page to play.'};
   // Consume the chord before its individual pump/compression/tuck actions.
   if(restartLatched)return {...neutral,connected:true,restart,status:restart?'Next wave · release L2 + R2':'Release L2 + R2 to rearm next wave'};
+  // Purist mode's Control B (purist-controls.ts): the left stick steers, the right stick is the body.
+ if(plan==='purist'){
+   const p=puristPadRead(pad,airborne,now());
+   return {...neutral,connected:true,tubeStance,...p,restart,pause,entryLeft,entryRight,entryConfirm};
+  }
   if(plan==='flow'){
    const button=(n:number)=>!!pad.buttons[n]?.pressed,analog=(n:number)=>Math.max(0,Math.min(1,Number.isFinite(pad.buttons[n]?.value)?pad.buttons[n].value:0));
    const x=stickAxis(pad.axes[2]),y=stickAxis(pad.axes[3]),turnIntensity=Math.min(1,Math.hypot(x,y));

@@ -9,7 +9,9 @@ export const createSurfDrive=():SurfDrive=>({compression:.25,peak:.25,charge:0,l
  * stores a bounded stroke; extension spends it through forward planing contact.
  * Holding a button supplies no continuing thrust. No energy is added to passive
  * hull/fin forces, and bad contact spends the stroke without a speed reward. */
-export function stepSurfDrive(d:SurfDrive,compression:number,forward:number,side:number,bank:number,u:number,grounded:boolean,dt:number){
+/** `ceiling` (m/s): the speed the stroke's work tapers off by (purist mode: the wave's trim speed plus the pumping
+ * headroom over it, purist-mode.ts). */
+export function stepSurfDrive(d:SurfDrive,compression:number,forward:number,side:number,bank:number,u:number,grounded:boolean,dt:number,ceiling=15){
  if(dt<=0)return 0;
  const delta=compression-d.compression;d.compression=compression;d.push=0;
  if(!grounded){d.charge=0;d.loadTime=0;d.releasing=false;d.extension=0;d.peak=compression;return 0;}
@@ -27,7 +29,7 @@ export function stepSurfDrive(d:SurfDrive,compression:number,forward:number,side
   d.extension=clamp((d.peak-compression)/Math.max(.15,d.peak-.25));
   const spent=Math.min(d.charge,Math.max(0,-delta)*30);
   d.charge-=spent;
-  const work=spent*contact*alignment*clamp((15-forward)/4);
+  const work=spent*contact*alignment*clamp((ceiling-forward)/4);
   d.push=Math.min(5,work/(Math.max(3,forward)*dt));d.work+=d.push*Math.max(3,forward)*dt;
  }
  // A very short tap cannot leave energy stored for a later unrelated stroke.

@@ -1,0 +1,145 @@
+/** PURIST MODE: just you and the sea. A Free Surf session ridden the way it is in real life:
+ * - the wave's push carries the board, not a motor under it: the push lives on the face, climbing costs speed, and a
+ *   bottom turn drawn out onto the flats bogs; the rider adds to it with his own pumping (Control B's right stick);
+ * - one air a wave, if he earns it, and one big turn a section (a re-entry, snap, fin blast, floater or cutback);
+ *   no flips, no varials, no super airs;
+ * - those moments slow down so he can feel them and make the small tweaks that land them;
+ * - no music, no sound effects, no scores: wind, the waves crashing and the gulls (nature mode's soundscape).
+ * Picked from the main menu (PURIST) or Pause → Gameplay; `?purist=1` / `?purist=0` for one visit.
+ * Tune it here (PURIST_TUNING), not in the tests. */
+
+export const PURIST={enabled:false};
+export function setPuristMode(on:boolean){PURIST.enabled=!!on;}
+export const puristOn=()=>PURIST.enabled;
+export function readPuristMode(query:URLSearchParams){const q=query.get('purist');return q==='1'||q==='on'||q==='true';}
+
+const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
+const smooth=(a:number,b:number,x:number)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+
+export const PURIST_TUNING={
+ /** Where the wave's push lives (u: 0 far out on the flats, 1/7 the foot of the face): from just off the foot, full on
+  * the face. Out on the flats there is none (the arcade's wave engine drove out to u .025). */
+ pushFrom:.118,pushFull:.168,
+ /** Push trimming along the face (m/s²) and its growth with the face's steepness (the arcade: 4.6 and 1.3). */
+ push:2.2,steep:2.6,
+ /** The share of a climb's lost speed the rising face hands back (the arcade's engine gave 115%: a climb cost nothing). */
+ climbLift:.45,
+ /** Trim speed the wave carries him up to: base + per metre of face, times the RIDER SPEED setting over its 90%
+  * default. Bigger waves are faster. Pumping (surf-drive.ts) can go past it. */
+ trimBase:6.4,trimPerMetre:1.35,trimMin:7.5,trimMax:16.5,
+ /** His own pumping (compress, then extend through a redirect on the face: surf-drive.ts) counts this much more than
+  * the arcade's, and can take him this far (m/s) over the wave's trim speed. */
+ pumpGain:3,pumpOver:3.5,
+ /** Water drag out on the flats (1/s, on top of the hull's), full by the far edge of the apron: a bottom turn drawn
+  * out there bogs. */
+ flatsDrag:.55,flatsFrom:.13,flatsFull:.06,
+ /** The share of the arcade's bottom-turn projection drive kept, and only for a turn made at the foot of the face. */
+ projection:.3,
+ /** One air a wave, one big turn a section (a section: this many metres down the line, or this many face heights). */
+ airsPerWave:1,sectionMetres:28,sectionHeights:7,
+ /** Airs: rotation capped (degrees, 540 at most for the best), no flips. */
+ maxSpinDegrees:540,
+ /** An air's launch (m/s up): this share of the board's own climbing speed at the lip, plus the load held on ✕,
+  * between these (the arcade launches at 8.2-10.6 m/s: 3.4-5.7 m above the lip; 5.6 here is about 1.6 m). */
+ airProject:.62,airCharge:.8,airLiftMin:2.4,airLiftMax:5.6,
+ /** Slow motion at the moments (game clock scale): the air's float at the top, the lip hit, the fin blast/tailslide,
+  * a hard power carve; eased in and out (s). */
+ slowAir:.42,slowAirLaunch:.8,slowLip:.45,slowBlast:.4,slowCarve:.7,easeIn:.08,easeOut:.22,
+} as const;
+
+/** 0-1: how much of the wave's push reaches the board at this height on the face. */
+export const puristFaceShare=(u:number)=>smooth(PURIST_TUNING.pushFrom,PURIST_TUNING.pushFull,u)*clamp((.32-u)/.035);
+/** 0-1: how far out on the flats he is (the extra drag's share). */
+export const puristFlatsShare=(u:number)=>smooth(PURIST_TUNING.flatsFrom,PURIST_TUNING.flatsFull,u);
+
+/** The speed (m/s) the wave carries a board trimming on a face this high (m), at this RIDER SPEED (1 = full pace). */
+export function puristTrimSpeed(faceHeight:number,speedScale=.9){
+ const P=PURIST_TUNING;
+ return clamp(P.trimBase+P.trimPerMetre*(Number.isFinite(faceHeight)?faceHeight:0),P.trimMin,P.trimMax)*clamp(speedScale/.9,.75,1.25);
+}
+/** The wave's push on a purist board (m/s², along it): planing, aligned with its travel, on the face, under trim speed.
+ * No drive at rest, backwards, sliding sideways or out on the flats. `uphill` the climb's gravity share (as waveDrive),
+ * `slope` the face's steepness. */
+export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope:number,u:number,trim:number){
+ const P=PURIST_TUNING;
+ const planing=clamp((vForward-2)/4);
+ const alignment=vForward*vForward/Math.max(1,vForward*vForward+vSide*vSide*4);
+ const headroom=clamp((trim-vForward)/2.5);
+ return planing*puristFaceShare(u)*alignment*headroom*(P.push+P.steep*Math.abs(slope)+9.81*Math.max(0,uphill)*P.climbLift);
+}
+/** Extra drag out on the flats (m/s², against the board's travel). */
+export const puristFlatsDrag=(vForward:number,u:number)=>PURIST_TUNING.flatsDrag*puristFlatsShare(u)*vForward;
+
+// ── One air a wave, one big turn a section ──────────────────────────────────────────────────────────────
+export type PuristMove='air'|'turn';
+export interface PuristBudget {airs:number;/** Down-the-line x where the last big move was made, and how far its section runs. */lastX:number|null;reach:number;moves:number;refused:number;lastRefusal:string}
+export const createPuristBudget=():PuristBudget=>({airs:0,lastX:null,reach:PURIST_TUNING.sectionMetres,moves:0,refused:0,lastRefusal:''});
+export function resetPuristBudget(b:PuristBudget){Object.assign(b,createPuristBudget());}
+/** The length of one section (m) on a wave this high. */
+export const puristSectionLength=(waveHeight:number)=>Math.max(PURIST_TUNING.sectionMetres,PURIST_TUNING.sectionHeights*(Number.isFinite(waveHeight)?waveHeight:0));
+/** May he make this big move here (x m down the line)? An air needs the wave's air left; any big move needs a fresh
+ * section (he has ridden a section's length on from the last one). */
+export function puristMoveAllowed(b:PuristBudget,kind:PuristMove,x:number){
+ if(kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave)return false;
+ return b.lastX===null||!Number.isFinite(x)||Math.abs(x-b.lastX)>=b.reach;
+}
+/** Why a move was not his to make (for the faint note on screen, if any). */
+export function puristRefusal(b:PuristBudget,kind:PuristMove){return kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave?'AIR USED ON THIS WAVE':'SECTION USED';}
+/** He made a big move at x on a wave this high: the section is spent (and the wave's air, for an air). */
+export function puristSpendMove(b:PuristBudget,kind:PuristMove,x:number,waveHeight:number){
+ if(kind==='air')b.airs++;
+ b.lastX=Number.isFinite(x)?x:b.lastX;b.reach=puristSectionLength(waveHeight);b.moves++;
+}
+
+// ── Slow motion at the moments ──────────────────────────────────────────────────────────────────────────
+export type PuristMomentKind='none'|'air-launch'|'air'|'lip'|'blast'|'carve';
+export interface PuristMomentInput {
+ /** The aerial phase ('launch' | 'flight' | ...), the board's vertical speed in the air (m/s), and the tail flair. */
+ airPhase:string;airVy:number;/** The tail flair's mode (undefined: the plain lip slide). */flairMode?:string;flairActive:boolean;
+ /** Grounded carving: the rail's power (0-1), bank (rad), height on the face (u). */
+ power:number;bank:number;u:number;
+}
+export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
+ if(i.airPhase==='launch')return 'air-launch';
+ if(i.airPhase==='flight')return 'air';
+ if(i.flairActive)return i.flairMode==='reo'||i.flairMode==='blast'?'blast':i.flairMode==='cutback'?'carve':'lip';
+ if(i.power>.6&&Math.abs(i.bank)>.38&&i.u>.18)return 'carve';
+ return 'none';
+}
+/** The game-clock scale a moment asks for. In the air it is deepest at the top of the float, opening out toward the
+ * launch and the landing. */
+export function puristMomentTarget(kind:PuristMomentKind,airVy=0){
+ const P=PURIST_TUNING;
+ if(kind==='air')return P.slowAir+(1-P.slowAir)*.55*smooth(2.5,9,Math.abs(airVy));
+ return kind==='air-launch'?P.slowAirLaunch:kind==='lip'?P.slowLip:kind==='blast'?P.slowBlast:kind==='carve'?P.slowCarve:1;
+}
+/** Eases the purist clock toward each moment's scale (in fast, out gently). Integrates the ease so the same moment
+ * lasts the same at any frame rate. */
+export function createPuristMoment(){
+ let scale=1,kind:PuristMomentKind='none';
+ return {
+  get scale(){return scale;},get kind(){return kind;},
+  reset(){scale=1;kind='none';},
+  advance(realDt:number,input:PuristMomentInput|null){
+   const dt=Number.isFinite(realDt)?Math.max(0,realDt):0;if(dt===0)return scale;
+   kind=input?puristMomentKind(input):'none';
+   const target=puristMomentTarget(kind,input?.airVy??0),tau=target<scale?PURIST_TUNING.easeIn:PURIST_TUNING.easeOut;
+   scale=target+(scale-target)*Math.exp(-dt/tau);
+   return scale;
+  },
+ };
+}
+
+// ── Just the sea: the sounds that stay ──────────────────────────────────────────────────────────────────
+/** Sound events that are the sea and its life, not the game: nature mode's wind, roar and crashes, thunder, and the
+ * wildlife's own calls and the boats out in the channel. Everything else (music, scores, tricks, menus, cues,
+ * warnings, announcers) is silent in purist mode. */
+const PURIST_SOUNDS=new Set(['sfx:thunder','sfx:dolphin-calls','sfx:whale-song','sfx:orca-calls','sfx:boat-loop']);
+export const puristSoundAllowed=(id:string)=>id.startsWith('nature:')||PURIST_SOUNDS.has(id);
+
+// ── Airs ────────────────────────────────────────────────────────────────────────────────────────────────
+/** Caps an air's spin input once he has turned the purist maximum (radians turned so far, the spin input). */
+export function puristAirSpin(spin:number,turned:number){
+ const max=PURIST_TUNING.maxSpinDegrees*Math.PI/180;
+ return Math.abs(turned)>=max&&Math.sign(spin)===Math.sign(turned)?0:spin;
+}

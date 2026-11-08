@@ -65,6 +65,8 @@ const requested=query.get('surferId');let player:SurferId=isSurferId(requested)?
 // A clean launch opens on the title screen once per browser session (PRESS START); ?screen=start forces it.
 const TITLE_SEEN_KEY='breakwater-title-seen';
 const titleSeen=(()=>{try{return sessionStorage.getItem(TITLE_SEEN_KEY)==='1';}catch{return false;}})();
+/** PURIST (purist-mode.ts): Free Surf ridden as in real life, picked from the main menu; carried in the URL. */
+let purist=query.get('purist')==='1';
 let screen=query.get('screen')==='freesurf'?'freesurf':query.get('screen')==='tour'?'tour':query.get('screen')==='rankings'?'rankings':query.get('screen')==='start'||!query.has('screen')&&!titleSeen?'start':'home';
 /** Screens in the menus' minimal type system (front-menus.css), drawn into their loops. */
 const minimal=(name:string)=>name==='start'||name==='home'||name==='tour'||name==='rankings'||name==='freesurf';
@@ -147,7 +149,7 @@ function syncHomeBackdrop(){
  }
  menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
 }
-function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
+function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);if(purist&&next==='freesurf')url.searchParams.set('purist','1');else url.searchParams.delete('purist');url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
 /** Free Surf can be ridden by an unlocked secret surfer (secret-surfers.ts), picked here and kept apart from the tour's surfer. */
 function localStorageOrUndefined(){try{return localStorage;}catch{return undefined;}}
 function riderOrPlayer(){const rider=readSelectedRider(localStorageOrUndefined());return isSurferId(rider)?player:rider;}
@@ -168,7 +170,7 @@ const unstage=(kind:'freesurf'|'tour')=>{if(staged?.kind===kind){staged.cancel()
 let hubHeat:{url:string;label:string;detail:string}|undefined,hubLoop:{url:string;loop:string}|undefined;
 /** `run`: a 2-minute run at the break (timed-run.ts) instead of a free surf. */
 function stageUrl(venue:FreeVenue,height:number,board:BoardId,run=false){
- const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),board,[PRELOAD_PARAM]:'1',...(run?{run:'1'}:{})}).slice(2));
+ const q=new URLSearchParams(gameplay(venue,{mode:'freesurf',height:String(height),board,[PRELOAD_PARAM]:'1',...(run?{run:'1'}:{}),...(purist&&!run?{purist:'1'}:{})}).slice(2));
  // (The surfer is read from the saved selection: the stage is prerendered before the player has chosen.)
  q.delete('surferId');return `/?${q}`;
 }
@@ -250,7 +252,7 @@ function chart(){
   +`<div class="sm-map-lower"><div class="sm-dest-copy" aria-live="polite" aria-atomic="true"><span class="sm-coords" data-dest-coords>${destinationCoords(selected)}</span>`
   +`<span class="sm-eyebrow" data-dest-meta>${destinationMeta(selected)}</span><span class="sm-dest-title" data-dest-name>${esc(stop.name.toUpperCase())}</span><span class="sm-kana" data-dest-kana>${DESTINATION_KANA[selected]??''}</span>`
   +`<span class="sm-quote-label">THE JUDGES</span><p class="sm-copy" data-dest-words>“${esc(JUDGES_WORDS[selected])}”</p></div>`
-  +`<nav class="sm-list" aria-label="Free surf">${smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})}${smItem({id:'run-here',label:'2-MINUTE RUN',desc:'C-O-M-B-O · BEAT THE SCORES'})}</nav></div>`;
+  +`<nav class="sm-list" aria-label="Free surf">${purist?smItem({id:'surf-here',label:'PADDLE OUT',desc:'JUST YOU AND THE SEA'}):smItem({id:'surf-here',label:'PADDLE OUT',desc:'CHOOSE YOUR WAVE HEIGHT'})+smItem({id:'run-here',label:'2-MINUTE RUN',desc:'C-O-M-B-O · BEAT THE SCORES'})}</nav></div>`;
 }
 // The World Tour career (career-ladder.ts): GROM → RIPPER → QS → CT (user, Oct 2026: "Career mode is World Tour
 // mode"). Until the CT, WORLD TOUR opens on the ladder: the tier's venues with their Goal Tapes, and its gate; the CT is
@@ -377,12 +379,12 @@ function render(){
  if(screen==='start'){
   content=`${smTop()}<section class="sm-screen sm-title">${smGameBrand()}<button class="sm-start" id="press-start" aria-label="Press start"><span data-gl>PRESS START BUTTON</span><span data-gl>スタートボタンを押してください</span></button><span class="sm-legal">© 2026 STAB WORLD TOUR</span></section>${smFoot('<span class="sm-chip">×  START</span>')}`;
  }else if(screen==='home'){
-  content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'GROM · RIPPER · QS · CT'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
+  content=`${smTop()}<section class="sm-screen sm-home">${smGameBrand()}<nav class="sm-list" aria-label="Main menu">${smItem({id:'go-tour',label:'WORLD TOUR',jp:'ワールドツアー',desc:'GROM · RIPPER · QS · CT'})}${smItem({id:'go-free',label:'FREE SURF',jp:'フリーサーフ',desc:'PICK A BREAK · DRAW YOUR LINE'})}${smItem({id:'go-purist',label:'PURIST',jp:'ピュアリスト',desc:'JUST YOU AND THE SEA · NO SCORES'})}${smItem({href:'/settings/audio/',label:'SETTINGS',jp:'設定',desc:'MUSIC · SOUND EFFECTS'})}</nav></section>${smFoot()}`;
  }else if(screen==='rankings'){
   const c=readCareer(storage,player,circuit).career;
   content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${seriesName()}</span>${liveRankingsMarkup(liveRankings(c),{title:seriesName(),player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
  }else if(screen==='freesurf'){
-  content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map">${smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot('<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  PADDLE OUT</span><span class="sm-chip">○  BACK</span>')}`;
+  content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map">${purist?smBrand('PURIST','ピュアリスト'):smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot('<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  PADDLE OUT</span><span class="sm-chip">○  BACK</span>')}`;
  }else if(screen==='tour'&&circuit!=='challenger'&&ladderShown()){
   content=ladderHub();
  }else{
@@ -433,7 +435,8 @@ function render(){
  if(screen==='start')host.querySelector('.sm-title')?.addEventListener('click',pressStart);
  host.querySelector<HTMLButtonElement>('#front-sound')!.onclick=()=>{musicOn=!musicOn;try{localStorage.setItem('breakwater-versus-muted',String(!musicOn));}catch{}music.setMuted(!musicOn);syncConfirmMute();if(musicOn)void music.unlock();render();};
  host.querySelector<HTMLButtonElement>('#front-next-track')?.addEventListener('click',()=>{music.next();syncFrontTrack();if(musicOn)void music.unlock();});
- host.querySelector<HTMLButtonElement>('#go-free')?.addEventListener('click',()=>{playConfirm('menu','go-free');go('freesurf');});
+ host.querySelector<HTMLButtonElement>('#go-free')?.addEventListener('click',()=>{playConfirm('menu','go-free');purist=false;go('freesurf');});
+ host.querySelector<HTMLButtonElement>('#go-purist')?.addEventListener('click',()=>{playConfirm('menu','go-free');purist=true;go('freesurf');});
  host.querySelector<HTMLButtonElement>('#go-tour')?.addEventListener('click',()=>{playConfirm('menu','go-tour');choose(()=>{circuit='tour';go('tour');});});
  host.querySelector<HTMLButtonElement>('#change-surfer')?.addEventListener('click',()=>choose(()=>go('tour')));
  // The tour hub's next heat loads while the hub is up; SURF goes through the broadcast (stage-preload.ts).
@@ -451,7 +454,7 @@ function render(){
    playConfirm('freesurf','surf-here');
    // The location, wave and board are chosen: load the stage while the surfer is picked.
    const url=stageUrl(venue,height,board,run),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`${run?'2-MINUTE RUN':'FREE SURF'} · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
+   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`${run?'2-MINUTE RUN':purist?'PURIST':'FREE SURF'} · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
   },()=>pickSwell(height),unlockedBoards(storage,boardsDevOpen(query)));
   pickSwell();
  };

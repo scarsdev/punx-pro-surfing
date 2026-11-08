@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare} from './purist-mode';
+import {puristBody,puristPadRead} from './purist-controls';
+import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
+import {setRidePace,setRideSpeed} from './ride-pace';
+
+test('purist is asked for in the URL only',()=>{
+ assert.equal(readPuristMode(new URLSearchParams('purist=1')),true);
+ assert.equal(readPuristMode(new URLSearchParams('purist=0')),false);
+ assert.equal(readPuristMode(new URLSearchParams('')),false);
+});
+
+test('one air a wave, one big move a section',()=>{
+ const b=createPuristBudget(),reach=puristSectionLength(3);
+ assert.ok(puristMoveAllowed(b,'air',0)&&puristMoveAllowed(b,'turn',0));
+ puristSpendMove(b,'turn',10,3);
+ assert.equal(puristMoveAllowed(b,'turn',10+reach*.5),false,'the same section has had its move');
+ assert.equal(puristMoveAllowed(b,'air',10+reach*.5),false,'an air needs a fresh section too');
+ assert.ok(puristMoveAllowed(b,'turn',10+reach+1),'a section further on is fresh');
+ puristSpendMove(b,'air',10+reach+1,3);
+ assert.equal(puristMoveAllowed(b,'air',10+3*reach),false,'the wave\'s air is used');
+ assert.ok(puristMoveAllowed(b,'turn',10+3*reach),'turns are still there further down the line');
+ assert.ok(puristSectionLength(8)>puristSectionLength(2),'bigger waves have longer sections');
+});
+
+test('the moments slow the clock, deepest at the top of an air, and it eases back',()=>{
+ assert.ok(puristMomentTarget('air',0)<puristMomentTarget('air',8),'floating at the top is the slowest');
+ assert.ok(puristMomentTarget('air',0)<1&&puristMomentTarget('lip')<1&&puristMomentTarget('blast')<1&&puristMomentTarget('carve')<1);
+ assert.equal(puristMomentTarget('none'),1);
+ const clock=createPuristMoment(),air={airPhase:'flight',airVy:0,flairMode:'',flairActive:false,power:0,bank:0,u:.25};
+ for(let i=0;i<60;i++)clock.advance(1/60,air);
+ assert.ok(Math.abs(clock.scale-PURIST_TUNING.slowAir)<.02,`${clock.scale}`);
+ for(let i=0;i<120;i++)clock.advance(1/60,null);
+ assert.ok(clock.scale>.98,'back to real time once it is over');
+ // Frame-rate independent.
+ const a=createPuristMoment(),b=createPuristMoment();
+ for(let i=0;i<30;i++)a.advance(1/30,air);for(let i=0;i<120;i++)b.advance(1/120,air);
+ assert.ok(Math.abs(a.scale-b.scale)<1e-3);
+});
+
+test('just the sea: nature, weather and wildlife sounds stay, the game\'s go',()=>{
+ for(const id of ['nature:wind','nature:surf','nature:crash','sfx:thunder','sfx:dolphin-calls'])assert.ok(puristSoundAllowed(id),id);
+ for(const id of ['score:smash','sfx:new-high-score','spin:360','ui:back','sfx:hazard-beep','screen:pause','trick:super-air','sfx:orb-filling'])assert.equal(puristSoundAllowed(id),false,id);
+});
+
+test('an air turns no further than the purist maximum',()=>{
+ const max=PURIST_TUNING.maxSpinDegrees*Math.PI/180;
+ assert.equal(puristAirSpin(1,max*.5),1);
+ assert.equal(puristAirSpin(1,max+.01),0,'no more rotation the same way');
+ assert.equal(puristAirSpin(-1,max+.01),-1,'he can still turn back to land it');
+});
+
+test('the wave pushes only on its face, and bigger faces carry him faster',()=>{
+ assert.equal(puristFaceShare(.06),0,'none out on the flats');
+ assert.ok(puristFaceShare(.2)>.99);
+ assert.equal(puristWaveDrive(10,0,0,.8,.06,13),0);
+ assert.ok(puristWaveDrive(10,0,0,.8,.2,13)>0);
+ assert.equal(puristWaveDrive(13.5,0,0,.8,.2,13),0,'no push past trim speed: pumping takes him further');
+ assert.ok(puristTrimSpeed(5)>puristTrimSpeed(2));
+});
+
+// Ride the face, then a bottom turn out to depth `deep` (u) and back up: the speed reaching the lip.
+function bottomTurn(s:WaveSettings,deep:number){
+ const t=40/(s.waveSpeed/3.6)+29/s.speed+4,m=startDynamicRide(t,s);
+ const clamp=(v:number)=>Math.max(-1,Math.min(1,v)),pilot=(target:number)=>clamp((target-m.heading)*3-m.yawRate*.6);
+ for(let i=0;i<180;i++)stepDynamicRide(m,pilot(Math.max(-.5,Math.min(.5,(.21-m.u)*10))),1/120,t+m.age,s,.3,0);
+ const start=m.speed;let phase=0,out=0,minU=1;
+ for(let i=0;i<1440&&!m.reason;i++){
+  let target=-1,crouch=.3,foreAft=0;
+  if(phase===0&&m.u<=deep)phase=1;
+  if(phase>=1){target=1.05;crouch=.7;foreAft=.8;if(m.velocityAcross>0&&m.u>.18)phase=2;}
+  if(phase===2&&m.u>=.235)return {start,lip:m.speed,out};
+  stepDynamicRide(m,pilot(target),1/120,t+m.age,s,crouch,foreAft);
+  if(m.u<minU){minU=m.u;const a=sampleTravellingWave(m.x,m.u,t+m.age,s),b=sampleTravellingWave(m.x,1/7,t+m.age,s);out=Math.hypot(a[0]-b[0],a[2]-b[2]);}
+ }
+ return {start,lip:0,out};
+}
+
+test('purist momentum: a bottom turn drawn out onto the flats bogs; the arcade\'s carries him back regardless',()=>{
+ setRidePace('tight');setRideSpeed(.9);
+ try{
+  const s={...ridingDefaults};
+  setPuristMode(false);const arcadeFoot=bottomTurn(s,.15),arcadeFlats=bottomTurn(s,.09);
+  setPuristMode(true);const foot=bottomTurn(s,.15),flats=bottomTurn(s,.09);
+  assert.ok(flats.out>foot.out+3,`the deep turn really is out on the flats (${foot.out.toFixed(1)} vs ${flats.out.toFixed(1)} m)`);
+  assert.ok(foot.lip>foot.start*.8,`a bottom turn at the foot keeps most of its speed (${foot.start.toFixed(1)} → ${foot.lip.toFixed(1)})`);
+  assert.ok(flats.lip<foot.lip*.6,`out on the flats it bogs (${flats.lip.toFixed(1)} vs ${foot.lip.toFixed(1)} m/s at the lip)`);
+  assert.ok(foot.lip<foot.start,'climbing to the lip costs speed');
+  // (The arcade's wave engine: the same climb from the flats arrives as fast as from the foot.)
+  assert.ok(arcadeFlats.lip>arcadeFoot.lip*.9,`arcade ${arcadeFlats.lip.toFixed(1)} vs ${arcadeFoot.lip.toFixed(1)}`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('purist trim speed grows with the wave',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const trim=(height:number)=>{const s={...ridingDefaults,height},t=40/(s.waveSpeed/3.6)+29/s.speed+4,m=startDynamicRide(t,s);
+   for(let i=0;i<1200&&!m.reason;i++)stepDynamicRide(m,Math.max(-1,Math.min(1,(Math.max(-.5,Math.min(.5,(.2-m.u)*10))-m.heading)*3-m.yawRate*.6)),1/120,t+m.age,s,.3,0);return m.speed;};
+  const small=trim(2),big=trim(5.5);
+  assert.ok(big>small+2,`${small.toFixed(1)} vs ${big.toFixed(1)} m/s`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('Control B: the right stick into the turn drives it, against it snaps, down compresses',()=>{
+ assert.ok(puristBody(.8,.9,0).power>.9,'into the turn: full power');
+ assert.equal(puristBody(.8,-.9,0).power,0);
+ assert.ok(puristBody(.8,-.9,0).snap,'against the turn: the snap');
+ assert.equal(puristBody(0,-.9,0).snap,false,'no snap without a turn');
+ assert.ok(puristBody(0,0,1).compress>.99);
+ assert.ok(puristBody(0,0,-1).unweight);
+ const pad=(axes:number[],pressed:number[]=[])=>({axes,buttons:Array.from({length:17},(_,i)=>({pressed:pressed.includes(i),value:pressed.includes(i)?1:0}))});
+ const ride=puristPadRead(pad([1,0,1,0]),false);
+ assert.ok(ride.rail<-.9&&ride.power>.9,'left stick steers, right stick into it powers');
+ assert.equal(ride.trick.held,false,'no flips or specials');
+ const cut=puristPadRead(pad([1,0,0,0],[7]),false);assert.equal(cut.grab,1,'R2 grabs the rail');
+ const air=puristPadRead(pad([1,0,0,1],[0]),true);
+ assert.ok(air.airSpin>0&&!!air.aerialGrab&&air.aerial,'in the air: left stick turns, right stick grabs');
+});

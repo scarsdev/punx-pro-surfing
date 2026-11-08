@@ -190,7 +190,11 @@ const liveAudioLevels=new Map<string,number>();
 const levelListeners=new Set<()=>void>();
 function notifyAudioLevels(){for(const update of levelListeners)update();}
 export function onAudioLevelsChanged(update:()=>void){levelListeners.add(update);return ()=>{levelListeners.delete(update);};}
-export function audioEventLevel(id:string){return assignments[id]?.clip===null?0:liveAudioLevels.get(id)??assignments[id]?.volume??1;}
+/** A mode that silences sound events by id (purist mode: only the sea's own sounds, purist-mode.ts). Every allocated
+ * source's live trim follows it at once; the player's saved levels and clips are left as they are. */
+let eventGate:((id:string)=>boolean)|null=null;
+export function setAudioEventGate(gate:((id:string)=>boolean)|null){if(gate===eventGate)return;eventGate=gate;notifyAudioLevels();}
+export function audioEventLevel(id:string){if(eventGate&&!eventGate(id))return 0;return assignments[id]?.clip===null?0:liveAudioLevels.get(id)??assignments[id]?.volume??1;}
 export function setLiveAudioLevel(id:string,value:number){
  if(!AUDIO_EVENTS.some(e=>e.id===id)||!Number.isFinite(value)||value<0||value>1)throw Error('Invalid sound level.');
  liveAudioLevels.set(id,value);notifyAudioLevels();

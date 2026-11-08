@@ -1,4 +1,5 @@
 import {PLAN_B_CALLOUTS,PLAN_B_CONTROLS,PLAN_B_NOTES} from './pause-flow-guide';
+import {PURIST} from './purist-mode';
 import type {ControlPlan} from './surf-flow';
 import {createPauseWeather,type PauseWeatherControl} from './pause-weather';
 import {FLOW_DIFFICULTY,type FlowDifficulty} from './surf-flowmeter';
@@ -25,7 +26,9 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
  onCheat?:(cheat:CheatCode)=>string,
  /** The ride's music source (player-music.ts): its AUDIO rows at the top of the tab, and its file pickers mounted in
   * this dialog (outside it the modal would make them inert). */
- musicControl?:{rows:readonly BmRow[];mount?:(root:HTMLElement)=>void}){
+ musicControl?:{rows:readonly BmRow[];mount?:(root:HTMLElement)=>void},
+ /** Free Surf's PURIST rows (purist-mode.ts, main.ts): at the top of Gameplay. */
+ puristRows?:readonly BmRow[]){
  const root=document.createElement('dialog');root.className='pause-lounge';root.setAttribute('aria-label','Pause menu');
  document.body.append(root);
  musicControl?.mount?.(root);
@@ -45,12 +48,13 @@ export function createPauseMenu(resume:()=>void,airControls?:{get:()=> 'auto'|'m
   {kind:'action',id:'pause-main-menu',label:'Main Menu',mark:'↗',help:'Leave this session for the main menu.',run:()=>location.assign('/?screen=home')},
  ];
  const gameplay:BmRow[]=[
+  ...(puristRows??[]),
   ...(airControls?[{kind:'choice',id:'pause-air-catch',label:'Air Catch',options:[{value:'auto',label:'Auto'},{value:'manual',label:'Manual'}],get:airControls.get,set:v=>airControls.set(v as 'auto'|'manual'),def:'auto',help:'AUTO lands the catch for you. MANUAL times it on the release meter. Applies to your next air.'} satisfies BmRow]:[]),
-  ...(airCarryControl?[{kind:'choice',id:'pause-air-carry',label:'Air Carry Assist',options:ON_OFF,get:airCarryControl.get,set:v=>airCarryControl.set(!!v),def:true,help:'Adds forward carry only when an air would fall behind the wave. Off: earn your own projection. Applies to your next air.'} satisfies BmRow]:[]),
+  ...(airCarryControl?[{kind:'choice',id:'pause-air-carry',label:'Air Carry Assist',hidden:()=>PURIST.enabled,options:ON_OFF,get:airCarryControl.get,set:v=>airCarryControl.set(!!v),def:true,help:'Adds forward carry only when an air would fall behind the wave. Off: earn your own projection. Applies to your next air.'} satisfies BmRow]:[]),
   // RIDER SPEED: the rider's cruise on the wave (ride-pace.ts); 90% is main.ts's RIDER_SPEED_DEFAULT, the owner's pick.
   ...(riderSpeedControl?[{kind:'choice',id:'pause-rider-speed',label:'Rider Speed',bar:'slider',options:riderSpeedControl.options.map(v=>({value:v,label:`${Math.round(v*100)}%`})),get:riderSpeedControl.get,set:v=>riderSpeedControl.set(Number(v)),def:riderSpeedControl.options.includes(.9)? .9:undefined,help:'How fast you cruise along the line. Climbs to the lip and the power line keep full drive, so airs still go.'} satisfies BmRow]:[]),
-  ...(flowControl?[{kind:'choice',id:'pause-flow-difficulty',label:'Flow Meter',options:(['easy','medium','hard'] as const).map(d=>({value:d,label:d[0].toUpperCase()+d.slice(1)})),get:flowControl.get,set:v=>flowControl.set(v as FlowDifficulty),def:'easy',help:()=>`${FLOW_DIFFICULTY[flowControl.get()].label.toLowerCase().replace(/^./,c=>c.toUpperCase())}. How quickly the flow meter fills as you link moves, and how fast it cools.`} satisfies BmRow]:[]),
-  ...(replayControl?[{kind:'choice',id:'pause-super-air-replays',label:'Super Air Replays',options:ON_OFF,get:replayControl.get,set:v=>replayControl.set(!!v),def:true,help:'Automatically replay landed and wiped-out Super Air attempts. Your choice is remembered.'} satisfies BmRow]:[]),
+  ...(flowControl?[{kind:'choice',id:'pause-flow-difficulty',label:'Flow Meter',hidden:()=>PURIST.enabled,options:(['easy','medium','hard'] as const).map(d=>({value:d,label:d[0].toUpperCase()+d.slice(1)})),get:flowControl.get,set:v=>flowControl.set(v as FlowDifficulty),def:'easy',help:()=>`${FLOW_DIFFICULTY[flowControl.get()].label.toLowerCase().replace(/^./,c=>c.toUpperCase())}. How quickly the flow meter fills as you link moves, and how fast it cools.`} satisfies BmRow]:[]),
+  ...(replayControl?[{kind:'choice',id:'pause-super-air-replays',label:'Super Air Replays',hidden:()=>PURIST.enabled,options:ON_OFF,get:replayControl.get,set:v=>replayControl.set(!!v),def:true,help:'Automatically replay landed and wiped-out Super Air attempts. Your choice is remembered.'} satisfies BmRow]:[]),
   ...(outfitControl?[{kind:'choice',id:'pause-outfit',label:'Outfit',options:[{value:'tee',label:'Tee + Boardies'},{value:'boardshorts',label:'Boardies Only'}],get:outfitControl.get,set:v=>outfitControl.set(v as 'boardshorts'|'tee'),help:'What your surfer wears: a T-shirt over the boardshorts, or the boardshorts alone.'} satisfies BmRow]:[]),
  ];
  const controls:BmRow[]=[

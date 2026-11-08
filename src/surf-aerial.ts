@@ -1,4 +1,5 @@
 import {PLAIN_AIR,airProfile,airTimeToDrop,profiledLaunchSpeed,stepAirVertical,type AirProfile} from './air-gravity';
+import {PURIST,PURIST_TUNING} from './purist-mode';
 import {resolveSessionWaveSettings} from './wave';
 import {riderHandling,landingLimitDeg,hardLandingLimit} from './rider-upgrades';
 import {createAirWindup,stepAirWindup,launchAirWindup,resetAirWindup,preparedAirSpinRate,type AirWindup} from './surf-air-windup';
@@ -167,7 +168,9 @@ export function tryAerialLaunch(m:DynamicRide,held:boolean,dt:number,time:number
  // A section pitching as you hit it projects you: the wedge pros look for to boost a transition air (a beach park's
  // wedges and backwash ramps, their own lift: line-sections.ts `launch`).
  const section=!s.secret&&distance>-8&&distance<shape.contact?sectionAhead(m.x,wave.peelTime,s,8,1.5):undefined,wedge=section?lineSectionKind(section.kind).launch??SECTION_AIR.lift:1;
- const timedLift=clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
+ // (Purist: a real air's height, from the board's own speed up the face at the lip, not the arcade's rocket.)
+ const timedLift=PURIST.enabled?clamp(Math.max(0,tangent.y)*PURIST_TUNING.airProject+launchCharge*PURIST_TUNING.airCharge,PURIST_TUNING.airLiftMin,PURIST_TUNING.airLiftMax)*wedge
+  :clamp((7.4+Math.max(0,tangent.y)*.30+launchCharge*1.5)*wedge,8.2,10.6*wedge);
  // Upgrade only after the normal launch gate succeeds. Failed attempts keep
  // the earned charge; no ramp, extra hold or special release timing is needed.
  if(heldLaunch)a.releaseCharge=a.superAirReady?launchCharge:0;

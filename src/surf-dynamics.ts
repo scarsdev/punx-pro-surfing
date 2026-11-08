@@ -23,6 +23,7 @@ import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAccel
 import {createAerialState,stepAerial,tryAerialLaunch,type AerialState,type AerialControl} from './surf-aerial';
 import {createLipCarveState,resetLipCarve,stepLipCarve,type LipCarveState} from './surf-lip-carve';
 import {stepSuperWedge,type SuperWedgeState} from './super-wedge';
+import {PURIST,PURIST_TUNING,puristFaceShare,puristFlatsDrag,puristTrimSpeed,puristWaveDrive} from './purist-mode';
 
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const damp=(a:number,b:number,dt:number,t:number)=>a+(b-a)*(1-Math.exp(-dt/t));
@@ -38,7 +39,7 @@ export interface DynamicRide extends SurfMotion {
  barrelLine:ReturnType<typeof createBarrelLine>;
  model:'dynamic';velocityAlong:number;velocityAcross:number;rollRate:number;
  rearLoad:number;gripUsage:number;slipTime:number;phase:number;power:number;grab:number;pigdog:boolean;
- recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;/** Seconds Square has been held down (0 while up), and how long the last hold lasted: the frontside re-entry's gauge counts from the press (user, Oct 2026: it showed too late for a short-held move). */squareHeld?:number;squareLastHold?:number;/** A frontside rider climbing at the lip with Square pressed, the re-entry about to go: its gauge shows already. */reentryArmed?:boolean;squareBuffer?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** An air reverse sliding round on the water after a tail-first landing (surf-aerial, AIR_REVERSE): the way it spun and how long it has been sliding. */spinOut?:{dir:number;time:number};/** The stance the rider has switched to in the tube (R3 / N, main.ts): a frontside compressed crouch, or a backside no-hands pigdog (semi-crouched, hands in, off the rail). */tubeStance?:'crouch'|'noHands';/** A face trick asked for this step (○ + △ chord + direction, ?motion=ksps; surf-face-trick.ts). */faceTrickRequest?:FaceTrickId|null;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
+ recovery:'face'|'lip'|'flats';stallTime:number;/** Waimea's Super Wedge speed pad, once hit (super-wedge.ts). */superWedge?:SuperWedgeState;/** Rider faces away from the wave (set by the game each frame from stance and break direction). */backside?:boolean;/** Move buttons (set by the game each step): Triangle held, for the snap to tail release (frontside) or the fin blast and tailslide (backside) at the lip; Square held and seconds left on a Square press, for the re-entry at the lip; seconds left on a Circle press, for a cutback on the face, and Circle held, for how far it goes; seconds left on a second Circle press made soon after the first (a double tap: the speed carve). */triangle?:boolean;square?:boolean;/** Seconds Square has been held down (0 while up), and how long the last hold lasted: the frontside re-entry's gauge counts from the press (user, Oct 2026: it showed too late for a short-held move). */squareHeld?:number;squareLastHold?:number;/** A frontside rider climbing at the lip with Square pressed, the re-entry about to go: its gauge shows already. */reentryArmed?:boolean;squareBuffer?:number;circleBuffer?:number;circle?:boolean;circleDouble?:number;/** The Circle press now pending was held good waiting for a climb to top out (a second press then is a double tap; after a refused press it is just a press). */circleWaited?:boolean;/** An air reverse sliding round on the water after a tail-first landing (surf-aerial, AIR_REVERSE): the way it spun and how long it has been sliding. */spinOut?:{dir:number;time:number};/** The stance the rider has switched to in the tube (R3 / N, main.ts): a frontside compressed crouch, or a backside no-hands pigdog (semi-crouched, hands in, off the rail). */tubeStance?:'crouch'|'noHands';/** A face trick asked for this step (○ + △ chord + direction, ?motion=ksps; surf-face-trick.ts). */faceTrickRequest?:FaceTrickId|null;/** Floater (surf-floater.ts): 0-1 how well this surfer on this board rides the lip (floaterSkill, set by the game); drive held (0-1, the barrel drive input) pumping along it. */floaterSkill?:number;floaterDrive?:number;/** Purist mode (purist-mode.ts, set by the game each step): this section's big move is made, so no lip move or cutback starts here; the board just turns. */bigMovesLocked?:boolean;/** Random spray blowout during a long barrel. */blowout:Blowout;misalignmentTime:number;powerCarry:number;/** 0-1 stored load from a bottom turn, spent projecting up the face. */projection?:number;aerial:AerialState;drive:SurfDrive;barrel:BarrelState;lipCarve:LipCarveState;tailFlair:TailFlairState;
 }
 export const isDynamic=(m:SurfMotion):m is DynamicRide=>'model' in m&&m.model==='dynamic';
 export function startDynamicRide(time:number,s:WaveSettings):DynamicRide{
@@ -143,6 +144,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  if(m.faceTrickRequest)startFaceTrick(m,m.faceTrickRequest,time,s);
  // (A face trick keeps the board's ordinary physics, with the steering damped while the pose is held.)
  if(m.tailFlair.mode==='face'&&tailFlairActive(m.tailFlair))rail*=FACE_TRICK_STEER;
+ // (A section's big move made in purist mode: no new lip slide starts on it either.)
+ if(m.bigMovesLocked&&!tailFlairActive(m.tailFlair))flairControl=undefined;
  if(stepTailFlair(m,rail,dt,time,s,flairControl))return;
  armCutbackRedirect(m);
  const local=localWaveSettings(s,m.x);
@@ -286,7 +289,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);
  if(flow){m.drive.compression=m.compression;m.drive.push=flow.pumpAcceleration;m.drive.releasing=flow.pumpAcceleration>.05;m.drive.extension=m.drive.releasing?clamp((.95-m.compression)/.7,0,1):0;m.drive.work+=Math.max(0,flow.pumpAcceleration)*Math.max(0,vf)*dt;}
  // (A fish's pumps burst harder, a gun's less: board.burst.)
- const push=(flow?flow.pumpAcceleration:stepSurfDrive(m.drive,m.compression,vf,vs,m.bank,m.u,m.aerial.phase==='grounded',dt))*board.burst;
+ // (Purist: his pumps take him past what the wave alone carries him to, and count for more.)
+ const push=(flow?flow.pumpAcceleration:stepSurfDrive(m.drive,m.compression,vf,vs,m.bank,m.u,m.aerial.phase==='grounded',dt,PURIST.enabled?puristTrimSpeed(local.height,RIDE_PACE.speedScale)+PURIST_TUNING.pumpOver:15)*(PURIST.enabled?PURIST_TUNING.pumpGain:1))*board.burst;
  // Brief arcade re-planing assistance after a deliberate brake prevents an
  // unrecoverable dead stop below the existing wave engine's 2 m/s threshold.
  const release=5*m.barrel.release*clamp((4-vf)/3,0,1)*clamp((m.u-.12)/.025,0,1);
@@ -300,8 +304,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // its existing tuning. Raise sustained speed and acceleration through forces,
  // preserving steering, braking and continuous transfer/return velocities.
  const bigWave=s.secret?.boardSpeedScale??1;
- const drive=((flow ? .28 : 1)*waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave)*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
- const carveResistance=faceCarveResistance(vf,m.power,local.height);
+ // Purist (purist-mode.ts): the wave's push only on its face, up to the trim speed its height carries, and a climb
+ // costs speed; the rider's own pumping (push) still adds to it.
+ const waveWork=PURIST.enabled?puristWaveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,puristTrimSpeed(local.height,RIDE_PACE.speedScale)*bigWave)
+  :waveDrive(vf,vs,c.along.y*f+c.across.y*h,c.across.y,m.u,powerCarveSpeedCeiling(local.speed,m.powerCarry,Math.sin(m.heading))*bigWave);
+ const drive=((flow ? .28 : 1)*waveWork*bigWave*board.drive*fit.drive*(1-powerDriveCut)+thrust+push+release)*(1-m.barrel.stall)*(1-dragDriveCut);
+ const carveResistance=faceCarveResistance(vf,m.power,local.height)+(PURIST.enabled?puristFlatsDrag(vf,m.u):0);
  m.velocityAlong+=(-9.81*c.along.y+(forwardForce+drive-carveResistance)*f-side*h)*dt;
  m.velocityAcross+=(-9.81*c.across.y+(forwardForce+drive-carveResistance)*h+side*f)*dt;
  // Down supports the current line immediately while brake strength builds;
@@ -335,13 +343,13 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Tight pace: a committed bottom turn projects the rider up the face (drive
  // along the board as it swings toward the lip), so snaps are easy to line up.
  if(RIDE_PACE.snap&&grounded&&!m.barrel.inside&&m.u<.2&&Math.abs(rail)>.4&&m.velocityAcross>0&&vf>5){
-  const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1);
+  const push=BOTTOM_PROJECTION*clamp((.2-m.u)/.06,0,1)*clamp((Math.abs(rail)-.4)/.4,0,1)*clamp((RIDE_PACE.cruise+2-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristFaceShare(m.u):1);
   m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
  }
  // Projection drive: the released bottom turn's stored load sends the board
  // up the face with speed for the lip (any pace; only out of a real bottom turn).
  if(grounded&&!m.barrel.inside&&m.tailFlair.phase==='idle'&&m.velocityAcross>0&&m.u<PROJECTION_U&&vf>5&&(m.projection??0)>0){
-  const push=PROJECTION_DRIVE*(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*clamp(m.velocityAcross/Math.max(1,m.speed)/.4,0,1)*clamp((RIDE_PACE.cruise+4-vf)/3,0,1);
+  const push=PROJECTION_DRIVE*(m.projection??0)*clamp(1-Math.abs(rail)/.35,0,1)*clamp(m.velocityAcross/Math.max(1,m.speed)/.4,0,1)*clamp((RIDE_PACE.cruise+4-vf)/3,0,1)*(PURIST.enabled?PURIST_TUNING.projection*puristFaceShare(m.u):1);
   m.velocityAlong+=push*f*dt;m.velocityAcross+=push*h*dt;
  }
  const braked=barrelBrake(m.velocityAlong,m.velocityAcross,m.barrel.stall,m.barrel.drag,rail,local.speed,dt);
@@ -367,7 +375,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Over-committing a Square carve into the lip blasts the tail out over it
  // (surf-tail-flair.ts) instead of stopping dead; the flair carrier owns the
  // motion from the next step.
- if(m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
+ // (Purist: once a section's big move is made, nothing more starts on it: bigMovesLocked.)
+ const movesOpen=!m.bigMovesLocked;
+ if(movesOpen&&m.lipCarve.active&&power>.35&&m.speed>=7&&m.velocityAcross>0&&(m.lipCarve.overrun||m.lipCarve.support<=TAIL_BLAST_SUPPORT)&&startTailBlast(m)){m.u=.28;return;}
  // Lip moves are on buttons only, at the lip approach (arriving steep, over
  // ~48 deg up the face): with no button the lip is left free for an air.
  // - Triangle: frontside the snap to tail release (a little under the lip);
@@ -382,8 +392,8 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  //   re-entry, reflected along the line (backsideRebound, surf-tail-flair.ts).
  // - Triangle held climbing at a section down the line about to throw (line-sections.ts): a floater, locking
  //   onto its lip like a grind, along it while held and down with its lip (surf-floater.ts).
- if(RIDE_PACE.snap&&m.triangle&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&floaterEligible(m,time,s)&&startFloaterMove(m))return;
- const lipApproach=RIDE_PACE.snap&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
+ if(movesOpen&&RIDE_PACE.snap&&m.triangle&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')&&floaterEligible(m,time,s)&&startFloaterMove(m))return;
+ const lipApproach=movesOpen&&RIDE_PACE.snap&&m.u>=.22&&m.velocityAcross>m.speed*.75&&m.speed>=7&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed';
  const reentryU=Math.min(SNAP_U,snapReleaseU(m.x,time,s,m.u)-.004);
  if(lipApproach&&m.triangle){
   // Out of a roundhouse, pointing back at the curl, a backside rider's hit is frontside (backsideRebound).
@@ -400,12 +410,12 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // pointing back at the curl (surf-cutback.ts).
  // Pressed on the way up a projection, it waits for the climb to top out and lays over from the top.
  if((m.circleBuffer??0)<=0)m.circleWaited=false;
- if(RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')){
+ if(movesOpen&&RIDE_PACE.snap&&(m.circleBuffer??0)>0&&m.aerial.phase==='grounded'&&m.tailFlair.phase!=='failed'&&(!m.takeoff||m.takeoff.phase==='riding')){
   if(cutbackProjecting(m,time,s)){m.circleBuffer=Math.max(m.circleBuffer??0,2*dt);m.circleWaited=true;if((m.circleDouble??0)>0)m.circleDouble=Math.max(m.circleDouble??0,2*dt);}
   else if(cutbackEligible(m,time,s)&&startCutbackMove(m,time,s)){m.circleBuffer=0;m.circleWaited=false;return;}
  }
  // (Not while a Circle press is pending: he is coming to the top for the cutback, not the snap.)
- if(RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&!((m.circleBuffer??0)>0)&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
+ if(movesOpen&&RIDE_PACE.snap&&m.aerial.phase==='grounded'&&!m.barrel.inside&&m.tailFlair.phase!=='failed'&&!((m.circleBuffer??0)>0)&&m.u>=SNAP_U&&m.speed>=7&&m.velocityAcross>m.speed*.75&&Math.abs(rail)>.3
   &&rail>REO_RAIL&&startTailBlast(m,'snap')){m.u=Math.min(m.u,.28);return;}
  if(continuingLip||m.lipCarve.active)m.u=.28;
  recoverFaceEdge(m,dt,lipExtension&&(power>.35||grab>.35)&&m.speed>=6&&Math.abs(m.bank)>.08);
@@ -515,7 +525,8 @@ export function recoverFaceEdge(m:DynamicRide,dt:number,lipApproach=false){
  if(m.u<APRON_FLOOR_U){
   m.u=APRON_FLOOR_U;
   // At the very edge, carry along the wave rather than stopping against it.
-  if(m.velocityAcross<0){const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):m.velocityAlong>=0?1:-1;m.velocityAlong=sign*Math.hypot(m.velocityAlong,m.velocityAcross);m.velocityAcross=0;}
+  // (Purist: what was heading out to sea is lost against it, not turned along the wave for free.)
+  if(m.velocityAcross<0){const sign=Math.abs(m.bank)>.03?Math.sign(m.bank):m.velocityAlong>=0?1:-1;m.velocityAlong=sign*(PURIST.enabled?Math.abs(m.velocityAlong):Math.hypot(m.velocityAlong,m.velocityAcross));m.velocityAcross=0;}
  }
  }
  m.speed=Math.hypot(m.velocityAlong,m.velocityAcross);
