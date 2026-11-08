@@ -30,14 +30,18 @@ export function createScreenRefraction(renderer:THREE.WebGLRenderer,camera:THREE
  const target=nameRenderTarget(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false,stencilBuffer:false,
   generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter}),'See-through copy');
  sceneColor.cwSceneColor.value=target.texture;
- let active=false,copies=0,backFaces=true,depthChecked=0,wantResolve=false;
+ let active=false,copies=0,backFaces=true,depthChecked=0,wantResolve=false,depthCheck=true;
+ // Full-screen passes draw one triangle made from gl_VertexID, with no vertex buffers. (three uploads a geometry's
+ // buffers only for meshes it finds in a scene it renders; drawn by renderBufferDirect alone, a quad's PlaneGeometry
+ // never reached the GPU and the pass drew nothing: until Nov 8 the copy's alpha was never the distance.)
+ const screenTriangle=new THREE.BufferGeometry();screenTriangle.setDrawRange(0,3);
+ const SCREEN_VERTEX='varying vec2 vUv;void main(){vUv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(vUv*2.-1.,0.,1.);}';
  // The distances into the copy's alpha (colour masked to alpha only), from a depth texture read as it stands.
  const distanceUniforms={tDepth:{value:null as THREE.Texture|null},near:{value:.1},far:{value:2000},on:{value:0}};
- const distance=new THREE.ShaderMaterial({uniforms:distanceUniforms,depthTest:false,depthWrite:false,
-  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+ const distance=new THREE.ShaderMaterial({uniforms:distanceUniforms,depthTest:false,depthWrite:false,vertexShader:SCREEN_VERTEX,
   fragmentShader:`uniform sampler2D tDepth;uniform float near,far,on;varying vec2 vUv;${depthDistanceGLSL('distanceAt')}
 void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r):${SEE_THROUGH_FAR.toFixed(1)});}`});
- const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),distance);quad.frustumCulled=false;
+ const quad=new THREE.Mesh(screenTriangle,distance);quad.frustumCulled=false;
  /** Multisampled frames' depth, resolved (made once the air lens first needs it, sized with the copy). */
  let resolved:THREE.WebGLRenderTarget|undefined;
  const sheetRoots:THREE.Object3D[]=[],sheets:THREE.Mesh[]=[];
@@ -86,7 +90,7 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
    const cam=view as THREE.PerspectiveCamera;distanceUniforms.near.value=cam.near??.1;distanceUniforms.far.value=cam.far??2000;
    const mask=gl.getParameter(gl.COLOR_WRITEMASK) as boolean[];
    gl.colorMask(false,false,false,true);state.buffers.color.setLocked(true);
-   renderer.renderBufferDirect(view,null as never,quad.geometry,distance,quad,null as never);
+   if(depthCheck)renderer.renderBufferDirect(view,null as never,quad.geometry,distance,quad,null as never);
    state.buffers.color.setLocked(false);gl.colorMask(mask[0],mask[1],mask[2],mask[3]);
    if(depth)depthChecked++;
    state.bindFramebuffer(gl.READ_FRAMEBUFFER,from);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
@@ -106,6 +110,9 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
   addSheets(...roots:THREE.Object3D[]){sheetRoots.push(...roots);},
   /** Draw the sheets' back faces into the copy (as three's pass did): off saves a water layer's shading. */
   get backFaces(){return backFaces;},set backFaces(on:boolean){backFaces=on;},
+  /** The distances written into the copy's alpha (off: it keeps the frame's alpha, 1, as it did before Nov 8 when this
+   * pass drew nothing; the water then takes every refracted ray for one that hit something in front). To compare. */
+  get depthCheck(){return depthCheck;},set depthCheck(on:boolean){depthCheck=on;},
   /** Copies made so far (diagnostics and tests), and how many carried the frame's distances. */
   get copies(){return copies;},get depthChecked(){return depthChecked;},
   /** Before the frame's renders: whether the water reads the copy this frame, and the copy sized to the frame. */
