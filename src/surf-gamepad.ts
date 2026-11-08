@@ -42,7 +42,7 @@ export function createSurfGamepad(config:{chords?:boolean}={}){
   if(restartLatched)return {...neutral,connected:true,restart,status:restart?'Next wave · release L2 + R2':'Release L2 + R2 to rearm next wave'};
   // Purist mode's Control B (purist-controls.ts): the left stick steers, the right stick is the body.
  if(plan==='purist'){
-   const p=puristPadRead(pad,airborne,now());
+   const p=puristPadRead(pad,airborne,now(),inTube);
    return {...neutral,connected:true,tubeStance,...p,restart,pause,entryLeft,entryRight,entryConfirm};
   }
   if(plan==='flow'){

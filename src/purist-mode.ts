@@ -45,6 +45,11 @@ export const PURIST_TUNING={
  /** Slow motion at the moments (game clock scale): the air's float at the top, the lip hit, the fin blast/tailslide,
   * a hard power carve; eased in and out (s). */
  slowAir:.42,slowAirLaunch:.8,slowLip:.45,slowBlast:.4,slowCarve:.7,easeIn:.08,easeOut:.22,
+ /** A cutback drawn with the sticks (stepPuristArc): once a carve has turned `arcCutback` rad one way and points past
+  * vertical back toward the curl (cos(heading) under `arcBack`), it is a cutback, the rider's own arc: no canned lip move
+  * takes it over until he lets go of the rail (the bank under `arcBank` for `arcLetGo` s) or carves the other way
+  * (yaw past `arcSwitch` rad/s the other way). Slowed at `slowCutback`. */
+ arcCutback:1.4,arcBack:-.25,arcBank:.12,arcLetGo:.3,arcSwitch:.6,slowCutback:.55,
 } as const;
 
 /** 0-1: how much of the wave's push reaches the board at this height on the face. */
@@ -70,6 +75,23 @@ export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope
 /** Extra drag out on the flats (m/s², against the board's travel). */
 export const puristFlatsDrag=(vForward:number,u:number)=>PURIST_TUNING.flatsDrag*puristFlatsShare(u)*vForward;
 
+// ── The cutback drawn with the sticks ───────────────────────────────────────────────────────────────────
+/** One carve's arc: how far it has turned (rad, signed), how long the rail has been let go, whether it has become a
+ * cutback (latched) and whether that cutback was the section's big move (special: the section was open). `count`
+ * counts the cutbacks drawn. */
+export interface PuristArc {turned:number;slack:number;latched:boolean;special:boolean;count:number}
+export const createPuristArc=():PuristArc=>({turned:0,slack:0,latched:false,special:false,count:0});
+/** Follows the rider's own carve (grounded, his line; not a canned move): see PURIST_TUNING.arcCutback. */
+export function stepPuristArc(a:PuristArc,dt:number,carving:boolean,yawRate:number,bank:number,heading:number,sectionOpen:boolean){
+ const P=PURIST_TUNING;if(!(dt>0))return a;
+ a.slack=carving&&Math.abs(bank)>=P.arcBank?0:a.slack+dt;
+ const otherWay=Math.abs(yawRate)>P.arcSwitch&&Math.abs(a.turned)>.05&&Math.sign(yawRate)!==Math.sign(a.turned);
+ if(a.slack>P.arcLetGo||otherWay){a.turned=0;a.latched=false;a.special=false;}
+ if(carving&&a.slack===0)a.turned+=yawRate*dt;
+ if(!a.latched&&Math.abs(a.turned)>=P.arcCutback&&Math.cos(heading)<P.arcBack){a.latched=true;a.special=sectionOpen;a.count++;}
+ return a;
+}
+
 // ── One air a wave, one big turn a section ──────────────────────────────────────────────────────────────
 export type PuristMove='air'|'turn';
 export interface PuristBudget {airs:number;/** Down-the-line x where the last big move was made, and how far its section runs. */lastX:number|null;reach:number;moves:number;refused:number;lastRefusal:string}
@@ -92,18 +114,21 @@ export function puristSpendMove(b:PuristBudget,kind:PuristMove,x:number,waveHeig
 }
 
 // ── Slow motion at the moments ──────────────────────────────────────────────────────────────────────────
-export type PuristMomentKind='none'|'air-launch'|'air'|'lip'|'blast'|'carve';
+export type PuristMomentKind='none'|'air-launch'|'air'|'lip'|'blast'|'carve'|'cutback';
 export interface PuristMomentInput {
  /** The aerial phase ('launch' | 'flight' | ...), the board's vertical speed in the air (m/s), and the tail flair. */
  airPhase:string;airVy:number;/** The tail flair's mode (undefined: the plain lip slide). */flairMode?:string;flairActive:boolean;
  /** Grounded carving: the rail's power (0-1), bank (rad), height on the face (u). */
  power:number;bank:number;u:number;
+ /** A cutback drawn with the sticks, and the section's big move (PuristArc latched and special). */
+ cutback?:boolean;
 }
 export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
  if(i.airPhase==='launch')return 'air-launch';
  if(i.airPhase==='flight')return 'air';
  if(i.flairActive)return i.flairMode==='reo'||i.flairMode==='blast'?'blast':i.flairMode==='cutback'?'carve':'lip';
- if(i.power>.6&&Math.abs(i.bank)>.38&&i.u>.18)return 'carve';
+ // (A carve slows only once it is a cutback on an open section: big turns are the section's one moment.)
+ if(i.cutback)return 'cutback';
  return 'none';
 }
 /** The game-clock scale a moment asks for. In the air it is deepest at the top of the float, opening out toward the
@@ -111,7 +136,7 @@ export function puristMomentKind(i:PuristMomentInput):PuristMomentKind{
 export function puristMomentTarget(kind:PuristMomentKind,airVy=0){
  const P=PURIST_TUNING;
  if(kind==='air')return P.slowAir+(1-P.slowAir)*.55*smooth(2.5,9,Math.abs(airVy));
- return kind==='air-launch'?P.slowAirLaunch:kind==='lip'?P.slowLip:kind==='blast'?P.slowBlast:kind==='carve'?P.slowCarve:1;
+ return kind==='air-launch'?P.slowAirLaunch:kind==='lip'?P.slowLip:kind==='blast'?P.slowBlast:kind==='carve'?P.slowCarve:kind==='cutback'?P.slowCutback:1;
 }
 /** Eases the purist clock toward each moment's scale (in fast, out gently). Integrates the ease so the same moment
  * lasts the same at any frame rate. */

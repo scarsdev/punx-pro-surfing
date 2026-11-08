@@ -5,7 +5,10 @@
  *   the re-entry.
  * - Right stick hard against the turn (counter-rotating): snap the fins free (the frontside snap release, the backside
  *   fin blast and tailslide). Straight up (unweighting): a floater at a section's lip.
- * - R2 or ○: grab the rail (the cutback out on the face; the pigdog grab in the tube). L2: tuck. L1 / R1: hand drags.
+ * - The cutback is drawn with the sticks: hold the left stick round off the top, back toward the curl, as far as you
+ *   want it to go, the right stick into it for how hard you lean and drive it (purist-mode.ts stepPuristArc). Switch the
+ *   left stick the other way for the rebound.
+ * - R2 or ○ in the tube: grab the rail (the pigdog). L2: tuck. L1 / R1: hand drags.
  * - ✕: the air (load it climbing, let go at the lip). In the air the left stick turns him, the right stick grabs and
  *   tweaks (its direction picks the grab). R3 the tube stance (surf-gamepad.ts).
  * The read is the classic pad read's fields, so the ride takes it unchanged. Tune PURIST_PAD here. */
@@ -50,7 +53,7 @@ export function puristBody(lx:number,rx:number,ry:number){
  };
 }
 
-export function puristPadRead(pad:Pad,airborne:boolean,_now=0){
+export function puristPadRead(pad:Pad,airborne:boolean,_now=0,inTube=false){
  const P=PURIST_PAD;
  const button=(n:number)=>!!pad.buttons[n]?.pressed,analog=(n:number)=>clamp(Number.isFinite(pad.buttons[n]?.value)?pad.buttons[n].value:0);
  const lx=axis(pad.axes[0]),ly=axis(pad.axes[1]),rx=axis(pad.axes[2]),ry=axis(pad.axes[3]);
@@ -68,7 +71,8 @@ export function puristPadRead(pad:Pad,airborne:boolean,_now=0){
  }
  const body=puristBody(lx,rx,ry);
  const rail=clamp(-lx+body.lean,-1,1),foreAft=ly;
- const grab=circle||analog(7)>=P.railGrab?1:0;
+ // (Only in the tube: out on the face the rail grab would start the arcade's canned cutback; here it is the sticks'.)
+ const grab=inTube&&(circle||analog(7)>=P.railGrab)?1:0;
  return {active:rail!==0||foreAft!==0||exertion>0||grab>0||cross||leftDrag>0||rightDrag>0,
   rail,airSpin:0,foreAft,stall:Math.max(0,foreAft),drive:Math.max(0,-foreAft),crouch:Math.max(body.compress,analog(6)),
   power:body.power,grab,triangle:body.snap||body.unweight?1:0,aerial:cross,aerialGrab:null,trick,poseChord:null,

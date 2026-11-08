@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare} from './purist-mode';
 import {puristBody,puristPadRead} from './purist-controls';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
+import {createBreakProfile,breakPeelTime} from './break-profile';
 import {ridingDefaults,sampleTravellingWave,type WaveSettings} from './wave';
 import {setRidePace,setRideSpeed} from './ride-pace';
 
@@ -114,7 +115,39 @@ test('Control B: the right stick into the turn drives it, against it snaps, down
  const ride=puristPadRead(pad([1,0,1,0]),false);
  assert.ok(ride.rail<-.9&&ride.power>.9,'left stick steers, right stick into it powers');
  assert.equal(ride.trick.held,false,'no flips or specials');
- const cut=puristPadRead(pad([1,0,0,0],[7]),false);assert.equal(cut.grab,1,'R2 grabs the rail');
+ // (Out on the face the cutback is the sticks' own: R2 / Circle grab the rail only in the tube.)
+ assert.equal(puristPadRead(pad([1,0,0,0],[7]),false).grab,0,'no canned cutback on a button');
+ assert.equal(puristPadRead(pad([1,0,0,0],[7]),false,0,true).grab,1,'R2 grabs the rail in the tube');
  const air=puristPadRead(pad([1,0,0,1],[0]),true);
  assert.ok(air.airSpin>0&&!!air.aerialGrab&&air.aerial,'in the air: left stick turns, right stick grabs');
+});
+
+// A cutback drawn with the sticks from high on the face: the left stick held `rail` round, the right stick's exertion
+// `power` (as the game sends it: the power carve and its Square press).
+function stickCutback(rail:number,power:number){
+ const s={...ridingDefaults,profile:createBreakProfile('snapper')},x=20+s.profile.length*.38;
+ const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+ const m=startDynamicRide(time,s),h=.15,v=11;Object.assign(m,{x,u:.23,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+ let turned=0,prev=m.heading,minU=1,canned=false;
+ for(let i=0;i<6*120&&!m.reason&&Math.abs(turned)<2*Math.PI;i++){
+  m.square=power>.35;m.squareBuffer=m.square&&i===0?.25:Math.max(0,(m.squareBuffer??0)-1/120);
+  stepDynamicRide(m,-rail,1/120,time+m.age,s,.5,0,power);
+  const d=m.heading-prev;turned+=Math.atan2(Math.sin(d),Math.cos(d));prev=m.heading;minU=Math.min(minU,m.u);
+  if(m.tailFlair.phase!=='idle')canned=true;
+ }
+ return {turned:Math.abs(turned),minU,canned,arc:m.puristArc};
+}
+
+test('purist cutback: the sticks carve it right round, the arc is his, and the right stick\'s exertion tightens it',()=>{
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const driven=stickCutback(.5,1),lazy=stickCutback(.5,0),full=stickCutback(1,.6);
+  for(const c of [driven,full]){
+   assert.ok(c.turned>=2*Math.PI-.05,`right round (${(c.turned*180/Math.PI).toFixed(0)}°)`);
+   assert.equal(c.canned,false,'no canned lip move takes the arc over');
+   assert.ok(c.arc?.latched&&c.arc.count===1,'it is a cutback');
+   assert.ok(c.minU>.13,`it stays on the face (u ${c.minU.toFixed(3)})`);
+  }
+  assert.ok(lazy.minU<driven.minU-.04,`half a left stick without the right stick's drive runs wide out toward the flats (${lazy.minU.toFixed(3)} vs ${driven.minU.toFixed(3)})`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });
