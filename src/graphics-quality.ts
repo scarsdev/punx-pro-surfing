@@ -25,11 +25,14 @@ export type GraphicsTier={
  liveReflections:boolean;
  /** EON rough diffuse on sand, rock and cloth (rough-diffuse.ts): more work per light on the coast's pixels. */
  roughDiffuse:boolean;
+ /** The see-through's back faces (what the lip refracts behind it), as a share of the frame's resolution
+  * (screen-refraction.ts backScale). Half measured the same to the eye and up to 30% off the frame in a tube (Nov 8). */
+ backFaces:number;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true},
- medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false},
- low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false},
+ high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,backFaces:1},
+ medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false,backFaces:.5},
+ low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false,backFaces:.5},
 };
 export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
 

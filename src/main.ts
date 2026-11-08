@@ -992,6 +992,8 @@ const wave=new THREE.Mesh<THREE.BufferGeometry,THREE.Material>(geometry,water);w
 // The see-through: three's transmission pass (HIGH) or refraction from the frame drawn so far (screen-refraction.ts).
 // `?seeThrough=screen|three` overrides the Graphics setting's choice for one visit (for comparing the two).
 const seeThroughCopy=createScreenRefraction(renderer,camera);scene.add(seeThroughCopy.trigger);
+// (?backScale=0.5: the see-through's back faces at that share of the resolution whatever the Graphics setting, to compare.)
+let backScaleOverride=Number(routeQuery.get('backScale'))||undefined;
 // (?seeDepth=0: no distances in the copy for the water's depth check, as before Nov 8; to compare.)
 if(routeQuery.get('seeDepth')==='0')seeThroughCopy.depthCheck=false;
 let seeThroughOverride=new URLSearchParams(location.search).get('seeThrough');
@@ -2158,8 +2160,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  riderId(){return riderId;},
  /** The camera's world position and where it looks (dev). */
  /** The see-through method, overriding the Graphics setting ('screen' | 'three'), or back to the setting's (no argument);
-  * whether its back faces are drawn; whether the copy carries distances for the water's depth check (false: as before Nov 8). */
- seeThrough(mode?:'screen'|'three',backFaces?:boolean,depthCheck?:boolean){seeThroughOverride=mode??null;if(depthCheck!==undefined)seeThroughCopy.depthCheck=depthCheck;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;return seeMode;},
+  * whether its back faces are drawn, and at what share of the resolution (0: the setting's, GraphicsTier.backFaces);
+  * whether the copy carries distances for the water's depth check (false: as before Nov 8). */
+ seeThrough(mode?:'screen'|'three',backFaces?:boolean,backScale?:number,depthCheck?:boolean){seeThroughOverride=mode??null;if(depthCheck!==undefined)seeThroughCopy.depthCheck=depthCheck;if(backFaces!==undefined)seeThroughCopy.backFaces=backFaces;if(backScale!==undefined){backScaleOverride=backScale||undefined;seeThroughCopy.backScale=backScale||graphics.tier.backFaces;seeThroughCopy.prepare(seeThroughCopy.active);}return {mode:seeMode,backScale:seeThroughCopy.backScale,backDrawn:seeThroughCopy.backDrawn};},
  /** Cost per frame, timed honestly (gpu-bench.ts): drawn `frames` times back to back with the loop held, then a fence.
   * 'draw' (the GPU's cost): the main view and its post only, nothing simulated. 'frame': the whole frame with the clock
   * held (the CPU's wave sheet included, ~35 ms headless). Toggle a feature between two runs to price it. */
@@ -3980,6 +3983,7 @@ function chooseSeeThrough(){
  const wanted=seeThroughOverride==='screen'||seeThroughOverride==='three'?seeThroughOverride:graphics.tier.screenRefraction?'screen':'three';
  const mode:SeeThroughMode=wanted==='screen'&&clearwaterUniforms.cwEnabled.value>.5&&!rideFinish.active?'screen':'three';
  if(mode!==seeMode){seeMode=mode;setWaterSeeThrough(water,seeThroughAmount,seeMode);}
+ seeThroughCopy.backScale=backScaleOverride??graphics.tier.backFaces;
  seeThroughCopy.prepare(seeMode==='screen');
 }
 /** After the camera has moved this frame: builds the wave columns now in view that the rebuild left for later (a cut). */

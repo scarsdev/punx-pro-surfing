@@ -44,6 +44,19 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
  const quad=new THREE.Mesh(screenTriangle,distance);quad.frustumCulled=false;
  /** Multisampled frames' depth, resolved (made once the air lens first needs it, sized with the copy). */
  let resolved:THREE.WebGLRenderTarget|undefined;
+ // The back faces drawn smaller (backScale < 1, after Solstice's half-resolution clouds): only what the front refracts
+ // and the odd patch seen from behind, so they needn't be shaded at every pixel. They're drawn into a target of their
+ // own (the frame's depth blitted down into it, so whatever stands in front still hides them), then lifted into the
+ // frame with their own depth, where the front faces cover them as before, and the frame is copied as before.
+ let backScale=1,backDrawn=0;
+ let back:THREE.WebGLRenderTarget|undefined;
+ const liftUniforms={tColor:{value:null as THREE.Texture|null},tDepth:{value:null as THREE.Texture|null}};
+ const lift=new THREE.ShaderMaterial({uniforms:liftUniforms,depthTest:true,depthWrite:true,vertexShader:SCREEN_VERTEX,
+  // (Cleared to nothing, the sheets draw opaque: alpha is how much of a texel they cover, colour premultiplied by it.)
+  fragmentShader:`uniform sampler2D tColor,tDepth;varying vec2 vUv;
+void main(){vec4 c=texture2D(tColor,vUv);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb/c.a,1.);gl_FragDepth=texture2D(tDepth,vUv).r;}`});
+ const liftQuad=new THREE.Mesh(screenTriangle,lift);liftQuad.frustumCulled=false;
+ const backSize=new THREE.Vector2(),frameSize=new THREE.Vector2();
  const sheetRoots:THREE.Object3D[]=[],sheets:THREE.Mesh[]=[];
  const visibleTo=(o:THREE.Object3D,view:THREE.Camera)=>{if(!o.layers.test(view.layers))return false;for(let p:THREE.Object3D|null=o;p;p=p.parent)if(!p.visible)return false;return true;};
  const isSheet=(o:THREE.Object3D):o is THREE.Mesh=>(o as THREE.Mesh).isMesh&&!!((o as THREE.Mesh).material as THREE.Material)?.userData?.screenSeeThrough;
@@ -99,7 +112,29 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
    copies++;
   };
   copy();
-  if(backFaces&&drawBackFaces(scene as THREE.Scene,view))copy();
+  if(!backFaces)return;
+  // Smaller back faces need the frame's own (single-sampled, float) depth to blit down; otherwise as before.
+  const backFb=back&&backScale<1&&!multisampled&&readable&&back.width===backSize.x&&back.height===backSize.y?(renderer.properties.get(back) as {__webglFramebuffer?:WebGLFramebuffer}).__webglFramebuffer:undefined;
+  if(!backFb){if(drawBackFaces(scene as THREE.Scene,view))copy();return;}
+  const face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel(),scissor=renderer.getScissorTest();
+  if(scissor)renderer.setScissorTest(false);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER,from);state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,backFb);
+  gl.blitFramebuffer(0,0,target.width,target.height,0,0,back!.width,back!.height,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  // (Both back on the frame, so three's framebuffer cache is true again before it binds the target.)
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,from);
+  renderer.setRenderTarget(back!);
+  const mask=gl.getParameter(gl.COLOR_WRITEMASK) as boolean[];gl.colorMask(true,true,true,true);
+  gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);gl.colorMask(mask[0],mask[1],mask[2],mask[3]);
+  // (The water finds its place in the copy from gl_FragCoord over this size.)
+  frameSize.copy(sceneColor.cwSceneColorSize.value);sceneColor.cwSceneColorSize.value.copy(backSize);
+  let drew=false;
+  try{drew=drawBackFaces(scene as THREE.Scene,view);}
+  finally{sceneColor.cwSceneColorSize.value.copy(frameSize);renderer.setRenderTarget(source,face,mip);if(scissor)renderer.setScissorTest(true);}
+  if(!drew)return;
+  liftUniforms.tColor.value=back!.texture;liftUniforms.tDepth.value=back!.depthTexture;
+  renderer.renderBufferDirect(view,null as never,liftQuad.geometry,lift,liftQuad,null as never);
+  backDrawn++;
+  copy();
  };
  const size=new THREE.Vector2();
  return {
@@ -110,6 +145,11 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
   addSheets(...roots:THREE.Object3D[]){sheetRoots.push(...roots);},
   /** Draw the sheets' back faces into the copy (as three's pass did): off saves a water layer's shading. */
   get backFaces(){return backFaces;},set backFaces(on:boolean){backFaces=on;},
+  /** The back faces' resolution as a share of the frame's: 1 draws them into the frame itself (three's way); below 1
+   * into a smaller target of their own, lifted into the frame (only where its depth is single-sampled float). */
+  get backScale(){return backScale;},set backScale(s:number){backScale=Math.min(1,Math.max(.25,s));},
+  /** Frames whose back faces went through the smaller target (diagnostics and tests). */
+  get backDrawn(){return backDrawn;},
   /** The distances written into the copy's alpha (off: it keeps the frame's alpha, 1, as it did before Nov 8 when this
    * pass drew nothing; the water then takes every refracted ray for one that hit something in front). To compare. */
   get depthCheck(){return depthCheck;},set depthCheck(on:boolean){depthCheck=on;},
@@ -123,8 +163,15 @@ void main(){gl_FragColor=vec4(0.,0.,0.,on>.5?distanceAt(texture2D(tDepth,vUv).r)
    renderer.initRenderTarget(target); // (outside any render: setting it up binds framebuffers)
    if(wantResolve&&!resolved){resolved=nameRenderTarget(new THREE.WebGLRenderTarget(size.x,size.y,{depthTexture:new THREE.DepthTexture(size.x,size.y,DEPTH_TEXTURE_TYPE),stencilBuffer:false}),'See-through depth (air lens)');}
    if(resolved){if(resolved.width!==size.x||resolved.height!==size.y)resolved.setSize(size.x,size.y);renderer.initRenderTarget(resolved);}
+   if(backScale<1){
+    backSize.set(Math.max(1,Math.round(size.x*backScale)),Math.max(1,Math.round(size.y*backScale)));
+    back??=nameRenderTarget(new THREE.WebGLRenderTarget(backSize.x,backSize.y,{type:THREE.HalfFloatType,stencilBuffer:false,
+     depthTexture:new THREE.DepthTexture(backSize.x,backSize.y,DEPTH_TEXTURE_TYPE),minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false}),'See-through back faces');
+    if(back.width!==backSize.x||back.height!==backSize.y)back.setSize(backSize.x,backSize.y);
+    renderer.initRenderTarget(back);
+   }
    sceneColor.cwSceneColorSize.value.set(size.x,size.y);
   },
-  dispose(){resolved?.depthTexture?.dispose();resolved?.dispose();distance.dispose();quad.geometry.dispose();target.dispose();trigger.geometry.dispose();(trigger.material as THREE.Material).dispose();trigger.removeFromParent();},
+  dispose(){back?.depthTexture?.dispose();back?.dispose();lift.dispose();resolved?.depthTexture?.dispose();resolved?.dispose();distance.dispose();quad.geometry.dispose();target.dispose();trigger.geometry.dispose();(trigger.material as THREE.Material).dispose();trigger.removeFromParent();},
  };
 }
