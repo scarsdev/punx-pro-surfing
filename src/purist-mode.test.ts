@@ -21,7 +21,8 @@ test('one air a wave, one big move a section',()=>{
  assert.ok(puristMoveAllowed(b,'air',0)&&puristMoveAllowed(b,'turn',0));
  puristSpendMove(b,'turn',10,3);
  assert.equal(puristMoveAllowed(b,'turn',10+reach*.5),false,'the same section has had its move');
- assert.equal(puristMoveAllowed(b,'air',10+reach*.5),false,'an air needs a fresh section too');
+ // (The wave's one air goes wherever it comes, a turned-on section or not: the user, Nov 8, airs were refused after a turn.)
+ assert.ok(puristMoveAllowed(b,'air',10+reach*.5),'the air is the wave\'s, not the section\'s');
  assert.ok(puristMoveAllowed(b,'turn',10+reach+1),'a section further on is fresh');
  puristSpendMove(b,'air',10+reach+1,3);
  assert.equal(puristMoveAllowed(b,'air',10+3*reach),false,'the wave\'s air is used');

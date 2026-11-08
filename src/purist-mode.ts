@@ -126,7 +126,9 @@ export const puristSectionLength=(waveHeight:number)=>Math.max(PURIST_TUNING.sec
 /** May he make this big move here (x m down the line)? An air needs the wave's air left; any big move needs a fresh
  * section (he has ridden a section's length on from the last one). */
 export function puristMoveAllowed(b:PuristBudget,kind:PuristMove,x:number){
- if(kind==='air'&&b.airs>=PURIST_TUNING.airsPerWave)return false;
+ // (An air is the wave's one air, wherever it comes: a section already turned on doesn't take it away. The user, Nov 8:
+ // airs were refused after a big turn on the same section.)
+ if(kind==='air')return b.airs<PURIST_TUNING.airsPerWave;
  return b.lastX===null||!Number.isFinite(x)||Math.abs(x-b.lastX)>=b.reach;
 }
 /** Why a move was not his to make (for the faint note on screen, if any). */
