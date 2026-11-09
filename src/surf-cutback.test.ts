@@ -3,15 +3,13 @@ import assert from 'node:assert/strict';
 import {landingSnap,startDynamicRide,stepDynamicRide,type DynamicRide} from './surf-dynamics';
 import {peelPosition,ridingDefaults,waveLifecycle} from './wave';
 import {setRidePace} from './ride-pace';
-import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackLetGoTime,cutbackHoldMeter,cutbackPeelRate,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
+import {CUTBACK,CUTBACK_HELD_TOO_LONG,CUTBACK_HOLD,cutbackArcHeading,cutbackClip,cutbackCurlGap,cutbackFrameWeight,cutbackHoldGauge,cutbackHoldMeter,cutbackPeelRate,cutbackRefusal,cutbackRoom,cutbackShare,cutbackShareU,cutbackTimingAt} from './surf-cutback';
 import {reoLipU} from './surf-backside-reo';
 import {faceContact} from './surf-contact';
 import {createSurfScoring,type TrickScore} from './surf-scoring';
 
 const s={...ridingDefaults},t=40/(s.waveSpeed/3.6)+29/s.speed+4,dt=1/120;
 const wrap=(n:number)=>Math.atan2(Math.sin(n),Math.cos(n));
-/** Where the full cutback's turn comes to rest as it runs out (Nov 7): back toward the curl, a touch down the face. */
-const rest=-Math.PI+CUTBACK.rest;
 /** Out on the face going along the line, `gap` m out ahead of the curl (on the
  * shoulder, with room to cut back). `circle` presses Circle on the first step,
  * held until the hold gauge reads `gauge` (CUTBACK_HOLD; 100, a perfect hold, unless `hold`), or held `hold` s
@@ -71,9 +69,8 @@ test('the arc follows the clip: laid over from the top of the projection, one bi
  for(let i=1;i<arc.length;i++)assert.ok(wrap(arc[i].heading-arc[i-1].heading)<=1e-9,'always the top-turn way');
  const top=arc.reduce((a,b)=>b.share>a.share?b:a),low=arc.reduce((a,b)=>b.share<a.share?b:a),end=arc.at(-1)!;
  assert.ok(top.share>.82,`from the top of the face (${top.share.toFixed(2)})`);
- // (Its turn running out a touch down the face, Nov 7, it falls a little further than the arc alone would.)
- assert.ok(top.share-low.share>.45&&top.share-low.share<.76,`down about half the face (${top.share.toFixed(2)} -> ${low.share.toFixed(2)})`);
- assert.ok(Math.cos(end.heading)<-.9&&Math.sin(end.heading)<0,`pointing back toward the curl by the end of the arc, a touch down the face (${end.heading.toFixed(2)})`);
+ assert.ok(top.share-low.share>.45&&top.share-low.share<.7,`down about half the face (${top.share.toFixed(2)} -> ${low.share.toFixed(2)})`);
+ assert.ok(Math.cos(end.heading)<-.97,`pointing back at the curl by the end of the arc (${end.heading.toFixed(2)})`);
  assert.ok(end.age-top.age>.8&&end.age-top.age<1.15,`round in about a second from the top (${(end.age-top.age).toFixed(2)} s)`);
  // A carve: pointing down the face, it is going down the face.
  for(let i=1;i<arc.length;i++)if(Math.sin(arc[i].heading)<-.3)assert.ok(arc[i].y<arc[i-1].y+1e-3,`falling while pointing down (${arc[i].heading.toFixed(2)})`);
@@ -84,31 +81,31 @@ test('the arc follows the clip: laid over from the top of the projection, one bi
  assert.ok((down.age-top.age)/(end.age-top.age)>.55&&(down.age-top.age)/(end.age-top.age)<.85,'straight down most of the way round (the clip: ~.7 of it)');
 });
 
-test('let go as it comes round, the ride is his where the turn runs out, a touch down the face; held on a little, the drive takes him back toward the curl first',()=>{
+test('let go as it comes round, the ride is his, swinging down toward the beach; held on a little, the drive takes him back toward the curl first',()=>{
  // The player (Oct 7) cut the rebound into the lip: the old automatic second
  // loop off the foam that left him in the flats or in the whitewater. The
  // player (Oct 12): the automatic drive back to the curl took him too far into it.
  // (Oct 13: held on past the power end now spins him out, not on into the barrel: the hold gauge test.)
  for(const gap of [20,35]){
   const perfect=ride({circle:true,gap}),late=ride({circle:true,gap,gauge:118});
-  assert.ok(perfect.path.every(p=>p.phase==='pivot'||p.phase==='slide'),'only the arc and its run-out');
+  assert.ok(perfect.path.every(p=>p.phase==='pivot'||p.phase==='slide'),'only the arc and its swing down');
   const hand=perfect.after[0],lateHand=late.after[0];
   assert.ok(hand&&lateHand,'handed back');
-  // Let go, it is his as the turn runs out (the player, Nov 7: no hook back down toward the beach at the end, as
-  // from Oct 13), dropping down the face away from the lip (Oct 13: saving him from the curl got tiring).
-  assert.ok(hand.age<=CUTBACK.arc+CUTBACK.glide+2*dt,`let go: as the arc comes round and runs out (${hand.age.toFixed(2)} s)`);
-  assert.ok(Math.abs(wrap(hand.heading-rest))<.08&&Math.sin(hand.heading)<-.2,`back toward the curl, a touch down the face (${hand.heading.toFixed(2)})`);
-  // Carved down the face as in the clip: handed back low, where the next bottom turn starts, but still on the
-  // face, clear of its floor (~.005), not pinned on the flats.
+  // The player (Oct 13): saving him from the curl every time got tiring, so let go he swings back down
+  // toward the beach as the arc comes round, and is handed back set for the next bottom turn.
+  assert.ok(hand.age<=CUTBACK.arc+CUTBACK.exitTime+2*dt,`let go: as the arc comes round and swings down (${hand.age.toFixed(2)} s)`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12&&Math.sin(hand.heading)<-.8,`pointing down the face toward the beach (${hand.heading.toFixed(2)})`);
+  // Carved down the face as in the clip, then swung down toward the beach (Oct 13): handed back low, where
+  // the next bottom turn starts, but still on the face, clear of its floor (~.005), not pinned on the flats.
   assert.ok(hand.share>.02&&hand.share<.4,`low on the face (${hand.share.toFixed(3)})`);
   assert.ok(hand.gap>gap/2,`well off the curl (${hand.gap.toFixed(1)} m)`);
-  // Held on past the arc: it drives back toward the curl while held, then he is let go.
+  // Held on past the arc: it drives back toward the curl while held, then the swing down.
   assert.ok(lateHand.age>hand.age+.1,`held on, the drive runs while held (${lateHand.age.toFixed(2)} s against ${hand.age.toFixed(2)} s)`);
   assert.ok(lateHand.gap<hand.gap-1,`and takes him back toward the curl (${lateHand.gap.toFixed(1)} < ${hand.gap.toFixed(1)} m)`);
  }
  const r=ride({circle:true,seconds:2.6});
  const later=r.after.find(p=>p.age>=r.after[0].age+.3)!;
- // No turn back down the line of its own: that is the player's.
+ // Pointing toward the beach now (Oct 13), but still no turn back down the line of its own: that is the player's.
  assert.ok(Math.cos(later.heading)<.3,`no turn back of its own: that is the player's (${later.heading.toFixed(2)})`);
 });
 
@@ -135,12 +132,12 @@ test('the hold gauge: let go too soon a sloppy cutback, about as it comes round 
   assert.ok(card(perfect).points>card(good).points&&card(good).points>card(spun).points&&card(good).points>card(sloppy).points,
    `points: perfect ${card(perfect).points}, good ${card(good).points}, sloppy ${card(sloppy).points}, spun ${card(spun).points}`);
   // Held too long (the player, Nov 6): graded down, but no extra kick at the end; it never goes on round past
-  // pointing at the curl and glides on as if let go there, keeping its speed.
+  // pointing at the curl and swings down toward the beach as if let go there, keeping its speed.
   const slide=spun.path.filter(p=>p.phase==='slide');
   assert.ok(Math.min(...slide.map(p=>wrap(p.heading+Math.PI)))>-.1,'never on round past pointing at the curl');
   const hand=spun.after[0];
   assert.ok(hand.speed>=perfect.after[0].speed-.05,`no speed lost to it (${hand.speed.toFixed(1)} against ${perfect.after[0].speed.toFixed(1)} m/s)`);
-  assert.ok(Math.abs(wrap(hand.heading-rest))<.08,`then on along where its turn ran out (${hand.heading.toFixed(2)})`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`then down the face toward the beach (${hand.heading.toFixed(2)})`);
  }
 });
 
@@ -166,13 +163,12 @@ test('held on past the power end, no extra kick: it finishes on its own arc and 
   assert.equal(held.m.tailFlair.timing,'spun',`still graded held too long (${side})`);
   assert.ok(round(held)<=round(late)+.02,`no further round than let go just before it (${(round(held)*180/Math.PI).toFixed(0)} against ${(round(late)*180/Math.PI).toFixed(0)} deg, ${side})`);
   const slide=held.path.filter(p=>p.phase==='slide');
-  for(let i=1;i<slide.length;i++)assert.ok(wrap(slide[i].heading-slide[i-1].heading)>-.02,`once round, only its turn running out (${side})`);
+  for(let i=1;i<slide.length;i++)assert.ok(wrap(slide[i].heading-slide[i-1].heading)>-.02,`once round, never turning on the top-turn way (${side})`);
   assert.ok(Math.min(...slide.map(p=>p.speed))>=Math.min(...held.path.filter(p=>p.phase==='pivot').map(p=>p.speed))-.05,`never slower than through the arc (${side})`);
   const hand=held.after[0];
   assert.ok(hand.speed>=late.after[0].speed-.05,`handed back at the speed it carried (${hand.speed.toFixed(1)} against ${late.after[0].speed.toFixed(1)} m/s, ${side})`);
-  assert.ok(Math.abs(wrap(hand.heading-rest))<.08,`on along where its turn ran out (${hand.heading.toFixed(2)}, ${side})`);
-  // (Held too long it keeps the board through the time to let go before he loses it, CUTBACK.spinTime.)
-  assert.ok(hand.age<=late.after[0].age+CUTBACK.exitTime-CUTBACK.glide+.05,`and no later than that asks (${hand.age.toFixed(2)} s, ${side})`);
+  assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`down the face toward the beach (${hand.heading.toFixed(2)}, ${side})`);
+  assert.ok(hand.age<=late.after[0].age+.05,`and no later than the late good one (${hand.age.toFixed(2)} s, ${side})`);
  }
 });
 
@@ -191,29 +187,20 @@ test('the hold gauge on the turn-timing dial: its perfect window on the dial\'s 
  assert.ok(Math.abs(cutbackHoldGauge({...f,held:.5})-50)<1e-9);
 });
 
-test('the turn runs out on its own line: no kink, no hook back the other way at the end, no rail flip, frontside and backside (the player, Nov 7)',()=>{
- // The player (Nov 7, backside): "you can see the turn curve in the wake it doesnt need that last hook at the end as
- // that forces a dulling of the surfers momentum". From Oct 13 the nose came on round to pointing straight back at
- // the curl and then flicked back down the face toward the beach at up to ~6 rad/s, the rail flipped: a hook the
- // other way at the end of the turn. Let go too soon, as it comes round, held on, and held too long.
- for(const backside of [false,true])for(const gap of [20,35])for(const gauge of [CUTBACK_HOLD.good/2,100,118,999]){
-  const side=`${backside?'backside':'frontside'}, ${gap} m, held to ${gauge}%`;
-  const r=ride({circle:true,backside,gap,gauge,seconds:4}),moves=r.path,hand=r.after[0];
-  assert.ok(hand,`handed back (${side})`);
+test('let go, the swing down toward the beach runs on from the carve with no kink in the line',()=>{
+ // The player (Oct 12): surfboards don't turn sharp corners. The turn rate runs straight on from the carve's,
+ // the pull back toward the beach eases in, and it has stopped turning by the time the ride is his.
+ for(const gap of [20,35]){
+  const r=ride({circle:true,gap}),moves=r.path;
   const rate=(i:number)=>wrap(moves[i].heading-moves[i-1].heading)/(moves[i].age-moves[i-1].age);
-  // One turn, the top-turn way all through it, to the hand-off...
-  for(let i=1;i<moves.length;i++)assert.ok(rate(i)<=1e-6,`never turning back the other way (${rate(i).toFixed(2)} rad/s at ${moves[i].age.toFixed(2)} s, ${side})`);
-  // ...easing off once past its hardest, with no step out of the arc, and settled by the hand-off.
-  let peak=1;for(let i=2;i<moves.length;i++)if(rate(i)<rate(peak))peak=i;
-  for(let i=peak+1;i<moves.length;i++)assert.ok(rate(i)>=rate(i-1)-1e-6,`easing off once past its hardest (${rate(i-1).toFixed(2)} -> ${rate(i).toFixed(2)} rad/s, ${side})`);
   const first=moves.findIndex(p=>p.phase==='slide');
-  assert.ok(Math.abs(rate(first)-rate(first-1))<.3,`no step in the turn rate out of the arc (${rate(first-1).toFixed(2)} -> ${rate(first).toFixed(2)} rad/s, ${side})`);
-  assert.ok(Math.abs(rate(moves.length-1))<.2,`settled by the hand-off (${rate(moves.length-1).toFixed(2)} rad/s, ${side})`);
-  // On the rail it carved, rolling flat: never flipped onto the other one.
-  for(const p of moves)assert.ok(p.bank<=1e-6,`never on the other rail (${p.bank.toFixed(2)} at ${p.age.toFixed(2)} s, ${side})`);
-  // And handed back on the line its turn ran out to: back toward the curl, a touch down the face.
-  assert.ok(Math.abs(wrap(hand.heading-rest))<.08,`on along where its turn ran out (${hand.heading.toFixed(2)}, ${side})`);
-  assert.ok(Math.min(...moves.filter(p=>p.phase==='slide').map(p=>p.speed))>=Math.min(...moves.filter(p=>p.phase==='pivot').map(p=>p.speed))-.05,`never slower than through the arc (${side})`);
+  assert.ok(Math.abs(rate(first)-rate(first-1))<.3,`no step in the turn rate into the swing (${rate(first-1).toFixed(2)} -> ${rate(first).toFixed(2)} rad/s)`);
+  const acc=(i:number)=>(rate(i)-rate(i-1))/(moves[i].age-moves[i-1].age);
+  let peak=0;for(let i=first+1;i<moves.length;i++)peak=Math.max(peak,Math.abs(acc(i)));
+  const onset=Math.max(...moves.slice(first+1).filter(p=>p.age-moves[first].age<.03).map((p,i)=>Math.abs(acc(first+1+i))));
+  assert.ok(onset<peak/3,`the pull eases in (${onset.toFixed(0)} against a peak of ${peak.toFixed(0)} rad/s²)`);
+  assert.ok(Math.abs(rate(moves.length-1))<.6,`settled by the hand-off (${rate(moves.length-1).toFixed(2)} rad/s)`);
+  assert.ok(moves.slice(first).some(p=>wrap(p.heading-moves[first].heading)>.8),'it swings round the other way, back down the face');
  }
 });
 
@@ -228,8 +215,7 @@ test('a double tap is the speed carve: the same arc, cut short as it comes round
   for(const p of cut){const same=full.path.find(q=>Math.abs(q.age-p.age)<1e-6);assert.ok(same&&Math.abs(wrap(same.heading-p.heading))<1e-6,'the same arc as the cutback, up to the cut');}
   assert.ok(Math.min(...speed.path.map(p=>p.heading))>CUTBACK.exit-.25,'never wraps round toward the curl');
   assert.ok(Math.abs(wrap(hand.heading-CUTBACK.exit))<.12,`handed back pointing down the face toward the beach (${hand.heading.toFixed(2)})`);
-  // (The full cutback hands back sooner since Nov 7, as its turn runs out, CUTBACK.glide.)
-  assert.ok(hand.age<full.after[0].age-.1,`and sooner than the full cutback (${hand.age.toFixed(2)} s against ${full.after[0].age.toFixed(2)} s)`);
+  assert.ok(hand.age<full.after[0].age-.3,`and sooner than the full cutback (${hand.age.toFixed(2)} s against ${full.after[0].age.toFixed(2)} s)`);
   assert.ok(speed.names.includes('Frontside speed carve'),speed.names.join());
   assert.equal(speed.scores.find(e=>e.name==='Frontside speed carve')!.timing,undefined,'on purpose: not graded as a sloppy cutback');
  }
@@ -320,14 +306,11 @@ test('clip timeline and the board frame are continuous through the phases',()=>{
  assert.equal(cutbackFrameWeight({...f,time:1}),1);
  assert.equal(cutbackFrameWeight({...f,phase:'slide',driveLeft:5}),1);
  assert.equal(cutbackFrameWeight({...f,phase:'slide',driveLeft:0}),0);
- // Let go in the arc: the board frame eases off as the turn runs out, no pop at the hand-off.
+ // Let go in the arc: the swing down eases the board frame off (Oct 13: over the swing, not a short roll-out), no pop at the hand-off.
  const letGo={...f,phase:'slide',held:.4,letGo:true,driveLeft:5} as typeof f;
- assert.equal(cutbackLetGoTime(letGo),CUTBACK.glide);
  assert.equal(cutbackFrameWeight(letGo),1);
- assert.ok(cutbackFrameWeight({...letGo,slideTime:cutbackLetGoTime(letGo)/2})>.3);
- assert.equal(cutbackFrameWeight({...letGo,slideTime:cutbackLetGoTime(letGo)}),0);
- // Held too long, it keeps the board through the time to let go before he loses it.
- assert.ok(cutbackLetGoTime({...letGo,timing:'spun'})>CUTBACK.spinTime);
+ assert.ok(cutbackFrameWeight({...letGo,slideTime:CUTBACK.exitTime/2})>.3);
+ assert.equal(cutbackFrameWeight({...letGo,slideTime:CUTBACK.exitTime}),0);
  // A speed carve, cut short: its clip runs on from where the arc was cut.
  const cut={...f,phase:'pivot',time:.6,entryHeading:.3,speedCarve:true} as typeof f;
  const at=cutbackClip(cut).time,heading=cutbackArcHeading(.3,.6/CUTBACK.arc);
