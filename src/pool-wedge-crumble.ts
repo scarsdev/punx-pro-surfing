@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {sampleTravellingWaveAt,travellingWaveColumn,waveLifecycle,type WaveSettings} from './wave';
 import {createWhitewater} from './whitewater';
-import {POOL_WEDGE,poolCrossBand,poolCrossFrames,type PoolCrossFrame} from './wave-pool-wedge';
+import {POOL_WEDGE,poolCrossBand,poolCrossCrestOffset,poolCrossFrames,type PoolCrossFrame} from './wave-pool-wedge';
 
 /**
  * The wave pool's wedge crumbling (wave-pool-wedge.ts): the cross wave breaks as a left coming back at the surfer, its
@@ -68,12 +68,13 @@ export function createPoolWedgeCrumble(){
   update(time:number,s:WaveSettings,pixelScale:number,mistStyle=0,enhanced=false){
    const state=waveLifecycle(time,s),all=s.pool?poolCrossFrames(s,state.peelTime,state.z)??[]:[];last=all;
    // (Only once its break has started: before, it stands up unbroken.)
-   const breaking=all.filter(f=>f.fade>=.3&&f.dt>POOL_WEDGE.crumble.start&&f.broken<C.reach-1).slice(0,SLOTS);
+   const breaking=all.filter(f=>f.fade>=.3&&f.dt-f.delay>POOL_WEDGE.crumble.start&&f.broken<C.reach-1).slice(0,SLOTS);
    if(!breaking.length){points.visible=false;return;}
    breaking.forEach((f,j)=>{
     const o=slots[j],{k,kc}=f,nx=-k,nz=kc;o.f=f;o.from=f.broken;o.span=Math.min(C.reach,f.broken+C.span)-f.broken;
     for(let a=0;a<S;a++){
-     const sig=o.from+o.span*a/(S-1),cx=f.x+kc*sig,cz=f.z+k*sig;
+     // (Along its crest as bent: poolCrossCrestOffset.)
+     const sig=o.from+o.span*a/(S-1),off=poolCrossCrestOffset(f,sig),cx=f.x+kc*sig+nx*off,cz=f.z+k*sig+nz*off;
      let best=-Infinity,bestD=0;
      for(let b=0;b<A;b++){const d=C.ahead[b],y=surfaceY(cx+nx*d,cz+nz*d,f.z,time,s,state);o.grid[a*A+b]=y;if(d<=1.1&&y>best){best=y;bestD=d;}}
      o.topD[a]=bestD;o.topY[a]=best;
@@ -99,14 +100,15 @@ export function createPoolWedgeCrumble(){
     const there=poolCrossBand(k*sig);if(there<.05){alpha.setX(i,0);size.setX(i,0);continue;}
     const drop=kind.getX(i)>.5,life=C.life[0]+(C.life[1]-C.life[0])*r2,age=((time/life+r3)%1)*life;
     // Fresh water goes high and far, the crumbled water behind it just tumbles.
-    const energy=1-.65*Math.min(1,(sig-from)/Math.max(1,span)),v=(C.throw[0]+(C.throw[1]-C.throw[0])*r4)*energy*(drop?1.25:1);
-    const up=(C.up[0]+(C.up[1]-C.up[0])*r5)*energy*(drop?1.4:1),fall=Math.exp(-C.drag*age);
+    // (A wild wedge throws it harder: its character's throw.)
+    const energy=1-.65*Math.min(1,(sig-from)/Math.max(1,span)),v=(C.throw[0]+(C.throw[1]-C.throw[0])*r4)*energy*f.throw*(drop?1.25:1);
+    const up=(C.up[0]+(C.up[1]-C.up[0])*r5)*energy*f.throw*(drop?1.4:1),fall=Math.exp(-C.drag*age);
     const lateral=(r6-.5)*1.4,d0=top(o,sig,o.topD)-.3*r3;
     let d=d0+v*(1-fall)/C.drag;
     const y0=top(o,sig,o.topY)+.08*H*energy;
     let y=y0+up*age-.5*g*age*age,surface=at(o,sig,d);const landed=y<surface+.06;
     if(landed){if(drop){alpha.setX(i,0);size.setX(i,0);continue;}d+=C.slide*age;surface=at(o,sig,d);y=surface+.06+.1*H*(1-Math.min(1,age/life));}
-    const x=f.x+kc*sig+nx*d+kc*lateral,z=f.z+k*sig+nz*d+k*lateral;
+    const off=poolCrossCrestOffset(f,sig),x=f.x+kc*sig+nx*(d+off)+kc*lateral,z=f.z+k*sig+nz*(d+off)+k*lateral;
     // (Down the ridden wave's face, not on out over the flat pool in front of it: seen from above it floated there apart.)
     const onFace=1-smooth(C.face[0],C.face[1],z-f.z);if(onFace<.03){alpha.setX(i,0);size.setX(i,0);continue;}
     position.setXYZ(i,x,y,z);
@@ -121,7 +123,7 @@ export function createPoolWedgeCrumble(){
    points.visible=true;
   },
   /** Dev readout: the cross waves in now. */
-  get frame(){return last.map(f=>({x:+f.x.toFixed(1),z:+f.z.toFixed(1),fade:+f.fade.toFixed(2),dt:+f.dt.toFixed(2),height:+f.height.toFixed(2),size:+f.size.toFixed(2),broken:+f.broken.toFixed(1)}));},
+  get frame(){return last.map(f=>({x:+f.x.toFixed(1),z:+f.z.toFixed(1),fade:+f.fade.toFixed(2),dt:+f.dt.toFixed(2),height:+f.height.toFixed(2),size:+f.size.toFixed(2),wild:+f.wild.toFixed(2),twin:+f.twin.toFixed(2),warp:+f.warp.toFixed(1),broken:+f.broken.toFixed(1)}));},
   dispose(){pool.dispose();},
  };
 }
