@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PURIST,createPuristLoad,stepPuristLoad,PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare} from './purist-mode';
+import {PURIST,createPuristLoad,stepPuristLoad,PURIST_TUNING,setPuristMode,readPuristMode,createPuristBudget,puristMoveAllowed,puristSpendMove,puristSectionLength,createPuristMoment,puristMomentTarget,puristSoundAllowed,puristAirSpin,puristTrimSpeed,puristWaveDrive,puristFaceShare,puristOpenStall} from './purist-mode';
 import {puristBody,puristPadRead} from './purist-controls';
 import {startDynamicRide,stepDynamicRide} from './surf-dynamics';
 import {createBreakProfile,breakPeelTime} from './break-profile';
@@ -253,4 +253,36 @@ test('load and release: compress through the bottom turn, let it go climbing out
   assert.ok(released>off+1.5,`released climbing out: ${released.toFixed(1)} m/s at the lip, ${off.toFixed(1)} with it off`);
   assert.ok(Math.abs(plain-lip(false,false))<.05,'never compressed, the same turn as with it off');
  }finally{PURIST.load=true;setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
+});
+
+test('stall guard: a thumb drifting down the face on the drop or through the bottom turn never brakes him; a stall meant still stalls',()=>{
+ // The rule: a firm pull straight back, up on the face, level or climbing, stalls; diagonal, half-hearted, pointing
+ // down the face or down at the bottom of the wave, it does not.
+ assert.ok(puristOpenStall(1,0,.22,0)>.9,'pulled straight back trimming up on the face: the stall');
+ assert.ok(puristOpenStall(.8,.1,.22,.2)>.6,'nearly straight back, climbing a little: the stall');
+ assert.equal(puristOpenStall(.6,.6,.22,0),0,'pushed diagonally: steering, not a stall');
+ assert.equal(puristOpenStall(.4,0,.22,0),0,'half-hearted: the back foot\'s weight, not a stall');
+ assert.equal(puristOpenStall(1,0,.22,-1),0,'pointed down the face (the drop): no stall');
+ assert.equal(puristOpenStall(1,0,.14,.5),0,'down at the bottom of the wave (the bottom turn): no stall');
+ // In the ride: the drop and bottom turn with 60% of the stick pulled back the whole way, guarded and not.
+ setRidePace('tight');setRideSpeed(.9);setPuristMode(true);
+ try{
+  const s={...ridingDefaults,profile:createBreakProfile('lowers')},x=20+s.profile.length*.38;
+  const time=40/(s.waveSpeed/3.6)+29/s.speed+breakPeelTime(s.profile,x-14,s.speed);
+  const ride=(back:number,guard:boolean)=>{
+   const m=startDynamicRide(time,s),h=-1,v=11.5;Object.assign(m,{x,u:.2,heading:h,course:h,speed:v,velocityAlong:v*Math.cos(h),velocityAcross:v*Math.sin(h)});
+   let turning=false,slowest=99;
+   for(let i=0;i<5*120&&!m.reason;i++){
+    if(!turning&&m.u<=.16)turning=true;
+    if(turning)slowest=Math.min(slowest,m.speed);
+    if(turning&&m.heading>.9&&m.u>=.235)return {lip:m.speed,slowest};
+    const rail=turning?(m.heading<.9?1:0):Math.max(-1,Math.min(1,(-1-m.heading)*3-m.yawRate*.6));
+    const stall=guard?puristOpenStall(back,rail,m.u,m.heading):back;
+    stepDynamicRide(m,rail,1/120,time+m.age,s,0,back,0,0,0,undefined,{stall,armDrag:0});
+   }
+   return {lip:0,slowest};};
+  const clean=ride(0,true),guarded=ride(.44,true),raw=ride(.44,false);
+  assert.ok(raw.lip===0||raw.lip<clean.lip-1,`unguarded, it brakes (${raw.slowest.toFixed(1)} m/s at the slowest)`);
+  assert.ok(guarded.lip>clean.lip-.4&&guarded.slowest>clean.slowest-.5,`guarded: ${guarded.lip.toFixed(1)} m/s at the lip, ${clean.lip.toFixed(1)} with the stick level`);
+ }finally{setPuristMode(false);setRidePace('classic');setRideSpeed(1);}
 });

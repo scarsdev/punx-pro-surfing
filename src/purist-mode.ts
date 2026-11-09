@@ -9,8 +9,9 @@
  * Picked from the main menu (PURIST) or Pause → Gameplay; `?purist=1` / `?purist=0` for one visit.
  * Tune it here (PURIST_TUNING), not in the tests. */
 
-/** `load`: load and release (PURIST_TUNING.load*), Pause → Gameplay's A/B toggle; off is the 14:46 build's feel. */
-export const PURIST={enabled:false,load:true};
+/** Pause → Gameplay's A/B toggles (off is the build before each): `load` load and release (PURIST_TUNING.load*);
+ * `stallGuard` the stick-back stall only where it is meant (puristOpenStall). */
+export const PURIST={enabled:false,load:true,stallGuard:true};
 export function setPuristMode(on:boolean){PURIST.enabled=!!on;}
 export const puristOn=()=>PURIST.enabled;
 export function readPuristMode(query:URLSearchParams){const q=query.get('purist');return q==='1'||q==='on'||q==='true';}
@@ -62,6 +63,14 @@ export const PURIST_TUNING={
   * more launch, fading over carryTime s. */
  loadCrouch:.5,releaseCrouch:.3,loadU:.2,loadG:16,loadRate:2.4,loadDecay:.8,releaseAccel:7,releaseTime:.4,releaseOver:6,
  releaseFrom:.2,releaseTo:1.4,releaseU:.235,releaseMiss:.35,liftBonus:.08,carryTime:1.5,
+ /** The stall guard (the user, Nov 9: ten takeoffs, each one ended at the bottom of the wave with no speed): the left
+  * stick pulled back is the tail stall, a hard brake that also holds him against the face's pull, and a thumb drifting
+  * down the face on the drop, or swept round through the bottom turn, set it off; 35% of a pull took a quarter of his
+  * speed, 60% stopped him dead. With the guard, on the open face it stalls only when meant: pulled firmly back
+  * (stallFirm to full at stallFull of the stick), nearly straight back (the rail under stallStraight of the pull), up
+  * off the bottom (over stallU) and not pointed down the face (sin(heading) over stallDown). Otherwise the pull back
+  * is just the back foot's weight (the pivot). In the tube it is the stall it always was. */
+ stallFirm:.5,stallFull:.7,stallStraight:.5,stallU:.17,stallDown:-.34,
  /** One big turn a section (a section: sectionMetres down the line, or sectionHeights face heights).
   * Airs: up to airsPerWave a wave, each at least a section on from the last air (a turn made there doesn't take an air
   * away). The user, Nov 8: not one strict air a wave, but not 16 either. */
@@ -103,6 +112,17 @@ export function puristWaveDrive(vForward:number,vSide:number,uphill:number,slope
 }
 /** 0-1: how much of the wave's curve is under him to push a turn against (PURIST_TUNING.turnFrom). */
 export const puristTurnShare=(u:number)=>smooth(PURIST_TUNING.turnFrom,PURIST_TUNING.turnFull,u);
+
+/** The tail stall (0-1) a pull back of the stick asks for on the open face with the stall guard on
+ * (PURIST_TUNING.stall*): `back` the pull (0-1), `rail` the steering (−1-1), `u` and `heading` where he is. */
+export function puristOpenStall(back:number,rail:number,u:number,heading:number){
+ const P=PURIST_TUNING,b=clamp(back);if(b<=0)return 0;
+ const firm=smooth(P.stallFirm,P.stallFull,b);
+ const straight=1-smooth(P.stallStraight*.5,P.stallStraight,Math.abs(Number.isFinite(rail)?rail:0)/b);
+ const placed=smooth(P.stallU-.015,P.stallU,u)*smooth(P.stallDown-.2,P.stallDown,Math.sin(Number.isFinite(heading)?heading:0));
+ const stall=b*firm*straight*placed;
+ return stall<.05?0:stall;
+}
 
 // ── Load and release ──────────────────────────────────────────────────────────────────────────────────
 /** The bottom turn's stored load (0-1), whether he is compressed, the release under way (s left, its push m/s²), its

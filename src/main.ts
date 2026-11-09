@@ -264,7 +264,7 @@ import {readNatureMode,saveNatureMode} from './nature-mode';
 import {createNatureSoundscape} from './nature-soundscape';
 import {createNatureGulls} from './nature-gulls';
 import type {BmRow} from './brush-menu';
-import {PURIST,setPuristMode,readPuristMode,createPuristBudget,resetPuristBudget,puristMoveAllowed,puristSpendMove,createPuristMoment,puristSoundAllowed,puristAirSpin} from './purist-mode';
+import {PURIST,setPuristMode,readPuristMode,createPuristBudget,resetPuristBudget,puristMoveAllowed,puristSpendMove,createPuristMoment,puristSoundAllowed,puristAirSpin,puristOpenStall} from './purist-mode';
 import './purist-mode.css';
 import {setAudioEventGate} from './audio-allocations';
 import {createBarrelMist} from './barrel-mist';
@@ -1673,6 +1673,8 @@ function applyPuristMode(on:boolean){
 }
 applyPuristMode(readPuristMode(routeQuery));
 // Purist's Load & Release (purist-mode.ts): on unless turned off in Pause → Gameplay (remembered), ?load=0 / 1 for one visit.
+const PURIST_STALL_STORAGE='breakwater.puristStallGuard';
+PURIST.stallGuard=(()=>{const q=routeQuery.get('stallGuard');if(q==='0'||q==='off')return false;if(q==='1'||q==='on')return true;try{return localStorage.getItem(PURIST_STALL_STORAGE)!=='off';}catch{return true;}})();
 const PURIST_LOAD_STORAGE='breakwater.puristLoad';
 PURIST.load=(()=>{const q=routeQuery.get('load');if(q==='0'||q==='off')return false;if(q==='1'||q==='on')return true;try{return localStorage.getItem(PURIST_LOAD_STORAGE)!=='off';}catch{return true;}})();
 /** An air's spin, capped at the purist maximum rotation (purist-mode.ts). */
@@ -1688,9 +1690,11 @@ function puristPauseRows():BmRow[]{
   {kind:'choice',id:'pause-purist',label:'Purist Mode',options:[{value:false,label:'Off · Arcade'},{value:true,label:'On · Just The Sea'}],get:()=>PURIST.enabled,set:v=>applyPuristMode(!!v),def:false,
    help:()=>PURIST.enabled?'Surfing as it is: the wave\'s push carries you, not a motor. A few airs a wave if you earn them, never two off the same section, one big turn a section, each moment slowed down so you can feel it. No music, no sound effects, no scores: wind, waves and gulls.':'Arcade: airs off every section, super airs, scores and the soundtrack. Turn PURIST on for surfing as it is in real life.'},
   {kind:'choice',id:'pause-purist-controls',label:'Purist Controls',options:[{value:'b',label:'Control B · Sticks'},{value:'classic',label:'Classic · Buttons'}],get:()=>puristControls,set:v=>{puristControls=v==='classic'?'classic':'b';try{localStorage.setItem(PURIST_CONTROLS_STORAGE,puristControls);}catch{}},def:'b',hidden:()=>!PURIST.enabled,
-   help:()=>puristControls==='b'?'Left stick steers (forward and back weight the board). Right stick is your body: push it into the turn to lean in and drive through it (a bottom turn driven hard comes out faster and projects you up the face; at the lip, the re-entry), against it to snap the fins free, pull it down to compress and let it up to pump. Draw a cutback with the sticks: hold the left stick round off the top back toward the curl as far as you want it, the right stick into it for how hard you lean and drive; switch the left stick for the rebound. ✕ to air; in the air the right stick grabs and tweaks, the left stick turns you.':'The arcade buttons, with Purist\'s rules.'},
+   help:()=>puristControls==='b'?'Left stick steers (forward and back weight the board; pulled firmly straight back, up on the face, it stalls). Right stick is your body: push it into the turn to lean in and drive through it (a bottom turn driven hard comes out faster and projects you up the face; at the lip, the re-entry), against it to snap the fins free, pull it down to compress and let it up to pump. Draw a cutback with the sticks: hold the left stick round off the top back toward the curl as far as you want it, the right stick into it for how hard you lean and drive; switch the left stick for the rebound. ✕ to air; in the air the right stick grabs and tweaks, the left stick turns you.':'The arcade buttons, with Purist\'s rules.'},
   {kind:'choice',id:'pause-purist-load',label:'Load & Release',options:[{value:true,label:'On'},{value:false,label:'Off'}],get:()=>PURIST.load,set:v=>{PURIST.load=!!v;try{localStorage.setItem(PURIST_LOAD_STORAGE,PURIST.load?'on':'off');}catch{}},def:true,hidden:()=>!PURIST.enabled,
    help:()=>PURIST.load?'Compress through your bottom turn (right stick down, or L2) to load it, then let it come back up as you climb out of the turn: the load goes into speed up the face, and into your next air. Released early or late you get a little of it; held and never let go it fades. Off: the turn as it was.':'The bottom turn as it was before Load & Release. Turn it on to compress through the turn and release it climbing out: projection up the face.'},
+  {kind:'choice',id:'pause-purist-stall',label:'Stall Guard',options:[{value:true,label:'On'},{value:false,label:'Off'}],get:()=>PURIST.stallGuard,set:v=>{PURIST.stallGuard=!!v;try{localStorage.setItem(PURIST_STALL_STORAGE,PURIST.stallGuard?'on':'off');}catch{}},def:true,hidden:()=>!PURIST.enabled,
+   help:()=>PURIST.stallGuard?'Pulling the left stick back stalls (sinks the tail and brakes) only when you mean it: firmly and straight back, up on the face, not pointing down it, and always in the tube. A thumb drifting down on the drop or through a bottom turn no longer brakes you. Off: any pull back brakes, as before.':'Any pull back on the left stick stalls and brakes, wherever you are (the build before the guard).'},
  ];
 }
 natureVolume.addEventListener('input',()=>{natureSound.setVolume(Number(natureVolume.value)/100);natureVolumeValue.textContent=`${natureVolume.value}%`;try{natureStorage?.setItem('breakwater-nature-volume',String(natureSound.volume));}catch{}});
@@ -2264,7 +2268,7 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
  /** Purist mode's state (purist-mode.ts): the slow-motion moment, the wave's budget, the ride; `on` switches it. */
  purist(on?:boolean){if(on!==undefined)applyPuristMode(on);const m=surfMotion&&isDynamic(surfMotion)?surfMotion:undefined;
   return {on:PURIST.enabled,moment:puristMoment.kind,scale:+puristMoment.scale.toFixed(3),airs:puristBudget.airs,moves:puristBudget.moves,locked:!!m?.bigMovesLocked,
-   x:m?+m.x.toFixed(1):null,u:m?+m.u.toFixed(3):null,speed:m?+m.speed.toFixed(2):null,heading:m?+m.heading.toFixed(2):null,air:m?.aerial.phase??null,load:m?.puristLoad?{on:PURIST.load,load:+m.puristLoad.load.toFixed(2),carry:+m.puristLoad.carry.toFixed(2),releases:m.puristLoad.count,quality:m.puristLoad.quality}:{on:PURIST.load},airHeight:m?+m.aerial.height.toFixed(2):null,arc:m?.puristArc?`${(m.puristArc.turned*180/Math.PI).toFixed(0)}°${m.puristArc.latched?' cutback':''}${m.puristArc.special?'*':''} #${m.puristArc.count}`:null,flair:m?`${m.tailFlair.mode??'flair'}:${m.tailFlair.phase}`:null,takeoff:m?.takeoff?.phase??null,reason:m?.reason??'',nature:natureMode,curl:+peelPosition(waveLifecycle(time,settings).peelTime,settings).toFixed(1),hand:handedness};},
+   x:m?+m.x.toFixed(1):null,u:m?+m.u.toFixed(3):null,speed:m?+m.speed.toFixed(2):null,heading:m?+m.heading.toFixed(2):null,air:m?.aerial.phase??null,stall:m&&isDynamic(m)?{guard:PURIST.stallGuard,amount:+m.barrel.stall.toFixed(2)}:{guard:PURIST.stallGuard},load:m?.puristLoad?{on:PURIST.load,load:+m.puristLoad.load.toFixed(2),carry:+m.puristLoad.carry.toFixed(2),releases:m.puristLoad.count,quality:m.puristLoad.quality}:{on:PURIST.load},airHeight:m?+m.aerial.height.toFixed(2):null,arc:m?.puristArc?`${(m.puristArc.turned*180/Math.PI).toFixed(0)}°${m.puristArc.latched?' cutback':''}${m.puristArc.special?'*':''} #${m.puristArc.count}`:null,flair:m?`${m.tailFlair.mode??'flair'}:${m.tailFlair.phase}`:null,takeoff:m?.takeoff?.phase??null,reason:m?.reason??'',nature:natureMode,curl:+peelPosition(waveLifecycle(time,settings).peelTime,settings).toFixed(1),hand:handedness};},
  nature(){return {mode:natureMode,sound:natureSound.status,gulls:natureGulls.status,mist:barrelMist.status,pov:povActive,cpu:profiler.summary('Nature mode')};},
  /** The coast's false-travel offset (dev): wave-local metres along the line and shoreward. */
  coastParallax(){return breakEnvironment.uniforms.reefParallax.value.toArray();},
@@ -2612,7 +2616,8 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
   // The tube stall opens at WARM on the flow meter (user, Oct 16 2026); practice rides keep it.
   const stallLocked=m.barrel.inside&&!tubePractice&&!flowmeter.tubeStallUnlocked;
   if(stallLocked&&stallInput>.01)flowHud.locked('TUBE STALL · NEEDS WARM');
-  const stall=stallLocked?0:stallInput;
+  // Purist's stall guard: on the open face only a pull meant as a stall stalls (purist-mode.ts puristOpenStall).
+  const stall=stallLocked?0:PURIST.enabled&&PURIST.stallGuard&&!m.barrel.inside?puristOpenStall(stallInput,rail,m.u,m.heading):stallInput;
   const barrelDrive=carvingTest||superAirDemo?0:padSteering?padInput.drive:(rideKeys.has('KeyW')||rideKeys.has('ArrowUp'))&&m.aerial.phase==='grounded'?1:0;
   // The tube stance holds its crouch (the lip clears a compressed rider's head, surf-barrel.ts; let go, the tube pump
   // drives him on): deep for the frontside crouch, half for the no-hands pigdog's semi-crouch.
