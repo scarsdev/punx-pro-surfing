@@ -17,6 +17,7 @@ import {faceCarveSupport,faceCarveResistance} from './surf-face-turn';
 import {smooth,sampleTravellingWave,localWaveSettings,resolveSessionWaveSettings,type WaveSettings} from './wave';
 import {startSurf,type SurfMotion} from './surf-motion';
 import {hullAndFins} from './surf-hydrodynamics';
+import {waveArcScale} from './surf-arc-scale';
 import {boostAcceleration} from './surf-boost';
 import {createSurfDrive,stepSurfDrive,type SurfDrive} from './surf-drive';
 import {createBarrelState,barrelBrake,stepBarrel,stepBarrelStall,barrelExitAcceleration,barrelPumpAcceleration,barrelTurbulenceAcceleration,foamballAcceleration,checkBarrelLipCollision,type BarrelState,type BarrelControl} from './surf-barrel';
@@ -187,6 +188,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  m.pressure=damp(m.pressure,requestedRail,dt,railSwitch?.025:power>.35?.045:.025);
  m.power=Math.min(support,damp(m.power,clamp(power,0,1)*support,dt,.12));
  m.grab=damp(m.grab,clamp(grab,0,1),dt,.12);
+ // Square's face carve (the top-turn rail loaded with Square held) drawn out or tightened for the wave's size
+ // (surf-arc-scale.ts; the player, Nov 11: a tight arc on 1 m at Lowers, drawn out on 5 m at Sunset, the same turn):
+ // the same carve run on a clock this times as slow, its rail rolled on, its turn and its grip all paced by it, so
+ // its line is that much bigger at the same speed. Faded in with Square and the rail, so letting go never kinks it.
+ const faceCarveScale=grounded?1+(waveArcScale(local.height)-1)*smooth(.35,.65,m.power)*clamp(-m.pressure/.25,0,1):1;
  m.compression=damp(m.compression,clamp((aerial?.held&&m.aerial.armed? .50:.25)+Math.abs(m.pressure)*.4+crouch*.6+m.grab*.5+m.barrel.stall*.28,.2,.95),dt,.16);
  // Toe/heel pressure selects the rail; tail pressure is an independent axis.
  m.rearLoad=damp(m.rearLoad,clamp(.5+foreAft*.25+m.power*.25+m.barrel.stall*.375-m.barrel.drive*.12,.25,.8),dt,m.barrel.stall>.01||m.barrel.drive>.01?.10:.18);
@@ -206,7 +212,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // (a short, fading window), rather than a long lazy arc.
  const snap=landingSnap(m,dt);
  // Critically damped loading/release: quick input onset, same settled rail angle.
- const roll=board.rollResponse*(1+snap);
+ const roll=board.rollResponse*(1+snap)/faceCarveScale;
  m.rollRate+=((unloading||switching?576:400)*roll*roll*(targetBank-m.bank)-(unloading||switching?48:40)*roll*m.rollRate)*dt;
  m.bank=clamp(m.bank+m.rollRate*dt,-.72+.34*covered,.72-.34*covered);
  const f=Math.cos(m.heading),h=Math.sin(m.heading);
@@ -231,10 +237,11 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Square carries a visibly committed bank while the water force follows the
  // finite-radius line; sustained pressure may therefore return barrelward.
  const forceBank=power>.35?m.bank*POWER_CARVE_FORCE_BANK:m.bank;
- const forces=hullAndFins(vf,vs,m.yawRate,forceBank,m.rearLoad,m.power,m.grab,m.u);
+ // (On the face carve's own clock: the fins feel the turn rate it has there.)
+ const forces=hullAndFins(vf,vs,m.yawRate*faceCarveScale,forceBank,m.rearLoad,m.power,m.grab,m.u);
  // Moment from spatial hull/fin forces changes yaw through rotational inertia.
  // The old 2.25x commanded-yaw multiplier is no longer used by live steering.
- m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap);
+ m.yawRate+=forces.torque*board.rail/(1.4*board.yawInertia)*fit.turn*dt*(flow ? .7+flow.turn*1.1 : 1)*(1+1.2*snap)/(faceCarveScale*faceCarveScale);
  if(m.misalignmentTime>.18){
   let error=headingError;
   // At exactly 180 degrees either direction is equally short; let the selected
@@ -262,7 +269,9 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  // Square is the stylized, hard-leaning power carve (Kelly Slater's-style):
  // it sweeps round at a strong, readable pace rather than whipping. Only its
  // rate eases; how far round and where it goes stay the rider's.
- if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>POWER_CARVE_SWEEP)m.yawRate=Math.sign(m.yawRate)*(POWER_CARVE_SWEEP+(Math.abs(m.yawRate)-POWER_CARVE_SWEEP)*Math.exp(-6*dt));
+ // (Its sweep paced for the wave's size too.)
+ const sweep=POWER_CARVE_SWEEP/faceCarveScale;
+ if(power>.35&&m.aerial.phase==='grounded'&&Math.abs(m.yawRate)>sweep)m.yawRate=Math.sign(m.yawRate)*(sweep+(Math.abs(m.yawRate)-sweep)*Math.exp(-6*dt));
  // Projection: let go of the rail climbing out of a bottom turn and the board
  // finishes turning up into the climb, then the fins hold it on its line near
  // 12 o'clock instead of drifting on round past it toward the lip.
@@ -280,7 +289,7 @@ export function stepDynamicRide(m:DynamicRide,rail:number,dt:number,time:number,
  }
  m.heading+=m.yawRate*dt;
  m.heading=Math.atan2(Math.sin(m.heading),Math.cos(m.heading));
- const side=forces.across*board.rail*(1+.8*snap);
+ const side=forces.across*board.rail*(1+.8*snap)/faceCarveScale;
  const forwardForce=(forces.along*board.rail+.009*(1-board.drag)*vf*Math.abs(vf))*(flow?1-.16*flow.tuck:1);
  // Opt-in arcade thrust, not a speed reset; only while planing in forward contact.
  const thrust=boostAcceleration(vf,boost)*clamp((vf-2)/3,0,1)*clamp((m.u-.10)/.04,0,1)*vf*vf/Math.max(1,vf*vf+vs*vs*4);

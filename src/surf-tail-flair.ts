@@ -72,6 +72,10 @@ export interface TailFlairState {
  driveLeft?:number;backside?:boolean;
  /** Cutback: the arc's planned length (s) and carve speed (m/s), sized so its low point lands where planned. */
  arcTime?:number;arcSpeed?:number;
+ /** Cutback: how drawn out (over 1) or tightened its whole turn is for the wave's size (surf-arc-scale.ts), set at
+  * the start: the arc, its swing back down the face, the drive and the hold gauge's windows all take this times
+  * as long. */
+ arcScale?:number;
  /** Frontside lip hit: the tail let loose (the snap to tail release, Triangle)
   * rather than straight back down the face (the frontside re-entry). */
  release?:boolean;
