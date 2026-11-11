@@ -17,6 +17,10 @@ export interface BreakCompass {
  downLine:readonly [number,number];
  /** Unit (east, north) shoreward. */
  shoreward:readonly [number,number];
+ /** The compass bearing (deg) the swell comes from, where the coast is placed by its peak with the swell turned off the
+  * build's shoreward to it (real-coast.ts swellTurn: compassSwellTurn). The scene's shoreward (+z) is then the swell's
+  * travel, not the build's shoreward. */
+ swellFrom?:number;
 }
 /** The coast build's frames (meta.json frame lat0, c, s; sun-position.test.ts keeps them in step). */
 export const BREAK_COMPASS:Record<BreakId,BreakCompass>={
@@ -30,7 +34,8 @@ export const BREAK_COMPASS:Record<BreakId,BreakCompass>={
  'g-land':{lat:-8.7301,downLine:[.8856,.4645],shoreward:[.4645,-.8856]},
  nias:{lat:.5681,downLine:[.529,.8486],shoreward:[-.8486,.529]},
  temae:{lat:-17.4897,downLine:[-.8792,.4765],shoreward:[-.4765,-.8792]},
- sunset:{lat:21.68,downLine:[-.6785,-.7346],shoreward:[.7346,-.6785]},
+ // (Sunset's swell from the NW, its classic groundswell: real-coast.ts.)
+ sunset:{lat:21.68,downLine:[-.6785,-.7346],shoreward:[.7346,-.6785],swellFrom:315},
  pipeline:{lat:21.6664,downLine:[.6949,.7191],shoreward:[.7191,-.6949]},
  waimea:{lat:21.6438,downLine:[-.3007,-.9537],shoreward:[.9537,-.3007]},
  duranbah:{lat:-28.1672,downLine:[-.3811,.9245],shoreward:[-.9245,-.3811]},
@@ -39,6 +44,14 @@ export const BREAK_COMPASS:Record<BreakId,BreakCompass>={
  beran:{lat:7.4759,downLine:[-.9945,.1045],shoreward:[-.1045,-.9945]},
 };
 
+/** How far (deg) the swell is turned off the build's shoreward, + toward its down the line (real-coast.ts swellTurn): 0
+ * without a swellFrom. */
+export function compassSwellTurn(compass:BreakCompass){
+ if(compass.swellFrom===undefined)return 0;
+ const s=compass.shoreward,d=compass.downLine,sea=Math.atan2(-s[0],-s[1])/RAD,turn=((compass.swellFrom-sea)%360+540)%360-180;
+ // (Down the line clockwise of shoreward, a right's frame: a swell from further clockwise travels toward it.)
+ return turn*Math.sign(d[0]*s[1]-d[1]*s[0]);
+}
 /** Each time of day as a height on the real sky (deg) and which side of noon; the moon low, on whichever side of a full
  * moon's night (rising opposite the sunset, or setting opposite the sunrise before dawn) is further out to sea. */
 export const SKY_TIMES={
@@ -89,7 +102,10 @@ export function skyCompass(compass:BreakCompass,time:SkyTime,date=new Date()):[n
 /** A compass (east, north, up) direction in the scene (world x, y, z) at a break whose wave peels along world +x times
  * `hand` (the native hand; an A-frame's other shoulder mirrors its coast back, so its sky keeps the native hand). */
 export function compassToScene(compass:BreakCompass,hand:number,v:readonly [number,number,number]):[number,number,number]{
- const along=v[0]*compass.downLine[0]+v[1]*compass.downLine[1],shore=v[0]*compass.shoreward[0]+v[1]*compass.shoreward[1];
+ // (The scene's frame: the build's turned with the swell, as the coast is placed: compassSwellTurn.)
+ const t=compassSwellTurn(compass)*RAD,c=Math.cos(t),sn=Math.sin(t),d=compass.downLine,s=compass.shoreward;
+ const downLine=[d[0]*c-s[0]*sn,d[1]*c-s[1]*sn],shoreward=[s[0]*c+d[0]*sn,s[1]*c+d[1]*sn];
+ const along=v[0]*downLine[0]+v[1]*downLine[1],shore=v[0]*shoreward[0]+v[1]*shoreward[1];
  // (Kept to its level length, so the height holds exactly through the bearings' rounding.)
  const level=Math.hypot(v[0],v[1]),k=level/(Math.hypot(along,shore)||1);
  return [along*hand*k,v[2],shore*k];

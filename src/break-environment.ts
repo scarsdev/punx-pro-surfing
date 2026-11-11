@@ -317,7 +317,7 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
   // peel reaches x), bank.outside m out from it, widening at the point to take in the takeoff by the rocks. (The
   // ride fit puts the break frame's own reef line ~190 m inshore of the waves at Snapper, and on a diagonal, so
   // the bank is laid in the parent space.) It only raises deeper water.
-  const bank=breakRide?.profile?real_.superbank:undefined,takeoffX=real_.takeoff?.[0]??20,breakZ=new Float32Array(w);
+  const bank=breakRide?.profile?real_.superbank:undefined,takeoffX=real_.takeoff?.[0]??20,breakZ=new Float32Array(w),flat=real_.reefFlat;
   if(bank&&breakRide?.profile)for(let i=0;i<w;i++)breakZ[i]=-48+breakRide.waveSpeed/3.6*pocketArrivalTime(breakRide.profile,x0+(x1-x0)*i/(w-1),breakRide);
   for(let j=0;j<h;j++){const v=v0+(v1-v0)*j/(h-1),take=THREE.MathUtils.smoothstep(v,20,60);if(take<=0&&!bank)continue;
    for(let i=0;i<w;i++){const x=x0+(x1-x0)*i/(w-1),z=v+reefLine(id!,x),q=(j*w+i)*4+3,hg=base[q]/255*56-40;let bed=hg;
@@ -325,7 +325,9 @@ export function createBreakEnvironment(options:{atlas?:boolean;onPhotoChange?:()
     // left a straight edge), blended in from 20 to 60 m shoreward of the reef line; toward the map's edges
     // it falls away to the open sea's, as it is outside the map (no seam).
     if(take>0){const hr=real_.heightAt(e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14]);
-     if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),real_=-40+(Math.max(hr,-14)+40)*edge;bed=hg+(real_-hg)*take;}}
+     // (look.reefFlat, Sunset's: the game's own reef flat on in to the real beach; the real bed where it is shallower,
+     // the beach, or the game's own deeper, off the reef's end.)
+     if(hr!==undefined&&hr<-.6){const edge=THREE.MathUtils.smoothstep(Math.min(x-x0,x1-x,v1-v),0,180),r=Math.max(hr,-14),bedR=flat!==undefined?Math.max(r,Math.min(hg,-flat)):r,real_=-40+(bedR+40)*edge;bed=hg+(real_-hg)*take;}}
     if(bank){const d=fit.across*z+fit.offset+fit.shear*(x-20)-breakZ[i],ss=THREE.MathUtils.smoothstep;
      // (Flat, with a short slope at its edge, steeper than one of the reef map's 22 cm height steps per 1.45 m
      // texel: shallow water shows the steps as blocky facets in the caustics wherever the depth drifts slowly.)

@@ -14,6 +14,7 @@ import {buildCoastFeatures,COVER,type RockAssets,type CoastOsm,type CoastStyle,t
 import {FEATURE_PROFILES} from './coast-profiles';
 import {roughDiffuse} from './rough-diffuse';
 import {thinScattered} from './distance-thinning';
+import {BREAK_COMPASS,compassSwellTurn} from './sun-position';
 
 /**
  * Real coastline scenery: the land behind a break rebuilt from open elevation
@@ -112,6 +113,11 @@ export interface RealCoastLook {
   * the waves break along in to the beach, its edge parallel to that line; deep, blue water outside it (the
   * seabed the water's optics read: break-environment.ts). */
  superbank?:{depth:number;outside:number};
+ /** With alignPeak, a broad reef flat (Sunset's): inside the line the waves break along, the game's own reef flat runs
+  * on in to the real beach this deep (m), the real sea bed only where it is shallower (the beach) or the game's own
+  * is deeper (off the reef's end up the line); without it the real coast's open-sea slope, 5-14 m, left the ride's
+  * reef a narrow finger across deep water once the ride ran in toward the beach (break-environment.ts patchCoastBed). */
+ reefFlat?:number;
  /** How much fine sand the water carries (0: clear ocean water; 1: Snapper's, blue-green, the bed hidden past
   * a few metres, as in photographs of its lineup). */
  silt?:number;
@@ -182,7 +188,17 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
 };
 // North Shore neighbours share Pipeline's look and layout rules; Duranbah, Snapper's (the next beach).
-REAL_COASTS.sunset={...REAL_COASTS.pipeline!,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
+// Sunset: placed by its peak (the build's, ~490 m off the beach), the swell from the northwest, its classic
+// groundswell (user, Nov 2026: "breaking on the wrong angle ... runs like a NE swell", then "more west" than NNW). Laid
+// along the ride fit's stretched shoreline, as before, the coast turned with the pocket's diagonal (~50 deg off the
+// crest): the swell came from ~3 deg, the lines sweeping in from up the coast, the ride parallel to the beach ~700 m
+// out. Now the lines come in about square to the NW-facing beach, and the ride, its pocket still ~50 deg off the crest,
+// runs in from the outside peak toward the inside: the wave breaks 200 m outside the build's peak (takeoffOut, the
+// outer reef) so it ends ~150 m off the sand, not on it. (The bearing is sun-position.ts BREAK_COMPASS's swellFrom: the
+// sun turns with it.)
+// Its reef: the game's own 3.2 m flat runs in to the beach (reefFlat), ending just up the line of the takeoff (initial-breaks.ts
+// reefEnd): one broad reef from the outside peak to the inside, deep water out to sea of it and up the line.
+REAL_COASTS.sunset={...REAL_COASTS.pipeline!,alignPeak:true,swellTurn:compassSwellTurn(BREAK_COMPASS.sunset),takeoffOut:200,reefFlat:3.2,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
 // Waimea: its own layout (the church on the point, placed by the curving waterline) and paler sand.
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
@@ -1095,6 +1111,8 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
   get sandyFace(){return look?.sandyFace??0;},
   /** The sandbank along the point (look.superbank: its depth, and how far outside the breaking line its edge is). */
   get superbank(){return look?.superbank;},
+  /** The reef flat's depth in to the real beach (look.reefFlat). */
+  get reefFlat(){return look?.reefFlat;},
   /** How much fine sand the water carries (look.silt). */
   get silt(){return look?.silt??0;},
   get turquoise(){return look?.turquoise??0;},

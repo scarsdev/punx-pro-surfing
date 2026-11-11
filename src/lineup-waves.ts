@@ -42,7 +42,7 @@ export function lineupState(s:WaveSettings,n:number,t:number){
 /** Whether the set runs out past the end of the ride: down a point there is no more wave, and over a reef with no
  * beach mapped behind it anywhere along the ride (breakShoreZ: none) the whitewater has nowhere to land. Elsewhere
  * the waves ahead roll on as whitewater until they die on the sand (wave.ts waveLandfall), or, where the beach is
- * out of their reach or not mapped (Sunset's and G-Land's are a kilometre in), in the deeper water inside
+ * out of their reach or not mapped (G-Land's is a kilometre in; Sunset's is too at the takeoff, ~150 m at the ride's end), in the deeper water inside
  * (LINEUP_INSIDE). */
 export function lineupRunsOut(s:WaveSettings){
  if(!s.profile)return true;

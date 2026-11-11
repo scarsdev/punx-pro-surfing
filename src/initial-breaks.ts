@@ -76,7 +76,10 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
  },
  sunset:{
   name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:520,minLength:220,maxLength:832,recommendedHeight:5,
-  intent:'Read the outside peak, draw powerful turns and prepare for the inside bowl.',lon:202.96,lat:21.68,offset:[54,-64],swell:'WNW–NW groundswell',
+  // The reef ends just up the line of the outside peak, deep ocean beyond: with the NW swell (real-coast.ts) the
+  // line up the line of the takeoff runs out to sea, away from the coast, where Sunset has no reef.
+  reefEnd:-40,
+  intent:'Read the outside peak, draw powerful turns and prepare for the inside bowl.',lon:202.96,lat:21.68,offset:[54,-64],swell:'NW groundswell',
   description:'A broad North Shore reef with a shifting outside peak and powerful inside bowl. Golden sand, coastal homes, palms and an inland ridge.',source:'https://www.surfline.com/surf-report/sunset-beach/5842041f4e65fad6a770888d/spot-guide',clarity:.55,fog:0x377c88,
   coast:{shore:210,curve:28,slope:.54,beach:52,hill:76,vegetation:.7,palms:.48,houses:22,seed:1905,sand:0xc5ad7d,green:0x465d39},
   sections:[section(0,'West peak · committed outside drop',[.98,1.22,.8,.91,.91,.47,.60,.17]),section(.23,'Outside wall · power and flow',[.85,1.13,.65,.77,.67,.27,.37,.05]),section(.51,'Wrapping shoulder · line up the bowl',[1.04,1.07,.78,.88,.97,.59,.68,.16]),section(.73,'Inside bowl · thick right barrel',[1.27,1.2,.99,1,1.54,.97,1,.63],'barrel'),section(.96,'Inside release · finish the wall',[1.04,.91,.74,.83,.83,.42,.49,.13])],
