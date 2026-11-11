@@ -135,7 +135,11 @@ export const BREAK_PACING:Partial<Record<BreakId,BreakPacing>>={
  // Sunset: a huge barrel from the takeoff (10%); slows right down, big wonky
  // turn sections with random barrels (40%); then it jacks up 30% and throws
  // mega-wide barrels to the end.
- sunset:{stretches:[
+ // Real speed (user, Nov 2026: "match reality"): the 5 m wave comes in at ~36 km/h (10 m/s, √(2.3 g H)) and peels
+ // ~9 m/s down the line, a ride ~27 s; it was the riding default 24 km/h and ~5 m/s (~100 s): the wave came in ~650 m
+ // as it peeled, and the takeoff had to be ~880 m out. (Its pocket runs ~48 deg off the crest. Just under Waimea's
+ // pace, which stays second only to Beran's: the user's.)
+ sunset:{pace:1.85,travel:36,stretches:[
   {from:0,label:'West peak · huge barrel from the takeoff',shape:P(1.28,1.3,1,1,1.9,1,1,.6),cue:'barrel'},
   {from:.1,label:'Outside wall · very slow, big wonky turns',shape:P(.6,1.18,.6,.72,.62,.22,.46,.05),cue:'air',wonky:.14,crumbles:{count:[1,2],width:[20,40],reform:.6},
    events:{count:[1,3],pool:{doubleUp:2,wedge:1.5,mush:1.5,wide:1,shrink:1.5,double:1}},

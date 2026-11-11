@@ -112,7 +112,9 @@ export const LINE_SECTIONS={
   snapper:{shoals:[2,3],pool:{backdoor:1.3,section:.8},fire:.45,
    runOn:{share:SNAPPER_SUPERBANK.point/SNAPPER_SUPERBANK.length,to:(SNAPPER_SUPERBANK.groyne-44)/SNAPPER_SUPERBANK.length,shoals:[1,2],pool:{backdoor:1}}},
   jbay:{shoals:[3,4],pool:{backdoor:.8,section:1.3},fire:.4},
-  sunset:{shoals:[2,3],pool:{backdoor:1.2,section:.8},fire:.4},
+  // (Its seeded seabed on the real-sized ride, 240 m: the fast section on the outside wall, the backdoor in the Inside
+  // Bowl, as on the 520 m ride. Listed backdoor first, the same weights drew two fast sections and no backdoor.)
+  sunset:{shoals:[2,3],pool:{section:.8,backdoor:1.2},fire:.4},
   pipeline:{shoals:[1,1],pool:{backdoor:1},fire:.35},
   'g-land':{shoals:[3,5],pool:{backdoor:.8,section:1.2},fire:.3},
   'desert-point':{shoals:[3,4],pool:{backdoor:.8,section:1.2},fire:.35},

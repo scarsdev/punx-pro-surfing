@@ -5,7 +5,7 @@ import {BREAK_PACING,PACING_DEFAULTS,SHOREBREAK,SNAPPER_SUPERBANK} from './break
 import {scoreBarrel,backdoorScore,BACKDOOR_BONUS} from './surf-scoring';
 import {randomSections} from './section-callouts';
 import {breakOpportunities} from './break-cues';
-const BREAK_LENGTH={snapper:SNAPPER_SUPERBANK.length,jbay:624,sunset:520} as const;
+const BREAK_LENGTH={snapper:SNAPPER_SUPERBANK.length,jbay:624,sunset:240} as const;
 import {ridingDefaults,localWaveSettings,foamColumn,surfaceFoamAt,peelPosition,waveLifecycle} from './wave';
 
 const paced=Object.keys(BREAK_PACING) as BreakId[];
@@ -35,7 +35,8 @@ test('Snapper, J-Bay and Sunset roll patches of rolling whitewater with no barre
    }
    setBreakVariant(p,0);
   }
-  assert.ok(patches>=20,`${id}: rolling whitewater on most waves (${patches})`);
+  // (Sunset's real-sized ride, 240 m, has room for fewer than the long points'.)
+  assert.ok(patches>=(id==='sunset'?12:20),`${id}: rolling whitewater on most waves (${patches})`);
   assert.ok(reforms>0&&reforms<patches,`${id}: some patches suck up into a barrel, some don't`);
  }
 });

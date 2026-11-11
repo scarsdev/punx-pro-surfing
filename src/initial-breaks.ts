@@ -75,7 +75,9 @@ export const INITIAL_BREAKS:Record<InitialBreakId,InitialBreak>={
   sections:[section(0,'Temae ledge · open face off the point',[.86,1.02,.90,.96,1.30,.86,.92,.42]),section(.22,'Hollow reef sprint · tuck and drive',[1.02,1.07,1,1,1.58,1,1,.66],'barrel'),section(.51,'Reef shoulder · wrapping in',[1.14,.96,.76,.85,.92,.52,.6,.18]),section(.69,'Inside pocket · squaring up',[1.42,1.04,1,1,1.6,1.02,1.04,.7],'barrel'),section(.94,'Inside close-out · on the sand',[1.6,.9,.78,.9,1.05,.55,.68,.2])],
  },
  sunset:{
-  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:520,minLength:220,maxLength:832,recommendedHeight:5,
+  // Real-sized (user, Nov 2026: "have a go at making Sunset match reality"): ~240 m from the peak to the channel, as the
+  // guides' 200+ yards (it was 520, a ~100 s ride; break-pacing.ts pace and travel make it ~27 s).
+  name:'Sunset Beach',region:'Oʻahu',country:'Hawaiʻi',hand:-1,archetype:'reef',substrate:'coral',bankDepth:30,length:240,minLength:120,maxLength:400,recommendedHeight:5,
   // The reef ends just up the line of the outside peak, deep ocean beyond: with the NW swell (real-coast.ts) the
   // line up the line of the takeoff runs out to sea, away from the coast, where Sunset has no reef.
   reefEnd:-40,

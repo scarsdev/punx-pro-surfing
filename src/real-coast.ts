@@ -97,6 +97,9 @@ export interface RealCoastLook {
  /** With alignPeak, the wave breaks this far outside the real peak (m): room off the point's rock at the
   * takeoff (Snapper). */
  takeoffOut?:number;
+ /** With alignPeak, the real peak (latitude, longitude) the game's takeoff lands on, where it is not the coast
+  * build's own peak (Sunset: the main peak on the reef off Sunset Beach Park, the build's ~600 m north of it). */
+ peakAt?:[number,number];
  /** With alignPeak, the real peak this far up the line of the game's takeoff (m). (Snapper's rock is laid
   * out from the takeoff instead, beside it with a clear lane in to the beach: coast-features.ts.) */
  takeoffAlong?:number;
@@ -188,17 +191,18 @@ export const REAL_COASTS:Partial<Record<BreakId,RealCoastLook>>={
   crown:8,trees:{count:12000,palms:150,pines:500,height:[8,17],width:7,colors:[0x3b5e30,0x4b6c38,0x56703f,0x35552c]}},
 };
 // North Shore neighbours share Pipeline's look and layout rules; Duranbah, Snapper's (the next beach).
-// Sunset: placed by its peak (the build's, ~490 m off the beach), the swell from the northwest, its classic
-// groundswell (user, Nov 2026: "breaking on the wrong angle ... runs like a NE swell", then "more west" than NNW). Laid
-// along the ride fit's stretched shoreline, as before, the coast turned with the pocket's diagonal (~50 deg off the
-// crest): the swell came from ~3 deg, the lines sweeping in from up the coast, the ride parallel to the beach ~700 m
-// out. Now the lines come in about square to the NW-facing beach, and the ride, its pocket still ~50 deg off the crest,
-// runs in from the outside peak toward the inside: the wave breaks 200 m outside the build's peak (takeoffOut, the
-// outer reef) so it ends ~150 m off the sand, not on it. (The bearing is sun-position.ts BREAK_COMPASS's swellFrom: the
-// sun turns with it.)
+// Sunset as it really is (user, Nov 2026: "breaking on the wrong angle ... runs like a NE swell", "more west", then
+// "the takeoff zone is far too far out to sea ... have a go at making Sunset match reality"). Placed by its real peak
+// (peakAt): the main peak on the reef off Sunset Beach Park, ~470 m off the sand (guides: the main peak ~500 m out, the
+// Inside Bowl ~200 m, rides ~200 m to the channel); the swell from the northwest, 315 deg, its classic groundswell
+// (310-340, best 315-320; the bearing is sun-position.ts BREAK_COMPASS's swellFrom: the sun turns with it). The ride
+// itself is real-sized too (initial-breaks.ts length, break-pacing.ts pace and travel): ~27 s down ~240 m of reef, the
+// wave coming in ~270 m as it peels, so it runs from the peak in toward the inside and ends ~150-200 m off the sand.
+// (Laid along the ride fit's stretched shoreline, as it once was, the coast turned with the pocket's diagonal: the swell
+// came from ~3 deg, and the 98 s ride needed a takeoff ~880 m out.)
 // Its reef: the game's own 3.2 m flat runs in to the beach (reefFlat), ending just up the line of the takeoff (initial-breaks.ts
 // reefEnd): one broad reef from the outside peak to the inside, deep water out to sea of it and up the line.
-REAL_COASTS.sunset={...REAL_COASTS.pipeline!,alignPeak:true,swellTurn:compassSwellTurn(BREAK_COMPASS.sunset),takeoffOut:200,reefFlat:3.2,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
+REAL_COASTS.sunset={...REAL_COASTS.pipeline!,alignPeak:true,peakAt:[21.6768,-158.0452],swellTurn:compassSwellTurn(BREAK_COMPASS.sunset),reefFlat:3.2,shore:{runup:1.7,swashT:3.1,period:13,breaker:2.1}};
 // Waimea: its own layout (the church on the point, placed by the curving waterline) and paler sand.
 REAL_COASTS.waimea={...REAL_COASTS.pipeline!,features:'waimea',alignPeak:true,sandTint:0xe6caa0,shore:{runup:1.9,swashT:3.3,period:14,breaker:2.4},
  jungle:{...REAL_COASTS.pipeline!.jungle!,band:[450,3300]}}; // (the forested valley sides come close behind the bay)
@@ -273,8 +277,8 @@ export function realShore(meta:RealCoastMeta):[number,number]{const [a,b]=meta.s
  */
 /** Where the wave breaks across the shore (world z, m): the set pitches from about -8 and the ride runs to ~40. */
 export const TAKEOFF_Z=10;
-export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4,peakX=meta.xPeak,out=0,turn=0){
- const f=meta.frame,real=f&&f.lat0!==undefined&&f.lon0!==undefined?geoToFrame(meta,f.lat0,f.lon0):undefined;
+export function realCoastAlignedPlacement(meta:RealCoastMeta,rootMatrix:THREE.Matrix4,peakX=meta.xPeak,out=0,turn=0,at?:readonly [number,number]){
+ const f=meta.frame,real=f&&f.lat0!==undefined&&f.lon0!==undefined?geoToFrame(meta,...(at??[f.lat0,f.lon0]) as [number,number]):undefined;
  if(!f||!real||f.th===undefined)return undefined;
  // The game's peak: the ride's peak entry zone along the break (where the wave first breaks and the
  // surfer takes off; the build's x_peak of 40 is 20 m down the line of it, and put the takeoff behind
@@ -1086,7 +1090,7 @@ vec3 rcTri(sampler2D t,vec3 p,vec3 n,float s){vec3 w=pow(abs(n),vec3(4.));w/=w.x
  let farCloudMaterial:THREE.SpriteMaterial|undefined;const tintFarClouds=()=>{farCloudMaterial?.color.setRGB(1,1,1).lerp(haze.hazeColor.value,.6);};
  function place(){if(!meta||!parentFit)return;
   // (The real peak takeoffAlong up the line of the game's: the break's x runs down the line.)
-  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180):undefined;
+  const aligned=look?.alignPeak?realCoastAlignedPlacement(meta,parentFit.matrix,(parentFit.peakX??meta.xPeak)-(look.takeoffAlong??0),look.takeoffOut??0,(look.swellTurn??0)*Math.PI/180,look.peakAt):undefined;
   const reef=look?.alongReef,alongReef=!aligned&&reef?realCoastReefPlacement(meta,id,parentFit.matrix,reef.gap,reef.at,reef.end!==undefined?{gap:reef.end,over:parentFit.length??500}:undefined):undefined;
   const rim=!aligned&&look?.reefRim&&parentFit.length!==undefined?realCoastRimPlacement(meta,id,parentFit.matrix,parentFit.length,look.reefRim):undefined;
   placement.copy(aligned??rim??alongReef??realCoastPlacement(meta,parentFit.fit,parentFit.matrix));unplace.copy(placement).invert();
