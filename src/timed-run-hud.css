@@ -5,6 +5,10 @@
 #run-hud{position:fixed;z-index:9;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:22px;max-width:calc(100vw - 32px);pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
 #run-hud[hidden],body.ride-finale #run-hud{display:none}
 body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
+/* Each block keeps its own width (squeezed, the BEST 2 chips ran into each other and over NEEDS); short of room
+   between the corner tag and the ride score, the strip wraps to two rows instead. */
+#run-hud{flex-wrap:wrap;justify-content:center;row-gap:8px;width:max-content;max-width:calc(100vw - 340px)}
+#run-hud>*{flex:none}
 .run-head{display:flex;flex-direction:column;align-items:center;gap:3px}
 .run-kicker{font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:var(--hud-accent,#ffe45c)}
 .run-clock{font:italic 900 44px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -15,7 +19,7 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-points span{font:800 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffffffc7}
 .run-pair{display:grid;grid-template-columns:auto auto;column-gap:8px;row-gap:4px;align-items:baseline;padding-bottom:2px}
 .run-pair-cap{grid-column:1/-1;font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:#ffffffc7}
-.run-chip{display:flex;align-items:baseline;gap:5px;min-width:74px;padding:4px 8px 3px;background:#0b1e2ccc;border-left:3px solid var(--hud-accent,#ffe45c);box-shadow:0 1px 4px #0008;transform:skewX(-10deg)}
+.run-chip{display:flex;align-items:baseline;gap:5px;min-width:74px;white-space:nowrap;padding:4px 8px 3px;background:#0b1e2ccc;border-left:3px solid var(--hud-accent,#ffe45c);box-shadow:0 1px 4px #0008;transform:skewX(-10deg)}
 .run-chip>*{transform:skewX(10deg)}
 .run-chip i{font:800 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.1em;color:#ffffffa6}
 .run-chip b{font:italic 900 17px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -81,4 +85,4 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-results-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .run-results-actions button{font:italic 900 15px/1 system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:#ffffff14;border:1px solid #ffffff40;padding:12px 16px;cursor:pointer;transform:skewX(-10deg)}
 .run-results-actions button:hover,.run-results-actions button:focus{background:var(--hud-accent,#ffe45c);color:#10161a;border-color:transparent;outline:none}
-@media(max-width:700px){#run-hud{gap:12px;flex-wrap:wrap;justify-content:center;row-gap:6px}.run-clock{font-size:32px}.run-points strong{font-size:21px}.run-target i{width:120px}.run-letters span{font-size:19px}.run-chip{min-width:60px;padding:3px 6px 2px}.run-chip b{font-size:14px}}
+@media(max-width:700px){#run-hud{gap:12px;flex-wrap:wrap;justify-content:center;row-gap:6px;max-width:calc(100vw - 32px)}.run-clock{font-size:32px}.run-points strong{font-size:21px}.run-target i{width:120px}.run-letters span{font-size:19px}.run-chip{min-width:60px;padding:3px 6px 2px}.run-chip b{font-size:14px}}
