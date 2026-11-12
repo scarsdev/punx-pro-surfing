@@ -7,7 +7,7 @@ export interface WaveMarker {readonly char:string;readonly spot:string;readonly 
 /** How they look on the wave: the collectible's model (collectibles.ts) turned to the camera with a slow wobble,
  * bobbing a little above the face at its place, a soft glow round its own outline and a few twinkles, and a spin and a
  * burst of sparks as it is taken. Sizes in metres; `lift` by spot (a big-air pickup floats well above the lip). */
-export const COMBO_LETTER_LOOK={height:1.55,lift:{face:.9,lip:1,barrel:.8,air:2.6,high:4.2,super:6.5,peak:9} as Readonly<Record<string,number>>,bob:.18,popSeconds:.55,
+export const COMBO_LETTER_LOOK={height:1.55,lift:{face:.9,lip:1,critical:1,floater:1.4,barrel:.8,deep:.8,air:2.6,high:4.2,super:6.5,peak:9} as Readonly<Record<string,number>>,bob:.18,popSeconds:.55,
  /** Turned back and forth this far (radians) either side of facing the camera. */wobble:.5,sparkles:5,
  /** Not drawn past this far down the line from the rider (m). */range:220} as const;
 /** The glow and twinkles: warm gold round the letters; acid round a stat point's coin; the IG gradient's pink round

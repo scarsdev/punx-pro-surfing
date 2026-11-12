@@ -11,6 +11,7 @@ export interface RunHudView {
  /** The next target and the score of the one before it; none once the last is beaten. */next?:{target:RunTarget;from:number};
  /** What the wave being ridden (or the next) needs on its own for that target: the heat's NEEDS. */needs?:{target:RunTarget;points:number};
  letters?:readonly ComboLetter[];combo:boolean;
+ /** The next letter coming up and what its place asks ("C · HIT THE LIP IN THE POCKET"). */hint?:string;
  /** The horn has gone and the wave is still being ridden. */over:boolean;
 }
 export type RunCallTone='target'|'letter'|'combo'|'lost'|'horn';
@@ -31,7 +32,7 @@ export function createTimedRunHud(){
   +`<div class="run-points"><strong>0</strong><span>PTS</span></div>`
   +`<div class="run-pair" aria-label="The two waves that count"><span class="run-pair-cap">BEST 2</span>${'<span class="run-chip"><i></i><b>—</b></span>'.repeat(TIMED_RUN.counting)}</div>`
   +`<div class="run-target"><span class="run-target-name"></span><span class="run-target-score"></span><i aria-hidden="true"><b></b></i><span class="run-needs"><em>NEEDS</em><strong></strong></span></div>`
-  +`<div class="run-letters" aria-label="C-O-M-B-O letters">${COMBO_WORD.map(c=>`<span>${c}</span>`).join('')}</div>`;
+  +`<div class="run-letters" aria-label="C-O-M-B-O letters">${COMBO_WORD.map(c=>`<span>${c}</span>`).join('')}<em class="run-letter-hint" hidden></em></div>`;
  const call=document.createElement('div');call.id='run-call';call.setAttribute('role','status');call.setAttribute('aria-live','polite');
  const results=document.createElement('section');results.id='run-results';results.hidden=true;results.setAttribute('aria-label','Run results');
  document.body.append(root,call,results);
@@ -39,8 +40,8 @@ export function createTimedRunHud(){
  const targetName=root.querySelector<HTMLElement>('.run-target-name')!,targetScore=root.querySelector<HTMLElement>('.run-target-score')!,bar=root.querySelector<HTMLElement>('.run-target b')!;
  const letterEls=[...root.querySelectorAll<HTMLElement>('.run-letters span')];
  const chips=[...root.querySelectorAll<HTMLElement>('.run-chip')].map(el=>({el,tag:el.querySelector('i')!,points:el.querySelector('b')!}));
- const needsEl=root.querySelector<HTMLElement>('.run-needs')!,needsPoints=needsEl.querySelector('strong')!;
- const shown={clock:'',kicker:'',points:'',pair:'',name:'',score:'',needs:'',bar:'',letters:'',urgent:'',hidden:true};
+ const needsEl=root.querySelector<HTMLElement>('.run-needs')!,needsPoints=needsEl.querySelector('strong')!,hintEl=root.querySelector<HTMLElement>('.run-letter-hint')!;
+ const shown={clock:'',kicker:'',points:'',pair:'',name:'',score:'',needs:'',bar:'',letters:'',hint:'',urgent:'',hidden:true};
  let callAge=CALL_SECONDS,callSticky=false;
  const pad=createSelectPadInput();let music:ReturnType<typeof createConfiguredScreenMusic>,buttons:HTMLButtonElement[]=[];
  function showCall(text:string,tone:RunCallTone,sticky=false){call.textContent=text;call.dataset.tone=tone;call.classList.remove('run-call-on');void call.offsetWidth;call.classList.add('run-call-on');callAge=0;callSticky=sticky;}
@@ -70,6 +71,7 @@ export function createTimedRunHud(){
    const fill=view.next?Math.max(0,Math.min(1,(view.score-view.next.from)/Math.max(1,view.next.target.score-view.next.from))):1;
    const width=`${(fill*100).toFixed(1)}%`;if(width!==shown.bar){shown.bar=width;bar.style.width=width;}
    const letters=view.combo?'done':view.letters?.map(l=>l.collected?'1':'0').join('')??'off';
+   const hint=view.combo?'':view.hint??'';if(hint!==shown.hint){shown.hint=hint;hintEl.textContent=hint;hintEl.hidden=!hint;}
    if(letters!==shown.letters){shown.letters=letters;root.dataset.letters=letters==='done'?'done':letters==='off'?'off':'on';letterEls.forEach((el,i)=>el.dataset.got=String(letters==='done'||letters[i]==='1'));}
   },
   /** A big call across the top: a target beaten, a letter, C-O-M-B-O, letters lost; `sticky` holds it (the horn). */

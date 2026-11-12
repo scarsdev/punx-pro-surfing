@@ -30,7 +30,10 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-needs{grid-column:1/-1;display:flex;align-items:baseline;gap:7px}.run-needs[hidden]{display:none}
 .run-needs em{font:800 11px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.14em;color:#ffffffc7}
 .run-needs strong{font:italic 900 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.run-letters{display:flex;gap:7px}
+.run-letters{position:relative;display:flex;gap:7px}
+/* What the next letter's place asks, under the letters (out of the strip's flow, so it never moves it). */
+.run-letter-hint{position:absolute;top:calc(100% + 6px);right:0;white-space:nowrap;font:800 11px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.12em;color:var(--hud-accent,#ffe45c)}
+.run-letter-hint[hidden]{display:none}
 .run-letters span{font:italic 900 24px/1 system-ui,sans-serif;color:#ffffff38;text-shadow:0 1px 2px #0009;transition:color .2s,transform .2s}
 .run-letters span[data-got=true]{color:var(--hud-accent,#ffe45c);text-shadow:var(--hud-shadow,0 1px 2px #000c),0 0 10px #ffb347aa;transform:scale(1.12)}
 #run-hud[data-letters=off] .run-letters{opacity:.45}

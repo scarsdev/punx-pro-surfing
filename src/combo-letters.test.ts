@@ -1,81 +1,101 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {COMBO_LETTERS,COMBO_WORD,createComboLetters,letterHit,placeComboLetters,type ComboLetter,type LetterRider} from './combo-letters';
+import {COMBO_LETTERS,COMBO_WORD,LETTER_HINTS,createComboLetters,inPocket,letterHit,placeComboLetters,type ComboLetter,type LetterRider,type LetterSpot} from './combo-letters';
 
 const C=COMBO_LETTERS;
 const xs=(letters:readonly ComboLetter[])=>letters.map(l=>l.x);
-const rider=(over:Partial<LetterRider>={}):LetterRider=>({x:0,u:.2,grounded:true,airHeight:0,inBarrel:false,...over});
+const rider=(over:Partial<LetterRider>={}):LetterRider=>({x:0,u:.2,grounded:true,airHeight:0,inBarrel:false,curl:20,...over});
 function assertLaidOut(letters:readonly ComboLetter[],startX:number,end:number){
  assert.deepEqual(letters.map(l=>l.char),[...COMBO_WORD]);
  for(const l of letters){assert.ok(l.x>startX&&l.x<=end+1e-9,`${l.char} at ${l.x} inside ${startX}..${end}`);assert.equal(l.collected,false);}
- const sorted=[...xs(letters)].sort((a,b)=>a-b);
- for(let i=1;i<sorted.length;i++)assert.ok(sorted[i]-sorted[i-1]>1,'apart');
+ assert.deepEqual([...xs(letters)],[...xs(letters)].sort((a,b)=>a-b),'C-O-M-B-O down the line');
+ for(let i=1;i<letters.length;i++)assert.ok(letters[i].x-letters[i-1].x>1,'apart');
+ assert.equal(letters.at(-1)!.spot,'super','the super air last');
 }
+/** Doing just what a place asks, right at it. */
+const doing=(l:ComboLetter):LetterRider=>({
+ critical:rider({x:l.x,u:C.criticalU+.01,curl:3}),high:rider({x:l.x,grounded:false,airHeight:C.highHeight+.3}),
+ floater:rider({x:l.x,u:.28,floater:true}),deep:rider({x:l.x,inBarrel:true,barrelDepth:C.deepDepth+.1,curl:-4}),
+ super:rider({x:l.x,grounded:false,airHeight:C.superHeight+1,superAir:true}),
+} as Record<LetterSpot,LetterRider>)[l.spot];
 
-test('the letters follow the line down the wave: pocket, wall, lip, a barrel section, then a super air off the last air section',()=>{
- const letters=placeComboLetters({startX:100,endX:700,air:[180,420],barrel:[60,260]});
- assert.deepEqual(letters.map(l=>l.spot),['pocket','wall','lip','barrel','super']);
- assert.equal(letters[2].x,180,'the M on the air section in its stretch');
- assert.equal(letters[3].x,260,'the B on the first barrel section ahead (not one behind the start)');
- assert.equal(letters[4].x,420,'the last O high off the last air section past the others');
- assert.deepEqual([...xs(letters)],[...xs(letters)].sort((a,b)=>a-b),'in order down the line');
+test('every letter asks for something hard: the lip in the pocket, a big air, a floater, deep in the tube, a super air',()=>{
+ const letters=placeComboLetters({startX:100,endX:700,air:[150,420,560],barrel:[260],sections:[200]});
+ assert.deepEqual(letters.map(l=>l.spot),['critical','high','floater','deep','super']);
+ assert.equal(letters[0].x,100+C.at.critical,'the C just after the drop');
+ assert.equal(letters[1].x,150,'the big air off the first air section');
+ assert.equal(letters[2].x,200,'the floater on the section down the line');
+ assert.equal(letters[3].x,260,'deep in the barrel section');
+ assert.equal(letters[4].x,560,'the super air off the last air section past the others');
  assertLaidOut(letters,100,700-C.endMargin);
- const u=Object.fromEntries(letters.map(l=>[l.spot,l.u]));
- assert.ok(u.lip>u.wall&&u.wall>u.pocket,'the lip highest on the face, the wall mid-face, the pocket low');
- assert.ok(u.super>=C.lipU,'the super-air O launches off the lip');
+ for(const l of letters)assert.ok(LETTER_HINTS[l.spot],`${l.spot} has a hint`);
 });
 
-test('with no barrel section the B is an air; with no air section the M is at the lip all the same',()=>{
- const letters=placeComboLetters({startX:0,endX:600});
- assert.deepEqual(letters.map(l=>l.spot),['pocket','wall','lip','air','super']);
- assert.equal(letters[2].x,C.at.lip);assertLaidOut(letters,0,600-C.endMargin);
- const onRamp=placeComboLetters({startX:0,endX:600,air:[70,160]});
- assert.equal(onRamp[3].spot,'air');assert.equal(onRamp[3].x,160,'the next air section takes the B');
- assert.ok(onRamp[4].x>onRamp[3].x+C.minGap,'no air section left: the super air further down the line');
+test('riding the open face past them takes none: not low, not mid-face, not a top turn out on the shoulder',()=>{
+ const letters=placeComboLetters({startX:0,endX:600,air:[60,400],barrel:[150],sections:[100]});
+ for(const l of letters){
+  for(const u of [.16,.2,.245,.27])assert.ok(!letterHit(l,rider({x:l.x,u,curl:15})),`${l.char} (${l.spot}) on the face at ${u}, 15 m out on the shoulder`);
+  assert.ok(!letterHit(l,rider({x:l.x,grounded:false,airHeight:.9,curl:15})),`${l.char} (${l.spot}): a hop on the shoulder`);
+  assert.ok(letterHit(l,doing(l)),`${l.char} (${l.spot}) doing what it asks`);
+  assert.ok(!letterHit(l,{...doing(l),x:l.x+C.reach[l.spot]+.5}),`${l.char} (${l.spot}) too far along`);
+ }
 });
 
-test('a barrel section crowding another letter is passed over for the next',()=>{
- const letters=placeComboLetters({startX:0,endX:600,barrel:[C.at.wall+2,140]});
- assert.equal(letters[3].spot,'barrel');assert.equal(letters[3].x,140);
+test('the critical C: a hit at the top of the lip, or an air off it, in the pocket by the curl only',()=>{
+ const [c]=placeComboLetters({startX:0,endX:600});
+ assert.equal(c.spot,'critical');
+ assert.ok(letterHit(c,rider({x:c.x,u:C.criticalU,curl:C.pocket.ahead})),'at the top of the lip, 7 m out in front of the curl');
+ assert.ok(letterHit(c,rider({x:c.x,u:.27,curl:-2})),'under the lip, just behind the curl');
+ assert.ok(letterHit(c,rider({x:c.x,grounded:false,airHeight:.5,curl:4})),'an air off the lip in the pocket');
+ assert.ok(!letterHit(c,rider({x:c.x,u:.28,curl:C.pocket.ahead+1})),'out on the shoulder');
+ assert.ok(!letterHit(c,rider({x:c.x,u:.28,curl:-C.pocket.behind-1})),'behind the curl in the whitewater');
+ assert.ok(!letterHit(c,rider({x:c.x,u:C.criticalU-.02,curl:2})),'mid-face in the pocket is short of the lip');
+ assert.ok(!letterHit(c,rider({x:c.x,u:.27,curl:undefined})),'no curl, never in the pocket');
+ assert.ok(!letterHit(c,rider({x:c.x,u:.27,curl:2,inBarrel:true})),'in the tube is the B\'s');
+ assert.ok(inPocket({curl:0})&&!inPocket({curl:NaN}));
+});
+
+test('the big air, the floater, the tube and the super air each want the real thing',()=>{
+ const [,high,floater,deep,sup]=placeComboLetters({startX:0,endX:700,air:[60,500],barrel:[180],sections:[110]});
+ assert.deepEqual([high.spot,floater.spot,deep.spot,sup.spot],['high','floater','deep','super']);
+ assert.ok(!letterHit(high,rider({x:high.x,grounded:false,airHeight:C.highHeight-.2})),'an ordinary air is short of it');
+ assert.ok(!letterHit(floater,rider({x:floater.x,u:.28})),'at the section\'s lip, not floating it');
+ assert.ok(letterHit(floater,rider({x:floater.x+C.reach.floater-.5,floater:true})),'along the section on the floater');
+ assert.ok(!letterHit(deep,rider({x:deep.x,inBarrel:true,barrelDepth:.15})),'at the tube\'s mouth');
+ assert.ok(!letterHit(deep,rider({x:deep.x,barrelDepth:.9})),'outside the tube');
+ assert.ok(!letterHit(sup,rider({x:sup.x,grounded:false,airHeight:4})),'an ordinary air, however big, can\'t reach it');
+ assert.ok(!letterHit(sup,rider({x:sup.x,grounded:true,superAir:true})),'airborne only');
+ assert.ok(!letterHit(high,rider({x:NaN,grounded:false,airHeight:3})));
+});
+
+test('a wave with no barrel or section to float gives a big air in its place; the letters still read C-O-M-B-O down the line',()=>{
+ const plain=placeComboLetters({startX:0,endX:600});
+ assert.deepEqual(plain.map(l=>l.spot),['critical','high','high','high','super']);assertLaidOut(plain,0,600-C.endMargin);
+ const ramps=placeComboLetters({startX:0,endX:600,air:[50,130,200,470],barrel:[90]});
+ assert.deepEqual(ramps.map(l=>l.spot),['critical','high','deep','high','super']);
+ assert.deepEqual(xs(ramps),[C.at.critical,50,90,130,470],'big airs off the air sections, clear of the tube');
+ const crowded=placeComboLetters({startX:0,endX:600,barrel:[C.at.critical+3,140]});
+ assert.equal(crowded.find(l=>l.spot==='deep')!.x,140,'a barrel section crowding the C is passed over for the next');
 });
 
 test('a short break squeezes the letters in, in order and short of its end; the pool spaces them over the usual span',()=>{
- const short=placeComboLetters({startX:0,endX:120});
- assertLaidOut(short,0,120-C.endMargin);assert.deepEqual([...xs(short)],[...xs(short)].sort((a,b)=>a-b));
+ const short=placeComboLetters({startX:0,endX:120,air:[40],barrel:[70],sections:[55]});
+ assertLaidOut(short,0,120-C.endMargin);
  const pool=placeComboLetters({startX:40});
- assertLaidOut(pool,40,40+C.span);assert.equal(pool[0].x,40+C.at.pocket);
-});
-
-test('taking a letter: face letters on the face at their height, the M at the lip or off it, the B in the tube or the air',()=>{
- const [pocket,,lip]=placeComboLetters({startX:0,endX:600}),tube:ComboLetter={...pocket,spot:'barrel',u:C.u.barrel},air:ComboLetter={...pocket,spot:'air',u:C.u.air};
- assert.ok(letterHit(pocket,rider({x:pocket.x+1,u:pocket.u+.02})));
- assert.ok(!letterHit(pocket,rider({x:pocket.x,u:pocket.u+C.reach.u*2})),'too high up the face');
- assert.ok(!letterHit(pocket,rider({x:pocket.x+C.reach.x*2,u:pocket.u})),'too far along');
- assert.ok(!letterHit(pocket,rider({x:pocket.x,u:pocket.u,grounded:false,airHeight:2})),'flying over it');
- assert.ok(!letterHit(pocket,rider({x:pocket.x,u:pocket.u,inBarrel:true})),'a face letter, not a tube one');
- assert.ok(letterHit(lip,rider({x:lip.x,u:C.lipU+.005})));assert.ok(!letterHit(lip,rider({x:lip.x,u:C.lipU-.04})),'mid-face is short of the lip');
- assert.ok(letterHit(lip,rider({x:lip.x,grounded:false,airHeight:1})),'an air off the lip takes it');
- assert.ok(letterHit(tube,rider({x:tube.x+4,inBarrel:true})));assert.ok(!letterHit(tube,rider({x:tube.x})),'outside the tube');
- assert.ok(letterHit(air,rider({x:air.x,grounded:false,airHeight:C.airHeight+.1})));
- assert.ok(!letterHit(air,rider({x:air.x,grounded:false,airHeight:C.airHeight/2})),'a hop is not an air');
- const high:ComboLetter={...pocket,spot:'super',u:C.u.super};
- assert.ok(letterHit(high,rider({x:high.x+5,grounded:false,airHeight:C.superHeight+.5,superAir:true})));
- assert.ok(!letterHit(high,rider({x:high.x,grounded:false,airHeight:4})),'an ordinary air, however big, can\'t reach it');
- assert.ok(!letterHit(high,rider({x:high.x,grounded:true,superAir:true})),'airborne only');
- assert.ok(!letterHit(pocket,rider({x:NaN})));
+ assertLaidOut(pool,40,40+C.span);assert.equal(pool[0].x,40+C.at.critical);
 });
 
 test('a wave\'s letters: taken one by one, all five ends them, a wipeout loses the ones held',()=>{
- const set=createComboLetters(),letters=placeComboLetters({startX:0,endX:600});
+ const set=createComboLetters(),letters=placeComboLetters({startX:0,endX:600,air:[60,500],barrel:[180],sections:[110]});
  assert.equal(set.step(rider()).length,0,'nothing out before the wave is ridden');
  set.begin(letters);assert.ok(set.active);
- assert.deepEqual(set.step(rider({x:letters[0].x,u:letters[0].u})).map(l=>l.char),['C']);
- assert.equal(set.step(rider({x:letters[0].x,u:letters[0].u})).length,0,'once each');
- set.step(rider({x:letters[1].x,u:letters[1].u}));assert.equal(set.count,2);
+ assert.deepEqual(set.step(doing(letters[0])).map(l=>l.char),['C']);
+ assert.equal(set.step(doing(letters[0])).length,0,'once each');
+ set.step(doing(letters[1]));assert.equal(set.count,2);
  assert.equal(set.fail(),2);assert.equal(set.count,0);assert.ok(!set.active);
- assert.equal(set.step(rider({x:letters[2].x,u:.25})).length,0,'gone for this wave');
+ assert.equal(set.step(doing(letters[2])).length,0,'gone for this wave');
  assert.equal(set.fail(),0);
- const again=createComboLetters(),fresh=placeComboLetters({startX:0,endX:600});again.begin(fresh);
- for(const l of fresh)again.step(l.spot==='super'?rider({x:l.x,grounded:false,airHeight:3,superAir:true}):l.spot==='air'?rider({x:l.x,grounded:false,airHeight:2}):l.spot==='lip'?rider({x:l.x,u:.24}):rider({x:l.x,u:l.u}));
+ const again=createComboLetters(),fresh=placeComboLetters({startX:0,endX:600,air:[60,500],barrel:[180],sections:[110]});again.begin(fresh);
+ for(const l of fresh)again.step(doing(l));
  assert.ok(again.complete);assert.ok(!again.active);assert.equal(again.fail(),0,'a finished set cannot be lost');
 });
