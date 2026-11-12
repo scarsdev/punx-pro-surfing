@@ -1,12 +1,15 @@
 import {COMBO_WORD,type ComboLetter} from './combo-letters';
-import {TIMED_RUN,type RunRecord,type RunSummary,type RunTarget} from './timed-run';
+import {TIMED_RUN,type RunRecord,type RunSummary,type RunTarget,type RunWave} from './timed-run';
 import {createSelectPadInput} from './player-select-input';
 import {createConfiguredScreenMusic} from './screen-music';
 import './timed-run-hud.css';
 
 export interface RunHudView {
- visible:boolean;remaining:number;score:number;
+ visible:boolean;remaining:number;
+ /** The run's score: its best two waves, the one being ridden among them. */score:number;
+ /** The waves that count now, best first (timed-run.ts counting()). */counting?:readonly RunWave[];
  /** The next target and the score of the one before it; none once the last is beaten. */next?:{target:RunTarget;from:number};
+ /** What the wave being ridden (or the next) needs on its own for that target: the heat's NEEDS. */needs?:{target:RunTarget;points:number};
  letters?:readonly ComboLetter[];combo:boolean;
  /** The horn has gone and the wave is still being ridden. */over:boolean;
 }
@@ -19,14 +22,15 @@ const clock=(seconds:number)=>{const s=Math.max(0,Math.ceil(seconds));return `${
 /** A call (GROM SCORE!, C-O-M-B-O!) holds this long (seconds). */
 const CALL_SECONDS=1.8;
 
-/** The 2-minute run on screen (timed-run.ts): one strip across the top centre (the clock, the run's points, the next
- * target and the C-O-M-B-O letters), big calls under it, and the results when the run is over. Modern HUD style: text on the
- * scene with shadows, one accent. */
+/** The 2-minute run on screen (timed-run.ts): one strip across the top centre (the clock, the run's points, its best two
+ * waves as the heat board shows them, the next target with what a wave NEEDS for it, and the C-O-M-B-O letters), big
+ * calls under it, and the results when the run is over. Modern HUD style: text on the scene with shadows, one accent. */
 export function createTimedRunHud(){
  const root=document.createElement('section');root.id='run-hud';root.hidden=true;root.setAttribute('aria-label','Two-minute run');
  root.innerHTML=`<div class="run-head"><span class="run-kicker">2-MIN RUN</span><strong class="run-clock">2:00</strong></div>`
   +`<div class="run-points"><strong>0</strong><span>PTS</span></div>`
-  +`<div class="run-target"><span class="run-target-name"></span><span class="run-target-score"></span><i aria-hidden="true"><b></b></i></div>`
+  +`<div class="run-pair" aria-label="The two waves that count"><span class="run-pair-cap">BEST 2</span>${'<span class="run-chip"><i></i><b>—</b></span>'.repeat(TIMED_RUN.counting)}</div>`
+  +`<div class="run-target"><span class="run-target-name"></span><span class="run-target-score"></span><i aria-hidden="true"><b></b></i><span class="run-needs"><em>NEEDS</em><strong></strong></span></div>`
   +`<div class="run-letters" aria-label="C-O-M-B-O letters">${COMBO_WORD.map(c=>`<span>${c}</span>`).join('')}</div>`;
  const call=document.createElement('div');call.id='run-call';call.setAttribute('role','status');call.setAttribute('aria-live','polite');
  const results=document.createElement('section');results.id='run-results';results.hidden=true;results.setAttribute('aria-label','Run results');
@@ -34,7 +38,9 @@ export function createTimedRunHud(){
  const clockEl=root.querySelector<HTMLElement>('.run-clock')!,kicker=root.querySelector<HTMLElement>('.run-kicker')!,pointsEl=root.querySelector<HTMLElement>('.run-points strong')!;
  const targetName=root.querySelector<HTMLElement>('.run-target-name')!,targetScore=root.querySelector<HTMLElement>('.run-target-score')!,bar=root.querySelector<HTMLElement>('.run-target b')!;
  const letterEls=[...root.querySelectorAll<HTMLElement>('.run-letters span')];
- const shown={clock:'',kicker:'',points:'',name:'',score:'',bar:'',letters:'',urgent:'',hidden:true};
+ const chips=[...root.querySelectorAll<HTMLElement>('.run-chip')].map(el=>({el,tag:el.querySelector('i')!,points:el.querySelector('b')!}));
+ const needsEl=root.querySelector<HTMLElement>('.run-needs')!,needsPoints=needsEl.querySelector('strong')!;
+ const shown={clock:'',kicker:'',points:'',pair:'',name:'',score:'',needs:'',bar:'',letters:'',urgent:'',hidden:true};
  let callAge=CALL_SECONDS,callSticky=false;
  const pad=createSelectPadInput();let music:ReturnType<typeof createConfiguredScreenMusic>,buttons:HTMLButtonElement[]=[];
  function showCall(text:string,tone:RunCallTone,sticky=false){call.textContent=text;call.dataset.tone=tone;call.classList.remove('run-call-on');void call.offsetWidth;call.classList.add('run-call-on');callAge=0;callSticky=sticky;}
@@ -51,6 +57,12 @@ export function createTimedRunHud(){
    const k=view.over?'FINISH YOUR WAVE':'2-MIN RUN';if(k!==shown.kicker){shown.kicker=k;kicker.textContent=k;}
    const urgent=String(view.over||view.remaining<=10);if(urgent!==shown.urgent){shown.urgent=urgent;root.dataset.urgent=urgent;}
    const p=points(view.score);if(p!==shown.points){shown.points=p;pointsEl.textContent=p;}
+   // The two that count, as the heat board's BEST 2: each wave's number (NOW for the one being ridden) and its points.
+   const pair=(view.counting??[]).map(w=>`${w.live?'now':w.wave}:${w.points}`).join('|');
+   if(pair!==shown.pair){shown.pair=pair;chips.forEach((c,i)=>{const w=view.counting?.[i];
+    c.tag.textContent=w?w.live?'NOW':`W${w.wave}`:'';c.points.textContent=w?points(w.points):'—';c.el.dataset.live=String(!!w?.live);c.el.dataset.empty=String(!w);});}
+   const needs=view.needs?points(view.needs.points):'';
+   if(needs!==shown.needs){shown.needs=needs;needsPoints.textContent=needs;needsEl.hidden=!needs;}
    const last=TIMED_RUN.tiers[TIMED_RUN.tiers.length-1].label;
    const name=view.next?view.next.target.label:`${last} BEATEN`,score=view.next?points(view.next.target.score):'';
    if(name!==shown.name){shown.name=name;targetName.textContent=name;}
@@ -66,10 +78,16 @@ export function createTimedRunHud(){
   showResults(summary:RunSummary,record:RunRecord,newBest:boolean,where:string,actions:RunResultsActions){
    clearCall();
    const tiers=summary.targets.map(t=>{const made=summary.tiers.includes(t.id);return `<li data-made="${made}"><span>${esc(t.label)}</span><b>${points(t.score)}</b><i>${made?'✓':''}</i></li>`;}).join('');
+   // Every wave, in order, the two that count marked: a heat's wave list.
+   const counts=new Set(summary.counted),waves=summary.waves.map((w,i)=>`<li data-counts="${counts.has(i)}"><span>W${i+1}</span><b>${points(w)}</b>${counts.has(i)?'<i>✓</i>':''}</li>`).join('');
+   const pair=[...summary.counted].sort((a,b)=>a-b).map(i=>`W${i+1}`).join(' + ');
    results.innerHTML=`<div class="run-results-card"><span class="run-results-kicker">TIME'S UP · ${esc(where.toUpperCase())}</span>`
-    +`<strong class="run-results-score">${points(summary.score)}<small>PTS</small></strong>${newBest?'<span class="run-results-best">NEW BEST RUN</span>':`<span class="run-results-record">BEST ${points(record.best)}</span>`}`
+    +`<strong class="run-results-score">${points(summary.score)}<small>PTS</small></strong>`
+    +`<span class="run-results-rule">BEST TWO WAVES${pair?` · ${pair}`:''}</span>`
+    +(waves?`<ol class="run-results-waves" aria-label="Every wave, the two that count marked">${waves}</ol>`:'')
+    +(newBest?'<span class="run-results-best">NEW BEST RUN</span>':`<span class="run-results-record">BEST ${points(record.best)}</span>`)
     +`<ol class="run-results-tiers">${tiers}</ol>`
-    +`<p class="run-results-line"><span data-made="${summary.combo}">C-O-M-B-O ${summary.combo?'✓':'—'}</span><span>${summary.scoringWaves} SCORING WAVE${summary.scoringWaves===1?'':'S'}</span><span>BEST WAVE ${points(summary.bestWave)}</span></p>`
+    +`<p class="run-results-line"><span data-made="${summary.combo}">C-O-M-B-O ${summary.combo?'✓':'—'}</span><span>${summary.scoringWaves} SCORING WAVE${summary.scoringWaves===1?'':'S'} · BEST ${TIMED_RUN.counting} COUNT</span><span>BEST WAVE ${points(summary.bestWave)}</span></p>`
     +`<nav class="run-results-actions"><button type="button" data-act="again">RUN IT AGAIN</button><button type="button" data-act="free">FREE SURF HERE</button><button type="button" data-act="menu">MAIN MENU</button></nav></div>`;
    buttons=[...results.querySelectorAll<HTMLButtonElement>('button')];
    const act={again:actions.again,free:actions.freeSurf,menu:actions.menu} as Record<string,()=>void>;

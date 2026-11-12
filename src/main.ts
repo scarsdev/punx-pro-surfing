@@ -2126,12 +2126,15 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   const points=readStatPoints(storage,riderId);
   return {surfer:riderId,found:points.found,spent:points.spent,unspent:unspent(points),pickups:statPickups.map(p=>({id:p.id,spot:p.spot,x:+p.x.toFixed(1),collected:p.collected})),riderX:surfMotion?.x};
  },
- /** The 2-minute run (timed-run.ts): its clock, points, targets and letters. 'horn' runs the clock out; 'letters' lays
-  * a wave's letters from where the rider is now (a look at them without riding one). */
- run(action?:'horn'|'letters'){
+ /** The 2-minute run (timed-run.ts): its clock, points (best two), waves, targets and letters. 'horn' runs the clock
+  * out; 'letters' lays a wave's letters from where the rider is now (a look at them without riding one); 'wave' gives
+  * the wave being ridden `points` more (as C-O-M-B-O's bonus does) and paddles into the next, banking it. */
+ run(action?:'horn'|'letters'|'wave',points=0){
   if(action==='horn'&&timedRun)timedRun.step(timedRun.remaining);
   if(action==='letters'&&timedRun&&surfMotion){comboLetters.begin(placeRunLetters(surfMotion.x,rideWaveSettings()));runLettersLaid=true;}
-  return timedRun?{remaining:timedRun.remaining,score:timedRun.score(surfScoring.total),targets:timedRun.targets,combo:timedRun.combo,finished:timedRun.finished,riderX:surfMotion?.x,
+  if(action==='wave'&&timedRun&&!timedRun.finished){surfScoring.awardWaveBonus(points);startFreeSurfRide();}
+  return timedRun?{remaining:timedRun.remaining,score:timedRun.score(surfScoring.total),live:surfScoring.total,waves:[...timedRun.waves],counting:timedRun.counting(surfScoring.total),needs:timedRun.needs(surfScoring.total),
+   targets:timedRun.targets,combo:timedRun.combo,finished:timedRun.finished,riderX:surfMotion?.x,
    letters:comboLetters.letters.map(l=>({char:l.char,spot:l.spot,x:+l.x.toFixed(1),u:l.u,collected:l.collected})),
    sprites:lettersView?.group.children.map(c=>({visible:c.visible,at:c.position.toArray().map(n=>+n.toFixed(1)),scale:+c.scale.x.toFixed(2)}))}:null;
  },
@@ -2816,12 +2819,14 @@ function stepFlow(m:SurfMotion,s:WaveSettings,dt:number){
 /** The 2-minute run (timed-run.ts), from Free Surf's 2-MINUTE RUN (?run=1): the run, this wave's C-O-M-B-O letters
  * (combo-letters.ts), the HUD and the letters on the water. */
 const timedRunMode=isFreeSurf&&routeQuery.get('run')==='1';
-let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNext:ReturnType<TimedRun['next']>;
+let timedRun:TimedRun|undefined,runLettersLaid=false,runWipedFor=0,runNextScore=-1,runNextWaves=-1,runNext:ReturnType<TimedRun['next']>;
+/** A ride of this run has begun: the next ride banks it (not the wave before the run, nor the last run's horn wave). */
+let runRideBegun=false;
 const comboLetters=createComboLetters(),runHud=timedRunMode?createTimedRunHud():undefined,lettersView=timedRunMode||ladderVenue?createComboLettersView(scene,{camera}):undefined;
 const runRider:LetterRider={x:0,u:0,grounded:true,airHeight:0,inBarrel:false};
 const runView:RunHudView={visible:false,remaining:TIMED_RUN.seconds,score:0,combo:false,over:false};
 function beginTimedRun(){
- timedRun=createTimedRun(settings.profile?.id??'wave-pool');runLettersLaid=false;runWipedFor=0;runNextScore=-1;comboLetters.clear();
+ timedRun=createTimedRun(settings.profile?.id??'wave-pool');runLettersLaid=false;runWipedFor=0;runNextScore=-1;runNextWaves=-1;runRideBegun=false;comboLetters.clear();
  // A run is a session of its own: the flow meter starts it COLD.
  flowmeter.reset();flowHud.reset();
 }
@@ -2881,9 +2886,10 @@ function updateTimedRun(dt:number){
   if(run.over&&(!runOnWave()||runWipedFor>5))endTimedRun();
  }
  if(runHud){
-  const live=surfScoring.total,score=timedRun?.score(live)??0;
-  if(score!==runNextScore){runNextScore=score;runNext=timedRun?.next(live);}
-  const v=runView;v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
+  const live=surfScoring.total,score=timedRun?.score(live)??0,waves=timedRun?.scoringWaves??0,v=runView;
+  // Best two, the next target and what a wave needs for it: only when the score or the banked waves change.
+  if(score!==runNextScore||waves!==runNextWaves){runNextScore=score;runNextWaves=waves;runNext=timedRun?.next(live);v.counting=timedRun?.counting(live);v.needs=timedRun?.needs(live);}
+  v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
   v.remaining=timedRun?.remaining??TIMED_RUN.seconds;v.score=score;v.next=runNext;v.letters=comboLetters.active?comboLetters.letters:undefined;
   v.combo=!!timedRun?.combo;v.over=!!timedRun?.over&&!timedRun.finished;
   runHud.update(v,dt);
@@ -3153,8 +3159,10 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  breakComplete=false;superAirDemo=false;
  const profile=settings.profile;
  if(profile?.id==='cloudbreak'&&profile.start<0&&settings.height<SECOND_REEF_HEIGHT){settings.profile=createBreakProfile(profile.id,profile.seed,profile.length,0);syncBreakControls();saveBreakUrl();}
- // The last wave's points into the 2-minute run before the scorer starts the next one.
- if(timedRun&&!timedRun.finished)timedRun.bankWave(surfScoring.total);
+ // The last wave's points into the 2-minute run before the scorer starts the next one: a wave of this run only (RUN IT
+ // AGAIN used to bank the last run's horn wave into the new run).
+ if(timedRun&&!timedRun.finished&&runRideBegun)timedRun.bankWave(surfScoring.total);
+ runRideBegun=!!timedRun&&!timedRun.finished;
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
  encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;

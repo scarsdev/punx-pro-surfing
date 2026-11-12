@@ -1,7 +1,7 @@
 /* The 2-minute run (timed-run-hud.ts), in the modern HUD's style (hud-modern.css): text on the scene with shadows,
    one accent. One strip across the top centre, where the last three waves sit in Free Surf (hidden in a run): the
-   clock, the run's points, the next target and its bar, the C-O-M-B-O letters. Left of it the flow gauge, right the
-   ride score and its trick stamps. */
+   clock, the run's points, its best two waves (the heat board's BEST 2), the next target, its bar and what a wave NEEDS
+   for it, the C-O-M-B-O letters. Left of it the flow gauge, right the ride score and its trick stamps. */
 #run-hud{position:fixed;z-index:9;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:22px;max-width:calc(100vw - 32px);pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
 #run-hud[hidden],body.ride-finale #run-hud{display:none}
 body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
@@ -13,11 +13,23 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-points{display:flex;align-items:baseline;gap:6px}
 .run-points strong{font:italic 900 28px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .run-points span{font:800 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffffffc7}
+.run-pair{display:grid;grid-template-columns:auto auto;column-gap:8px;row-gap:4px;align-items:baseline;padding-bottom:2px}
+.run-pair-cap{grid-column:1/-1;font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:#ffffffc7}
+.run-chip{display:flex;align-items:baseline;gap:5px;min-width:74px;padding:4px 8px 3px;background:#0b1e2ccc;border-left:3px solid var(--hud-accent,#ffe45c);box-shadow:0 1px 4px #0008;transform:skewX(-10deg)}
+.run-chip>*{transform:skewX(10deg)}
+.run-chip i{font:800 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.1em;color:#ffffffa6}
+.run-chip b{font:italic 900 17px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.run-chip[data-empty=true]{border-left-color:#ffffff40}.run-chip[data-empty=true] b{color:#ffffff59}
+.run-chip[data-live=true]{background:var(--hud-accent,#ffe45c);border-left-color:#fff;color:#10161a;text-shadow:none}
+.run-chip[data-live=true] i{color:#10161ab3}
 .run-target{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:10px;row-gap:5px;align-items:baseline;padding-bottom:3px}
 .run-target-name{font:800 12px/1 system-ui,sans-serif;letter-spacing:.12em;color:var(--hud-accent,#ffe45c)}
 .run-target-score{font:700 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#ffffffd9}
 .run-target i{grid-column:1/-1;display:block;width:170px;height:5px;background:#ffffff2e;box-shadow:0 1px 3px #0008;transform:skewX(-18deg)}
 .run-target b{display:block;height:100%;width:0;background:var(--hud-accent,#ffe45c);transition:width .25s ease-out}
+.run-needs{grid-column:1/-1;display:flex;align-items:baseline;gap:7px}.run-needs[hidden]{display:none}
+.run-needs em{font:800 11px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.14em;color:#ffffffc7}
+.run-needs strong{font:italic 900 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .run-letters{display:flex;gap:7px}
 .run-letters span{font:italic 900 24px/1 system-ui,sans-serif;color:#ffffff38;text-shadow:0 1px 2px #0009;transition:color .2s,transform .2s}
 .run-letters span[data-got=true]{color:var(--hud-accent,#ffe45c);text-shadow:var(--hud-shadow,0 1px 2px #000c),0 0 10px #ffb347aa;transform:scale(1.12)}
@@ -47,6 +59,15 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-results-score small{font:800 14px/1 system-ui,sans-serif;letter-spacing:.12em;margin-left:8px;color:#ffffffb3}
 .run-results-best{font:900 13px/1 system-ui,sans-serif;letter-spacing:.14em;color:#10161a;background:var(--hud-accent,#ffe45c);padding:5px 9px;transform:skewX(-12deg)}
 .run-results-record{font:700 12px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffffffa6}
+.run-results-rule{font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.14em;color:#ffffffc7;margin-top:-4px}
+.run-results-waves{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.run-results-waves li{display:flex;align-items:baseline;gap:6px;padding:6px 9px 5px;background:#ffffff0f;border-left:3px solid #ffffff2e;color:#ffffff80;transform:skewX(-10deg)}
+.run-results-waves li>*{transform:skewX(10deg)}
+.run-results-waves li span{font:800 10px/1 system-ui,sans-serif;letter-spacing:.1em}
+.run-results-waves li b{font:italic 900 16px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-decoration:line-through;text-decoration-color:#ffffff40}
+.run-results-waves li i{font-style:normal;font-weight:900;color:#10161a}
+.run-results-waves li[data-counts=true]{background:var(--hud-accent,#ffe45c);border-left-color:#fff;color:#10161a}
+.run-results-waves li[data-counts=true] b{text-decoration:none}
 .run-results-tiers{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;width:100%}
 .run-results-tiers li{display:grid;grid-template-columns:1fr auto 28px;gap:12px;align-items:baseline;font:800 15px/1.1 system-ui,sans-serif;letter-spacing:.06em;color:#ffffff73;border-bottom:1px solid #ffffff1f;padding-bottom:6px}
 .run-results-tiers li b{font-weight:700;font-variant-numeric:tabular-nums}
@@ -57,4 +78,4 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-results-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .run-results-actions button{font:italic 900 15px/1 system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:#ffffff14;border:1px solid #ffffff40;padding:12px 16px;cursor:pointer;transform:skewX(-10deg)}
 .run-results-actions button:hover,.run-results-actions button:focus{background:var(--hud-accent,#ffe45c);color:#10161a;border-color:transparent;outline:none}
-@media(max-width:700px){#run-hud{gap:12px;flex-wrap:wrap;justify-content:center;row-gap:6px}.run-clock{font-size:32px}.run-points strong{font-size:21px}.run-target i{width:120px}.run-letters span{font-size:19px}}
+@media(max-width:700px){#run-hud{gap:12px;flex-wrap:wrap;justify-content:center;row-gap:6px}.run-clock{font-size:32px}.run-points strong{font-size:21px}.run-target i{width:120px}.run-letters span{font-size:19px}.run-chip{min-width:60px;padding:3px 6px 2px}.run-chip b{font-size:14px}}
