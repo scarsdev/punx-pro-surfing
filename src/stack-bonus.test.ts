@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,stackTier,type StackCall} from './stack-bonus';
+import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,stackParts,stackPlates,stackTier,type StackCall} from './stack-bonus';
 import {STACK_EXAMPLES,stackAir,stackBarrel,stackGrabAir,stackLipMove,type StackExampleId,type StackScriptStep} from './stack-bonus-examples';
 import type {TrickScore} from './surf-scoring';
 
@@ -142,4 +142,28 @@ test('things on the way are told apart by where they were',()=>{
  assert.notEqual(hurdleFeat('kayak',100).key,hurdleFeat('kayak',180).key);
  assert.equal(hurdleFeat('jetski',1).label,'OVER THE JET SKI');assert.equal(hurdleFeat('dinghy',1).label,'OVER THE DINGHY');
  assert.equal(letterFeat('o',4).label,'O LETTER');assert.notEqual(letterFeat('O',1).key,letterFeat('O',4).key);
+});
+
+test('the callout\'s plates: each thing with what it added, packed things joined, the oldest gathered',()=>{
+ const crazy=example('alley-m-kayak').calls.at(-1)!;
+ assert.deepEqual(crazy.parts.map(p=>[p.text,p.worth,p.move]),[['DOUBLE ALLEY OOP 720',1,0],['M LETTER',2,0],['OVER THE KAYAKERS',2,0]]);
+ assert.deepEqual(stackPlates(crazy.parts).map(p=>p.joined),[false,true,true],'all three in one move');
+ const gnarly=example('grabs-barrel').calls;
+ assert.deepEqual(gnarly.at(-1)!.parts.map(p=>[p.text,p.worth]),[['3 GRABS',3],['BARREL',1]]);
+ assert.deepEqual(stackPlates(gnarly.at(-1)!.parts).map(p=>p.joined),[false,false],'a barrel after the grabs is a move of its own');
+ for(const c of [crazy,...gnarly,...example('reverse-section').calls])
+  assert.equal(c.parts.reduce((s,p)=>s+p.worth,0),c.value,`${c.line}: the plates add up to the value`);
+ // A climb in the same string keeps its plates' keys (so only the new ones drop in); a new string is a new string.
+ assert.ok(gnarly.every(c=>c.string===gnarly[0].string));
+ assert.equal(stackPlates(gnarly[1].parts)[0].key,stackPlates(gnarly[2].parts)[0].key);
+ const k=createStackBonus(()=>REF),first=play(STACK_EXAMPLES['reverse-section'](),k).calls[0];k.reset();
+ assert.notEqual(play(STACK_EXAMPLES['reverse-section'](),k).calls[0].string,first.string);
+ // Past the most plates the oldest gather into one, worth what they added.
+ const many=Array.from({length:7},(_,i)=>({text:`T${i}`,kind:'trick' as const,worth:i%2?2:1,move:Math.floor(i/2)}));
+ const plates=stackPlates(many,5);
+ assert.equal(plates.length,5);assert.equal(plates[0].text,'3 EARLIER');assert.equal(plates[0].worth,1+2+1);
+ assert.equal(plates.reduce((s,p)=>s+p.worth,0),many.reduce((s,p)=>s+p.worth,0));
+ assert.equal(plates[1].joined,false,'the first plate shown is not joined to one gathered away');
+ assert.deepEqual(plates.slice(1).map(p=>p.text),['T3','T4','T5','T6']);
+ assert.deepEqual(stackParts([]),[]);
 });

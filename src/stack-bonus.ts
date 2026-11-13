@@ -45,6 +45,7 @@ export const STACK_BONUS={
  /** The bonus at each value, in the break's tour-pro waves; past the last, `more` a value up to `cap`. */
  waves:[0,0,.5,.8,1.5,2.5],more:.5,cap:6,
  /** The callout's line of what was stacked: no longer than this (the oldest moves give way). */line:64,
+ /** The callout's plates: at most this many (the oldest gather into one "N EARLIER"). */plates:5,
 } as const;
 export type StackTierId=typeof STACK_BONUS.tiers[number]['id'];
 export type StackSound=typeof STACK_BONUS.tiers[number]['sound'];
@@ -59,9 +60,15 @@ export interface StackCall {
  /** The string's value, its moves and the newest move's own new things. */readonly value:number;readonly moves:number;readonly packed:number;
  /** All of it in one move. */readonly oneMove:boolean;
  /** What was stacked: "1080 AIR REVERSE + OVER THE SECTION", "3 GRABS → BARREL". */readonly line:string;
+ /** The same, thing by thing (oldest first) with what each added: the callout's plates. */readonly parts:readonly StackPart[];
+ /** Which string this is (a new one after a break, gap or reset): a climb in the same string re-cuts the callout. */readonly string:number;
  /** The tag by the word: "2 IN ONE", "COMBO". */readonly tag:string;
  /** Paid now, and the string's whole bonus so far. */readonly points:number;readonly total:number;
 }
+
+/** One thing in the string as the callout shows it: grab airs one after another gather as "N GRABS"; `worth` is what it
+ * added (1 for a move's first new thing, `packed` for each more in the same move); `move` is its move in the string. */
+export interface StackPart {readonly text:string;readonly kind:StackFeatKind|'grabs';readonly worth:number;readonly move:number}
 
 const RAIL:ReadonlySet<ManeuverClass>=new Set<ManeuverClass>(['bottom-turn','face-carve','top-carve','grab-rail','tail-flair','face-trick']);
 const ALWAYS:ReadonlySet<ManeuverClass>=new Set<ManeuverClass>(['floater','carving-360','tube-trick']);
@@ -125,12 +132,33 @@ export function stackBonusPoints(value:number,reference:number){
  return Math.round(Math.max(0,reference)*waves/50)*50;
 }
 export const stackTier=(value:number)=>[...STACK_BONUS.tiers].reverse().find(t=>value>=t.min);
+const soloGrab=(it:StackItem)=>it.feats.length===1&&it.feats[0].group==='grab';
+/** The string thing by thing, oldest first: each move's new things, grab airs one after another as one "N GRABS". */
+export function stackParts(items:readonly StackItem[]):StackPart[]{
+ const parts:StackPart[]=[];
+ for(let i=0;i<items.length;){
+  let j=i;while(j<items.length&&soloGrab(items[j]))j++;
+  if(j-i>=2){parts.push({text:`${j-i} GRABS`,kind:'grabs',worth:j-i,move:j-1});i=j;continue;}
+  items[i].feats.forEach((f,k)=>parts.push({text:f.label,kind:f.kind,worth:k?STACK_BONUS.packed:1,move:i}));i++;
+ }
+ return parts;
+}
+/** A plate of the callout's stack: a thing stacked and what it added; `joined` = packed into the same move as the plate
+ * under it; `key` tells a plate already down from a new one when the same string climbs. */
+export interface StackPlate {readonly text:string;readonly worth:number;readonly joined:boolean;readonly key:string;readonly earlier?:boolean}
+/** The callout's plates, oldest first (drawn bottom up): at most `max`, the oldest gathered into one "N EARLIER". */
+export function stackPlates(parts:readonly StackPart[],max:number=STACK_BONUS.plates):StackPlate[]{
+ const plates=parts.map((p,i):StackPlate=>({text:p.text,worth:p.worth,joined:i>0&&parts[i-1].move===p.move,key:`${p.move}:${p.text}`}));
+ if(plates.length<=max)return plates;
+ const cut=plates.length-(max-1),gone=plates.slice(0,cut);
+ return [{text:`${gone.length} EARLIER`,worth:gone.reduce((s,p)=>s+p.worth,0),joined:false,key:`earlier:${gone.length}`,earlier:true},
+  ...plates.slice(cut).map((p,i)=>i?p:{...p,joined:false})];
+}
 /** The callout's line: each move's new things joined by +, the moves by →; grab airs one after another as "N GRABS". */
 export function stackLine(items:readonly StackItem[],max:number=STACK_BONUS.line){
  const parts:string[]=[];
  for(let i=0;i<items.length;){
-  const grab=(it:StackItem)=>it.feats.length===1&&it.feats[0].group==='grab';
-  let j=i;while(j<items.length&&grab(items[j]))j++;
+  let j=i;while(j<items.length&&soloGrab(items[j]))j++;
   if(j-i>=2){parts.push(`${j-i} GRABS`);i=j;continue;}
   parts.push(items[i].feats.map(f=>f.label).join(' + '));i++;
  }
@@ -145,9 +173,9 @@ export function stackLine(items:readonly StackItem[],max:number=STACK_BONUS.line
  * more: its tier, its line and the points to pay now.
  */
 export function createStackBonus(reference:()=>number){
- let items:StackItem[]=[],counted=new Set<string>(),value=0,paid=0,last=-Infinity;
+ let items:StackItem[]=[],counted=new Set<string>(),value=0,paid=0,last=-Infinity,string=0;
  let pending:{at:number;feat:StackFeat}[]=[];
- function clearString(){items=[];counted=new Set();value=0;paid=0;last=-Infinity;}
+ function clearString(){items=[];counted=new Set();value=0;paid=0;last=-Infinity;string++;}
  function reset(){clearString();pending=[];}
  /** A move (or a loose thing) into the string: what it adds and the call if the value climbed to a tier. */
  function add(start:number,at:number,feats:readonly StackFeat[]):StackCall|undefined{
@@ -163,7 +191,7 @@ export function createStackBonus(reference:()=>number){
   const total=stackBonusPoints(value,reference()),points=Math.max(0,total-paid);paid=Math.max(paid,total);
   const newest=items[items.length-1],oneMove=items.length===1;
   return {tier:tier.id,word:tier.word,sound:tier.sound,value,moves:items.length,packed:newest.feats.length,oneMove,line:stackLine(items),
-   tag:oneMove?`${newest.feats.length} IN ONE`:'COMBO',points,total};
+   parts:stackParts(items),string,tag:oneMove?`${newest.feats.length} IN ONE`:'COMBO',points,total};
  }
  /** Several calls in one step: the newest, paying all they climbed. */
  const merge=(a:StackCall|undefined,b:StackCall|undefined)=>!a?b:!b?a:{...b,points:a.points+b.points};
