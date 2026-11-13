@@ -86,7 +86,7 @@ import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers'
 import {createImpactWall} from './impact-wall';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
-import {createStackBonus,gapFeat,hurdleFeat,letterFeat,sectionFeat,sprayFeat,type StackCall} from './stack-bonus';
+import {createStackBonus,gapFeat,holdStackCall,hurdleFeat,letterFeat,sectionFeat,sprayFeat,type StackCall} from './stack-bonus';
 import {createStackBonusHud} from './stack-bonus-hud';
 import {STACK_EXAMPLES,type StackExampleId} from './stack-bonus-examples';
 import {createHiddenPathHud} from './hidden-path-hud';
@@ -564,6 +564,11 @@ const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan
 const comboHud=createSurfComboHud();
 // Stacked bonuses (stack-bonus.ts): excellent things in one move or a short string, called out and paid into the wave.
 const stackBonus=createStackBonus(()=>runReference(settings.profile?.id??'wave-pool')),stackHud=createStackBonusHud();
+// A super air's stack (its card banks after the ride-out) waits out the air's instant replay, which takes the screen 2 s
+// after the landing and hid it (the user, Nov 13 2026, in a 2-minute run of super airs: "not seeing the new score system
+// popup once"): held, then shown in full the moment the ride is back. Paid at once either way; replays off, shown at once.
+let heldStack:StackCall|undefined;
+const stackWaitsForReplay=()=>superAirReplay.recording||superAirReplay.active;
 /** The wave as the judges see it (ride-finish.ts finishSummary), its stacks lifting the mark (the user, Nov 13 2026:
  * "Count it in marks"; stack-bonus.ts STACK_BONUS.marks). */
 const waveSummary=(preview=false)=>finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged,preview,stackBonus.lift);
@@ -3184,10 +3189,14 @@ function airSectionAt(m:DynamicRide,s:WaveSettings){
 }
 function awardStack(call:StackCall){
  surfScoring.awardWaveBonus(call.points);
+ if(stackWaitsForReplay()){heldStack=holdStackCall(heldStack,call);return;}
+ showStack(call);
+}
+function showStack(call:StackCall){
  if(document.body.classList.contains('scores-off'))return;
  stackHud.show(call);actionAudio.runCue(call.sound);
 }
-function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();stackBonus.reset();stackHud.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();stackBonus.reset();stackHud.reset();heldStack=undefined;landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -3230,7 +3239,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  runRideBegun=!!timedRun&&!timedRun.finished;
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
- encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;stackBonus.reset();stackHud.reset();
+ encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;stackBonus.reset();stackHud.reset();heldStack=undefined;
  surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
@@ -4675,6 +4684,7 @@ function frame(now:number){
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);
+ if(heldStack&&!stackWaitsForReplay()){const call=heldStack;heldStack=undefined;showStack(call);}
  stackHud.update(dt,paused||document.hidden);
  comboHud.update(surfScoring,!waveCloseout.departing&&surferLab.enabled&&surferLab.visual==='authored'&&(!surfMotion?.takeoff||surfMotion.takeoff.phase==='riding'),paused||document.hidden);
  actionAudioControls.update();

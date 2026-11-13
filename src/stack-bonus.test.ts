@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,stackMarkLift,stackParts,stackPlates,stackTier,type StackCall} from './stack-bonus';
+import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,holdStackCall,stackMarkLift,stackParts,stackPlates,stackTier,type StackCall} from './stack-bonus';
 import {STACK_EXAMPLES,stackAir,stackBarrel,stackGrabAir,stackLipMove,type StackExampleId,type StackScriptStep} from './stack-bonus-examples';
 import type {TrickScore} from './surf-scoring';
 
@@ -188,4 +188,26 @@ test('the judges\' lift: each tier\'s own, the wave\'s best string in full and i
  assert.equal(k.lift,stackMarkLift(['crazy','stacked']));
  // A new wave clears them.
  k.reset();assert.deepEqual(k.peaks,[]);assert.equal(k.lift,0);
+});
+
+test('a call held through a super air\'s replay: the newest, counting up from all it was paid since',()=>{
+ // A super air with a grab: STACKED on landing, held while the replay plays.
+ const k=createStackBonus(()=>REF);
+ const air=stackAir(10,{superAir:true,holds:{indy:.6}});
+ const first=k.step(10,[air],false)!;
+ assert.equal(first.word,'STACKED');assert.deepEqual(first.parts.map(p=>p.text),['INDY','SUPER AIR']);
+ let held=holdStackCall(undefined,first);
+ assert.equal(held,first,'nothing held yet: the call itself');
+ // The same string climbs before it's shown: the newest call, its count-up from everything paid since the last shown.
+ const next=k.step(12,[stackBarrel(12)],false)!;
+ assert.equal(next.string,first.string);
+ held=holdStackCall(held,next);
+ assert.equal(held.word,next.word);assert.equal(held.total,next.total);
+ assert.equal(held.points,first.points+next.points);
+ assert.equal(held.total-held.points,0,'counts up from nothing: none of it was shown');
+ // A new string's call replaces a held one of an older string (that was paid when it came).
+ k.endString();
+ const other=k.step(30,[stackAir(30,{superAir:true,holds:{stalefish:.6}})],false)!;
+ assert.notEqual(other.string,first.string);
+ assert.equal(holdStackCall(held,other),other);
 });

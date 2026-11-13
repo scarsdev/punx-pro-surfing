@@ -143,6 +143,11 @@ export function stackMarkLift(peaks:readonly StackTierId[]){
  const lifts=peaks.map(t=>STACK_BONUS.marks[t]).sort((a,b)=>b-a);
  return Math.round(((lifts[0]??0)+(lifts[1]??0)*STACK_BONUS.marks.second)*100)/100;
 }
+/** A call held back to show later (a super air's waits out its instant replay) and a newer one: the newest, counting up
+ * from what was shown before when it's the same string (both were paid already), or a new string's on its own. */
+export function holdStackCall(held:StackCall|undefined,call:StackCall):StackCall{
+ return held&&held.string===call.string?{...call,points:held.points+call.points}:call;
+}
 const soloGrab=(it:StackItem)=>it.feats.length===1&&it.feats[0].group==='grab';
 /** The string thing by thing, oldest first: each move's new things, grab airs one after another as one "N GRABS". */
 export function stackParts(items:readonly StackItem[]):StackPart[]{
