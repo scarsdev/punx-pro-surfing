@@ -1,0 +1,60 @@
+/* The stacked bonus callout (stack-bonus-hud.ts): STACKED · GNARLY · CRAZY!!! — the game's fighting-game callout look
+   (the PERFECT/LAME callout, after Guilty Gear Strive and Killer Instinct: hard-edged layered plates, chrome type with
+   hard offset outlines, small wide-tracked labels, snap cuts on impact frames, no soft glows or cute particles).
+   On the left beside the flow meter, mirroring the move list on the right and turned toward the middle as the HUD's
+   side pieces are: clear of the run's and the ride's calls across the top (#run-call 18%, #ride-call 30%), which a
+   stack often fires with (a target passed, a hurdle cleared), and of the rider in the middle. */
+@font-face{font-family:Michroma;src:url('/fonts/menu/michroma-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+#stack-bonus{--sb-red:#e8102e;--sb-hold:2.2s;--sb-size:50px;
+ --sb-chrome:linear-gradient(180deg,#fffdf0 0%,#ffe9a8 34%,#f2b640 48%,#7d4708 51%,#d48f22 66%,#ffe39a 88%,#fff6d6 100%);
+ position:fixed;z-index:13;left:clamp(128px,10.5vw,210px);top:41vh;transform:perspective(900px) rotateY(14deg) rotateZ(-2deg);transform-origin:0 50%;
+ padding:11px 38px 13px 50px;display:none;pointer-events:none;white-space:nowrap;text-align:left;color:#fff}
+#stack-bonus.is-live{display:block;animation:sb-cut var(--sb-hold) linear both}
+#stack-bonus>i{position:absolute;pointer-events:none}
+#stack-bonus .sb-slab{inset:0;transform:skewX(-18deg);background:radial-gradient(#ffffff17 1px,transparent 1.5px) 0 0/6px 6px,linear-gradient(180deg,#18181f,#07070a);box-shadow:inset 0 0 0 1px #ffffff1c,0 6px 0 -2px #0009}
+#stack-bonus .sb-slab::before{content:'';position:absolute;left:0;top:0;bottom:0;width:11px;background:var(--sb-red)}
+#stack-bonus .sb-lines{inset:0;transform:skewX(-18deg);overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 23px,#ffffff12 23px 25px,transparent 25px 41px,#ffffff09 41px 42px)}
+#stack-bonus .sb-stripe{left:18px;right:-16px;bottom:-9px;height:6px;transform:skewX(-18deg);transform-origin:0 50%;background:var(--sb-red)}
+#stack-bonus .sb-flash{inset:-7px -12px;transform:skewX(-18deg);background:#fff;opacity:0}
+#stack-bonus .sb-line,#stack-bonus .sb-head,#stack-bonus .sb-points{position:relative;display:block}
+#stack-bonus .sb-line{margin:0 0 8px 3px;font:400 11px/1.25 Michroma,system-ui,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:#f1ead6;max-width:min(40vw,440px);white-space:normal}
+#stack-bonus .sb-head{display:flex;align-items:flex-end;gap:14px}
+#stack-bonus .sb-word{position:relative;font:italic 900 var(--sb-size)/.86 system-ui,'Arial Black',sans-serif;letter-spacing:-.015em;background:var(--sb-chrome);-webkit-background-clip:text;background-clip:text;color:transparent;
+ -webkit-text-stroke:1.5px #1b0f00;paint-order:stroke fill;filter:drop-shadow(4px 4px 0 var(--sb-red)) drop-shadow(3px 3px 0 #000)}
+#stack-bonus .sb-word::after{content:attr(data-text);position:absolute;left:0;top:0;background:linear-gradient(100deg,transparent 40%,#fff 50%,transparent 60%) no-repeat;background-size:260% 100%;background-position:130% 0;
+ -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:0}
+#stack-bonus .sb-tag{margin-bottom:4px;padding:4px 10px 4px 12px;background:var(--sb-red);color:#fff;font:400 11px/1 Michroma,system-ui,sans-serif;letter-spacing:.24em;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+#stack-bonus .sb-points{margin:9px 0 0 4px;font:italic 900 24px/1 system-ui,'Arial Black',sans-serif;color:#ffe45c;letter-spacing:.01em;text-shadow:3px 3px 0 #000;font-variant-numeric:tabular-nums}
+/* GNARLY: bigger, a harder shake. CRAZY!!!: bigger again, the slab burnt red, chrome run hot, a red second impact frame. */
+#stack-bonus[data-tier=gnarly]{--sb-size:60px}
+#stack-bonus[data-tier=crazy]{--sb-size:70px;--sb-chrome:linear-gradient(180deg,#fffef4 0%,#ffe08a 30%,#ff8a1f 47%,#6b0a06 51%,#e2391a 64%,#ffc15c 86%,#fff3cf 100%)}
+#stack-bonus[data-tier=crazy] .sb-slab{background:radial-gradient(#ffffff1c 1px,transparent 1.5px) 0 0/6px 6px,linear-gradient(180deg,#3a0a10,#0b0204)}
+#stack-bonus[data-tier=crazy] .sb-slab::before{width:16px}
+#stack-bonus[data-tier=crazy] .sb-word{filter:drop-shadow(5px 5px 0 #000) drop-shadow(3px 3px 0 var(--sb-red))}
+#stack-bonus.is-live .sb-lines{animation:sb-lines .45s linear infinite}
+#stack-bonus.is-live .sb-flash{animation:sb-flash var(--sb-hold) steps(1,end) both}
+#stack-bonus[data-tier=crazy].is-live .sb-flash{animation:sb-flash-twice var(--sb-hold) steps(1,end) both}
+#stack-bonus.is-live .sb-stripe{animation:sb-stripe .2s cubic-bezier(.2,0,.2,1) .05s both}
+#stack-bonus.is-live .sb-line{animation:sb-type .36s steps(18,end) .07s both}
+#stack-bonus.is-live .sb-word{animation:sb-slam .2s cubic-bezier(.05,.7,.1,1) both,sb-shake .22s steps(6,end) .2s}
+#stack-bonus[data-tier=gnarly].is-live .sb-word,#stack-bonus[data-tier=crazy].is-live .sb-word{animation:sb-slam .2s cubic-bezier(.05,.7,.1,1) both,sb-shake-hard .34s steps(8,end) .2s}
+#stack-bonus.is-live .sb-word::after{animation:sb-glint .45s linear .34s both}
+#stack-bonus.is-live .sb-tag{animation:sb-stamp .16s cubic-bezier(.2,0,.2,1) .26s both}
+#stack-bonus.is-live .sb-points{animation:sb-type .3s steps(10,end) .32s both}
+#stack-bonus[data-paused=true],#stack-bonus[data-paused=true] *,#stack-bonus[data-paused=true] .sb-word::after{animation-play-state:paused!important}
+@keyframes sb-cut{0%{clip-path:polygon(-30% -40%,-30% -40%,-55% 150%,-55% 150%)}6%{clip-path:polygon(-30% -40%,150% -40%,125% 150%,-55% 150%)}
+ 88%{clip-path:polygon(-30% -40%,150% -40%,125% 150%,-55% 150%)}95%,100%{clip-path:polygon(150% -40%,150% -40%,125% 150%,125% 150%)}}
+@keyframes sb-flash{0%{opacity:1}3%,100%{opacity:0}}
+@keyframes sb-flash-twice{0%{opacity:1;background:#fff}3%{opacity:0}9%{opacity:.85;background:#e8102e}12%,100%{opacity:0}}
+@keyframes sb-stripe{0%{scale:0 1}100%{scale:1 1}}
+@keyframes sb-type{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+@keyframes sb-slam{0%{opacity:0;scale:1.7}35%{opacity:1}100%{opacity:1;scale:1}}
+@keyframes sb-stamp{0%{opacity:0;scale:1.6;rotate:-6deg}100%{opacity:1;scale:1;rotate:0deg}}
+@keyframes sb-shake{0%{translate:3px -2px}20%{translate:-3px 1px}40%{translate:2px 2px}60%{translate:-2px -1px}80%{translate:1px 1px}100%{translate:0 0}}
+@keyframes sb-shake-hard{0%{translate:6px -3px}14%{translate:-6px 2px}28%{translate:5px 3px}42%{translate:-4px -2px}57%{translate:3px 2px}71%{translate:-2px -1px}85%{translate:1px 1px}100%{translate:0 0}}
+@keyframes sb-glint{0%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes sb-lines{0%{background-position:0 0}100%{background-position:-42px 0}}
+:where(html.motion-reduced) #stack-bonus,:where(html.motion-reduced) #stack-bonus *{animation:none!important}
+@media (max-width:700px){#stack-bonus{--sb-size:36px;left:62px;top:36vh;padding:9px 22px 11px 34px}#stack-bonus[data-tier=gnarly]{--sb-size:42px}#stack-bonus[data-tier=crazy]{--sb-size:48px}#stack-bonus .sb-line{font-size:9px;max-width:56vw}#stack-bonus .sb-points{font-size:18px}}
+/* Nothing of it with the scores off (free-surf-scores.ts) or in the super-air replay. */
+body.scores-off #stack-bonus,body.super-air-replaying #stack-bonus{display:none!important}

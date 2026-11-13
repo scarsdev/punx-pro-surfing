@@ -86,6 +86,9 @@ import {CHANDELIER_WIPEOUT,chandelierHit,createChandeliers} from './chandeliers'
 import {createImpactWall} from './impact-wall';
 import {createMermaidRewards} from './surf-mermaid-reward';
 import {createSurfComboHud} from './surf-combo-hud';
+import {createStackBonus,gapFeat,hurdleFeat,letterFeat,sectionFeat,sprayFeat,type StackCall} from './stack-bonus';
+import {createStackBonusHud} from './stack-bonus-hud';
+import {STACK_EXAMPLES,type StackExampleId} from './stack-bonus-examples';
 import {createHiddenPathHud} from './hidden-path-hud';
 import {createSurfLineDemo,startV4Ride} from './surf-line-demo';
 import {createRideAudio} from './ride-audio';
@@ -559,6 +562,8 @@ const surfScoring=createSurfScoring(()=>settings.playstyle,()=>activeControlPlan
  }
 },()=>actionAudio.scoreSmash(),()=>{actionAudio.holdBullseye();rideLog.deadCentre();});
 const comboHud=createSurfComboHud();
+// Stacked bonuses (stack-bonus.ts): excellent things in one move or a short string, called out and paid into the wave.
+const stackBonus=createStackBonus(()=>runReference(settings.profile?.id??'wave-pool')),stackHud=createStackBonusHud();
 const profiler=new FrameProfiler();
 const insideOption=document.createElement('option');insideOption.value='inside';insideOption.textContent='Inside barrel';document.getElementById('camera')!.append(insideOption);
 const droneOption=document.createElement('option');droneOption.value='drone';droneOption.textContent='Drone follow · into barrel';document.getElementById('camera')!.append(droneOption);
@@ -2138,6 +2143,20 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
    letters:comboLetters.letters.map(l=>({char:l.char,spot:l.spot,x:+l.x.toFixed(1),u:l.u,collected:l.collected})),
    sprites:lettersView?.group.children.map(c=>({visible:c.visible,at:c.position.toArray().map(n=>+n.toFixed(1)),scale:+c.scale.x.toFixed(2)}))}:null;
  },
+ /** Stacked bonuses (stack-bonus.ts): one of the user's examples (stack-bonus-examples.ts: 'reverse-section',
+  * 'grabs-barrel', 'alley-m-kayak', 'repeat-grabs') played through the ride's own detector, callout and payout, its
+  * moves just done (ending now on the ride's clock) on a string of their own; no argument: the string so far. Returns the
+  * calls and the points. */
+ stack(example?:StackExampleId){
+  const calls:StackCall[]=[],before=surfScoring.total;
+  if(example){
+   stackBonus.reset();const steps=STACK_EXAMPLES[example](),now=surfMotion?.age??0,shift=now-.05-steps[steps.length-1].at;
+   for(const st of steps){const at=st.at+shift;if(st.feat)stackBonus.feat(st.feat,at);
+    const call=stackBonus.step(at,st.move?[{...st.move,at:(st.move.at??st.at)+shift}]:[],!!st.busy);if(call){calls.push(call);awardStack(call);}}
+  }
+  return {calls,value:stackBonus.value,items:stackBonus.items.map(i=>i.feats.map(f=>f.label)),paid:stackBonus.paid,points:surfScoring.total-before,total:surfScoring.total,
+   showing:stackHud.showing?.word??null,run:timedRun?{score:timedRun.score(surfScoring.total),live:surfScoring.total}:null};
+ },
  /** The filmed views' lens (cine-lens.ts): forced on or off at once, or back to the view's (no argument). */
  cineLens(on?:boolean){devCine=on;if(on!==undefined)Object.assign(cineLens,on?{vignette:CINE_LENS.vignette,grain:CINE_LENS.grain,soften:CINE_LENS.soften}:{vignette:0,grain:0,soften:0});return {...cineLens};},
  /** The wave pool's long lens (pool-lens.ts) forced on or off at once (undefined: the game's own again); the lens. */
@@ -2601,7 +2620,7 @@ function stepSurf(m:SurfMotion,rail:number,dt:number,t:number,s:WaveSettings,cro
    backdoor:!!settings.profile&&s===settings&&isDynamic(m)&&m.barrel.inside&&((sampleBreak(settings.profile,breakProgress(settings.profile,m.x)).backdoor??0)>.5
     // (Or a section down the line's peak, got under from behind it: line-sections.ts.)
     ||lineSectionShapeAt(waveLineSections(settings),m.x)?.section.kind==='backdoor')}))];
- collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);stepParkGaps(m,s,dt,scored);
+ collectFlow();stepFlow(m,s,dt);stepRun(m,s);stepCareerLetters(m,s);stepStatPickups(m,s);stepIgBoost(m,s);stepSecretTape(m,s);stepWildlife(m,s,dt);stepParkGaps(m,s,dt,scored);stepStack(m,s,scored);
  if(rideLogPending||rideLog.active)logRideStep(m,scored,s);
  scoringRecords.record(scored,surfScoring.total,eligibleSession()&&isFreeSurf);
  if(highScoreWatch.check(surfScoring.total,eligibleSession()&&isFreeSurf))actionAudio.newHighScore();
@@ -2855,6 +2874,7 @@ function stepCareerLetters(m:SurfMotion,s:WaveSettings){
  if(!runLettersLaid){runLettersLaid=true;comboLetters.begin(placeRunLetters(m.x,s));}
  const r=letterRider(m,s);
  for(const l of comboLetters.step(r)){
+  stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);
   const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');
   rideCall.show(all?'C-O-M-B-O':`${l.char} · ${comboLetters.count}/5`,all?'ALL FIVE ON ONE WAVE':'C-O-M-B-O · ONE WAVE','friend');
  }
@@ -2866,7 +2886,7 @@ function stepRun(m:SurfMotion,s:WaveSettings){
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
  const r=letterRider(m,s);
- for(const l of comboLetters.step(r))if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}
+ for(const l of comboLetters.step(r)){stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}}
  if(comboLetters.complete&&timedRun.completeCombo()){
   const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
   runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');
@@ -3085,12 +3105,13 @@ function stepWildlife(m:SurfMotion,s:WaveSettings,dt:number){
   else if(type==='bonus'){
    const w=WILDLIFE[e.species as 'dolphins'|'turtle'|'whale'|'orca'|'jetski'|'kayak'|'dinghy'],points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
    surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife(e.species.toUpperCase(),w.flow));
+   if(isObstacle(e.species))stackBonus.feat(hurdleFeat(e.species,e.x),m.age);
    rideCall.show(call.bonus??'WILDLIFE',`+${points.toLocaleString('en-US')}`,'friend');
    if(e.species==='kayak')actionAudio.wildlifeCue('sfx:kayak-air','sfx:hurdle');else actionAudio.wildlifeCue(isObstacle(e.species)?'sfx:hurdle':'sfx:wildlife-bonus');
   }else if(type==='spray'){
    ringAtMember('kayak','spray');
    const w=WILDLIFE.kayak.spray,points=Math.round(runReference(s.profile?.id??'wave-pool')*w.points/50)*50;
-   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));
+   surfScoring.awardWaveBonus(points);showFlow(flowmeter.wildlife('KAYAKERS SPRAYED',w.flow));stackBonus.feat(sprayFeat(e.species,e.x),m.age);
    rideCall.show(call.spray??'SPRAYED',`+${points.toLocaleString('en-US')}`,'friend');actionAudio.wildlifeCue('sfx:kayak-spray');
    startKayakCut('spray');
   }else if(call.hit){
@@ -3128,12 +3149,37 @@ function stepParkGaps(m:SurfMotion,s:WaveSettings,dt:number,scored:readonly Tric
  const id=s.profile?.id??'duranbah';
  for(const e of parkGaps.step(r,scored,dt)){
   const g=PARK_GAPS[e.gap],points=Math.round(runReference(id)*g.points*e.multiplier/50)*50,book=recordGap(parkGapStore,id,e.gap);
-  surfScoring.awardWaveBonus(points);showFlow(flowmeter.bonus(g.name,g.flow*e.multiplier));
+  surfScoring.awardWaveBonus(points);showFlow(flowmeter.bonus(g.name,g.flow*e.multiplier));stackBonus.feat(gapFeat(e.gap,g.name),m.age);
   rideCall.show(e.chain>1?`${g.name} ×${e.chain}`:g.name,`+${points.toLocaleString('en-US')}${book.fresh?` · NEW GAP ${book.found}/${book.total}`:e.chain>1?' · PARK LINE':''}`,'gap');
   actionAudio.runCue(book.fresh?'sfx:park-new-gap':'sfx:park-gap');
  }
 }
-function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
+/** Stacked bonuses (stack-bonus.ts), once a simulation step after the scoring and the things done on the way: an air
+ * over a section down the line marks it, the step's settled moves go in, and a call climbing to a tier is paid into the
+ * wave's points (every mode the scoring runs in; with the scores off it is paid but nothing shows or sounds). */
+function stepStack(m:SurfMotion,s:WaveSettings,scored:readonly TrickScore[]){
+ if(carvingTest||superAirDemo||hiddenReplay||!isDynamic(m))return;
+ const flying=m.aerial.phase==='launch'||m.aerial.phase==='flight';
+ if(flying){const at=airSectionAt(m,s);if(at!==undefined)stackBonus.feat(sectionFeat(at),m.age);}
+ const busy=isAirborne(m.aerial)||m.barrel.inside||tailFlairActive(m.tailFlair)||surfScoring.awaitingRideOut;
+ const call=stackBonus.step(m.age,scored,busy,!!m.reason||m.aerial.phase==='wipeout');
+ if(call)awardStack(call);
+}
+/** In the air off or over a section: one down the line pitching under him (line-sections.ts; the launch's own test,
+ * surf-aerial.ts, looks 8 m ahead), or the break's air section (break-cues.ts, the M letter's). Its place, or undefined. */
+function airSectionAt(m:DynamicRide,s:WaveSettings){
+ const peel=waveLifecycle(surfStartTime+m.age,s).peelTime;
+ if(!s.secret)for(const o of waveLineSections(s)){const [a,b]=shoalExtent(o.shoal);if(m.x>a-8&&m.x<b&&peel>o.onset-1.5)return o.peak;}
+ const p=s.profile;if(!p)return undefined;
+ for(const o of breakOpportunities(p))if(o.kind==='air'){const x=breakPosition(p,o.progress);if(Math.abs(m.x-x)<10)return x;}
+ return undefined;
+}
+function awardStack(call:StackCall){
+ surfScoring.awardWaveBonus(call.points);
+ if(document.body.classList.contains('scores-off'))return;
+ stackHud.show(call);actionAudio.runCue(call.sound);
+}
+function stopRide(){settleAsyncWave();impactRings.clear();endKayakCut();resetSuperAirReplay();flowmeter.reset();flowHud.reset();setPerfectWindowScale(1);resetWaveCloseout();inspectAirLens=false;inspectSuperLanding=false;inspectSuperMotion=undefined;heatVersus.cancel();playerSelect.cancel();competitionActive=false;judgedRide=undefined;if(isFreeSurf)freeSurfStarted=false;secretInspect=false;clearRideFinish();superAirApproachCue.reset();mermaidRewards.reset();hiddenPath.reset();hiddenReplay=false;breakComplete=false;superAirDemo=false;surfScoring.reset();stackBonus.reset();stackHud.reset();landingImpact.reset();carveTime.reset();rideAudio.reset();actionAudio.reset();praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());dropoffCueActive=false;highSpinCueActive=false;handledHighSpinScoreId=-1;dropoffAudio.reset();highSpinAudio.reset();continueGameOverAudio.stop();surferLab.resetAnimation();surfMotion=undefined;bodyMotion=createBodyMotion();liveSurfMotion=createLiveSurfMotion();grabRail=-1;carvingTest=false;surfClock.reset();rideKeys.clear();paddlePointer=popupPointer=false;followReady=false;document.getElementById('ride-readout')!.textContent='Contact mode · start a ride to continue.';}
 function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnOut=false){
  activeControlPlan=test?'classic':selectedControlPlan;Object.assign(flowPump,createFlowPump());
  padPanel.querySelector('small')!.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicPadGuide;rideHint.textContent=activeControlPlan==='flow'?FLOW_GUIDE:classicRideHint;slowMoControl.hidden=activeControlPlan==='flow';
@@ -3176,7 +3222,7 @@ function startRide(test=false,checkpoint=0,withEntry=false,grabDemo=false,drawnO
  runRideBegun=!!timedRun&&!timedRun.finished;
  comboLetters.clear();runLettersLaid=false;runWipedFor=0;
  statPickups=[];statPickupsLaid=false;applyRiderUpgrades();igBoost=undefined;igBoostLaid=false;secretTape=undefined;secretTapeLaid=false;
- encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;
+ encounters=[];encountersRolled=false;parkGaps.clear();parkGapsBegun=false;stackBonus.reset();stackHud.reset();
  surfScoring.reset();landingImpact.reset();highScoreWatch.reset(scoringRecords.best.highestWave);broadcastDirector.reset();beachSpotHeld=beachSpotSearchedAt=filmerStand=undefined;filmerLooked=-Infinity;
  carveTime.reset();scriptedCircleHeld=false;
  rideAudio.reset();actionAudio.reset();if(!swappingCloseout)praiseAudio.reset();wipeoutSounds.forEach(s=>s.reset());barrelSounds.forEach(s=>s.reset());highSpinCueActive=false;handledHighSpinScoreId=-1;highSpinAudio.reset();continueGameOverAudio.stop();if(!withEntry){dropoffCueActive=false;dropoffAudio.reset();}surferLab.resetAnimation(false);
@@ -4621,6 +4667,7 @@ function frame(now:number){
  flowHud.update(flowmeter,dt,!!surfMotion&&surferLab.enabled&&!rideFinish.active&&!waveCloseout.departing,paused||document.hidden);
  if(waveCloseout.carrying||surfMotion?.takeoff&&surfMotion.takeoff.phase!=='riding'){barrelHud.hidden=true;boostHud.hidden=true;aerialHud.hidden=true;}
  flowControls.update(flowPump,activeControlPlan==='flow'&&!!surfMotion&&!carvingTest&&!superAirDemo&&!hiddenReplay&&!waveCloseout.departing&&!rideFinish.active&&(!surfMotion.takeoff||surfMotion.takeoff.phase==='riding'),surfMotion?.speed??0,surfScoring.flowWindow?.section??'flat',surfScoring.flowWindow?.open??false,paused||document.hidden);
+ stackHud.update(dt,paused||document.hidden);
  comboHud.update(surfScoring,!waveCloseout.departing&&surferLab.enabled&&surferLab.visual==='authored'&&(!surfMotion?.takeoff||surfMotion.takeoff.phase==='riding'),paused||document.hidden);
  actionAudioControls.update();
  hiddenHud.update(hiddenPath,!!surfMotion&&surferLab.enabled,hiddenReplay);
@@ -4779,7 +4826,7 @@ if((document as Document&{prerendering?:boolean}).prerendering){
 if(import.meta.hot)import.meta.hot.dispose(()=>{shadowSun.dispose();environment?.dispose();skyBaker?.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>barrelHeartbeat.dispose());
 if(import.meta.hot)import.meta.hot.dispose(()=>{scoreHud.dispose();judgingHud.dispose();flowHud.dispose();landingImpact.dispose();});
-if(import.meta.hot)import.meta.hot.dispose(()=>comboHud.dispose());
+if(import.meta.hot)import.meta.hot.dispose(()=>{comboHud.dispose();stackHud.dispose();});
 if(import.meta.hot)import.meta.hot.dispose(()=>{slowMoHud.remove();cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',resetFrameClock);window.removeEventListener('keydown',onRideKeyDown);window.removeEventListener('keyup',onRideKeyUp);window.removeEventListener('blur',clearRideKeys);document.removeEventListener('visibilitychange',clearRideKeys);window.removeEventListener('pointerdown',unlockBarrelAudio);window.removeEventListener('keydown',unlockBarrelAudio);barrelAudio.dispose();barrelHud.remove();barrelEdges.remove();impactWhitewater.dispose();mainWaveExterior.dispose();boostHud.remove();boostEdges.remove();arcadeCrest.dispose();surferLab.dispose();airLens.dispose();weatherRain.dispose();softParticles.dispose();orbit.dispose();renderer.dispose();});
 
 if(import.meta.hot)import.meta.hot.dispose(()=>breakEnvironment.dispose());
