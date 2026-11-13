@@ -6,7 +6,8 @@
      head     the tier's chrome word with a hard extruded depth, slammed across a slash band of speed streaks, its tag;
      foot     the points counting up and the STACKED · GNARLY · CRAZY!!! ladder, the tier reached lit.
    In the play HUD's own colours, no red (the user, Nov 13: "keep it blue and yellow and black and white and pastel"):
-   navy plates and bands as the move list's (#061c38), its yellow (#fff27a), pastel aqua (#6bf4dc) and cream type.
+   navy plates and bands as the move list's (#061c38) with a cream hairline (holds their edge on a dark wave face), its
+   yellow (#fff27a), pastel aqua (#6bf4dc) and cream type.
    Each tier escalates: STACKED aqua, GNARLY yellow and bigger, CRAZY!!! bigger again on a bright blue band with a double
    impact frame, a split, the hardest shake and a hit down the screen's left edge (#stack-bonus-edge).
    On the left beside the flow meter, turned toward the middle as the HUD's side pieces are: clear of the run's and the
@@ -32,7 +33,7 @@
  font:400 clamp(10.5px,.98vw,14px)/1 Michroma,system-ui,sans-serif;letter-spacing:.2em;color:var(--sb-cream);isolation:isolate}
 #stack-bonus .sb-plate.is-joined{margin-top:0}
 #stack-bonus .sb-plate::before{content:'';position:absolute;inset:0;z-index:-1;transform:skewX(-18deg);
- background:linear-gradient(90deg,#061c38f2,#0b2a50ea);box-shadow:inset 4px 0 0 var(--sb-accent),0 3px 0 -1px #03152fb0}
+ background:linear-gradient(90deg,#061c38f2,#0b2a50ea);box-shadow:inset 4px 0 0 var(--sb-accent),inset 0 0 0 1px #fffbd02e,0 3px 0 -1px #03152fb0}
 /* Packed into the same move as the plate under it: a + chip riveted on the seam. */
 #stack-bonus .sb-plate.is-joined::after{content:'+';position:absolute;left:-11px;bottom:-11px;z-index:1;width:19px;height:19px;display:grid;place-items:center;
  font:900 17px/1 system-ui,'Arial Black',sans-serif;color:var(--sb-ink);background:var(--sb-accent);box-shadow:1.5px 1.5px 0 var(--sb-ink);transform:skewX(-18deg)}
@@ -45,7 +46,7 @@
 /* The word on its slash band. */
 #stack-bonus .sb-head{position:relative;display:flex;align-items:center;gap:16px;padding:10px 40px 12px 26px}
 #stack-bonus .sb-band{position:absolute;inset:4px -6px 2px -6px;transform:skewX(-18deg);transform-origin:0 50%;
- background:var(--sb-streaks) 0 50%/260px 100% repeat-x,var(--sb-band);box-shadow:0 7px 0 -3px #03152fc0}
+ background:var(--sb-streaks) 0 50%/260px 100% repeat-x,var(--sb-band);box-shadow:inset 0 0 0 1.5px #fffbd038,0 7px 0 -3px #03152fc0}
 #stack-bonus .sb-band::before{content:'';position:absolute;left:0;top:0;bottom:0;width:12px;background:var(--sb-accent)}
 #stack-bonus .sb-band::after{content:'';position:absolute;left:30px;right:-38px;bottom:-9px;height:6px;background:var(--sb-accent);transform-origin:0 50%}
 #stack-bonus .sb-slash{position:absolute;left:-40px;right:-150px;top:60%;height:3px;background:#fff;transform:skewX(-18deg) rotate(-3deg);transform-origin:0 50%;opacity:0}
@@ -113,7 +114,7 @@
 @keyframes sb-split{0%{filter:drop-shadow(-.06em 0 0 #6bf4dc) drop-shadow(.06em 0 0 #fff27a)}50%{filter:drop-shadow(.04em 0 0 #6bf4dc) drop-shadow(-.04em 0 0 #fff27a)}100%{filter:none}}
 @keyframes sb-stamp{0%{opacity:0;scale:1.6;rotate:-6deg}100%{opacity:1;scale:1;rotate:0deg}}
 @keyframes sb-drop{0%{opacity:0;translate:0 -26px}35%{opacity:1}100%{opacity:1;translate:0 0}}
-@keyframes sb-plate-hit{0%,30%{box-shadow:inset 0 0 0 60px #fff,0 3px 0 -1px #03152fb0}31%,100%{box-shadow:inset 4px 0 0 var(--sb-accent),0 3px 0 -1px #03152fb0}}
+@keyframes sb-plate-hit{0%,30%{box-shadow:inset 0 0 0 60px #fff,0 3px 0 -1px #03152fb0}31%,100%{box-shadow:inset 4px 0 0 var(--sb-accent),inset 0 0 0 1px #fffbd02e,0 3px 0 -1px #03152fb0}}
 @keyframes sb-num{0%{opacity:0;translate:-18px 0}100%{opacity:1;translate:0 0}}
 @keyframes sb-shake{0%{translate:3px -2px}20%{translate:-3px 1px}40%{translate:2px 2px}60%{translate:-2px -1px}80%{translate:1px 1px}100%{translate:0 0}}
 @keyframes sb-shake-hard{0%{translate:7px -3px}14%{translate:-7px 2px}28%{translate:5px 3px}42%{translate:-4px -2px}57%{translate:3px 2px}71%{translate:-2px -1px}85%{translate:1px 1px}100%{translate:0 0}}
