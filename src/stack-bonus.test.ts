@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,stackParts,stackPlates,stackTier,type StackCall} from './stack-bonus';
+import {STACK_BONUS,createStackBonus,gapFeat,hurdleFeat,letterFeat,moveFeats,sectionFeat,sprayFeat,stackBonusPoints,stackLine,stackMarkLift,stackParts,stackPlates,stackTier,type StackCall} from './stack-bonus';
 import {STACK_EXAMPLES,stackAir,stackBarrel,stackGrabAir,stackLipMove,type StackExampleId,type StackScriptStep} from './stack-bonus-examples';
 import type {TrickScore} from './surf-scoring';
 
@@ -166,4 +166,26 @@ test('the callout\'s plates: each thing with what it added, packed things joined
  assert.equal(plates[1].joined,false,'the first plate shown is not joined to one gathered away');
  assert.deepEqual(plates.slice(1).map(p=>p.text),['T3','T4','T5','T6']);
  assert.deepEqual(stackParts([]),[]);
+});
+
+test('the judges\' lift: each tier\'s own, the wave\'s best string in full and its second best a third',()=>{
+ assert.equal(example('reverse-section').stack.lift,STACK_BONUS.marks.stacked,'STACKED');
+ assert.equal(example('grabs-barrel').stack.lift,STACK_BONUS.marks.gnarly,'GNARLY (a climb through STACKED is one string)');
+ assert.equal(example('alley-m-kayak').stack.lift,STACK_BONUS.marks.crazy,'CRAZY!!!');
+ assert.equal(example('repeat-grabs').stack.lift,0,'nothing stacked, nothing lifted');
+ assert.deepEqual(example('grabs-barrel').stack.peaks,['gnarly']);
+ assert.equal(stackMarkLift([]),0);
+ assert.equal(stackMarkLift(['stacked','crazy']),Math.round((STACK_BONUS.marks.crazy+STACK_BONUS.marks.stacked/3)*100)/100);
+ assert.equal(stackMarkLift(['stacked','stacked','gnarly']),Math.round((STACK_BONUS.marks.gnarly+STACK_BONUS.marks.stacked/3)*100)/100,'only the best two count');
+ // Two strings on one wave, a bail between them: the bail ends the first string, not what it earned.
+ const k=createStackBonus(()=>REF);
+ play(STACK_EXAMPLES['reverse-section'](),k);
+ k.step(20,[{...stackGrabAir(20,'indy'),status:'bailed'}],false);
+ assert.deepEqual(k.peaks,['stacked']);
+ const later=STACK_EXAMPLES['alley-m-kayak']().map(st=>({...st,at:st.at+40,...st.move?{move:{...st.move,at:(st.move.at??st.at)+40}}:{}}));
+ play(later,k);
+ assert.deepEqual(k.peaks,['stacked','crazy']);
+ assert.equal(k.lift,stackMarkLift(['crazy','stacked']));
+ // A new wave clears them.
+ k.reset();assert.deepEqual(k.peaks,[]);assert.equal(k.lift,0);
 });

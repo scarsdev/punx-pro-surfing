@@ -12,7 +12,8 @@ export type ManeuverFamily='rail'|'lip'|'air'|'barrel';
 export interface JudgedMove {id:number;name:string;maneuver:ManeuverClass;family:ManeuverFamily;grade:number;execution:Execution;counted:boolean}
 export interface JudgedWave {cards:JudgeCards;dropped:readonly [number,number];score:number;criteria?:JudgeCriteria;
  /** Every performed move in ride order, graded; `counted` marks the ones that made the score. */moves?:readonly JudgedMove[];
- /** Bailed moves, Lames and the wipeout: each one lowers the most the wave can score. */errors?:number}
+ /** Bailed moves, Lames and the wipeout: each one lowers the most the wave can score. */errors?:number
+ /** What the wave's stacked bonuses added to its mark (stack-bonus.ts stackMarkLift), when they added anything. */stack?:number}
 const unit=(n:number)=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const round=(n:number,places=2)=>Math.round(n*10**places)/10**places;
 /** Drop exactly one high and one low, including when several judges tie. */
@@ -171,8 +172,10 @@ function linked(a:TrickScore,b:TrickScore){
  * left to 10, and only as much as it shows something new (a second carve of the same kind adds next to nothing). Majors
  * done back to back, a fast powerful ride and a bigger wave add to it. The most the wave can score falls with every
  * counted major short of perfect and with every bail, Lame or wipeout: a 10 needs every major perfect and no errors.
- * Arcade points, combo multipliers and bonuses never buy judge marks. The five cards agree: deterministic judging. */
-export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
+ * Arcade points, combo multipliers and bonuses never buy judge marks, but for one: the stacked bonus (stack-bonus.ts,
+ * the user, Nov 13 2026: "Count it in marks"), excellent things linked in one move or a string, whose `stackLift` is
+ * added on top of all that, never past 10. The five cards agree: deterministic judging. */
+export function judgeSurfWave(moves:readonly TrickScore[],stackLift=0):JudgedWave{
  const done=moves.filter(performed);
  if(!done.length)return averageJudgeCards([0,0,0,0,0]);
  const errors=moves.filter(m=>m.status==='bailed'&&!m.flowLost).length;
@@ -198,11 +201,12 @@ export function judgeSurfWave(moves:readonly TrickScore[]):JudgedWave{
  const majors=counted.filter(c=>c.grade>=MAJOR_GRADE);
  const execution=majors.length?majors.reduce((sum,c)=>sum+EXECUTION_VALUE[c.execution],0)/majors.length:1;
  const cap=JUDGING.capFloor+JUDGING.capRange*execution**2-JUDGING.capPerError*errors;
- const mark=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const judged=round(Math.max(0,Math.min(10,cap,raw*(JUDGING.flowLow+(JUDGING.flowHigh-JUDGING.flowLow)*flow)-JUDGING.errorDeduction*errors)));
+ const mark=round(Math.min(10,judged+Math.max(0,Number.isFinite(stackLift)?stackLift:0))),stack=round(mark-judged);
  const families=new Set(counted.filter(c=>c.grade>=1.5).map(c=>c.family)).size;
  const links=majors.filter((c,i)=>i>0&&majors.some((x,j)=>j!==i&&linked(x.move,c.move))).length;
  const order=(a:typeof graded[number],b:typeof graded[number])=>(a.move.at??a.move.id)-(b.move.at??b.move.id)||a.move.id-b.move.id;
- return {...averageJudgeCards([mark,mark,mark,mark,mark]),errors,
+ return {...averageJudgeCards([mark,mark,mark,mark,mark]),errors,...stack>0?{stack}:{},
   criteria:{commitment:unit(counted.reduce((sum,c)=>sum+c.risk,0)/counted.length),difficulty:unit(top.ceiling/10),variety:unit((families-1)/3),
    combination:majors.length>1?unit(links/(majors.length-1)):0,speedPowerFlow:flow,execution:unit(execution)},
   moves:[...graded].sort(order).map(c=>({id:c.move.id,name:c.move.name,maneuver:c.maneuver,family:c.family,grade:round(c.grade,1),execution:c.execution,counted:c.counted}))};

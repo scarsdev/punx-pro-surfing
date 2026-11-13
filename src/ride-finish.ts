@@ -13,9 +13,10 @@ export const FINISH_CARD_INTERVAL=.6;
 export const FINISH_RESULTS_SECONDS=FINISH_REVEAL_START+4*FINISH_CARD_INTERVAL;
 export const FINISH_REVEAL_SECONDS=3;
 export interface FinishSummary {total:number;count:number;cards:JudgeCards;judging:JudgedWave;best:string;preview:boolean;heat?:HeatSnapshot}
-/** The judges see the ride's banked moves and its errors (surf-scoring `judged`). They never change the earned score. */
-export function finishSummary(total:number,count:number,moves:readonly TrickScore[],preview=false):FinishSummary{
- const judging=judgeSurfWave(moves);
+/** The judges see the ride's banked moves and its errors (surf-scoring `judged`), and its stacks' lift (stack-bonus.ts
+ * StackBonus.lift). They never change the earned score. */
+export function finishSummary(total:number,count:number,moves:readonly TrickScore[],preview=false,stackLift=0):FinishSummary{
+ const judging=judgeSurfWave(moves,stackLift);
  // The best move by the judges' grade, not arcade points.
  const best=[...judging.moves??[]].sort((a,b)=>b.grade-a.grade)[0];
  return {total:Math.max(0,Math.round(total)),count,cards:judging.cards,judging,best:best?`${best.name} · ${best.grade.toFixed(1)} / 10`:'No scored maneuvers',preview};

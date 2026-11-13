@@ -46,6 +46,12 @@ export const STACK_BONUS={
  waves:[0,0,.5,.8,1.5,2.5],more:.5,cap:6,
  /** The callout's line of what was stacked: no longer than this (the oldest moves give way). */line:64,
  /** The callout's plates: at most this many (the oldest gather into one "N EARLIER"). */plates:5,
+ /** The judges' marks (surf-wave-judging.ts judgeSurfWave): the wave's best string lifts its 0-10 mark by its tier's lift,
+  * its second best by `second` of its own (the user, Nov 13 2026, "Count it in marks": the one arcade reward that does,
+  * a stack being excellent things linked; never past 10). Next to the per-move grades: a STACKED air reverse wave
+  * ~6.7 → 7.0, a flip + deep barrel + re-entry string ~8.1 → 8.4 STACKED, that flip over the kayakers taking a letter
+  * CRAZY!!! → ~9.1: very special, as 9+ should be. */
+ marks:{stacked:.3,gnarly:.6,crazy:1,second:1/3},
 } as const;
 export type StackTierId=typeof STACK_BONUS.tiers[number]['id'];
 export type StackSound=typeof STACK_BONUS.tiers[number]['sound'];
@@ -132,6 +138,11 @@ export function stackBonusPoints(value:number,reference:number){
  return Math.round(Math.max(0,reference)*waves/50)*50;
 }
 export const stackTier=(value:number)=>[...STACK_BONUS.tiers].reverse().find(t=>value>=t.min);
+/** What a wave's stacks add to its judged mark: the peak tier of each string on it (StackBonus.peaks). */
+export function stackMarkLift(peaks:readonly StackTierId[]){
+ const lifts=peaks.map(t=>STACK_BONUS.marks[t]).sort((a,b)=>b-a);
+ return Math.round(((lifts[0]??0)+(lifts[1]??0)*STACK_BONUS.marks.second)*100)/100;
+}
 const soloGrab=(it:StackItem)=>it.feats.length===1&&it.feats[0].group==='grab';
 /** The string thing by thing, oldest first: each move's new things, grab airs one after another as one "N GRABS". */
 export function stackParts(items:readonly StackItem[]):StackPart[]{
@@ -175,8 +186,13 @@ export function stackLine(items:readonly StackItem[],max:number=STACK_BONUS.line
 export function createStackBonus(reference:()=>number){
  let items:StackItem[]=[],counted=new Set<string>(),value=0,paid=0,last=-Infinity,string=0;
  let pending:{at:number;feat:StackFeat}[]=[];
+ // The peak tier of each string on this wave (by string), for the judges (stackMarkLift): a bail ends a string, not
+ // what it earned; only a new wave (reset) clears them.
+ let peaks=new Map<number,StackTierId>();
+ const rank=(t:StackTierId)=>STACK_BONUS.tiers.findIndex(x=>x.id===t);
  function clearString(){items=[];counted=new Set();value=0;paid=0;last=-Infinity;string++;}
- function reset(){clearString();pending=[];}
+ function endString(){clearString();pending=[];}
+ function reset(){endString();peaks=new Map();}
  /** A move (or a loose thing) into the string: what it adds and the call if the value climbed to a tier. */
  function add(start:number,at:number,feats:readonly StackFeat[]):StackCall|undefined{
   if(items.length&&start-last>STACK_BONUS.gap)clearString();
@@ -188,6 +204,7 @@ export function createStackBonus(reference:()=>number){
   const worth=1+STACK_BONUS.packed*(fresh.length-1);
   items.push({start,at,feats:fresh,value:worth});value+=worth;last=Math.max(last,at);
   const tier=stackTier(value);if(!tier)return undefined;
+  const peak=peaks.get(string);if(peak===undefined||rank(tier.id)>rank(peak))peaks.set(string,tier.id);
   const total=stackBonusPoints(value,reference()),points=Math.max(0,total-paid);paid=Math.max(paid,total);
   const newest=items[items.length-1],oneMove=items.length===1;
   return {tier:tier.id,word:tier.word,sound:tier.sound,value,moves:items.length,packed:newest.feats.length,oneMove,line:stackLine(items),
@@ -202,7 +219,8 @@ export function createStackBonus(reference:()=>number){
   return call;
  }
  return {
-  reset,
+  /** A new wave: the string, what's pending and the wave's peaks all cleared. */reset,
+  /** The string ends here (a new one starts with the next thing); the wave's peaks stay. */endString,
   /** Something done on the way, at ride time `at`: it goes with the move it was done in, or on its own. */
   feat(feat:StackFeat,at:number){if(!pending.some(p=>p.feat.key===feat.key))pending.push({at,feat});},
   /** Once a simulation step, after the scoring and the things done on the way: `moves` are the step's settled cards,
@@ -210,7 +228,7 @@ export function createStackBonus(reference:()=>number){
   step(at:number,moves:readonly TrickScore[],busy:boolean,failed=false):StackCall|undefined{
    let call:StackCall|undefined;
    for(const m of moves){
-    if(m.status==='bailed'||m.lame){reset();continue;}
+    if(m.status==='bailed'||m.lame){endString();continue;}
     if(m.status!=='banked')continue;
     const end=m.at??at,start=end-Math.max(0,m.duration)-(m.kind==='air'?STACK_BONUS.rideOut:0)-STACK_BONUS.lead;
     call=merge(call,looseBefore(start));
@@ -219,11 +237,13 @@ export function createStackBonus(reference:()=>number){
     const began=end-Math.max(0,m.duration)-(m.kind==='air'&&(m.superAir||m.moves?.some(x=>x.kind==='special'))?STACK_BONUS.heldRideOut:0);
     call=merge(call,add(Math.max(start,began),end,[...own,...done]));
    }
-   if(failed){reset();return call;}
+   if(failed){endString();return call;}
    if(!busy)call=merge(call,looseBefore(at-STACK_BONUS.loose));
    return call;
   },
   get value(){return value;},get items(){return items as readonly StackItem[];},get paid(){return paid;},
+  /** The peak tier of each string on this wave, and what they add to its judged mark (stackMarkLift). */
+  get peaks(){return [...peaks.values()];},get lift(){return stackMarkLift([...peaks.values()]);},
   get pending(){return pending.map(p=>p.feat);},
  };
 }
