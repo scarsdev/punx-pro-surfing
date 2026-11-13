@@ -201,4 +201,10 @@ html[data-submerged-type=on] img[data-gl-img]{filter:opacity(0)}
 .sm-map .sm-map-lower>.sm-list{align-items:flex-end;padding-bottom:6px}
 .sm-map .sm-map-lower>.sm-list .sm-item{align-items:flex-end}
 .sm-map .sm-map-lower>.sm-list .sm-row .sm-mark:first-child{display:none}
+/* Two steps (game-front-end.ts setMapStep): while the break is chosen the list waits dimmed; × lights it, the chosen
+   mode bright with its hairline and note, the others stepped back. */
+.sm-map .sm-map-lower>.sm-list{transition:opacity .45s ease}
+.sm-map[data-step=break] .sm-map-lower>.sm-list{opacity:.38}
+.sm-map[data-step=break] .sm-map-lower>.sm-list:hover{opacity:.7}
+.sm-map[data-step=mode] .sm-map-lower>.sm-list .sm-item:not(:focus,:focus-visible){opacity:.58}
 @media(max-width:860px){.sm-atlas{top:13vh;height:36vh}.sm-map-lower{grid-template-columns:1fr;justify-items:start}}

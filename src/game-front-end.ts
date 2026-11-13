@@ -93,6 +93,10 @@ const freeSurfAerialPlate=(id:FreeVenue)=>id==='wave-pool'?'/assets/atlas/wave-p
 // this flat chart of them stands in until the map is up.
 const freeSurfMapPoints:readonly [number,number][]=spreadChartPoints(FREE_VENUES.map(id=>chartPoint(STOPS[id].lon,STOPS[id].lat)));
 let freeSurfMap:FreeSurfWorldMapHandle|undefined,worldPolygons:GlobePolygon[]|undefined;
+// Free Surf asks twice (user, Nov 2026): the break first (the map: arrows move, × chooses it), then what to play
+// there (the list beside it: ↕ moves, × plays). ○ from the list goes back to the map on the same break.
+type MapStep='break'|'mode';
+let mapStep:MapStep='break',mapMode='surf-here';
 const homeLink='/?screen=home';
 /** The series a draw's standings are for, as the live rankings title it. */
 const seriesName=()=>circuit==='challenger'?'CHALLENGER SERIES':circuit==='qs'?'QUALIFYING SERIES':'CHAMPIONSHIP TOUR';
@@ -147,7 +151,7 @@ function syncHomeBackdrop(){
  }
  menuLoop!.setScrim(set==='home'||set==='title'?'none':'soft');menuLoop!.refresh();
 }
-function go(next:string){screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
+function go(next:string){if(next==='freesurf'&&screen!=='freesurf')mapStep='break';screen=next;notice='';const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('surferId',player);url.searchParams.set('circuit',circuit);history.replaceState(null,'',url);render();}
 /** Free Surf can be ridden by an unlocked secret surfer (secret-surfers.ts), picked here and kept apart from the tour's surfer. */
 function localStorageOrUndefined(){try{return localStorage;}catch{return undefined;}}
 function riderOrPlayer(){const rider=readSelectedRider(localStorageOrUndefined());return isSurferId(rider)?player:rider;}
@@ -230,11 +234,24 @@ function syncMapFlightAudio(){
  const status=mapFlightCue.status,arrival=mapArrivalCue.status;
  Object.assign(document.documentElement.dataset,{mapFlightAudio:status.playing?'playing':status.pending?'pending':'off',mapFlightAudioReady:String(status.ready),mapFlightAudioStarts:String(status.starts),mapFlightAudioDurationMs:String(status.durationMs),mapFlightAudioRemainingMs:String(status.remainingMs),mapFlightAudioRate:status.rate.toFixed(4),mapFlightAudioAsset:status.variantUrl,mapFlightAudioError:status.error,mapArrivalAudio:arrival.playing?'playing':arrival.pending?'pending':'off',mapArrivalAudioDestination:arrival.destination,mapArrivalAudioLastDestination:arrival.lastDestination,mapArrivalAudioStarts:String(arrival.starts),mapArrivalAudioError:arrival.error});
 }
-function selectMapDestination(id:FreeVenue,focus=true){
+function selectMapDestination(id:FreeVenue){
  if(!FREE_VENUES.includes(id))return;
  if(id===selected)return;
  selected=id;updateMapPreview(id);void mapArrivalCue.prepare(id);freeSurfMap?.select(id);
- if(focus)host.querySelector<HTMLButtonElement>('#surf-here')?.focus({preventScroll:true});
+}
+const mapPrompts=()=>mapStep==='mode'
+ ?'<span class="sm-chip">↕  CHOOSE A MODE</span><span class="sm-chip">×  PLAY</span><span class="sm-chip">○  BACK TO MAP</span>'
+ :'<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  SELECT</span><span class="sm-chip">○  BACK</span>';
+/** The mode line holding the focus, if any. */
+const focusedMapMode=()=>(document.activeElement as HTMLElement|null)?.closest<HTMLButtonElement>('.sm-map-lower .sm-item')??null;
+/** Moves Free Surf to a step in place (the map and satellite stay up): the list lights or dims, the prompts follow. */
+function setMapStep(step:MapStep){
+ mapStep=step;
+ const page=host.querySelector<HTMLElement>('.sm-map');if(!page)return;
+ page.dataset.step=step;
+ const foot=host.querySelector('.sm-foot');if(foot)foot.outerHTML=smFoot(mapPrompts());
+ if(step==='mode')host.querySelector<HTMLElement>(`#${mapMode}`)?.focus({preventScroll:true});
+ else focusedMapMode()?.blur();
 }
 function moveMapSelection(dx:number,dy:number){
  freeSurfMap?.wake();
@@ -382,7 +399,7 @@ function render(){
   const c=readCareer(storage,player,circuit).career;
   content=`${smTop({href:hubLink(),label:circuit==='challenger'?'CHALLENGER SERIES':'WORLD TOUR'})}<section class="sm-screen sm-rankings">${smBrand('LIVE RANKINGS','ライブランキング')}<span class="sm-eyebrow" data-gl>${seriesName()}</span>${liveRankingsMarkup(liveRankings(c),{title:seriesName(),player})}${afterHeat?`<nav class="sm-list" aria-label="Continue">${smItem({href:hubLink(),label:'CONTINUE',desc:'BACK TO THE TOUR'})}</nav>`:''}</section>${smFoot()}`;
  }else if(screen==='freesurf'){
-  content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map">${smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot('<span class="sm-chip">↕↔  CHOOSE A BREAK</span><span class="sm-chip">×  PADDLE OUT</span><span class="sm-chip">○  BACK</span>')}`;
+  content=`${smTop({href:homeLink,label:'MAIN MENU'})}<section class="sm-screen sm-map" data-step="${mapStep}">${smBrand('FREE SURF','フリーサーフ')}${chart()}</section>${smFoot(mapPrompts())}`;
  }else if(screen==='tour'&&circuit!=='challenger'&&ladderShown()){
   content=ladderHub();
  }else{
@@ -420,7 +437,7 @@ function render(){
   const stage=host.querySelector<HTMLElement>('.sm-atlas');
   if(stage){
    freeSurfMap=createFreeSurfWorldMap(stage,{destinations:FREE_VENUES.map(id=>({id,name:STOPS[id].name,lonLat:[STOPS[id].lon,STOPS[id].lat]})),selected,
-    onPick:id=>selectMapDestination(id as FreeVenue),motion:()=>homeMotion,
+    onPick:id=>{selectMapDestination(id as FreeVenue);setMapStep('mode');},motion:()=>homeMotion,
     onFlight:(ms,startedAt)=>{transit(true);void mapFlightCue.play(ms,startedAt);},onArrive:id=>{transit(false);mapFlightCue.stop();mapArrivalCue.arrive(id as FreeVenue);}});
    if(worldPolygons)freeSurfMap.setLand(worldPolygons);
   }
@@ -428,7 +445,8 @@ function render(){
  syncFrontTrack();
  host.querySelector<HTMLButtonElement>('#home-motion')?.addEventListener('click',()=>{homeMotion=!homeMotion;setMenuMotion(homeMotion);if(legacyBeachBackdrop){const scene=homeBackdrop?.scene;homeBackdrop?.dispose();homeBackdrop=mountHomeAnimatedBackdrop(document.body,{scene,reducedMotion:()=>!homeMotion});}render();});
  // The chosen line is the focused one; the pointer chooses by hovering.
- host.querySelectorAll<HTMLElement>('.sm-item').forEach(item=>item.addEventListener('pointerenter',()=>{if(!(item as HTMLButtonElement).disabled)item.focus({preventScroll:true});}));
+ // (While Free Surf's break is being chosen its list waits: hovering leaves it, a click still plays.)
+ host.querySelectorAll<HTMLElement>('.sm-item').forEach(item=>item.addEventListener('pointerenter',()=>{if(screen==='freesurf'&&mapStep==='break'&&item.closest('.sm-map-lower'))return;if(!(item as HTMLButtonElement).disabled)item.focus({preventScroll:true});}));
  host.querySelector<HTMLButtonElement>('#press-start')?.addEventListener('click',pressStart);
  if(screen==='start')host.querySelector('.sm-title')?.addEventListener('click',pressStart);
  host.querySelector<HTMLButtonElement>('#front-sound')!.onclick=()=>{musicOn=!musicOn;try{localStorage.setItem('breakwater-versus-muted',String(!musicOn));}catch{}music.setMuted(!musicOn);syncConfirmMute();if(musicOn)void music.unlock();render();};
@@ -455,8 +473,10 @@ function render(){
   },()=>pickSwell(height),unlockedBoards(storage,boardsDevOpen(query)));
   pickSwell();
  };
- host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>paddleOut(false));
- host.querySelector<HTMLButtonElement>('#run-here')?.addEventListener('click',()=>paddleOut(true));
+ // (A line clicked from the map plays straight away, the list lit on it, so back from the swell lands on it.)
+ host.querySelectorAll<HTMLButtonElement>('.sm-map-lower .sm-item').forEach(item=>item.addEventListener('focus',()=>{mapMode=item.id;}));
+ const playHere=(id:string,run:boolean)=>host.querySelector<HTMLButtonElement>(`#${id}`)?.addEventListener('click',()=>{mapMode=id;setMapStep('mode');paddleOut(run);});
+ playHere('surf-here',false);playHere('run-here',true);
  host.querySelector<HTMLButtonElement>('#enter-challenger')?.addEventListener('click',()=>{circuit='challenger';go('tour');});
  // The ladder: a venue shows its tape when chosen (its stage loading behind, once the choice settles) and paddles out
  // when pressed; the gate's contest is entered fresh (a lost one starts over).
@@ -493,17 +513,33 @@ function render(){
   const event=startTourEvent(fresh.career,selected as BreakId,crypto.getRandomValues(new Uint32Array(1))[0]);
   if(!event||!writeCareer(storage,fresh.career)){notice='Could not save this event. Your existing progress has been kept.';render();return;}go('tour');
  });
- host.querySelector<HTMLElement>(screen==='freesurf'?'#surf-here':screen==='start'?'#press-start':'.sm-list .sm-item:not(:disabled)')?.focus({preventScroll:true});
+ // (Free Surf: the map has the controls until a break is chosen; then the mode last on.)
+ const first=screen==='freesurf'?mapStep==='mode'?`#${mapMode}`:'':screen==='start'?'#press-start':'.sm-list .sm-item:not(:disabled)';
+ if(first)host.querySelector<HTMLElement>(first)?.focus({preventScroll:true});
 }
 function controls(){const selector=minimal(screen)?'.sm-list .sm-item:not(:disabled)':'button:not(:disabled),a[href]';return Array.from(host.querySelectorAll<HTMLElement>(selector)).filter(e=>e.getClientRects().length&&!e.closest('.sm-top')&&!e.classList.contains('sm-atlas-dest'));}
 function navigate(direction:number){const all=controls(),i=all.indexOf(document.activeElement as HTMLElement);all[(i+direction+all.length)%all.length]?.focus({preventScroll:false});}
 function back(){if(screen==='rankings')go('tour');else if(screen==='home')go('start');else if(screen!=='start')go('home');}
-const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active||boardModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf')moveMapSelection(dx,dy);else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&!e.repeat&&['Enter',' ','Spacebar','x','X'].includes(e.key)){const active=document.activeElement as HTMLElement|null;const mapConfirmTarget=active===document.body||!active||active.classList.contains('sm-atlas-dest')||e.key.toLowerCase()==='x';if(mapConfirmTarget){e.preventDefault();host.querySelector<HTMLButtonElement>('#surf-here')?.click();}}else if(e.key==='Escape'){e.preventDefault();back();}};
+const keyboard=(e:KeyboardEvent)=>{if((e.target as HTMLElement|null)?.closest('select,input,textarea'))return;if(e.defaultPrevented||selection.active||waveHeightModal.active||boardModal.active)return;if(screen==='start'){if(!e.repeat&&!['Tab','Shift','Control','Alt','Meta','CapsLock'].includes(e.key)){e.preventDefault();pressStart();}return;}const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(directions[e.key]){e.preventDefault();const [dx,dy]=directions[e.key];if(screen==='freesurf'){if(mapStep==='break')moveMapSelection(dx,dy);else if(dy)navigate(dy);}else navigate(dx!==0?(dx<0?-1:1):dy<0?-1:1);}else if(screen==='freesurf'&&['Enter',' ','Spacebar','x','X'].includes(e.key)){mapConfirm(e);}else if(e.key==='Escape'){e.preventDefault();mapBack();}};
+/** × on Free Surf: chooses the break, then plays the mode on. (Another control holding the focus, the top's SOUND say,
+ * keeps its own Enter; a held key never runs on into the next step.) */
+function mapConfirm(e:KeyboardEvent){
+ const active=document.activeElement as HTMLElement|null,mode=focusedMapMode();
+ if(!(active===document.body||!active||active.classList.contains('sm-atlas-dest')||e.key.toLowerCase()==='x'||mode))return;
+ e.preventDefault();if(e.repeat)return;
+ mapPress();
+}
+function mapPress(){
+ if(mapStep==='break'){playConfirm('menu');setMapStep('mode');}
+ else (focusedMapMode()??host.querySelector<HTMLButtonElement>(`#${mapMode}`))?.click();
+}
+/** ○: from Free Surf's modes back to its map (the same break), else back a screen. */
+function mapBack(){if(screen==='freesurf'&&mapStep==='mode')setMapStep('break');else back();}
 const unlock=()=>{if(!musicOn||selection.active)return;if(!music.status.playing)void music.unlock();if(screen==='freesurf'){void mapFlightCue.unlock();void mapArrivalCue.unlock();}};
 const visibility=()=>{if(document.hidden)stopMapFlight();};
 document.addEventListener('visibilitychange',visibility);
 document.addEventListener('keydown',keyboard);document.addEventListener('pointerdown',unlock);document.addEventListener('keydown',unlock);
-function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}if(boardModal.active){boardModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(screen==='start'){if(intent.confirm||intent.back)pressStart();frame=requestAnimationFrame(tick);return;}if(intent.dx||intent.dy){if(screen==='freesurf')moveMapSelection(intent.dx,intent.dy);else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')host.querySelector<HTMLButtonElement>('#surf-here')?.click();else (document.activeElement as HTMLElement)?.click();}if(intent.back)back();}frame=requestAnimationFrame(tick);}
+function tick(now:number){if(disposed)return;music.update({hidden:document.hidden||selection.active,commentary:mapArrivalCue.status.playing,wipeout:false},now);syncFrontTrack();updateConfirmAudio();syncMapFlightAudio();if(!selection.active&&!document.hidden){const gamepad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard');if(waveHeightModal.active){pad.reset();waveHeightModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}if(boardModal.active){pad.reset();boardModal.update(gamepad??undefined,now);frame=requestAnimationFrame(tick);return;}const intent=pad.read(gamepad??undefined,now);if(screen==='start'){if(intent.confirm||intent.back)pressStart();frame=requestAnimationFrame(tick);return;}if(intent.dx||intent.dy){if(screen==='freesurf'){if(mapStep==='break')moveMapSelection(intent.dx,intent.dy);else if(intent.dy)navigate(intent.dy);}else navigate(intent.dx||intent.dy);}if(intent.confirm){unlock();if(screen==='freesurf')mapPress();else (document.activeElement as HTMLElement)?.click();}if(intent.back)mapBack();}else pad.reset();frame=requestAnimationFrame(tick);}
 render();frame=requestAnimationFrame(tick);
 void loadWorldPolygons().then(polygons=>{
  if(disposed)return;
