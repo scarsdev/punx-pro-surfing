@@ -21,7 +21,8 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 /* The athlete: big, on the left, the board running off the bottom of the screen; the portrait stands in
    until it loads. */
 .select-feature{position:absolute;left:4vw;top:-8vh;bottom:-22vh;width:56%;z-index:1}
-.select-athlete{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .45s}
+/* (The canvas runs the screen's width, the athlete still at its centre: the pool, the pedestal and the spout's burst.) */
+.select-athlete{position:absolute;inset:0 -72%;pointer-events:none;opacity:0;transition:opacity .45s}
 .select-athlete-canvas{display:block;width:100%;height:100%;background:transparent}
 .player-select[data-preview=ready] .select-athlete{opacity:1}
 .select-portrait{position:absolute;width:min(80%,70vh);aspect-ratio:var(--portrait-aspect,.75);left:52%;top:45%;transform:translate(-50%,-50%) scaleX(var(--face-mirror,1));background-repeat:no-repeat;
@@ -30,24 +31,24 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 /* A place still locked: no athlete, a great faint ? where it would stand, no flag, the ratings and LOCK IN stepped back. */
 .select-feature::after{content:'?';position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:400 46vh/1 var(--sm-mark);color:rgba(244,238,230,.09);opacity:0;transition:opacity .45s;pointer-events:none}
 .player-select[data-slot=locked] .select-feature::after{opacity:1}
-.player-select[data-slot=locked] .select-athlete,.player-select[data-slot=locked] .select-portrait{opacity:0}
+.player-select[data-slot=locked] .select-portrait{opacity:0}
 .player-select[data-slot=locked] .select-flag{display:none}
 .player-select[data-slot=locked] .select-stats{opacity:.4}
 .player-select[data-slot=locked] .select-confirm{opacity:.35;cursor:default}
 /* Top left, beside the athlete: the name (flag and country, first name, the surname wide, katakana, the line),
    then LOCK IN. */
-.select-side{position:absolute;left:5vw;top:17vh;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:34px}
+.select-side{position:absolute;left:5vw;top:17vh;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:26px;transition:opacity .35s}
 .select-identity{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
 .select-country{display:flex;align-items:center;gap:12px;font:500 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2)}
 .select-flag{width:21px;height:14px;object-fit:cover;outline:1px solid rgba(244,238,230,.35);box-shadow:0 1px 6px rgba(3,14,30,.6)}
 .select-first{font:500 13px var(--sm-ui);letter-spacing:.5em;margin-top:4px}
-.select-last{font:400 clamp(26px,2.5vw,36px)/1 var(--sm-mark);letter-spacing:.18em}
+.select-last{font:400 clamp(26px,2.5vw,36px)/1 var(--sm-mark);letter-spacing:.18em;transform-origin:0 60%}
 .select-kana-name{font:500 11px var(--sm-ui);letter-spacing:.5em;color:var(--sm-cream-2)}
 .select-tagline{margin-top:4px;font:400 12px/1.6 var(--sm-ui);letter-spacing:.08em;color:var(--sm-cream-2)}
 
 /* The roster, right: portraits in hairline frames, the chosen one bright, the rest stepped back, then the
    four places still locked. LOCK IN sits under it, beside the ratings. */
-.select-roster{position:absolute;right:6vw;top:17vh;width:min(820px,48vw,82vh);z-index:3}
+.select-roster{position:absolute;right:4vw;top:17vh;width:min(620px,35vw,66vh);z-index:3}
 .select-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .player-select .select-tile{position:relative;min-width:0;aspect-ratio:1;overflow:hidden;isolation:isolate;opacity:.5;outline:1px solid var(--sm-rule);outline-offset:0;transition:opacity .35s,outline-color .35s,outline-offset .35s}
 .select-tile-art{position:absolute;top:0;left:0;right:0;aspect-ratio:var(--portrait-aspect,1);z-index:-1;background-repeat:no-repeat;filter:saturate(.35) brightness(.85);transition:filter .35s}
@@ -63,25 +64,64 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
 .player-select .select-tile.is-locked:hover{opacity:.7}
 .player-select .select-tile.is-locked[aria-pressed=true]{opacity:1;outline:1px solid var(--sm-cream);outline-offset:5px}
 .select-tile.is-locked[aria-pressed=true] .select-locked-mark,.select-tile.is-locked[aria-pressed=true] .select-tile-name{color:var(--sm-cream)}
-/* Ratings, bottom right: ten attributes of five small squares, two rows of five, and the total. */
-.select-stats{position:absolute;right:6vw;bottom:9vh;width:min(400px,28vw);z-index:3}
-.select-rating-heading{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;border-top:1px solid var(--sm-rule);font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-3)}
-.select-overall{letter-spacing:.24em}
+/* Ratings: bars either side of the surfer, five a side, each filling as he lands, its name written in it; green at
+   its best, amber and orange under it. The total heads the right column. */
+.select-stats{display:flex;gap:28.5vw;pointer-events:none;transition:opacity .9s}
+.select-rating-column{display:flex;flex-direction:column;gap:9px;width:15vw}
+.select-rating-column+.select-rating-column{width:11.5vw}
+.select-rating-heading{display:flex;justify-content:space-between;align-items:baseline;min-height:18px;font:500 9px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2)}
+.select-overall{letter-spacing:.24em;white-space:nowrap}
 .select-overall b{font:400 16px var(--sm-mark);letter-spacing:.1em;color:var(--sm-cream);margin:0 4px}
-.select-ratings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 10px;margin-top:10px}
-.select-rating{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
-.select-rating-label{font:500 8px var(--sm-ui);letter-spacing:.14em;color:var(--sm-cream-2);white-space:nowrap}
-.select-rating-track{display:flex;gap:4px}
+.select-ratings{display:flex;flex-direction:column;gap:11px}
+/* (In the menus' own hand: cream type over a hairline track, the fill cream with a soft glow, as the board's bars and
+   the swell picker's. No colour coding: the length is the rating.) */
+.select-bar{position:relative;padding-bottom:8px}
+.select-bar span{display:flex;justify-content:space-between;align-items:baseline;font:500 9px var(--sm-ui);letter-spacing:.3em;color:var(--sm-cream-2);white-space:nowrap}
+.select-bar em{font:400 8px var(--sm-mark);font-style:normal;letter-spacing:.08em;color:var(--sm-cream)}
+.select-bar::before,.select-bar i{content:'';position:absolute;left:0;right:0;bottom:0;height:3px}
+.select-bar::before{background:rgba(244,238,230,.16)}
+.select-bar i{transform-origin:0 50%;transform:scaleX(var(--fill,0));background:var(--sm-cream);box-shadow:0 0 8px rgba(244,238,230,.45)}
 /* Gold stat-point pips spent on a rating (stat-points.ts). */
 .select-rating-up{margin-left:5px;color:#ffe45c;font-weight:700}
-.select-rating-track i{display:block;width:6px;height:6px;outline:1px solid rgba(244,238,230,.32);outline-offset:-1px}
-.select-rating-track i[data-filled=true]{background:var(--sm-cream);outline:0}
+.player-select[data-motion=full] .select-bar i{animation:select-bar .5s calc(.55s + var(--bar)*.07s) cubic-bezier(.2,.8,.2,1) both}
+@keyframes select-bar{from{transform:scaleX(0)}to{transform:scaleX(var(--fill,0))}}
 /* LOCK IN: the menu line, always lit; its status under it. */
 .select-decision{display:flex;flex-direction:column;align-items:flex-start}
 .player-select .select-confirm{opacity:1;align-items:flex-start}
 .player-select .select-confirm .sm-mark:first-child{width:34px}
 .player-select .select-confirm .sm-mark:last-child{display:none}
 .select-status{margin-top:10px;margin-left:50px;font:400 10px var(--sm-ui);letter-spacing:.3em;color:var(--sm-cream-2)}
+/* The close-up (select-show.ts): the roster and ratings step back while the camera is in on him. */
+.select-roster{transition:opacity .9s}
+.player-select[data-phase=select]:has(.select-athlete[data-shot=close]) :is(.select-roster,.select-stats){opacity:.1}
+/* Locked in with the show on: the stage alone, for the words on the pedestal. */
+.player-select[data-motion=full][data-phase=locked] :is(.select-roster,.select-stats){opacity:0;transition:opacity .3s .4s}
+/* The board stage (select-boards.ts): the surfer's name and the roster step out, the board's take their place; locked,
+   BOARD LOCKED across the screen, then the white-out the stage loads behind. */
+.player-select:is([data-phase=board],[data-phase=board-locked]) :is(.select-side,.select-roster){opacity:0;pointer-events:none;transition:opacity .3s}
+.select-board{position:absolute;left:5vw;top:17vh;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:min(22vw,330px);opacity:0;pointer-events:none;transition:opacity .35s}
+.player-select:is([data-phase=board],[data-phase=board-locked]) .select-board{opacity:1;pointer-events:auto;transition:opacity .4s .25s}
+.select-board-fit{font:700 10px var(--sm-ui);letter-spacing:.36em;color:var(--sm-cream-2);min-height:1em}
+.select-board[data-fit=made] .select-board-fit{color:#ffcf4a;text-shadow:0 0 12px rgba(255,190,60,.55),0 1px 6px rgba(3,14,30,.7)}
+.select-board[data-fit=small] .select-board-fit,.select-board[data-fit=big] .select-board-fit{color:#ffb08a}
+.select-board-picker{display:flex;align-items:center;gap:12px;margin-left:-6px}
+.select-board-name{font:400 clamp(24px,2.4vw,34px)/1 var(--sm-mark);letter-spacing:.12em;white-space:nowrap;transform-origin:0 60%}
+.player-select .select-board-step{font:300 26px/1 var(--sm-ui);color:inherit;background:none;border:0;padding:2px 6px;cursor:pointer;opacity:.75}
+.player-select .select-board-step:disabled{opacity:.18;cursor:default}
+.select-board-made{font:500 10px var(--sm-ui);letter-spacing:.34em;color:var(--sm-cream-2)}
+.select-board-feel{font:400 11px/1.6 var(--sm-ui);letter-spacing:.08em;color:var(--sm-cream-2);margin-bottom:10px}
+.select-board-stats{width:15vw}
+.player-select .select-board-confirm{opacity:1;align-items:flex-start;margin-top:22px}
+.player-select .select-board-confirm .sm-mark:first-child{width:34px}
+.player-select .select-board-confirm .sm-mark:last-child{display:none}
+.player-select .select-board-confirm[aria-disabled=true]{opacity:.4;cursor:default}
+.select-banner{position:absolute;left:0;right:0;top:44vh;z-index:6;text-align:center;font:400 clamp(40px,6.4vw,96px)/1 var(--sm-mark);letter-spacing:.12em;color:#fffaf2;text-shadow:0 0 34px rgba(125,255,214,.9),0 0 8px rgba(125,255,214,.8),0 3px 18px rgba(3,14,30,.7);opacity:0;pointer-events:none}
+.player-select[data-phase=board-locked] .select-banner{opacity:1}
+.player-select[data-motion=full][data-phase=board-locked] .select-banner{animation:select-banner .34s cubic-bezier(.2,.9,.25,1) both}
+@keyframes select-banner{from{opacity:0;transform:scale(1.6);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+.select-flash{position:absolute;inset:0;z-index:7;background:#fff;opacity:0;pointer-events:none}
+.player-select[data-motion=full][data-phase=board-locked] .select-flash{animation:select-flash .45s .8s ease-in both}
+@keyframes select-flash{to{opacity:1}}
 .select-footer{z-index:5}
 .select-top button,.select-footer button{cursor:pointer}
 .player-select .select-top button:focus-visible,.player-select .select-tile:focus-visible{outline:1px solid var(--sm-cream);outline-offset:5px}
@@ -97,7 +137,8 @@ html:has(.player-select[open]) .game-front .sm-sat{visibility:visible}
  .select-brand{top:9vh}.select-brand .sm-logo{font-size:18px}
  .select-feature{top:12vh;bottom:auto;height:34vh;width:100%}
  .select-athlete{inset:-14% -10% -6% -10%}
- .select-stats{display:none}
+ .select-stats,.select-board-stats{display:none}
+ .select-board{top:45vh;left:6vw;width:auto}
  .select-side{left:6vw;top:45vh;gap:0}
  .select-identity{gap:6px}
  .select-decision{position:absolute;top:calc(39vh + 12px);left:0}

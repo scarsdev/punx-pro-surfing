@@ -32,25 +32,26 @@ export function createKellySelectPose(model:T.Group){
  const footYaw=[.38,.08].map(a=>new T.Quaternion().setFromAxisAngle(Y,a));
  const pelvisRest=get('pelvis').p.clone();
  let reachError=0;
- function sample(time:number,variant=0,confirm=0,depth=0){
+ function sample(time:number,variant=0,confirm=0,depth=0,land=0){
   for(const r of rests.values()){r.bone.position.copy(r.localP);r.bone.quaternion.copy(r.localQ);}
   model.updateWorldMatrix(true,true);reachError=0;
   // A brief, readable salute on confirmation, then cut to the VS intro.
-  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=1-.8*salute;
+  // (`land`, 1 to 0: the crouch he lands in out of the spout, as the roster's.)
+  const salute=Math.sin(Math.min(1,confirm)*Math.PI*.5),still=(1-.8*salute)*(1-land);
   const idle=selectIdle(time,variant),dip=idle.dip*still,shift=idle.shift*still,roll=idle.roll*still,lagDip=idle.lagDip*still,lagShift=idle.lagShift*still,breath=idle.breath;
   const pelvis=get('pelvis').bone;
   // Hips between the feet, sunk into the stance and a touch back over the
   // heels, pumping down and rocking into each foot as it loads.
-  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.17-dip*.055-depth*.12+salute*.03,-.035-dip*.015-depth*.04))));
-  orient('pelvis',.03+dip*.05,.08+shift*.06,-shift*.06);
-  orient('spine_01',.05+dip*.04,.05+shift*.03,-shift*.03);
+  pelvis.position.copy(pelvis.parent!.worldToLocal(pelvisRest.clone().add(V(shift*.045,-.17-dip*.055-depth*.12+salute*.03-land*.3,-.035-dip*.015-depth*.04-land*.07))));
+  orient('pelvis',.03+dip*.05+land*.3,.08+shift*.06,-shift*.06);
+  orient('spine_01',.05+dip*.04+land*.4,.05+shift*.03,-shift*.03);
   orient('spine_02',.07+dip*.04-breath*.045,.07-shift*.01,shift*.01+roll*.015);
   // The chest counters the hips and rolls with the pump, and opens on each breath.
-  orient('spine_03',.06+dip*.05+depth*.12-breath*.065,.10-shift*.06,roll*.035);
-  orient('neck_01',-.02-dip*.03+breath*.1,.12-shift*.03,-roll*.02);
+  orient('spine_03',.06+dip*.05+depth*.12+land*.6-breath*.065,.10-shift*.06,roll*.035);
+  orient('neck_01',-.02-dip*.03+breath*.1+land*.25,.12-shift*.03,-roll*.02);
   breathingPose(breath,n=>rests.get(n),worldQ);
   // Looking down the line, toward the nose, the head a beat behind the body.
-  orient('Head',.08+(lagDip-dip)*.08-salute*.12,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
+  orient('Head',.08+(lagDip-dip)*.08-salute*.12-land*.1,.62-lagShift*.04+.05*Math.sin(time*.7+variant)-salute*.45,-roll*.02);
   for(const [i,side] of ['l','r'].entries()){
    const thigh=`thigh_${side}`,calf=`calf_${side}`,foot=`foot_${side}`;
    // Knees forward over the toes, a little out toward each end of the board.
@@ -65,6 +66,8 @@ export function createKellySelectPose(model:T.Group){
    const wrist=i===0
     ?V(.43+lagShift*.04,.99-lagDip*.03+Math.cos(circle)*.014*still-depth*.08,.15+Math.sin(circle)*.025*still).lerp(V(.2,1.45,.2),salute)
     :V(-.41+lagShift*.04,.89-lagDip*.03-Math.cos(circle)*.014*still-depth*.06,.03+Math.sin(circle)*.02*still);
+   // Landing: the hands hang low in front of the shoulders, wherever the crouch has taken them.
+   if(land>0)wrist.lerp(point(upper).add(V(sign*.14,-.3,.2)),land);
    const arm=solveHinge(point(upper),wrist,V(sign*.8,-1,-.1),get(upper).p.distanceTo(get(lower).p),get(lower).p.distanceTo(get(hand).p));
    aim(upper,lower,arm.joint,arm.normal,Y);aim(lower,hand,arm.end,arm.normal,Y);reachError=Math.max(reachError,arm.unreachable);
    // Preserve the native wrist roll, then make the palm follow its forearm.

@@ -151,7 +151,7 @@ function go(next:string){screen=next;notice='';const url=new URL(location.href);
 /** Free Surf can be ridden by an unlocked secret surfer (secret-surfers.ts), picked here and kept apart from the tour's surfer. */
 function localStorageOrUndefined(){try{return localStorage;}catch{return undefined;}}
 function riderOrPlayer(){const rider=readSelectedRider(localStorageOrUndefined());return isSurferId(rider)?player:rider;}
-function choose(done:()=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void}={}){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(screen==='freesurf'?riderOrPlayer():player,selected==='wave-pool'?'cloudbreak':selected,id=>{if(isSurferId(id))player=id;saveSelectedRider(id,localStorageOrUndefined());done();},()=>{hooks.onCancel?.();screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour',hooks.onLocked);}
+function choose(done:(board?:BoardId)=>void,hooks:{onCancel?:()=>void;onLocked?:()=>void;quiver?:{swell:number;has:ReadonlySet<BoardId>}}={}){stopMapFlight();const returnScreen=screen;music.update({hidden:true,commentary:false,wipeout:false},performance.now());selection.start(screen==='freesurf'?riderOrPlayer():player,selected==='wave-pool'?'cloudbreak':selected,(id,board)=>{if(isSurferId(id))player=id;saveSelectedRider(id,localStorageOrUndefined());done(board);},()=>{hooks.onCancel?.();screen=returnScreen;render();},selected==='wave-pool'?'Wave Pool · California':undefined,screen==='freesurf'?'freesurf':'tour',hooks.onLocked,hooks.quiver);}
 /** The broadcast into the surf (broadcast.ts, stage-preload.ts): the stage is prerendered while the surfer is chosen;
  * locked in, the stinger wipes to the sponsor slate, which stays at least SLATE.min s and until the prerendered stage
  * says it is ready (SLATE.max at most), then wipes again and the game shows under the bars. */
@@ -445,14 +445,15 @@ function render(){
  const paddleOut=(run:boolean)=>{
   stopMapFlight();playConfirm('freesurf',run?'run-here':'surf-here');
   const venue=selected,where=`${STOPS[venue].name} · ${STOPS[venue].country}`;
-  // The swell, then the board for it (back from the board goes back to the swell), then the surfer.
-  const pickSwell=(from?:number)=>waveHeightModal.start(where,height=>pickBoard(height),from);
-  const pickBoard=(height:number)=>boardModal.start(where,height,board=>{
-   playConfirm('freesurf','surf-here');
-   // The location, wave and board are chosen: load the stage while the surfer is picked.
-   const url=stageUrl(venue,height,board,run),loop=pickMenuLoop('sponsor');stageAhead(url,'freesurf');preloadSlate(loop);
-   choose(()=>{carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`${run?'2-MINUTE RUN':'FREE SURF'} · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();}});
-  },()=>pickSwell(height),unlockedBoards(storage,boardsDevOpen(query)));
+  // The swell, then the surfer, then (on the same stage: select-boards.ts) the board for the swell.
+  const pickSwell=(from?:number)=>waveHeightModal.start(where,height=>pickRider(height),from);
+  const pickRider=(height:number)=>{
+   const has=unlockedBoards(storage,boardsDevOpen(query)),made=recommendedBoard(height),first:BoardId=has.has(made)?made:'shortboard',loop=pickMenuLoop('sponsor');
+   // The location and wave are chosen: load the stage on the board made for the swell while the surfer and board are
+   // picked (another board chosen, its stage loads behind the slate).
+   stageAhead(stageUrl(venue,height,first,run),'freesurf');preloadSlate(loop);
+   choose(board=>{const url=stageUrl(venue,height,board??first,run);stageAhead(url,'freesurf');carryFreeSurfConfirmTail();void launchStage(url,loop,where.toUpperCase(),`${run?'2-MINUTE RUN':'FREE SURF'} · ${freeSurfHeightName(height)}`.toUpperCase());},{onCancel:()=>unstage('freesurf'),onLocked:()=>{void stinger();},quiver:{swell:height,has}});
+  };
   pickSwell();
  };
  host.querySelector<HTMLButtonElement>('#surf-here')?.addEventListener('click',()=>paddleOut(false));
