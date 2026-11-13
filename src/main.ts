@@ -104,7 +104,7 @@ import {layWaveFootprint,UNDERWATER,underwaterUniforms,updateUnderwater,waterAbo
 import {createHoldDownCamera} from './holddown-camera';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
 import {setPerfectWindowScale} from './surf-hold-gauge';
-import {createComboLetters,placeComboLetters,LETTER_HINTS,COMBO_LETTERS,type LetterRider} from './combo-letters';
+import {createComboLetters,createLetterMisses,placeComboLetters,letterHint,COMBO_LETTERS,type LetterRider} from './combo-letters';
 import {createComboLettersView} from './combo-letters-view';
 import {FOLLOWER_GAINS,addFollowers,boostAt,findBoost,placeBoost,readSocial,waveFollowers,type FollowerGain} from './social-status';
 import {createSocialStatusHud} from './social-status-hud';
@@ -2857,14 +2857,15 @@ function placeRunLetters(startX:number,s:WaveSettings){
  const lines=s.secret?[]:waveLineSections(s),backdoors=lines.filter(l=>l.kind==='backdoor').map(l=>l.peak);
  return placeComboLetters({startX,endX:breakPosition(p,1),air:at('air'),barrel:[...at('barrel'),...backdoors],sections:lines.filter(l=>l.kind!=='backdoor').map(l=>l.peak)});
 }
-/** The rider as the letters see him (combo-letters.ts): where he is, in the air, how deep in the tube, up on a floater,
- * and how far out in front of the curl (the move recorder's `curl`). */
-function letterRider(m:DynamicRide,s:WaveSettings){
+/** The rider as the letters see him (combo-letters.ts): where he is, in the air, how deep in the tube, up on a floater. */
+function letterRider(m:DynamicRide){
  const r=runRider;r.x=m.x;r.u=m.u;r.grounded=m.aerial.phase==='grounded';r.airHeight=m.aerial.height;r.inBarrel=m.barrel.inside;r.superAir=!!m.aerial.superAir;
  r.barrelDepth=m.barrel.inside?m.barrel.depth:0;r.floater=m.tailFlair.mode==='floater'&&tailFlairActive(m.tailFlair);
- r.curl=m.x-peelPosition(waveLifecycle(surfStartTime+m.age,s).peelTime,s);
  return r;
 }
+/** A try for a letter that missed, and why (combo-letters.ts createLetterMisses): the run flashes it under the letters,
+ * a career stop calls it with what the letter asks. */
+const letterMisses=createLetterMisses();
 /** World Tour career stops (the user: "add combo to career stops as a goal and they are for on one run only"): C-O-M-B-O
  * laid fresh on every wave of the session, heats too (the CT's stops are heats); a wipeout loses the wave's letters. The
  * stop's tape reads how many one wave held (ride-log.ts `letters`, career-ladder.ts lettersGoal). */
@@ -2872,12 +2873,13 @@ function stepCareerLetters(m:SurfMotion,s:WaveSettings){
  if(!ladderVenue||timedRun||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;comboLetters.begin(placeRunLetters(m.x,s));}
- const r=letterRider(m,s);
+ const r=letterRider(m);
  for(const l of comboLetters.step(r)){
   stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);
   const all=comboLetters.complete;actionAudio.runCue(all?'sfx:combo-complete':'sfx:combo-letter');
   rideCall.show(all?'C-O-M-B-O':`${l.char} · ${comboLetters.count}/5`,all?'ALL FIVE ON ONE WAVE':'C-O-M-B-O · ONE WAVE','friend');
  }
+ const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)rideCall.show(miss.reason,letterHint(miss.letter),'rule');
 }
 /** Once a simulation step: the letters laid out as the wave is first ridden, then taken as the rider reaches them; all
  * five is C-O-M-B-O (a points bonus and flow, once a run). */
@@ -2885,8 +2887,9 @@ function stepRun(m:SurfMotion,s:WaveSettings){
  if(!timedRun||timedRun.finished||!isDynamic(m))return;
  if(m.reason||m.takeoff&&m.takeoff.phase!=='riding')return;
  if(!runLettersLaid){runLettersLaid=true;if(!timedRun.combo&&!timedRun.over)comboLetters.begin(placeRunLetters(m.x,s));}
- const r=letterRider(m,s);
+ const r=letterRider(m);
  for(const l of comboLetters.step(r)){stackBonus.feat(letterFeat(l.char,comboLetters.letters.indexOf(l)),m.age);if(!comboLetters.complete){runHud?.call(`${l.char} · ${comboLetters.count}/5`,'letter');actionAudio.runCue('sfx:combo-letter');}}
+ const miss=letterMisses.step(comboLetters.active?comboLetters.letters:[],r);if(miss)runHud?.miss(miss.reason);
  if(comboLetters.complete&&timedRun.completeCombo()){
   const bonus=comboBonusPoints(timedRun.breakId);surfScoring.awardWaveBonus(bonus);showFlow(flowmeter.bonus('C-O-M-B-O',TIMED_RUN.comboFlow));
   runHud?.call(`C-O-M-B-O! +${bonus.toLocaleString('en-US')}`,'combo');actionAudio.runCue('sfx:combo-complete');
@@ -2920,9 +2923,9 @@ function updateTimedRun(dt:number){
   v.visible=!!timedRun&&!timedRun.finished&&!!surfMotion&&surferLab.enabled&&!rideFinish.active;
   v.remaining=timedRun?.remaining??TIMED_RUN.seconds;v.score=score;v.next=runNext;v.letters=comboLetters.active?comboLetters.letters:undefined;
   v.combo=!!timedRun?.combo;v.over=!!timedRun?.over&&!timedRun.finished;
-  // The next letter coming up and what its place asks: none of them is taken just riding past.
+  // The next letter coming up and what it asks, in plain words: none of them is taken just riding past.
   const at=surfMotion?.x,next=comboLetters.active&&at!==undefined?comboLetters.letters.find(l=>!l.collected&&l.x>=at-COMBO_LETTERS.reach[l.spot]&&l.x-at<=45):undefined;
-  v.hint=next?`${next.char} · ${LETTER_HINTS[next.spot]}`:undefined;
+  v.hint=next?letterHint(next):undefined;
   runHud.update(v,dt);
  }
  if(lettersView){const ride=rideWaveSettings();lettersView.update(comboLetters.letters,comboLetters.active,surfMotion?.x??0,dt,(x,u)=>sampleTravellingWave(x,u,time,ride),v=>waveWorld.localToWorld(v));}

@@ -1,19 +1,28 @@
 /* The 2-minute run (timed-run-hud.ts), in the modern HUD's style (hud-modern.css): text on the scene with shadows,
-   one accent. One strip across the top centre, where the last three waves sit in Free Surf (hidden in a run): the
-   clock, the run's points, its best two waves (the heat board's BEST 2), the next target, its bar and what a wave NEEDS
-   for it, the C-O-M-B-O letters. Left of it the flow gauge, right the ride score and its trick stamps. */
-#run-hud{position:fixed;z-index:9;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:22px;max-width:calc(100vw - 32px);pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
-#run-hud[hidden],body.ride-finale #run-hud{display:none}
+   one accent. The clock under the location tag in the top left corner (play-corner-logo.css; the user, Nov 13 2026:
+   "push timer to be under the location name"), the flow gauge stepping down under it. Across the top centre, where the
+   last three waves sit in Free Surf (hidden in a run), one line ("the best 2 and the NEEDS and points meter can all be
+   in one line"): the run's points, the next target and its bar, what a wave NEEDS for it, the best two waves (the heat
+   board's BEST 2); under it the C-O-M-B-O letters, and under those what the next one asks or why a try missed. Right,
+   the ride score and its trick stamps. */
+#run-hud{position:fixed;z-index:9;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;width:max-content;
+ /* Clear of the corner's logo and tag on the left and the ride score on the right. */
+ max-width:calc(100vw - 2*max(150px,42px + var(--location-tag-width,0px)));pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
+#run-hud[hidden],#run-clock[hidden],body.ride-finale #run-hud,body.ride-finale #run-clock{display:none}
 body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
-/* Each block keeps its own width (squeezed, the BEST 2 chips ran into each other and over NEEDS); short of room
-   between the corner tag and the ride score, the strip wraps to two rows instead. */
-#run-hud{flex-wrap:wrap;justify-content:center;row-gap:8px;width:max-content;max-width:calc(100vw - 340px)}
-#run-hud>*{flex:none}
-.run-head{display:flex;flex-direction:column;align-items:center;gap:3px}
+/* Each block keeps its own width (squeezed, the BEST 2 chips ran into each other and over NEEDS); only a window too
+   narrow for the line wraps it. */
+.run-row{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:8px 18px}
+.run-row>*{flex:none}
+#run-clock{position:fixed;z-index:34;left:26px;top:calc(88px + var(--location-detail-height,0px));display:flex;flex-direction:column;align-items:flex-start;gap:2px;pointer-events:none;color:#fff;text-shadow:var(--hud-shadow,0 1px 2px #000c,0 0 12px #0009)}
+/* The tag up in the logo's place (a board is up): the clock follows it. */
+body:has(#heat-clock:not([hidden])) #run-clock,body:has(#previous-wave:not([hidden])) #run-clock{top:calc(60px + var(--location-detail-height,0px))}
+body:not(.ride-finale):has(#run-clock:not([hidden])) #flowmeter-hud{--flow-top:max(64px,8vh,calc(var(--location-detail-height,0px) + 160px))}
+body:has(.play-location-tag):has(#run-clock:not([hidden])) #social-gain{top:calc(152px + var(--location-detail-height,0px))}
 .run-kicker{font:800 11px/1 system-ui,sans-serif;letter-spacing:.14em;color:var(--hud-accent,#ffe45c)}
-.run-clock{font:italic 900 44px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
-#run-hud[data-urgent=true] .run-clock{color:#ff5d6c;animation:run-urgent .9s ease-in-out infinite alternate}
-#run-hud[data-urgent=true] .run-kicker{color:#ff8a95}
+.run-clock{font:italic 900 40px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+#run-clock[data-urgent=true] .run-clock{color:#ff5d6c;animation:run-urgent .9s ease-in-out infinite alternate}
+#run-clock[data-urgent=true] .run-kicker{color:#ff8a95}
 .run-points{display:flex;align-items:baseline;gap:6px}
 .run-points strong{font:italic 900 28px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .run-points span{font:800 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#ffffffc7}
@@ -26,18 +35,22 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-chip[data-empty=true]{border-left-color:#ffffff40}.run-chip[data-empty=true] b{color:#ffffff59}
 .run-chip[data-live=true]{background:var(--hud-accent,#ffe45c);border-left-color:#fff;color:#10161a;text-shadow:none}
 .run-chip[data-live=true] i{color:#10161ab3}
-.run-target{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:10px;row-gap:5px;align-items:baseline;padding-bottom:3px}
+.run-target{display:grid;grid-template-columns:auto auto;justify-content:space-between;column-gap:10px;row-gap:6px;align-items:baseline;padding-bottom:6px}
 .run-target-name{font:800 12px/1 system-ui,sans-serif;letter-spacing:.12em;color:var(--hud-accent,#ffe45c)}
 .run-target-score{font:700 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#ffffffd9}
-.run-target i{grid-column:1/-1;display:block;width:170px;height:5px;background:#ffffff2e;box-shadow:0 1px 3px #0008;transform:skewX(-18deg)}
+.run-target i{grid-column:1/-1;display:block;width:150px;height:5px;background:#ffffff2e;box-shadow:0 1px 3px #0008;transform:skewX(-18deg)}
 .run-target b{display:block;height:100%;width:0;background:var(--hud-accent,#ffe45c);transition:width .25s ease-out}
-.run-needs{grid-column:1/-1;display:flex;align-items:baseline;gap:7px}.run-needs[hidden]{display:none}
+.run-needs{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding-bottom:2px}.run-needs[hidden]{display:none}
 .run-needs em{font:800 11px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.14em;color:#ffffffc7}
-.run-needs strong{font:italic 900 15px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.run-letters{position:relative;display:flex;gap:7px}
-/* What the next letter's place asks, under the letters (out of the strip's flow, so it never moves it). */
-.run-letter-hint{position:absolute;top:calc(100% + 6px);right:0;white-space:nowrap;font:800 11px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.12em;color:var(--hud-accent,#ffe45c)}
+.run-needs strong{font:italic 900 19px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.run-letters{display:flex;gap:7px}
+/* What the next letter asks, under the letters on a line of its own (so a longer one never moves them); a near miss's
+   reason flashes in its place. */
+.run-letter-hint{margin-top:-1px;white-space:nowrap;font:800 12px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.1em;color:var(--hud-accent,#ffe45c)}
 .run-letter-hint[hidden]{display:none}
+.run-letter-hint[data-miss=true]{color:#ff8a95}
+.run-letter-hint[data-miss=true].run-miss-on{animation:run-miss .5s ease-out}
+@keyframes run-miss{0%{transform:scale(1.35);color:#fff}40%{transform:scale(.96)}100%{transform:scale(1)}}
 .run-letters span{font:italic 900 24px/1 system-ui,sans-serif;color:#ffffff38;text-shadow:0 1px 2px #0009;transition:color .2s,transform .2s}
 .run-letters span[data-got=true]{color:var(--hud-accent,#ffe45c);text-shadow:var(--hud-shadow,0 1px 2px #000c),0 0 10px #ffb347aa;transform:scale(1.12)}
 #run-hud[data-letters=off] .run-letters{opacity:.45}
@@ -54,7 +67,7 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 #run-call[data-tone=horn].run-call-on{animation:run-call-hold .4s ease-out forwards}
 @keyframes run-call{0%{opacity:0;transform:translateX(-50%) scale(1.4)}10%{opacity:1;transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
 @keyframes run-call-hold{0%{opacity:0;transform:translateX(-50%) scale(1.3)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
-:where(html.motion-reduced) #run-call.run-call-on{animation-name:run-call-fade}:where(html.motion-reduced) #run-hud[data-urgent=true] .run-clock,:where(html.motion-reduced) #run-hud[data-letters=done] .run-letters span{animation:none}
+:where(html.motion-reduced) #run-call.run-call-on{animation-name:run-call-fade}:where(html.motion-reduced) #run-clock[data-urgent=true] .run-clock,:where(html.motion-reduced) #run-hud[data-letters=done] .run-letters span,:where(html.motion-reduced) .run-letter-hint.run-miss-on{animation:none}
 @keyframes run-call-fade{0%,80%{opacity:1}100%{opacity:0}}
 
 /* Results: over the water, dark glass, the run's count and the targets. */
@@ -85,4 +98,8 @@ body:has(#run-hud:not([hidden])) #recent-waves-hud{display:none}
 .run-results-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .run-results-actions button{font:italic 900 15px/1 system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:#ffffff14;border:1px solid #ffffff40;padding:12px 16px;cursor:pointer;transform:skewX(-10deg)}
 .run-results-actions button:hover,.run-results-actions button:focus{background:var(--hud-accent,#ffe45c);color:#10161a;border-color:transparent;outline:none}
-@media(max-width:700px){#run-hud{gap:12px;flex-wrap:wrap;justify-content:center;row-gap:6px;max-width:calc(100vw - 32px)}.run-clock{font-size:32px}.run-points strong{font-size:21px}.run-target i{width:120px}.run-letters span{font-size:19px}.run-chip{min-width:60px;padding:3px 6px 2px}.run-chip b{font-size:14px}}
+@media(max-width:1100px){.run-row{column-gap:14px}.run-points strong{font-size:25px}.run-target i{width:128px}.run-chip{min-width:66px}.run-chip b{font-size:16px}}
+@media(max-width:700px){#run-hud{gap:6px;max-width:calc(100vw - 32px)}.run-row{column-gap:12px;row-gap:6px}#run-clock{left:16px;top:calc(66px + var(--location-detail-height,0px))}
+ body:has(#heat-clock:not([hidden])) #run-clock,body:has(#previous-wave:not([hidden])) #run-clock{top:calc(44px + var(--location-detail-height,0px))}
+ body:not(.ride-finale):has(#run-clock:not([hidden])) #flowmeter-hud{--flow-top:max(110px,12vh,calc(var(--location-detail-height,0px) + 124px))}
+ .run-clock{font-size:30px}.run-points strong{font-size:21px}.run-target i{width:110px}.run-letters span{font-size:19px}.run-chip{min-width:60px;padding:3px 6px 2px}.run-chip b{font-size:14px}.run-needs strong{font-size:16px}.run-letter-hint{font-size:10.5px}}

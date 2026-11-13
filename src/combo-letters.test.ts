@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {COMBO_LETTERS,COMBO_WORD,LETTER_HINTS,createComboLetters,inPocket,letterHit,placeComboLetters,type ComboLetter,type LetterRider,type LetterSpot} from './combo-letters';
+import {COMBO_LETTERS,COMBO_WORD,createComboLetters,createLetterMisses,letterHint,letterHit,placeComboLetters,type ComboLetter,type LetterRider,type LetterSpot} from './combo-letters';
 
 const C=COMBO_LETTERS;
 const xs=(letters:readonly ComboLetter[])=>letters.map(l=>l.x);
-const rider=(over:Partial<LetterRider>={}):LetterRider=>({x:0,u:.2,grounded:true,airHeight:0,inBarrel:false,curl:20,...over});
+const rider=(over:Partial<LetterRider>={}):LetterRider=>({x:0,u:.2,grounded:true,airHeight:0,inBarrel:false,...over});
 function assertLaidOut(letters:readonly ComboLetter[],startX:number,end:number){
  assert.deepEqual(letters.map(l=>l.char),[...COMBO_WORD]);
  for(const l of letters){assert.ok(l.x>startX&&l.x<=end+1e-9,`${l.char} at ${l.x} inside ${startX}..${end}`);assert.equal(l.collected,false);}
@@ -14,12 +14,12 @@ function assertLaidOut(letters:readonly ComboLetter[],startX:number,end:number){
 }
 /** Doing just what a place asks, right at it. */
 const doing=(l:ComboLetter):LetterRider=>({
- critical:rider({x:l.x,u:C.criticalU+.01,curl:3}),high:rider({x:l.x,grounded:false,airHeight:C.highHeight+.3}),
- floater:rider({x:l.x,u:.28,floater:true}),deep:rider({x:l.x,inBarrel:true,barrelDepth:C.deepDepth+.1,curl:-4}),
+ critical:rider({x:l.x,u:C.criticalU+.01}),high:rider({x:l.x,grounded:false,airHeight:C.highHeight+.3}),
+ floater:rider({x:l.x,u:.28,floater:true}),deep:rider({x:l.x,inBarrel:true,barrelDepth:C.deepDepth+.1}),
  super:rider({x:l.x,grounded:false,airHeight:C.superHeight+1,superAir:true}),
 } as Record<LetterSpot,LetterRider>)[l.spot];
 
-test('every letter asks for something hard: the lip in the pocket, a big air, a floater, deep in the tube, a super air',()=>{
+test('every letter asks for something hard: the top of the lip, a big air, a floater, deep in the tube, a super air',()=>{
  const letters=placeComboLetters({startX:100,endX:700,air:[150,420,560],barrel:[260],sections:[200]});
  assert.deepEqual(letters.map(l=>l.spot),['critical','high','floater','deep','super']);
  assert.equal(letters[0].x,100+C.at.critical,'the C just after the drop');
@@ -28,31 +28,69 @@ test('every letter asks for something hard: the lip in the pocket, a big air, a 
  assert.equal(letters[3].x,260,'deep in the barrel section');
  assert.equal(letters[4].x,560,'the super air off the last air section past the others');
  assertLaidOut(letters,100,700-C.endMargin);
- for(const l of letters)assert.ok(LETTER_HINTS[l.spot],`${l.spot} has a hint`);
+ for(const l of letters)assert.ok(letterHint(l).startsWith(`TO GET ${l.char} `),`${l.spot} has a hint`);
 });
 
-test('riding the open face past them takes none: not low, not mid-face, not a top turn out on the shoulder',()=>{
+test('riding the open face past them takes none: not low, not mid-face, not short of the lip',()=>{
  const letters=placeComboLetters({startX:0,endX:600,air:[60,400],barrel:[150],sections:[100]});
  for(const l of letters){
-  for(const u of [.16,.2,.245,.27])assert.ok(!letterHit(l,rider({x:l.x,u,curl:15})),`${l.char} (${l.spot}) on the face at ${u}, 15 m out on the shoulder`);
-  assert.ok(!letterHit(l,rider({x:l.x,grounded:false,airHeight:.9,curl:15})),`${l.char} (${l.spot}): a hop on the shoulder`);
+  for(const u of [.16,.2,.245])assert.ok(!letterHit(l,rider({x:l.x,u})),`${l.char} (${l.spot}) on the face at ${u}`);
+  if(l.spot!=='critical'){
+   assert.ok(!letterHit(l,rider({x:l.x,u:.27})),`${l.char} (${l.spot}): a turn at the top of the lip is the C's`);
+   assert.ok(!letterHit(l,rider({x:l.x,grounded:false,airHeight:.9})),`${l.char} (${l.spot}): a hop`);
+  }
   assert.ok(letterHit(l,doing(l)),`${l.char} (${l.spot}) doing what it asks`);
   assert.ok(!letterHit(l,{...doing(l),x:l.x+C.reach[l.spot]+.5}),`${l.char} (${l.spot}) too far along`);
  }
 });
 
-test('the critical C: a hit at the top of the lip, or an air off it, in the pocket by the curl only',()=>{
+test('the critical C: a hit at the very top of the lip right under it, or an air through it, however far the curl is back',()=>{
+ // (The user at Cloudbreak, Nov 13 2026: airs right at the C 17-40 m ahead of the curl, "nearly touched it 15 times and
+ // it still hasnt collected"; it needed the curl within 7 m.)
  const [c]=placeComboLetters({startX:0,endX:600});
  assert.equal(c.spot,'critical');
- assert.ok(letterHit(c,rider({x:c.x,u:C.criticalU,curl:C.pocket.ahead})),'at the top of the lip, 7 m out in front of the curl');
- assert.ok(letterHit(c,rider({x:c.x,u:.27,curl:-2})),'under the lip, just behind the curl');
- assert.ok(letterHit(c,rider({x:c.x,grounded:false,airHeight:.5,curl:4})),'an air off the lip in the pocket');
- assert.ok(!letterHit(c,rider({x:c.x,u:.28,curl:C.pocket.ahead+1})),'out on the shoulder');
- assert.ok(!letterHit(c,rider({x:c.x,u:.28,curl:-C.pocket.behind-1})),'behind the curl in the whitewater');
- assert.ok(!letterHit(c,rider({x:c.x,u:C.criticalU-.02,curl:2})),'mid-face in the pocket is short of the lip');
- assert.ok(!letterHit(c,rider({x:c.x,u:.27,curl:undefined})),'no curl, never in the pocket');
- assert.ok(!letterHit(c,rider({x:c.x,u:.27,curl:2,inBarrel:true})),'in the tube is the B\'s');
- assert.ok(inPocket({curl:0})&&!inPocket({curl:NaN}));
+ assert.ok(letterHit(c,rider({x:c.x,u:C.criticalU})),'at the top of the lip');
+ assert.ok(letterHit(c,rider({x:c.x+C.reach.critical-.5,grounded:false,airHeight:.5})),'an air through it');
+ assert.ok(letterHit(c,rider({x:c.x,grounded:false,airHeight:6.3})),'the user\'s usual air at Cloudbreak, 6.3 m above the lip');
+ assert.ok(!letterHit(c,rider({x:c.x,u:C.criticalU-.02})),'short of the lip');
+ assert.ok(!letterHit(c,rider({x:c.x+C.reach.critical+.5,grounded:false,airHeight:3})),'an air beside it');
+ assert.ok(!letterHit(c,rider({x:c.x,u:.27,inBarrel:true})),'in the tube is the B\'s');
+});
+
+test('the hints say what each letter asks in plain words with the real numbers, short enough for the strip',()=>{
+ const [c,high,floater,deep,sup]=placeComboLetters({startX:0,endX:700,air:[60,500],barrel:[180],sections:[110]});
+ assert.equal(letterHint(c),'TO GET C HIT THE LIP OR AIR RIGHT AT IT');
+ assert.equal(letterHint(high),`TO GET O LAUNCH AN AIR ${C.highHeight}M ABOVE THE LIP`);
+ assert.equal(letterHint(floater),'TO GET M FLOAT THE SECTION: △ AT ITS LIP');
+ assert.equal(letterHint(deep),`TO GET B GET ${Math.round(C.deepDepth*100)}% DEEP IN THE TUBE`);
+ assert.equal(letterHint(sup),'TO GET O SUPER AIR IT: FLOW AT HOT');
+ for(const l of [c,high,floater,deep,sup])assert.ok(letterHint(l).length<=40,letterHint(l));
+});
+
+test('a try for a letter that misses says why once he goes on: off to one side, short of the lip, too low an air, not deep enough',()=>{
+ const letters=placeComboLetters({startX:0,endX:700,air:[60,500],barrel:[180],sections:[110]}),[c,high,floater,deep,sup]=letters;
+ /** The rider along a path of steps; the misses said on the way. */
+ const ride=(steps:LetterRider[])=>{const misses=createLetterMisses(),said:string[]=[];for(const r of steps){const m=misses.step(letters,r);if(m)said.push(m.reason);}return said;};
+ const along=(from:number,to:number,at:(x:number)=>Partial<LetterRider>)=>{const out:LetterRider[]=[];for(let x=from;x<=to;x+=.5)out.push(rider({x,...at(x)}));return out;};
+ const away={x:-100};
+ // An air that lands 6 m short of the C, then rides on past it low.
+ assert.deepEqual(ride(along(c.x-20,c.x+20,x=>x>c.x-14&&x<=c.x-10?{grounded:false,airHeight:3}:{}).concat(rider(away))),['C · 6M SHORT OF IT']);
+ // Up the face at it but short of the top of the lip.
+ assert.deepEqual(ride(along(c.x-15,c.x+15,x=>Math.abs(x-c.x)<2?{u:.24}:{}).concat(rider(away))),['C · HIT HIGHER: THE TOP OF THE LIP']);
+ // Riding past low at the bottom: no try, nothing said (the hint already says it).
+ assert.deepEqual(ride(along(c.x-15,c.x+15,()=>({})).concat(rider(away))),[]);
+ // An air too low for the big air.
+ assert.deepEqual(ride(along(high.x-15,high.x+15,x=>Math.abs(x-high.x)<3?{grounded:false,airHeight:1.2}:{}).concat(rider(away))),[`O · 1.2M UP · NEEDS ${C.highHeight}M`]);
+ // An air at the section to float.
+ assert.deepEqual(ride(along(floater.x-15,floater.x+15,x=>Math.abs(x-floater.x)<3?{grounded:false,airHeight:3}:{}).concat(rider(away))),["M · FLOAT IT, DON'T AIR IT"]);
+ // In the tube, not deep enough.
+ assert.deepEqual(ride(along(deep.x-15,deep.x+15,x=>Math.abs(x-deep.x)<5?{inBarrel:true,barrelDepth:.25}:{}).concat(rider(away))),[`B · 25% DEEP · NEEDS ${Math.round(C.deepDepth*100)}%`]);
+ // An ordinary air at the super air's letter.
+ assert.deepEqual(ride(along(sup.x-15,sup.x+15,x=>Math.abs(x-sup.x)<3?{grounded:false,airHeight:5}:{}).concat(rider(away))),['O · NEEDS A SUPER AIR: FLOW AT HOT']);
+ // Taken: nothing said.
+ const misses=createLetterMisses(),set=createComboLetters();set.begin(placeComboLetters({startX:0,endX:700,air:[60,500],barrel:[180],sections:[110]}));
+ for(const r of along(set.letters[0].x-15,set.letters[0].x+15,x=>Math.abs(x-set.letters[0].x)<2?{grounded:false,airHeight:3}:{}).concat(rider(away))){set.step(r);assert.equal(misses.step(set.letters,r),undefined);}
+ assert.equal(set.count,1);
 });
 
 test('the big air, the floater, the tube and the super air each want the real thing',()=>{
