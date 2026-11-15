@@ -16,7 +16,9 @@ export function planingBoardContact(c:FaceContact,orientation:Quaternion,time:nu
  const blend=supportStation!==undefined?1:MathUtils.smoothstep(continuation?.exposure??0,0,.10);
  const project=(point:Vector3)=>{
   const physical=point.clone().sub(ghostOffset);
-  const base=surface?.(physical,c.u)??projectToFace(physical,c.u,time,s);
+  // Where the lip curls over, the drawn sheet's nearest water can be another part of it (the curl, its normal facing
+  // away from this face) rather than the water under the board: the face itself is that water then.
+  const drawn=surface?.(physical,c.u),base=drawn&&drawn.normal.dot(c.normal)>0?drawn:projectToFace(physical,c.u,time,s);
   if(!continuation)return base;
   const tangent=physical.clone().addScaledVector(c.normal,-physical.clone().sub(c.position).dot(c.normal));
   return {...base,position:base.position.clone().lerp(tangent,blend).add(ghostOffset),normal:base.normal.clone().lerp(c.normal,blend).normalize()};
@@ -32,7 +34,9 @@ export function planingBoardContact(c:FaceContact,orientation:Quaternion,time:nu
  const station=supportStation??MathUtils.lerp(-.28,BOARD.tail+BOARD.length*(.36-.20*exposure),blend);
  const z=wetSide*boardWidth((station-BOARD.tail)/BOARD.length)*.85*railWeight;
  const working=new Vector3(station,boardBottom(station,z),z),nose=new Vector3(BOARD.nose-.03,boardBottom(BOARD.nose-.03),0);
- const offsetFor=(local:Vector3,gap:number,initial:number)=>{let lift=initial;const offset=local.clone().applyQuaternion(q).add(carrier);for(let i=0;i<3;i++){const p=offset.clone().addScaledVector(c.normal,lift),water=project(p);lift+=(gap-p.sub(water.position).dot(water.normal))/Math.max(.5,c.normal.dot(water.normal));}return lift;};
+ // (Water facing away from the face is never stepped toward along its normal: each step would overshoot more than the
+ // last, and through the nose's re-solves the board ran off kilometres, seen at Snapper's lip line.)
+ const offsetFor=(local:Vector3,gap:number,initial:number)=>{let lift=initial;const offset=local.clone().applyQuaternion(q).add(carrier);for(let i=0;i<3;i++){const p=offset.clone().addScaledVector(c.normal,lift),water=project(p),facing=c.normal.dot(water.normal);if(!(facing>0))break;lift+=(gap-p.sub(water.position).dot(water.normal))/Math.max(.5,facing);}return lift;};
  const immersion=(.012+.025*MathUtils.clamp(load,0,1))*(continuation?.support??1);
  const gapAt=(local:Vector3,lift:number)=>{const p=local.clone().applyQuaternion(q).add(carrier).addScaledVector(c.normal,lift),water=project(p);return p.sub(water.position).dot(water.normal);};
  let lift=offsetFor(working,-immersion,0);
