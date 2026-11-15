@@ -61,17 +61,18 @@ export const DRONE_CAM={
  follow:5,side:.45,sideSpeed:3,
  /** The look: its spring rate on him (1/s), its lean off him flown at `lean` m/s (at most `leanAccel` m/s^2), the most it
   * turns (rad/s), and as far as `turnMost` while he is past `edge` of the half frame from the middle, or as fast as he
-  * crosses its view. The lens eases at `zoom` 1/s between `lensLeast` and
+  * crosses its view. The lens eases at `zoom` 1/s (never faster than `lensRate` deg/s: no zoom pops) between `lensLeast` and
   * `lensMost`, opened as far as keeps his body (`body` m round his middle; in the air the air's bounds, at least `airBody`)
   * inside `frame` of the frame; it keeps far enough off for his body to fit a `fitLens`-degree lens. And never so wide
   * that his body (`bodyHeight` m) is under the shot's `size` of the frame's height (from the barrel's mouth, a long lens).
   * */
- aim:6,lean:10,leanAccel:30,turn:1.6,turnMost:3.4,edge:.55,zoom:5,lensLeast:20,bodyHeight:1.8,lensMost:96,body:1.15,airBody:2.3,frame:.8,fitLens:60,
+ aim:6,lean:10,leanAccel:30,turn:1.6,turnMost:3.4,edge:.55,zoom:5,lensRate:180,lensLeast:20,bodyHeight:1.8,lensMost:96,body:1.15,airBody:2.3,frame:.8,fitLens:60,
  /** Clearance (m, plus `clearH` per metre of wave) over the water and the land, and its sightline's over them; the drone
   * rises off the water at once, and for its sightline over `sightRise` s and no higher than `sightMost` m (plus `sightMostH`
   * per metre of wave) over his middle; it settles back over `settle` s, at most `liftMost` m. In the tube: `tubeClear` m
-  * off the water every way, drawn in toward him over `tubeIn` s and back out over `tubeSettle` s. */
- clear:.85,clearH:.05,sight:.45,sightRise:.35,sightMost:3,sightMostH:.8,settle:.6,liftMost:14,tubeClear:.32,tubeIn:.1,tubeSettle:.35,
+  * off the water every way, drawn in toward him over `tubeIn` s and back out over `tubeSettle` s, never nearer him than
+  * `tubeNear` m where the air there allows. */
+ clear:.85,clearH:.05,tubeNear:1.8,sight:.45,sightRise:.35,sightMost:3,sightMostH:.8,settle:.6,liftMost:14,tubeClear:.32,tubeIn:.1,tubeSettle:.35,
  /** Shots held: at least `hold` s before an everyday change (a lip hit, an air, the tube or a wipeout start at once, flown there);
   * after their moment the landing `landing` s, the tube's exit `exit` s, a lip hit `afterLip` s and a cutback
   * `afterCutback` s. A long trim moves on to the next angle every `trimEvery` s. The takeoff's drop shot `drop` s into the
@@ -87,20 +88,23 @@ export const DRONE_CAM={
  weaveAz:.13,weaveUp:.38,weavePeriods:[11.4,7.9] as const,tubeWeave:[.18,.2] as const,
  /** The hover bob (m). */
  bob:.05,
- /** The rider moved further than this (m) in a frame (placed: a new wave, a dev jump): it starts afresh there. */
- jump:6,
- /** One shot, never a jump: its place moves no faster than `stepMost` m/s off his own pace from one frame to the next;
-  * past that (a lift off the water, into or out of the tube's air, backing off for an air) the rest is flown off over
-  * `glide` s, along the way it came (never into the water). In the tube's air it stays till out from under the lip
-  * `tubeOut` s. */
- stepMost:16,glide:.22,tubeOut:.15,
+ /** The rider moved further than this (m) in a frame (placed: a new wave, a dev jump): it starts afresh there. Nowhere,
+  * or out of the heights anyone rides (`glitch`, m: a glitch in where he is, seen at Snapper's lip line as -1600 m to
+  * -1e9 m for a frame), it holds that frame instead, never cuts there and back. */
+ jump:6,glitch:[-60,300] as const,
+ /** One shot, never a jump nor a jolt: round his followed spot its speed changes no faster than `jolt` m/s^2; past that (a
+  * lift off the water, into or out of the tube's air, backing off for an air) the rest is eased out on a critically
+  * damped spring of `glide` s, its speed carried on (never into the water, but in the tube's air and `tubeWet` s after:
+  * a tube closing out on him and it, the lens doused a moment rather than jump). In the tube's air it stays till out from
+  * under the lip `tubeOut` s. */
+ jolt:90,glide:.1,tubeOut:.15,tubeWet:.3,
  /** Into the tube: lined up `mouth` m outside its mouth (looked for every `mouthEvery` frames, as far as `mouthScan` m down
   * the line of where the lip starts to pitch, but no more than `mouthFar` m ahead of him) and `mouthOut` m in front of his
   * line, then in up it, over `dive` s. */
  mouth:2.5,mouthOut:1.2,dive:.8,mouthEvery:4,mouthScan:24,mouthFar:10,
  /** Hidden from him by the water in the tube's shot (from outside it: over the lip, the curtain between): it hurries to
   * where it sees him, at this share more of its pace (flown, never cut). */
- hiddenPace:1.8,
+ hiddenPace:2.2,
  /** The lip over him this long (s, by the wave's shape) is the tube's shot. */
  coveredIn:.08,
  /** Low in front of the face, it keeps this far (m) down the line of the barrel's mouth. */
@@ -222,7 +226,7 @@ export class DroneCam {
  /** In the tube's open air (under the lip) rather than the open air over the water. */
  private cavity=false;private uncovered=0;private dive=0;private shut=false;private mouthX=NaN;private mouthAge=0;
  private C1=new Vector3();private C2=new Vector3();private C3=new Vector3();
- private rel=new Vector3();private glideBy=new Vector3();private wipeDist=0;private wipeY=0;
+ private rel=new Vector3();private tubeAge=0;private glideBy=new Vector3();private glideVel=new Vector3();private lastStep=new Vector3();private stepped=false;private wipeDist=0;private wipeY=0;
  reset(){this.ready=false;}
  get label(){return droneShotLabel(this.shot);}
 
@@ -268,7 +272,9 @@ export class DroneCam {
 
  update(i:DroneCamInput,dt:number,snap=false){
   // (The rider placed somewhere new, further in a frame than anyone rides: a new shot there, not a flight.)
-  const C=DRONE_CAM,first=snap||!this.ready||this.lastRider.distanceTo(i.rider)>Math.max(C.jump,40*dt);dt=clamp(dt,0,.1);
+  const C=DRONE_CAM,r0=i.rider;
+  if(!Number.isFinite(r0.x+r0.y+r0.z)||r0.y<C.glitch[0]||r0.y>C.glitch[1])return;
+  const first=snap||!this.ready||this.lastRider.distanceTo(r0)>Math.max(C.jump,40*dt);dt=clamp(dt,0,.1);
   this.lastRider.copy(i.rider);
   // Paused (no time passing): it holds where it is.
   if(!first&&dt<=0)return;
@@ -276,7 +282,8 @@ export class DroneCam {
   const H=Math.max(.6,i.height),r=i.rider,lip=i.lip??i.crest,t=i.time,m=i.moment;
   // How long the lip has been over him (the water over his head twice: its underside and its top): in the barrel by its
   // shape, before the ride says so (or as he turns back up into the curl).
-  if(i.water&&!i.airborne){let over=0;for(const h of this.crossings(i,r.x,r.z))if(h>r.y+1.3)over++;this.covered=over>=2&&over%2===0?this.covered+dt:0;}
+  // (Placed under the lip, a fresh start: in the tube's shot at once.)
+  if(i.water&&!i.airborne){let over=0;for(const h of this.crossings(i,r.x,r.z))if(h>r.y+1.3)over++;this.covered=over>=2&&over%2===0?(first?DRONE_CAM.coveredIn+dt:this.covered+dt):0;}
   else this.covered=0;
   // How fast his line is turning up the face (rad/s, eased): a bottom turn coming round.
   if(m&&!i.airborne){
@@ -327,10 +334,11 @@ export class DroneCam {
    az=Math.atan2(across,along-r.x);dist=Math.hypot(along-r.x,across);
   }else{this.dive=0;this.shut=false;}
   if(i.apex&&kind!=='tube'&&kind!=='air'&&kind!=='wipeout'&&kind!=='over-lip'){
-   // Never hovering where the lip lands: low in front of the face with the barrel throwing, it keeps `clearOfLip` m down
-   // the line of the barrel's mouth (looking back into the pocket), as far as he is ahead of it.
+   // Never hovering where the lip lands: low in front of the face (or at the lip for his hit) with the barrel throwing, it
+   // keeps `clearOfLip` m down the line of the barrel's mouth (looking back into the pocket), as far as he is ahead of it:
+   // there already if the lip comes over him, never behind the curtain.
    const x=r.x+Math.cos(az)*dist,z=Math.sin(az)*dist,least=Math.min(this.mouth(i,r,first)+C.clearOfLip,r.x+Math.max(dist,C.clearOfLip)+1.5);
-   if(z>0&&yGoal<lip.y+.5&&x<least){const along=least-r.x;az=Math.atan2(z,along);dist=Math.hypot(along,z);}
+   if(z>0&&(kind==='lip'||yGoal<lip.y+.5)&&x<least){const along=least-r.x;az=Math.atan2(z,along);dist=Math.hypot(along,z);}
   }
   if(kind==='air'&&this.riderVy<0)yGoal=r.y+shot.up*.4;
   if(kind==='wipeout')yGoal=Math.max(yGoal,this.wipeY,r.y+C.wipeUp+.4*H);
@@ -380,17 +388,27 @@ export class DroneCam {
   // Out of the water and off the land (or, in the tube, in its open air), its sightline to him clear.
   this.keepClear(i,P,R,H,dt,first,kind==='tube');
   // One shot: what moved it further in a frame than it flies is flown off over `glide` s instead (along the straight way
-  // from where it was, in his frame, which keepClear found clear), never into the water.
-  const rel=this.v.subVectors(P,r);
-  if(first)this.glideBy.set(0,0,0);
+  // from where it was, round his followed spot, which keepClear found clear), never into the water.
+  const rel=this.v.subVectors(P,this.C2.set(this.ax.p,this.ly.p,this.az0.p));
+  if(first){this.glideBy.set(0,0,0);this.glideVel.set(0,0,0);this.stepped=false;this.tubeAge=0;}
   else{
-   this.glideBy.multiplyScalar(Math.exp(-dt/C.glide));
-   const step=this.Q.subVectors(rel,this.rel),most=C.stepMost*dt,len=step.length();
-   if(len>most)this.glideBy.addScaledVector(step,-(len-most)/len);
-   for(let k=0;k<5&&this.glideBy.lengthSq()>1e-8;k++){
+   // (The offset eased out, critically damped: its speed carried on.)
+   const w=1/C.glide,k=Math.exp(-w*dt),c=this.Q.copy(this.glideVel).addScaledVector(this.glideBy,w);
+   this.glideBy.addScaledVector(c,dt).multiplyScalar(k);this.glideVel.addScaledVector(c,-w*dt).multiplyScalar(k);
+   // (A change of its speed past `jolt`: the rest taken up by the offset.)
+   const step=this.C3.subVectors(rel,this.rel);
+   if(this.stepped){
+    const dv=this.Q.subVectors(step,this.lastStep),most=C.jolt*dt*dt,len=dv.length();
+    if(len>most){dv.multiplyScalar((len-most)/len);this.glideBy.sub(dv);step.sub(dv);}
+   }
+   this.lastStep.copy(step);this.stepped=true;
+   // (Never into the water for it, but in the tube's air and just out of it: where the tube closes out on him, the lip
+   // landing on it too, the lens is doused a moment rather than jump.)
+   this.tubeAge=this.cavity?C.tubeWet:Math.max(0,this.tubeAge-dt);
+   for(let n=0;n<5&&this.tubeAge<=0&&this.glideBy.lengthSq()>1e-8;n++){
     const G=this.C1.copy(P).add(this.glideBy);
     if(!this.solid(i,G.x,G.y,G.z,.1))break;
-    this.glideBy.multiplyScalar(k<4?.5:0);
+    const keep=n<4?.5:0;this.glideBy.multiplyScalar(keep);this.glideVel.multiplyScalar(keep);
    }
   }
   this.rel.copy(rel);P.add(this.glideBy);
@@ -412,14 +430,20 @@ export class DroneCam {
   }
   this.toRider.copy(off);
   let need=this.fit(i,P,R,aspect,air);
-  // (Only so smooth as keeps him in frame: where no lens would hold him, it stands off as far as it must, at once.)
-  if(need>C.lensMost&&this.glideBy.lengthSq()>0){P.sub(this.glideBy);this.glideBy.set(0,0,0);need=this.fit(i,P,R,aspect,air);}
+  // (Only so smooth as keeps him in the air in frame: where no lens would hold his air, it stands off as far as it must, at
+  // once, if that holds him better.)
+  if(air&&need>C.lensMost&&this.glideBy.lengthSq()>0){
+   const raw=this.fit(i,this.C1.copy(P).sub(this.glideBy),R,aspect,air);
+   if(raw<need){P.sub(this.glideBy);this.glideBy.set(0,0,0);this.glideVel.set(0,0,0);need=raw;}
+  }
   this.target.copy(P).addScaledVector(this.look,reach);
   lens=clamp(Math.max(lens,need),C.lensLeast,C.lensMost);
   if(cue>0)lens=Math.max(lens,lens+(Math.min(C.sectionLens,this.fitPoint(P,this.Q.copy(i.sectionAt!),aspect)/C.sectionFrame*2*180/Math.PI)-lens)*cue);
   if(first)this.lens.snap(lens);else this.lens.step(lens,dt,60,240,C.zoom);
-  // (Never narrower than holds him now: the lens opens at once, eases back in.)
-  this.fov=clamp(Math.max(this.lens.p,need),C.lensLeast,C.lensMost);
+  // (Never narrower than holds him now: the lens opens as fast as it may, eases back in.)
+  const open=clamp(Math.max(this.lens.p,need),C.lensLeast,C.lensMost);
+  // (Faster only as far as holds him inside the frame's very edge.)
+  this.fov=first?open:Math.max(clamp(open,this.fov-C.lensRate*dt,this.fov+C.lensRate*dt),Math.min(open,need*C.frame));
   // (The horizon level: no roll.)
   this.up.copy(UP);
   this.position.copy(P);this.ready=true;
@@ -549,7 +573,12 @@ export class DroneCam {
    // (Drawn in toward him as the water closes in, quickly but not at once, unless it is in the water now.)
    const pull=1-this.inside(i,R,P);
    this.pull=first||this.solid(i,P.x,P.y,P.z,0)?Math.max(pull,this.pull):this.pull+(pull-this.pull)*(1-Math.exp(-dt/(pull>this.pull?C.tubeIn:C.tubeSettle)));
-   if(this.pull>0)P.lerpVectors(R,this.C3.copy(P),Math.max(.12,1-this.pull));
+   // (No nearer him than `tubeNear` m where the air there allows: he fits the lens.)
+   if(this.pull>0){
+    const far=this.C3.copy(P),gap=far.distanceTo(R),least=Math.min(1,C.tubeNear/Math.max(gap,1e-3));
+    P.lerpVectors(R,far,Math.max(least,1-this.pull));
+    if(this.solid(i,P.x,P.y,P.z,0))P.lerpVectors(R,far,Math.max(.12,1-this.pull));
+   }
    this.lift=0;return;
   }
   this.pull=0;

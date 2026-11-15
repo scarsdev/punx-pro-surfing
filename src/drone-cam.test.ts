@@ -102,7 +102,7 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
   [2,{along:10},{},FACE],[2.5,{},{sectionAt:new Vector3(0,2,6),sectionCue:.9},FACE],[2,{wipeout:true},{},FACE],
  ];
  const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
- let worstNear=Infinity,frames=0,blind=0,out=0,small=0,worstStep=0;const seen:string[]=[],last=d.position.clone(),lastRider=i.rider.clone();
+ let worstNear=Infinity,frames=0,blind=0,out=0,small=0,worstJolt=0;const seen:string[]=[],last=d.position.clone(),lastStep=new Vector3(),step=new Vector3();
  for(const [seconds,m,extra,points] of plan){
   i.moment=moment(m);Object.assign(i,{airborne:false,tube:0,lipFocus:0,sectionCue:0,sectionAt:undefined,apex:undefined},extra,{water:surface(points)});
   fly(d,i,seconds,t=>{
@@ -114,9 +114,9 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
    // (Its way from the last frame: never through the face or the lip, by the sections where it was and is.)
    const at=(x:number)=>typeof points==='function'?points(x):points;
    assert.ok(!segmentCrossesColumn(at(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(at(P.x),last.z,last.y,P.z,P.y),`${d.shot}: flew through the water from ${last.toArray().map(n=>n.toFixed(2))} to ${P.toArray().map(n=>n.toFixed(2))}`);
-   // One shot: never a jump (its own step off his, per frame).
-   worstStep=Math.max(worstStep,P.clone().sub(last).sub(i.rider.clone().sub(lastRider)).length()*60);
-   last.copy(P);lastRider.copy(i.rider);
+   // One shot: never a jump nor a jolt (its speed changed from one frame to the next, m/s).
+   step.subVectors(P,last);if(frames>1)worstJolt=Math.max(worstJolt,step.distanceTo(lastStep)*60);lastStep.copy(step);
+   last.copy(P);
    worstNear=Math.min(worstNear,w.near);
    // The sightline to his middle: no water across it (but for a moment as it flies into the tube's mouth: barrelled with
    // it over the lip, at most .6 s on round down the line to the mouth, flown, never cut).
@@ -133,7 +133,7 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
   });
  }
  assert.ok(frames>1500);
- assert.ok(worstStep<24,`never a jump: at most ${worstStep.toFixed(1)} m/s off his pace in a frame`);
+ assert.ok(worstJolt<3,`never a jump nor a jolt: its speed changes at most ${worstJolt.toFixed(2)} m/s in a frame`);
  assert.ok(worstNear>.3,`kept off the water: ${worstNear.toFixed(2)} m at the nearest`);
  for(const s of ['paddle','drop','trim','bottom','lip','over-lip','air','landing','tube','exit','cutback','section','wipeout'])assert.ok(seen.includes(s),`flew the ${s} shot (${seen.join(', ')})`);
 });
@@ -162,6 +162,16 @@ test('FPV drone flies, never cuts: capped orbit, capped turn, smooth through eve
  }
  assert.ok(worstTurn<=C.turnMost/60+1e-6,`the view turns at most ${C.turnMost} rad/s: ${(worstTurn*60).toFixed(2)}`);
  assert.ok(worstJump<.4,`no cut: at most ${(worstJump*60).toFixed(1)} m/s off his pace`);
+});
+
+test('FPV drone holds through a glitch in where he is (a frame far under the sea, or nowhere): no cut; a real placement starts afresh',()=>{
+ const d=new DroneCam(),i=input(FACE);d.update(i,0,true);fly(d,i,1);
+ const before=d.position.clone(),r=i.rider.clone();
+ for(const [x,y,z] of [[-5e6,-1e9,7e8],[-151.9,-1613,1193]]){i.rider.set(x,y,z);d.update(i,1/60);assert.ok(d.position.distanceTo(before)<1e-9,'held');}
+ i.rider.copy(r);i.rider.x+=10/60;d.update(i,1/60);assert.ok(d.position.distanceTo(before)<.5,'on as before');
+ i.rider.set(NaN,0,0);d.update(i,1/60);assert.ok(Number.isFinite(d.position.x));
+ // Placed on a new wave (still there next frame): it starts there.
+ i.rider.copy(r).x+=300;d.update(i,1/60);d.update(i,1/60);assert.ok(Math.abs(d.position.x-i.rider.x)<15,'a new start by him');
 });
 
 test('FPV drone pulls up and back from a wipeout',()=>{
