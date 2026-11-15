@@ -36,6 +36,10 @@ export const UNDERWATER={
  down:.22,up:2,
  /** Caustics on what lies under the water (the bed, the reef, a body): their brightness, out to this far (m). */
  caustics:.7,causticReach:40,
+ /** The baked caustic texture (underwater-caustics.ts) laid over the world: one tile across this many metres on the bed
+  * and through the shafts, and their brightness (scaled to the value-noise folds they replaced: the bed's mean ~.3, the
+  * shafts' ~.25). */
+ causticTile:{bed:3.6,shafts:15},causticGain:{bed:1.5,shafts:1.3},
 };
 
 /** Shared by the water's materials and the glare composite. */
@@ -54,6 +58,11 @@ export const underwaterUniforms={
  uwColor:{value:new THREE.Color(0x0d4a5c)},uwSigma:{value:new THREE.Vector3(...UNDERWATER.extinction)},
  uwSun:{value:new THREE.Vector3(0,1,0)},uwSunColor:{value:new THREE.Color(1,1,1)},uwCam:{value:new THREE.Vector3()},
  uwCamWorld:{value:new THREE.Matrix4()},uwProjInv:{value:new THREE.Matrix4()},
+ /** The surface's light baked into a tiling texture each frame under the water (underwater-caustics.ts). */
+ uwCaustics:{value:null as THREE.Texture|null},uwCausticTex:{value:1},
+ /** The water's life drawn round the lens (underwater-life.ts: bubbles, drifting specks), premultiplied, laid over the
+  * water's volume; on while it was drawn this frame. */
+ uwLife:{value:null as THREE.Texture|null},uwLifeOn:{value:0},
 };
 
 const ray=new THREE.Raycaster(),up=new THREE.Vector3(0,1,0),hits:THREE.Intersection[]=[];
@@ -148,20 +157,33 @@ vec3 cwUnderside(vec3 N,vec3 V){
 
 /** The water's volume in the glare composite: extinction, shafts and the waterline at the lens. */
 export const UNDERWATER_GLSL=`
-uniform float uwOn,uwLevel,uwNear,uwTime;uniform vec3 uwColor,uwSigma,uwSun,uwSunColor,uwCam;uniform mat4 uwCamWorld,uwProjInv;
+uniform float uwOn,uwLevel,uwNear,uwTime,uwLifeOn,uwCausticTex;uniform vec3 uwColor,uwSigma,uwSun,uwSunColor,uwCam;uniform mat4 uwCamWorld,uwProjInv;
+uniform sampler2D uwCaustics,uwLife;
 float uwHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float uwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(uwHash(i),uwHash(i+vec2(1,0)),f.x),mix(uwHash(i+vec2(0,1)),uwHash(i+vec2(1,1)),f.x),f.y);}
-// The surface's light where the sun ray through x came in: thin bright folds where two drifting layers meet.
+// The surface's light where the sun ray through x came in: the shafts. The baked texture's broad soft net
+// (underwater-caustics.ts), or (uwCausticTex 0, the look before it) thin bright folds where two drifting noises meet.
 float uwCaustic(vec3 x){
  vec2 s=x.xz+uwSun.xz/max(uwSun.y,.2)*(uwLevel-x.y);
+ if(uwCausticTex>.5){
+  float a=textureLod(uwCaustics,s/${UNDERWATER.causticTile.shafts.toFixed(1)},1.5).g,b=textureLod(uwCaustics,s.yx/${(UNDERWATER.causticTile.shafts*1.7).toFixed(1)}+.37,2.).r;
+  return a*(.55+b)*${UNDERWATER.causticGain.shafts.toFixed(2)};
+ }
  float a=uwNoise(s*.35+uwTime*vec2(.13,.07)),b=uwNoise(s*.61-uwTime*vec2(.05,.11));
  return pow(1.-abs(a-b),6.);
 }
-// The same light where it lands on something: finer folds, sharper (the net of bright lines on a sandy bottom).
-float uwCausticBed(vec3 x){
+// The same light where it lands on something: the fine net of bright lines on a sandy bottom, split a little by colour
+// (red bent least), broken up by the broad net so its tile doesn't show. (Or the noises' finer, sharper folds.)
+vec3 uwCausticBed(vec3 x){
  vec2 s=x.xz+uwSun.xz/max(uwSun.y,.2)*(uwLevel-x.y);
+ if(uwCausticTex>.5){
+  vec2 q=s/${UNDERWATER.causticTile.bed.toFixed(1)},o=vec2(.0035,.002);
+  vec3 a=vec3(texture2D(uwCaustics,q+o).r,texture2D(uwCaustics,q).r,texture2D(uwCaustics,q-o).r);
+  float b=texture2D(uwCaustics,vec2(q.y,-q.x)*.43+.19).g;
+  return a*(.45+b*1.6)*${UNDERWATER.causticGain.bed.toFixed(2)};
+ }
  float a=uwNoise(s*1.25+uwTime*vec2(.23,.11)),b=uwNoise(s*1.9-uwTime*vec2(.09,.19));
- return pow(1.-abs(a-b),9.)*1.6;
+ return vec3(pow(1.-abs(a-b),9.)*1.6);
 }
 vec3 underwaterVolume(vec3 c,vec2 uv,float receiver){
  if(uwOn<.5)return c;
@@ -189,6 +211,8 @@ vec3 underwaterVolume(vec3 c,vec2 uv,float receiver){
  // (The water's light comes from above: bright looking up toward the surface, deep blue looking down.)
  vec3 inScatter=uwColor*mix(${UNDERWATER.down.toFixed(2)},${UNDERWATER.up.toFixed(2)},smoothstep(-.45,.75,dir.y));
  vec3 water=c*T+inScatter*(1.-T)+uwSunColor*${UNDERWATER.shafts.toFixed(2)}*hg*shaft*uwSigma.g*8.;
+ // The bubbles and specks round the lens (underwater-life.ts), already lit and faded by their own water, laid over.
+ if(uwLifeOn>.5){vec4 l=texture2D(uwLife,uv);water=water*(1.-l.a)+l.rgb;}
  float meniscus=1.-smoothstep(0.,.004,abs(start));
  return mix(c,water,wet)+meniscus*.25*(uwSunColor+uwColor);
 }

@@ -9,6 +9,8 @@ import {POOL_DOF_GATHER,POOL_DOF_PREFILTER,POOL_LENS,POOL_LENS_GLSL,poolFilmedGr
 import {CAS_GLSL,casAmount} from './cas-sharpen';
 import {WEB_OCEAN_PICTURE,WEB_OCEAN_SUNSET,webOceanBalance,webOceanBloomDown,webOceanBloomUp,webOceanPictureGLSL} from './web-ocean-picture';
 import type {TemporalUpscale} from './taa-upscale';
+/** What clearwater-glare needs of underwater-life.ts: its layer drawn against the scene's depth (or nothing, off). */
+type UnderwaterLifeLayer={render(depth:T.Texture|null,width:number,height:number):void};
 
 /** Visibility is in view-space metres, not nonlinear depth-buffer units. */
 export function clearwaterGlareVisibility(surfaceDepth:number,lightDepth:number){
@@ -32,6 +34,7 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
  let disposed=false;
  // Temporal upscaling (taa-upscale.ts, a prototype): the scene drawn smaller and jittered, rebuilt at full size for the composite.
  let upscale:TemporalUpscale|undefined;
+ let underwaterLife:UnderwaterLifeLayer|undefined;
  let targets:{scene:T.WebGLRenderTarget;bright:T.WebGLRenderTarget;blur:T.WebGLRenderTarget}|undefined;
  // The wave pool's long lens (pool-lens.ts): its two quarter-resolution targets, made the first time it's on.
  let dof:{source:T.WebGLRenderTarget;gather:T.WebGLRenderTarget}|undefined;
@@ -205,6 +208,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
     // During an airborne lens pass, its scene depth is authoritative: its
     // fullscreen colour composite intentionally does not write outer depth.
     uniforms.tDepth.value=depthOverride?.()??targets.scene.depthTexture;
+    // Under the water: its bubbles and specks, drawn against this depth, for the composite to lay over (underwater-life.ts).
+    underwaterLife?.render(uniforms.tDepth.value,size.x,size.y);
     if(uniforms.cineDof.value>0){
      const w=Math.ceil(size.x/4),h=Math.ceil(size.y/4);
      if(!dof){
@@ -231,6 +236,8 @@ export function createClearwaterGlare(renderer:T.WebGLRenderer,camera:T.Perspect
   },
   /** Temporal upscaling for the scene (taa-upscale.ts), or none. */
   setUpscale(u:TemporalUpscale|undefined){upscale=u;},
+  /** The water's life round the lens under the water (underwater-life.ts), or none. */
+  setUnderwaterLife(l:UnderwaterLifeLayer|undefined){underwaterLife=l;},
   /** The time of day's white balance (linear rgb multipliers; 1,1,1 neutral), applied whenever this pass runs; `sunset`:
    * E's sunset look in its place (WEB_OCEAN_SUNSET: gold, brighter, a little haze). */
   setGrade(tint:readonly number[],sunset=false){uniforms.gradeTint.value.fromArray(tint);

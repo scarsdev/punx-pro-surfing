@@ -30,11 +30,13 @@ export type GraphicsTier={
  /** The see-through's back faces (what the lip refracts behind it), as a share of the frame's resolution
   * (screen-refraction.ts backScale). Half measured the same to the eye and up to 30% off the frame in a tube (Nov 8). */
  backFaces:number;
+ /** Under the water, the bubbles and specks drawn round the lens (underwater-life.ts), as a share of HIGH's. */
+ underwaterLife:number;
 };
 export const GRAPHICS_TIERS:Record<Exclude<GraphicsQuality,'auto'>,GraphicsTier>={
- high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,coastGi:true,backFaces:1},
- medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false,coastGi:true,backFaces:.5},
- low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false,coastGi:false,backFaces:.5},
+ high:{pixelRatio:1.5,screenRefraction:true,transmission:1,softParticles:true,liveReflections:true,roughDiffuse:true,coastGi:true,backFaces:1,underwaterLife:1},
+ medium:{pixelRatio:1,screenRefraction:true,transmission:.5,softParticles:true,liveReflections:true,roughDiffuse:false,coastGi:true,backFaces:.5,underwaterLife:.6},
+ low:{pixelRatio:.75,screenRefraction:true,transmission:.5,softParticles:false,liveReflections:false,roughDiffuse:false,coastGi:false,backFaces:.5,underwaterLife:.35},
 };
 export const GRAPHICS_LABELS:Record<GraphicsQuality,string>={auto:'AUTO',high:'HIGH',medium:'MEDIUM',low:'LOW'};
 

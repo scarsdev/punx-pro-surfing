@@ -107,7 +107,8 @@ import {createSurfScoreHud} from './surf-score-hud';
 import {createSurfLandingImpact} from './surf-landing-impact-view';
 import {createImpactRings,type ImpactKind} from './impact-rings';
 import {layWaveFootprint,UNDERWATER,underwaterUniforms,updateUnderwater,waterAbove} from './underwater';
-import {createHoldDownCamera} from './holddown-camera';
+import {createHoldDownCamera,HOLD_DOWN} from './holddown-camera';
+import {createUnderwaterLife,type UnderwaterLifeInput} from './underwater-life';
 import {createResurfaceSpray} from './resurface-spray';
 import {WIPEOUT_UPSET} from './wipeout-upset';
 import {createFlowmeter,readFlowDifficulty,saveFlowDifficulty,takeoffLateness,type FlowEvent,type FlowStepInput} from './surf-flowmeter';
@@ -1030,6 +1031,17 @@ shadowSun.castShadow=true;shadowSun.shadow.mapSize.set(2048,2048);
 shadowSun.shadow.camera.far=45;shadowSun.shadow.bias=-.0001;shadowSun.shadow.normalBias=.012;
 shadowSun.visible=enhancedLighting;light.visible=!enhancedLighting;scene.add(shadowSun);
 const clearwaterGlare=createClearwaterGlare(renderer,camera);
+// Under the water: bubbles in a hold-down, specks drifting round the lens, the surface's light baked for the caustics
+// (underwater-life.ts), laid over the water's volume in the glare's composite.
+const underwaterLife=createUnderwaterLife(renderer,camera);clearwaterGlare.setUnderwaterLife(underwaterLife);
+const lifeBody=new THREE.Vector3(),lifeSurface=new THREE.Vector3(),lifeShore=new THREE.Vector3(),lifeFrom=new THREE.Vector3();
+/** The hold-down's bubbles: his middle, the surface over him, the way to the beach (the wave's frame, mirrored for a left). */
+const lifeHoldDown=():UnderwaterLifeInput['holdDown']=>{
+ if(!holdDown.active||!surferLab.wipeout.active)return undefined;
+ const p=surferLab.position;surferLab.root.localToWorld(lifeBody.set(p.x,p.y+HOLD_DOWN.middle,p.z));resurfacePoint(lifeSurface);
+ surferLab.root.localToWorld(lifeShore.set(p.x,0,p.z+1)).sub(surferLab.root.localToWorld(lifeFrom.set(p.x,0,p.z)));lifeShore.y=0;lifeShore.normalize();
+ return {body:lifeBody,surface:lifeSurface.y,shore:lifeShore,impactAge:surferLab.wipeout.impactAge,rising:holdDown.phase!=='under'};
+};
 // (?taa=1: temporal upscaling, a prototype after Solstice: the scene at ?taaScale= of the pixels, default 2/3, taa-upscale.ts.)
 const temporalUpscale=createTemporalUpscale(renderer);let taaWanted=routeQuery.get('taa')==='1';
 if(routeQuery.get('taaScale'))TAA_UPSCALE.scale=Math.min(1,Math.max(.4,Number(routeQuery.get('taaScale'))||TAA_UPSCALE.scale));
@@ -2509,6 +2521,9 @@ if(import.meta.env.DEV)(window as Window&{__breakwaterDev?:unknown}).__breakwate
   surfMotion.reason=reason;return reason;},
  /** Under the water now (underwater.ts): on, and the surface's height above the camera. */
  underwater(){return {on:underwaterUniforms.uwOn.value>.5,level:+underwaterUniforms.uwLevel.value.toFixed(2),camera:camera.position.toArray().map(n=>+n.toFixed(2))};},
+ /** The water's life under it (underwater-life.ts): turns its parts on or off ({caustics,bubbles,specks}), and what
+  * it's doing. Caustics off: the value-noise folds it replaced. */
+ underwaterLife(o:{caustics?:boolean;bubbles?:boolean;specks?:boolean;size?:number}={}){return underwaterLife.set(o);},
  /** Coming up from a hold-down (holddown-camera.ts, lens-drops.ts, resurface-spray.ts): the shot's phase, the wave's end
   * waiting on it, his upset (s back on his board; -1 not) and whether his voice has played, the spray's age (s; -1 off)
   * and the water on the lens. */
@@ -5343,6 +5358,7 @@ function frame(now:number){
   layWaveFootprint(!!at?.under&&wave.visible,crestX(0),crestX(nx),handedness,(x,u)=>sampleTravellingWave(x,u,time,settings));
   updateUnderwater(camera,at,time,lighting.skySun.value,settings.profile?BREAK_GEOGRAPHY[settings.profile.id].fog:0x31535c,1-.85*Number(lightingPresets[lightingName].night),holdDown.active?1:0);
   breakEnvironment.dressSeabed(camera,underwaterUniforms.uwOn.value>.5,time);
+  underwaterLife.update({time,share:graphics.tier.underwaterLife,holdDown:lifeHoldDown()});
   // A wipeout's lens (the hold-down's, POV's) coming up out of the water, not cut away from it: water runs off the glass
   // and the wave's spray is still coming down round him. Once a wipeout.
   const under=underwaterUniforms.uwOn.value>.5;
