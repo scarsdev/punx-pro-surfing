@@ -3817,8 +3817,9 @@ function updateSurfCamera(dt:number,snap=false){
   camera.lookAt(orbit.target);cameraReadout.textContent=closeoutGlide?'Super Wedge · past the Rock':shoreRun?.reef?'Shallow reef · ride in':'Whitewater · ride in';return;
  }
  if(rideFinish.active)return;
- // The wipeout's hold-down, filmed from under the water (holddown-camera.ts); POV's own lens goes under with him.
- if(!devFreeCam&&surferLab.enabled&&!isPovCamera(cameraControl.value)){
+ // The wipeout's hold-down, filmed from under the water (holddown-camera.ts); POV's own lens goes under with him, and
+ // the FPV drone flies on through it (one shot, never a cut: drone-cam.ts).
+ if(!devFreeCam&&surferLab.enabled&&!isPovCamera(cameraControl.value)&&cameraControl.value!==DRONE_CAM_VIEW){
   const w=surferLab.wipeout,s=rideWaveSettings();
   if(holdDown.update({active:w.active&&!w.finished,impactAge:w.impactAge,onSand:w.onSand,rider:surferLab.position,
    surface:(x,z)=>aerialSurface(x,z,time,s)?.position.y??0,seabed:(x,z)=>breakEnvironment.seabedAt(x,z)},dt)){
@@ -3826,10 +3827,10 @@ function updateSurfCamera(dt:number,snap=false){
    camera.lookAt(orbit.target);cameraReadout.textContent='Wipeout · held under';return;
   }
  }else holdDown.reset();
- if(kayakCut&&!devFreeCam&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
+ if(kayakCut&&!devFreeCam&&cameraControl.value!==DRONE_CAM_VIEW&&wildlifeView.kayakAnchor(kayakCam.at,kayakCam.normal,kayakCut.framed?undefined:kayakCam.along,kayakCut.framed?undefined:kayakCam.shore)){filmKayakers();kayakCutCamera=true;return;}
  if(kayakCutCamera){kayakCutCamera=false;setCamera(cameraControl.value);snap=true;}
  const wedgeAir=surfMotion&&isDynamic(surfMotion)&&surfMotion.aerial.wedge&&surfMotion.aerial.phase!=='grounded'?surfMotion.aerial:undefined;
- if(wedgeAir&&!isPovCamera(cameraControl.value)&&!devFreeCam){superWedgeCamera(wedgeAir,dt);return;}
+ if(wedgeAir&&!isPovCamera(cameraControl.value)&&cameraControl.value!==DRONE_CAM_VIEW&&!devFreeCam){superWedgeCamera(wedgeAir,dt);return;}
  wedgeCameraLive=false;
  const inBarrel=!!surfMotion&&isDynamic(surfMotion)&&surfMotion.barrel.inside&&!surfMotion.reason&&!surferLab.wipeout.active;
  // Broadcast: the director picks this moment's view (a change is a cut). Stepped here, ahead of the tube's barrel

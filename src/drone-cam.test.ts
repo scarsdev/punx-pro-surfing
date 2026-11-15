@@ -94,7 +94,7 @@ test('FPV drone trims low ahead down the line looking back at him, in front of t
  }
 });
 
-test('FPV drone never goes into the water, the lip or under the land, nor flies through them, and always sees him, through a whole ride',()=>{
+test('FPV drone never goes into the water, the lip or under the land, nor flies through them, never jumps, and always sees him, through a whole ride',()=>{
  // A ride: takeoff, trim, bottom turn, lip hit, trim, air, landing, tube, exit, cutback, section, wipeout; open face, then barrel.
  const plan:[number,Partial<DroneMoment>,Partial<DroneCamInput>,Section|readonly number[]][]=[
   [1.5,{entry:'paddling',along:0},{},FACE],[1.5,{entry:'popup',along:6},{},FACE],[3,{},{},FACE],[1.2,{},{lipFocus:.9},FACE],[.9,{move:'snap'},{},FACE],
@@ -102,27 +102,27 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
   [2,{along:10},{},FACE],[2.5,{},{sectionAt:new Vector3(0,2,6),sectionCue:.9},FACE],[2,{wipeout:true},{},FACE],
  ];
  const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
- let worstNear=Infinity,frames=0,blind=0,out=0,small=0,cuts=0;const seen:string[]=[],last=d.position.clone();
+ let worstNear=Infinity,frames=0,blind=0,out=0,small=0,worstStep=0;const seen:string[]=[],last=d.position.clone(),lastRider=i.rider.clone();
  for(const [seconds,m,extra,points] of plan){
   i.moment=moment(m);Object.assign(i,{airborne:false,tube:0,lipFocus:0,sectionCue:0,sectionAt:undefined,apex:undefined},extra,{water:surface(points)});
   fly(d,i,seconds,t=>{
    // In the air he rises and falls over the lip.
-   if(i.airborne)i.rider.y=.9*H+5*Math.sin(Math.PI*Math.min(1,t/1.4));else i.rider.y=.3*H;
+   if(i.airborne)i.rider.y=.3*H+(.6*H+5)*Math.sin(Math.PI*Math.min(1,t/1.4));else i.rider.y=.3*H;
    if(extra.sectionAt)extra.sectionAt.x=i.rider.x+25;
    const P=d.position,w=water(points,P);frames++;
    assert.ok(!w.inside,`${d.shot}: inside the water at ${P.toArray().map(n=>n.toFixed(2))}`);
    // (Its way from the last frame: never through the face or the lip, by the sections where it was and is.)
    const at=(x:number)=>typeof points==='function'?points(x):points;
-   // (Bar a cut into the tube, where it could not see him from outside it.)
-   const cut=d.cuts>cuts;cuts=d.cuts;if(cut)assert.equal(d.shot,'tube','a cut only into the tube');
-   assert.ok(cut||!segmentCrossesColumn(at(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(at(P.x),last.z,last.y,P.z,P.y),`${d.shot}: flew through the water from ${last.toArray().map(n=>n.toFixed(2))} to ${P.toArray().map(n=>n.toFixed(2))}`);
-   last.copy(P);
+   assert.ok(!segmentCrossesColumn(at(last.x),last.z,last.y,P.z,P.y)&&!segmentCrossesColumn(at(P.x),last.z,last.y,P.z,P.y),`${d.shot}: flew through the water from ${last.toArray().map(n=>n.toFixed(2))} to ${P.toArray().map(n=>n.toFixed(2))}`);
+   // One shot: never a jump (its own step off his, per frame).
+   worstStep=Math.max(worstStep,P.clone().sub(last).sub(i.rider.clone().sub(lastRider)).length()*60);
+   last.copy(P);lastRider.copy(i.rider);
    worstNear=Math.min(worstNear,w.near);
-   // The sightline to his middle: no water across it (but for the moment before it cuts into the tube, when he is
-   // barrelled with it up over the lip).
+   // The sightline to his middle: no water across it (but for a moment as it flies into the tube's mouth: barrelled with
+   // it over the lip, at most .6 s on round down the line to the mouth, flown, never cut).
    const R=new Vector3(i.rider.x,i.rider.y+.95,i.rider.z);
    let hidden=false;for(let k=1;k<10;k++)if(water(points,P.clone().lerp(R,k/10)).inside)hidden=true;
-   if(hidden){blind++;assert.ok(d.shot==='tube'&&blind<=C.hiddenCut*60+2,`${d.shot}: water between it and him (${blind} frames)`);}else blind=0;
+   if(hidden){blind++;assert.ok(d.shot==='tube'&&blind<=36,`${d.shot}: water between it and him (${blind} frames)`);}else blind=0;
    // In frame, head to feet, and a good share of it, but for a moment (a fast swing, an air's launch, a wipeout).
    const view=lensOn(d,i);
    if(!view.inFrame)out++;else out=0;
@@ -133,6 +133,7 @@ test('FPV drone never goes into the water, the lip or under the land, nor flies 
   });
  }
  assert.ok(frames>1500);
+ assert.ok(worstStep<24,`never a jump: at most ${worstStep.toFixed(1)} m/s off his pace in a frame`);
  assert.ok(worstNear>.3,`kept off the water: ${worstNear.toFixed(2)} m at the nearest`);
  for(const s of ['paddle','drop','trim','bottom','lip','over-lip','air','landing','tube','exit','cutback','section','wipeout'])assert.ok(seen.includes(s),`flew the ${s} shot (${seen.join(', ')})`);
 });
@@ -171,14 +172,13 @@ test('FPV drone pulls up and back from a wipeout',()=>{
  assert.ok(Math.hypot(d.position.x-i.rider.x,d.position.z-i.rider.z)>gap+3,'and back');
 });
 
-test('FPV drone banks into its turns and keeps the horizon level when steady',()=>{
- const d=new DroneCam(),i=input(FACE);d.update(i,0,true);fly(d,i,3);
- /** Its roll: the lens's up against the level up (world up square to the look). */
- const roll=()=>{const f=d.target.clone().sub(d.position).normalize(),level=new Vector3(0,1,0).addScaledVector(f,-f.y).normalize();return Math.acos(Math.min(1,d.up.dot(level)));};
- assert.ok(roll()<.02,`level when steady: ${roll().toFixed(3)} rad`);
- // Swinging round to the bottom turn's angle: the roll leans into it.
- i.lipFocus=.9;let most=0;fly(d,i,1,()=>{most=Math.max(most,roll());});
- assert.ok(most>.02&&most<=C.bankMost+.01,`banks ${most.toFixed(3)} rad`);
+test('FPV drone never tilts: the horizon level through every turn (the user, Nov 15 2026: "lets remove the tilting")',()=>{
+ const d=new DroneCam(),i=input(FACE);d.update(i,0,true);
+ let most=0;const watch=()=>{assert.deepEqual(d.up.toArray(),[0,1,0]);const f=d.target.clone().sub(d.position).normalize(),level=new Vector3(0,1,0).addScaledVector(f,-f.y).normalize(),side=new Vector3().crossVectors(f,level);most=Math.max(most,Math.abs(side.dot(d.up)));};
+ fly(d,i,2,watch);
+ // Swinging round to the bottom turn's angle, a lip hit, a cutback: no roll.
+ i.lipFocus=.9;fly(d,i,1,watch);i.lipFocus=0;i.moment=moment({move:'snap'});fly(d,i,1,watch);i.moment=moment({move:'cutback',along:-6});fly(d,i,1.5,watch);
+ assert.ok(most<1e-9,`rolled ${most} rad`);
 });
 
 test('FPV drone mirrors to a left: the same flight, x reflected',()=>{
