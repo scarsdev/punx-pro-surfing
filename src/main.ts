@@ -207,6 +207,7 @@ import {TAA_UPSCALE,createTemporalUpscale} from './taa-upscale';
 import {DISTANCE_THINNING} from './distance-thinning';
 import {SurfCameraRig,surfCameraViewport,type SurfCameraInput} from './surf-camera';
 import {BROADCAST,createBroadcastDirector,isSnapMove} from './broadcast-director';
+import {DRONE_CAM_VIEW,type DroneMoment,type DroneWater} from './drone-cam';
 import {GameCameraRig,BROADCAST_CAMERA,JUDGES_TOWER,GAME_CAMERA_PRESETS,GAME_CAMERA_OPTIONS,SHORE_DRONE,SHOULDER_JETSKI,keepsShotThroughTube,isGameCameraPreset,isPlayerCameraView,type GameCameraInput,SET_JETSKI,filmedNear} from './game-camera';
 import {createFrameClock} from './surf-frame-clock';
 import {createCarveTimeScale,isAirMovePhase} from './surf-carve-time';
@@ -575,7 +576,7 @@ const stackWaitsForReplay=()=>superAirReplay.recording||superAirReplay.active;
 const waveSummary=(preview=false)=>finishSummary(surfScoring.total,surfScoring.count,surfScoring.judged,preview,stackBonus.lift);
 const profiler=new FrameProfiler();
 const insideOption=document.createElement('option');insideOption.value='inside';insideOption.textContent='Inside barrel';document.getElementById('camera')!.append(insideOption);
-const droneOption=document.createElement('option');droneOption.value='drone';droneOption.textContent='Drone follow · into barrel';document.getElementById('camera')!.append(droneOption);
+const droneOption=document.createElement('option');droneOption.value='drone-orbit';droneOption.textContent='Drone follow · into barrel';document.getElementById('camera')!.append(droneOption);
 const frameClock=createFrameClock(),carveTime=createCarveTimeScale();
 let time=0, paused=false, rate=1;
 let pauseMenu:ReturnType<typeof createPauseMenu>|undefined;
@@ -815,6 +816,19 @@ let filmerStand:{x:number;z:number;y:number}|undefined,filmerLooked=-Infinity,fi
  * far (degrees) the rider may stand off the far coast's town for the filmer to still frame the coast behind them. */
 const FILMER_SAND=6,FILMER_BACKDROP=25;
 const gameCameraGround=(x:number,z:number)=>breakEnvironment.groundAt(x,z);
+/** The FPV drone (drone-cam.ts) keeps out of the water and off the land: the ridden wave's cross-section at wave-local x
+ * (DRONE_COLUMN steps up it, the lip's underside and top included) and the shown coast's ground. And the ride's moment it
+ * picks its angle by. */
+const DRONE_COLUMN=28,droneMoment:DroneMoment={rideAge:0,along:0,wipeout:false};
+let droneWave:WaveSettings|undefined;
+const droneWater:DroneWater={
+ column(x,out){
+  out.length=0;if(!droneWave)return;
+  const c=travellingWaveColumn(x,time,droneWave);
+  for(let j=0;j<=DRONE_COLUMN;j++){const q=sampleTravellingWaveAt(c,j/DRONE_COLUMN);out.push(q[2],q[1]);}
+ },
+ ground:(x,z)=>breakEnvironment.groundSeenAt(x,z),
+};
 const surfCameraInput:SurfCameraInput={airOrientation:new THREE.Quaternion(),rider:new THREE.Vector3(),crest:new THREE.Vector3(),ahead:new THREE.Vector3(),lip:new THREE.Vector3(),opportunity:new THREE.Vector3(),anticipation:0,sectionAt:new THREE.Vector3(),sectionCue:0,height:4.2,speed:6,course:0,airHeight:0,handedness:-1,aspect:1,fov:48};
 const surfCameraOption=document.createElement('option');surfCameraOption.value='surf';surfCameraOption.textContent='Surf · dynamic follow';
 const cameraControl=document.getElementById('camera') as HTMLSelectElement;cameraControl.prepend(surfCameraOption);
@@ -3692,7 +3706,7 @@ function updateSurfer(){
   // Keep the lip visible beneath the air. Following 100% of board height made
   // the crest fall out of frame and flattened the perceived vertical arc.
   if(isDynamic(surfMotion)&&(surfMotion.aerial.phase==='launch'||surfMotion.aerial.phase==='flight'))p.y-=surfMotion.aerial.height*.4;
-  if(followReady&&cameraControl.value!=='drone'&&!usesSurfCamera()&&(byId('surfer-follow') as HTMLInputElement).checked){const delta=p.clone().sub(previousRider);camera.position.add(delta);orbit.target.add(delta);}
+  if(followReady&&cameraControl.value!=='drone-orbit'&&!usesSurfCamera()&&(byId('surfer-follow') as HTMLInputElement).checked){const delta=p.clone().sub(previousRider);camera.position.add(delta);orbit.target.add(delta);}
   previousRider.copy(p);followReady=true;
   setText(byId('ride-readout'),surfMotion.reason?`Ride ended · ${surfMotion.reason}\nStart / restart ride to retry.`:`${paused?'Paused pose':'Riding'} ${surfMotion.age.toFixed(1)} s · ${(surfMotion.speed*3.6).toFixed(1)} km/h*\nBody lean ${(surfMotion.lean*180/Math.PI).toFixed(0)}° · rail ${(surfMotion.bank*180/Math.PI).toFixed(0)}°\nLateral support ${(surfMotion.lateralAcceleration/9.81).toFixed(2)} g · slip ${((surfMotion.heading-surfMotion.course)*180/Math.PI).toFixed(0)}°\nLine ${surfMotion.u.toFixed(3)} · ${surfMotion.distance.toFixed(1)} m travelled\n*Assisted moving face; approximate forces.\n120 Hz · constrained contact, not buoyancy.`);
  }
@@ -3872,7 +3886,7 @@ function updateSurfCamera(dt:number,snap=false){
   // Use the rendered carrier, including flip pivot and grab adjustments.
   const carrier=surferLab.focusSubjects[0];
   input.rider.copy(carrier.position);input.airOrientation!.copy(carrier.quaternion);
-  if(superFollow)input.airBounds=surferLab.airCameraBounds(airCameraBounds);
+  if(superFollow||cameraControl.value===DRONE_CAM_VIEW)input.airBounds=surferLab.airCameraBounds(airCameraBounds);
  }
  input.rider.y=cameraLift.update(input.rider.y,!!dramaAir&&!reducedMotion.matches,(dramaAir?.velocity[1]??0)>0,dt);
  if(surferLab.wipeout.active){input.airHeight=0;input.power=0;input.course=0;input.yawRate=0;input.pressure=0;input.tube=0;input.line=.18;}
@@ -3983,13 +3997,22 @@ function updateSurfCamera(dt:number,snap=false){
   // And the ridden wave's own crest where it hovers.
   if(preset==='shore-drone'){const column=travellingWaveColumn(p.x+SHORE_DRONE.ahead,time,rideWave);shoreDroneFront[0]=-Infinity;shoreDroneFront[1]=-Infinity;
    for(let j=0;j<=24;j++){const q=sampleTravellingWaveAt(column,j/24);if(q[1]>shoreDroneFront[1]){shoreDroneFront[1]=q[1];shoreDroneFront[0]=q[2];}}}
+  // The FPV drone: what the ride is doing (its angle is picked by it), and the ridden wave to keep out of.
+  const drone=preset===DRONE_CAM_VIEW;droneWave=drone?rideWave:undefined;
+  if(drone){
+   const m=surfMotion,ridden=m&&isDynamic(m)?m:undefined,entry=m?.takeoff;
+   droneMoment.entry=entry?.phase;droneMoment.rideAge=entry?entry.phase==='riding'?m!.age-entry.plantedAge:0:m?.age??0;
+   droneMoment.along=ridden?ridden.velocityAlong:m?m.speed*Math.cos(m.heading):0;droneMoment.across=ridden?.velocityAcross??0;
+   droneMoment.move=ridden&&tailFlairActive(ridden.tailFlair)?ridden.tailFlair.mode:undefined;
+   droneMoment.tubeDepth=ridden?.barrel.depthPressure??0;droneMoment.wipeout=surferLab.wipeout.active||!!m?.reason;
+  }
   cineView=filmedView(preset);
-  gameCamera.update(preset,Object.assign(input,{ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
+  gameCamera.update(preset,Object.assign(input,{drone:drone?droneMoment:undefined,droneWater:drone?droneWater:undefined,ground:gameCameraGround,lineStart:settings.profile?entryZone(settings.profile,'peak').x:undefined,shore:gameCameraShore,shoulder:gameCameraShoulder,shoulderFace:preset==='shoulder-jetski'?gameCameraShoulderFace:undefined,apex:gameCameraApex,time,lipFocus,carveFocus,landmark,lensFloor:filmerCam?film!.filmer!.lens:film?.lens,shoreCuts:!!beach&&!towerEye,backdrop:filmerCam&&film!.toward&&beach&&filmAlignment(beach,[p.x,p.y,p.z],film!.toward)<FILMER_BACKDROP?gameCameraBackdrop.set(...film!.toward):undefined,foreground:shoreDroneCrests,waveFront:preset==='shore-drone'?shoreDroneFront:undefined}) as GameCameraInput,dt,snap||paused);
   camera.position.copy(gameCamera.position);orbit.target.copy(reducedMotion.matches?gameCamera.target:gameCamera.aim); // handheld sway off for reduced motion
   // Convert the fitted unobscured vertical field back to the full viewport.
   camera.fov=2*Math.atan(Math.tan((gameCamera.fov+(reducedMotion.matches?0:6*entryRush)+airFov)*Math.PI/360)*innerHeight/freeHeight)*180/Math.PI;
-  camera.updateProjectionMatrix();camera.up.set(0,1,0);camera.lookAt(orbit.target);
-  cameraReadout.textContent=broadcasting?`Broadcast · ${broadcastDirector.label}`:GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
+  camera.updateProjectionMatrix();camera.up.copy(gameCamera.up);camera.lookAt(orbit.target); // (up: the FPV drone's banking)
+  cameraReadout.textContent=broadcasting?`Broadcast · ${broadcastDirector.label}`:drone?`FPV drone · ${gameCamera.droneShot}`:GAME_CAMERA_PRESETS.find(view=>view.value===preset)!.label;
   cameraReadout.dataset.preset=preset;
   cameraReadout.dataset.distance=String(camera.position.distanceTo(orbit.target));
   cameraReadout.dataset.airborne=String(input.airborne);
@@ -4264,7 +4287,7 @@ function updateWave(updateRider=true,cullOffscreen=false){
 let droneAnchorX=0,droneAnchorZ=0;
 function updateDroneFollow(){
  if(waveCloseout.carrying)return;
- if((document.getElementById('camera') as HTMLSelectElement).value!=='drone')return;
+ if((document.getElementById('camera') as HTMLSelectElement).value!=='drone-orbit')return;
  const state=waveLifecycle(time,settings),x=peelPosition(state.peelTime,settings)*handedness;
  const dx=x-droneAnchorX,dz=state.z-droneAnchorZ;
  camera.position.x+=dx;camera.position.z+=dz;
@@ -4294,7 +4317,7 @@ function setCamera(name:string){
  presets['back-wave']=[pocket+1,settings.height*.68,state.z-12,pocket+1,settings.height*.5,state.z+35];
  // From the unbroken-wall side, above and shoreward of the crest, look
  // diagonally down into the open mouth rather than at the offshore backing.
- presets.drone=[pocket+settings.height*2.1,settings.height*2.4,state.z+barrel.projection+settings.height*1.8,
+ presets['drone-orbit']=[pocket+settings.height*2.1,settings.height*2.4,state.z+barrel.projection+settings.height*1.8,
   pocket-barrel.depth*.35,settings.height*.48,state.z+barrel.projection*.4];
  droneAnchorX=pocket*handedness;droneAnchorZ=state.z;
  const p=presets[name];camera.position.set(p[0]*handedness,p[1],p[2]);orbit.target.set(p[3]*handedness,p[4],p[5]);orbit.update();

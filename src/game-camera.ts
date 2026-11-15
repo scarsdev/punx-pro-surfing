@@ -2,6 +2,7 @@ import {Vector3} from 'three';
 import type {SurfCameraInput} from './surf-camera';
 import {POV_CAMERA,POV_LABEL,POV_WIDE_CAMERA,POV_WIDE_LABEL,isPovCamera} from './pov-camera';
 import {SECTION_CUE} from './section-cue';
+import {DRONE_CAM_VIEW,DroneCam,type DroneMoment,type DroneWater} from './drone-cam';
 const UP=new Vector3(0,1,0);
 
 export const GAME_CAMERA_PRESETS=[
@@ -18,6 +19,7 @@ export const GAME_CAMERA_PRESETS=[
  {value:'shore-drone',label:'Shoreline drone'},
  {value:'drone-follow',label:'Drone follow from above'},
  {value:'drone-close',label:'Close drone'},
+ {value:DRONE_CAM_VIEW,label:'FPV drone · flies round you, always the best angle'},
  {value:'jetski',label:'From the jetski'},
  {value:'shoulder-jetski',label:'Shoulder jetski'},
  {value:'set-jetski',label:'Jetski on the wave ahead · zoom'},
@@ -116,8 +118,9 @@ export function filmedNear(position:Vector3,direction:Vector3,fov:number,seaLeve
 export const filmsFromWater=(value:unknown)=>value==='jetski'||value==='shoulder-jetski'||value==='set-jetski';
 /** Views that keep their own shot through the tube, filming it from outside: the jetskis from the water, and the
  * judges' tower from up on its deck (the user, Oct 30 2026: "can we make it so that judges tower doesnt switch to barrel
- * view"). Every other view hands the tube to the barrel camera (main.ts). */
-export const keepsShotThroughTube=(value:unknown)=>filmsFromWater(value)||value==='judges-tower';
+ * view"); and the FPV drone, which flies its own tube shot (drone-cam.ts). Every other view hands the tube to the barrel
+ * camera (main.ts). */
+export const keepsShotThroughTube=(value:unknown)=>filmsFromWater(value)||value==='judges-tower'||value===DRONE_CAM_VIEW;
 /** A view the player picked (a framed preset or the surfer's own eyes), as opposed to the automatic camera. */
 export const isPlayerCameraView=(value:unknown)=>isGameCameraPreset(value)||isPovCamera(value)||value===BROADCAST_CAMERA;
 export interface GameCameraInput extends SurfCameraInput {
@@ -153,6 +156,8 @@ export interface GameCameraInput extends SurfCameraInput {
  /** Wave-local x where the ride's wave starts breaking (the takeoff): up the line of it a point break's rocks stand
   * (Snapper's, right beside the takeoff), so Down the line keeps no more than LINE_VIEW.start m up the line of it. */
  lineStart?:number;
+ /** The FPV drone (drone-cam.ts): what the ride is doing now, and the ridden wave's surface and the land, to keep out of. */
+ drone?:DroneMoment;droneWater?:DroneWater;
 }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const PADDLE_FOLLOW=.55,PADDLE_KEEP_CLEAR=.8,BEACH_WALK_SPEED=3,BEACH_STAND=25;
@@ -165,6 +170,8 @@ export class GameCameraRig {
  readonly position=new Vector3();readonly target=new Vector3();
  /** Where the lens actually points: the target, plus handheld sway on the beach. */
  readonly aim=new Vector3();
+ /** The lens's up: straight up, but for the FPV drone's banking. */
+ readonly up=new Vector3(0,1,0);
  readonly desiredPosition=new Vector3();readonly desiredTarget=new Vector3();
  fov=48;
  private preset?:GameCameraPreset;
@@ -174,11 +181,15 @@ export class GameCameraRig {
  /** The jetski on the wave ahead: its gap in from the rider's wave's crest (m) and the height it rides at (m), eased. */
  private setGap=0;private setLift=0;
  private zoomAge=0;
+ /** The FPV drone: its own rig, wave-local (drone-cam.ts). */
+ private drone=new DroneCam();
  private initialized=false;
  private anchor=new Vector3();private previous=new Vector3();private delta=new Vector3();
  private beach=new Vector3();private lastShore=new Vector3();private riderStart=new Vector3();private walker=new Vector3();private step=new Vector3();private offset=new Vector3();private point=new Vector3();
  private mark=new Vector3();private across=new Vector3();private upward=new Vector3();
  reset(){this.initialized=false;}
+ /** The FPV drone's shot now (for the readout). */
+ get droneShot(){return this.drone.label;}
  /** A section coming (section-cue.ts): a follow camera swings round behind the rider, so what is breaking down
   * the line comes into view; returns how far (0-1), for the aim to lead toward it too. (A closeout standing up
   * behind the rider is left to the automatic camera: a follow camera would have to turn right round.) */
@@ -240,6 +251,16 @@ export class GameCameraRig {
   const {rider,crest,height,handedness:h}=input;
   const first=!this.initialized||this.preset!==preset;
   this.preset=preset;
+  if(preset===DRONE_CAM_VIEW){
+   // (Flown round the rider on its own rig: mirrored to the break here, nothing eased again; paused, it holds.)
+   const d=this.drone;d.update({rider,crest,lip:input.lip,height,aspect:input.aspect,time:input.time,airborne:input.airborne,airBounds:input.airBounds,tube:input.tube,
+    lipFocus:input.lipFocus,apex:input.apex,sectionAt:input.sectionAt,sectionCue:input.sectionCue,moment:input.drone,water:input.droneWater},dt,first||snap&&dt>0);
+   this.position.copy(d.position).x*=h;this.target.copy(d.target).x*=h;this.aim.copy(this.target);this.up.copy(d.up).x*=h;
+   this.desiredPosition.copy(this.position);this.desiredTarget.copy(this.target);this.fov=d.fov;
+   this.previous.set(rider.x*h,rider.y,rider.z);this.initialized=true;
+   return;
+  }
+  this.up.copy(UP);
   const airborne=!!input.airborne;
   const tube=!airborne?clamp(input.tube??0,0,1):0;
   const kelly=preset==='kelly-follow';

@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera,Vector3} from 'three';
 import {BarrelCameraRig} from './barrel-camera';
-import {GameCameraRig,GAME_CAMERA_PRESETS} from './game-camera';
+import {GameCameraRig,GAME_CAMERA_PRESETS,keepsShotThroughTube} from './game-camera';
 import {breakPosition,createBreakProfile} from './break-profile';
 import {crestTurnAt,peelPosition,ridingDefaults,waveLifecycle} from './wave';
 
 test('barrel entry immediately frames behind the rider much closer than every selected camera',()=>{
- for(const preset of GAME_CAMERA_PRESETS)for(const h of [-1,1]){
+ // (Views that film the tube themselves keep their own shot through it: the FPV drone's is in the barrel, ahead of him.)
+ for(const preset of GAME_CAMERA_PRESETS.filter(p=>!keepsShotThroughTube(p.value)))for(const h of [-1,1]){
   const rider=new Vector3(40,2,50),input={rider,crest:new Vector3(43,5,45),ahead:new Vector3(48,3,49),height:4,speed:12,course:0,airHeight:0,handedness:h,aspect:16/9,fov:48,shore:new Vector3(64,5,250),shoulder:new Vector3(54,.1,63),time:20,tube:1};
   const previous=new GameCameraRig();previous.update(preset.value,input,0);
   const close=new BarrelCameraRig();close.update(input);

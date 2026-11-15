@@ -12,7 +12,7 @@ function visible(rig:GameCameraRig,i:GameCameraInput,points:Vector3[]){
  for(const p of points){const q=p.clone();q.x*=i.handedness;q.project(c);assert.ok(Math.abs(q.x)<.98&&Math.abs(q.y)<.98&&q.z>-1&&q.z<1,JSON.stringify({q,position:rig.position,target:rig.target}));}
 }
 test('ten distinct selectable views mirror across left and right breaks',()=>{
- assert.equal(GAME_CAMERA_PRESETS.length,16); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead, then the broadcast's Judges' tower, Beach zoom and Drone into the barrel (Oct 2026)
+ assert.equal(GAME_CAMERA_PRESETS.length,17); // + Paddling out, Shoreline drone, Kelly follow, Shoulder jetski, Beach filmer, Down the line, Jetski on the wave ahead, then the broadcast's Judges' tower, Beach zoom and Drone into the barrel (Oct 2026), and the FPV drone (Nov 15 2026)
  assert(!isGameCameraPreset('invalid'));
  const positions=new Set<string>();
  for(const {value} of GAME_CAMERA_PRESETS){
@@ -20,7 +20,7 @@ test('ten distinct selectable views mirror across left and right breaks',()=>{
   assert.equal(a.position.x,-b.position.x);assert.equal(a.position.y,b.position.y);assert.equal(a.position.z,b.position.z);
   assert.equal(a.target.x,-b.target.x);assert.equal(a.fov,b.fov);positions.add(a.position.toArray().join(','));
  }
- assert.equal(positions.size,14); // (the jetski on the wave ahead adds its own spot, Oct 13; the judges' tower and the drone into the barrel theirs, the beach zoom shares the filmer's)
+ assert.equal(positions.size,15); // (the jetski on the wave ahead adds its own spot, Oct 13; the judges' tower and the drone into the barrel theirs, the beach zoom shares the filmer's; the FPV drone its own, Nov 15)
 });
 test('Down the line: a low drone close behind the rider looking on down the line, the wall running away in frame',()=>{
  // (The user, Oct 2026, flying the camera to it: "see right down the line and also see the barrel ... focused on the surfer".)
